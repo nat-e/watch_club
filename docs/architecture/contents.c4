@@ -8,7 +8,6 @@ model {
     }
   }
 
-  watchclub.server.domains.contents -> watchclub.server.jobs 'queues a refresh'
   watchclub.server.domains.contents -> metadataProviders 'searches and fetches Content metadata' {
     technology 'JSON and GraphQL over HTTPS'
   }
