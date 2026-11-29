@@ -165,20 +165,33 @@ views {
     title 'Dynamic diagram for WatchClub: Redeem an Invitation'
     description '''
       The Instance Administrator shares an Invitation's link, and a new person creates their User
-      with it.
+      with it. The web app's calls show the API's endpoint, over its main parameters, and the
+      API's calls the Accounts domain's function.
     '''
     variant sequence
 
     administrator -> watchclub.web 'creates an Invitation, and shares its link'
-    watchclub.web -> watchclub.server.api 'creates the Invitation'
-    watchclub.server.api -> watchclub.server.domains.accounts 'creates the Invitation'
+    watchclub.web -> watchclub.server.api 'POST /api/invitations' {
+      technology 'max_uses'
+    }
+    watchclub.server.api -> watchclub.server.domains.accounts 'invitations::create(max_uses)'
     watchclub.server.domains.accounts -> watchclub.database 'saves it' {
       technology 'SQL, SQLx'
     }
-    user -> watchclub.web 'opens the link, and chooses a Username and a password'
-    watchclub.web -> watchclub.server.api 'redeems the Invitation'
+    user -> watchclub.web 'opens the link'
+    watchclub.web -> watchclub.server.api 'GET /api/invitations/redeemable' {
+      technology 'code'
+    }
+    watchclub.server.api -> watchclub.server.domains.accounts 'invitations::is_redeemable(code)'
+    watchclub.server.domains.accounts -> watchclub.database 'finds the Invitation' {
+      technology 'SQL, SQLx'
+    }
+    user -> watchclub.web 'chooses a Username and a password'
+    watchclub.web -> watchclub.server.api 'POST /api/invitations/redeem' {
+      technology 'code, username, password, locale'
+    }
     // Steps that open the sequence of the domain's call: the functions each of its modules calls
-    watchclub.server.api -> watchclub.server.domains.accounts 'redeems the Invitation' {
+    watchclub.server.api -> watchclub.server.domains.accounts 'invitations::redeem(code, username, password, locale)' {
       navigateTo accounts-invitations-redeem
     }
     watchclub.server.domains.accounts -> watchclub.database 'creates the User, counts one use, and starts a session' {

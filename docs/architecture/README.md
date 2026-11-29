@@ -532,7 +532,8 @@ graph TB
 ### Dynamic diagram for WatchClub: Redeem an Invitation
 
 The Instance Administrator shares an Invitation's link, and a new person creates their User
-with it.
+with it. The web app's calls show the API's endpoint, over its main parameters, and the
+API's calls the Accounts domain's function.
 
 ```mermaid
 ---
@@ -547,13 +548,17 @@ graph LR
   WatchclubDatabase@{ shape: disk, label: "Database" }
   Administrator -. "`creates an Invitation, and shares its 
 link`" .-> WatchclubWeb
-  WatchclubWeb -. "`creates the Invitation`" .-> WatchclubServerApi
-  WatchclubServerApi -. "`creates the Invitation`" .-> WatchclubServerDomainsAccounts
+  WatchclubWeb -. "`POST /api/invitations`" .-> WatchclubServerApi
+  WatchclubServerApi -. "`invitations::create(max_uses)`" .-> WatchclubServerDomainsAccounts
   WatchclubServerDomainsAccounts -. "`saves it`" .-> WatchclubDatabase
-  User -. "`opens the link, and chooses a Username 
-and a password`" .-> WatchclubWeb
-  WatchclubWeb -. "`redeems the Invitation`" .-> WatchclubServerApi
-  WatchclubServerApi -. "`redeems the Invitation`" .-> WatchclubServerDomainsAccounts
+  User -. "`opens the link`" .-> WatchclubWeb
+  WatchclubWeb -. "`GET /api/invitations/redeemable`" .-> WatchclubServerApi
+  WatchclubServerApi -. "`invitations::is_redeemable(code)`" .-> WatchclubServerDomainsAccounts
+  WatchclubServerDomainsAccounts -. "`finds the Invitation`" .-> WatchclubDatabase
+  User -. "`chooses a Username and a password`" .-> WatchclubWeb
+  WatchclubWeb -. "`POST /api/invitations/redeem`" .-> WatchclubServerApi
+  WatchclubServerApi -. "`invitations::redeem(code, username, 
+password, locale)`" .-> WatchclubServerDomainsAccounts
   WatchclubServerDomainsAccounts -. "`creates the User, counts one use, and 
 starts a session`" .-> WatchclubDatabase
   WatchclubServerApi -. "`signs the User in, with a session cookie`" .-> WatchclubWeb
@@ -561,7 +566,7 @@ starts a session`" .-> WatchclubDatabase
   class WatchclubWeb,WatchclubDatabase primary
   classDef sky fill:#0284c7,stroke:#0369a1,color:#f0f9ff
   class WatchclubServerApi,WatchclubServerDomainsAccounts sky
-  linkStyle 0,1,2,3,4,5,6,7,8 stroke:#8D8D8D,stroke-dasharray:8 4
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
 ### accounts::invitations::redeem
