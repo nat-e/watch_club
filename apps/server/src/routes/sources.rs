@@ -20,7 +20,9 @@ use crate::{
     domain::{
         contents::MediaType,
         sources::{
-            self, DeleteSourceError, Source, SourceId, SourceType, UpdateSourceError, filesystem,
+            self, DeleteSourceError, ImportStatus, Source, SourceId, SourceType, UpdateSourceError,
+            filesystem,
+            media_imports::{self, ImportScope, QueueImportError},
             servarr::{
                 self, QualityProfile, ServarrApp, ServarrChoices, ServarrConfiguration,
                 TestConnectionError, TestSavedConnectionError,
@@ -42,9 +44,10 @@ pub(super) fn routes() -> OpenApiRouter<ApiContext> {
         .routes(routes!(update_source, delete_source))
         .routes(routes!(test_new_source_servarr_connection))
         .routes(routes!(test_saved_source_servarr_connection))
+        .routes(routes!(queue_media_import))
 }
 
-/// Returns every Source, oldest first.
+/// Returns every Source, oldest first, with what its imports brought in.
 #[utoipa::path(
     get,
     path = "/sources",
@@ -55,10 +58,34 @@ async fn list_sources(
     State(db): State<Pool>,
     _: InstanceAdministrator,
 ) -> Result<Json<Vec<SourceResponse>>, ApiError> {
-    let sources = sources::list(&db).await?;
+    let sources = sources::list_with_import_statuses(&db).await?;
     Ok(Json(
         sources.into_iter().map(SourceResponse::from).collect(),
     ))
+}
+
+/// Runs an import for the Source, of its new and changed files or of all of them, which a job
+/// carries out.
+#[utoipa::path(
+    post,
+    path = "/sources/{id}/media-imports",
+    params(("id" = SourceId, Path, description = "The Source's ID")),
+    request_body = MediaImportBody,
+    responses(
+        (status = ACCEPTED, description = "The import is queued"),
+        (status = NOT_FOUND, body = ErrorBody<QueueMediaImportRequestError>, description = "There's no Source that imports with this ID"),
+        (status = CONFLICT, body = ErrorBody<QueueMediaImportRequestError>, description = "An import for the Source waits or runs"),
+    ),
+    security(("session_cookie" = ["instance_administrator"]), ("session_token" = ["instance_administrator"])),
+)]
+async fn queue_media_import(
+    State(db): State<Pool>,
+    _: InstanceAdministrator,
+    Path(id): Path<SourceId>,
+    Json(body): Json<MediaImportBody>,
+) -> Result<StatusCode, QueueMediaImportRequestError> {
+    media_imports::queue(&db, id, body.scope).await?;
+    Ok(StatusCode::ACCEPTED)
 }
 
 /// Validates the configuration, then creates a Source with it.
@@ -242,10 +269,36 @@ enum SourceResponse {
         id: SourceId,
         media_type: MediaType,
         path: String,
+        /// What its imports brought in, null when it can't import yet, and null in the answer to a
+        /// save, which only `GET /sources` fills
+        #[schema(required = true)]
+        import_status: Option<ImportStatusResponse>,
     },
     Radarr(ServarrSourceResponse),
     Sonarr(ServarrSourceResponse),
     Sportarr(ServarrSourceResponse),
+}
+
+/// What a Source's card shows of its imports.
+#[derive(Serialize, ToSchema)]
+#[schema(as = ImportStatus)]
+struct ImportStatusResponse {
+    /// Whether an import for the Source waits or runs
+    is_importing: bool,
+    /// The number of its Media Files
+    file_count: i64,
+    /// The number of its Media Files whose Media WatchClub didn't find
+    unmatched_file_count: i64,
+}
+
+impl From<ImportStatus> for ImportStatusResponse {
+    fn from(status: ImportStatus) -> Self {
+        Self {
+            is_importing: status.is_importing,
+            file_count: status.file_count,
+            unmatched_file_count: status.unmatched_file_count,
+        }
+    }
 }
 
 /// A Radarr, Sonarr or Sportarr Source, with its Source Configuration.
@@ -264,10 +317,23 @@ struct ServarrSourceResponse {
     /// The root folder, as WatchClub sees it when that's another path, such as in Docker
     #[schema(required = true)]
     local_root_folder_path: Option<String>,
+    /// What its imports brought in, null when it can't import yet, and null in the answer to a
+    /// save, which only `GET /sources` fills
+    #[schema(required = true)]
+    import_status: Option<ImportStatusResponse>,
 }
 
+/// A Source the apps see without its imports, as the answer to a save does: the apps read the
+/// Sources again, which carries them.
 impl From<Source> for SourceResponse {
     fn from(source: Source) -> Self {
+        Self::from((source, None))
+    }
+}
+
+impl From<(Source, Option<ImportStatus>)> for SourceResponse {
+    fn from((source, status): (Source, Option<ImportStatus>)) -> Self {
+        let import_status = status.map(ImportStatusResponse::from);
         match source {
             Source::Filesystem {
                 id,
@@ -277,6 +343,7 @@ impl From<Source> for SourceResponse {
                 id,
                 media_type,
                 path: path.as_str().to_owned(),
+                import_status,
             },
             Source::Servarr {
                 id,
@@ -292,6 +359,7 @@ impl From<Source> for SourceResponse {
                     local_root_folder_path: configuration
                         .local_root_folder_path
                         .map(|folder| folder.as_str().to_owned()),
+                    import_status,
                 };
                 match app {
                     ServarrApp::Radarr => Self::Radarr(response),
@@ -589,6 +657,48 @@ impl IntoResponse for UpdateSourceRequestError {
             | Self::InvalidServarrConfiguration { .. }
             | Self::TypeChanged => StatusCode::UNPROCESSABLE_ENTITY,
             Self::NotFound => StatusCode::NOT_FOUND,
+            Self::Internal(error) => return ApiError::from(error).into_response(),
+        };
+        error::response(status, &self)
+    }
+}
+
+/// The import to run for a Source: which of its files it brings in.
+#[derive(Deserialize, ToSchema)]
+#[schema(as = MediaImport)]
+struct MediaImportBody {
+    /// The files to import: those not imported yet and those that changed since, or all of them
+    scope: ImportScope,
+}
+
+/// The failures of a request to run an import for a Source.
+#[derive(Debug, Serialize, ToSchema, thiserror::Error)]
+#[serde(tag = "code", rename_all = "snake_case")]
+enum QueueMediaImportRequestError {
+    #[error("no Source that imports has this ID")]
+    NotFound,
+    #[error("an import for the Source waits or runs")]
+    AlreadyImporting,
+    #[error(transparent)]
+    #[serde(skip)]
+    Internal(#[from] anyhow::Error),
+}
+
+impl From<QueueImportError> for QueueMediaImportRequestError {
+    fn from(error: QueueImportError) -> Self {
+        match error {
+            QueueImportError::NotFound => Self::NotFound,
+            QueueImportError::AlreadyImporting => Self::AlreadyImporting,
+            QueueImportError::Internal(error) => Self::Internal(error),
+        }
+    }
+}
+
+impl IntoResponse for QueueMediaImportRequestError {
+    fn into_response(self) -> Response {
+        let status = match self {
+            Self::NotFound => StatusCode::NOT_FOUND,
+            Self::AlreadyImporting => StatusCode::CONFLICT,
             Self::Internal(error) => return ApiError::from(error).into_response(),
         };
         error::response(status, &self)

@@ -32,6 +32,8 @@ async fn answers_with_the_created_source(db: PgPool) {
             "type": "filesystem",
             "media_type": "movie",
             "path": FOLDER,
+            // The Sources list carries what a Source's imports brought in
+            "import_status": null,
         })
     );
     assert_eq!(app.status, StatusCode::CREATED, "{app:?}");
@@ -45,6 +47,7 @@ async fn answers_with_the_created_source(db: PgPool) {
             "quality_profile": { "id": 4, "name": "HD-1080p" },
             "root_folder_path": "/movies",
             "local_root_folder_path": null,
+            "import_status": null,
         })
     );
 }

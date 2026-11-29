@@ -45,7 +45,9 @@ const EXAMPLE_PATHS: usize = 10;
 
 /// Which files of its Source a Media Import processes: those not imported yet and those that
 /// changed since, or all of them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum ImportScope {
     NewAndChanged,
