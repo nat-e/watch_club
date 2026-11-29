@@ -17,7 +17,7 @@ const DefaultElementNode = defaultNodeRenderer('element');
 const DefaultCompoundNode = defaultNodeRenderer('compound-element');
 const DefaultSubflow = defaultNodeRenderer('seq-subflow');
 
-/** The kinds of the frames of rows, whose titles keep their case, such as `mod sessions` */
+/** The kinds of the frames of rows, whose titles keep their case, such as `accounts::sessions` */
 const FRAME_KINDS = new Set(['table', 'module', 'struct', 'enum', 'enumVariant']);
 
 /** The texts of a row: its code, such as a function's signature, and its doc. */

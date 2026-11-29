@@ -8,7 +8,7 @@ model {
         metadata { doc 'A Source, with its Source Configuration.' }
         Filesystem = enumVariant 'Filesystem' {
           metadata {
-            doc "A folder on the server, whose files and subfolders' files all have the Media Type"
+            doc 'A folder on the server, whose files and subfolders\' files all have the Media Type'
           }
           id = field 'id' { metadata { type 'SourceId' } }
           media_type = field 'media_type' { metadata { type 'MediaType' } }
@@ -27,7 +27,7 @@ model {
       get = function 'get' {
         metadata {
           signature '(id) -> Option<Source>'
-          doc "Returns the Source with this ID, or None when there's none."
+          doc 'Returns the Source with this ID, or None when there\'s none.'
         }
       }
       delete = function 'delete' { metadata { signature '(id)' doc 'Deletes the Source.' } }
@@ -35,7 +35,7 @@ model {
 
     filesystem = module 'sources::filesystem' {
       metadata {
-        doc "Filesystem Sources: a folder on the server, whose files and subfolders' files all have one Media Type."
+        doc 'Filesystem Sources: a folder on the server, whose files and subfolders\' files all have one Media Type.'
       }
       create = function 'create' {
         metadata {
@@ -80,13 +80,13 @@ model {
         local_root_folder_path = field 'local_root_folder_path' {
           metadata {
             type 'Option<AbsoluteFolder>'
-            doc "The root folder, as WatchClub sees it when that's another path, such as in Docker"
+            doc 'The root folder, as WatchClub sees it when that\'s another path, such as in Docker'
           }
         }
       }
       ServarrChoices = struct 'struct ServarrChoices' {
         metadata {
-          doc "The quality profiles and root folders of a Radarr, Sonarr or Sportarr app, which the Instance Administrator chooses a Source's from."
+          doc 'The quality profiles and root folders of a Radarr, Sonarr or Sportarr app, which the Instance Administrator chooses a Source\'s from.'
         }
         quality_profiles = field 'quality_profiles' { metadata { type 'Vec<QualityProfile>' } }
         root_folders = field 'root_folders' {
@@ -99,13 +99,13 @@ model {
       test_connection = function 'test_connection' {
         metadata {
           signature '(app, url, api_key) -> ServarrChoices'
-          doc "Checks that `app` answers at `url` and takes the API key, then returns the app's quality profiles and root folders."
+          doc 'Checks that `app` answers at `url` and takes the API key, then returns the app\'s quality profiles and root folders.'
         }
       }
       test_saved_connection = function 'test_saved_connection' {
         metadata {
           signature '(id, url, api_key) -> ServarrChoices'
-          doc "Tests the connection to the app of the Radarr, Sonarr or Sportarr Source with this ID, at `url` and with `api_key`, or else with the Source's saved API key, as `test_connection` does."
+          doc 'Tests the connection to the app of the Radarr, Sonarr or Sportarr Source with this ID, at `url` and with `api_key`, or else with the Source\'s saved API key, as `test_connection` does.'
         }
       }
       create = function 'create' {

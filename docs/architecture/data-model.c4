@@ -1,6 +1,7 @@
 // The data model: the database's tables, by domain, as the migrations in apps/server/migrations
 // create them, which leave out `inserted_at`, the time a row was created. A column has its type
-// and keys in `type`, and a note in `doc`. docs/glossary.md has the terms and rules of each domain.
+// and keys in `type`, and a table or a column a note in `doc`. docs/glossary.md has the terms and
+// rules of each domain.
 model {
   extend watchclub.database {
     // Accounts
@@ -49,7 +50,7 @@ model {
 
     // Contents
     contents = table 'contents' {
-      description 'A Content is unique by its Content Type, Metadata Provider and External ID'
+      metadata { doc 'A Content is unique by its Content Type, Metadata Provider and External ID' }
       id = column 'id' { metadata { type 'uuid, primary key' } }
       content_type = column 'content_type' {
         metadata { type 'content_type' doc 'movie, tv_show, sports_event or book' }
@@ -93,7 +94,7 @@ model {
     }
 
     media = table 'media' {
-      description 'A Media is unique by its Content, Media Type, season and episode'
+      metadata { doc 'A Media is unique by its Content, Media Type, season and episode' }
       id = column 'id' { metadata { type 'uuid, primary key' } }
       content_id = column 'content_id' { metadata { type 'uuid, foreign key' } }
       media_type = column 'media_type' {
@@ -115,7 +116,7 @@ model {
 
     // Sources
     sources = table 'sources' {
-      description 'Each Source Type fills its own columns, which the table checks'
+      metadata { doc 'Each Source Type fills its own columns, which the table checks' }
       id = column 'id' { metadata { type 'uuid, primary key' } }
       source_type = column 'source_type' {
         metadata { type 'source_type' doc 'filesystem, radarr, sonarr or sportarr' }

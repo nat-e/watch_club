@@ -15,7 +15,7 @@ model {
       create = function 'create' {
         metadata {
           signature '(username, password, locale) -> (CurrentUser, SessionToken)'
-          doc "Creates the Instance Administrator, with a new User's preferences for their Locale, signs them in on a new device and returns them as the current User."
+          doc 'Creates the Instance Administrator, with a new User\'s preferences for their Locale, signs them in on a new device and returns them as the current User.'
         }
       }
     }
@@ -53,7 +53,7 @@ model {
       update = function 'update' {
         metadata {
           signature '(invitation_id, max_uses) -> Invitation'
-          doc "Changes the Invitation's Max Uses, or removes the limit when None, and returns the Invitation."
+          doc 'Changes the Invitation\'s Max Uses, or removes the limit when None, and returns the Invitation.'
         }
       }
       delete = function 'delete' {
@@ -65,33 +65,33 @@ model {
       is_redeemable = function 'is_redeemable' {
         metadata {
           signature '(code) -> bool'
-          doc "Returns whether the code is an Invitation's that can still be redeemed."
+          doc 'Returns whether the code is an Invitation\'s that can still be redeemed.'
         }
       }
       redeem = function 'redeem' {
         metadata {
           signature '(code, username, password, locale) -> (CurrentUser, SessionToken)'
-          doc "Creates a User with the Invitation's code, with a new User's preferences for their Locale, signs them in on a new device and returns them as the current User."
+          doc 'Creates a User with the Invitation\'s code, with a new User\'s preferences for their Locale, signs them in on a new device and returns them as the current User.'
         }
       }
     }
 
     preferences = module 'accounts::preferences' {
       metadata {
-        doc "User Preferences: a User's personal choices that shape their WatchClub experience."
+        doc 'User Preferences: a User\'s personal choices that shape their WatchClub experience.'
       }
       UserPreferences = struct 'struct UserPreferences' {
-        metadata { doc "A User's personal choices that shape their WatchClub experience." }
+        metadata { doc 'A User\'s personal choices that shape their WatchClub experience.' }
         locale = field 'locale' {
-          metadata { type 'Locale' doc "The User's language and country for WatchClub's interface" }
+          metadata { type 'Locale' doc 'The User\'s language and country for WatchClub\'s interface' }
         }
         audio_language = field 'audio_language' {
-          metadata { type 'AudioLanguage' doc "The User's default language for video playback" }
+          metadata { type 'AudioLanguage' doc 'The User\'s default language for video playback' }
         }
         subtitle_language = field 'subtitle_language' {
           metadata {
             type 'Option<TrackLanguage>'
-            doc "The User's default subtitle language for video playback, or none for no subtitles"
+            doc 'The User\'s default subtitle language for video playback, or none for no subtitles'
           }
         }
         languages_without_subtitles = field 'languages_without_subtitles' {
@@ -104,7 +104,7 @@ model {
       save = function 'save' {
         metadata {
           signature '(user_id, preferences) -> CurrentUser'
-          doc "Saves the User's preferences, and returns the current User with the new preferences."
+          doc 'Saves the User\'s preferences, and returns the current User with the new preferences.'
         }
       }
     }
@@ -188,7 +188,7 @@ model {
       change_password = function 'change_password' {
         metadata {
           signature '(user_id, current_session, current_password, new_password)'
-          doc "Changes the User's password when `current_password` is theirs, and signs them out on every device but the current session's."
+          doc 'Changes the User\'s password when `current_password` is theirs, and signs them out on every device but the current session\'s.'
         }
       }
       create_password_reset_link = function 'create_password_reset_link' {

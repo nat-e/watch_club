@@ -98,7 +98,11 @@ specification {
     }
   }
 
-
-  // What docs/glossary.md describes, but isn't built yet, which the views draw in amber
+  // What docs/glossary.md describes, but isn't built yet, which the views draw in amber: the
+  // elements with this tag, and the relationships of this kind
   tag planned
+
+  relationship planned {
+    color amber
+  }
 }

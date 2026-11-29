@@ -37,7 +37,7 @@ model {
           metadata { type 'Option<String>' doc 'The YouTube URL of its trailer' }
         }
         credits = field 'credits' {
-          metadata { type 'Vec<Credit>' doc "Who made it and who's in it, in display order" }
+          metadata { type 'Vec<Credit>' doc 'Who made it and who\'s in it, in display order' }
         }
         runtime_seconds = field 'runtime_seconds' {
           metadata {
@@ -48,7 +48,7 @@ model {
         media_group_count = field 'media_group_count' {
           metadata {
             type 'i32'
-            doc "The number of groups its Media are in, such as a TV Show's seasons"
+            doc 'The number of groups its Media are in, such as a TV Show\'s seasons'
           }
         }
       }
@@ -60,11 +60,11 @@ model {
         group_number = field 'group_number' {
           metadata {
             type 'Option<i32>'
-            doc "The group it's in, such as a TV Show Episode's season"
+            doc 'The group it\'s in, such as a TV Show Episode\'s season'
           }
         }
         number_in_group = field 'number_in_group' {
-          metadata { type 'Option<i32>' doc "Its number in its group, such as a TV Show Episode's" }
+          metadata { type 'Option<i32>' doc 'Its number in its group, such as a TV Show Episode\'s' }
         }
         title_ = field 'title' { metadata { type 'Option<String>' } }
         overview = field 'overview' { metadata { type 'Option<String>' } }
@@ -72,17 +72,17 @@ model {
         release_date = field 'release_date' {
           metadata {
             type 'Option<Date>'
-            doc "The day it came out or aired, which tells whether it's out"
+            doc 'The day it came out or aired, which tells whether it\'s out'
           }
         }
         runtime_seconds = field 'runtime_seconds' { metadata { type 'Option<i32>' } }
       }
       SearchResults = struct 'struct SearchResults' {
-        metadata { doc "A page of a search's results." }
+        metadata { doc 'A page of a search\'s results.' }
         results = field 'results' {
           metadata {
             type 'Vec<SearchResult>'
-            doc "The results, in their Metadata Provider's order."
+            doc 'The results, in their Metadata Provider\'s order.'
           }
         }
         next_page = field 'next_page' {
@@ -101,13 +101,13 @@ model {
       search = function 'search' {
         metadata {
           signature '(query, scope, page, locale) -> SearchResults'
-          doc "Returns a page of the Content of the scope that matches the query, in their Metadata Provider's order, with their texts in the Locale's language when it has them."
+          doc 'Returns a page of the Content of the scope that matches the query, in their Metadata Provider\'s order, with their texts in the Locale\'s language when it has them.'
         }
       }
       get_by_external_id = function 'get_by_external_id' {
         metadata {
           signature '(external_content_id, locale) -> Option<Content>'
-          doc "Returns the Content in the Locale, or None when its Metadata Provider doesn't know it."
+          doc 'Returns the Content in the Locale, or None when its Metadata Provider doesn\'t know it.'
         }
       }
       refresh = function 'refresh' {
@@ -139,13 +139,13 @@ model {
         original = field 'original' {
           metadata {
             type 'Option<T>'
-            doc 'Returns a value its Metadata Provider has only as it is, untranslated.'
+            doc 'The value in the Content\'s original language, or the one its Metadata Provider gives when it doesn\'t say the language'
           }
         }
         translated = field 'translated' {
           metadata {
             type 'Vec<(Language, T)>'
-            doc "The value in each language it's translated into."
+            doc 'The value in each language it\'s translated into.'
           }
         }
       }
@@ -169,7 +169,7 @@ model {
         fetch = function 'fetch' {
           metadata {
             signature '(external_content_id) -> Option<ContentMetadata>'
-            doc "Returns what the Content's Metadata Provider knows of it now, in every language it has, or None when it doesn't know it."
+            doc 'Returns what the Content\'s Metadata Provider knows of it now, in every language it has, or None when it doesn\'t know it.'
             visibility 'pub(super)'
           }
         }
@@ -179,19 +179,19 @@ model {
         search = function 'search' {
           metadata {
             signature '(query, page, locale) -> SearchResults'
-            doc "Returns a page of the Movies and TV Shows whose title matches the query, most relevant first, with their texts in the Locale's language."
+            doc 'Returns a page of the Movies and TV Shows whose title matches the query, most relevant first, with their texts in the Locale\'s language.'
           }
         }
         fetch_movie = function 'fetch_movie' {
           metadata {
             signature '(id) -> Option<ContentMetadata>'
-            doc "Returns the Movie with this ID, in every language TMDB has it, or None when TMDB doesn't know it."
+            doc 'Returns the Movie with this ID, in every language TMDB has it, or None when TMDB doesn\'t know it.'
           }
         }
         fetch_tv_show = function 'fetch_tv_show' {
           metadata {
             signature '(id) -> Option<ContentMetadata>'
-            doc "Returns the TV Show with this ID, with its TV Show Episodes from season 1, in every language TMDB has them, or None when TMDB doesn't know it."
+            doc 'Returns the TV Show with this ID, with its TV Show Episodes from season 1, in every language TMDB has them, or None when TMDB doesn\'t know it.'
           }
         }
       }
@@ -200,19 +200,19 @@ model {
         search = function 'search' {
           metadata {
             signature '(query, page) -> SearchResults'
-            doc "Returns the Sports Events whose title has the query's words in order, ignoring case and punctuation, the latest first: `moicano nolan` finds \"UFC Fight Night 292 Moicano vs Nolan\"."
+            doc 'Returns the Sports Events whose title has the query\'s words in order, ignoring case and punctuation, the latest first: `moicano nolan` finds \"UFC Fight Night 292 Moicano vs Nolan\".'
           }
         }
         fetch_sports_event = function 'fetch_sports_event' {
           metadata {
             signature '(id) -> Option<ContentMetadata>'
-            doc "Returns the Sports Event with this ID, with its one Media, or None when sportarr.net doesn't know it. sportarr.net doesn't say which language its texts are in, so they're its original ones."
+            doc 'Returns the Sports Event with this ID, with its one Media, or None when sportarr.net doesn\'t know it. sportarr.net doesn\'t say which language its texts are in, so they\'re its original ones.'
           }
         }
       }
       Hardcover = struct 'struct Hardcover' {
         metadata {
-          doc "Hardcover, signed in with the API token of the instance's Hardcover account."
+          doc 'Hardcover, signed in with the API token of the instance\'s Hardcover account.'
         }
         search = function 'search' {
           metadata {
@@ -223,17 +223,17 @@ model {
         fetch_book = function 'fetch_book' {
           metadata {
             signature '(id) -> Option<ContentMetadata>'
-            doc "Returns the Book with this ID, or None when Hardcover doesn't know it."
+            doc 'Returns the Book with this ID, or None when Hardcover doesn\'t know it.'
           }
         }
       }
       ContentMetadata = struct 'struct ContentMetadata' {
         metadata {
-          doc "A Content as its Metadata Provider describes it, in WatchClub's terms: what saving it writes, whatever its type."
+          doc 'A Content as its Metadata Provider describes it, in WatchClub\'s terms: what saving it writes, whatever its type.'
         }
         id = field 'id' { metadata { type 'ExternalContentId' } }
         external_ids = field 'external_ids' {
-          metadata { type 'ExternalIds' doc "Its IDs in other catalogs, such as IMDb's." }
+          metadata { type 'ExternalIds' doc 'Its IDs in other catalogs, such as IMDb\'s.' }
         }
         original_title = field 'original_title' { metadata { type 'String' } }
         original_language = field 'original_language' {
@@ -257,7 +257,7 @@ model {
         credits = field 'credits' {
           metadata {
             type 'Vec<CreditMetadata>'
-            doc "Who made it and who's in it, in display order"
+            doc 'Who made it and who\'s in it, in display order'
           }
         }
         media = field 'media' {
@@ -268,7 +268,7 @@ model {
 
     store = module 'contents::store' {
       metadata {
-        doc "The saved Content: how the database stores a Content's metadata, and reads it back in a Locale."
+        doc 'The saved Content: how the database stores a Content\'s metadata, and reads it back in a Locale.'
       }
       save = function 'save' {
         metadata {
@@ -287,7 +287,7 @@ model {
       list_media = function 'list_media' {
         metadata {
           signature '(content_id, locale) -> Vec<Media>'
-          doc "Returns the Content's Media in order, such as a TV Show's Episodes by season and episode, with their texts in the Locale."
+          doc 'Returns the Content\'s Media in order, such as a TV Show\'s Episodes by season and episode, with their texts in the Locale.'
         }
       }
     }
