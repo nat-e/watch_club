@@ -566,43 +566,50 @@ starts a session`" .-> WatchclubDatabase
 
 ### Redeem an Invitation, in the server
 
-The server's steps of the flow Redeem an Invitation: the function each module of the Accounts
-domain calls in the next, from the one the API calls to the database, and what comes back
-when it matters. Calls to the database are its SQL statements, in one transaction from BEGIN
-to COMMIT.
+The server's steps of the flow Redeem an Invitation: the function the API calls in the
+Accounts domain, then those each of its modules calls in the next, to the database, and what
+comes back when it matters. Calls to the database are its SQL statements, in one transaction
+from BEGIN to COMMIT.
 
 ```mermaid
 ---
 title: "Redeem an Invitation, in the server"
 ---
 graph LR
-  subgraph WatchclubServerDomainsAccounts["`Accounts`"]
-    WatchclubServerDomainsAccounts.Invitations@{ shape: rectangle, label: "accounts::invitations" }
-    WatchclubServerDomainsAccounts.Users@{ shape: rectangle, label: "accounts::users" }
-    WatchclubServerDomainsAccounts.Sessions@{ shape: rectangle, label: "accounts::sessions" }
+  subgraph WatchclubServer["`Server`"]
+    WatchclubServer.Api@{ shape: rectangle, label: "API" }
+    subgraph WatchclubServer.DomainsAccounts["`Accounts`"]
+      WatchclubServer.DomainsAccounts.Invitations@{ shape: rectangle, label: "accounts::invitations" }
+      WatchclubServer.DomainsAccounts.Users@{ shape: rectangle, label: "accounts::users" }
+      WatchclubServer.DomainsAccounts.Sessions@{ shape: rectangle, label: "accounts::sessions" }
+    end
   end
   WatchclubDatabase@{ shape: disk, label: "Database" }
-  WatchclubServerDomainsAccounts.Invitations -. "`is_redeemable(code)`" .-> WatchclubServerDomainsAccounts.Invitations
-  WatchclubServerDomainsAccounts.Invitations -. "`SELECT FROM invitations`" .-> WatchclubDatabase
-  WatchclubServerDomainsAccounts.Invitations -. "`redeem(code, username, password, locale)`" .-> WatchclubServerDomainsAccounts.Invitations
-  WatchclubServerDomainsAccounts.Invitations -. "`Password::hash()`" .-> WatchclubServerDomainsAccounts.Users
-  WatchclubServerDomainsAccounts.Users -. "`password_hash`" .-> WatchclubServerDomainsAccounts.Invitations
-  WatchclubServerDomainsAccounts.Invitations -. "`BEGIN, then UPDATE invitations: one more 
+  WatchclubServer.Api -. "`is_redeemable(code)`" .-> WatchclubServer.DomainsAccounts.Invitations
+  WatchclubServer.DomainsAccounts.Invitations -. "`SELECT FROM invitations`" .-> WatchclubDatabase
+  WatchclubServer.DomainsAccounts.Invitations -. "`whether the code works`" .-> WatchclubServer.Api
+  WatchclubServer.Api -. "`redeem(code, username, password, locale)`" .-> WatchclubServer.DomainsAccounts.Invitations
+  WatchclubServer.DomainsAccounts.Invitations -. "`Password::hash()`" .-> WatchclubServer.DomainsAccounts.Users
+  WatchclubServer.DomainsAccounts.Users -. "`password_hash`" .-> WatchclubServer.DomainsAccounts.Invitations
+  WatchclubServer.DomainsAccounts.Invitations -. "`BEGIN, then UPDATE invitations: one more 
 use`" .-> WatchclubDatabase
   WatchclubDatabase -. "`the Invitation, or none when the code no 
-longer works`" .-> WatchclubServerDomainsAccounts.Invitations
-  WatchclubServerDomainsAccounts.Invitations -. "`insert(username, password_hash, locale)`" .-> WatchclubServerDomainsAccounts.Users
-  WatchclubServerDomainsAccounts.Users -. "`INSERT INTO users`" .-> WatchclubDatabase
-  WatchclubServerDomainsAccounts.Users -. "`the CurrentUser, or a taken username`" .-> WatchclubServerDomainsAccounts.Invitations
-  WatchclubServerDomainsAccounts.Invitations -. "`create(user_id)`" .-> WatchclubServerDomainsAccounts.Sessions
-  WatchclubServerDomainsAccounts.Sessions -. "`INSERT INTO sessions`" .-> WatchclubDatabase
-  WatchclubServerDomainsAccounts.Sessions -. "`the SessionToken`" .-> WatchclubServerDomainsAccounts.Invitations
-  WatchclubServerDomainsAccounts.Invitations -. "`COMMIT`" .-> WatchclubDatabase
+longer works`" .-> WatchclubServer.DomainsAccounts.Invitations
+  WatchclubServer.DomainsAccounts.Invitations -. "`insert(username, password_hash, locale)`" .-> WatchclubServer.DomainsAccounts.Users
+  WatchclubServer.DomainsAccounts.Users -. "`INSERT INTO users`" .-> WatchclubDatabase
+  WatchclubServer.DomainsAccounts.Users -. "`the CurrentUser, or a taken username`" .-> WatchclubServer.DomainsAccounts.Invitations
+  WatchclubServer.DomainsAccounts.Invitations -. "`create(user_id)`" .-> WatchclubServer.DomainsAccounts.Sessions
+  WatchclubServer.DomainsAccounts.Sessions -. "`INSERT INTO sessions`" .-> WatchclubDatabase
+  WatchclubServer.DomainsAccounts.Sessions -. "`the SessionToken`" .-> WatchclubServer.DomainsAccounts.Invitations
+  WatchclubServer.DomainsAccounts.Invitations -. "`COMMIT`" .-> WatchclubDatabase
+  WatchclubServer.DomainsAccounts.Invitations -. "`(CurrentUser, SessionToken)`" .-> WatchclubServer.Api
+  classDef indigo fill:#6366f1,stroke:#4f46e5,color:#eef2ff
+  class WatchclubServer.Api indigo
   classDef blue fill:#3b82f6,stroke:#2563eb,color:#eff6ff
-  class WatchclubServerDomainsAccounts.Invitations,WatchclubServerDomainsAccounts.Users,WatchclubServerDomainsAccounts.Sessions blue
+  class WatchclubServer.DomainsAccounts.Invitations,WatchclubServer.DomainsAccounts.Users,WatchclubServer.DomainsAccounts.Sessions blue
   classDef gray fill:#737373,stroke:#525252,color:#fafafa
   class WatchclubDatabase gray
-  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13 stroke:#8D8D8D,stroke-dasharray:8 4
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
 ### Dynamic diagram for WatchClub: Open a Content page
