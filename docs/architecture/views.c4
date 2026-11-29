@@ -26,7 +26,7 @@ global {
 
   // The calls of the domains: the domain's modules in blue, what's outside the domain in grey
   styleGroup domain-call {
-    style element.kind = module, element.kind = function {
+    style element.kind = module {
       color blue
     }
     style watchclub.server.api, watchclub.server.jobs, watchclub.database {
@@ -952,9 +952,6 @@ views {
       watchclub.server.jobs,
       watchclub.server.domains.sources,
       watchclub.server.domains.sources.media_imports,
-      watchclub.server.domains.sources.media_imports.run,
-      watchclub.server.domains.sources.media_imports.list_videos,
-      watchclub.server.domains.sources.media_imports.import_videos,
       watchclub.server.domains.sources.sources,
       watchclub.server.domains.sources.disk,
       watchclub.server.domains.sources.media_imports_store,
@@ -962,38 +959,36 @@ views {
       externalSources.filesystem
     global style domain-call
 
-    watchclub.server.jobs -> watchclub.server.domains.sources.media_imports.run 'run(source_id, scope)'
-    watchclub.server.domains.sources.media_imports.run -> watchclub.server.domains.sources.sources 'get(source_id)'
+    watchclub.server.jobs -> watchclub.server.domains.sources.media_imports 'run(source_id, scope)'
+    watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.sources 'get(source_id)'
     watchclub.server.domains.sources.sources -> watchclub.database 'finds the Source'
-    watchclub.server.domains.sources.media_imports.run <- watchclub.server.domains.sources.sources 'the Source, or none when it was deleted, which ends the import'
-    watchclub.server.domains.sources.media_imports.run -> watchclub.server.domains.sources.media_imports.list_videos 'list_videos(source)' {
+    watchclub.server.domains.sources.media_imports <- watchclub.server.domains.sources.sources 'the Source, or none when it was deleted, which ends the import'
+    watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports 'list_videos(source)' {
       navigateTo sources-media-imports-list-videos
     }
-    watchclub.server.domains.sources.media_imports.run <- watchclub.server.domains.sources.media_imports.list_videos 'the videos, with what the Source says of their Movie, or an error, such as when Radarr doesn\'t answer or the folder is gone'
-    opt 'the listing failed' {
-      watchclub.server.domains.sources.media_imports.run -> watchclub.server.domains.sources.media_imports_store 'set_import_finished(source_id)'
+    opt 'the listing failed, such as when Radarr doesn\'t answer or the folder is gone' {
+      watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports_store 'set_import_finished(source_id)'
       watchclub.server.domains.sources.media_imports_store -> watchclub.database 'saves that the import finished now'
     }
-    watchclub.server.domains.sources.media_imports.run -> watchclub.server.domains.sources.disk 'scan_folders(folder, videos)'
+    watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.disk 'scan_folders(folder, videos)'
     watchclub.server.domains.sources.disk -> externalSources.filesystem 'reads each video\'s folder once: the video\'s size and times, and those of the subtitle files that start with its name'
-    watchclub.server.domains.sources.media_imports.run <- watchclub.server.domains.sources.disk 'the videos on disk, with their FileStamp and Subtitle Files, and the others, which the import skips and logs'
-    watchclub.server.domains.sources.media_imports.run -> watchclub.server.domains.sources.media_imports_store 'list_saved_files(source_id)'
+    watchclub.server.domains.sources.media_imports <- watchclub.server.domains.sources.disk 'the videos on disk, with their FileStamp and Subtitle Files, and the others, which the import skips and logs'
+    watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports_store 'list_saved_files(source_id)'
     watchclub.server.domains.sources.media_imports_store -> watchclub.database 'reads the Source\'s Media Files and their Subtitle Files, with their FileStamp'
     opt 'the Source lists files, but not all of those saved' {
-      watchclub.server.domains.sources.media_imports.run -> watchclub.server.domains.sources.disk 'find_missing(folder, paths)'
+      watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.disk 'find_missing(folder, paths)'
       watchclub.server.domains.sources.disk -> externalSources.filesystem 'checks which of the others are no longer on disk'
-      watchclub.server.domains.sources.media_imports.run -> watchclub.server.domains.sources.media_imports_store 'remove_files(source_id, paths)'
+      watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports_store 'remove_files(source_id, paths)'
       watchclub.server.domains.sources.media_imports_store -> watchclub.database 'deletes them, with their Subtitle Files and links to Parts'
     }
-    watchclub.server.domains.sources.media_imports.run -> watchclub.server.domains.sources.media_imports.import_videos 'import_videos(source_id, videos), with the new and changed ones, or all of them' {
+    watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports 'import_videos(source_id, videos), with the new and changed ones, or all of them' {
       navigateTo sources-media-imports-import-videos
     }
-    watchclub.server.domains.sources.media_imports.run <- watchclub.server.domains.sources.media_imports.import_videos 'the numbers of videos matched, Unmatched and failed'
     loop 'each batch of 500 unchanged videos whose Subtitle Files changed' {
-      watchclub.server.domains.sources.media_imports.run -> watchclub.server.domains.sources.media_imports_store 'save_subtitle_files(files)'
+      watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports_store 'save_subtitle_files(files)'
       watchclub.server.domains.sources.media_imports_store -> watchclub.database 'inserts or updates their Subtitle Files by path, and deletes their others, in one transaction'
     }
-    watchclub.server.domains.sources.media_imports.run -> watchclub.server.domains.sources.media_imports_store 'set_import_finished(source_id)'
+    watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports_store 'set_import_finished(source_id)'
     watchclub.server.domains.sources.media_imports_store -> watchclub.database 'saves that the import finished now'
   }
 
@@ -1011,8 +1006,6 @@ views {
     include
       watchclub.server.domains.sources,
       watchclub.server.domains.sources.media_imports,
-      watchclub.server.domains.sources.media_imports.run,
-      watchclub.server.domains.sources.media_imports.list_videos,
       watchclub.server.domains.sources.radarr,
       watchclub.server.domains.sources.filesystem,
       watchclub.database,
@@ -1020,21 +1013,20 @@ views {
       externalSources.filesystem
     global style domain-call
 
-    watchclub.server.domains.sources.media_imports.run -> watchclub.server.domains.sources.media_imports.list_videos 'list_videos(source)'
+    watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports 'list_videos(source)'
     alt {
       when 'Radarr' {
-        watchclub.server.domains.sources.media_imports.list_videos -> watchclub.server.domains.sources.radarr 'list_movie_files(id, configuration)'
+        watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.radarr 'list_movie_files(id, configuration)'
         watchclub.server.domains.sources.radarr -> watchclub.database 'reads the Source\'s encrypted API key'
         watchclub.server.domains.sources.radarr -> externalSources.radarr 'GET /api/v3/movie?excludeLocalCovers=true, within 1 minute'
-        watchclub.server.domains.sources.media_imports.list_videos <- watchclub.server.domains.sources.radarr 'the files of its Movies in the root folder and on the quality profile, with their TMDB ID, IMDb ID, title and year'
+        watchclub.server.domains.sources.media_imports <- watchclub.server.domains.sources.radarr 'the files of its Movies in the root folder and on the quality profile, with their TMDB ID, IMDb ID, title and year'
       }
       when 'Filesystem' {
-        watchclub.server.domains.sources.media_imports.list_videos -> watchclub.server.domains.sources.filesystem 'list_movie_files(folder)'
+        watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.filesystem 'list_movie_files(folder)'
         watchclub.server.domains.sources.filesystem -> externalSources.filesystem 'lists the videos in the folder and its subfolders, but hidden files, symlinks, samples and extras'
-        watchclub.server.domains.sources.media_imports.list_videos <- watchclub.server.domains.sources.filesystem 'the videos, with the title, year and IDs their path names'
+        watchclub.server.domains.sources.media_imports <- watchclub.server.domains.sources.filesystem 'the videos, with the title, year and IDs their path names'
       }
     }
-    watchclub.server.domains.sources.media_imports.run <- watchclub.server.domains.sources.media_imports.list_videos 'the videos, or an error, such as when Radarr doesn\'t answer or the folder is gone'
   }
 
   dynamic view sources-media-imports-import-videos {
@@ -1052,31 +1044,28 @@ views {
     include
       watchclub.server.domains.sources,
       watchclub.server.domains.sources.media_imports,
-      watchclub.server.domains.sources.media_imports.run,
-      watchclub.server.domains.sources.media_imports.import_videos,
       watchclub.server.domains.sources.media_imports_store,
       watchclub.server.domains.contents,
       watchclub.database,
       metadataProviders.tmdb
     global style domain-call
 
-    watchclub.server.domains.sources.media_imports.run -> watchclub.server.domains.sources.media_imports.import_videos 'import_videos(source_id, videos)'
+    watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports 'import_videos(source_id, videos)'
     loop 'each batch of 500 videos, by path' {
       loop 'each video' {
-        watchclub.server.domains.sources.media_imports.import_videos -> watchclub.server.domains.contents 'contents::match_movie(identity)' {
+        watchclub.server.domains.sources.media_imports -> watchclub.server.domains.contents 'contents::match_movie(identity)' {
           navigateTo contents-match-movie
         }
         watchclub.server.domains.contents -> metadataProviders.tmdb 'finds the Movie by its TMDB ID, else its IMDb ID, else its title and year, and fetches it unless it was saved in the last 15 minutes'
         watchclub.server.domains.contents -> watchclub.database 'saves it'
-        watchclub.server.domains.sources.media_imports.import_videos <- watchclub.server.domains.contents 'the Movie\'s MediaId, none when no step finds it, or an error that fails the video'
+        watchclub.server.domains.sources.media_imports <- watchclub.server.domains.contents 'the Movie\'s MediaId, none when no step finds it, or an error that fails the video'
       }
-      watchclub.server.domains.sources.media_imports.import_videos -> watchclub.server.domains.sources.media_imports_store 'save_files(source_id, files)'
+      watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports_store 'save_files(source_id, files)'
       try 'transaction' {
         watchclub.server.domains.sources.media_imports_store -> watchclub.database 'inserts or updates the Media Files by path, with their FileStamp'
         watchclub.server.domains.sources.media_imports_store -> watchclub.database 'inserts the first Part of their Movie\'s Media unless it exists, and replaces their links to Parts'
         watchclub.server.domains.sources.media_imports_store -> watchclub.database 'inserts or updates their Subtitle Files by path, and deletes their others'
       }
     }
-    watchclub.server.domains.sources.media_imports.run <- watchclub.server.domains.sources.media_imports.import_videos 'the numbers of videos matched, Unmatched and failed'
   }
 }
