@@ -63,10 +63,17 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
             visibility 'private'
           }
         }
+        compare_with_saved_files = function 'compare_with_saved_files' {
+          metadata {
+            signature '(videos, saved_files, scope) -> Changes'
+            doc 'Returns the videos to save, with whether each needs matching, and the saved files the Source no longer lists.'
+            visibility 'private'
+          }
+        }
         import_videos = function 'import_videos' {
           metadata {
             signature '(source_id, videos) -> ImportedCounts'
-            doc 'Matches the videos to their Movie, and saves them as Media Files with their Subtitle Files, in batches of 500.'
+            doc 'Saves the videos as Media Files with their Subtitle Files, in batches of 500, after matching to their Movie those that need it.'
             visibility 'private'
           }
         }
@@ -138,14 +145,7 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
         save_files = function 'save_files' {
           metadata {
             signature '(source_id, files) -> SavedCounts'
-            doc 'Saves a batch of matched and Unmatched videos as Media Files, with the first Part of their Movie\'s Media and their Subtitle Files, in one transaction.'
-            visibility 'pub(super)'
-          }
-        }
-        save_subtitle_files = function 'save_subtitle_files' {
-          metadata {
-            signature '(files) -> SavedCounts'
-            doc 'Saves the Subtitle Files of a batch of Media Files, and removes their others, in one transaction.'
+            doc 'Saves a batch of videos as Media Files with their Subtitle Files, and links those matched again to the first Part of their Movie\'s Media, in one transaction.'
             visibility 'pub(super)'
           }
         }
