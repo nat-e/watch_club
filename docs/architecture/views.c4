@@ -487,10 +487,11 @@ views {
     '''
     variant sequence
 
-    include administrator, watchclub.web, watchclub.server.api
+    // The Jobs component next to the API, as both start the import
+    include administrator, watchclub.web, watchclub.server.api, watchclub.server.jobs
     global predicate sources-domain
     global predicate contents-domain
-    include watchclub.server.jobs, watchclub.database, externalSources.radarr, externalSources.filesystem, metadataProviders.tmdb
+    include watchclub.database, externalSources.radarr, externalSources.filesystem, metadataProviders.tmdb
 
     alt {
       when 'the Instance Administrator imports a Source' {
