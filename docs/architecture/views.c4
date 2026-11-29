@@ -481,7 +481,7 @@ views {
       The Instance Administrator runs an import for a Radarr Source, or for a Filesystem Source of
       Movies, of its new and changed files or of all its files, and every 15 minutes WatchClub runs
       one for each of these Sources, of their new and changed files. Either way, the import is
-      queued, unless one for the Source waits or runs, then a job starts it: it lists the Source\'s
+      queued, unless one for the Source waits or runs, then a job runs it: it lists the Source\'s
       videos, and saves the new and changed ones, or all of them, as Media Files matched to their
       Movie at TMDB, with their Subtitle Files. The Source\'s card shows whether an import waits or
       runs, and its numbers of files and Unmatched files.
@@ -507,8 +507,8 @@ views {
         watchclub.server.jobs -> watchclub.server.domains.sources 'media_imports::queue(source_id, NewAndChanged)'
       }
     }
-    watchclub.server.jobs -> watchclub.server.domains.sources 'media_imports::start(source_id, scope)' {
-      navigateTo sources-media-imports-start
+    watchclub.server.jobs -> watchclub.server.domains.sources 'media_imports::run(source_id, scope)' {
+      navigateTo sources-media-imports-run
     }
     alt {
       when 'Radarr' {
@@ -930,8 +930,8 @@ views {
     watchclub.server.api <- watchclub.server.domains.sources.servarr 'ServarrChoices, or NotFound, InvalidUrl or InvalidApiKey'
   }
 
-  dynamic view sources-media-imports-start {
-    title '6. sources::media_imports::start'
+  dynamic view sources-media-imports-run {
+    title '6. sources::media_imports::run'
     description '''
       The Jobs component calls it to run an import that `media_imports::queue` queued, in the use
       case Run an import for a Source: the functions each module of the Sources domain calls in the
@@ -964,7 +964,7 @@ views {
       metadataProviders.tmdb
     global style domain-call
 
-    watchclub.server.jobs -> watchclub.server.domains.sources.media_imports 'start(source_id, scope)'
+    watchclub.server.jobs -> watchclub.server.domains.sources.media_imports 'run(source_id, scope)'
     watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.sources 'get(source_id)'
     watchclub.server.domains.sources.sources -> watchclub.database 'finds the Source'
     watchclub.server.domains.sources.media_imports <- watchclub.server.domains.sources.sources 'the Source, or none when it was deleted, which ends the import'

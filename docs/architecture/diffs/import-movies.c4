@@ -50,7 +50,7 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
             doc 'Queues an import for the Source, of the files in the scope, unless one for it waits or runs.'
           }
         }
-        start = function 'start' {
+        run = function 'run' {
           metadata {
             signature '(source_id, scope)'
             doc 'Imports the Source\'s files: removes those gone, matches the new and changed videos, or all of them, to their Movie, and saves them with their Subtitle Files, in batches of 500.'
@@ -105,7 +105,7 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
 
       media_imports_store = module 'sources::media_imports::store' {
         metadata {
-          doc 'How the database stores Media Files, the Parts they hold and their Subtitle Files, and when each Source\'s last import started and finished.'
+          doc 'How the database stores Media Files, the Parts they hold and their Subtitle Files, and when each Source\'s last import was queued and finished.'
         }
         saved_files = function 'saved_files' {
           metadata {
