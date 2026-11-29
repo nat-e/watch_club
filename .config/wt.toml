@@ -2,7 +2,7 @@
 # and its own ports.
 # Scripts run from the primary worktree so that they don't depend on the branch.
 # A worktree's server port is its branch's hash_port + 20000, clear of the Phoenix worktrees' ports, and
-# the web app's and Expo's dev servers are on the next two ports.
+# the web app's, Expo's and LikeC4's dev servers are on the next three ports.
 # A worktree's database name keeps the end of sanitize_db, with its hash, short enough for the names
 # of its test databases, see apps/server/src/testing.rs.
 

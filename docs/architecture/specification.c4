@@ -1,0 +1,109 @@
+// The kinds of elements the model is made of, which the diagrams' legend shows.
+specification {
+  element person {
+    notation 'Person'
+    style {
+      shape person
+      color green
+    }
+  }
+
+  element system {
+    notation 'Software system'
+  }
+
+  element externalSystem {
+    notation 'System WatchClub calls, which others run'
+    style {
+      color gray
+    }
+  }
+
+  element container {
+    notation 'Container: an app, or a program that runs on its own'
+  }
+
+  element database {
+    notation 'Database'
+    style {
+      shape storage
+    }
+  }
+
+  element component {
+    notation 'Component: a part of a container'
+    style {
+      color sky
+    }
+  }
+
+  // The data model: the database's tables and their columns. A column's type and keys are
+  // metadata, `type`, which a diff can change, unlike a title
+  element table {
+    notation 'Table'
+    style {
+      color slate
+    }
+  }
+
+  element column {
+    notation 'Column'
+    style {
+      color secondary
+    }
+  }
+
+  // The code of a domain: its public functions, and the internal ones that a call of the domain,
+  // a view 6, goes through. Signatures, types and docs, the first sentence of the doc comment, are
+  // metadata, which a diff can change: `signature` and `doc`, or `type` for fields and
+  // single-value structs, and `visibility` for what isn't public
+  element module {
+    notation 'Rust module'
+    style {
+      color slate
+    }
+  }
+
+  element struct {
+    notation 'Struct'
+    style {
+      color secondary
+    }
+  }
+
+  element enum {
+    notation 'Enum'
+    style {
+      color secondary
+    }
+  }
+
+  element enumVariant {
+    notation 'Enum variant'
+    style {
+      color secondary
+    }
+  }
+
+  element field {
+    notation 'Field'
+    style {
+      color secondary
+    }
+  }
+
+  element function {
+    notation 'Function'
+    style {
+      color secondary
+    }
+  }
+
+  // What docs/glossary.md describes, but isn't built yet, which the views draw in amber: the
+  // elements with this tag, and the relationships of this kind
+  tag planned
+
+  relationship planned {
+    color amber
+  }
+}

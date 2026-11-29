@@ -62,3 +62,16 @@ processes:
         path: /status
       period_seconds: 1
       failure_threshold: 60
+
+  # LikeC4's viewer of docs/architecture, which shows plans before they're applied. Started on demand,
+  # with `process-compose process start c4`
+  c4:
+    command: pnpm c4 --port ${C4_PORT}
+    disabled: true
+    readiness_probe:
+      http_get:
+        host: localhost
+        port: "${C4_PORT}"
+        path: /
+      period_seconds: 1
+      failure_threshold: 60

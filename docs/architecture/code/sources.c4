@@ -1,0 +1,125 @@
+// The code of the Sources domain: its modules, with the structs that help understand them and
+// their functions, which the code view of its component shows. Keep them in step with the code.
+model {
+  extend watchclub.server.domains.sources {
+    sources = module 'sources' {
+      metadata { doc 'Sources: where WatchClub imports Media Files from.' }
+      Source = enum 'enum Source' {
+        metadata { doc 'A Source, with its Source Configuration.' }
+        Filesystem = enumVariant 'Filesystem' {
+          metadata {
+            doc 'A folder on the server, whose files and subfolders\' files all have the Media Type'
+          }
+          id = field 'id' { metadata { type 'SourceId' } }
+          media_type = field 'media_type' { metadata { type 'MediaType' } }
+          path = field 'path' { metadata { type 'AbsoluteFolder' } }
+        }
+        Servarr = enumVariant 'Servarr' {
+          metadata { doc 'A Radarr, Sonarr or Sportarr app' }
+          id = field 'id' { metadata { type 'SourceId' } }
+          app = field 'app' { metadata { type 'ServarrApp' } }
+          configuration = field 'configuration' { metadata { type 'ServarrConfiguration' } }
+        }
+      }
+      list = function 'list' {
+        metadata { signature '() -> Vec<Source>' doc 'Returns every Source, oldest first.' }
+      }
+      get = function 'get' {
+        metadata {
+          signature '(id) -> Option<Source>'
+          doc 'Returns the Source with this ID, or None when there\'s none.'
+        }
+      }
+      delete = function 'delete' { metadata { signature '(id)' doc 'Deletes the Source.' } }
+    }
+
+    filesystem = module 'sources::filesystem' {
+      metadata {
+        doc 'Filesystem Sources: a folder on the server, whose files and subfolders\' files all have one Media Type.'
+      }
+      create = function 'create' {
+        metadata {
+          signature '(media_type, path) -> Source'
+          doc 'Creates a Filesystem Source of the folder, whose files have the Media Type, and returns it.'
+        }
+      }
+      update = function 'update' {
+        metadata {
+          signature '(id, path) -> Source'
+          doc 'Gives the Filesystem Source with this ID another folder, and returns it.'
+        }
+      }
+    }
+
+    servarr = module 'sources::servarr' {
+      metadata {
+        doc 'Radarr, Sonarr and Sportarr Sources: their app, their Source Configuration, creating and updating them, and the connection test that checks the app at a URL takes an API key and lists the quality profiles and root folders the Instance Administrator chooses from.'
+      }
+      ServarrConfiguration = struct 'struct ServarrConfiguration' {
+        metadata {
+          doc 'The Source Configuration of a Radarr, Sonarr or Sportarr Source, without its API key: WatchClub keeps it encrypted, and only decrypts it to call the app.'
+        }
+        url = field 'url' {
+          metadata {
+            type 'ApiUrl'
+            doc 'The address WatchClub calls the app at, with its API under it'
+          }
+        }
+        quality_profile = field 'quality_profile' {
+          metadata {
+            type 'QualityProfile'
+            doc 'The quality the app downloads requested Content in'
+          }
+        }
+        root_folder_path = field 'root_folder_path' {
+          metadata {
+            type 'String'
+            doc 'The folder the app downloads requested Content to, as the app sees it'
+          }
+        }
+        local_root_folder_path = field 'local_root_folder_path' {
+          metadata {
+            type 'Option<AbsoluteFolder>'
+            doc 'The root folder, as WatchClub sees it when that\'s another path, such as in Docker'
+          }
+        }
+      }
+      ServarrChoices = struct 'struct ServarrChoices' {
+        metadata {
+          doc 'The quality profiles and root folders of a Radarr, Sonarr or Sportarr app, which the Instance Administrator chooses a Source\'s from.'
+        }
+        quality_profiles = field 'quality_profiles' { metadata { type 'Vec<QualityProfile>' } }
+        root_folders = field 'root_folders' {
+          metadata {
+            type 'Vec<String>'
+            doc 'The paths of its root folders, as it sees them, such as `/movies`'
+          }
+        }
+      }
+      test_connection = function 'test_connection' {
+        metadata {
+          signature '(app, url, api_key) -> ServarrChoices'
+          doc 'Checks that `app` answers at `url` and takes the API key, then returns the app\'s quality profiles and root folders.'
+        }
+      }
+      test_saved_connection = function 'test_saved_connection' {
+        metadata {
+          signature '(id, url, api_key) -> ServarrChoices'
+          doc 'Tests the connection to the app of the Radarr, Sonarr or Sportarr Source with this ID, at `url` and with `api_key`, or else with the Source\'s saved API key, as `test_connection` does.'
+        }
+      }
+      create = function 'create' {
+        metadata {
+          signature '(app, configuration, api_key) -> Source'
+          doc 'Creates a Source of the app with the configuration, which keeps the API key encrypted with `encryption_key`, and returns it.'
+        }
+      }
+      update = function 'update' {
+        metadata {
+          signature '(id, configuration, api_key) -> Source'
+          doc 'Gives the Radarr, Sonarr or Sportarr Source with this ID the configuration, and the API key encrypted with `encryption_key`, or keeps its saved one without, and returns it.'
+        }
+      }
+    }
+  }
+}

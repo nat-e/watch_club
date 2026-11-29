@@ -1,0 +1,302 @@
+// The code of the Contents domain: its modules, with the structs that help understand them and
+// their functions, which the code view of its component shows. Keep them in step with the code.
+model {
+  extend watchclub.server.domains.contents {
+    contents = module 'contents' {
+      metadata {
+        doc 'Content: the Movies, TV Shows, Sports Events and Books that Users search for and open, from the Metadata Providers.'
+      }
+      Content = struct 'struct Content' {
+        metadata { doc 'A Content as its page shows it, with its texts in one Locale.' }
+        id = field 'id' { metadata { type 'ContentId' } }
+        external_content_id = field 'external_content_id' { metadata { type 'ExternalContentId' } }
+        title_ = field 'title' { metadata { type 'String' } }
+        original_title = field 'original_title' {
+          metadata { type 'String' doc 'Its title in its original language' }
+        }
+        original_language = field 'original_language' {
+          metadata {
+            type 'Option<String>'
+            doc 'Its original language, as an ISO 639-1 code such as `fr`'
+          }
+        }
+        overview = field 'overview' { metadata { type 'Option<String>' } }
+        poster = field 'poster' { metadata { type 'Option<Image>' } }
+        backdrop = field 'backdrop' { metadata { type 'Option<Image>' } }
+        release_date = field 'release_date' {
+          metadata { type 'Option<Date>' doc 'The day it came out, first aired or takes place' }
+        }
+        genres = field 'genres' { metadata { type 'Vec<Genre>' } }
+        rating = field 'rating' {
+          metadata {
+            type 'Option<f32>'
+            doc 'The average of its votes out of 10, to one decimal, or null when too few people voted'
+          }
+        }
+        trailer_url = field 'trailer_url' {
+          metadata { type 'Option<String>' doc 'The YouTube URL of its trailer' }
+        }
+        credits = field 'credits' {
+          metadata { type 'Vec<Credit>' doc 'Who made it and who\'s in it, in display order' }
+        }
+        runtime_seconds = field 'runtime_seconds' {
+          metadata {
+            type 'Option<i32>'
+            doc 'The runtime of its Media, when it has only one, such as a Movie'
+          }
+        }
+        media_group_count = field 'media_group_count' {
+          metadata {
+            type 'i32'
+            doc 'The number of groups its Media are in, such as a TV Show\'s seasons'
+          }
+        }
+      }
+      Media = struct 'struct Media' {
+        metadata {
+          doc 'A Media of a Content, such as a TV Show Episode, with its texts in one Locale.'
+        }
+        id = field 'id' { metadata { type 'MediaId' } }
+        group_number = field 'group_number' {
+          metadata {
+            type 'Option<i32>'
+            doc 'The group it\'s in, such as a TV Show Episode\'s season'
+          }
+        }
+        number_in_group = field 'number_in_group' {
+          metadata { type 'Option<i32>' doc 'Its number in its group, such as a TV Show Episode\'s' }
+        }
+        title_ = field 'title' { metadata { type 'Option<String>' } }
+        overview = field 'overview' { metadata { type 'Option<String>' } }
+        image = field 'image' { metadata { type 'Option<Image>' } }
+        release_date = field 'release_date' {
+          metadata {
+            type 'Option<Date>'
+            doc 'The day it came out or aired, which tells whether it\'s out'
+          }
+        }
+        runtime_seconds = field 'runtime_seconds' { metadata { type 'Option<i32>' } }
+      }
+      SearchResults = struct 'struct SearchResults' {
+        metadata { doc 'A page of a search\'s results.' }
+        results = field 'results' {
+          metadata {
+            type 'Vec<SearchResult>'
+            doc 'The results, in their Metadata Provider\'s order.'
+          }
+        }
+        next_page = field 'next_page' {
+          metadata {
+            type 'Option<NonZeroU32>'
+            doc 'The number of the next page, or null on the last one'
+          }
+        }
+      }
+      ExternalContentId = enum 'enum ExternalContentId' {
+        metadata {
+          type ' { Movie(TmdbId), TvShow(TmdbId), SportsEvent(SportarrId), Book(HardcoverId) }'
+          doc 'The External ID of a Content at the Metadata Provider of its type, with the type, as TMDB numbers Movies and TV Shows apart.'
+        }
+      }
+      search = function 'search' {
+        metadata {
+          signature '(query, scope, page, locale) -> SearchResults'
+          doc 'Returns a page of the Content of the scope that matches the query, in their Metadata Provider\'s order, with their texts in the Locale\'s language when it has them.'
+        }
+      }
+      get_by_external_id = function 'get_by_external_id' {
+        metadata {
+          signature '(external_content_id, locale) -> Option<Content>'
+          doc 'Returns the Content in the Locale, or None when its Metadata Provider doesn\'t know it.'
+        }
+      }
+      refresh = function 'refresh' {
+        metadata {
+          signature '(content_id)'
+          doc 'Saves the Content again, as its Metadata Provider has it now.'
+        }
+      }
+    }
+
+    image = module 'contents::image' {
+      metadata {
+        doc 'Images: the pictures of a Content, such as its poster, in the sizes its Metadata Provider has.'
+      }
+      Image = struct 'struct Image' {
+        metadata {
+          type '(Vec<ImageSource>)'
+          doc 'A picture in each size its Metadata Provider has, from the narrowest, so that the apps can download the smallest one that stays sharp.'
+        }
+      }
+    }
+
+    localizations = module 'contents::localizations' {
+      metadata { doc 'Localizations: the texts of a Content and of its Media in each Locale.' }
+      Translations = struct 'struct Translations<T>' {
+        metadata {
+          doc 'A value a Metadata Provider has in several languages, such as a title or a poster.'
+        }
+        original = field 'original' {
+          metadata {
+            type 'Option<T>'
+            doc 'The value in the Content\'s original language, or the one its Metadata Provider gives when it doesn\'t say the language'
+          }
+        }
+        translated = field 'translated' {
+          metadata {
+            type 'Vec<(Language, T)>'
+            doc 'The value in each language it\'s translated into.'
+          }
+        }
+      }
+    }
+
+    metadata_ = module 'contents::metadata' {
+      metadata {
+        doc 'Metadata: what the Metadata Providers, the catalogs that Content comes from, say about a Content, and the clients that ask them.'
+      }
+      MetadataProviders = struct 'struct MetadataProviders' {
+        metadata { doc 'The Metadata Providers that the instance finds Content in.' }
+        tmdb = field 'tmdb' {
+          metadata { type 'Tmdb' doc 'The Metadata Provider of Movies and TV Shows' }
+        }
+        sportarr = field 'sportarr' {
+          metadata { type 'Sportarr' doc 'The Metadata Provider of Sports Events' }
+        }
+        hardcover = field 'hardcover' {
+          metadata { type 'Hardcover' doc 'The Metadata Provider of Books' }
+        }
+        fetch = function 'fetch' {
+          metadata {
+            signature '(external_content_id) -> Option<ContentMetadata>'
+            doc 'Returns what the Content\'s Metadata Provider knows of it now, in every language it has, or None when it doesn\'t know it.'
+            visibility 'pub(super)'
+          }
+        }
+      }
+      Tmdb = struct 'struct Tmdb' {
+        metadata { doc 'TMDB, signed in with the API Read Access Token of the instance.' }
+        search = function 'search' {
+          metadata {
+            signature '(query, page, locale) -> SearchResults'
+            doc 'Returns a page of the Movies and TV Shows whose title matches the query, most relevant first, with their texts in the Locale\'s language.'
+          }
+        }
+        fetch_movie = function 'fetch_movie' {
+          metadata {
+            signature '(id) -> Option<ContentMetadata>'
+            doc 'Returns the Movie with this ID, in every language TMDB has it, or None when TMDB doesn\'t know it.'
+          }
+        }
+        fetch_tv_show = function 'fetch_tv_show' {
+          metadata {
+            signature '(id) -> Option<ContentMetadata>'
+            doc 'Returns the TV Show with this ID, with its TV Show Episodes from season 1, in every language TMDB has them, or None when TMDB doesn\'t know it.'
+          }
+        }
+      }
+      Sportarr = struct 'struct Sportarr' {
+        metadata { doc 'sportarr.net.' }
+        search = function 'search' {
+          metadata {
+            signature '(query, page) -> SearchResults'
+            doc 'Returns the Sports Events whose title has the query\'s words in order, ignoring case and punctuation, the latest first: `moicano nolan` finds \"UFC Fight Night 292 Moicano vs Nolan\".'
+          }
+        }
+        fetch_sports_event = function 'fetch_sports_event' {
+          metadata {
+            signature '(id) -> Option<ContentMetadata>'
+            doc 'Returns the Sports Event with this ID, with its one Media, or None when sportarr.net doesn\'t know it. sportarr.net doesn\'t say which language its texts are in, so they\'re its original ones.'
+          }
+        }
+      }
+      Hardcover = struct 'struct Hardcover' {
+        metadata {
+          doc 'Hardcover, signed in with the API token of the instance\'s Hardcover account.'
+        }
+        search = function 'search' {
+          metadata {
+            signature '(query, page) -> SearchResults'
+            doc 'Returns a page of the Books whose title, series, authors or ISBN match the query, the best matches first, and the most read on Hardcover among similar matches.'
+          }
+        }
+        fetch_book = function 'fetch_book' {
+          metadata {
+            signature '(id) -> Option<ContentMetadata>'
+            doc 'Returns the Book with this ID, or None when Hardcover doesn\'t know it.'
+          }
+        }
+      }
+      ContentMetadata = struct 'struct ContentMetadata' {
+        metadata {
+          doc 'A Content as its Metadata Provider describes it, in WatchClub\'s terms: what saving it writes, whatever its type.'
+        }
+        id = field 'id' { metadata { type 'ExternalContentId' } }
+        external_ids = field 'external_ids' {
+          metadata { type 'ExternalIds' doc 'Its IDs in other catalogs, such as IMDb\'s.' }
+        }
+        original_title = field 'original_title' { metadata { type 'String' } }
+        original_language = field 'original_language' {
+          metadata { type 'Option<String>' doc 'An ISO 639-1 code, such as `fr`' }
+        }
+        origin_country = field 'origin_country' {
+          metadata { type 'Option<String>' doc 'An ISO 3166-1 code, such as `FR`' }
+        }
+        release_date = field 'release_date' {
+          metadata { type 'Option<Date>' doc 'The day it came out, first aired or takes place' }
+        }
+        genres = field 'genres' { metadata { type 'Vec<Genre>' } }
+        rating = field 'rating' {
+          metadata {
+            type 'Option<f32>'
+            doc 'The average of its votes out of 10, to one decimal, when enough people voted'
+          }
+        }
+        backdrop = field 'backdrop' { metadata { type 'Option<Image>' } }
+        texts = field 'texts' { metadata { type 'ContentTranslations' } }
+        credits = field 'credits' {
+          metadata {
+            type 'Vec<CreditMetadata>'
+            doc 'Who made it and who\'s in it, in display order'
+          }
+        }
+        media = field 'media' {
+          metadata { type 'Vec<MediaMetadata>' doc 'What Users play inside it, each once' }
+        }
+      }
+    }
+
+    store = module 'contents::store' {
+      metadata {
+        doc 'The saved Content: how the database stores a Content\'s metadata, and reads it back in a Locale.'
+      }
+      save = function 'save' {
+        metadata {
+          signature '(metadata) -> ContentId'
+          doc 'Saves the Content as its metadata describes it, in one transaction: inserts it, or updates what changed, and deletes the credits and Media its Metadata Provider no longer lists.'
+          visibility 'pub(super)'
+        }
+      }
+      find_by_external_id = function 'find_by_external_id' {
+        metadata {
+          signature '(external_content_id, locale) -> Option<SavedContent>'
+          doc 'Returns the saved Content with this External ID, with its texts in the Locale, or None when nobody opened it yet.'
+          visibility 'pub(super)'
+        }
+      }
+      list_media = function 'list_media' {
+        metadata {
+          signature '(content_id, locale) -> Vec<Media>'
+          doc 'Returns the Content\'s Media in order, such as a TV Show\'s Episodes by season and episode, with their texts in the Locale.'
+        }
+      }
+      external_content_id = function 'external_content_id' {
+        metadata {
+          signature '(content_id) -> Option<ExternalContentId>'
+          doc 'Returns the External ID of the Content with this ID, or None when there\'s no such Content.'
+          visibility 'pub(super)'
+        }
+      }
+    }
+  }
+}

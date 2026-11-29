@@ -15,7 +15,7 @@ ruff = "0.17.4"
 [settings]
 lockfile = true
 
-# The Git-ignored local settings: DATABASE_URL, PORT, WEB_PORT, RCT_METRO_PORT
+# The Git-ignored local settings: DATABASE_URL, PORT, WEB_PORT, RCT_METRO_PORT, C4_PORT
 [env]
 _.file = ".env"
 # Where `pnpm dev` runs this worktree's dev processes, and where `process-compose` finds them
