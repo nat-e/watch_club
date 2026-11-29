@@ -170,10 +170,7 @@ views {
     include watchclub.server.domains.sources.**
   }
 
-  // 5. The use cases. Each lists its participants in order: the people, the apps, the server, then
-  // the systems it calls. A call from an app to the API shows the endpoint, with its main
-  // parameters as its technology, and the API's call into a domain opens the sequence of that
-  // call, a view 6
+  // 5. The use cases
 
   dynamic view redeem-invitation {
     title '5. Use Case: Redeem an Invitation'
@@ -470,9 +467,7 @@ views {
     watchclub.web <- watchclub.server.api 'the changed Source, or the error to fix, such as a local root folder WatchClub can\'t read'
   }
 
-  // 6. The calls of the domains that the use cases open. Each lists the API or the Jobs component,
-  // which calls the domain, then the domain's frame with its modules in the order they show, then
-  // the systems they call
+  // 6. The calls of the domains that the use cases open
 
   dynamic view accounts-invitations-redeem {
     title '6. accounts::invitations::redeem'
