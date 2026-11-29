@@ -24,6 +24,7 @@ Read LikeC4's skill, `node_modules/likec4/skills/likec4-dsl/SKILL.md`, for the s
 - A function's `signature`, and the first sentence of its doc comment as `doc`, are metadata, so that a diff can change them. So are a field's or a single-value struct's `type`, and the `visibility` of what isn't public.
 - A signature leaves out the database pool, the clients and the encryption key the function takes, and shows what it returns when it succeeds: errors come in a `Result`.
 - The tables are as the migrations create them, without `inserted_at`. A column has its type and keys in its `type`, and a table or a column a note in its `doc`. A foreign key is a relationship between two columns.
+- No relationship links the API or the Jobs component to one domain, or one domain to another: those of the Domains component cover them. The use cases and calls, the views 5 and 6, show which domain calls which.
 
 ## Views
 
