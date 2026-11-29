@@ -569,6 +569,346 @@ starts a session`" .-> WatchclubDatabase
   linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
+### 5. Use Case: Set up WatchClub
+
+The first visitor of a new Instance, which has no Instance Administrator yet, creates the
+Instance Administrator in Setup. The web app's calls show the API's endpoint, over its main
+parameters, and the API's calls the Accounts domain's function.
+
+```mermaid
+---
+title: "5. Use Case: Set up WatchClub"
+---
+graph LR
+  Administrator@{ icon: "fa:user", shape: rounded, label: "Instance Administrator" }
+  WatchclubWeb@{ shape: rounded, label: "Web app" }
+  WatchclubServerApi@{ shape: rectangle, label: "API" }
+  WatchclubServerDomainsAccounts@{ shape: rectangle, label: "Accounts" }
+  WatchclubDatabase@{ shape: disk, label: "Database" }
+  Administrator -. "`opens WatchClub for the first time`" .-> WatchclubWeb
+  WatchclubWeb -. "`GET /api/instance`" .-> WatchclubServerApi
+  WatchclubServerApi -. "`instance_administrator::exists()`" .-> WatchclubServerDomainsAccounts
+  WatchclubServerDomainsAccounts -. "`looks for the Instance Administrator`" .-> WatchclubDatabase
+  WatchclubServerApi -. "`needs_setup, so the web app opens Setup`" .-> WatchclubWeb
+  Administrator -. "`chooses a Username and a password`" .-> WatchclubWeb
+  WatchclubWeb -. "`POST /api/instance/administrator`" .-> WatchclubServerApi
+  WatchclubServerApi -. "`instance_administrator::create(username, 
+password, locale)`" .-> WatchclubServerDomainsAccounts
+  WatchclubServerDomainsAccounts -. "`creates the Instance Administrator, and 
+starts a session`" .-> WatchclubDatabase
+  WatchclubServerApi -. "`signs the Instance Administrator in, 
+with a session cookie`" .-> WatchclubWeb
+  classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class WatchclubWeb,WatchclubDatabase primary
+  classDef sky fill:#0284c7,stroke:#0369a1,color:#f0f9ff
+  class WatchclubServerApi,WatchclubServerDomainsAccounts sky
+  linkStyle 0,1,2,3,4,5,6,7,8,9 stroke:#8D8D8D,stroke-dasharray:8 4
+```
+
+### 5. Use Case: Sign in
+
+A User signs in with their Username and password: on the web app, which keeps them signed in
+with a session cookie, or on the mobile app, which keeps a session token and sends it with
+every request. The apps' calls show the API's endpoint, over its main parameters, and the
+API's call the Accounts domain's function.
+
+```mermaid
+---
+title: "5. Use Case: Sign in"
+---
+graph LR
+  User@{ icon: "fa:user", shape: rounded, label: "User" }
+  WatchclubWeb@{ shape: rounded, label: "Web app" }
+  WatchclubMobile@{ shape: rounded, label: "Mobile app" }
+  WatchclubServerApi@{ shape: rectangle, label: "API" }
+  WatchclubServerDomainsAccounts@{ shape: rectangle, label: "Accounts" }
+  WatchclubDatabase@{ shape: disk, label: "Database" }
+  User -. "`enters their Username and password`" .-> WatchclubWeb
+  WatchclubWeb -. "`POST /api/auth/login`" .-> WatchclubServerApi
+  WatchclubServerApi -. "`sessions::sign_in(username, password)`" .-> WatchclubServerDomainsAccounts
+  WatchclubServerDomainsAccounts -. "`finds the User, and starts a session 
+when the password is theirs`" .-> WatchclubDatabase
+  WatchclubServerApi -. "`signs the User in, with a session cookie`" .-> WatchclubWeb
+  User -. "`enters the Instance's address, their 
+Username and password`" .-> WatchclubMobile
+  WatchclubMobile -. "`POST /api/auth/login/token`" .-> WatchclubServerApi
+  WatchclubServerApi -. "`sessions::sign_in(username, password)`" .-> WatchclubServerDomainsAccounts
+  WatchclubServerDomainsAccounts -. "`finds the User, and starts a session 
+when the password is theirs`" .-> WatchclubDatabase
+  WatchclubServerApi -. "`signs the User in, with a session token`" .-> WatchclubMobile
+  classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class WatchclubWeb,WatchclubMobile,WatchclubDatabase primary
+  classDef sky fill:#0284c7,stroke:#0369a1,color:#f0f9ff
+  class WatchclubServerApi,WatchclubServerDomainsAccounts sky
+  linkStyle 0,1,2,3,4,5,6,7,8,9 stroke:#8D8D8D,stroke-dasharray:8 4
+```
+
+### 5. Use Case: Change a password
+
+A signed-in User changes their password in Settings, with their current one, and is signed
+out on their other devices. The web app's calls show the API's endpoint, over its main
+parameters, and the API's calls the Accounts domain's function.
+
+```mermaid
+---
+title: "5. Use Case: Change a password"
+---
+graph LR
+  User@{ icon: "fa:user", shape: rounded, label: "User" }
+  WatchclubWeb@{ shape: rounded, label: "Web app" }
+  WatchclubServerApi@{ shape: rectangle, label: "API" }
+  WatchclubServerDomainsAccounts@{ shape: rectangle, label: "Accounts" }
+  WatchclubDatabase@{ shape: disk, label: "Database" }
+  User -. "`types their current password, and a new 
+one twice, in Settings`" .-> WatchclubWeb
+  WatchclubWeb -. "`PUT /api/me/password`" .-> WatchclubServerApi
+  WatchclubServerApi -. "`users::change_password(user_id, 
+current_session, current_password, 
+new_password)`" .-> WatchclubServerDomainsAccounts
+  WatchclubServerDomainsAccounts -. "`checks the current password`" .-> WatchclubDatabase
+  WatchclubServerDomainsAccounts -. "`saves the new password, signs the User 
+out on their other devices, and cancels 
+their Password Reset Link`" .-> WatchclubDatabase
+  WatchclubServerApi -. "`changed, or the current password is 
+wrong, or the new one breaks the rules`" .-> WatchclubWeb
+  classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class WatchclubWeb,WatchclubDatabase primary
+  classDef sky fill:#0284c7,stroke:#0369a1,color:#f0f9ff
+  class WatchclubServerApi,WatchclubServerDomainsAccounts sky
+  linkStyle 0,1,2,3,4,5 stroke:#8D8D8D,stroke-dasharray:8 4
+```
+
+### 5. Use Case: Reset a forgotten password
+
+The Instance Administrator creates a Password Reset Link for a User who forgot their password,
+and shares it. The User opens it and chooses a new password, which signs them out everywhere.
+The web app's calls show the API's endpoint, over its main parameters, and the API's calls the
+Accounts domain's function.
+
+```mermaid
+---
+title: "5. Use Case: Reset a forgotten password"
+---
+graph LR
+  Administrator@{ icon: "fa:user", shape: rounded, label: "Instance Administrator" }
+  User@{ icon: "fa:user", shape: rounded, label: "User" }
+  WatchclubWeb@{ shape: rounded, label: "Web app" }
+  WatchclubServerApi@{ shape: rectangle, label: "API" }
+  WatchclubServerDomainsAccounts@{ shape: rectangle, label: "Accounts" }
+  WatchclubDatabase@{ shape: disk, label: "Database" }
+  Administrator -. "`creates a Password Reset Link for a 
+User, and shares it`" .-> WatchclubWeb
+  WatchclubWeb -. "`POST 
+/api/users/{user_id}/password-reset-link`" .-> WatchclubServerApi
+  WatchclubServerApi -. "`users::create_password_reset_link(user_id)`" .-> WatchclubServerDomainsAccounts
+  WatchclubServerDomainsAccounts -. "`saves it, in place of the User's last 
+link`" .-> WatchclubDatabase
+  WatchclubServerApi -. "`the link's token`" .-> WatchclubWeb
+  User -. "`opens the link`" .-> WatchclubWeb
+  WatchclubWeb -. "`GET /api/password-reset`" .-> WatchclubServerApi
+  WatchclubServerApi -. "`users::password_reset_username(token)`" .-> WatchclubServerDomainsAccounts
+  WatchclubServerDomainsAccounts -. "`finds whose link it is, unless it 
+expired`" .-> WatchclubDatabase
+  WatchclubServerApi -. "`the User's username, or none when the 
+link no longer works`" .-> WatchclubWeb
+  User -. "`chooses a new password`" .-> WatchclubWeb
+  WatchclubWeb -. "`POST /api/password-reset`" .-> WatchclubServerApi
+  WatchclubServerApi -. "`users::reset_password(token, password)`" .-> WatchclubServerDomainsAccounts
+  WatchclubServerDomainsAccounts -. "`deletes the link, changes the password, 
+and signs the User out everywhere`" .-> WatchclubDatabase
+  classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class WatchclubWeb,WatchclubDatabase primary
+  classDef sky fill:#0284c7,stroke:#0369a1,color:#f0f9ff
+  class WatchclubServerApi,WatchclubServerDomainsAccounts sky
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13 stroke:#8D8D8D,stroke-dasharray:8 4
+```
+
+### 5. Use Case: Search for Content
+
+A User searches for Movies and TV Shows, Sports Events or Books, which the Contents domain
+looks for at the Metadata Provider of their scope. The web app's calls show the API's
+endpoint, over its main parameters, and the API's calls the Contents domain's function.
+
+```mermaid
+---
+title: "5. Use Case: Search for Content"
+---
+graph LR
+  User@{ icon: "fa:user", shape: rounded, label: "User" }
+  WatchclubWeb@{ shape: rounded, label: "Web app" }
+  WatchclubServerApi@{ shape: rectangle, label: "API" }
+  WatchclubServerDomainsContents@{ shape: rectangle, label: "Contents" }
+  MetadataProvidersTmdb@{ shape: rectangle, label: "TMDB" }
+  MetadataProvidersSportarr@{ shape: rectangle, label: "sportarr.net" }
+  MetadataProvidersHardcover@{ shape: rectangle, label: "Hardcover" }
+  User -. "`picks Movies and TV Shows, Sports Events 
+or Books, and types what they look for`" .-> WatchclubWeb
+  WatchclubWeb -. "`GET /api/search`" .-> WatchclubServerApi
+  WatchclubServerApi -. "`contents::search(query, scope, page, 
+locale)`" .-> WatchclubServerDomainsContents
+  WatchclubServerDomainsContents -. "`searches TMDB, in the User's language`" .-> MetadataProvidersTmdb
+  WatchclubServerDomainsContents -. "`searches sportarr.net`" .-> MetadataProvidersSportarr
+  WatchclubServerDomainsContents -. "`searches Hardcover`" .-> MetadataProvidersHardcover
+  WatchclubServerApi -. "`a page of results, and the next page's 
+number, which the web app asks for when 
+the User scrolls to the end`" .-> WatchclubWeb
+  classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class WatchclubWeb primary
+  classDef sky fill:#0284c7,stroke:#0369a1,color:#f0f9ff
+  class WatchclubServerApi,WatchclubServerDomainsContents sky
+  classDef gray fill:#737373,stroke:#525252,color:#fafafa
+  class MetadataProvidersTmdb,MetadataProvidersSportarr,MetadataProvidersHardcover gray
+  linkStyle 0,1,2,3,4,5,6 stroke:#8D8D8D,stroke-dasharray:8 4
+```
+
+### 5. Use Case: Open a Content page
+
+A User opens the page of a Movie, a TV Show, a Sports Event or a Book. The first time anyone
+opens it, the server saves it from its Metadata Provider; when it was saved over a day ago, a
+job saves it again later. The web app's calls show the API's endpoint, over its main
+parameters, and the API's and the Jobs component's calls the Contents domain's function.
+
+```mermaid
+---
+title: "5. Use Case: Open a Content page"
+---
+graph LR
+  User@{ icon: "fa:user", shape: rounded, label: "User" }
+  WatchclubWeb@{ shape: rounded, label: "Web app" }
+  WatchclubServerApi@{ shape: rectangle, label: "API" }
+  WatchclubServerDomainsContents@{ shape: rectangle, label: "Contents" }
+  WatchclubDatabase@{ shape: disk, label: "Database" }
+  WatchclubServerJobs@{ shape: rectangle, label: "Jobs" }
+  MetadataProviders@{ shape: rectangle, label: "Metadata Providers" }
+  User -. "`opens the page of a Movie, a TV Show, a 
+Sports Event or a Book`" .-> WatchclubWeb
+  WatchclubWeb -. "`GET 
+/api/contents/{content_type}/{external_id}`" .-> WatchclubServerApi
+  WatchclubServerApi -. "`contents::get_by_external_id(external_content_id, 
+locale)`" .-> WatchclubServerDomainsContents
+  WatchclubServerDomainsContents -. "`finds the saved Content, in the User's 
+Locale`" .-> WatchclubDatabase
+  WatchclubServerDomainsContents -. "`queues a job that saves it again`" .-> WatchclubServerJobs
+  WatchclubServerDomainsContents -. "`fetches it`" .-> MetadataProviders
+  WatchclubServerDomainsContents -. "`saves it, with its Media, and reads it 
+back in the User's Locale`" .-> WatchclubDatabase
+  WatchclubServerApi -. "`the Content, or not found when its 
+Metadata Provider doesn't know it`" .-> WatchclubWeb
+  User -. "`opens a TV Show's Episodes`" .-> WatchclubWeb
+  WatchclubWeb -. "`GET /api/contents/{content_id}/media`" .-> WatchclubServerApi
+  WatchclubServerApi -. "`contents::list_media(content_id, locale)`" .-> WatchclubServerDomainsContents
+  WatchclubServerDomainsContents -. "`reads its Media in order, in the User's 
+Locale`" .-> WatchclubDatabase
+  WatchclubServerJobs -. "`contents::refresh(content_id)`" .-> WatchclubServerDomainsContents
+  WatchclubServerDomainsContents -. "`fetches it again`" .-> MetadataProviders
+  WatchclubServerDomainsContents -. "`saves what changed`" .-> WatchclubDatabase
+  classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class WatchclubWeb,WatchclubDatabase primary
+  classDef sky fill:#0284c7,stroke:#0369a1,color:#f0f9ff
+  class WatchclubServerApi,WatchclubServerDomainsContents,WatchclubServerJobs sky
+  classDef gray fill:#737373,stroke:#525252,color:#fafafa
+  class MetadataProviders gray
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14 stroke:#8D8D8D,stroke-dasharray:8 4
+```
+
+### 5. Use Case: Add a Radarr, Sonarr or Sportarr Source
+
+The Instance Administrator adds a Radarr Source: WatchClub checks the app's address and API
+key, and lists its quality profiles and root folders, which the Instance Administrator chooses
+the Source's from. Sonarr and Sportarr Sources work the same way. The web app's calls show the
+API's endpoint, over its main parameters, and the API's calls the Sources domain's function.
+
+```mermaid
+---
+title: "5. Use Case: Add a Radarr, Sonarr or Sportarr Source"
+---
+graph LR
+  Administrator@{ icon: "fa:user", shape: rounded, label: "Instance Administrator" }
+  WatchclubWeb@{ shape: rounded, label: "Web app" }
+  WatchclubServerApi@{ shape: rectangle, label: "API" }
+  WatchclubServerDomainsSources@{ shape: rectangle, label: "Sources" }
+  ExternalSourcesRadarr@{ shape: rectangle, label: "Radarr" }
+  WatchclubDatabase@{ shape: disk, label: "Database" }
+  Administrator -. "`enters Radarr's address and API key`" .-> WatchclubWeb
+  WatchclubWeb -. "`POST 
+/api/sources/test-servarr-connection`" .-> WatchclubServerApi
+  WatchclubServerApi -. "`servarr::test_connection(app, url, 
+api_key)`" .-> WatchclubServerDomainsSources
+  WatchclubServerDomainsSources -. "`checks it's Radarr, and gets its quality 
+profiles and root folders`" .-> ExternalSourcesRadarr
+  WatchclubServerApi -. "`the quality profiles and root folders, 
+or whether the address or the API key is 
+wrong`" .-> WatchclubWeb
+  Administrator -. "`chooses a quality profile and a root 
+folder`" .-> WatchclubWeb
+  WatchclubWeb -. "`POST /api/sources`" .-> WatchclubServerApi
+  WatchclubServerApi -. "`servarr::create(app, configuration, 
+api_key)`" .-> WatchclubServerDomainsSources
+  WatchclubServerDomainsSources -. "`saves the Source, with its API key 
+encrypted`" .-> WatchclubDatabase
+  classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class WatchclubWeb,WatchclubDatabase primary
+  classDef sky fill:#0284c7,stroke:#0369a1,color:#f0f9ff
+  class WatchclubServerApi,WatchclubServerDomainsSources sky
+  classDef gray fill:#737373,stroke:#525252,color:#fafafa
+  class ExternalSourcesRadarr gray
+  linkStyle 0,1,2,3,4,5,6,7,8 stroke:#8D8D8D,stroke-dasharray:8 4
+```
+
+### 5. Use Case: Change a Source
+
+The Instance Administrator changes the Source Configuration of a Radarr, Sonarr or Sportarr
+Source: the web app tests the connection to the app, with the saved API key unless they enter
+a new one, then saves it. Radarr stands for the three apps. The web app's calls show the API's
+endpoint, over its main parameters, and the API's calls the Sources domain's function.
+
+```mermaid
+---
+title: "5. Use Case: Change a Source"
+---
+graph LR
+  Administrator@{ icon: "fa:user", shape: rounded, label: "Instance Administrator" }
+  WatchclubWeb@{ shape: rounded, label: "Web app" }
+  WatchclubServerApi@{ shape: rectangle, label: "API" }
+  WatchclubServerDomainsSources@{ shape: rectangle, label: "Sources" }
+  WatchclubDatabase@{ shape: disk, label: "Database" }
+  ExternalSourcesRadarr@{ shape: rectangle, label: "Radarr" }
+  Administrator -. "`changes the app's URL, and enters a new 
+API key, or none to keep the saved one`" .-> WatchclubWeb
+  WatchclubWeb -. "`POST 
+/api/sources/{id}/test-servarr-connection`" .-> WatchclubServerApi
+  WatchclubServerApi -. "`servarr::test_saved_connection(id, url, 
+api_key)`" .-> WatchclubServerDomainsSources
+  WatchclubServerDomainsSources -. "`finds the Source and its saved API key`" .-> WatchclubDatabase
+  WatchclubServerDomainsSources -. "`checks that it answers and takes the API 
+key, and lists its quality profiles and 
+root folders`" .-> ExternalSourcesRadarr
+  WatchclubServerApi -. "`the app's quality profiles and root 
+folders, or whether its URL or API key 
+is wrong`" .-> WatchclubWeb
+  Administrator -. "`chooses a quality profile, a root 
+folder, and where WatchClub sees that 
+folder`" .-> WatchclubWeb
+  WatchclubWeb -. "`PUT /api/sources/{id}`" .-> WatchclubServerApi
+  WatchclubServerApi -. "`sources::get(id)`" .-> WatchclubServerDomainsSources
+  WatchclubServerDomainsSources -. "`finds the Source, whose Source Type and 
+Media Type the change must keep`" .-> WatchclubDatabase
+  WatchclubServerApi -. "`servarr::update(id, configuration, 
+api_key)`" .-> WatchclubServerDomainsSources
+  WatchclubServerDomainsSources -. "`saves the configuration, and the new API 
+key, encrypted, when there is one`" .-> WatchclubDatabase
+  WatchclubServerApi -. "`the changed Source, or the error to fix, 
+such as a local root folder WatchClub 
+can't read`" .-> WatchclubWeb
+  classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class WatchclubWeb,WatchclubDatabase primary
+  classDef sky fill:#0284c7,stroke:#0369a1,color:#f0f9ff
+  class WatchclubServerApi,WatchclubServerDomainsSources sky
+  classDef gray fill:#737373,stroke:#525252,color:#fafafa
+  class ExternalSourcesRadarr gray
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12 stroke:#8D8D8D,stroke-dasharray:8 4
+```
+
 ### 6. Account Invitation Redeem
 
 accounts::invitations::redeem, which the API calls to create a User with an Invitation's code,
@@ -609,5 +949,376 @@ longer works`" .-> WatchclubServerDomainsAccounts.Invitations
   classDef blue fill:#3b82f6,stroke:#2563eb,color:#eff6ff
   class WatchclubServerDomainsAccounts.Invitations,WatchclubServerDomainsAccounts.Users,WatchclubServerDomainsAccounts.Sessions blue
   linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12 stroke:#8D8D8D,stroke-dasharray:8 4
+```
+
+### 6. Account Instance Administrator Create
+
+accounts::instance_administrator::create, which the API calls to create the Instance
+Administrator, in the use case Set up WatchClub: the functions each module of the Accounts
+domain calls in the next, to the database, and what comes back when it matters. Calls to the
+database are its SQL statements, in one transaction from BEGIN to COMMIT. A unique index lets
+the users table hold only one Instance Administrator, so when Setup already ran, the INSERT
+fails and nothing is created.
+
+```mermaid
+---
+title: "6. Account Instance Administrator Create"
+---
+graph LR
+  WatchclubServerApi@{ shape: rectangle, label: "API" }
+  subgraph WatchclubServerDomainsAccounts["`Accounts`"]
+    WatchclubServerDomainsAccounts.Instance_administrator@{ shape: rectangle, label: "accounts::instance_administrator" }
+    WatchclubServerDomainsAccounts.Users@{ shape: rectangle, label: "accounts::users" }
+    WatchclubServerDomainsAccounts.Sessions@{ shape: rectangle, label: "accounts::sessions" }
+  end
+  WatchclubDatabase@{ shape: disk, label: "Database" }
+  WatchclubServerApi -. "`create(username, password, locale)`" .-> WatchclubServerDomainsAccounts.Instance_administrator
+  WatchclubServerDomainsAccounts.Instance_administrator -. "`Password::hash()`" .-> WatchclubServerDomainsAccounts.Users
+  WatchclubServerDomainsAccounts.Users -. "`password_hash`" .-> WatchclubServerDomainsAccounts.Instance_administrator
+  WatchclubServerDomainsAccounts.Instance_administrator -. "`BEGIN`" .-> WatchclubDatabase
+  WatchclubServerDomainsAccounts.Instance_administrator -. "`insert(username, password_hash, locale, 
+is_instance_administrator: true)`" .-> WatchclubServerDomainsAccounts.Users
+  WatchclubServerDomainsAccounts.Users -. "`INSERT INTO users`" .-> WatchclubDatabase
+  WatchclubServerDomainsAccounts.Users -. "`the CurrentUser, or a unique violation 
+when Setup already ran`" .-> WatchclubServerDomainsAccounts.Instance_administrator
+  WatchclubServerDomainsAccounts.Instance_administrator -. "`create(user_id)`" .-> WatchclubServerDomainsAccounts.Sessions
+  WatchclubServerDomainsAccounts.Sessions -. "`INSERT INTO sessions`" .-> WatchclubDatabase
+  WatchclubServerDomainsAccounts.Sessions -. "`the SessionToken`" .-> WatchclubServerDomainsAccounts.Instance_administrator
+  WatchclubServerDomainsAccounts.Instance_administrator -. "`COMMIT`" .-> WatchclubDatabase
+  WatchclubServerDomainsAccounts.Instance_administrator -. "`(CurrentUser, SessionToken)`" .-> WatchclubServerApi
+  classDef gray fill:#737373,stroke:#525252,color:#fafafa
+  class WatchclubServerApi,WatchclubDatabase gray
+  classDef blue fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class WatchclubServerDomainsAccounts.Instance_administrator,WatchclubServerDomainsAccounts.Users,WatchclubServerDomainsAccounts.Sessions blue
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11 stroke:#8D8D8D,stroke-dasharray:8 4
+```
+
+### 6. Account Session Sign In
+
+accounts::sessions::sign_in, which the API calls to sign a User in with their Username and
+password, in the use case Sign in: the functions each module of the Accounts domain calls in
+the next, to the database, and what comes back when it matters. The users module hashes the
+password even when no User has the username, so the time to answer doesn't tell which
+usernames exist.
+
+```mermaid
+---
+title: "6. Account Session Sign In"
+---
+graph LR
+  WatchclubServerApi@{ shape: rectangle, label: "API" }
+  subgraph WatchclubServerDomainsAccounts["`Accounts`"]
+    WatchclubServerDomainsAccounts.Sessions@{ shape: rectangle, label: "accounts::sessions" }
+    WatchclubServerDomainsAccounts.Users@{ shape: rectangle, label: "accounts::users" }
+  end
+  WatchclubDatabase@{ shape: disk, label: "Database" }
+  WatchclubServerApi -. "`sign_in(username, password)`" .-> WatchclubServerDomainsAccounts.Sessions
+  WatchclubServerDomainsAccounts.Sessions -. "`check_credentials(username, password)`" .-> WatchclubServerDomainsAccounts.Users
+  WatchclubServerDomainsAccounts.Users -. "`SELECT FROM users WHERE username`" .-> WatchclubDatabase
+  WatchclubDatabase -. "`the User and their password_hash, or 
+none`" .-> WatchclubServerDomainsAccounts.Users
+  WatchclubServerDomainsAccounts.Users -. "`the CurrentUser, or none for a wrong 
+username or password`" .-> WatchclubServerDomainsAccounts.Sessions
+  WatchclubServerDomainsAccounts.Sessions -. "`INSERT INTO sessions`" .-> WatchclubDatabase
+  WatchclubServerDomainsAccounts.Sessions -. "`(CurrentUser, SessionToken), or 
+WrongCredentials`" .-> WatchclubServerApi
+  classDef gray fill:#737373,stroke:#525252,color:#fafafa
+  class WatchclubServerApi,WatchclubDatabase gray
+  classDef blue fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class WatchclubServerDomainsAccounts.Sessions,WatchclubServerDomainsAccounts.Users blue
+  linkStyle 0,1,2,3,4,5,6 stroke:#8D8D8D,stroke-dasharray:8 4
+```
+
+### 6. Account User Change Password
+
+accounts::users::change_password, which the API calls to change the signed-in User's
+password, in the use case Change a password: the calls of the Accounts domain's users module
+to the database, and what comes back when it matters. Calls to the database are its SQL
+statements. The UPDATE only changes the password while it's still the one checked, rather
+than one a Password Reset Link set meanwhile, in the statement that signs out the User's
+other sessions and cancels their Password Reset Link.
+
+```mermaid
+---
+title: "6. Account User Change Password"
+---
+graph LR
+  WatchclubServerApi@{ shape: rectangle, label: "API" }
+  subgraph WatchclubServerDomainsAccounts["`Accounts`"]
+    WatchclubServerDomainsAccounts.Users@{ shape: rectangle, label: "accounts::users" }
+  end
+  WatchclubDatabase@{ shape: disk, label: "Database" }
+  WatchclubServerApi -. "`change_password(user_id, 
+current_session, current_password, 
+new_password)`" .-> WatchclubServerDomainsAccounts.Users
+  WatchclubServerDomainsAccounts.Users -. "`SELECT password_hash FROM users`" .-> WatchclubDatabase
+  WatchclubDatabase -. "`the password_hash, which 
+current_password must match`" .-> WatchclubServerDomainsAccounts.Users
+  WatchclubServerDomainsAccounts.Users -. "`WrongPassword`" .-> WatchclubServerApi
+  WatchclubServerDomainsAccounts.Users -. "`UPDATE users: the new password_hash, 
+with DELETE FROM sessions but the 
+current one and FROM 
+password_reset_links`" .-> WatchclubDatabase
+  WatchclubServerDomainsAccounts.Users -. "`nothing, or WrongPassword when a 
+Password Reset Link changed it meanwhile`" .-> WatchclubServerApi
+  classDef gray fill:#737373,stroke:#525252,color:#fafafa
+  class WatchclubServerApi,WatchclubDatabase gray
+  classDef blue fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class WatchclubServerDomainsAccounts.Users blue
+  linkStyle 0,1,2,3,4,5 stroke:#8D8D8D,stroke-dasharray:8 4
+```
+
+### 6. Content Search
+
+contents::search, which the API calls to find Content, in the use case Search for Content: the
+functions each module of the Contents domain calls in the next, to the Metadata Providers,
+and what comes back when it matters. The scope picks the Metadata Provider. TMDB's pages also
+list people, so when a page has no Movies or TV Shows, the search reads the next one, so that
+the apps don't load pages that show nothing.
+
+```mermaid
+---
+title: "6. Content Search"
+---
+graph LR
+  WatchclubServerApi@{ shape: rectangle, label: "API" }
+  subgraph WatchclubServerDomainsContents["`Contents`"]
+    WatchclubServerDomainsContents.Contents@{ shape: rectangle, label: "contents" }
+    WatchclubServerDomainsContents.Metadata_@{ shape: rectangle, label: "contents::metadata" }
+  end
+  MetadataProvidersTmdb@{ shape: rectangle, label: "TMDB" }
+  MetadataProvidersSportarr@{ shape: rectangle, label: "sportarr.net" }
+  MetadataProvidersHardcover@{ shape: rectangle, label: "Hardcover" }
+  WatchclubServerApi -. "`search(query, scope, page, locale)`" .-> WatchclubServerDomainsContents.Contents
+  WatchclubServerDomainsContents.Contents -. "`Tmdb::search(query, page, locale)`" .-> WatchclubServerDomainsContents.Metadata_
+  WatchclubServerDomainsContents.Metadata_ -. "`GET /3/search/multi`" .-> MetadataProvidersTmdb
+  MetadataProvidersTmdb -. "`a page of Movies, TV Shows and people, 
+in the Locale's language`" .-> WatchclubServerDomainsContents.Metadata_
+  WatchclubServerDomainsContents.Contents -. "`Sportarr::search(query, page)`" .-> WatchclubServerDomainsContents.Metadata_
+  WatchclubServerDomainsContents.Metadata_ -. "`GET /api/v2/json/search/event/{pattern}`" .-> MetadataProvidersSportarr
+  MetadataProvidersSportarr -. "`every match, 25 at most, so no next page`" .-> WatchclubServerDomainsContents.Metadata_
+  WatchclubServerDomainsContents.Contents -. "`Hardcover::search(query, page)`" .-> WatchclubServerDomainsContents.Metadata_
+  WatchclubServerDomainsContents.Metadata_ -. "`POST /v1/graphql: query SearchBooks`" .-> MetadataProvidersHardcover
+  MetadataProvidersHardcover -. "`a page of 20 Books, and how many match`" .-> WatchclubServerDomainsContents.Metadata_
+  WatchclubServerDomainsContents.Contents -. "`SearchResults: the results, and the next 
+page's number, or none on the last one`" .-> WatchclubServerApi
+  classDef gray fill:#737373,stroke:#525252,color:#fafafa
+  class WatchclubServerApi,MetadataProvidersTmdb,MetadataProvidersSportarr,MetadataProvidersHardcover gray
+  classDef blue fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class WatchclubServerDomainsContents.Contents,WatchclubServerDomainsContents.Metadata_ blue
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10 stroke:#8D8D8D,stroke-dasharray:8 4
+```
+
+### 6. Content Get By External ID
+
+contents::get_by_external_id, which the API calls to show a Content's page, in the use case
+Open a Content page: the functions each module of the Contents domain calls in the next, to
+the Jobs component, the database and the Metadata Providers, and what comes back when it
+matters. Calls to the database are its SQL statements, and calls to the Metadata Providers
+their requests. A saved Content shows at once, even over a day old: a job saves it again for
+the next views. Saving writes every table in one transaction from BEGIN to COMMIT: each INSERT
+updates the rows that already exist, and the DELETEs remove the credits and Media its
+Metadata Provider no longer lists.
+
+```mermaid
+---
+title: "6. Content Get By External ID"
+---
+graph LR
+  WatchclubServerApi@{ shape: rectangle, label: "API" }
+  subgraph WatchclubServerDomainsContents["`Contents`"]
+    WatchclubServerDomainsContents.Contents@{ shape: rectangle, label: "contents" }
+    WatchclubServerDomainsContents.Store@{ shape: rectangle, label: "contents::store" }
+    WatchclubServerDomainsContents.Metadata_@{ shape: rectangle, label: "contents::metadata" }
+  end
+  WatchclubServerJobs@{ shape: rectangle, label: "Jobs" }
+  WatchclubDatabase@{ shape: disk, label: "Database" }
+  MetadataProvidersTmdb@{ shape: rectangle, label: "TMDB" }
+  MetadataProvidersSportarr@{ shape: rectangle, label: "sportarr.net" }
+  MetadataProvidersHardcover@{ shape: rectangle, label: "Hardcover" }
+  WatchclubServerApi -. "`get_by_external_id(external_content_id, 
+locale)`" .-> WatchclubServerDomainsContents.Contents
+  WatchclubServerDomainsContents.Contents -. "`find_by_external_id(external_content_id, 
+locale)`" .-> WatchclubServerDomainsContents.Store
+  WatchclubServerDomainsContents.Store -. "`SELECT FROM contents and 
+content_localizations, in the Locale, 
+then FROM content_credits`" .-> WatchclubDatabase
+  WatchclubServerDomainsContents.Store -. "`the saved Content, or none when nobody 
+opened it yet`" .-> WatchclubServerDomainsContents.Contents
+  WatchclubServerDomainsContents.Contents -. "`enqueue(RefreshContent { content_id })`" .-> WatchclubServerJobs
+  WatchclubServerJobs -. "`INSERT INTO jobs`" .-> WatchclubDatabase
+  WatchclubServerDomainsContents.Contents -. "`the saved Content`" .-> WatchclubServerApi
+  WatchclubServerDomainsContents.Contents -. "`MetadataProviders::fetch(external_content_id)`" .-> WatchclubServerDomainsContents.Metadata_
+  WatchclubServerDomainsContents.Metadata_ -. "`GET /3/movie/{id}, with its 
+translations, images, videos and credits`" .-> MetadataProvidersTmdb
+  WatchclubServerDomainsContents.Metadata_ -. "`GET /3/tv/{id}, with its translations, 
+images, videos, credits and first 15 
+seasons`" .-> MetadataProvidersTmdb
+  WatchclubServerDomainsContents.Metadata_ -. "`GET /3/tv/{id} for the seasons left, 20 
+at a time in each Locale`" .-> MetadataProvidersTmdb
+  WatchclubServerDomainsContents.Metadata_ -. "`GET /api/v2/json/lookup/event/{id}`" .-> MetadataProvidersSportarr
+  WatchclubServerDomainsContents.Metadata_ -. "`POST /v1/graphql: books_by_pk(id)`" .-> MetadataProvidersHardcover
+  WatchclubServerDomainsContents.Metadata_ -. "`the ContentMetadata, or none when its 
+Metadata Provider doesn't know it`" .-> WatchclubServerDomainsContents.Contents
+  WatchclubServerDomainsContents.Contents -. "`save(metadata)`" .-> WatchclubServerDomainsContents.Store
+  WatchclubServerDomainsContents.Store -. "`BEGIN, then INSERT INTO contents and 
+content_localizations`" .-> WatchclubDatabase
+  WatchclubServerDomainsContents.Store -. "`INSERT INTO content_credits, then DELETE 
+FROM content_credits: those no longer 
+listed`" .-> WatchclubDatabase
+  WatchclubServerDomainsContents.Store -. "`DELETE FROM media: those no longer 
+listed, then INSERT INTO media and 
+media_localizations`" .-> WatchclubDatabase
+  WatchclubServerDomainsContents.Store -. "`COMMIT`" .-> WatchclubDatabase
+  WatchclubServerDomainsContents.Contents -. "`find_by_external_id(external_content_id, 
+locale)`" .-> WatchclubServerDomainsContents.Store
+  WatchclubServerDomainsContents.Store -. "`SELECT FROM contents and 
+content_localizations, in the Locale, 
+then FROM content_credits`" .-> WatchclubDatabase
+  WatchclubServerDomainsContents.Contents -. "`the Content, or none when its Metadata 
+Provider doesn't know it`" .-> WatchclubServerApi
+  classDef gray fill:#737373,stroke:#525252,color:#fafafa
+  class WatchclubServerApi,WatchclubServerJobs,WatchclubDatabase,MetadataProvidersTmdb,MetadataProvidersSportarr,MetadataProvidersHardcover gray
+  classDef blue fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class WatchclubServerDomainsContents.Contents,WatchclubServerDomainsContents.Store,WatchclubServerDomainsContents.Metadata_ blue
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21 stroke:#8D8D8D,stroke-dasharray:8 4
+```
+
+### 6. Content Refresh
+
+contents::refresh, which the Jobs component calls to save a Content again from its Metadata
+Provider, in the use case Open a Content page: the functions each module of the Contents
+domain calls in the next, to the database and the Metadata Providers, and what comes back when
+it matters. Calls to the database are its SQL statements, and calls to the Metadata Providers
+their requests. Saving writes every table in one transaction from BEGIN to COMMIT: each INSERT
+updates the rows that already exist, and the DELETEs remove the credits and Media its
+Metadata Provider no longer lists.
+
+```mermaid
+---
+title: "6. Content Refresh"
+---
+graph LR
+  WatchclubServerJobs@{ shape: rectangle, label: "Jobs" }
+  subgraph WatchclubServerDomainsContents["`Contents`"]
+    WatchclubServerDomainsContents.Contents@{ shape: rectangle, label: "contents" }
+    WatchclubServerDomainsContents.Store@{ shape: rectangle, label: "contents::store" }
+    WatchclubServerDomainsContents.Metadata_@{ shape: rectangle, label: "contents::metadata" }
+  end
+  WatchclubDatabase@{ shape: disk, label: "Database" }
+  MetadataProvidersTmdb@{ shape: rectangle, label: "TMDB" }
+  MetadataProvidersSportarr@{ shape: rectangle, label: "sportarr.net" }
+  MetadataProvidersHardcover@{ shape: rectangle, label: "Hardcover" }
+  WatchclubServerJobs -. "`refresh(content_id)`" .-> WatchclubServerDomainsContents.Contents
+  WatchclubServerDomainsContents.Contents -. "`external_content_id(content_id)`" .-> WatchclubServerDomainsContents.Store
+  WatchclubServerDomainsContents.Store -. "`SELECT content_type, main_external_id 
+FROM contents`" .-> WatchclubDatabase
+  WatchclubServerDomainsContents.Store -. "`its ExternalContentId, or none when 
+there's no such Content`" .-> WatchclubServerDomainsContents.Contents
+  WatchclubServerDomainsContents.Contents -. "`MetadataProviders::fetch(external_content_id)`" .-> WatchclubServerDomainsContents.Metadata_
+  WatchclubServerDomainsContents.Metadata_ -. "`GET /3/movie/{id}, with its 
+translations, images, videos and credits`" .-> MetadataProvidersTmdb
+  WatchclubServerDomainsContents.Metadata_ -. "`GET /3/tv/{id}, with its translations, 
+images, videos, credits and first 15 
+seasons`" .-> MetadataProvidersTmdb
+  WatchclubServerDomainsContents.Metadata_ -. "`GET /3/tv/{id} for the seasons left, 20 
+at a time in each Locale`" .-> MetadataProvidersTmdb
+  WatchclubServerDomainsContents.Metadata_ -. "`GET /api/v2/json/lookup/event/{id}`" .-> MetadataProvidersSportarr
+  WatchclubServerDomainsContents.Metadata_ -. "`POST /v1/graphql: books_by_pk(id)`" .-> MetadataProvidersHardcover
+  WatchclubServerDomainsContents.Metadata_ -. "`the ContentMetadata, or none when its 
+Metadata Provider no longer knows it, 
+which leaves the Content as it is`" .-> WatchclubServerDomainsContents.Contents
+  WatchclubServerDomainsContents.Contents -. "`save(metadata)`" .-> WatchclubServerDomainsContents.Store
+  WatchclubServerDomainsContents.Store -. "`BEGIN, then INSERT INTO contents and 
+content_localizations`" .-> WatchclubDatabase
+  WatchclubServerDomainsContents.Store -. "`INSERT INTO content_credits, then DELETE 
+FROM content_credits: those no longer 
+listed`" .-> WatchclubDatabase
+  WatchclubServerDomainsContents.Store -. "`DELETE FROM media: those no longer 
+listed, then INSERT INTO media and 
+media_localizations`" .-> WatchclubDatabase
+  WatchclubServerDomainsContents.Store -. "`COMMIT`" .-> WatchclubDatabase
+  classDef gray fill:#737373,stroke:#525252,color:#fafafa
+  class WatchclubServerJobs,WatchclubDatabase,MetadataProvidersTmdb,MetadataProvidersSportarr,MetadataProvidersHardcover gray
+  classDef blue fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class WatchclubServerDomainsContents.Contents,WatchclubServerDomainsContents.Store,WatchclubServerDomainsContents.Metadata_ blue
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 stroke:#8D8D8D,stroke-dasharray:8 4
+```
+
+### 6. Source Servarr Test Connection
+
+sources::servarr::test_connection, which the API calls to check a Radarr, Sonarr or Sportarr
+app's address and API key, in the use case Add a Radarr, Sonarr or Sportarr Source: the
+requests the Sources domain's servarr module sends the app, and what comes back when it
+matters. Here the app is Radarr; Sonarr takes the same requests, and Sportarr under /api
+rather than /api/v3. The last two requests run at once. When a request fails, the test
+returns InvalidApiKey if the app answered 401, or else InvalidUrl.
+
+```mermaid
+---
+title: "6. Source Servarr Test Connection"
+---
+graph LR
+  WatchclubServerApi@{ shape: rectangle, label: "API" }
+  subgraph WatchclubServerDomainsSources["`Sources`"]
+    WatchclubServerDomainsSources.Servarr@{ shape: rectangle, label: "sources::servarr" }
+  end
+  ExternalSourcesRadarr@{ shape: rectangle, label: "Radarr" }
+  WatchclubServerApi -. "`test_connection(app, url, api_key)`" .-> WatchclubServerDomainsSources.Servarr
+  WatchclubServerDomainsSources.Servarr -. "`GET /api/v3/system/status`" .-> ExternalSourcesRadarr
+  ExternalSourcesRadarr -. "`its name, such as Radarr`" .-> WatchclubServerDomainsSources.Servarr
+  WatchclubServerDomainsSources.Servarr -. "`InvalidUrl`" .-> WatchclubServerApi
+  WatchclubServerDomainsSources.Servarr -. "`GET /api/v3/qualityprofile`" .-> ExternalSourcesRadarr
+  WatchclubServerDomainsSources.Servarr -. "`GET /api/v3/rootfolder`" .-> ExternalSourcesRadarr
+  WatchclubServerDomainsSources.Servarr -. "`ServarrChoices: the quality profiles and 
+root folders`" .-> WatchclubServerApi
+  classDef gray fill:#737373,stroke:#525252,color:#fafafa
+  class WatchclubServerApi,ExternalSourcesRadarr gray
+  classDef blue fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class WatchclubServerDomainsSources.Servarr blue
+  linkStyle 0,1,2,3,4,5,6 stroke:#8D8D8D,stroke-dasharray:8 4
+```
+
+### 6. Source Servarr Test Saved Connection
+
+sources::servarr::test_saved_connection, which the API calls to test the connection to the app
+of a Radarr, Sonarr or Sportarr Source, in the use case Change a Source: the calls of the
+Sources domain's servarr module to the database and the app, and what comes back when it
+matters. Without a new API key, it decrypts the Source's saved one. Then it calls the app as
+test_connection does: a 401 means the API key is wrong, and any other failure, or another app
+answering, means the URL is. Radarr stands for the three apps, whose API is under /api/v3, or
+/api for Sportarr.
+
+```mermaid
+---
+title: "6. Source Servarr Test Saved Connection"
+---
+graph LR
+  WatchclubServerApi@{ shape: rectangle, label: "API" }
+  subgraph WatchclubServerDomainsSources["`Sources`"]
+    WatchclubServerDomainsSources.Servarr@{ shape: rectangle, label: "sources::servarr" }
+  end
+  WatchclubDatabase@{ shape: disk, label: "Database" }
+  ExternalSourcesRadarr@{ shape: rectangle, label: "Radarr" }
+  WatchclubServerApi -. "`test_saved_connection(id, url, api_key)`" .-> WatchclubServerDomainsSources.Servarr
+  WatchclubServerDomainsSources.Servarr -. "`SELECT source_type, api_key_encrypted 
+FROM sources`" .-> WatchclubDatabase
+  WatchclubDatabase -. "`the Source's app and encrypted API key, 
+or none when it's no Radarr, Sonarr or 
+Sportarr Source`" .-> WatchclubServerDomainsSources.Servarr
+  WatchclubServerDomainsSources.Servarr -. "`GET /api/v3/system/status`" .-> ExternalSourcesRadarr
+  ExternalSourcesRadarr -. "`its name, which must be the Source's 
+app, or a 401 when it rejects the API 
+key`" .-> WatchclubServerDomainsSources.Servarr
+  WatchclubServerDomainsSources.Servarr -. "`GET /api/v3/qualityprofile`" .-> ExternalSourcesRadarr
+  WatchclubServerDomainsSources.Servarr -. "`GET /api/v3/rootfolder, at the same time`" .-> ExternalSourcesRadarr
+  ExternalSourcesRadarr -. "`its quality profiles and root folders`" .-> WatchclubServerDomainsSources.Servarr
+  WatchclubServerDomainsSources.Servarr -. "`ServarrChoices, or NotFound, InvalidUrl 
+or InvalidApiKey`" .-> WatchclubServerApi
+  classDef gray fill:#737373,stroke:#525252,color:#fafafa
+  class WatchclubServerApi,WatchclubDatabase,ExternalSourcesRadarr gray
+  classDef blue fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class WatchclubServerDomainsSources.Servarr blue
+  linkStyle 0,1,2,3,4,5,6,7,8 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 

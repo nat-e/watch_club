@@ -202,6 +202,323 @@ views {
     watchclub.web <- watchclub.server.api 'signs the User in, with a session cookie'
   }
 
+  dynamic view set-up-watchclub {
+    title '5. Use Case: Set up WatchClub'
+    description '''
+      The first visitor of a new Instance, which has no Instance Administrator yet, creates the
+      Instance Administrator in Setup. The web app's calls show the API's endpoint, over its main
+      parameters, and the API's calls the Accounts domain's function.
+    '''
+    variant sequence
+
+    administrator -> watchclub.web 'opens WatchClub for the first time'
+    watchclub.web -> watchclub.server.api 'GET /api/instance'
+    watchclub.server.api -> watchclub.server.domains.accounts 'instance_administrator::exists()'
+    watchclub.server.domains.accounts -> watchclub.database 'looks for the Instance Administrator' {
+      technology 'SQL, SQLx'
+    }
+    watchclub.web <- watchclub.server.api 'needs_setup, so the web app opens Setup'
+    administrator -> watchclub.web 'chooses a Username and a password'
+    watchclub.web -> watchclub.server.api 'POST /api/instance/administrator' {
+      technology 'username, password, locale'
+    }
+    // Steps that open the sequence of the domain's call: the functions each of its modules calls
+    watchclub.server.api -> watchclub.server.domains.accounts 'instance_administrator::create(username, password, locale)' {
+      navigateTo accounts-instance-administrator-create
+    }
+    watchclub.server.domains.accounts -> watchclub.database 'creates the Instance Administrator, and starts a session' {
+      technology 'SQL, SQLx'
+      navigateTo accounts-instance-administrator-create
+    }
+    watchclub.web <- watchclub.server.api 'signs the Instance Administrator in, with a session cookie'
+  }
+
+  dynamic view sign-in {
+    title '5. Use Case: Sign in'
+    description '''
+      A User signs in with their Username and password: on the web app, which keeps them signed in
+      with a session cookie, or on the mobile app, which keeps a session token and sends it with
+      every request. The apps' calls show the API's endpoint, over its main parameters, and the
+      API's call the Accounts domain's function.
+    '''
+    variant sequence
+
+    alt {
+      when 'on the web app' {
+        user -> watchclub.web 'enters their Username and password'
+        watchclub.web -> watchclub.server.api 'POST /api/auth/login' {
+          technology 'username, password'
+        }
+        watchclub.server.api -> watchclub.server.domains.accounts 'sessions::sign_in(username, password)' {
+          navigateTo accounts-sessions-sign-in
+        }
+        watchclub.server.domains.accounts -> watchclub.database 'finds the User, and starts a session when the password is theirs' {
+          technology 'SQL, SQLx'
+          navigateTo accounts-sessions-sign-in
+        }
+        watchclub.web <- watchclub.server.api 'signs the User in, with a session cookie'
+      }
+      else 'on the mobile app' {
+        user -> watchclub.mobile "enters the Instance's address, their Username and password"
+        watchclub.mobile -> watchclub.server.api 'POST /api/auth/login/token' {
+          technology 'username, password'
+        }
+        watchclub.server.api -> watchclub.server.domains.accounts 'sessions::sign_in(username, password)' {
+          navigateTo accounts-sessions-sign-in
+        }
+        watchclub.server.domains.accounts -> watchclub.database 'finds the User, and starts a session when the password is theirs' {
+          technology 'SQL, SQLx'
+          navigateTo accounts-sessions-sign-in
+        }
+        watchclub.mobile <- watchclub.server.api 'signs the User in, with a session token'
+      }
+    }
+  }
+
+  dynamic view change-password {
+    title '5. Use Case: Change a password'
+    description '''
+      A signed-in User changes their password in Settings, with their current one, and is signed
+      out on their other devices. The web app's calls show the API's endpoint, over its main
+      parameters, and the API's calls the Accounts domain's function.
+    '''
+    variant sequence
+
+    user -> watchclub.web 'types their current password, and a new one twice, in Settings'
+    watchclub.web -> watchclub.server.api 'PUT /api/me/password' {
+      technology 'current_password, new_password'
+    }
+    // Steps that open the sequence of the domain's call: the functions each of its modules calls
+    watchclub.server.api -> watchclub.server.domains.accounts 'users::change_password(user_id, current_session, current_password, new_password)' {
+      navigateTo accounts-users-change-password
+    }
+    watchclub.server.domains.accounts -> watchclub.database 'checks the current password' {
+      technology 'SQL, SQLx'
+      navigateTo accounts-users-change-password
+    }
+    watchclub.server.domains.accounts -> watchclub.database 'saves the new password, signs the User out on their other devices, and cancels their Password Reset Link' {
+      technology 'SQL, SQLx'
+      navigateTo accounts-users-change-password
+    }
+    watchclub.web <- watchclub.server.api 'changed, or the current password is wrong, or the new one breaks the rules'
+  }
+
+  dynamic view reset-password {
+    title '5. Use Case: Reset a forgotten password'
+    description '''
+      The Instance Administrator creates a Password Reset Link for a User who forgot their password,
+      and shares it. The User opens it and chooses a new password, which signs them out everywhere.
+      The web app's calls show the API's endpoint, over its main parameters, and the API's calls the
+      Accounts domain's function.
+    '''
+    variant sequence
+
+    administrator -> watchclub.web 'creates a Password Reset Link for a User, and shares it'
+    watchclub.web -> watchclub.server.api 'POST /api/users/{user_id}/password-reset-link' {
+      technology 'user_id'
+    }
+    watchclub.server.api -> watchclub.server.domains.accounts 'users::create_password_reset_link(user_id)'
+    watchclub.server.domains.accounts -> watchclub.database "saves it, in place of the User's last link" {
+      technology 'SQL, SQLx'
+    }
+    watchclub.web <- watchclub.server.api "the link's token"
+    user -> watchclub.web 'opens the link'
+    watchclub.web -> watchclub.server.api 'GET /api/password-reset' {
+      technology 'token'
+    }
+    watchclub.server.api -> watchclub.server.domains.accounts 'users::password_reset_username(token)'
+    watchclub.server.domains.accounts -> watchclub.database 'finds whose link it is, unless it expired' {
+      technology 'SQL, SQLx'
+    }
+    watchclub.web <- watchclub.server.api "the User's username, or none when the link no longer works"
+    user -> watchclub.web 'chooses a new password'
+    watchclub.web -> watchclub.server.api 'POST /api/password-reset' {
+      technology 'token, password'
+    }
+    watchclub.server.api -> watchclub.server.domains.accounts 'users::reset_password(token, password)'
+    watchclub.server.domains.accounts -> watchclub.database 'deletes the link, changes the password, and signs the User out everywhere' {
+      technology 'SQL, SQLx'
+    }
+  }
+
+  dynamic view search-content {
+    title '5. Use Case: Search for Content'
+    description '''
+      A User searches for Movies and TV Shows, Sports Events or Books, which the Contents domain
+      looks for at the Metadata Provider of their scope. The web app's calls show the API's
+      endpoint, over its main parameters, and the API's calls the Contents domain's function.
+    '''
+    variant sequence
+
+    user -> watchclub.web 'picks Movies and TV Shows, Sports Events or Books, and types what they look for'
+    watchclub.web -> watchclub.server.api 'GET /api/search' {
+      technology 'query, scope, page'
+    }
+    // Steps that open the sequence of the domain's call: the functions each of its modules calls
+    watchclub.server.api -> watchclub.server.domains.contents 'contents::search(query, scope, page, locale)' {
+      navigateTo contents-search
+    }
+    alt {
+      when 'Movies and TV Shows' {
+        watchclub.server.domains.contents -> metadataProviders.tmdb "searches TMDB, in the User's language" {
+          technology 'JSON over HTTPS'
+          navigateTo contents-search
+        }
+      }
+      when 'Sports Events' {
+        watchclub.server.domains.contents -> metadataProviders.sportarr 'searches sportarr.net' {
+          technology 'JSON over HTTPS'
+          navigateTo contents-search
+        }
+      }
+      when 'Books' {
+        watchclub.server.domains.contents -> metadataProviders.hardcover 'searches Hardcover' {
+          technology 'GraphQL over HTTPS'
+          navigateTo contents-search
+        }
+      }
+    }
+    watchclub.web <- watchclub.server.api "a page of results, and the next page's number, which the web app asks for when the User scrolls to the end"
+  }
+
+  dynamic view open-content {
+    title '5. Use Case: Open a Content page'
+    description '''
+      A User opens the page of a Movie, a TV Show, a Sports Event or a Book. The first time anyone
+      opens it, the server saves it from its Metadata Provider; when it was saved over a day ago, a
+      job saves it again later. The web app's calls show the API's endpoint, over its main
+      parameters, and the API's and the Jobs component's calls the Contents domain's function.
+    '''
+    variant sequence
+
+    user -> watchclub.web 'opens the page of a Movie, a TV Show, a Sports Event or a Book'
+    watchclub.web -> watchclub.server.api 'GET /api/contents/{content_type}/{external_id}' {
+      technology 'content_type, external_id'
+    }
+    // Steps that open the sequence of the domain's call: the functions each of its modules calls
+    watchclub.server.api -> watchclub.server.domains.contents 'contents::get_by_external_id(external_content_id, locale)' {
+      navigateTo contents-get-by-external-id
+    }
+    watchclub.server.domains.contents -> watchclub.database "finds the saved Content, in the User's Locale" {
+      technology 'SQL, SQLx'
+      navigateTo contents-get-by-external-id
+    }
+    alt {
+      when 'saved over a day ago' {
+        watchclub.server.domains.contents -> watchclub.server.jobs 'queues a job that saves it again' {
+          navigateTo contents-get-by-external-id
+        }
+      }
+      when 'nobody opened it yet' {
+        watchclub.server.domains.contents -> metadataProviders 'fetches it' {
+          technology 'JSON and GraphQL over HTTPS'
+          navigateTo contents-get-by-external-id
+        }
+        watchclub.server.domains.contents -> watchclub.database "saves it, with its Media, and reads it back in the User's Locale" {
+          technology 'SQL, SQLx'
+          navigateTo contents-get-by-external-id
+        }
+      }
+    }
+    watchclub.web <- watchclub.server.api "the Content, or not found when its Metadata Provider doesn't know it"
+    user -> watchclub.web "opens a TV Show's Episodes"
+    watchclub.web -> watchclub.server.api 'GET /api/contents/{content_id}/media' {
+      technology 'content_id'
+    }
+    watchclub.server.api -> watchclub.server.domains.contents 'contents::list_media(content_id, locale)'
+    watchclub.server.domains.contents -> watchclub.database "reads its Media in order, in the User's Locale" {
+      technology 'SQL, SQLx'
+    }
+    opt 'later, when a job was queued' {
+      watchclub.server.jobs -> watchclub.server.domains.contents 'contents::refresh(content_id)' {
+        navigateTo contents-refresh
+      }
+      watchclub.server.domains.contents -> metadataProviders 'fetches it again' {
+        technology 'JSON and GraphQL over HTTPS'
+        navigateTo contents-refresh
+      }
+      watchclub.server.domains.contents -> watchclub.database 'saves what changed' {
+        technology 'SQL, SQLx'
+        navigateTo contents-refresh
+      }
+    }
+  }
+
+  dynamic view add-servarr-source {
+    title '5. Use Case: Add a Radarr, Sonarr or Sportarr Source'
+    description '''
+      The Instance Administrator adds a Radarr Source: WatchClub checks the app's address and API
+      key, and lists its quality profiles and root folders, which the Instance Administrator chooses
+      the Source's from. Sonarr and Sportarr Sources work the same way. The web app's calls show the
+      API's endpoint, over its main parameters, and the API's calls the Sources domain's function.
+    '''
+    variant sequence
+
+    administrator -> watchclub.web "enters Radarr's address and API key"
+    watchclub.web -> watchclub.server.api 'POST /api/sources/test-servarr-connection' {
+      technology 'type, url, api_key'
+    }
+    // Steps that open the sequence of the domain's call: the requests its module sends the app
+    watchclub.server.api -> watchclub.server.domains.sources 'servarr::test_connection(app, url, api_key)' {
+      navigateTo sources-servarr-test-connection
+    }
+    watchclub.server.domains.sources -> externalSources.radarr "checks it's Radarr, and gets its quality profiles and root folders" {
+      technology 'JSON over HTTP'
+      navigateTo sources-servarr-test-connection
+    }
+    watchclub.web <- watchclub.server.api 'the quality profiles and root folders, or whether the address or the API key is wrong'
+    administrator -> watchclub.web 'chooses a quality profile and a root folder'
+    watchclub.web -> watchclub.server.api 'POST /api/sources' {
+      technology 'type, url, api_key, quality_profile, root_folder_path, local_root_folder_path'
+    }
+    watchclub.server.api -> watchclub.server.domains.sources 'servarr::create(app, configuration, api_key)'
+    watchclub.server.domains.sources -> watchclub.database 'saves the Source, with its API key encrypted' {
+      technology 'SQL, SQLx'
+    }
+  }
+
+  dynamic view change-source {
+    title '5. Use Case: Change a Source'
+    description '''
+      The Instance Administrator changes the Source Configuration of a Radarr, Sonarr or Sportarr
+      Source: the web app tests the connection to the app, with the saved API key unless they enter
+      a new one, then saves it. Radarr stands for the three apps. The web app's calls show the API's
+      endpoint, over its main parameters, and the API's calls the Sources domain's function.
+    '''
+    variant sequence
+
+    administrator -> watchclub.web "changes the app's URL, and enters a new API key, or none to keep the saved one"
+    watchclub.web -> watchclub.server.api 'POST /api/sources/{id}/test-servarr-connection' {
+      technology 'id, url, api_key'
+    }
+    // Steps that open the sequence of the domain's call: the functions each of its modules calls
+    watchclub.server.api -> watchclub.server.domains.sources 'servarr::test_saved_connection(id, url, api_key)' {
+      navigateTo sources-servarr-test-saved-connection
+    }
+    watchclub.server.domains.sources -> watchclub.database 'finds the Source and its saved API key' {
+      technology 'SQL, SQLx'
+      navigateTo sources-servarr-test-saved-connection
+    }
+    watchclub.server.domains.sources -> externalSources.radarr 'checks that it answers and takes the API key, and lists its quality profiles and root folders' {
+      technology 'JSON over HTTP'
+      navigateTo sources-servarr-test-saved-connection
+    }
+    watchclub.web <- watchclub.server.api "the app's quality profiles and root folders, or whether its URL or API key is wrong"
+    administrator -> watchclub.web 'chooses a quality profile, a root folder, and where WatchClub sees that folder'
+    watchclub.web -> watchclub.server.api 'PUT /api/sources/{id}' {
+      technology 'id, url, api_key, quality_profile, root_folder_path, local_root_folder_path'
+    }
+    watchclub.server.api -> watchclub.server.domains.sources 'sources::get(id)'
+    watchclub.server.domains.sources -> watchclub.database 'finds the Source, whose Source Type and Media Type the change must keep' {
+      technology 'SQL, SQLx'
+    }
+    watchclub.server.api -> watchclub.server.domains.sources 'servarr::update(id, configuration, api_key)'
+    watchclub.server.domains.sources -> watchclub.database 'saves the configuration, and the new API key, encrypted, when there is one' {
+      technology 'SQL, SQLx'
+    }
+    watchclub.web <- watchclub.server.api "the changed Source, or the error to fix, such as a local root folder WatchClub can't read"
+  }
+
   dynamic view accounts-invitations-redeem {
     title '6. Account Invitation Redeem'
     description '''
@@ -244,5 +561,413 @@ views {
     watchclub.server.domains.accounts.invitations <- watchclub.server.domains.accounts.sessions 'the SessionToken'
     watchclub.server.domains.accounts.invitations -> watchclub.database 'COMMIT'
     watchclub.server.api <- watchclub.server.domains.accounts.invitations '(CurrentUser, SessionToken)'
+  }
+
+  dynamic view accounts-instance-administrator-create {
+    title '6. Account Instance Administrator Create'
+    description '''
+      accounts::instance_administrator::create, which the API calls to create the Instance
+      Administrator, in the use case Set up WatchClub: the functions each module of the Accounts
+      domain calls in the next, to the database, and what comes back when it matters. Calls to the
+      database are its SQL statements, in one transaction from BEGIN to COMMIT. A unique index lets
+      the users table hold only one Instance Administrator, so when Setup already ran, the INSERT
+      fails and nothing is created.
+    '''
+    variant sequence
+
+    // The API, which calls the domain, then the domain's frame with its modules, in the order they
+    // show, then the database
+    include
+      watchclub.server.api,
+      watchclub.server.domains.accounts,
+      watchclub.server.domains.accounts.instance_administrator,
+      watchclub.server.domains.accounts.users,
+      watchclub.server.domains.accounts.sessions,
+      watchclub.database
+
+    // The domain's modules in blue, what's outside the domain in grey
+    style watchclub.server.domains.accounts.* {
+      color blue
+    }
+    style watchclub.server.api, watchclub.database {
+      color gray
+    }
+
+    watchclub.server.api -> watchclub.server.domains.accounts.instance_administrator 'create(username, password, locale)'
+    watchclub.server.domains.accounts.instance_administrator -> watchclub.server.domains.accounts.users 'Password::hash()'
+    watchclub.server.domains.accounts.instance_administrator <- watchclub.server.domains.accounts.users 'password_hash'
+    watchclub.server.domains.accounts.instance_administrator -> watchclub.database 'BEGIN'
+    watchclub.server.domains.accounts.instance_administrator -> watchclub.server.domains.accounts.users 'insert(username, password_hash, locale, is_instance_administrator: true)'
+    watchclub.server.domains.accounts.users -> watchclub.database 'INSERT INTO users'
+    watchclub.server.domains.accounts.instance_administrator <- watchclub.server.domains.accounts.users 'the CurrentUser, or a unique violation when Setup already ran'
+    watchclub.server.domains.accounts.instance_administrator -> watchclub.server.domains.accounts.sessions 'create(user_id)'
+    watchclub.server.domains.accounts.sessions -> watchclub.database 'INSERT INTO sessions'
+    watchclub.server.domains.accounts.instance_administrator <- watchclub.server.domains.accounts.sessions 'the SessionToken'
+    watchclub.server.domains.accounts.instance_administrator -> watchclub.database 'COMMIT'
+    watchclub.server.api <- watchclub.server.domains.accounts.instance_administrator '(CurrentUser, SessionToken)'
+  }
+
+  dynamic view accounts-sessions-sign-in {
+    title '6. Account Session Sign In'
+    description '''
+      accounts::sessions::sign_in, which the API calls to sign a User in with their Username and
+      password, in the use case Sign in: the functions each module of the Accounts domain calls in
+      the next, to the database, and what comes back when it matters. The users module hashes the
+      password even when no User has the username, so the time to answer doesn't tell which
+      usernames exist.
+    '''
+    variant sequence
+
+    // The API, which calls the domain, then the domain's frame with its modules, in the order they
+    // show, then the database
+    include
+      watchclub.server.api,
+      watchclub.server.domains.accounts,
+      watchclub.server.domains.accounts.sessions,
+      watchclub.server.domains.accounts.users,
+      watchclub.database
+
+    // The domain's modules in blue, what's outside the domain in grey
+    style watchclub.server.domains.accounts.* {
+      color blue
+    }
+    style watchclub.server.api, watchclub.database {
+      color gray
+    }
+
+    watchclub.server.api -> watchclub.server.domains.accounts.sessions 'sign_in(username, password)'
+    watchclub.server.domains.accounts.sessions -> watchclub.server.domains.accounts.users 'check_credentials(username, password)'
+    watchclub.server.domains.accounts.users -> watchclub.database 'SELECT FROM users WHERE username'
+    watchclub.server.domains.accounts.users <- watchclub.database 'the User and their password_hash, or none'
+    watchclub.server.domains.accounts.sessions <- watchclub.server.domains.accounts.users 'the CurrentUser, or none for a wrong username or password'
+    watchclub.server.domains.accounts.sessions -> watchclub.database 'INSERT INTO sessions'
+    watchclub.server.api <- watchclub.server.domains.accounts.sessions '(CurrentUser, SessionToken), or WrongCredentials'
+  }
+
+  dynamic view accounts-users-change-password {
+    title '6. Account User Change Password'
+    description '''
+      accounts::users::change_password, which the API calls to change the signed-in User's
+      password, in the use case Change a password: the calls of the Accounts domain's users module
+      to the database, and what comes back when it matters. Calls to the database are its SQL
+      statements. The UPDATE only changes the password while it's still the one checked, rather
+      than one a Password Reset Link set meanwhile, in the statement that signs out the User's
+      other sessions and cancels their Password Reset Link.
+    '''
+    variant sequence
+
+    // The API, which calls the domain, then the domain's frame with its module, then the database
+    include
+      watchclub.server.api,
+      watchclub.server.domains.accounts,
+      watchclub.server.domains.accounts.users,
+      watchclub.database
+
+    // The domain's module in blue, what's outside the domain in grey
+    style watchclub.server.domains.accounts.* {
+      color blue
+    }
+    style watchclub.server.api, watchclub.database {
+      color gray
+    }
+
+    watchclub.server.api -> watchclub.server.domains.accounts.users 'change_password(user_id, current_session, current_password, new_password)'
+    watchclub.server.domains.accounts.users -> watchclub.database 'SELECT password_hash FROM users'
+    watchclub.server.domains.accounts.users <- watchclub.database 'the password_hash, which current_password must match'
+    alt {
+      when 'current_password is not theirs' {
+        watchclub.server.api <- watchclub.server.domains.accounts.users 'WrongPassword'
+      }
+      else {
+        watchclub.server.domains.accounts.users -> watchclub.database 'UPDATE users: the new password_hash, with DELETE FROM sessions but the current one and FROM password_reset_links'
+        watchclub.server.api <- watchclub.server.domains.accounts.users 'nothing, or WrongPassword when a Password Reset Link changed it meanwhile'
+      }
+    }
+  }
+
+  dynamic view contents-search {
+    title '6. Content Search'
+    description '''
+      contents::search, which the API calls to find Content, in the use case Search for Content: the
+      functions each module of the Contents domain calls in the next, to the Metadata Providers,
+      and what comes back when it matters. The scope picks the Metadata Provider. TMDB's pages also
+      list people, so when a page has no Movies or TV Shows, the search reads the next one, so that
+      the apps don't load pages that show nothing.
+    '''
+    variant sequence
+
+    // The API, which calls the domain, then the domain's frame with its modules, in the order they
+    // show, then the Metadata Providers
+    include
+      watchclub.server.api,
+      watchclub.server.domains.contents,
+      watchclub.server.domains.contents.contents,
+      watchclub.server.domains.contents.metadata_,
+      metadataProviders.tmdb,
+      metadataProviders.sportarr,
+      metadataProviders.hardcover
+
+    // The domain's modules in blue, what's outside the domain in grey
+    style watchclub.server.domains.contents.* {
+      color blue
+    }
+    style watchclub.server.api, metadataProviders.* {
+      color gray
+    }
+
+    watchclub.server.api -> watchclub.server.domains.contents.contents 'search(query, scope, page, locale)'
+    alt {
+      when 'SearchScope::MoviesAndTvShows' {
+        watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.metadata_ 'Tmdb::search(query, page, locale)'
+        loop 'while a page has only people and videos, 5 pages at most' {
+          watchclub.server.domains.contents.metadata_ -> metadataProviders.tmdb 'GET /3/search/multi'
+          watchclub.server.domains.contents.metadata_ <- metadataProviders.tmdb "a page of Movies, TV Shows and people, in the Locale's language"
+        }
+      }
+      when 'SearchScope::SportsEvents' {
+        watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.metadata_ 'Sportarr::search(query, page)'
+        watchclub.server.domains.contents.metadata_ -> metadataProviders.sportarr 'GET /api/v2/json/search/event/{pattern}'
+        watchclub.server.domains.contents.metadata_ <- metadataProviders.sportarr 'every match, 25 at most, so no next page'
+      }
+      when 'SearchScope::Books' {
+        watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.metadata_ 'Hardcover::search(query, page)'
+        watchclub.server.domains.contents.metadata_ -> metadataProviders.hardcover 'POST /v1/graphql: query SearchBooks' {
+          technology 'GraphQL'
+        }
+        watchclub.server.domains.contents.metadata_ <- metadataProviders.hardcover 'a page of 20 Books, and how many match'
+      }
+    }
+    watchclub.server.api <- watchclub.server.domains.contents.contents "SearchResults: the results, and the next page's number, or none on the last one"
+  }
+
+  dynamic view contents-get-by-external-id {
+    title '6. Content Get By External ID'
+    description '''
+      contents::get_by_external_id, which the API calls to show a Content's page, in the use case
+      Open a Content page: the functions each module of the Contents domain calls in the next, to
+      the Jobs component, the database and the Metadata Providers, and what comes back when it
+      matters. Calls to the database are its SQL statements, and calls to the Metadata Providers
+      their requests. A saved Content shows at once, even over a day old: a job saves it again for
+      the next views. Saving writes every table in one transaction from BEGIN to COMMIT: each INSERT
+      updates the rows that already exist, and the DELETEs remove the credits and Media its
+      Metadata Provider no longer lists.
+    '''
+    variant sequence
+
+    // The API, which calls the domain, then the domain's frame with its modules, in the order they
+    // show, then the Jobs component, the database and the Metadata Providers
+    include
+      watchclub.server.api,
+      watchclub.server.domains.contents,
+      watchclub.server.domains.contents.contents,
+      watchclub.server.domains.contents.store,
+      watchclub.server.domains.contents.metadata_,
+      watchclub.server.jobs,
+      watchclub.database,
+      metadataProviders.tmdb,
+      metadataProviders.sportarr,
+      metadataProviders.hardcover
+
+    // The domain's modules in blue, what's outside the domain in grey
+    style watchclub.server.domains.contents.* {
+      color blue
+    }
+    style watchclub.server.api, watchclub.server.jobs, watchclub.database, metadataProviders.* {
+      color gray
+    }
+
+    watchclub.server.api -> watchclub.server.domains.contents.contents 'get_by_external_id(external_content_id, locale)'
+    watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.store 'find_by_external_id(external_content_id, locale)'
+    watchclub.server.domains.contents.store -> watchclub.database 'SELECT FROM contents and content_localizations, in the Locale, then FROM content_credits'
+    watchclub.server.domains.contents.contents <- watchclub.server.domains.contents.store 'the saved Content, or none when nobody opened it yet'
+    alt {
+      when 'saved' {
+        opt 'saved over a day ago' {
+          watchclub.server.domains.contents.contents -> watchclub.server.jobs 'enqueue(RefreshContent { content_id })'
+          watchclub.server.jobs -> watchclub.database 'INSERT INTO jobs'
+        }
+        watchclub.server.api <- watchclub.server.domains.contents.contents 'the saved Content'
+      }
+      else 'nobody opened it yet' {
+        watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.metadata_ 'MetadataProviders::fetch(external_content_id)'
+        alt {
+          when 'Movie' {
+            watchclub.server.domains.contents.metadata_ -> metadataProviders.tmdb 'GET /3/movie/{id}, with its translations, images, videos and credits'
+          }
+          when 'TV Show' {
+            watchclub.server.domains.contents.metadata_ -> metadataProviders.tmdb 'GET /3/tv/{id}, with its translations, images, videos, credits and first 15 seasons'
+            watchclub.server.domains.contents.metadata_ -> metadataProviders.tmdb 'GET /3/tv/{id} for the seasons left, 20 at a time in each Locale'
+          }
+          when 'Sports Event' {
+            watchclub.server.domains.contents.metadata_ -> metadataProviders.sportarr 'GET /api/v2/json/lookup/event/{id}'
+          }
+          when 'Book' {
+            watchclub.server.domains.contents.metadata_ -> metadataProviders.hardcover 'POST /v1/graphql: books_by_pk(id)' {
+              technology 'GraphQL'
+            }
+          }
+        }
+        watchclub.server.domains.contents.contents <- watchclub.server.domains.contents.metadata_ "the ContentMetadata, or none when its Metadata Provider doesn't know it"
+        watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.store 'save(metadata)'
+        watchclub.server.domains.contents.store -> watchclub.database 'BEGIN, then INSERT INTO contents and content_localizations'
+        watchclub.server.domains.contents.store -> watchclub.database 'INSERT INTO content_credits, then DELETE FROM content_credits: those no longer listed'
+        watchclub.server.domains.contents.store -> watchclub.database 'DELETE FROM media: those no longer listed, then INSERT INTO media and media_localizations'
+        watchclub.server.domains.contents.store -> watchclub.database 'COMMIT'
+        watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.store 'find_by_external_id(external_content_id, locale)'
+        watchclub.server.domains.contents.store -> watchclub.database 'SELECT FROM contents and content_localizations, in the Locale, then FROM content_credits'
+        watchclub.server.api <- watchclub.server.domains.contents.contents "the Content, or none when its Metadata Provider doesn't know it"
+      }
+    }
+  }
+
+  dynamic view contents-refresh {
+    title '6. Content Refresh'
+    description '''
+      contents::refresh, which the Jobs component calls to save a Content again from its Metadata
+      Provider, in the use case Open a Content page: the functions each module of the Contents
+      domain calls in the next, to the database and the Metadata Providers, and what comes back when
+      it matters. Calls to the database are its SQL statements, and calls to the Metadata Providers
+      their requests. Saving writes every table in one transaction from BEGIN to COMMIT: each INSERT
+      updates the rows that already exist, and the DELETEs remove the credits and Media its
+      Metadata Provider no longer lists.
+    '''
+    variant sequence
+
+    // The Jobs component, which calls the domain, then the domain's frame with its modules, in the
+    // order they show, then the database and the Metadata Providers
+    include
+      watchclub.server.jobs,
+      watchclub.server.domains.contents,
+      watchclub.server.domains.contents.contents,
+      watchclub.server.domains.contents.store,
+      watchclub.server.domains.contents.metadata_,
+      watchclub.database,
+      metadataProviders.tmdb,
+      metadataProviders.sportarr,
+      metadataProviders.hardcover
+
+    // The domain's modules in blue, what's outside the domain in grey
+    style watchclub.server.domains.contents.* {
+      color blue
+    }
+    style watchclub.server.jobs, watchclub.database, metadataProviders.* {
+      color gray
+    }
+
+    watchclub.server.jobs -> watchclub.server.domains.contents.contents 'refresh(content_id)'
+    watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.store 'external_content_id(content_id)'
+    watchclub.server.domains.contents.store -> watchclub.database 'SELECT content_type, main_external_id FROM contents'
+    watchclub.server.domains.contents.contents <- watchclub.server.domains.contents.store "its ExternalContentId, or none when there's no such Content"
+    watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.metadata_ 'MetadataProviders::fetch(external_content_id)'
+    alt {
+      when 'Movie' {
+        watchclub.server.domains.contents.metadata_ -> metadataProviders.tmdb 'GET /3/movie/{id}, with its translations, images, videos and credits'
+      }
+      when 'TV Show' {
+        watchclub.server.domains.contents.metadata_ -> metadataProviders.tmdb 'GET /3/tv/{id}, with its translations, images, videos, credits and first 15 seasons'
+        watchclub.server.domains.contents.metadata_ -> metadataProviders.tmdb 'GET /3/tv/{id} for the seasons left, 20 at a time in each Locale'
+      }
+      when 'Sports Event' {
+        watchclub.server.domains.contents.metadata_ -> metadataProviders.sportarr 'GET /api/v2/json/lookup/event/{id}'
+      }
+      when 'Book' {
+        watchclub.server.domains.contents.metadata_ -> metadataProviders.hardcover 'POST /v1/graphql: books_by_pk(id)' {
+          technology 'GraphQL'
+        }
+      }
+    }
+    watchclub.server.domains.contents.contents <- watchclub.server.domains.contents.metadata_ 'the ContentMetadata, or none when its Metadata Provider no longer knows it, which leaves the Content as it is'
+    watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.store 'save(metadata)'
+    watchclub.server.domains.contents.store -> watchclub.database 'BEGIN, then INSERT INTO contents and content_localizations'
+    watchclub.server.domains.contents.store -> watchclub.database 'INSERT INTO content_credits, then DELETE FROM content_credits: those no longer listed'
+    watchclub.server.domains.contents.store -> watchclub.database 'DELETE FROM media: those no longer listed, then INSERT INTO media and media_localizations'
+    watchclub.server.domains.contents.store -> watchclub.database 'COMMIT'
+  }
+
+  dynamic view sources-servarr-test-connection {
+    title '6. Source Servarr Test Connection'
+    description '''
+      sources::servarr::test_connection, which the API calls to check a Radarr, Sonarr or Sportarr
+      app's address and API key, in the use case Add a Radarr, Sonarr or Sportarr Source: the
+      requests the Sources domain's servarr module sends the app, and what comes back when it
+      matters. Here the app is Radarr; Sonarr takes the same requests, and Sportarr under /api
+      rather than /api/v3. The last two requests run at once. When a request fails, the test
+      returns InvalidApiKey if the app answered 401, or else InvalidUrl.
+    '''
+    variant sequence
+
+    // The API, which calls the domain, then the domain's frame with its module, then the app
+    include
+      watchclub.server.api,
+      watchclub.server.domains.sources,
+      watchclub.server.domains.sources.servarr,
+      externalSources.radarr
+
+    // The domain's module in blue, what's outside the domain in grey
+    style watchclub.server.domains.sources.* {
+      color blue
+    }
+    style watchclub.server.api, externalSources.radarr {
+      color gray
+    }
+
+    watchclub.server.api -> watchclub.server.domains.sources.servarr 'test_connection(app, url, api_key)'
+    watchclub.server.domains.sources.servarr -> externalSources.radarr 'GET /api/v3/system/status' {
+      technology 'JSON over HTTP, API key in X-Api-Key'
+    }
+    watchclub.server.domains.sources.servarr <- externalSources.radarr 'its name, such as Radarr'
+    alt {
+      when 'another app answers, such as Sonarr' {
+        watchclub.server.api <- watchclub.server.domains.sources.servarr 'InvalidUrl'
+      }
+      else {
+        watchclub.server.domains.sources.servarr -> externalSources.radarr 'GET /api/v3/qualityprofile'
+        watchclub.server.domains.sources.servarr -> externalSources.radarr 'GET /api/v3/rootfolder'
+        watchclub.server.api <- watchclub.server.domains.sources.servarr 'ServarrChoices: the quality profiles and root folders'
+      }
+    }
+  }
+
+  dynamic view sources-servarr-test-saved-connection {
+    title '6. Source Servarr Test Saved Connection'
+    description '''
+      sources::servarr::test_saved_connection, which the API calls to test the connection to the app
+      of a Radarr, Sonarr or Sportarr Source, in the use case Change a Source: the calls of the
+      Sources domain's servarr module to the database and the app, and what comes back when it
+      matters. Without a new API key, it decrypts the Source's saved one. Then it calls the app as
+      test_connection does: a 401 means the API key is wrong, and any other failure, or another app
+      answering, means the URL is. Radarr stands for the three apps, whose API is under /api/v3, or
+      /api for Sportarr.
+    '''
+    variant sequence
+
+    // The API, which calls the domain, then the domain's frame with its module, then the database
+    // and the app
+    include
+      watchclub.server.api,
+      watchclub.server.domains.sources,
+      watchclub.server.domains.sources.servarr,
+      watchclub.database,
+      externalSources.radarr
+
+    // The domain's module in blue, what's outside the domain in grey
+    style watchclub.server.domains.sources.* {
+      color blue
+    }
+    style watchclub.server.api, watchclub.database, externalSources.radarr {
+      color gray
+    }
+
+    watchclub.server.api -> watchclub.server.domains.sources.servarr 'test_saved_connection(id, url, api_key)'
+    watchclub.server.domains.sources.servarr -> watchclub.database 'SELECT source_type, api_key_encrypted FROM sources'
+    watchclub.server.domains.sources.servarr <- watchclub.database "the Source's app and encrypted API key, or none when it's no Radarr, Sonarr or Sportarr Source"
+    watchclub.server.domains.sources.servarr -> externalSources.radarr 'GET /api/v3/system/status' {
+      technology 'JSON over HTTP, API key in X-Api-Key'
+    }
+    watchclub.server.domains.sources.servarr <- externalSources.radarr "its name, which must be the Source's app, or a 401 when it rejects the API key"
+    watchclub.server.domains.sources.servarr -> externalSources.radarr 'GET /api/v3/qualityprofile'
+    watchclub.server.domains.sources.servarr -> externalSources.radarr 'GET /api/v3/rootfolder, at the same time'
+    watchclub.server.domains.sources.servarr <- externalSources.radarr 'its quality profiles and root folders'
+    watchclub.server.api <- watchclub.server.domains.sources.servarr 'ServarrChoices, or NotFound, InvalidUrl or InvalidApiKey'
   }
 }
