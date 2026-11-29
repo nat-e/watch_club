@@ -184,25 +184,28 @@ The kind of **Source**: Filesystem, Radarr, Sonarr or Sportarr.
 What the **Instance Administrator** sets up for a **Source**: its folder on the server, or its app's address, API key, download quality and download folder.
 
 **Media File**:
-A file that brings **Media** to the **Instance**, such as a video, which WatchClub imports from a **Source**. It holds one or more **Parts**.
+A file that brings **Media** to the **Instance**, such as a video, which WatchClub imports from a **Source**. It holds one or more **Parts**, or none when it's **Unmatched**.
 
 **Part**:
 A piece of a **Media**, in watching order, that a **Media File** holds. Most **Media** have one, the whole of it, such as a **Movie**'s.
 
 **Unmatched**:
-A **Media File** that holds no **Part**, as its **Media Import** found no **Content** for it.
+A **Media File** whose **Media** WatchClub didn't find: it holds no **Part**.
+
+**Subtitle File**:
+A subtitle file next to a **Media File**'s video, whose name starts with the video's, such as `The Matrix (1999).en.srt`.
 
 **Media Import**:
-One run that brings a **Source**'s **Media Files** into WatchClub: it lists the **Source**'s files, matches them to their **Content**, and removes those that are gone.
+One run that brings a **Source**'s files into WatchClub: it lists them, saves the new and changed ones as **Media Files** matched to their **Content**, with their **Subtitle Files**, and removes those gone.
 
 ### Rules
 
 - Only the **Instance Administrator** manages **Sources**
 - A **Source** has exactly one **Source Type** and one **Media Type**, which never change. A Filesystem **Source**'s **Media Type** is the one it was created with; Radarr brings **Movies**, Sonarr **TV Show Episodes** and Sportarr **Sports Events**
-- Deleting a **Source** removes its **Media Files** and **Media Imports** from WatchClub, but leaves the files on disk
+- Deleting a **Source** removes its **Media Files** from WatchClub, but leaves them on disk
 - Radarr **Sources**, and Filesystem **Sources** of **Movies**, import their files; the others can't yet
-- The **Instance Administrator** starts a **Media Import** of a **Source**'s new files, of its new and **Unmatched** files, or of all its files. Every hour, WatchClub imports the new and **Unmatched** files of every **Source** that imports
-- A **Media Import** finds a file's **Movie** at TMDB by its TMDB ID, else its IMDb ID, else its title and year, and saves the **Movie** again when it was saved over 15 minutes ago. The file then holds the **Movie**'s first **Part**
-- A **Media Import** removes the **Media Files** that its **Source** no longer lists and that are gone from disk, and none when the **Source** lists no file. Their **Parts** stay
-- A **Media Import** goes on when one **Movie** fails to save, and fails without removing any file when it can't reach its **Source**
-- A **Source** shows its **Media Imports** of the last 30 days
+- The **Instance Administrator** starts a **Media Import** of a **Source**'s new and changed files, or of all its files. Every 15 minutes, WatchClub imports the new and changed files of every **Source** that imports, unless an import of it is running
+- A file changed when its size, modification time or change time did. A new or changed video is matched again, and a new or changed **Subtitle File** is saved without matching its video again
+- A **Media Import** finds a video's **Movie** at TMDB by its TMDB ID, else its IMDb ID, else its title and year, and saves the **Movie** again when it was saved over 15 minutes ago. The **Media File** then holds the **Movie**'s first **Part**
+- A **Media Import** removes the **Media Files** that its **Source** no longer lists and that are gone from disk, with their **Subtitle Files**, and none when the **Source** lists no file. Their **Parts** stay
+- A **Media Import** goes on when one **Movie** fails, and stops without removing any file when it can't list its **Source**'s files
