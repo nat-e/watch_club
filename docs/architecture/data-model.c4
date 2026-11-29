@@ -170,38 +170,3 @@ model {
   watchclub.database.media.content_id -> watchclub.database.contents.id
   watchclub.database.media_localizations.media_id -> watchclub.database.media.id
 }
-
-views {
-  view data-model of watchclub.database {
-    title 'Data model'
-    description '''
-      The database's tables, by domain, and their columns. Arrows are foreign keys. They leave out
-      `inserted_at`, the time a row was created. docs/glossary.md has the terms and rules of each
-      domain.
-    '''
-    group 'Accounts' {
-      include
-        watchclub.database.users, watchclub.database.users.*,
-        watchclub.database.sessions, watchclub.database.sessions.*,
-        watchclub.database.password_reset_links, watchclub.database.password_reset_links.*,
-        watchclub.database.invitations, watchclub.database.invitations.*
-    }
-    group 'Contents' {
-      include
-        watchclub.database.contents, watchclub.database.contents.*,
-        watchclub.database.content_localizations, watchclub.database.content_localizations.*,
-        watchclub.database.content_credits, watchclub.database.content_credits.*,
-        watchclub.database.media, watchclub.database.media.*,
-        watchclub.database.media_localizations, watchclub.database.media_localizations.*
-    }
-    group 'Sources' {
-      include
-        watchclub.database.sources, watchclub.database.sources.*
-    }
-    group 'Jobs' {
-      include
-        watchclub.database.jobs, watchclub.database.jobs.*,
-        watchclub.database.job_schedules, watchclub.database.job_schedules.*
-    }
-  }
-}

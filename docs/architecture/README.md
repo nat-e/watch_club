@@ -2,232 +2,7 @@
 
 # WatchClub architecture
 
-### Code of the Accounts domain
-
-Its modules, with the structs that help understand them and their functions, each with the
-first sentence of its doc comment. The functions leave out the database pool they take,
-and return their errors in a `Result`: a row shows what a function returns when it succeeds.
-
-```mermaid
----
-title: "Code of the Accounts domain"
----
-graph TB
-  subgraph WatchclubServerDomainsAccountsInstance_administrator["`mod instance_administrator`"]
-    WatchclubServerDomainsAccountsInstance_administrator.Exists@{ shape: rectangle, label: "exists" }
-    WatchclubServerDomainsAccountsInstance_administrator.Create@{ shape: rectangle, label: "create" }
-  end
-  subgraph WatchclubServerDomainsAccountsInvitations["`mod invitations`"]
-    subgraph WatchclubServerDomainsAccountsInvitations.Invitation["`struct Invitation`"]
-      WatchclubServerDomainsAccountsInvitations.Invitation.Id@{ shape: rectangle, label: "id" }
-      WatchclubServerDomainsAccountsInvitations.Invitation.Code@{ shape: rectangle, label: "code" }
-      WatchclubServerDomainsAccountsInvitations.Invitation.Max_uses@{ shape: rectangle, label: "max_uses" }
-      WatchclubServerDomainsAccountsInvitations.Invitation.Uses@{ shape: rectangle, label: "uses" }
-      WatchclubServerDomainsAccountsInvitations.Invitation.Expires_at@{ shape: rectangle, label: "expires_at" }
-    end
-    WatchclubServerDomainsAccountsInvitations.List_redeemable@{ shape: rectangle, label: "list_redeemable" }
-    WatchclubServerDomainsAccountsInvitations.Create@{ shape: rectangle, label: "create" }
-    WatchclubServerDomainsAccountsInvitations.Update@{ shape: rectangle, label: "update" }
-    WatchclubServerDomainsAccountsInvitations.Delete@{ shape: rectangle, label: "delete" }
-    WatchclubServerDomainsAccountsInvitations.Is_redeemable@{ shape: rectangle, label: "is_redeemable" }
-    WatchclubServerDomainsAccountsInvitations.Redeem@{ shape: rectangle, label: "redeem" }
-  end
-  subgraph WatchclubServerDomainsAccountsPreferences["`mod preferences`"]
-    subgraph WatchclubServerDomainsAccountsPreferences.UserPreferences["`struct UserPreferences`"]
-      WatchclubServerDomainsAccountsPreferences.UserPreferences.Locale@{ shape: rectangle, label: "locale" }
-      WatchclubServerDomainsAccountsPreferences.UserPreferences.Audio_language@{ shape: rectangle, label: "audio_language" }
-      WatchclubServerDomainsAccountsPreferences.UserPreferences.Subtitle_language@{ shape: rectangle, label: "subtitle_language" }
-      WatchclubServerDomainsAccountsPreferences.UserPreferences.Languages_without_subtitles@{ shape: rectangle, label: "languages_without_subtitles" }
-    end
-    WatchclubServerDomainsAccountsPreferences.Save@{ shape: rectangle, label: "save" }
-  end
-  subgraph WatchclubServerDomainsAccountsSessions["`mod sessions`"]
-    WatchclubServerDomainsAccountsSessions.SessionToken@{ shape: rectangle, label: "struct SessionToken" }
-    WatchclubServerDomainsAccountsSessions.Sign_in@{ shape: rectangle, label: "sign_in" }
-    WatchclubServerDomainsAccountsSessions.Get_current_user@{ shape: rectangle, label: "get_current_user" }
-    WatchclubServerDomainsAccountsSessions.Sign_out@{ shape: rectangle, label: "sign_out" }
-    WatchclubServerDomainsAccountsSessions.Delete_expired@{ shape: rectangle, label: "delete_expired" }
-  end
-  subgraph WatchclubServerDomainsAccountsUsers["`mod users`"]
-    subgraph WatchclubServerDomainsAccountsUsers.CurrentUser["`struct CurrentUser`"]
-      WatchclubServerDomainsAccountsUsers.CurrentUser.Id@{ shape: rectangle, label: "id" }
-      WatchclubServerDomainsAccountsUsers.CurrentUser.Username@{ shape: rectangle, label: "username" }
-      WatchclubServerDomainsAccountsUsers.CurrentUser.Is_instance_administrator@{ shape: rectangle, label: "is_instance_administrator" }
-      WatchclubServerDomainsAccountsUsers.CurrentUser.Preferences@{ shape: rectangle, label: "preferences" }
-    end
-    subgraph WatchclubServerDomainsAccountsUsers.User["`struct User`"]
-      WatchclubServerDomainsAccountsUsers.User.Id@{ shape: rectangle, label: "id" }
-      WatchclubServerDomainsAccountsUsers.User.Username@{ shape: rectangle, label: "username" }
-      WatchclubServerDomainsAccountsUsers.User.Is_instance_administrator@{ shape: rectangle, label: "is_instance_administrator" }
-      WatchclubServerDomainsAccountsUsers.User.Member_since@{ shape: rectangle, label: "member_since" }
-    end
-    WatchclubServerDomainsAccountsUsers.Username@{ shape: rectangle, label: "struct Username" }
-    WatchclubServerDomainsAccountsUsers.Password@{ shape: rectangle, label: "struct Password" }
-    WatchclubServerDomainsAccountsUsers.List@{ shape: rectangle, label: "list" }
-    WatchclubServerDomainsAccountsUsers.Delete@{ shape: rectangle, label: "delete" }
-    WatchclubServerDomainsAccountsUsers.Change_password@{ shape: rectangle, label: "change_password" }
-    WatchclubServerDomainsAccountsUsers.Create_password_reset_link@{ shape: rectangle, label: "create_password_reset_link" }
-    WatchclubServerDomainsAccountsUsers.Password_reset_username@{ shape: rectangle, label: "password_reset_username" }
-    WatchclubServerDomainsAccountsUsers.Reset_password@{ shape: rectangle, label: "reset_password" }
-  end
-  classDef secondary fill:#0284c7,stroke:#0369a1,color:#f0f9ff
-  class WatchclubServerDomainsAccountsInstance_administrator.Exists,WatchclubServerDomainsAccountsInstance_administrator.Create,WatchclubServerDomainsAccountsInvitations.List_redeemable,WatchclubServerDomainsAccountsInvitations.Create,WatchclubServerDomainsAccountsInvitations.Update,WatchclubServerDomainsAccountsInvitations.Delete,WatchclubServerDomainsAccountsInvitations.Is_redeemable,WatchclubServerDomainsAccountsInvitations.Redeem,WatchclubServerDomainsAccountsInvitations.Invitation.Id,WatchclubServerDomainsAccountsInvitations.Invitation.Code,WatchclubServerDomainsAccountsInvitations.Invitation.Max_uses,WatchclubServerDomainsAccountsInvitations.Invitation.Uses,WatchclubServerDomainsAccountsInvitations.Invitation.Expires_at,WatchclubServerDomainsAccountsPreferences.Save,WatchclubServerDomainsAccountsPreferences.UserPreferences.Locale,WatchclubServerDomainsAccountsPreferences.UserPreferences.Audio_language,WatchclubServerDomainsAccountsPreferences.UserPreferences.Subtitle_language,WatchclubServerDomainsAccountsPreferences.UserPreferences.Languages_without_subtitles,WatchclubServerDomainsAccountsSessions.SessionToken,WatchclubServerDomainsAccountsSessions.Sign_in,WatchclubServerDomainsAccountsSessions.Get_current_user,WatchclubServerDomainsAccountsSessions.Sign_out,WatchclubServerDomainsAccountsSessions.Delete_expired,WatchclubServerDomainsAccountsUsers.Username,WatchclubServerDomainsAccountsUsers.Password,WatchclubServerDomainsAccountsUsers.List,WatchclubServerDomainsAccountsUsers.Delete,WatchclubServerDomainsAccountsUsers.Change_password,WatchclubServerDomainsAccountsUsers.Create_password_reset_link,WatchclubServerDomainsAccountsUsers.Password_reset_username,WatchclubServerDomainsAccountsUsers.Reset_password,WatchclubServerDomainsAccountsUsers.CurrentUser.Id,WatchclubServerDomainsAccountsUsers.CurrentUser.Username,WatchclubServerDomainsAccountsUsers.CurrentUser.Is_instance_administrator,WatchclubServerDomainsAccountsUsers.CurrentUser.Preferences,WatchclubServerDomainsAccountsUsers.User.Id,WatchclubServerDomainsAccountsUsers.User.Username,WatchclubServerDomainsAccountsUsers.User.Is_instance_administrator,WatchclubServerDomainsAccountsUsers.User.Member_since secondary
-```
-
-### Code of the Contents domain
-
-Its modules, with the structs that help understand them and their functions, each with the
-first sentence of its doc comment. The functions leave out the database pool and the Metadata Providers they take,
-and return their errors in a `Result`: a row shows what a function returns when it succeeds.
-
-```mermaid
----
-title: "Code of the Contents domain"
----
-graph TB
-  subgraph WatchclubServerDomainsContentsContents["`mod contents`"]
-    subgraph WatchclubServerDomainsContentsContents.Content["`struct Content`"]
-      WatchclubServerDomainsContentsContents.Content.Id@{ shape: rectangle, label: "id" }
-      WatchclubServerDomainsContentsContents.Content.External_content_id@{ shape: rectangle, label: "external_content_id" }
-      WatchclubServerDomainsContentsContents.Content.Title_@{ shape: rectangle, label: "title" }
-      WatchclubServerDomainsContentsContents.Content.Original_title@{ shape: rectangle, label: "original_title" }
-      WatchclubServerDomainsContentsContents.Content.Original_language@{ shape: rectangle, label: "original_language" }
-      WatchclubServerDomainsContentsContents.Content.Overview@{ shape: rectangle, label: "overview" }
-      WatchclubServerDomainsContentsContents.Content.Poster@{ shape: rectangle, label: "poster" }
-      WatchclubServerDomainsContentsContents.Content.Backdrop@{ shape: rectangle, label: "backdrop" }
-      WatchclubServerDomainsContentsContents.Content.Release_date@{ shape: rectangle, label: "release_date" }
-      WatchclubServerDomainsContentsContents.Content.Genres@{ shape: rectangle, label: "genres" }
-      WatchclubServerDomainsContentsContents.Content.Rating@{ shape: rectangle, label: "rating" }
-      WatchclubServerDomainsContentsContents.Content.Trailer_url@{ shape: rectangle, label: "trailer_url" }
-      WatchclubServerDomainsContentsContents.Content.Credits@{ shape: rectangle, label: "credits" }
-      WatchclubServerDomainsContentsContents.Content.Runtime_seconds@{ shape: rectangle, label: "runtime_seconds" }
-      WatchclubServerDomainsContentsContents.Content.Media_group_count@{ shape: rectangle, label: "media_group_count" }
-    end
-    subgraph WatchclubServerDomainsContentsContents.Media["`struct Media`"]
-      WatchclubServerDomainsContentsContents.Media.Id@{ shape: rectangle, label: "id" }
-      WatchclubServerDomainsContentsContents.Media.Group_number@{ shape: rectangle, label: "group_number" }
-      WatchclubServerDomainsContentsContents.Media.Number_in_group@{ shape: rectangle, label: "number_in_group" }
-      WatchclubServerDomainsContentsContents.Media.Title_@{ shape: rectangle, label: "title" }
-      WatchclubServerDomainsContentsContents.Media.Overview@{ shape: rectangle, label: "overview" }
-      WatchclubServerDomainsContentsContents.Media.Image@{ shape: rectangle, label: "image" }
-      WatchclubServerDomainsContentsContents.Media.Release_date@{ shape: rectangle, label: "release_date" }
-      WatchclubServerDomainsContentsContents.Media.Runtime_seconds@{ shape: rectangle, label: "runtime_seconds" }
-    end
-    subgraph WatchclubServerDomainsContentsContents.SearchResults["`struct SearchResults`"]
-      WatchclubServerDomainsContentsContents.SearchResults.Results@{ shape: rectangle, label: "results" }
-      WatchclubServerDomainsContentsContents.SearchResults.Next_page@{ shape: rectangle, label: "next_page" }
-    end
-    WatchclubServerDomainsContentsContents.ExternalContentId@{ shape: rectangle, label: "enum ExternalContentId" }
-    WatchclubServerDomainsContentsContents.Search@{ shape: rectangle, label: "search" }
-    WatchclubServerDomainsContentsContents.Get_by_external_id@{ shape: rectangle, label: "get_by_external_id" }
-    WatchclubServerDomainsContentsContents.Refresh@{ shape: rectangle, label: "refresh" }
-  end
-  subgraph WatchclubServerDomainsContentsImage["`mod image`"]
-    WatchclubServerDomainsContentsImage.Image@{ shape: rectangle, label: "struct Image" }
-  end
-  subgraph WatchclubServerDomainsContentsLocalizations["`mod localizations`"]
-    subgraph WatchclubServerDomainsContentsLocalizations.Translations["`struct Translations<T>`"]
-      WatchclubServerDomainsContentsLocalizations.Translations.Original@{ shape: rectangle, label: "original" }
-      WatchclubServerDomainsContentsLocalizations.Translations.Translated@{ shape: rectangle, label: "translated" }
-    end
-  end
-  subgraph WatchclubServerDomainsContentsMetadata_["`mod metadata`"]
-    subgraph WatchclubServerDomainsContentsMetadata_.MetadataProviders["`struct MetadataProviders`"]
-      WatchclubServerDomainsContentsMetadata_.MetadataProviders.Tmdb@{ shape: rectangle, label: "tmdb" }
-      WatchclubServerDomainsContentsMetadata_.MetadataProviders.Sportarr@{ shape: rectangle, label: "sportarr" }
-      WatchclubServerDomainsContentsMetadata_.MetadataProviders.Hardcover@{ shape: rectangle, label: "hardcover" }
-      WatchclubServerDomainsContentsMetadata_.MetadataProviders.Fetch@{ shape: rectangle, label: "fetch" }
-    end
-    subgraph WatchclubServerDomainsContentsMetadata_.Tmdb["`struct Tmdb`"]
-      WatchclubServerDomainsContentsMetadata_.Tmdb.Search@{ shape: rectangle, label: "search" }
-      WatchclubServerDomainsContentsMetadata_.Tmdb.Fetch_movie@{ shape: rectangle, label: "fetch_movie" }
-      WatchclubServerDomainsContentsMetadata_.Tmdb.Fetch_tv_show@{ shape: rectangle, label: "fetch_tv_show" }
-    end
-    subgraph WatchclubServerDomainsContentsMetadata_.Sportarr["`struct Sportarr`"]
-      WatchclubServerDomainsContentsMetadata_.Sportarr.Search@{ shape: rectangle, label: "search" }
-      WatchclubServerDomainsContentsMetadata_.Sportarr.Fetch_sports_event@{ shape: rectangle, label: "fetch_sports_event" }
-    end
-    subgraph WatchclubServerDomainsContentsMetadata_.Hardcover["`struct Hardcover`"]
-      WatchclubServerDomainsContentsMetadata_.Hardcover.Search@{ shape: rectangle, label: "search" }
-      WatchclubServerDomainsContentsMetadata_.Hardcover.Fetch_book@{ shape: rectangle, label: "fetch_book" }
-    end
-    subgraph WatchclubServerDomainsContentsMetadata_.ContentMetadata["`struct ContentMetadata`"]
-      WatchclubServerDomainsContentsMetadata_.ContentMetadata.Id@{ shape: rectangle, label: "id" }
-      WatchclubServerDomainsContentsMetadata_.ContentMetadata.External_ids@{ shape: rectangle, label: "external_ids" }
-      WatchclubServerDomainsContentsMetadata_.ContentMetadata.Original_title@{ shape: rectangle, label: "original_title" }
-      WatchclubServerDomainsContentsMetadata_.ContentMetadata.Original_language@{ shape: rectangle, label: "original_language" }
-      WatchclubServerDomainsContentsMetadata_.ContentMetadata.Origin_country@{ shape: rectangle, label: "origin_country" }
-      WatchclubServerDomainsContentsMetadata_.ContentMetadata.Release_date@{ shape: rectangle, label: "release_date" }
-      WatchclubServerDomainsContentsMetadata_.ContentMetadata.Genres@{ shape: rectangle, label: "genres" }
-      WatchclubServerDomainsContentsMetadata_.ContentMetadata.Rating@{ shape: rectangle, label: "rating" }
-      WatchclubServerDomainsContentsMetadata_.ContentMetadata.Backdrop@{ shape: rectangle, label: "backdrop" }
-      WatchclubServerDomainsContentsMetadata_.ContentMetadata.Texts@{ shape: rectangle, label: "texts" }
-      WatchclubServerDomainsContentsMetadata_.ContentMetadata.Credits@{ shape: rectangle, label: "credits" }
-      WatchclubServerDomainsContentsMetadata_.ContentMetadata.Media@{ shape: rectangle, label: "media" }
-    end
-  end
-  subgraph WatchclubServerDomainsContentsStore["`mod store`"]
-    WatchclubServerDomainsContentsStore.Save@{ shape: rectangle, label: "save" }
-    WatchclubServerDomainsContentsStore.Find_by_external_id@{ shape: rectangle, label: "find_by_external_id" }
-    WatchclubServerDomainsContentsStore.List_media@{ shape: rectangle, label: "list_media" }
-  end
-  classDef secondary fill:#0284c7,stroke:#0369a1,color:#f0f9ff
-  class WatchclubServerDomainsContentsContents.ExternalContentId,WatchclubServerDomainsContentsContents.Search,WatchclubServerDomainsContentsContents.Get_by_external_id,WatchclubServerDomainsContentsContents.Refresh,WatchclubServerDomainsContentsContents.Content.Id,WatchclubServerDomainsContentsContents.Content.External_content_id,WatchclubServerDomainsContentsContents.Content.Title_,WatchclubServerDomainsContentsContents.Content.Original_title,WatchclubServerDomainsContentsContents.Content.Original_language,WatchclubServerDomainsContentsContents.Content.Overview,WatchclubServerDomainsContentsContents.Content.Poster,WatchclubServerDomainsContentsContents.Content.Backdrop,WatchclubServerDomainsContentsContents.Content.Release_date,WatchclubServerDomainsContentsContents.Content.Genres,WatchclubServerDomainsContentsContents.Content.Rating,WatchclubServerDomainsContentsContents.Content.Trailer_url,WatchclubServerDomainsContentsContents.Content.Credits,WatchclubServerDomainsContentsContents.Content.Runtime_seconds,WatchclubServerDomainsContentsContents.Content.Media_group_count,WatchclubServerDomainsContentsContents.Media.Id,WatchclubServerDomainsContentsContents.Media.Group_number,WatchclubServerDomainsContentsContents.Media.Number_in_group,WatchclubServerDomainsContentsContents.Media.Title_,WatchclubServerDomainsContentsContents.Media.Overview,WatchclubServerDomainsContentsContents.Media.Image,WatchclubServerDomainsContentsContents.Media.Release_date,WatchclubServerDomainsContentsContents.Media.Runtime_seconds,WatchclubServerDomainsContentsContents.SearchResults.Results,WatchclubServerDomainsContentsContents.SearchResults.Next_page,WatchclubServerDomainsContentsImage.Image,WatchclubServerDomainsContentsLocalizations.Translations.Original,WatchclubServerDomainsContentsLocalizations.Translations.Translated,WatchclubServerDomainsContentsMetadata_.MetadataProviders.Tmdb,WatchclubServerDomainsContentsMetadata_.MetadataProviders.Sportarr,WatchclubServerDomainsContentsMetadata_.MetadataProviders.Hardcover,WatchclubServerDomainsContentsMetadata_.MetadataProviders.Fetch,WatchclubServerDomainsContentsMetadata_.Tmdb.Search,WatchclubServerDomainsContentsMetadata_.Tmdb.Fetch_movie,WatchclubServerDomainsContentsMetadata_.Tmdb.Fetch_tv_show,WatchclubServerDomainsContentsMetadata_.Sportarr.Search,WatchclubServerDomainsContentsMetadata_.Sportarr.Fetch_sports_event,WatchclubServerDomainsContentsMetadata_.Hardcover.Search,WatchclubServerDomainsContentsMetadata_.Hardcover.Fetch_book,WatchclubServerDomainsContentsMetadata_.ContentMetadata.Id,WatchclubServerDomainsContentsMetadata_.ContentMetadata.External_ids,WatchclubServerDomainsContentsMetadata_.ContentMetadata.Original_title,WatchclubServerDomainsContentsMetadata_.ContentMetadata.Original_language,WatchclubServerDomainsContentsMetadata_.ContentMetadata.Origin_country,WatchclubServerDomainsContentsMetadata_.ContentMetadata.Release_date,WatchclubServerDomainsContentsMetadata_.ContentMetadata.Genres,WatchclubServerDomainsContentsMetadata_.ContentMetadata.Rating,WatchclubServerDomainsContentsMetadata_.ContentMetadata.Backdrop,WatchclubServerDomainsContentsMetadata_.ContentMetadata.Texts,WatchclubServerDomainsContentsMetadata_.ContentMetadata.Credits,WatchclubServerDomainsContentsMetadata_.ContentMetadata.Media,WatchclubServerDomainsContentsStore.Save,WatchclubServerDomainsContentsStore.Find_by_external_id,WatchclubServerDomainsContentsStore.List_media secondary
-```
-
-### Code of the Sources domain
-
-Its modules, with the structs that help understand them and their functions, each with the
-first sentence of its doc comment. The functions leave out the database pool, the HTTP client or the encryption key they take,
-and return their errors in a `Result`: a row shows what a function returns when it succeeds.
-
-```mermaid
----
-title: "Code of the Sources domain"
----
-graph TB
-  subgraph WatchclubServerDomainsSourcesSources["`mod sources`"]
-    subgraph WatchclubServerDomainsSourcesSources.Source["`enum Source`"]
-      subgraph WatchclubServerDomainsSourcesSources.Source.Filesystem["`Filesystem`"]
-        WatchclubServerDomainsSourcesSources.Source.Filesystem.Id@{ shape: rectangle, label: "id" }
-        WatchclubServerDomainsSourcesSources.Source.Filesystem.Media_type@{ shape: rectangle, label: "media_type" }
-        WatchclubServerDomainsSourcesSources.Source.Filesystem.Path@{ shape: rectangle, label: "path" }
-      end
-      subgraph WatchclubServerDomainsSourcesSources.Source.Servarr["`Servarr`"]
-        WatchclubServerDomainsSourcesSources.Source.Servarr.Id@{ shape: rectangle, label: "id" }
-        WatchclubServerDomainsSourcesSources.Source.Servarr.App@{ shape: rectangle, label: "app" }
-        WatchclubServerDomainsSourcesSources.Source.Servarr.Configuration@{ shape: rectangle, label: "configuration" }
-      end
-    end
-    WatchclubServerDomainsSourcesSources.List@{ shape: rectangle, label: "list" }
-    WatchclubServerDomainsSourcesSources.Get@{ shape: rectangle, label: "get" }
-    WatchclubServerDomainsSourcesSources.Delete@{ shape: rectangle, label: "delete" }
-  end
-  subgraph WatchclubServerDomainsSourcesFilesystem["`mod filesystem`"]
-    WatchclubServerDomainsSourcesFilesystem.Create@{ shape: rectangle, label: "create" }
-    WatchclubServerDomainsSourcesFilesystem.Update@{ shape: rectangle, label: "update" }
-  end
-  subgraph WatchclubServerDomainsSourcesServarr["`mod servarr`"]
-    subgraph WatchclubServerDomainsSourcesServarr.ServarrConfiguration["`struct ServarrConfiguration`"]
-      WatchclubServerDomainsSourcesServarr.ServarrConfiguration.Url@{ shape: rectangle, label: "url" }
-      WatchclubServerDomainsSourcesServarr.ServarrConfiguration.Quality_profile@{ shape: rectangle, label: "quality_profile" }
-      WatchclubServerDomainsSourcesServarr.ServarrConfiguration.Root_folder_path@{ shape: rectangle, label: "root_folder_path" }
-      WatchclubServerDomainsSourcesServarr.ServarrConfiguration.Local_root_folder_path@{ shape: rectangle, label: "local_root_folder_path" }
-    end
-    subgraph WatchclubServerDomainsSourcesServarr.ServarrChoices["`struct ServarrChoices`"]
-      WatchclubServerDomainsSourcesServarr.ServarrChoices.Quality_profiles@{ shape: rectangle, label: "quality_profiles" }
-      WatchclubServerDomainsSourcesServarr.ServarrChoices.Root_folders@{ shape: rectangle, label: "root_folders" }
-    end
-    WatchclubServerDomainsSourcesServarr.Test_connection@{ shape: rectangle, label: "test_connection" }
-    WatchclubServerDomainsSourcesServarr.Test_saved_connection@{ shape: rectangle, label: "test_saved_connection" }
-    WatchclubServerDomainsSourcesServarr.Create@{ shape: rectangle, label: "create" }
-    WatchclubServerDomainsSourcesServarr.Update@{ shape: rectangle, label: "update" }
-  end
-  classDef secondary fill:#0284c7,stroke:#0369a1,color:#f0f9ff
-  class WatchclubServerDomainsSourcesSources.List,WatchclubServerDomainsSourcesSources.Get,WatchclubServerDomainsSourcesSources.Delete,WatchclubServerDomainsSourcesSources.Source.Filesystem.Id,WatchclubServerDomainsSourcesSources.Source.Filesystem.Media_type,WatchclubServerDomainsSourcesSources.Source.Filesystem.Path,WatchclubServerDomainsSourcesSources.Source.Servarr.Id,WatchclubServerDomainsSourcesSources.Source.Servarr.App,WatchclubServerDomainsSourcesSources.Source.Servarr.Configuration,WatchclubServerDomainsSourcesFilesystem.Create,WatchclubServerDomainsSourcesFilesystem.Update,WatchclubServerDomainsSourcesServarr.Test_connection,WatchclubServerDomainsSourcesServarr.Test_saved_connection,WatchclubServerDomainsSourcesServarr.Create,WatchclubServerDomainsSourcesServarr.Update,WatchclubServerDomainsSourcesServarr.ServarrConfiguration.Url,WatchclubServerDomainsSourcesServarr.ServarrConfiguration.Quality_profile,WatchclubServerDomainsSourcesServarr.ServarrConfiguration.Root_folder_path,WatchclubServerDomainsSourcesServarr.ServarrConfiguration.Local_root_folder_path,WatchclubServerDomainsSourcesServarr.ServarrChoices.Quality_profiles,WatchclubServerDomainsSourcesServarr.ServarrChoices.Root_folders secondary
-```
-
-### Data model
+### 0. Data Model
 
 The database's tables, by domain, and their columns. Arrows are foreign keys. They leave out
 `inserted_at`, the time a row was created. docs/glossary.md has the terms and rules of each
@@ -235,7 +10,7 @@ domain.
 
 ```mermaid
 ---
-title: "Data model"
+title: "0. Data Model"
 ---
 graph TB
   subgraph _gr1["`Accounts`"]
@@ -362,14 +137,14 @@ graph TB
   linkStyle 0,1,2,3,4,5 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
-### System Context diagram for WatchClub
+### 1. WatchClub Context
 
 Who uses WatchClub, and the systems it calls. Dashed frames group what's inside them, and an
 arrow to a frame stands for arrows to what's inside. The small grey box is optional.
 
 ```mermaid
 ---
-title: "System Context diagram for WatchClub"
+title: "1. WatchClub Context"
 ---
 graph TB
   User@{ icon: "fa:user", shape: rounded, label: "User" }
@@ -406,7 +181,7 @@ and import Media Files`" .-> ExternalSources
   linkStyle 0,1,2,3,4 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
-### Container diagram for WatchClub
+### 2. WatchClub Containers
 
 The apps share their logic in `packages/core`. They also download posters from the Metadata
 Providers, and send their errors to Sentry. Amber shows what isn't built yet. Dashed frames
@@ -415,7 +190,7 @@ small grey box is optional.
 
 ```mermaid
 ---
-title: "Container diagram for WatchClub"
+title: "2. WatchClub Containers"
 ---
 graph TB
   User@{ icon: "fa:user", shape: rounded, label: "User" }
@@ -469,7 +244,7 @@ and import Media Files`" .-> ExternalSources
   linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
-### Component diagram for WatchClub – Server
+### 3. Server Components
 
 The API and the jobs are the entry points. Each domain has its module in
 `apps/server/src/domain`, and its folder in `packages/core/src`. Amber shows what isn't built
@@ -478,7 +253,7 @@ what's inside.
 
 ```mermaid
 ---
-title: "Component diagram for WatchClub – Server"
+title: "3. Server Components"
 ---
 graph TB
   WatchclubWeb@{ shape: rounded, label: "Web app" }
@@ -527,6 +302,231 @@ and import Media Files`" .-> ExternalSources
   classDef gray fill:#737373,stroke:#525252,color:#fafafa
   class MetadataProviders.Tmdb,MetadataProviders.Sportarr,MetadataProviders.Hardcover,ExternalSources.Radarr,ExternalSources.Sonarr,ExternalSources.Sportarr,ExternalSources.Filesystem gray
   linkStyle 0,1,2,3,4,5,6,7,8,9 stroke:#8D8D8D,stroke-dasharray:8 4
+```
+
+### 4. Server - Accounts Code Interfaces
+
+Its modules, with the structs that help understand them and their functions, each with the
+first sentence of its doc comment. The functions leave out the database pool they take,
+and return their errors in a `Result`: a row shows what a function returns when it succeeds.
+
+```mermaid
+---
+title: "4. Server - Accounts Code Interfaces"
+---
+graph TB
+  subgraph WatchclubServerDomainsAccountsInstance_administrator["`mod instance_administrator`"]
+    WatchclubServerDomainsAccountsInstance_administrator.Exists@{ shape: rectangle, label: "exists" }
+    WatchclubServerDomainsAccountsInstance_administrator.Create@{ shape: rectangle, label: "create" }
+  end
+  subgraph WatchclubServerDomainsAccountsInvitations["`mod invitations`"]
+    subgraph WatchclubServerDomainsAccountsInvitations.Invitation["`struct Invitation`"]
+      WatchclubServerDomainsAccountsInvitations.Invitation.Id@{ shape: rectangle, label: "id" }
+      WatchclubServerDomainsAccountsInvitations.Invitation.Code@{ shape: rectangle, label: "code" }
+      WatchclubServerDomainsAccountsInvitations.Invitation.Max_uses@{ shape: rectangle, label: "max_uses" }
+      WatchclubServerDomainsAccountsInvitations.Invitation.Uses@{ shape: rectangle, label: "uses" }
+      WatchclubServerDomainsAccountsInvitations.Invitation.Expires_at@{ shape: rectangle, label: "expires_at" }
+    end
+    WatchclubServerDomainsAccountsInvitations.List_redeemable@{ shape: rectangle, label: "list_redeemable" }
+    WatchclubServerDomainsAccountsInvitations.Create@{ shape: rectangle, label: "create" }
+    WatchclubServerDomainsAccountsInvitations.Update@{ shape: rectangle, label: "update" }
+    WatchclubServerDomainsAccountsInvitations.Delete@{ shape: rectangle, label: "delete" }
+    WatchclubServerDomainsAccountsInvitations.Is_redeemable@{ shape: rectangle, label: "is_redeemable" }
+    WatchclubServerDomainsAccountsInvitations.Redeem@{ shape: rectangle, label: "redeem" }
+  end
+  subgraph WatchclubServerDomainsAccountsPreferences["`mod preferences`"]
+    subgraph WatchclubServerDomainsAccountsPreferences.UserPreferences["`struct UserPreferences`"]
+      WatchclubServerDomainsAccountsPreferences.UserPreferences.Locale@{ shape: rectangle, label: "locale" }
+      WatchclubServerDomainsAccountsPreferences.UserPreferences.Audio_language@{ shape: rectangle, label: "audio_language" }
+      WatchclubServerDomainsAccountsPreferences.UserPreferences.Subtitle_language@{ shape: rectangle, label: "subtitle_language" }
+      WatchclubServerDomainsAccountsPreferences.UserPreferences.Languages_without_subtitles@{ shape: rectangle, label: "languages_without_subtitles" }
+    end
+    WatchclubServerDomainsAccountsPreferences.Save@{ shape: rectangle, label: "save" }
+  end
+  subgraph WatchclubServerDomainsAccountsSessions["`mod sessions`"]
+    WatchclubServerDomainsAccountsSessions.SessionToken@{ shape: rectangle, label: "struct SessionToken" }
+    WatchclubServerDomainsAccountsSessions.Sign_in@{ shape: rectangle, label: "sign_in" }
+    WatchclubServerDomainsAccountsSessions.Get_current_user@{ shape: rectangle, label: "get_current_user" }
+    WatchclubServerDomainsAccountsSessions.Sign_out@{ shape: rectangle, label: "sign_out" }
+    WatchclubServerDomainsAccountsSessions.Delete_expired@{ shape: rectangle, label: "delete_expired" }
+  end
+  subgraph WatchclubServerDomainsAccountsUsers["`mod users`"]
+    subgraph WatchclubServerDomainsAccountsUsers.CurrentUser["`struct CurrentUser`"]
+      WatchclubServerDomainsAccountsUsers.CurrentUser.Id@{ shape: rectangle, label: "id" }
+      WatchclubServerDomainsAccountsUsers.CurrentUser.Username@{ shape: rectangle, label: "username" }
+      WatchclubServerDomainsAccountsUsers.CurrentUser.Is_instance_administrator@{ shape: rectangle, label: "is_instance_administrator" }
+      WatchclubServerDomainsAccountsUsers.CurrentUser.Preferences@{ shape: rectangle, label: "preferences" }
+    end
+    subgraph WatchclubServerDomainsAccountsUsers.User["`struct User`"]
+      WatchclubServerDomainsAccountsUsers.User.Id@{ shape: rectangle, label: "id" }
+      WatchclubServerDomainsAccountsUsers.User.Username@{ shape: rectangle, label: "username" }
+      WatchclubServerDomainsAccountsUsers.User.Is_instance_administrator@{ shape: rectangle, label: "is_instance_administrator" }
+      WatchclubServerDomainsAccountsUsers.User.Member_since@{ shape: rectangle, label: "member_since" }
+    end
+    WatchclubServerDomainsAccountsUsers.Username@{ shape: rectangle, label: "struct Username" }
+    WatchclubServerDomainsAccountsUsers.Password@{ shape: rectangle, label: "struct Password" }
+    WatchclubServerDomainsAccountsUsers.List@{ shape: rectangle, label: "list" }
+    WatchclubServerDomainsAccountsUsers.Delete@{ shape: rectangle, label: "delete" }
+    WatchclubServerDomainsAccountsUsers.Change_password@{ shape: rectangle, label: "change_password" }
+    WatchclubServerDomainsAccountsUsers.Create_password_reset_link@{ shape: rectangle, label: "create_password_reset_link" }
+    WatchclubServerDomainsAccountsUsers.Password_reset_username@{ shape: rectangle, label: "password_reset_username" }
+    WatchclubServerDomainsAccountsUsers.Reset_password@{ shape: rectangle, label: "reset_password" }
+  end
+  classDef secondary fill:#0284c7,stroke:#0369a1,color:#f0f9ff
+  class WatchclubServerDomainsAccountsInstance_administrator.Exists,WatchclubServerDomainsAccountsInstance_administrator.Create,WatchclubServerDomainsAccountsInvitations.List_redeemable,WatchclubServerDomainsAccountsInvitations.Create,WatchclubServerDomainsAccountsInvitations.Update,WatchclubServerDomainsAccountsInvitations.Delete,WatchclubServerDomainsAccountsInvitations.Is_redeemable,WatchclubServerDomainsAccountsInvitations.Redeem,WatchclubServerDomainsAccountsInvitations.Invitation.Id,WatchclubServerDomainsAccountsInvitations.Invitation.Code,WatchclubServerDomainsAccountsInvitations.Invitation.Max_uses,WatchclubServerDomainsAccountsInvitations.Invitation.Uses,WatchclubServerDomainsAccountsInvitations.Invitation.Expires_at,WatchclubServerDomainsAccountsPreferences.Save,WatchclubServerDomainsAccountsPreferences.UserPreferences.Locale,WatchclubServerDomainsAccountsPreferences.UserPreferences.Audio_language,WatchclubServerDomainsAccountsPreferences.UserPreferences.Subtitle_language,WatchclubServerDomainsAccountsPreferences.UserPreferences.Languages_without_subtitles,WatchclubServerDomainsAccountsSessions.SessionToken,WatchclubServerDomainsAccountsSessions.Sign_in,WatchclubServerDomainsAccountsSessions.Get_current_user,WatchclubServerDomainsAccountsSessions.Sign_out,WatchclubServerDomainsAccountsSessions.Delete_expired,WatchclubServerDomainsAccountsUsers.Username,WatchclubServerDomainsAccountsUsers.Password,WatchclubServerDomainsAccountsUsers.List,WatchclubServerDomainsAccountsUsers.Delete,WatchclubServerDomainsAccountsUsers.Change_password,WatchclubServerDomainsAccountsUsers.Create_password_reset_link,WatchclubServerDomainsAccountsUsers.Password_reset_username,WatchclubServerDomainsAccountsUsers.Reset_password,WatchclubServerDomainsAccountsUsers.CurrentUser.Id,WatchclubServerDomainsAccountsUsers.CurrentUser.Username,WatchclubServerDomainsAccountsUsers.CurrentUser.Is_instance_administrator,WatchclubServerDomainsAccountsUsers.CurrentUser.Preferences,WatchclubServerDomainsAccountsUsers.User.Id,WatchclubServerDomainsAccountsUsers.User.Username,WatchclubServerDomainsAccountsUsers.User.Is_instance_administrator,WatchclubServerDomainsAccountsUsers.User.Member_since secondary
+```
+
+### 4. Server - Contents Code Interfaces
+
+Its modules, with the structs that help understand them and their functions, each with the
+first sentence of its doc comment. The functions leave out the database pool and the Metadata Providers they take,
+and return their errors in a `Result`: a row shows what a function returns when it succeeds.
+
+```mermaid
+---
+title: "4. Server - Contents Code Interfaces"
+---
+graph TB
+  subgraph WatchclubServerDomainsContentsContents["`mod contents`"]
+    subgraph WatchclubServerDomainsContentsContents.Content["`struct Content`"]
+      WatchclubServerDomainsContentsContents.Content.Id@{ shape: rectangle, label: "id" }
+      WatchclubServerDomainsContentsContents.Content.External_content_id@{ shape: rectangle, label: "external_content_id" }
+      WatchclubServerDomainsContentsContents.Content.Title_@{ shape: rectangle, label: "title" }
+      WatchclubServerDomainsContentsContents.Content.Original_title@{ shape: rectangle, label: "original_title" }
+      WatchclubServerDomainsContentsContents.Content.Original_language@{ shape: rectangle, label: "original_language" }
+      WatchclubServerDomainsContentsContents.Content.Overview@{ shape: rectangle, label: "overview" }
+      WatchclubServerDomainsContentsContents.Content.Poster@{ shape: rectangle, label: "poster" }
+      WatchclubServerDomainsContentsContents.Content.Backdrop@{ shape: rectangle, label: "backdrop" }
+      WatchclubServerDomainsContentsContents.Content.Release_date@{ shape: rectangle, label: "release_date" }
+      WatchclubServerDomainsContentsContents.Content.Genres@{ shape: rectangle, label: "genres" }
+      WatchclubServerDomainsContentsContents.Content.Rating@{ shape: rectangle, label: "rating" }
+      WatchclubServerDomainsContentsContents.Content.Trailer_url@{ shape: rectangle, label: "trailer_url" }
+      WatchclubServerDomainsContentsContents.Content.Credits@{ shape: rectangle, label: "credits" }
+      WatchclubServerDomainsContentsContents.Content.Runtime_seconds@{ shape: rectangle, label: "runtime_seconds" }
+      WatchclubServerDomainsContentsContents.Content.Media_group_count@{ shape: rectangle, label: "media_group_count" }
+    end
+    subgraph WatchclubServerDomainsContentsContents.Media["`struct Media`"]
+      WatchclubServerDomainsContentsContents.Media.Id@{ shape: rectangle, label: "id" }
+      WatchclubServerDomainsContentsContents.Media.Group_number@{ shape: rectangle, label: "group_number" }
+      WatchclubServerDomainsContentsContents.Media.Number_in_group@{ shape: rectangle, label: "number_in_group" }
+      WatchclubServerDomainsContentsContents.Media.Title_@{ shape: rectangle, label: "title" }
+      WatchclubServerDomainsContentsContents.Media.Overview@{ shape: rectangle, label: "overview" }
+      WatchclubServerDomainsContentsContents.Media.Image@{ shape: rectangle, label: "image" }
+      WatchclubServerDomainsContentsContents.Media.Release_date@{ shape: rectangle, label: "release_date" }
+      WatchclubServerDomainsContentsContents.Media.Runtime_seconds@{ shape: rectangle, label: "runtime_seconds" }
+    end
+    subgraph WatchclubServerDomainsContentsContents.SearchResults["`struct SearchResults`"]
+      WatchclubServerDomainsContentsContents.SearchResults.Results@{ shape: rectangle, label: "results" }
+      WatchclubServerDomainsContentsContents.SearchResults.Next_page@{ shape: rectangle, label: "next_page" }
+    end
+    WatchclubServerDomainsContentsContents.ExternalContentId@{ shape: rectangle, label: "enum ExternalContentId" }
+    WatchclubServerDomainsContentsContents.Search@{ shape: rectangle, label: "search" }
+    WatchclubServerDomainsContentsContents.Get_by_external_id@{ shape: rectangle, label: "get_by_external_id" }
+    WatchclubServerDomainsContentsContents.Refresh@{ shape: rectangle, label: "refresh" }
+  end
+  subgraph WatchclubServerDomainsContentsImage["`mod image`"]
+    WatchclubServerDomainsContentsImage.Image@{ shape: rectangle, label: "struct Image" }
+  end
+  subgraph WatchclubServerDomainsContentsLocalizations["`mod localizations`"]
+    subgraph WatchclubServerDomainsContentsLocalizations.Translations["`struct Translations<T>`"]
+      WatchclubServerDomainsContentsLocalizations.Translations.Original@{ shape: rectangle, label: "original" }
+      WatchclubServerDomainsContentsLocalizations.Translations.Translated@{ shape: rectangle, label: "translated" }
+    end
+  end
+  subgraph WatchclubServerDomainsContentsMetadata_["`mod metadata`"]
+    subgraph WatchclubServerDomainsContentsMetadata_.MetadataProviders["`struct MetadataProviders`"]
+      WatchclubServerDomainsContentsMetadata_.MetadataProviders.Tmdb@{ shape: rectangle, label: "tmdb" }
+      WatchclubServerDomainsContentsMetadata_.MetadataProviders.Sportarr@{ shape: rectangle, label: "sportarr" }
+      WatchclubServerDomainsContentsMetadata_.MetadataProviders.Hardcover@{ shape: rectangle, label: "hardcover" }
+      WatchclubServerDomainsContentsMetadata_.MetadataProviders.Fetch@{ shape: rectangle, label: "fetch" }
+    end
+    subgraph WatchclubServerDomainsContentsMetadata_.Tmdb["`struct Tmdb`"]
+      WatchclubServerDomainsContentsMetadata_.Tmdb.Search@{ shape: rectangle, label: "search" }
+      WatchclubServerDomainsContentsMetadata_.Tmdb.Fetch_movie@{ shape: rectangle, label: "fetch_movie" }
+      WatchclubServerDomainsContentsMetadata_.Tmdb.Fetch_tv_show@{ shape: rectangle, label: "fetch_tv_show" }
+    end
+    subgraph WatchclubServerDomainsContentsMetadata_.Sportarr["`struct Sportarr`"]
+      WatchclubServerDomainsContentsMetadata_.Sportarr.Search@{ shape: rectangle, label: "search" }
+      WatchclubServerDomainsContentsMetadata_.Sportarr.Fetch_sports_event@{ shape: rectangle, label: "fetch_sports_event" }
+    end
+    subgraph WatchclubServerDomainsContentsMetadata_.Hardcover["`struct Hardcover`"]
+      WatchclubServerDomainsContentsMetadata_.Hardcover.Search@{ shape: rectangle, label: "search" }
+      WatchclubServerDomainsContentsMetadata_.Hardcover.Fetch_book@{ shape: rectangle, label: "fetch_book" }
+    end
+    subgraph WatchclubServerDomainsContentsMetadata_.ContentMetadata["`struct ContentMetadata`"]
+      WatchclubServerDomainsContentsMetadata_.ContentMetadata.Id@{ shape: rectangle, label: "id" }
+      WatchclubServerDomainsContentsMetadata_.ContentMetadata.External_ids@{ shape: rectangle, label: "external_ids" }
+      WatchclubServerDomainsContentsMetadata_.ContentMetadata.Original_title@{ shape: rectangle, label: "original_title" }
+      WatchclubServerDomainsContentsMetadata_.ContentMetadata.Original_language@{ shape: rectangle, label: "original_language" }
+      WatchclubServerDomainsContentsMetadata_.ContentMetadata.Origin_country@{ shape: rectangle, label: "origin_country" }
+      WatchclubServerDomainsContentsMetadata_.ContentMetadata.Release_date@{ shape: rectangle, label: "release_date" }
+      WatchclubServerDomainsContentsMetadata_.ContentMetadata.Genres@{ shape: rectangle, label: "genres" }
+      WatchclubServerDomainsContentsMetadata_.ContentMetadata.Rating@{ shape: rectangle, label: "rating" }
+      WatchclubServerDomainsContentsMetadata_.ContentMetadata.Backdrop@{ shape: rectangle, label: "backdrop" }
+      WatchclubServerDomainsContentsMetadata_.ContentMetadata.Texts@{ shape: rectangle, label: "texts" }
+      WatchclubServerDomainsContentsMetadata_.ContentMetadata.Credits@{ shape: rectangle, label: "credits" }
+      WatchclubServerDomainsContentsMetadata_.ContentMetadata.Media@{ shape: rectangle, label: "media" }
+    end
+  end
+  subgraph WatchclubServerDomainsContentsStore["`mod store`"]
+    WatchclubServerDomainsContentsStore.Save@{ shape: rectangle, label: "save" }
+    WatchclubServerDomainsContentsStore.Find_by_external_id@{ shape: rectangle, label: "find_by_external_id" }
+    WatchclubServerDomainsContentsStore.List_media@{ shape: rectangle, label: "list_media" }
+  end
+  classDef secondary fill:#0284c7,stroke:#0369a1,color:#f0f9ff
+  class WatchclubServerDomainsContentsContents.ExternalContentId,WatchclubServerDomainsContentsContents.Search,WatchclubServerDomainsContentsContents.Get_by_external_id,WatchclubServerDomainsContentsContents.Refresh,WatchclubServerDomainsContentsContents.Content.Id,WatchclubServerDomainsContentsContents.Content.External_content_id,WatchclubServerDomainsContentsContents.Content.Title_,WatchclubServerDomainsContentsContents.Content.Original_title,WatchclubServerDomainsContentsContents.Content.Original_language,WatchclubServerDomainsContentsContents.Content.Overview,WatchclubServerDomainsContentsContents.Content.Poster,WatchclubServerDomainsContentsContents.Content.Backdrop,WatchclubServerDomainsContentsContents.Content.Release_date,WatchclubServerDomainsContentsContents.Content.Genres,WatchclubServerDomainsContentsContents.Content.Rating,WatchclubServerDomainsContentsContents.Content.Trailer_url,WatchclubServerDomainsContentsContents.Content.Credits,WatchclubServerDomainsContentsContents.Content.Runtime_seconds,WatchclubServerDomainsContentsContents.Content.Media_group_count,WatchclubServerDomainsContentsContents.Media.Id,WatchclubServerDomainsContentsContents.Media.Group_number,WatchclubServerDomainsContentsContents.Media.Number_in_group,WatchclubServerDomainsContentsContents.Media.Title_,WatchclubServerDomainsContentsContents.Media.Overview,WatchclubServerDomainsContentsContents.Media.Image,WatchclubServerDomainsContentsContents.Media.Release_date,WatchclubServerDomainsContentsContents.Media.Runtime_seconds,WatchclubServerDomainsContentsContents.SearchResults.Results,WatchclubServerDomainsContentsContents.SearchResults.Next_page,WatchclubServerDomainsContentsImage.Image,WatchclubServerDomainsContentsLocalizations.Translations.Original,WatchclubServerDomainsContentsLocalizations.Translations.Translated,WatchclubServerDomainsContentsMetadata_.MetadataProviders.Tmdb,WatchclubServerDomainsContentsMetadata_.MetadataProviders.Sportarr,WatchclubServerDomainsContentsMetadata_.MetadataProviders.Hardcover,WatchclubServerDomainsContentsMetadata_.MetadataProviders.Fetch,WatchclubServerDomainsContentsMetadata_.Tmdb.Search,WatchclubServerDomainsContentsMetadata_.Tmdb.Fetch_movie,WatchclubServerDomainsContentsMetadata_.Tmdb.Fetch_tv_show,WatchclubServerDomainsContentsMetadata_.Sportarr.Search,WatchclubServerDomainsContentsMetadata_.Sportarr.Fetch_sports_event,WatchclubServerDomainsContentsMetadata_.Hardcover.Search,WatchclubServerDomainsContentsMetadata_.Hardcover.Fetch_book,WatchclubServerDomainsContentsMetadata_.ContentMetadata.Id,WatchclubServerDomainsContentsMetadata_.ContentMetadata.External_ids,WatchclubServerDomainsContentsMetadata_.ContentMetadata.Original_title,WatchclubServerDomainsContentsMetadata_.ContentMetadata.Original_language,WatchclubServerDomainsContentsMetadata_.ContentMetadata.Origin_country,WatchclubServerDomainsContentsMetadata_.ContentMetadata.Release_date,WatchclubServerDomainsContentsMetadata_.ContentMetadata.Genres,WatchclubServerDomainsContentsMetadata_.ContentMetadata.Rating,WatchclubServerDomainsContentsMetadata_.ContentMetadata.Backdrop,WatchclubServerDomainsContentsMetadata_.ContentMetadata.Texts,WatchclubServerDomainsContentsMetadata_.ContentMetadata.Credits,WatchclubServerDomainsContentsMetadata_.ContentMetadata.Media,WatchclubServerDomainsContentsStore.Save,WatchclubServerDomainsContentsStore.Find_by_external_id,WatchclubServerDomainsContentsStore.List_media secondary
+```
+
+### 4. Server - Sources Code Interfaces
+
+Its modules, with the structs that help understand them and their functions, each with the
+first sentence of its doc comment. The functions leave out the database pool, the HTTP client or the encryption key they take,
+and return their errors in a `Result`: a row shows what a function returns when it succeeds.
+
+```mermaid
+---
+title: "4. Server - Sources Code Interfaces"
+---
+graph TB
+  subgraph WatchclubServerDomainsSourcesSources["`mod sources`"]
+    subgraph WatchclubServerDomainsSourcesSources.Source["`enum Source`"]
+      subgraph WatchclubServerDomainsSourcesSources.Source.Filesystem["`Filesystem`"]
+        WatchclubServerDomainsSourcesSources.Source.Filesystem.Id@{ shape: rectangle, label: "id" }
+        WatchclubServerDomainsSourcesSources.Source.Filesystem.Media_type@{ shape: rectangle, label: "media_type" }
+        WatchclubServerDomainsSourcesSources.Source.Filesystem.Path@{ shape: rectangle, label: "path" }
+      end
+      subgraph WatchclubServerDomainsSourcesSources.Source.Servarr["`Servarr`"]
+        WatchclubServerDomainsSourcesSources.Source.Servarr.Id@{ shape: rectangle, label: "id" }
+        WatchclubServerDomainsSourcesSources.Source.Servarr.App@{ shape: rectangle, label: "app" }
+        WatchclubServerDomainsSourcesSources.Source.Servarr.Configuration@{ shape: rectangle, label: "configuration" }
+      end
+    end
+    WatchclubServerDomainsSourcesSources.List@{ shape: rectangle, label: "list" }
+    WatchclubServerDomainsSourcesSources.Get@{ shape: rectangle, label: "get" }
+    WatchclubServerDomainsSourcesSources.Delete@{ shape: rectangle, label: "delete" }
+  end
+  subgraph WatchclubServerDomainsSourcesFilesystem["`mod filesystem`"]
+    WatchclubServerDomainsSourcesFilesystem.Create@{ shape: rectangle, label: "create" }
+    WatchclubServerDomainsSourcesFilesystem.Update@{ shape: rectangle, label: "update" }
+  end
+  subgraph WatchclubServerDomainsSourcesServarr["`mod servarr`"]
+    subgraph WatchclubServerDomainsSourcesServarr.ServarrConfiguration["`struct ServarrConfiguration`"]
+      WatchclubServerDomainsSourcesServarr.ServarrConfiguration.Url@{ shape: rectangle, label: "url" }
+      WatchclubServerDomainsSourcesServarr.ServarrConfiguration.Quality_profile@{ shape: rectangle, label: "quality_profile" }
+      WatchclubServerDomainsSourcesServarr.ServarrConfiguration.Root_folder_path@{ shape: rectangle, label: "root_folder_path" }
+      WatchclubServerDomainsSourcesServarr.ServarrConfiguration.Local_root_folder_path@{ shape: rectangle, label: "local_root_folder_path" }
+    end
+    subgraph WatchclubServerDomainsSourcesServarr.ServarrChoices["`struct ServarrChoices`"]
+      WatchclubServerDomainsSourcesServarr.ServarrChoices.Quality_profiles@{ shape: rectangle, label: "quality_profiles" }
+      WatchclubServerDomainsSourcesServarr.ServarrChoices.Root_folders@{ shape: rectangle, label: "root_folders" }
+    end
+    WatchclubServerDomainsSourcesServarr.Test_connection@{ shape: rectangle, label: "test_connection" }
+    WatchclubServerDomainsSourcesServarr.Test_saved_connection@{ shape: rectangle, label: "test_saved_connection" }
+    WatchclubServerDomainsSourcesServarr.Create@{ shape: rectangle, label: "create" }
+    WatchclubServerDomainsSourcesServarr.Update@{ shape: rectangle, label: "update" }
+  end
+  classDef secondary fill:#0284c7,stroke:#0369a1,color:#f0f9ff
+  class WatchclubServerDomainsSourcesSources.List,WatchclubServerDomainsSourcesSources.Get,WatchclubServerDomainsSourcesSources.Delete,WatchclubServerDomainsSourcesSources.Source.Filesystem.Id,WatchclubServerDomainsSourcesSources.Source.Filesystem.Media_type,WatchclubServerDomainsSourcesSources.Source.Filesystem.Path,WatchclubServerDomainsSourcesSources.Source.Servarr.Id,WatchclubServerDomainsSourcesSources.Source.Servarr.App,WatchclubServerDomainsSourcesSources.Source.Servarr.Configuration,WatchclubServerDomainsSourcesFilesystem.Create,WatchclubServerDomainsSourcesFilesystem.Update,WatchclubServerDomainsSourcesServarr.Test_connection,WatchclubServerDomainsSourcesServarr.Test_saved_connection,WatchclubServerDomainsSourcesServarr.Create,WatchclubServerDomainsSourcesServarr.Update,WatchclubServerDomainsSourcesServarr.ServarrConfiguration.Url,WatchclubServerDomainsSourcesServarr.ServarrConfiguration.Quality_profile,WatchclubServerDomainsSourcesServarr.ServarrConfiguration.Root_folder_path,WatchclubServerDomainsSourcesServarr.ServarrConfiguration.Local_root_folder_path,WatchclubServerDomainsSourcesServarr.ServarrChoices.Quality_profiles,WatchclubServerDomainsSourcesServarr.ServarrChoices.Root_folders secondary
 ```
 
 ### Dynamic diagram for WatchClub: Redeem an Invitation

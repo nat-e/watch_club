@@ -123,24 +123,3 @@ model {
     }
   }
 }
-
-views {
-  view sources-code of watchclub.server.domains.sources {
-    title 'Code of the Sources domain'
-    description '''
-      Its modules, with the structs that help understand them and their functions, each with the
-      first sentence of its doc comment. The functions leave out the database pool, the HTTP client or the encryption key they take,
-      and return their errors in a `Result`: a row shows what a function returns when it succeeds.
-    '''
-    include
-      watchclub.server.domains.sources.*,
-      watchclub.server.domains.sources.sources.*,
-      watchclub.server.domains.sources.sources.Source.*,
-      watchclub.server.domains.sources.sources.Source.Filesystem.*,
-      watchclub.server.domains.sources.sources.Source.Servarr.*,
-      watchclub.server.domains.sources.filesystem.*,
-      watchclub.server.domains.sources.servarr.*,
-      watchclub.server.domains.sources.servarr.ServarrConfiguration.*,
-      watchclub.server.domains.sources.servarr.ServarrChoices.*
-  }
-}

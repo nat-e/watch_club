@@ -293,30 +293,3 @@ model {
     }
   }
 }
-
-views {
-  view contents-code of watchclub.server.domains.contents {
-    title 'Code of the Contents domain'
-    description '''
-      Its modules, with the structs that help understand them and their functions, each with the
-      first sentence of its doc comment. The functions leave out the database pool and the Metadata Providers they take,
-      and return their errors in a `Result`: a row shows what a function returns when it succeeds.
-    '''
-    include
-      watchclub.server.domains.contents.*,
-      watchclub.server.domains.contents.contents.*,
-      watchclub.server.domains.contents.contents.Content.*,
-      watchclub.server.domains.contents.contents.Media.*,
-      watchclub.server.domains.contents.contents.SearchResults.*,
-      watchclub.server.domains.contents.image.*,
-      watchclub.server.domains.contents.localizations.*,
-      watchclub.server.domains.contents.localizations.Translations.*,
-      watchclub.server.domains.contents.metadata_.*,
-      watchclub.server.domains.contents.metadata_.MetadataProviders.*,
-      watchclub.server.domains.contents.metadata_.Tmdb.*,
-      watchclub.server.domains.contents.metadata_.Sportarr.*,
-      watchclub.server.domains.contents.metadata_.Hardcover.*,
-      watchclub.server.domains.contents.metadata_.ContentMetadata.*,
-      watchclub.server.domains.contents.store.*
-  }
-}

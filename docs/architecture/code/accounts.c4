@@ -212,25 +212,3 @@ model {
     }
   }
 }
-
-views {
-  view accounts-code of watchclub.server.domains.accounts {
-    title 'Code of the Accounts domain'
-    description '''
-      Its modules, with the structs that help understand them and their functions, each with the
-      first sentence of its doc comment. The functions leave out the database pool they take,
-      and return their errors in a `Result`: a row shows what a function returns when it succeeds.
-    '''
-    include
-      watchclub.server.domains.accounts.*,
-      watchclub.server.domains.accounts.instance_administrator.*,
-      watchclub.server.domains.accounts.invitations.*,
-      watchclub.server.domains.accounts.invitations.Invitation.*,
-      watchclub.server.domains.accounts.preferences.*,
-      watchclub.server.domains.accounts.preferences.UserPreferences.*,
-      watchclub.server.domains.accounts.sessions.*,
-      watchclub.server.domains.accounts.users.*,
-      watchclub.server.domains.accounts.users.CurrentUser.*,
-      watchclub.server.domains.accounts.users.User.*
-  }
-}

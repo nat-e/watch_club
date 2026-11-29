@@ -1,5 +1,5 @@
-// The diagrams, in the order the README shows them: from the whole system down to the server's
-// components, then the flows, then the deployment.
+// The diagrams, in the order the README shows them: the data model, then from the whole system down
+// to the server's components and the code of each domain, then the flows, then the deployment.
 views {
   style element.tag = #planned {
     color amber
@@ -11,8 +11,41 @@ views {
     size small
   }
 
+  view data-model of watchclub.database {
+    title '0. Data Model'
+    description '''
+      The database's tables, by domain, and their columns. Arrows are foreign keys. They leave out
+      `inserted_at`, the time a row was created. docs/glossary.md has the terms and rules of each
+      domain.
+    '''
+    group 'Accounts' {
+      include
+        watchclub.database.users, watchclub.database.users.*,
+        watchclub.database.sessions, watchclub.database.sessions.*,
+        watchclub.database.password_reset_links, watchclub.database.password_reset_links.*,
+        watchclub.database.invitations, watchclub.database.invitations.*
+    }
+    group 'Contents' {
+      include
+        watchclub.database.contents, watchclub.database.contents.*,
+        watchclub.database.content_localizations, watchclub.database.content_localizations.*,
+        watchclub.database.content_credits, watchclub.database.content_credits.*,
+        watchclub.database.media, watchclub.database.media.*,
+        watchclub.database.media_localizations, watchclub.database.media_localizations.*
+    }
+    group 'Sources' {
+      include
+        watchclub.database.sources, watchclub.database.sources.*
+    }
+    group 'Jobs' {
+      include
+        watchclub.database.jobs, watchclub.database.jobs.*,
+        watchclub.database.job_schedules, watchclub.database.job_schedules.*
+    }
+  }
+
   view index {
-    title 'System Context diagram for WatchClub'
+    title '1. WatchClub Context'
     description '''
       Who uses WatchClub, and the systems it calls. Dashed frames group what's inside them, and an
       arrow to a frame stands for arrows to what's inside. The small grey box is optional.
@@ -32,7 +65,7 @@ views {
   }
 
   view containers of watchclub {
-    title 'Container diagram for WatchClub'
+    title '2. WatchClub Containers'
     description '''
       The apps share their logic in `packages/core`. They also download posters from the Metadata
       Providers, and send their errors to Sentry. Amber shows what isn't built yet. Dashed frames
@@ -54,7 +87,7 @@ views {
   }
 
   view server of watchclub.server {
-    title 'Component diagram for WatchClub – Server'
+    title '3. Server Components'
     description '''
       The API and the jobs are the entry points. Each domain has its module in
       `apps/server/src/domain`, and its folder in `packages/core/src`. Amber shows what isn't built
@@ -62,6 +95,70 @@ views {
       what's inside.
     '''
     include *, watchclub.server.domains.*, metadataProviders.*, externalSources.*
+  }
+
+  view accounts-code of watchclub.server.domains.accounts {
+    title '4. Server - Accounts Code Interfaces'
+    description '''
+      Its modules, with the structs that help understand them and their functions, each with the
+      first sentence of its doc comment. The functions leave out the database pool they take,
+      and return their errors in a `Result`: a row shows what a function returns when it succeeds.
+    '''
+    include
+      watchclub.server.domains.accounts.*,
+      watchclub.server.domains.accounts.instance_administrator.*,
+      watchclub.server.domains.accounts.invitations.*,
+      watchclub.server.domains.accounts.invitations.Invitation.*,
+      watchclub.server.domains.accounts.preferences.*,
+      watchclub.server.domains.accounts.preferences.UserPreferences.*,
+      watchclub.server.domains.accounts.sessions.*,
+      watchclub.server.domains.accounts.users.*,
+      watchclub.server.domains.accounts.users.CurrentUser.*,
+      watchclub.server.domains.accounts.users.User.*
+  }
+
+  view contents-code of watchclub.server.domains.contents {
+    title '4. Server - Contents Code Interfaces'
+    description '''
+      Its modules, with the structs that help understand them and their functions, each with the
+      first sentence of its doc comment. The functions leave out the database pool and the Metadata Providers they take,
+      and return their errors in a `Result`: a row shows what a function returns when it succeeds.
+    '''
+    include
+      watchclub.server.domains.contents.*,
+      watchclub.server.domains.contents.contents.*,
+      watchclub.server.domains.contents.contents.Content.*,
+      watchclub.server.domains.contents.contents.Media.*,
+      watchclub.server.domains.contents.contents.SearchResults.*,
+      watchclub.server.domains.contents.image.*,
+      watchclub.server.domains.contents.localizations.*,
+      watchclub.server.domains.contents.localizations.Translations.*,
+      watchclub.server.domains.contents.metadata_.*,
+      watchclub.server.domains.contents.metadata_.MetadataProviders.*,
+      watchclub.server.domains.contents.metadata_.Tmdb.*,
+      watchclub.server.domains.contents.metadata_.Sportarr.*,
+      watchclub.server.domains.contents.metadata_.Hardcover.*,
+      watchclub.server.domains.contents.metadata_.ContentMetadata.*,
+      watchclub.server.domains.contents.store.*
+  }
+
+  view sources-code of watchclub.server.domains.sources {
+    title '4. Server - Sources Code Interfaces'
+    description '''
+      Its modules, with the structs that help understand them and their functions, each with the
+      first sentence of its doc comment. The functions leave out the database pool, the HTTP client or the encryption key they take,
+      and return their errors in a `Result`: a row shows what a function returns when it succeeds.
+    '''
+    include
+      watchclub.server.domains.sources.*,
+      watchclub.server.domains.sources.sources.*,
+      watchclub.server.domains.sources.sources.Source.*,
+      watchclub.server.domains.sources.sources.Source.Filesystem.*,
+      watchclub.server.domains.sources.sources.Source.Servarr.*,
+      watchclub.server.domains.sources.filesystem.*,
+      watchclub.server.domains.sources.servarr.*,
+      watchclub.server.domains.sources.servarr.ServarrConfiguration.*,
+      watchclub.server.domains.sources.servarr.ServarrChoices.*
   }
 
   dynamic view redeem-invitation {
