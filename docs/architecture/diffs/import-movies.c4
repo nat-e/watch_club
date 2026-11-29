@@ -6,13 +6,10 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
   }
 
   add {
-    // The Sources domain lists the files, and the Contents domain finds their Movies
     watchclub.server.domains.sources -> externalSources 'imports Media Files, and will request Content' {
       technology 'JSON over HTTP, file system'
       description 'For now, imports the Movies of Radarr and of folders'
     }
-    watchclub.server.domains.sources -> watchclub.server.domains.contents 'finds the Movie of each imported file'
-    watchclub.server.domains.sources -> watchclub.server.jobs 'queues Media Imports'
 
     // The Sources domain's code
     extend watchclub.server.domains.sources {
