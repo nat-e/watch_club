@@ -17,10 +17,10 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
         metadata {
           doc 'Media Imports: the runs that bring the video files of a Source into WatchClub as Media Files, matched to their Movie\'s Part, with their Subtitle Files.'
         }
-        FilesToImport = enum 'enum FilesToImport' {
+        ImportScope = enum 'enum ImportScope' {
           metadata {
             type ' { NewAndChanged, All }'
-            doc 'The files of its Source that a Media Import processes: those not imported yet and those that changed since, or all of them.'
+            doc 'Which files of its Source a Media Import processes: those not imported yet and those that changed since, or all of them.'
           }
         }
         ImportStatus = struct 'struct ImportStatus' {
@@ -46,13 +46,13 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
         }
         queue = function 'queue' {
           metadata {
-            signature '(source_id, files)'
-            doc 'Queues an import for the Source, of the files the choice includes, unless one for it waits or runs.'
+            signature '(source_id, scope)'
+            doc 'Queues an import for the Source, of the files in the scope, unless one for it waits or runs.'
           }
         }
         start = function 'start' {
           metadata {
-            signature '(source_id, files)'
+            signature '(source_id, scope)'
             doc 'Imports the Source\'s files: removes those gone, matches the new and changed videos, or all of them, to their Movie, and saves them with their Subtitle Files, in batches of 500.'
           }
         }

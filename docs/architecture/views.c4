@@ -496,9 +496,9 @@ views {
 
     administrator -> watchclub.web 'runs an import for a Source, of its new and changed files or of all its files'
     watchclub.web -> watchclub.server.api 'POST /api/sources/{id}/media-imports' {
-      technology 'id, files'
+      technology 'id, scope'
     }
-    watchclub.server.api -> watchclub.server.domains.sources 'media_imports::queue(source_id, files)'
+    watchclub.server.api -> watchclub.server.domains.sources 'media_imports::queue(source_id, scope)'
     watchclub.server.domains.sources -> watchclub.server.jobs 'queues the import, unless one for the Source waits or runs'
     watchclub.web <- watchclub.server.api 'accepted, or a conflict when an import for the Source waits or runs'
     opt 'every 15 minutes' {
@@ -507,7 +507,7 @@ views {
         watchclub.server.jobs -> watchclub.server.domains.sources 'media_imports::queue(source_id, NewAndChanged)'
       }
     }
-    watchclub.server.jobs -> watchclub.server.domains.sources 'media_imports::start(source_id, files)' {
+    watchclub.server.jobs -> watchclub.server.domains.sources 'media_imports::start(source_id, scope)' {
       navigateTo sources-media-imports-start
     }
     alt {
@@ -963,7 +963,7 @@ views {
       externalSources.filesystem
     global style domain-call
 
-    watchclub.server.jobs -> watchclub.server.domains.sources.media_imports 'start(source_id, files)'
+    watchclub.server.jobs -> watchclub.server.domains.sources.media_imports 'start(source_id, scope)'
     watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.sources 'get(source_id)'
     watchclub.server.domains.sources.sources -> watchclub.database 'finds the Source'
     watchclub.server.domains.sources.media_imports <- watchclub.server.domains.sources.sources 'the Source, or none when it was deleted, which ends the import'
