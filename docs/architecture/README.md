@@ -576,39 +576,35 @@ from BEGIN to COMMIT.
 title: "Redeem an Invitation, in the server"
 ---
 graph LR
-  subgraph WatchclubServer["`Server`"]
-    WatchclubServer.Api@{ shape: rectangle, label: "API" }
-    subgraph WatchclubServer.DomainsAccounts["`Accounts`"]
-      WatchclubServer.DomainsAccounts.Invitations@{ shape: rectangle, label: "accounts::invitations" }
-      WatchclubServer.DomainsAccounts.Users@{ shape: rectangle, label: "accounts::users" }
-      WatchclubServer.DomainsAccounts.Sessions@{ shape: rectangle, label: "accounts::sessions" }
-    end
+  WatchclubServerApi@{ shape: rectangle, label: "API" }
+  subgraph WatchclubServerDomainsAccounts["`Accounts`"]
+    WatchclubServerDomainsAccounts.Invitations@{ shape: rectangle, label: "accounts::invitations" }
+    WatchclubServerDomainsAccounts.Users@{ shape: rectangle, label: "accounts::users" }
+    WatchclubServerDomainsAccounts.Sessions@{ shape: rectangle, label: "accounts::sessions" }
   end
   WatchclubDatabase@{ shape: disk, label: "Database" }
-  WatchclubServer.Api -. "`is_redeemable(code)`" .-> WatchclubServer.DomainsAccounts.Invitations
-  WatchclubServer.DomainsAccounts.Invitations -. "`SELECT FROM invitations`" .-> WatchclubDatabase
-  WatchclubServer.DomainsAccounts.Invitations -. "`whether the code works`" .-> WatchclubServer.Api
-  WatchclubServer.Api -. "`redeem(code, username, password, locale)`" .-> WatchclubServer.DomainsAccounts.Invitations
-  WatchclubServer.DomainsAccounts.Invitations -. "`Password::hash()`" .-> WatchclubServer.DomainsAccounts.Users
-  WatchclubServer.DomainsAccounts.Users -. "`password_hash`" .-> WatchclubServer.DomainsAccounts.Invitations
-  WatchclubServer.DomainsAccounts.Invitations -. "`BEGIN, then UPDATE invitations: one more 
+  WatchclubServerApi -. "`is_redeemable(code)`" .-> WatchclubServerDomainsAccounts.Invitations
+  WatchclubServerDomainsAccounts.Invitations -. "`SELECT FROM invitations`" .-> WatchclubDatabase
+  WatchclubServerDomainsAccounts.Invitations -. "`whether the code works`" .-> WatchclubServerApi
+  WatchclubServerApi -. "`redeem(code, username, password, locale)`" .-> WatchclubServerDomainsAccounts.Invitations
+  WatchclubServerDomainsAccounts.Invitations -. "`Password::hash()`" .-> WatchclubServerDomainsAccounts.Users
+  WatchclubServerDomainsAccounts.Users -. "`password_hash`" .-> WatchclubServerDomainsAccounts.Invitations
+  WatchclubServerDomainsAccounts.Invitations -. "`BEGIN, then UPDATE invitations: one more 
 use`" .-> WatchclubDatabase
   WatchclubDatabase -. "`the Invitation, or none when the code no 
-longer works`" .-> WatchclubServer.DomainsAccounts.Invitations
-  WatchclubServer.DomainsAccounts.Invitations -. "`insert(username, password_hash, locale)`" .-> WatchclubServer.DomainsAccounts.Users
-  WatchclubServer.DomainsAccounts.Users -. "`INSERT INTO users`" .-> WatchclubDatabase
-  WatchclubServer.DomainsAccounts.Users -. "`the CurrentUser, or a taken username`" .-> WatchclubServer.DomainsAccounts.Invitations
-  WatchclubServer.DomainsAccounts.Invitations -. "`create(user_id)`" .-> WatchclubServer.DomainsAccounts.Sessions
-  WatchclubServer.DomainsAccounts.Sessions -. "`INSERT INTO sessions`" .-> WatchclubDatabase
-  WatchclubServer.DomainsAccounts.Sessions -. "`the SessionToken`" .-> WatchclubServer.DomainsAccounts.Invitations
-  WatchclubServer.DomainsAccounts.Invitations -. "`COMMIT`" .-> WatchclubDatabase
-  WatchclubServer.DomainsAccounts.Invitations -. "`(CurrentUser, SessionToken)`" .-> WatchclubServer.Api
-  classDef indigo fill:#6366f1,stroke:#4f46e5,color:#eef2ff
-  class WatchclubServer.Api indigo
-  classDef blue fill:#3b82f6,stroke:#2563eb,color:#eff6ff
-  class WatchclubServer.DomainsAccounts.Invitations,WatchclubServer.DomainsAccounts.Users,WatchclubServer.DomainsAccounts.Sessions blue
+longer works`" .-> WatchclubServerDomainsAccounts.Invitations
+  WatchclubServerDomainsAccounts.Invitations -. "`insert(username, password_hash, locale)`" .-> WatchclubServerDomainsAccounts.Users
+  WatchclubServerDomainsAccounts.Users -. "`INSERT INTO users`" .-> WatchclubDatabase
+  WatchclubServerDomainsAccounts.Users -. "`the CurrentUser, or a taken username`" .-> WatchclubServerDomainsAccounts.Invitations
+  WatchclubServerDomainsAccounts.Invitations -. "`create(user_id)`" .-> WatchclubServerDomainsAccounts.Sessions
+  WatchclubServerDomainsAccounts.Sessions -. "`INSERT INTO sessions`" .-> WatchclubDatabase
+  WatchclubServerDomainsAccounts.Sessions -. "`the SessionToken`" .-> WatchclubServerDomainsAccounts.Invitations
+  WatchclubServerDomainsAccounts.Invitations -. "`COMMIT`" .-> WatchclubDatabase
+  WatchclubServerDomainsAccounts.Invitations -. "`(CurrentUser, SessionToken)`" .-> WatchclubServerApi
   classDef gray fill:#737373,stroke:#525252,color:#fafafa
-  class WatchclubDatabase gray
+  class WatchclubServerApi,WatchclubDatabase gray
+  classDef blue fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class WatchclubServerDomainsAccounts.Invitations,WatchclubServerDomainsAccounts.Users,WatchclubServerDomainsAccounts.Sessions blue
   linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 

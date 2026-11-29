@@ -199,9 +199,8 @@ views {
     variant sequence
 
     // The API, which calls the domain, then the domain's frame with its modules, in the order they
-    // show, all in the server's frame, then the database
+    // show, then the database
     include
-      watchclub.server,
       watchclub.server.api,
       watchclub.server.domains.accounts,
       watchclub.server.domains.accounts.invitations,
@@ -209,14 +208,11 @@ views {
       watchclub.server.domains.accounts.sessions,
       watchclub.database
 
-    // The API in indigo, the domain's modules in blue, the database outside the server in grey
-    style watchclub.server.api {
-      color indigo
-    }
+    // The domain's modules in blue, what's outside the domain in grey
     style watchclub.server.domains.accounts.* {
       color blue
     }
-    style watchclub.database {
+    style watchclub.server.api, watchclub.database {
       color gray
     }
 
