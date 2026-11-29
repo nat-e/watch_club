@@ -98,6 +98,7 @@ export default {
   sources: {
     actions: 'Actions pour {{source}}',
     add: 'Ajouter une source {{type}}',
+    alreadyImporting: 'Un import est déjà en cours pour cette source.',
     configured: 'Source configurée',
     connectionErrors: {
       invalidApiKey:
@@ -117,6 +118,9 @@ export default {
     description:
       "Les sources sont l'endroit où WatchClub trouve ses vidéos, et où il envoie les demandes de tes amis.",
     edit: 'Modifier',
+    fileCount_one: '{{count, number}} fichier',
+    fileCount_many: '',
+    fileCount_other: '{{count, number}} fichiers',
     filesystemForm: {
       create: 'Créer la source',
       createDescription: "Choisis ce qu'il faut importer depuis ton système de fichiers.",
@@ -134,6 +138,17 @@ export default {
       notAbsolute: 'Saisis le chemin complet du dossier, par exemple /media/movies.',
       notFound: 'On ne trouve pas ce dossier sur le serveur de WatchClub. Vérifie le chemin.',
     },
+    importDialog: {
+      allFiles: 'Tous les fichiers',
+      allFilesDescription: "Tous les fichiers à nouveau, même ceux qui n'ont pas changé.",
+      intro: 'On importe les films de cette source :',
+      newAndChanged: 'Fichiers nouveaux et modifiés',
+      newAndChangedDescription:
+        "Les fichiers qu'on n'a pas encore importés, et ceux qui ont changé depuis.",
+      title: "Lancer l'import",
+    },
+    importing: 'Import en cours',
+    importStarted: 'Import lancé',
     mediaTypes: {
       movie: 'Film',
       sportsEvent: 'Événement sportif',
@@ -148,6 +163,7 @@ export default {
       noneInApp:
         '{{app}} ne propose aucun dossier racine. Ajoute-en un dans {{app}}, puis relance la connexion.',
     },
+    runImport: "Lancer l'import…",
     servarrForm: {
       add: 'Ajouter la source',
       apiKey: 'Clé API',
@@ -202,6 +218,9 @@ export default {
         name: 'Sportarr',
       },
     },
+    unmatchedFileCount_one: '{{count, number}} non associé',
+    unmatchedFileCount_many: '',
+    unmatchedFileCount_other: '{{count, number}} non associés',
     updated: 'Source mise à jour',
   },
   toaster: {

@@ -1,10 +1,11 @@
 import {useMutation} from '@tanstack/react-query';
-import type {Source} from '@watchclub/api';
+import type {ImportStatus, Source} from '@watchclub/api';
 import {isServarrSource, sourceDeletionMutation} from '@watchclub/core/sources/sources';
 import * as icons from 'lucide-react';
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
+import {RunImportDialog} from '@/components/sources/run-import-dialog';
 import {SourceDialog} from '@/components/sources/source-dialog';
 import {useMediaTypeNames} from '@/components/sources/texts';
 import {
@@ -28,15 +29,18 @@ import {
 } from '@/components/ui/dropdown-menu';
 
 /**
- * A Source on the Sources page: its folder or its app's address, its Media Type, and the quality
- * profile and root folder of its requests, with a menu to edit or delete it.
+ * A Source on the Sources page: its folder or its app's address, its Media Type, the quality
+ * profile and root folder of its requests, and what its imports brought in, with a menu to run an
+ * import, edit it or delete it.
  */
 export function SourceCard({source}: {source: Source}) {
   const {t} = useTranslation('web');
   const mediaTypeNames = useMediaTypeNames();
   const [isEditing, setIsEditing] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isStartingImport, setIsStartingImport] = useState(false);
   const place = isServarrSource(source) ? source.url : source.path;
+  const importStatus = source.import_status;
 
   return (
     <li className="flex items-start gap-3 rounded-lg border bg-card p-4">
@@ -56,7 +60,14 @@ export function SourceCard({source}: {source: Source}) {
               </Badge>
             </>
           )}
+          {importStatus?.is_importing === true && (
+            <Badge variant="outline">
+              <icons.RefreshCwIcon />
+              {t($ => $.web.sources.importing)}
+            </Badge>
+          )}
         </div>
+        {importStatus !== null && <ImportedFiles status={importStatus} />}
       </div>
       <DropdownMenu>
         <DropdownMenuTrigger
@@ -71,6 +82,16 @@ export function SourceCard({source}: {source: Source}) {
           <icons.EllipsisVerticalIcon />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          {importStatus !== null && (
+            <DropdownMenuItem
+              onClick={() => {
+                setIsStartingImport(true);
+              }}
+            >
+              <icons.DownloadIcon />
+              {t($ => $.web.sources.runImport)}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
             onClick={() => {
               setIsEditing(true);
@@ -98,7 +119,33 @@ export function SourceCard({source}: {source: Source}) {
         open={isDeleting}
         onOpenChange={setIsDeleting}
       />
+      <RunImportDialog
+        sourceId={source.id}
+        place={place}
+        open={isStartingImport}
+        onOpenChange={setIsStartingImport}
+      />
     </li>
+  );
+}
+
+/** The number of files a Source's imports brought in, and of those whose media WatchClub didn't
+ * find. */
+function ImportedFiles({status}: {status: ImportStatus}) {
+  const {t} = useTranslation('web');
+
+  return (
+    <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+      <span>{t($ => $.web.sources.fileCount, {count: status.file_count})}</span>
+      {status.unmatched_file_count > 0 && (
+        <>
+          <span aria-hidden="true">·</span>
+          <span>
+            {t($ => $.web.sources.unmatchedFileCount, {count: status.unmatched_file_count})}
+          </span>
+        </>
+      )}
+    </p>
   );
 }
 
