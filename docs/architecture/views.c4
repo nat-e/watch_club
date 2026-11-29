@@ -476,11 +476,11 @@ views {
   }
 
   dynamic view import-movies {
-    title '5. Use Case: Import a Source\'s Movies'
+    title '5. Use Case: Run an import for a Source'
     description '''
-      The Instance Administrator imports the Movies of a Radarr Source, or of a Filesystem Source of
-      Movies, and every 15 minutes WatchClub imports the new and changed files of each of these
-      Sources. Both start a job, [[view:sources-media-imports-run]], that lists the Source\'s videos,
+      The Instance Administrator runs an import for a Radarr Source, or for a Filesystem Source of
+      Movies, and every 15 minutes WatchClub runs one for each of these Sources, of their new and
+      changed files. Both start a job, [[view:sources-media-imports-run]], that lists the Source\'s videos,
       removes those gone, and saves the new and changed ones, or all of them, as Media Files matched
       to their Movie at TMDB, with their Subtitle Files. The Source\'s card shows whether an import
       runs, and its numbers of files and Unmatched files.
@@ -494,8 +494,8 @@ views {
     include watchclub.database, externalSources.radarr, externalSources.filesystem, metadataProviders.tmdb
 
     alt {
-      when 'the Instance Administrator imports a Source' {
-        administrator -> watchclub.web 'imports the Source\'s new and changed files, or all its files'
+      when 'the Instance Administrator runs an import for a Source' {
+        administrator -> watchclub.web 'runs an import for the Source, of its new and changed files or of all its files'
         watchclub.web -> watchclub.server.api 'POST /api/sources/{id}/media-imports' {
           technology 'id, files'
         }
@@ -812,8 +812,8 @@ views {
   dynamic view contents-find-movie-media {
     title '6. contents::find_movie_media'
     description '''
-      The Sources domain calls it to match a file to its Movie, in the use case Import a Source\'s
-      Movies: the functions each module of the Contents domain calls in the next, to the database and
+      The Sources domain calls it to match a file to its Movie, in the use case Run an import for a
+      Source: the functions each module of the Contents domain calls in the next, to the database and
       TMDB, and what comes back when it matters. Like Phoenix, it tries the file\'s TMDB ID, then its
       IMDb ID, then its title and year, each when the step before finds nothing. It saves the Movie
       again when it was saved over 15 minutes ago, so that importing all of a Source\'s files
@@ -934,8 +934,8 @@ views {
   dynamic view sources-media-imports-run {
     title '6. sources::media_imports::run'
     description '''
-      The Jobs component calls it to import a Source\'s Movies, in the use case Import a Source\'s
-      Movies: the functions each module of the Sources domain calls in the next, to the database, the
+      The Jobs component calls it to run an import for a Source, in the use case Run an import for a
+      Source: the functions each module of the Sources domain calls in the next, to the database, the
       Source, the disk and the Contents domain, and what comes back when it matters. Paths are
       relative to the Source\'s folder: its path, or the root folder of its app, so that moving the
       folder keeps the Media Files. A video is new or changed when no Media File has its path, or
