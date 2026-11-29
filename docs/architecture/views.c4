@@ -74,7 +74,15 @@ views {
     group 'Sources' {
       include
         watchclub.database.sources,
-        watchclub.database.sources.*
+        watchclub.database.sources.*,
+        watchclub.database.media_files,
+        watchclub.database.media_files.*,
+        watchclub.database.media_file_parts,
+        watchclub.database.media_file_parts.*,
+        watchclub.database.media_parts,
+        watchclub.database.media_parts.*,
+        watchclub.database.media_imports,
+        watchclub.database.media_imports.*
     }
     group 'Jobs' {
       include
@@ -467,6 +475,63 @@ views {
     watchclub.web <- watchclub.server.api 'the changed Source, or the error to fix, such as a local root folder WatchClub can\'t read'
   }
 
+  dynamic view import-movies {
+    title '5. Use Case: Import a Source\'s Movies'
+    description '''
+      The Instance Administrator imports the Movies of a Radarr Source, or of a Filesystem Source of
+      Movies: a job lists the Source\'s files, removes those gone, and saves the ones the choice
+      includes as Media Files, matched to their Movie at TMDB. Every hour, a job also imports the new
+      and Unmatched files of each of these Sources. The Source\'s history shows what each Media
+      Import did.
+    '''
+    variant sequence
+
+    include administrator, watchclub.web, watchclub.server.api
+    global predicate sources-domain
+    global predicate contents-domain
+    include watchclub.server.jobs, watchclub.database, externalSources.radarr, externalSources.filesystem, metadataProviders.tmdb
+
+    administrator -> watchclub.web 'imports the Source\'s new files, its new and Unmatched files, or all its files'
+    watchclub.web -> watchclub.server.api 'POST /api/sources/{id}/media-imports' {
+      technology 'id, files_to_import'
+    }
+    watchclub.server.api -> watchclub.server.domains.sources 'media_imports::start(source_id, files_to_import)'
+    watchclub.server.domains.sources -> watchclub.database 'saves the waiting Media Import, and queues its job'
+    watchclub.web <- watchclub.server.api 'the Media Import, or whether the Source can\'t import yet'
+    opt 'every hour' {
+      watchclub.server.jobs -> watchclub.server.domains.sources 'media_imports::start_scheduled()'
+      watchclub.server.domains.sources -> watchclub.database 'marks the Media Imports left running as interrupted, deletes those over 30 days old, and queues one for each Source that imports'
+    }
+    watchclub.server.jobs -> watchclub.server.domains.sources 'media_imports::run(id)' {
+      navigateTo sources-media-imports-run
+    }
+    alt {
+      when 'Radarr' {
+        watchclub.server.domains.sources -> externalSources.radarr 'lists its Movies'
+      }
+      when 'Filesystem' {
+        watchclub.server.domains.sources -> externalSources.filesystem 'lists the video files in its folder'
+      }
+    }
+    watchclub.server.domains.sources -> watchclub.database 'removes the Media Files gone'
+    loop 'each batch of 500 files the choice includes' {
+      loop 'each file' {
+        watchclub.server.domains.sources -> watchclub.server.domains.contents 'contents::find_movie_media(identity)' {
+          navigateTo contents-find-movie-media
+        }
+        watchclub.server.domains.contents -> metadataProviders.tmdb 'finds the Movie, and fetches it unless it was saved in the last 15 minutes'
+        watchclub.server.domains.contents -> watchclub.database 'saves it'
+      }
+      watchclub.server.domains.sources -> watchclub.database 'saves the files, with their Movie\'s Part, and counts them'
+    }
+    administrator -> watchclub.web 'opens the Source\'s history'
+    watchclub.web -> watchclub.server.api 'GET /api/sources/{id}/media-imports' {
+      technology 'id'
+    }
+    watchclub.server.api -> watchclub.server.domains.sources 'media_imports::list(source_id)'
+    watchclub.server.domains.sources -> watchclub.database 'reads its Media Imports, the latest first'
+  }
+
   // 6. The calls of the domains that the use cases open
 
   dynamic view accounts-invitations-redeem {
@@ -743,6 +808,57 @@ views {
     watchclub.server.domains.contents.store -> watchclub.database 'saves the Content, its credits and its Media, in one transaction'
   }
 
+  dynamic view contents-find-movie-media {
+    title '6. contents::find_movie_media'
+    description '''
+      The Sources domain calls it to match a file to its Movie, in the use case Import a Source\'s
+      Movies: the functions each module of the Contents domain calls in the next, to the database and
+      TMDB, and what comes back when it matters. Like Phoenix, it tries the file\'s TMDB ID, then its
+      IMDb ID, then its title and year, each when the step before finds nothing. It saves the Movie
+      again when it was saved over 15 minutes ago, so that importing all of a Source\'s files
+      refreshes its Movies. Fetching and saving work as in [[view:contents-get-by-external-id]].
+    '''
+    variant sequence
+
+    include
+      watchclub.server.domains.sources,
+      watchclub.server.domains.contents,
+      watchclub.server.domains.contents.contents,
+      watchclub.server.domains.contents.store,
+      watchclub.server.domains.contents.metadata_,
+      watchclub.database,
+      metadataProviders.tmdb
+    global style domain-call
+
+    watchclub.server.domains.sources -> watchclub.server.domains.contents.contents 'find_movie_media(identity)'
+    loop 'TMDB ID, IMDb ID, then title and year, until a step finds the Movie' {
+      alt {
+        when 'IMDb ID' {
+          watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.metadata_ 'Tmdb::find_movie_by_imdb_id(imdb_id)'
+          watchclub.server.domains.contents.metadata_ -> metadataProviders.tmdb 'GET /3/find/{imdb_id}?external_source=imdb_id'
+          watchclub.server.domains.contents.contents <- watchclub.server.domains.contents.metadata_ 'the first Movie\'s TMDB ID, or none'
+        }
+        when 'title and year' {
+          watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.metadata_ 'Tmdb::find_movie_by_title(title, year)'
+          watchclub.server.domains.contents.metadata_ -> metadataProviders.tmdb 'GET /3/search/movie?query={title}&primary_release_year={year}'
+          watchclub.server.domains.contents.contents <- watchclub.server.domains.contents.metadata_ 'the first Movie\'s TMDB ID, or none'
+        }
+      }
+      watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.store 'media_ids(Movie(tmdb_id))'
+      watchclub.server.domains.contents.store -> watchclub.database 'finds the saved Movie\'s Media, and when it was saved'
+      opt 'not saved, or saved over 15 minutes ago' {
+        watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.metadata_ 'MetadataProviders::fetch(Movie(tmdb_id))' {
+          navigateTo contents-get-by-external-id
+        }
+        watchclub.server.domains.contents.metadata_ -> metadataProviders.tmdb 'GET /3/movie/{id}, with its translations, images, videos and credits'
+        watchclub.server.domains.contents.contents <- watchclub.server.domains.contents.metadata_ 'the ContentMetadata, or none when TMDB doesn\'t know the TMDB ID'
+        watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.store 'save(metadata)'
+        watchclub.server.domains.contents.store -> watchclub.database 'saves the Movie and its Media in one transaction, and reads its Media back'
+      }
+    }
+    watchclub.server.domains.sources <- watchclub.server.domains.contents.contents 'the Movie\'s MediaId, or none when no step finds it'
+  }
+
   dynamic view sources-servarr-test-connection {
     title '6. sources::servarr::test_connection'
     description '''
@@ -810,5 +926,85 @@ views {
     }
     watchclub.server.domains.sources.servarr <- externalSources.radarr 'its quality profiles and root folders'
     watchclub.server.api <- watchclub.server.domains.sources.servarr 'ServarrChoices, or NotFound, InvalidUrl or InvalidApiKey'
+  }
+
+  dynamic view sources-media-imports-run {
+    title '6. sources::media_imports::run'
+    description '''
+      The Jobs component calls it to run a Media Import, in the use case Import a Source\'s Movies:
+      the functions each module of the Sources domain calls in the next, to the database, the
+      Source and the Contents domain, and what comes back when it matters. An import that isn\'t
+      waiting anymore, such as one a retried job already ran, does nothing. A file is removed only
+      when the Source no longer lists it and it\'s gone from disk, and none is when the Source lists
+      no file, such as an unmounted disk. Each batch is one database transaction, the frame, which
+      locks its files in path order, so that two imports of the same Source take turns. When the
+      run fails midway, it marks the import interrupted, which the hourly job also does to imports
+      a stopped server left running.
+    '''
+    variant sequence
+
+    include
+      watchclub.server.jobs,
+      watchclub.server.domains.sources,
+      watchclub.server.domains.sources.media_imports,
+      watchclub.server.domains.sources.media_imports_store,
+      watchclub.server.domains.sources.sources,
+      watchclub.server.domains.sources.radarr,
+      watchclub.server.domains.sources.filesystem,
+      watchclub.server.domains.contents,
+      watchclub.database,
+      externalSources.radarr,
+      externalSources.filesystem
+    global style domain-call
+
+    watchclub.server.jobs -> watchclub.server.domains.sources.media_imports 'run(id)'
+    watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports_store 'start_running(id)'
+    watchclub.server.domains.sources.media_imports_store -> watchclub.database 'marks the Media Import running, when it waits'
+    watchclub.server.domains.sources.media_imports <- watchclub.server.domains.sources.media_imports_store 'its Source and choice, or none when it isn\'t waiting'
+    watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.sources 'get(source_id)'
+    watchclub.server.domains.sources.sources -> watchclub.database 'finds the Source'
+    alt {
+      when 'Radarr' {
+        watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.radarr 'list_movie_files(id, configuration)'
+        watchclub.server.domains.sources.radarr -> watchclub.database 'reads the Source\'s encrypted API key'
+        watchclub.server.domains.sources.radarr -> externalSources.radarr 'GET /api/v3/movie?excludeLocalCovers=true, within 1 minute'
+        watchclub.server.domains.sources.media_imports <- watchclub.server.domains.sources.radarr 'the files of the Movies in its root folder and on its quality profile, or InvalidUrl or InvalidApiKey'
+      }
+      when 'Filesystem' {
+        watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.filesystem 'list_movie_files(folder)'
+        watchclub.server.domains.sources.filesystem -> externalSources.filesystem 'lists the video files in the folder and its subfolders, but hidden files, symlinks, samples and extras'
+        watchclub.server.domains.sources.media_imports <- watchclub.server.domains.sources.filesystem 'the files, with the title, year and IDs their paths name, or FolderNotFound'
+      }
+    }
+    opt 'the listing failed' {
+      watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports_store 'finish(id, Failed(reason))'
+      watchclub.server.domains.sources.media_imports_store -> watchclub.database 'marks the Media Import failed, with the reason'
+    }
+    watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports_store 'saved_files(source_id)'
+    watchclub.server.domains.sources.media_imports_store -> watchclub.database 'reads the paths of the Source\'s Media Files, and whether each is matched'
+    opt 'the Source lists files, but not all of those saved' {
+      watchclub.server.domains.sources.media_imports -> externalSources.filesystem 'checks which of the others are gone from disk'
+      watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports_store 'remove_files(id, source_id, paths)'
+      watchclub.server.domains.sources.media_imports_store -> watchclub.database 'deletes the Media Files gone, and counts them'
+    }
+    watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports_store 'set_file_count(id, file_count)'
+    watchclub.server.domains.sources.media_imports_store -> watchclub.database 'saves the number of listed files the choice includes'
+    loop 'each batch of 500 files, by path' {
+      loop 'each file' {
+        watchclub.server.domains.sources.media_imports -> watchclub.server.domains.contents 'contents::find_movie_media(identity)' {
+          navigateTo contents-find-movie-media
+        }
+        watchclub.server.domains.sources.media_imports <- watchclub.server.domains.contents 'the Movie\'s MediaId, none when no step finds it, or an error that counts the file as failed'
+      }
+      watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports_store 'save_files(id, source_id, files)'
+      try 'transaction' {
+        watchclub.server.domains.sources.media_imports_store -> watchclub.database 'inserts the Parts the files hold'
+        watchclub.server.domains.sources.media_imports_store -> watchclub.database 'inserts or locks the matched and Unmatched files, by path'
+        watchclub.server.domains.sources.media_imports_store -> watchclub.database 'replaces their links to Parts'
+        watchclub.server.domains.sources.media_imports_store -> watchclub.database 'adds the batch to the Media Import\'s counts'
+      }
+    }
+    watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports_store 'finish(id, Completed)'
+    watchclub.server.domains.sources.media_imports_store -> watchclub.database 'marks the Media Import completed'
   }
 }

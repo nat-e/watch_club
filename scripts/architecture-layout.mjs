@@ -328,11 +328,13 @@ function serverComponents() {
   const [contents, accounts, conversations, serverSources] = [0, 1, 2, 3].map(i =>
     box(column(i), domainsRow),
   );
+  // Room below the domains for the arrow from Sources to Contents, and its label
+  const belowDomains = 64;
   const domains = {
     x: domainsFrameX,
     y: domainsFrameY,
     width: 4 * WIDTH + 3 * columnsGap + 2 * PADDING,
-    height: domainsRow + HEIGHT + PADDING - domainsFrameY,
+    height: domainsRow + HEIGHT + belowDomains + PADDING - domainsFrameY,
   };
   const jobs = box(contents.x, entryRow);
   const api = box(domains.x + domains.width / 2 - WIDTH / 2, entryRow);
@@ -429,6 +431,28 @@ function serverComponents() {
         [right(providers.bounds), domainsMiddle],
         'above',
         {between: [right(providers.bounds), serverX]},
+      ),
+      // Below the domains, from Sources to Contents
+      'watchclub.server.domains.sources->watchclub.server.domains.contents': route(
+        [
+          [center(serverSources), bottom(serverSources)],
+          [center(serverSources), bottom(serverSources) + belowDomains / 2],
+          [contents.x + WIDTH - 60, bottom(contents) + belowDomains / 2],
+          [contents.x + WIDTH - 60, bottom(contents)],
+        ],
+        'below',
+        {segment: 1, between: [accounts.x, right(conversations)]},
+      ),
+      // Above the domains, from Sources to the jobs' bottom, right of the jobs' own arrows
+      'watchclub.server.domains.sources->watchclub.server.jobs': route(
+        [
+          [center(serverSources), serverSources.y],
+          [center(serverSources), domains.y - 20],
+          [jobs.x + WIDTH - 30, domains.y - 20],
+          [jobs.x + WIDTH - 30, bottom(jobs)],
+        ],
+        'above',
+        {segment: 1, between: [right(api), right(serverSources)]},
       ),
       'watchclub.server.domains.sources->externalSources': arrow(
         [right(serverSources), domainsMiddle],

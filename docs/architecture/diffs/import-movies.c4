@@ -1,0 +1,278 @@
+// The plan of WC-151: Media Imports bring the Movies of a Radarr Source, or of a Filesystem Source
+// of Movies, as Media Files that hold their Movie's Part.
+diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
+  remove {
+    watchclub.server.domains.sources -> externalSources 'will request Content and import Media Files'
+  }
+
+  add {
+    // The Sources domain lists the files, and the Contents domain finds their Movies
+    watchclub.server.domains.sources -> externalSources 'imports Media Files, and will request Content' {
+      technology 'JSON over HTTP, file system'
+      description 'For now, imports the Movies of Radarr and of folders'
+    }
+    watchclub.server.domains.sources -> watchclub.server.domains.contents 'finds the Movie of each imported file'
+    watchclub.server.domains.sources -> watchclub.server.jobs 'queues Media Imports'
+
+    // The Sources domain's code
+    extend watchclub.server.domains.sources {
+      media_imports = module 'sources::media_imports' {
+        metadata {
+          doc 'Media Imports: the runs that bring a Source\'s Media Files into WatchClub, matched to the Part of their Movie.'
+        }
+        MediaImport = struct 'struct MediaImport' {
+          metadata { doc 'A Media Import, as the Source\'s history shows it.' }
+          id = field 'id' { metadata { type 'MediaImportId' } }
+          trigger = field 'trigger' {
+            metadata { type 'MediaImportTrigger' doc 'Whether a person or the schedule started it' }
+          }
+          files_to_import = field 'files_to_import' { metadata { type 'FilesToImport' } }
+          state = field 'state' { metadata { type 'MediaImportState' } }
+          file_count = field 'file_count' {
+            metadata {
+              type 'Option<i32>'
+              doc 'The files its choice includes, once its Source listed them'
+            }
+          }
+          matched_file_count = field 'matched_file_count' { metadata { type 'i32' } }
+          unmatched_file_count = field 'unmatched_file_count' { metadata { type 'i32' } }
+          failed_file_count = field 'failed_file_count' {
+            metadata { type 'i32' doc 'The files whose Movie failed to save, such as when TMDB failed' }
+          }
+          removed_file_count = field 'removed_file_count' { metadata { type 'i32' } }
+          started_at = field 'started_at' {
+            metadata { type 'Option<Timestamp>' doc 'None while it waits' }
+          }
+          finished_at = field 'finished_at' { metadata { type 'Option<Timestamp>' } }
+        }
+        FilesToImport = enum 'enum FilesToImport' {
+          metadata {
+            type ' { New, NewAndUnmatched, All }'
+            doc 'The files of its Source that a Media Import imports: those not imported yet, also the Unmatched ones, or all of them.'
+          }
+        }
+        MediaImportTrigger = enum 'enum MediaImportTrigger' {
+          metadata { type ' { Manual, Scheduled }' doc 'Who started a Media Import.' }
+        }
+        MediaImportState = enum 'enum MediaImportState' {
+          metadata {
+            type ' { Waiting, Running, Completed, Failed(MediaImportFailure) }'
+            doc 'How far a Media Import got.'
+          }
+        }
+        MediaImportFailure = enum 'enum MediaImportFailure' {
+          metadata {
+            type ' { InvalidUrl, InvalidApiKey, FolderNotFound, Interrupted }'
+            doc 'Why a Media Import failed: the setting of its Source the Instance Administrator has to change, or its run stopped before the end, such as when the server stopped.'
+          }
+        }
+        FileToImport = struct 'struct FileToImport' {
+          metadata {
+            doc 'A file that a Source lists, with what the Source says of its Movie.'
+            visibility 'pub(super)'
+          }
+          path = field 'path' { metadata { type 'String' doc 'As WatchClub sees it' } }
+          identity = field 'identity' { metadata { type 'MovieIdentity' } }
+        }
+        start = function 'start' {
+          metadata {
+            signature '(source_id, files_to_import) -> MediaImport'
+            doc 'Queues a Media Import of the files of the Source that the choice includes, which the Instance Administrator started, and returns it.'
+          }
+        }
+        list = function 'list' {
+          metadata {
+            signature '(source_id) -> Vec<MediaImport>'
+            doc 'Returns the Source\'s Media Imports, the latest first.'
+          }
+        }
+        run = function 'run' {
+          metadata {
+            signature '(id)'
+            doc 'Runs the waiting Media Import: lists its Source\'s files, removes those gone, and saves the ones its choice includes, matched to their Movie, in batches of 500.'
+          }
+        }
+        start_scheduled = function 'start_scheduled' {
+          metadata {
+            signature '()'
+            doc 'Queues a Media Import of the new and Unmatched files of every Source that imports, after marking as interrupted the imports a stopped server left running, and deleting those that finished over 30 days ago.'
+          }
+        }
+      }
+
+      media_imports_store = module 'sources::media_imports::store' {
+        metadata {
+          doc 'How the database stores Media Imports, and the Media Files, Parts and links between them that they save.'
+        }
+        start_running = function 'start_running' {
+          metadata {
+            signature '(id) -> Option<(SourceId, FilesToImport)>'
+            doc 'Marks the Media Import running, and returns its Source and its choice, or None when it isn\'t waiting.'
+            visibility 'pub(super)'
+          }
+        }
+        saved_files = function 'saved_files' {
+          metadata {
+            signature '(source_id) -> HashMap<String, bool>'
+            doc 'Returns the paths of the Source\'s Media Files, with whether each is matched.'
+            visibility 'pub(super)'
+          }
+        }
+        remove_files = function 'remove_files' {
+          metadata {
+            signature '(id, source_id, paths)'
+            doc 'Removes the Source\'s Media Files at the paths, and counts them in the Media Import.'
+            visibility 'pub(super)'
+          }
+        }
+        set_file_count = function 'set_file_count' {
+          metadata {
+            signature '(id, file_count)'
+            doc 'Saves the number of files the Media Import\'s choice includes.'
+            visibility 'pub(super)'
+          }
+        }
+        save_files = function 'save_files' {
+          metadata {
+            signature '(id, source_id, files)'
+            doc 'Saves a batch of Media Files with their Parts, and adds them to the Media Import\'s counts, in one transaction.'
+            visibility 'pub(super)'
+          }
+        }
+        finish = function 'finish' {
+          metadata {
+            signature '(id, state)'
+            doc 'Marks the running Media Import completed, or failed with the reason.'
+            visibility 'pub(super)'
+          }
+        }
+      }
+
+      radarr = module 'sources::servarr::radarr' {
+        metadata { doc 'Radarr\'s own calls: the Movies it downloaded, as files to import.' }
+        list_movie_files = function 'list_movie_files' {
+          metadata {
+            signature '(id, configuration) -> Vec<FileToImport>'
+            doc 'Returns the files of the Radarr Source\'s Movies in its root folder and on its quality profile, at the paths WatchClub sees them.'
+            visibility 'pub(in crate::domain::sources)'
+          }
+        }
+      }
+    }
+
+    extend watchclub.server.domains.sources.filesystem {
+      list_movie_files = function 'list_movie_files' {
+        metadata {
+          signature '(folder) -> Vec<FileToImport>'
+          doc 'Returns the video files in the folder and its subfolders, with the Movie their path names, as Phoenix reads them, from Jellyfin\'s naming rules.'
+          visibility 'pub(super)'
+        }
+      }
+    }
+
+    // The Contents domain's code
+    extend watchclub.server.domains.contents.contents {
+      MovieIdentity = struct 'struct MovieIdentity' {
+        metadata { doc 'What a file says of the Movie it holds, which finds the Movie at TMDB.' }
+        tmdb_id = field 'tmdb_id' { metadata { type 'Option<TmdbId>' } }
+        imdb_id = field 'imdb_id' { metadata { type 'Option<String>' doc 'Such as `tt0133093`' } }
+        title_ = field 'title' { metadata { type 'Option<String>' } }
+        year = field 'year' { metadata { type 'Option<i16>' doc 'The year it came out' } }
+      }
+      find_movie_media = function 'find_movie_media' {
+        metadata {
+          signature '(identity) -> Option<MediaId>'
+          doc 'Returns the Media of the Movie that the identity describes, found at TMDB by its TMDB ID, else its IMDb ID, else its title and year, or None when no step finds it.'
+        }
+      }
+    }
+
+    extend watchclub.server.domains.contents.metadata_.Tmdb {
+      find_movie_by_imdb_id = function 'find_movie_by_imdb_id' {
+        metadata {
+          signature '(imdb_id) -> Option<TmdbId>'
+          doc 'Returns the TMDB ID of the Movie with this IMDb ID, or None when TMDB has none.'
+        }
+      }
+      find_movie_by_title = function 'find_movie_by_title' {
+        metadata {
+          signature '(title, year) -> Option<TmdbId>'
+          doc 'Returns the TMDB ID of the Movie that best matches the title, out that year when there is one, or None when none matches.'
+        }
+      }
+    }
+
+    extend watchclub.server.domains.contents.store {
+      media_ids = function 'media_ids' {
+        metadata {
+          signature '(external_content_id) -> Option<SavedMediaIds>'
+          doc 'Returns the IDs of the saved Content\'s Media, with when it was saved, or None when it isn\'t saved.'
+          visibility 'pub(super)'
+        }
+      }
+    }
+
+    // The tables
+    extend watchclub.database {
+      media_parts = table 'media_parts' {
+        metadata { doc 'A Part is unique by its Media and number' }
+        id = column 'id' { metadata { type 'uuid, primary key' } }
+        media_id = column 'media_id' { metadata { type 'uuid, foreign key' } }
+        number = column 'number' { metadata { type 'integer' doc 'from 1, in watching order' } }
+      }
+
+      media_files = table 'media_files' {
+        metadata { doc 'A Media File is unique by its Source and path' }
+        id = column 'id' { metadata { type 'uuid, primary key' } }
+        source_id = column 'source_id' { metadata { type 'uuid, foreign key' } }
+        path = column 'path' { metadata { type 'text' doc 'as WatchClub sees it' } }
+      }
+
+      media_file_parts = table 'media_file_parts' {
+        metadata { doc 'The Parts each Media File holds, none when it\'s Unmatched' }
+        media_file_id = column 'media_file_id' {
+          metadata { type 'uuid, primary key, foreign key' }
+        }
+        media_part_id = column 'media_part_id' {
+          metadata { type 'uuid, primary key, foreign key' }
+        }
+      }
+
+      media_imports = table 'media_imports' {
+        id = column 'id' { metadata { type 'uuid, primary key' } }
+        source_id = column 'source_id' { metadata { type 'uuid, foreign key' } }
+        trigger = column 'trigger' {
+          metadata { type 'media_import_trigger' doc 'manual or scheduled' }
+        }
+        files_to_import = column 'files_to_import' {
+          metadata { type 'files_to_import' doc 'new, new_and_unmatched or all' }
+        }
+        state = column 'state' {
+          metadata { type 'media_import_state' doc 'waiting, running, completed or failed' }
+        }
+        failure = column 'failure' {
+          metadata {
+            type 'media_import_failure'
+            doc 'invalid_url, invalid_api_key, folder_not_found or interrupted, once failed'
+          }
+        }
+        file_count = column 'file_count' {
+          metadata { type 'integer' doc 'the files its choice includes, once listed' }
+        }
+        matched_file_count = column 'matched_file_count' { metadata { type 'integer' } }
+        unmatched_file_count = column 'unmatched_file_count' { metadata { type 'integer' } }
+        failed_file_count = column 'failed_file_count' { metadata { type 'integer' } }
+        removed_file_count = column 'removed_file_count' { metadata { type 'integer' } }
+        started_at = column 'started_at' { metadata { type 'timestamptz' } }
+        finished_at = column 'finished_at' { metadata { type 'timestamptz' } }
+      }
+    }
+
+    // Foreign keys
+    watchclub.database.media_parts.media_id -> watchclub.database.media.id
+    watchclub.database.media_files.source_id -> watchclub.database.sources.id
+    watchclub.database.media_file_parts.media_file_id -> watchclub.database.media_files.id
+    watchclub.database.media_file_parts.media_part_id -> watchclub.database.media_parts.id
+    watchclub.database.media_imports.source_id -> watchclub.database.sources.id
+  }
+}
