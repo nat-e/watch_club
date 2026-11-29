@@ -10,15 +10,18 @@ port=$2
 database=${3:?Usage: setup.sh <slug> <port> <database>}
 web_port=$((port + 1))
 expo_port=$((port + 2))
+c4_port=$((port + 3))
 
-# .env files from before the web app's and Expo's dev servers lack their ports
+# .env files from before the web app's, Expo's and LikeC4's dev servers lack their ports
 grep -q '^WEB_PORT=' .env || echo 'WEB_PORT=' >>.env
 grep -q '^RCT_METRO_PORT=' .env || echo 'RCT_METRO_PORT=' >>.env
+grep -q '^C4_PORT=' .env || echo 'C4_PORT=' >>.env
 sed -E \
   -e "s|^(DATABASE_URL=.*/).*|\1$database|" \
   -e "s|^PORT=.*|PORT=$port|" \
   -e "s|^WEB_PORT=.*|WEB_PORT=$web_port|" \
   -e "s|^RCT_METRO_PORT=.*|RCT_METRO_PORT=$expo_port|" \
+  -e "s|^C4_PORT=.*|C4_PORT=$c4_port|" \
   -e "s|^APP_URL=.*|APP_URL=http://$slug.localhost:$web_port|" \
   .env >.env.worktree
 mv .env.worktree .env
