@@ -186,11 +186,12 @@ async fn import_files(
 ) -> anyhow::Result<()> {
     let source_id = source.id();
     let folder = Path::new(import_folder(source));
-    let candidates =
-        list_import_candidates(db, encryption_key, http_client, source, folder).await?;
+    let candidates = list_import_candidates(db, encryption_key, http_client, source).await?;
     let listed_count = candidates.len();
 
     let folder_scan = disk::scan_folders(folder, candidates).await?;
+    let missing_count = folder_scan.missing.len();
+    let unreadable_count = folder_scan.unreadable.len();
     report_files_not_read(&folder_scan);
     let saved_files = store::list_saved_files(db, source_id).await?;
     let changed = compare_with_saved_files(folder_scan, &saved_files, scope);
@@ -207,6 +208,8 @@ async fn import_files(
         import.matched = counts.matched,
         import.unmatched = counts.unmatched,
         import.failed = counts.failed,
+        import.missing = missing_count,
+        import.unreadable = unreadable_count,
         import.removed = removed,
         import.subtitle_files_saved = counts.saved.subtitle_files_saved,
         import.subtitle_files_removed = counts.saved.subtitle_files_removed,
@@ -235,10 +238,11 @@ async fn list_import_candidates(
     encryption_key: &EncryptionKey,
     http_client: &HttpClient,
     source: &Source,
-    folder: &Path,
 ) -> anyhow::Result<Vec<ImportCandidate>> {
     match source {
-        Source::Filesystem { .. } => filesystem::list_import_candidates(folder).await,
+        Source::Filesystem { path, .. } => {
+            filesystem::list_import_candidates(Path::new(path.as_str())).await
+        }
         Source::Servarr {
             id, configuration, ..
         } => {

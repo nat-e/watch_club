@@ -102,7 +102,7 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
           on_disk = field 'on_disk' {
             metadata {
               type 'Vec<CandidateOnDisk>'
-              doc 'The candidates on disk, with their FileStamp and their Subtitle Files'
+              doc 'The candidates on disk, with their `FileStamp` and their Subtitle Files'
             }
           }
           missing = field 'missing' {
@@ -138,7 +138,7 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
         list_saved_files = function 'list_saved_files' {
           metadata {
             signature '(source_id) -> HashMap<String, SavedFile>'
-            doc 'Returns the Source\'s Media Files by path, with their FileStamp and their Subtitle Files\'.'
+            doc 'Returns the Source\'s Media Files by path, with their `FileStamp` and their Subtitle Files\'.'
             visibility 'pub(super)'
           }
         }
@@ -159,7 +159,14 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
         save_media_files = function 'save_media_files' {
           metadata {
             signature '(source_id, files) -> SavedCounts'
-            doc 'Saves a batch of files as Media Files with their Subtitle Files, and updates the Parts each holds as its MatchUpdate says, in one transaction.'
+            doc 'Saves a batch of files as Media Files with their Subtitle Files, and updates the Parts each holds as its `MatchUpdate` says, in one transaction.'
+            visibility 'pub(super)'
+          }
+        }
+        set_import_queued = function 'set_import_queued' {
+          metadata {
+            signature '(source_id) -> bool'
+            doc 'Saves that an import for the Source was queued now, unless one waits or runs, and returns whether it did.'
             visibility 'pub(super)'
           }
         }
@@ -202,7 +209,7 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
       list_with_import_statuses = function 'list_with_import_statuses' {
         metadata {
           signature '() -> Vec<(Source, Option<ImportStatus>)>'
-          doc 'Returns every Source, oldest first, with its ImportStatus, or None when it can\'t import yet.'
+          doc 'Returns every Source, oldest first, with its `ImportStatus`, or None when it can\'t import yet.'
         }
       }
     }
