@@ -1,5 +1,6 @@
 // The diagrams, in the order the README shows them: the data model, then from the whole system down
-// to the server's components and the code of each domain, then the flows, then the deployment.
+// to the server's components and the code of each domain, then the use cases and the calls of the
+// domains they go through.
 views {
   style element.tag = #planned {
     color amber
@@ -162,7 +163,7 @@ views {
   }
 
   dynamic view redeem-invitation {
-    title 'Dynamic diagram for WatchClub: Redeem an Invitation'
+    title '5. Use Case: Redeem an Invitation'
     description '''
       The Instance Administrator shares an Invitation's link, and a new person creates their User
       with it. The web app's calls show the API's endpoint, over its main parameters, and the
@@ -202,10 +203,10 @@ views {
   }
 
   dynamic view accounts-invitations-redeem {
-    title 'accounts::invitations::redeem'
+    title '6. Account Invitation Redeem'
     description '''
-      The call of the API that creates a User with an Invitation's code, in the flow Redeem an
-      Invitation: the functions each module of the Accounts domain calls in the next, to the
+      accounts::invitations::redeem, which the API calls to create a User with an Invitation's code,
+      in the use case Redeem an Invitation: the functions each module of the Accounts domain calls in the next, to the
       database, and what comes back when it matters. Calls to the database are its SQL statements,
       in one transaction from BEGIN to COMMIT, whose UPDATE locks the Invitation so that people who
       redeem it at once don't exceed its Max Uses.
@@ -243,87 +244,5 @@ views {
     watchclub.server.domains.accounts.invitations <- watchclub.server.domains.accounts.sessions 'the SessionToken'
     watchclub.server.domains.accounts.invitations -> watchclub.database 'COMMIT'
     watchclub.server.api <- watchclub.server.domains.accounts.invitations '(CurrentUser, SessionToken)'
-  }
-
-  dynamic view open-content {
-    title 'Dynamic diagram for WatchClub: Open a Content page'
-    description '''
-      A User opens a Movie's page. The first time anyone opens it, WatchClub saves it from TMDB,
-      so later views don't wait for TMDB.
-    '''
-    variant sequence
-
-    user -> watchclub.web 'opens a Movie'
-    watchclub.web -> watchclub.server.api 'asks for the Movie'
-    watchclub.server.api -> watchclub.server.domains.contents "gets it in the User's Locale"
-    watchclub.server.domains.contents -> watchclub.database 'reads the saved Movie' {
-      technology 'SQL, SQLx'
-    }
-    alt {
-      when 'Nobody opened it before' {
-        watchclub.server.domains.contents -> metadataProviders.tmdb 'fetches it, in every Locale' {
-          technology 'JSON over HTTPS'
-        }
-        watchclub.server.domains.contents -> watchclub.database 'saves it, with its Media' {
-          technology 'SQL, SQLx'
-        }
-      }
-      when 'It was saved over a day ago' {
-        watchclub.server.domains.contents -> watchclub.server.jobs 'queues a refresh'
-      }
-    }
-    watchclub.web <- watchclub.server.api "the Movie, in the User's Locale"
-    watchclub.web -> metadataProviders.tmdb 'downloads its poster' {
-      technology 'HTTPS'
-    }
-  }
-
-  dynamic view add-radarr-source {
-    title 'Dynamic diagram for WatchClub: Add a Radarr Source'
-    description '''
-      The Instance Administrator connects a Radarr app, and chooses how it downloads Movies.
-      Sonarr and Sportarr Sources work the same way.
-    '''
-    variant sequence
-
-    administrator -> watchclub.web "enters the app's address and API key"
-    watchclub.web -> watchclub.server.api 'tests the connection'
-    watchclub.server.api -> watchclub.server.domains.sources 'tests the connection'
-    watchclub.server.domains.sources -> externalSources.radarr 'checks the app and the API key, and lists its quality profiles and root folders' {
-      technology 'JSON over HTTP'
-    }
-    watchclub.web <- watchclub.server.api 'the quality profiles and root folders'
-    administrator -> watchclub.web 'chooses a quality profile and a root folder'
-    watchclub.web -> watchclub.server.api 'creates the Source'
-    watchclub.server.api -> watchclub.server.domains.sources 'creates the Source'
-    watchclub.server.domains.sources -> watchclub.database 'saves it, with its API key encrypted' {
-      technology 'SQL, SQLx'
-    }
-  }
-
-  dynamic view recommend-content {
-    #planned
-    title 'Dynamic diagram for WatchClub: Recommend Content'
-    description '''
-      A User recommends a Content to other Users, which starts a Conversation that shows in each
-      Participant's Inbox. Amber shows what isn't built yet: here, Conversations.
-    '''
-    variant sequence
-
-    user -> watchclub.web 'recommends a Content to other Users, with some text'
-    watchclub.web -> watchclub.server.api 'recommends the Content'
-    watchclub.server.api -> watchclub.server.domains.conversations 'starts a Conversation'
-    watchclub.server.domains.conversations -> watchclub.database 'saves the Conversation, its Participants and its first Message' {
-      technology 'SQL, SQLx'
-    }
-  }
-
-  deployment view deployment {
-    title 'Deployment'
-    description '''
-      An Instance: WatchClub's Docker image, with a Postgres database. Users open the web app in
-      a browser, or the mobile app on their phones.
-    '''
-    include instance.**
   }
 }

@@ -98,13 +98,6 @@ specification {
     }
   }
 
-  deploymentNode environment {
-    notation 'Environment'
-  }
-
-  deploymentNode node {
-    notation 'Device, machine or Docker container'
-  }
 
   // What docs/glossary.md describes, but isn't built yet, which the views draw in amber
   tag planned

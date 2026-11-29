@@ -53,7 +53,7 @@ for (const diff of await likec4.modelDiffs.list(projectId)) {
 await likec4.dispose();
 
 /**
- * Returns the view with our layout, or null for a view LikeC4 lays out itself, such as a flow.
+ * Returns the view with our layout, or null for a view LikeC4 lays out itself, such as a use case.
  * `models` have the texts of its elements, the latest first.
  */
 function layOut(view, models) {

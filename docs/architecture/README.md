@@ -529,7 +529,7 @@ graph TB
   class WatchclubServerDomainsSourcesSources.List,WatchclubServerDomainsSourcesSources.Get,WatchclubServerDomainsSourcesSources.Delete,WatchclubServerDomainsSourcesSources.Source.Filesystem.Id,WatchclubServerDomainsSourcesSources.Source.Filesystem.Media_type,WatchclubServerDomainsSourcesSources.Source.Filesystem.Path,WatchclubServerDomainsSourcesSources.Source.Servarr.Id,WatchclubServerDomainsSourcesSources.Source.Servarr.App,WatchclubServerDomainsSourcesSources.Source.Servarr.Configuration,WatchclubServerDomainsSourcesFilesystem.Create,WatchclubServerDomainsSourcesFilesystem.Update,WatchclubServerDomainsSourcesServarr.Test_connection,WatchclubServerDomainsSourcesServarr.Test_saved_connection,WatchclubServerDomainsSourcesServarr.Create,WatchclubServerDomainsSourcesServarr.Update,WatchclubServerDomainsSourcesServarr.ServarrConfiguration.Url,WatchclubServerDomainsSourcesServarr.ServarrConfiguration.Quality_profile,WatchclubServerDomainsSourcesServarr.ServarrConfiguration.Root_folder_path,WatchclubServerDomainsSourcesServarr.ServarrConfiguration.Local_root_folder_path,WatchclubServerDomainsSourcesServarr.ServarrChoices.Quality_profiles,WatchclubServerDomainsSourcesServarr.ServarrChoices.Root_folders secondary
 ```
 
-### Dynamic diagram for WatchClub: Redeem an Invitation
+### 5. Use Case: Redeem an Invitation
 
 The Instance Administrator shares an Invitation's link, and a new person creates their User
 with it. The web app's calls show the API's endpoint, over its main parameters, and the
@@ -537,7 +537,7 @@ API's calls the Accounts domain's function.
 
 ```mermaid
 ---
-title: "Dynamic diagram for WatchClub: Redeem an Invitation"
+title: "5. Use Case: Redeem an Invitation"
 ---
 graph LR
   Administrator@{ icon: "fa:user", shape: rounded, label: "Instance Administrator" }
@@ -569,17 +569,17 @@ starts a session`" .-> WatchclubDatabase
   linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
-### accounts::invitations::redeem
+### 6. Account Invitation Redeem
 
-The call of the API that creates a User with an Invitation's code, in the flow Redeem an
-Invitation: the functions each module of the Accounts domain calls in the next, to the
+accounts::invitations::redeem, which the API calls to create a User with an Invitation's code,
+in the use case Redeem an Invitation: the functions each module of the Accounts domain calls in the next, to the
 database, and what comes back when it matters. Calls to the database are its SQL statements,
 in one transaction from BEGIN to COMMIT, whose UPDATE locks the Invitation so that people who
 redeem it at once don't exceed its Max Uses.
 
 ```mermaid
 ---
-title: "accounts::invitations::redeem"
+title: "6. Account Invitation Redeem"
 ---
 graph LR
   WatchclubServerApi@{ shape: rectangle, label: "API" }
@@ -609,139 +609,5 @@ longer works`" .-> WatchclubServerDomainsAccounts.Invitations
   classDef blue fill:#3b82f6,stroke:#2563eb,color:#eff6ff
   class WatchclubServerDomainsAccounts.Invitations,WatchclubServerDomainsAccounts.Users,WatchclubServerDomainsAccounts.Sessions blue
   linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12 stroke:#8D8D8D,stroke-dasharray:8 4
-```
-
-### Dynamic diagram for WatchClub: Open a Content page
-
-A User opens a Movie's page. The first time anyone opens it, WatchClub saves it from TMDB,
-so later views don't wait for TMDB.
-
-```mermaid
----
-title: "Dynamic diagram for WatchClub: Open a Content page"
----
-graph LR
-  User@{ icon: "fa:user", shape: rounded, label: "User" }
-  WatchclubWeb@{ shape: rounded, label: "Web app" }
-  WatchclubServerApi@{ shape: rectangle, label: "API" }
-  WatchclubServerDomainsContents@{ shape: rectangle, label: "Contents" }
-  WatchclubDatabase@{ shape: disk, label: "Database" }
-  MetadataProvidersTmdb@{ shape: rectangle, label: "TMDB" }
-  WatchclubServerJobs@{ shape: rectangle, label: "Jobs" }
-  User -. "`opens a Movie`" .-> WatchclubWeb
-  WatchclubWeb -. "`asks for the Movie`" .-> WatchclubServerApi
-  WatchclubServerApi -. "`gets it in the User's Locale`" .-> WatchclubServerDomainsContents
-  WatchclubServerDomainsContents -. "`reads the saved Movie`" .-> WatchclubDatabase
-  WatchclubServerDomainsContents -. "`fetches it, in every Locale`" .-> MetadataProvidersTmdb
-  WatchclubServerDomainsContents -. "`saves it, with its Media`" .-> WatchclubDatabase
-  WatchclubServerDomainsContents -. "`queues a refresh`" .-> WatchclubServerJobs
-  WatchclubServerApi -. "`the Movie, in the User's Locale`" .-> WatchclubWeb
-  WatchclubWeb -. "`downloads its poster`" .-> MetadataProvidersTmdb
-  classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
-  class WatchclubWeb,WatchclubDatabase primary
-  classDef sky fill:#0284c7,stroke:#0369a1,color:#f0f9ff
-  class WatchclubServerApi,WatchclubServerDomainsContents,WatchclubServerJobs sky
-  classDef gray fill:#737373,stroke:#525252,color:#fafafa
-  class MetadataProvidersTmdb gray
-  linkStyle 0,1,2,3,4,5,6,7,8 stroke:#8D8D8D,stroke-dasharray:8 4
-```
-
-### Dynamic diagram for WatchClub: Add a Radarr Source
-
-The Instance Administrator connects a Radarr app, and chooses how it downloads Movies.
-Sonarr and Sportarr Sources work the same way.
-
-```mermaid
----
-title: "Dynamic diagram for WatchClub: Add a Radarr Source"
----
-graph LR
-  Administrator@{ icon: "fa:user", shape: rounded, label: "Instance Administrator" }
-  WatchclubWeb@{ shape: rounded, label: "Web app" }
-  WatchclubServerApi@{ shape: rectangle, label: "API" }
-  WatchclubServerDomainsSources@{ shape: rectangle, label: "Sources" }
-  ExternalSourcesRadarr@{ shape: rectangle, label: "Radarr" }
-  WatchclubDatabase@{ shape: disk, label: "Database" }
-  Administrator -. "`enters the app's address and API key`" .-> WatchclubWeb
-  WatchclubWeb -. "`tests the connection`" .-> WatchclubServerApi
-  WatchclubServerApi -. "`tests the connection`" .-> WatchclubServerDomainsSources
-  WatchclubServerDomainsSources -. "`checks the app and the API key, and 
-lists its quality profiles and root 
-folders`" .-> ExternalSourcesRadarr
-  WatchclubServerApi -. "`the quality profiles and root folders`" .-> WatchclubWeb
-  Administrator -. "`chooses a quality profile and a root 
-folder`" .-> WatchclubWeb
-  WatchclubWeb -. "`creates the Source`" .-> WatchclubServerApi
-  WatchclubServerApi -. "`creates the Source`" .-> WatchclubServerDomainsSources
-  WatchclubServerDomainsSources -. "`saves it, with its API key encrypted`" .-> WatchclubDatabase
-  classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
-  class WatchclubWeb,WatchclubDatabase primary
-  classDef sky fill:#0284c7,stroke:#0369a1,color:#f0f9ff
-  class WatchclubServerApi,WatchclubServerDomainsSources sky
-  classDef gray fill:#737373,stroke:#525252,color:#fafafa
-  class ExternalSourcesRadarr gray
-  linkStyle 0,1,2,3,4,5,6,7,8 stroke:#8D8D8D,stroke-dasharray:8 4
-```
-
-### Dynamic diagram for WatchClub: Recommend Content
-
-A User recommends a Content to other Users, which starts a Conversation that shows in each
-Participant's Inbox. Amber shows what isn't built yet: here, Conversations.
-
-```mermaid
----
-title: "Dynamic diagram for WatchClub: Recommend Content"
----
-graph LR
-  User@{ icon: "fa:user", shape: rounded, label: "User" }
-  WatchclubWeb@{ shape: rounded, label: "Web app" }
-  WatchclubServerApi@{ shape: rectangle, label: "API" }
-  WatchclubServerDomainsConversations@{ shape: rectangle, label: "Conversations" }
-  WatchclubDatabase@{ shape: disk, label: "Database" }
-  User -. "`recommends a Content to other Users, 
-with some text`" .-> WatchclubWeb
-  WatchclubWeb -. "`recommends the Content`" .-> WatchclubServerApi
-  WatchclubServerApi -. "`starts a Conversation`" .-> WatchclubServerDomainsConversations
-  WatchclubServerDomainsConversations -. "`saves the Conversation, its Participants 
-and its first Message`" .-> WatchclubDatabase
-  classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
-  class WatchclubWeb,WatchclubDatabase primary
-  classDef sky fill:#0284c7,stroke:#0369a1,color:#f0f9ff
-  class WatchclubServerApi sky
-  classDef amber fill:#A35829,stroke:#7E451D,color:#FFE0C2
-  class WatchclubServerDomainsConversations amber
-  linkStyle 0,1,2,3 stroke:#8D8D8D,stroke-dasharray:8 4
-```
-
-### Deployment
-
-An Instance: WatchClub's Docker image, with a Postgres database. Users open the web app in
-a browser, or the mobile app on their phones.
-
-```mermaid
----
-title: "Deployment"
----
-graph TB
-  subgraph InstanceDevices["`Users' devices`"]
-    subgraph InstanceDevices.Browser["`Browser`"]
-      InstanceDevices.Browser.Web@{ shape: rounded, label: "Web app" }
-    end
-    subgraph InstanceDevices.Phone["`Phone`"]
-      InstanceDevices.Phone.Mobile@{ shape: rounded, label: "Mobile app" }
-    end
-  end
-  subgraph InstanceMachine["`Machine`"]
-    InstanceMachine.WatchclubContainerServer@{ shape: rectangle, label: "Server" }
-  end
-  subgraph InstancePostgres["`Postgres server`"]
-    InstancePostgres.Database@{ shape: disk, label: "Database" }
-  end
-  InstanceDevices.Browser.Web -. "`makes API calls to`" .-> InstanceMachine.WatchclubContainerServer
-  InstanceDevices.Phone.Mobile -. "`makes API calls to`" .-> InstanceMachine.WatchclubContainerServer
-  InstanceMachine.WatchclubContainerServer -. "`[...]`" .-> InstancePostgres.Database
-  classDef primary fill:#3b82f6,stroke:#2563eb,color:#eff6ff
-  class InstanceDevices.Browser.Web,InstanceDevices.Phone.Mobile,InstanceMachine.WatchclubContainerServer,InstancePostgres.Database primary
-  linkStyle 0,1,2 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
