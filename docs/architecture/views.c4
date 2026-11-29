@@ -519,8 +519,8 @@ views {
       }
     }
     loop 'each new and changed video' {
-      watchclub.server.domains.sources -> watchclub.server.domains.contents 'contents::find_movie_media(identity)' {
-        navigateTo contents-find-movie-media
+      watchclub.server.domains.sources -> watchclub.server.domains.contents 'contents::match_movie(identity)' {
+        navigateTo contents-match-movie
       }
       watchclub.server.domains.contents -> metadataProviders.tmdb 'finds the Movie, and fetches it unless it was saved in the last 15 minutes'
       watchclub.server.domains.contents -> watchclub.database 'saves it'
@@ -808,8 +808,8 @@ views {
     watchclub.server.domains.contents.store -> watchclub.database 'saves the Content, its credits and its Media, in one transaction'
   }
 
-  dynamic view contents-find-movie-media {
-    title '6. contents::find_movie_media'
+  dynamic view contents-match-movie {
+    title '6. contents::match_movie'
     description '''
       The Sources domain calls it to match a file to its Movie, in the use case Run an import for a
       Source: the functions each module of the Contents domain calls in the next, to the database and
@@ -830,7 +830,7 @@ views {
       metadataProviders.tmdb
     global style domain-call
 
-    watchclub.server.domains.sources -> watchclub.server.domains.contents.contents 'find_movie_media(identity)'
+    watchclub.server.domains.sources -> watchclub.server.domains.contents.contents 'match_movie(identity)'
     loop 'TMDB ID, IMDb ID, then title and year, until a step finds the Movie' {
       alt {
         when 'IMDb ID' {
@@ -998,8 +998,8 @@ views {
     }
     loop 'each batch of 500 new and changed videos, or of all of them, by path' {
       loop 'each video' {
-        watchclub.server.domains.sources.media_imports -> watchclub.server.domains.contents 'contents::find_movie_media(identity)' {
-          navigateTo contents-find-movie-media
+        watchclub.server.domains.sources.media_imports -> watchclub.server.domains.contents 'contents::match_movie(identity)' {
+          navigateTo contents-match-movie
         }
         loop 'its TMDB ID, else its IMDb ID, else its title and year, until one finds the Movie' {
           alt {

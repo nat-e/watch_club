@@ -175,10 +175,10 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
         title_ = field 'title' { metadata { type 'Option<String>' } }
         year = field 'year' { metadata { type 'Option<i16>' doc 'The year it came out' } }
       }
-      find_movie_media = function 'find_movie_media' {
+      match_movie = function 'match_movie' {
         metadata {
           signature '(identity) -> Option<MediaId>'
-          doc 'Returns the Media of the Movie that the identity describes, found at TMDB by its TMDB ID, else its IMDb ID, else its title and year, or None when no step finds it.'
+          doc 'Finds the Movie that the identity describes at TMDB, by its TMDB ID, else its IMDb ID, else its title and year, saves it unless it was saved in the last 15 minutes, and returns its Media, or None when no step finds it.'
         }
       }
     }
