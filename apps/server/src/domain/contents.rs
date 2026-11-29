@@ -6,6 +6,7 @@
 //! Metadata Provider once their Content is saved.
 
 mod image;
+pub mod jobs;
 mod localizations;
 pub mod metadata;
 mod store;
@@ -25,17 +26,17 @@ use utoipa::{
 };
 use uuid::Uuid;
 
-use self::metadata::{HardcoverId, MetadataProvider, MetadataProviders, SportarrId, TmdbId};
 pub use self::{
     image::{Image, ImageSource},
     localizations::{ContentTranslations, Language, MediaTranslations, Translations},
     store::list_media,
 };
-use super::accounts::preferences::Locale;
-use crate::{
-    db::Pool,
-    jobs::{self, RefreshContent},
+use self::{
+    jobs::RefreshContent,
+    metadata::{HardcoverId, MetadataProvider, MetadataProviders, SportarrId, TmdbId},
 };
+use super::accounts::preferences::Locale;
+use crate::db::Pool;
 
 /// The time after which a view of a Content queues a job that saves it again
 const REFRESH_AFTER: SignedDuration = SignedDuration::from_hours(24);
@@ -365,7 +366,7 @@ pub async fn get_by_external_id(
             let refresh = RefreshContent {
                 content_id: saved.content.id,
             };
-            if let Err(error) = jobs::enqueue(db, refresh).await {
+            if let Err(error) = crate::jobs::enqueue(db, refresh).await {
                 tracing::event!(
                     name: "contents.refresh.queue_failed",
                     Level::WARN,

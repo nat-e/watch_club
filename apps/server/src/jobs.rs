@@ -1,19 +1,15 @@
 //! Background jobs: work the server runs outside requests, from a queue in the database.
 //!
-//! Each kind of job has its file in `jobs/kinds/`, apart from the runner's code: a struct with its
-//! arguments, whose `Job` implementation sets its settings, its schedule if it recurs, and calls a
-//! function of the domain. List it in `AnyJob` and the lines below it.
+//! This module holds the runner's code. Each kind of job has its file in its domain's `jobs`
+//! module, such as `domain::contents::jobs`: a struct with its arguments, whose `Job`
+//! implementation sets its settings, its schedule if it recurs, and calls a function of the
+//! domain. List it in `AnyJob` and the lines below it.
 //!
 //! A job runs at least once: a crash can make it run again, so every job must be safe to repeat.
 //! The database stores its arguments as JSON until it runs, so change them in ways that still read
 //! the stored ones, such as adding an `Option` field, or rewrite the queued jobs in a migration.
 //! Pass IDs rather than whole records.
 
-// The kinds of jobs, one per file
-mod kinds {
-    pub(super) mod delete_expired_sessions;
-    pub(super) mod refresh_content;
-}
 mod observability;
 mod runner;
 mod schedules;
@@ -26,11 +22,14 @@ use serde_json::Value;
 use sqlx::PgExecutor;
 use uuid::Uuid;
 
-pub use self::{
-    kinds::{delete_expired_sessions::DeleteExpiredSessions, refresh_content::RefreshContent},
-    runner::{run, run_available},
+pub use self::runner::{run, run_available};
+use crate::{
+    db::Pool,
+    domain::{
+        accounts::jobs::DeleteExpiredSessions,
+        contents::{jobs::RefreshContent, metadata::MetadataProviders},
+    },
 };
-use crate::{db::Pool, domain::contents::metadata::MetadataProviders};
 
 /// Work that runs in the background: a struct with the job's arguments, which also sets its
 /// settings.

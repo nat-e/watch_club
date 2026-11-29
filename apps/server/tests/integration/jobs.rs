@@ -6,8 +6,8 @@ mod schedules;
 use sqlx::PgPool;
 use watch_club::db::Pool;
 use watch_club::{
-    domain::accounts::sessions,
-    jobs::{self, DeleteExpiredSessions, JobId, JobState},
+    domain::accounts::{jobs::DeleteExpiredSessions, sessions},
+    jobs::{self, JobId, JobState},
 };
 use watch_club_test_macros::database_test;
 
