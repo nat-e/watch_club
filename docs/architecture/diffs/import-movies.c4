@@ -53,7 +53,21 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
         run = function 'run' {
           metadata {
             signature '(source_id, scope)'
-            doc 'Imports the Source\'s files: removes those gone, matches the new and changed videos, or all of them, to their Movie, and saves them with their Subtitle Files, in batches of 500.'
+            doc 'Imports the Source\'s files: lists them, removes those gone, matches the new and changed videos, or all of them, to their Movie, and saves them with their Subtitle Files.'
+          }
+        }
+        list_videos = function 'list_videos' {
+          metadata {
+            signature '(source) -> Vec<ListedVideo>'
+            doc 'Returns the videos the Source lists, from Radarr or its folder.'
+            visibility 'private'
+          }
+        }
+        import_videos = function 'import_videos' {
+          metadata {
+            signature '(source_id, videos) -> ImportedCounts'
+            doc 'Matches the videos to their Movie, and saves them as Media Files with their Subtitle Files, in batches of 500.'
+            visibility 'private'
           }
         }
         statuses = function 'statuses' {
@@ -87,17 +101,17 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
             }
           }
         }
-        scan = function 'scan' {
+        scan_folders = function 'scan_folders' {
           metadata {
             signature '(folder, videos) -> Scan'
             doc 'Returns the videos on disk, with their FileStamp and their Subtitle Files, and the others, reading each folder once.'
             visibility 'pub(super)'
           }
         }
-        gone = function 'gone' {
+        find_missing = function 'find_missing' {
           metadata {
             signature '(folder, paths) -> Vec<String>'
-            doc 'Returns the paths, relative to the folder, where no file is anymore.'
+            doc 'Returns the paths, relative to the folder, whose file is no longer on disk.'
             visibility 'pub(super)'
           }
         }
@@ -107,7 +121,7 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
         metadata {
           doc 'How the database stores Media Files, the Parts they hold and their Subtitle Files, and when each Source\'s last import was queued and finished.'
         }
-        saved_files = function 'saved_files' {
+        list_saved_files = function 'list_saved_files' {
           metadata {
             signature '(source_id) -> HashMap<String, SavedFile>'
             doc 'Returns the Source\'s Media Files by path, with their FileStamp and their Subtitle Files\'.'
@@ -135,7 +149,7 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
             visibility 'pub(super)'
           }
         }
-        finish = function 'finish' {
+        set_import_finished = function 'set_import_finished' {
           metadata {
             signature '(source_id)'
             doc 'Saves that the Source\'s import finished now.'
