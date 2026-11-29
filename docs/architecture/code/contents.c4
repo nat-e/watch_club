@@ -290,6 +290,13 @@ model {
           doc 'Returns the Content\'s Media in order, such as a TV Show\'s Episodes by season and episode, with their texts in the Locale.'
         }
       }
+      external_content_id = function 'external_content_id' {
+        metadata {
+          signature '(content_id) -> Option<ExternalContentId>'
+          doc 'Returns the External ID of the Content with this ID, or None when there\'s no such Content.'
+          visibility 'pub(super)'
+        }
+      }
     }
   }
 }

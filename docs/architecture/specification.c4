@@ -53,7 +53,8 @@ specification {
     }
   }
 
-  // The code of a domain. Signatures, types and docs, the first sentence of the doc comment, are
+  // The code of a domain: its public functions, and the internal ones that a call of the domain,
+  // a view 6, goes through. Signatures, types and docs, the first sentence of the doc comment, are
   // metadata, which a diff can change: `signature` and `doc`, or `type` for fields and
   // single-value structs, and `visibility` for what isn't public
   element module {

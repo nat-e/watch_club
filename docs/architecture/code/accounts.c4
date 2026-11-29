@@ -140,6 +140,13 @@ model {
           doc 'Deletes the sessions whose lifetime has run out, and returns how many it deleted.'
         }
       }
+      create = function 'create' {
+        metadata {
+          signature '(user_id) -> SessionToken'
+          doc 'Creates a session that keeps the User signed in on a new device for `SESSION_LIFETIME`, and returns its token.'
+          visibility 'pub(super)'
+        }
+      }
     }
 
     users = module 'accounts::users' {
@@ -175,6 +182,20 @@ model {
           type '(SecretString)'
           doc 'A new password: at least 8 characters, kept exactly as typed.'
         }
+        hash = function 'hash' {
+          metadata {
+            signature '() -> String'
+            doc 'Returns the password\'s hash, with its algorithm, settings and a random salt, which takes a moment on purpose.'
+            visibility 'pub(super)'
+          }
+        }
+      }
+      insert = function 'insert' {
+        metadata {
+          signature '(username, password_hash, locale, is_instance_administrator) -> CurrentUser'
+          doc 'Inserts a User in the transaction, with a new User\'s preferences for their Locale, and returns them as the current User.'
+          visibility 'pub(super)'
+        }
       }
       list = function 'list' {
         metadata { signature '() -> Vec<User>' doc 'Returns every User, the first to join first.' }
@@ -183,6 +204,13 @@ model {
         metadata {
           signature '(user_id)'
           doc 'Deletes the User, which signs them out on every device.'
+        }
+      }
+      check_credentials = function 'check_credentials' {
+        metadata {
+          signature '(username, password) -> Option<CurrentUser>'
+          doc 'Returns the User whose username and password these are, or None.'
+          visibility 'pub(super)'
         }
       }
       change_password = function 'change_password' {
