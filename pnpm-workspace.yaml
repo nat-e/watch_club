@@ -47,3 +47,9 @@ allowBuilds:
   "@sentry/cli": false
   # i18next-cli's parser: its install script only checks that the binary for this platform loads
   "@swc/core": false
+
+# LikeC4 lays out the compare views of a diff by itself, ignoring saved layouts: the patch gives a
+# compare view the positions of its saved layout, `<view>@<diff>`, which
+# scripts/architecture-layout.mjs writes. Redo it when upgrading LikeC4
+patchedDependencies:
+  likec4@1.61.0: patches/likec4@1.61.0.patch

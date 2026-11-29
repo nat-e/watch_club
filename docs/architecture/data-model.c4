@@ -1,0 +1,207 @@
+// The data model: the database's tables, by domain, as the migrations in apps/server/migrations
+// create them, which leave out `inserted_at`, the time a row was created. A column has its type
+// and keys in `type`, and a note in `doc`. docs/glossary.md has the terms and rules of each domain.
+model {
+  extend watchclub.database {
+    // Accounts
+    users = table 'users' {
+      id = column 'id' { metadata { type 'uuid, primary key' } }
+      username = column 'username' { metadata { type 'text, unique' } }
+      password_hash = column 'password_hash' {
+        metadata { type 'text' doc 'Argon2id, with its settings and salt' }
+      }
+      locale = column 'locale' { metadata { type 'locale' doc 'en-US or fr-FR' } }
+      is_instance_administrator = column 'is_instance_administrator' {
+        metadata { type 'boolean' doc 'true for one User only' }
+      }
+      audio_language = column 'audio_language' { metadata { type 'text' doc 'original, en or fr' } }
+      subtitle_language = column 'subtitle_language' {
+        metadata { type 'text' doc 'en or fr, none when null' }
+      }
+      languages_without_subtitles = column 'languages_without_subtitles' {
+        metadata { type 'text[]' doc 'en, fr' }
+      }
+    }
+
+    sessions = table 'sessions' {
+      token_hash = column 'token_hash' {
+        metadata { type 'bytea, primary key' doc 'SHA-256 of the token' }
+      }
+      user_id = column 'user_id' { metadata { type 'uuid, foreign key' } }
+      expires_at = column 'expires_at' { metadata { type 'timestamptz' } }
+    }
+
+    password_reset_links = table 'password_reset_links' {
+      user_id = column 'user_id' { metadata { type 'uuid, primary key, foreign key' } }
+      token_hash = column 'token_hash' {
+        metadata { type 'bytea, unique' doc 'SHA-256 of the token' }
+      }
+      expires_at = column 'expires_at' { metadata { type 'timestamptz' } }
+    }
+
+    invitations = table 'invitations' {
+      id = column 'id' { metadata { type 'uuid, primary key' } }
+      code = column 'code' { metadata { type 'text, unique' } }
+      max_uses = column 'max_uses' { metadata { type 'bigint' doc 'no limit when null' } }
+      uses = column 'uses' { metadata { type 'bigint' } }
+      expires_at = column 'expires_at' { metadata { type 'timestamptz' } }
+    }
+
+    // Contents
+    contents = table 'contents' {
+      description 'A Content is unique by its Content Type, Metadata Provider and External ID'
+      id = column 'id' { metadata { type 'uuid, primary key' } }
+      content_type = column 'content_type' {
+        metadata { type 'content_type' doc 'movie, tv_show, sports_event or book' }
+      }
+      metadata_provider = column 'metadata_provider' {
+        metadata { type 'metadata_provider' doc 'tmdb, sportarr or hardcover' }
+      }
+      external_ids = column 'external_ids' {
+        metadata { type 'jsonb' doc 'every External ID, by catalog' }
+      }
+      main_external_id = column 'main_external_id' {
+        metadata { type 'text' doc 'its External ID at its Metadata Provider' }
+      }
+      original_title = column 'original_title' { metadata { type 'text' } }
+      original_language = column 'original_language' { metadata { type 'text' doc 'ISO 639-1' } }
+      origin_country = column 'origin_country' { metadata { type 'text' doc 'ISO 3166-1' } }
+      release_date = column 'release_date' { metadata { type 'date' } }
+      genres = column 'genres' { metadata { type 'genre[]' } }
+      rating = column 'rating' { metadata { type 'real' doc 'out of 10' } }
+      backdrop = column 'backdrop' { metadata { type 'jsonb' } }
+      metadata_refreshed_at = column 'metadata_refreshed_at' { metadata { type 'timestamptz' } }
+    }
+
+    content_localizations = table 'content_localizations' {
+      content_id = column 'content_id' { metadata { type 'uuid, primary key, foreign key' } }
+      locale = column 'locale' { metadata { type 'locale, primary key' } }
+      title_ = column 'title' { metadata { type 'text' } }
+      overview = column 'overview' { metadata { type 'text' } }
+      poster = column 'poster' { metadata { type 'jsonb' } }
+      trailer_url = column 'trailer_url' { metadata { type 'text' } }
+    }
+
+    content_credits = table 'content_credits' {
+      content_id = column 'content_id' { metadata { type 'uuid, primary key, foreign key' } }
+      position = column 'position' { metadata { type 'integer, primary key' } }
+      kind_ = column 'kind' { metadata { type 'credit_kind' doc 'director, actor, author…' } }
+      name = column 'name' { metadata { type 'text' } }
+      character = column 'character' { metadata { type 'text' } }
+      photo = column 'photo' { metadata { type 'jsonb' } }
+      external_ids = column 'external_ids' { metadata { type 'jsonb' } }
+    }
+
+    media = table 'media' {
+      description 'A Media is unique by its Content, Media Type, season and episode'
+      id = column 'id' { metadata { type 'uuid, primary key' } }
+      content_id = column 'content_id' { metadata { type 'uuid, foreign key' } }
+      media_type = column 'media_type' {
+        metadata { type 'media_type' doc 'movie, tv_show_episode or sports_event' }
+      }
+      group_number = column 'group_number' { metadata { type 'integer' doc 'season' } }
+      number_in_group = column 'number_in_group' { metadata { type 'integer' doc 'episode' } }
+      release_date = column 'release_date' { metadata { type 'date' } }
+      runtime_seconds = column 'runtime_seconds' { metadata { type 'integer' } }
+      image = column 'image' { metadata { type 'jsonb' } }
+    }
+
+    media_localizations = table 'media_localizations' {
+      media_id = column 'media_id' { metadata { type 'uuid, primary key, foreign key' } }
+      locale = column 'locale' { metadata { type 'locale, primary key' } }
+      title_ = column 'title' { metadata { type 'text' } }
+      overview = column 'overview' { metadata { type 'text' } }
+    }
+
+    // Sources
+    sources = table 'sources' {
+      description 'Each Source Type fills its own columns, which the table checks'
+      id = column 'id' { metadata { type 'uuid, primary key' } }
+      source_type = column 'source_type' {
+        metadata { type 'source_type' doc 'filesystem, radarr, sonarr or sportarr' }
+      }
+      media_type = column 'media_type' {
+        metadata { type 'media_type' doc 'the one Media Type it brings' }
+      }
+      path = column 'path' { metadata { type 'text' doc 'Filesystem: its folder' } }
+      url = column 'url' { metadata { type 'text' doc 'app: its address' } }
+      api_key_encrypted = column 'api_key_encrypted' {
+        metadata { type 'bytea' doc 'app: encrypted with ENCRYPTION_KEY' }
+      }
+      quality_profile_id = column 'quality_profile_id' { metadata { type 'integer' doc 'app' } }
+      quality_profile_name = column 'quality_profile_name' { metadata { type 'text' doc 'app' } }
+      root_folder_path = column 'root_folder_path' {
+        metadata { type 'text' doc 'app: as the app sees it' }
+      }
+      local_root_folder_path = column 'local_root_folder_path' {
+        metadata { type 'text' doc 'app: as WatchClub sees it, when different' }
+      }
+    }
+
+    // Jobs
+    jobs = table 'jobs' {
+      id = column 'id' { metadata { type 'uuid, primary key' } }
+      queue = column 'queue' { metadata { type 'text' } }
+      kind_ = column 'kind' { metadata { type 'text' doc 'such as delete_expired_sessions' } }
+      args = column 'args' { metadata { type 'jsonb' } }
+      state = column 'state' {
+        metadata { type 'job_state' doc 'available, executing, completed, failed or cancelled' }
+      }
+      priority = column 'priority' { metadata { type 'smallint' doc '0 runs first, to 9' } }
+      attempt = column 'attempt' { metadata { type 'smallint' } }
+      max_attempts = column 'max_attempts' { metadata { type 'smallint' } }
+      run_at = column 'run_at' { metadata { type 'timestamptz' } }
+      attempted_at = column 'attempted_at' { metadata { type 'timestamptz' } }
+      finished_at = column 'finished_at' { metadata { type 'timestamptz' } }
+    }
+
+    job_schedules = table 'job_schedules' {
+      name = column 'name' { metadata { type 'text, primary key' } }
+      cron = column 'cron' { metadata { type 'text' doc 'such as 0 3 * * SUN' } }
+      next_run_at = column 'next_run_at' { metadata { type 'timestamptz' } }
+    }
+  }
+
+  // Foreign keys
+  watchclub.database.sessions.user_id -> watchclub.database.users.id
+  watchclub.database.password_reset_links.user_id -> watchclub.database.users.id
+  watchclub.database.content_localizations.content_id -> watchclub.database.contents.id
+  watchclub.database.content_credits.content_id -> watchclub.database.contents.id
+  watchclub.database.media.content_id -> watchclub.database.contents.id
+  watchclub.database.media_localizations.media_id -> watchclub.database.media.id
+}
+
+views {
+  view data-model of watchclub.database {
+    title 'Data model'
+    description '''
+      The database's tables, by domain, and their columns. Arrows are foreign keys. They leave out
+      `inserted_at`, the time a row was created. docs/glossary.md has the terms and rules of each
+      domain.
+    '''
+    group 'Accounts' {
+      include
+        watchclub.database.users, watchclub.database.users.*,
+        watchclub.database.sessions, watchclub.database.sessions.*,
+        watchclub.database.password_reset_links, watchclub.database.password_reset_links.*,
+        watchclub.database.invitations, watchclub.database.invitations.*
+    }
+    group 'Contents' {
+      include
+        watchclub.database.contents, watchclub.database.contents.*,
+        watchclub.database.content_localizations, watchclub.database.content_localizations.*,
+        watchclub.database.content_credits, watchclub.database.content_credits.*,
+        watchclub.database.media, watchclub.database.media.*,
+        watchclub.database.media_localizations, watchclub.database.media_localizations.*
+    }
+    group 'Sources' {
+      include
+        watchclub.database.sources, watchclub.database.sources.*
+    }
+    group 'Jobs' {
+      include
+        watchclub.database.jobs, watchclub.database.jobs.*,
+        watchclub.database.job_schedules, watchclub.database.job_schedules.*
+    }
+  }
+}

@@ -37,6 +37,67 @@ specification {
     }
   }
 
+  // The data model: the database's tables and their columns. A column's type and keys are
+  // metadata, `type`, which a diff can change, unlike a title
+  element table {
+    notation 'Table'
+    style {
+      color slate
+    }
+  }
+
+  element column {
+    notation 'Column'
+    style {
+      color secondary
+    }
+  }
+
+  // The code of a domain. Signatures, types and docs, the first sentence of the doc comment, are
+  // metadata, which a diff can change: `signature` and `doc`, or `type` for fields and
+  // single-value structs, and `visibility` for what isn't public
+  element module {
+    notation 'Rust module'
+    style {
+      color slate
+    }
+  }
+
+  element struct {
+    notation 'Struct'
+    style {
+      color secondary
+    }
+  }
+
+  element enum {
+    notation 'Enum'
+    style {
+      color secondary
+    }
+  }
+
+  element enumVariant {
+    notation 'Enum variant'
+    style {
+      color secondary
+    }
+  }
+
+  element field {
+    notation 'Field'
+    style {
+      color secondary
+    }
+  }
+
+  element function {
+    notation 'Function'
+    style {
+      color secondary
+    }
+  }
+
   deploymentNode environment {
     notation 'Environment'
   }
@@ -45,6 +106,6 @@ specification {
     notation 'Device, machine or Docker container'
   }
 
-  // What docs/data-model.md describes, but isn't built yet, which the views draw in amber
+  // What docs/glossary.md describes, but isn't built yet, which the views draw in amber
   tag planned
 }

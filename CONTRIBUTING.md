@@ -16,12 +16,12 @@ CI also builds the Docker image, starts it and checks that the app responds.
 
 ## Documentation
 
-- [`docs/data-model.md`](docs/data-model.md) describes each domain: its terms, which the code, the docs and the interface use; its rules; and its tables. Update it with each migration.
-- [`docs/architecture`](docs/architecture) describes how WatchClub is built, as a [LikeC4](https://likec4.dev) model. Its README shows the diagrams, and `pnpm c4` opens them with their details. After changing the model, run `pnpm fix` to update the README. `scripts/architecture-layout.mjs` lays out the System Context, Container and Component diagrams: a new element there needs its place in it.
+- [`docs/glossary.md`](docs/glossary.md) describes each domain: its terms, which the code, the docs and the interface use, and its rules.
+- [`docs/architecture`](docs/architecture) describes how WatchClub is built, as a [LikeC4](https://likec4.dev) model, down to the code of each domain and the database's tables. Its README shows the diagrams, and `pnpm c4` opens them with their details: a domain's component opens its code, and the database the data model. Update the code and the tables with the code and the migrations. After changing the model, run `pnpm fix` to update the README. `scripts/architecture-layout.mjs` lays out the System Context, Container and Component diagrams: a new element there needs its place in it.
 - [`docs/decisions`](docs/decisions) records the decisions that shape WatchClub, one numbered file each, in the format of the first one. Write one for a decision that would be hard to undo, or that a reviewer would ask about. When a decision replaces another, mark the old one as superseded.
 - The other files of [`docs`](docs) are guides, such as [setting up](docs/dev.md).
 
-A change to the architecture starts with its docs: the data model, the architecture model, and a decision when it makes one. They come in the first commit of its pull request, so the plan is reviewed before the code.
+A change to the architecture starts with its plan: a LikeC4 diff of the model in `docs/architecture/diffs`, such as `import-media-files.c4`, the changes to the glossary, and a decision when it makes one. They come in the first commit of its pull request, so the plan is reviewed before the code: `pnpm c4` shows the diff in each view it changes. Once the code matches the plan, the last commit applies the diff with `pnpm exec likec4 diff apply <diff> docs/architecture`, deletes its file, and moves what `apply` added to `model.c4`, such as a foreign key, beside its kind. `pnpm check` fails on `rust` while a plan remains.
 
 ## Translations
 

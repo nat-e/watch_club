@@ -77,7 +77,6 @@ model {
     database = database 'Database' {
       technology 'Postgres'
       icon tech:postgresql
-      link ../data-model.md 'Data model'
       link ../../apps/server/migrations 'Migrations'
     }
   }

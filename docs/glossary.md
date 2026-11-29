@@ -1,8 +1,8 @@
-# Data model
+# Glossary
 
 WatchClub is a self-hosted, private, invite-only media server where people can watch and discuss **Content**. Discovery is curated by other people's recommendations, and it invites **Users** to engage about the **Content**.
 
-For each domain: its terms, which the code, the docs and the interface use; its rules; and its tables, as the migrations in [`apps/server/migrations`](../apps/server/migrations) create them. The tables leave out `inserted_at`, the time a row was created.
+For each domain: its terms, which the code, the docs and the interface use, and its rules. Its tables are in the data model of the [architecture model](architecture), `data-model.c4`, which `pnpm c4` shows.
 
 A change to a domain updates this file first, in the first commit of its pull request. The Phoenix app's glossary, `~/dev/watch_club/CONTEXT.md`, has the terms this app hasn't rebuilt yet: copy them from it when this app grows.
 
@@ -73,42 +73,6 @@ The audio languages a **User** watches without subtitles.
 - A **Password Reset Link** works once, for 3 days, and a new one replaces the **User**'s last one
 - A **User** who changes their password is signed out on their other devices; one who resets it with a **Password Reset Link** is signed out everywhere, and signs in again
 
-### Tables
-
-```mermaid
-erDiagram
-  users ||--o{ sessions : "stays signed in with"
-  users ||--o| password_reset_links : "chooses a new password with"
-
-  users {
-    uuid id PK
-    text username UK
-    text password_hash "Argon2id, with its settings and salt"
-    locale locale "en-US or fr-FR"
-    boolean is_instance_administrator "true for one User only"
-    text audio_language "original, en or fr"
-    text subtitle_language "en or fr, none when null"
-    text[] languages_without_subtitles "en, fr"
-  }
-  sessions {
-    bytea token_hash PK "SHA-256 of the token"
-    uuid user_id FK
-    timestamptz expires_at
-  }
-  password_reset_links {
-    uuid user_id PK, FK
-    bytea token_hash UK "SHA-256 of the token"
-    timestamptz expires_at
-  }
-  invitations {
-    uuid id PK
-    text code UK
-    bigint max_uses "no limit when null"
-    bigint uses
-    timestamptz expires_at
-  }
-```
-
 ## Conversations
 
 ### Terms
@@ -142,10 +106,6 @@ The WatchClub interface where a **User** sees their **Conversations**.
 - Only **Participants** can see a **Conversation**
 - A **Conversation** shows in the **Inbox** of each of its **Participants**
 - Deleting a **User** keeps their **Messages** and their place among the **Participants**, shown as a deleted **User**; their **Conversations** go on for the others
-
-### Tables
-
-Not built yet: no tables.
 
 ## Contents
 
@@ -210,67 +170,6 @@ The WatchClub interface where a **User** looks through the **Library**.
 - A **Media** can exist without a **Media File**, such as a **TV Show Episode** that isn't out yet
 - A **Book** has no **Media** yet
 
-### Tables
-
-```mermaid
-erDiagram
-  contents ||--|{ content_localizations : "has one per Locale"
-  contents ||--o{ content_credits : "credits"
-  contents ||--o{ media : "contains"
-  media ||--|{ media_localizations : "has one per Locale"
-
-  contents {
-    uuid id PK
-    content_type content_type "movie, tv_show, sports_event or book"
-    metadata_provider metadata_provider "tmdb, sportarr or hardcover"
-    jsonb external_ids "every External ID, by catalog"
-    text main_external_id "its External ID at its Metadata Provider"
-    text original_title
-    text original_language "ISO 639-1"
-    text origin_country "ISO 3166-1"
-    date release_date
-    genre[] genres
-    real rating "out of 10"
-    jsonb backdrop
-    timestamptz metadata_refreshed_at
-  }
-  content_localizations {
-    uuid content_id PK, FK
-    locale locale PK
-    text title
-    text overview
-    jsonb poster
-    text trailer_url
-  }
-  content_credits {
-    uuid content_id PK, FK
-    integer position PK
-    credit_kind kind "director, actor, author…"
-    text name
-    text character
-    jsonb photo
-    jsonb external_ids
-  }
-  media {
-    uuid id PK
-    uuid content_id FK
-    media_type media_type "movie, tv_show_episode or sports_event"
-    integer group_number "season"
-    integer number_in_group "episode"
-    date release_date
-    integer runtime_seconds
-    jsonb image
-  }
-  media_localizations {
-    uuid media_id PK, FK
-    locale locale PK
-    text title
-    text overview
-  }
-```
-
-A Content is unique by its Content Type, Metadata Provider and External ID, and a Media by its Content, Media Type, season and episode.
-
 ## Sources
 
 ### Terms
@@ -292,47 +191,3 @@ A file that brings **Media** to the **Instance**, such as a video, which WatchCl
 - Only the **Instance Administrator** manages **Sources**
 - A **Source** has exactly one **Source Type** and one **Media Type**, which never change. A Filesystem **Source**'s **Media Type** is the one it was created with; Radarr brings **Movies**, Sonarr **TV Show Episodes** and Sportarr **Sports Events**
 - Deleting a **Source** removes its **Media Files** from WatchClub, but leaves them on disk
-
-### Tables
-
-```mermaid
-erDiagram
-  sources {
-    uuid id PK
-    source_type source_type "filesystem, radarr, sonarr or sportarr"
-    media_type media_type "the one Media Type it brings"
-    text path "Filesystem: its folder"
-    text url "app: its address"
-    bytea api_key_encrypted "app: encrypted with ENCRYPTION_KEY"
-    integer quality_profile_id "app"
-    text quality_profile_name "app"
-    text root_folder_path "app: as the app sees it"
-    text local_root_folder_path "app: as WatchClub sees it, when different"
-  }
-```
-
-## Jobs
-
-### Tables
-
-```mermaid
-erDiagram
-  jobs {
-    uuid id PK
-    text queue
-    text kind "such as delete_expired_sessions"
-    jsonb args
-    job_state state "available, executing, completed, failed or cancelled"
-    smallint priority "0 runs first, to 9"
-    smallint attempt
-    smallint max_attempts
-    timestamptz run_at
-    timestamptz attempted_at
-    timestamptz finished_at
-  }
-  job_schedules {
-    text name PK
-    text cron "such as 0 3 * * SUN"
-    timestamptz next_run_at
-  }
-```

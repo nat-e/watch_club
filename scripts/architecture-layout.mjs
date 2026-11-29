@@ -1,13 +1,19 @@
-// Writes the layouts of the System Context, Container and Component diagrams in docs/architecture,
-// aligned on a grid, from the views LikeC4 computes now. LikeC4 uses these saved layouts rather than
-// its own. Git ignores them: `pnpm fix`, `pnpm check` and `pnpm c4` write them first. Give a new
-// element of these diagrams its place here.
-import {mkdirSync, writeFileSync} from 'node:fs';
+// Writes the layouts that LikeC4 uses for the diagrams of docs/architecture, rather than its own:
+// the System Context, Container and Component diagrams, aligned on a grid, and the data model and
+// the code views, as rows. For each diff in docs/architecture/diffs, it also writes the layouts of
+// the views the diff changes, `<view>@<diff>`, which compare the model before and after it. Git
+// ignores them: `pnpm fix`, `pnpm check` and `pnpm c4` write them first. Give a new element of the
+// grid diagrams its place here.
+import {mkdirSync, rmSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {LikeC4} from 'likec4';
+import {hasRows, layOutRows} from './architecture-rows.mjs';
 
-const JSON5 = createRequire(import.meta.resolve('likec4'))('json5');
+const likec4Packages = createRequire(import.meta.resolve('likec4'));
+const JSON5 = likec4Packages('json5');
+const {applyModelDiff} = await import(likec4Packages.resolve('@likec4/core/compute-view'));
+const {LikeC4Model} = await import(likec4Packages.resolve('@likec4/core/model'));
 const WIDTH = 320;
 const HEIGHT = 180;
 const PADDING = 42;
@@ -15,15 +21,79 @@ const PADDING_TOP = 60;
 const GROUP_GAP = 200;
 const ARROWHEAD = 10;
 
+/** The diagrams laid out on a grid, by the ID of their view */
+const GRID_DIAGRAMS = {index: systemContext, containers, server: serverComponents};
+
 const model = fileURLToPath(new URL('../docs/architecture/', import.meta.url));
-mkdirSync(`${model}.likec4`, {recursive: true});
+const layoutsFolder = `${model}.likec4`;
+
+// Without the layouts of last time, LikeC4 computes its own, and a diff that's gone leaves none
+rmSync(layoutsFolder, {recursive: true, force: true});
+mkdirSync(layoutsFolder);
 const likec4 = await LikeC4.fromWorkspace(model, {logger: false});
-const views = (await likec4.layoutedModel()).$data.views;
+const asIs = await likec4.computedModel();
+const projectId = asIs.project.id;
+
+for (const view of Object.values((await likec4.layoutedModel()).$data.views)) {
+  writeLayout(view.id, layOut(view, [asIs]));
+}
+
+// The compare views of each diff, which have the elements of the model before and after it
+for (const diff of await likec4.modelDiffs.list(projectId)) {
+  const after = LikeC4Model.create(applyModelDiff(asIs.$data, asIs.$data.diffs[diff.id]));
+  for (const {id} of diff.views) {
+    const view = await likec4.modelDiffs.layoutCompareView({
+      projectId,
+      diffId: diff.id,
+      viewId: id,
+    });
+    writeLayout(`${id}@${diff.id}`, layOut(view, [after, asIs]));
+  }
+}
 await likec4.dispose();
 
-writeLayout(views.index, systemContext());
-writeLayout(views.containers, containers());
-writeLayout(views.server, serverComponents());
+/**
+ * Returns the view with our layout, or null for a view LikeC4 lays out itself, such as a flow.
+ * `models` have the texts of its elements, the latest first.
+ */
+function layOut(view, models) {
+  const grid = GRID_DIAGRAMS[view.id];
+  if (grid) {
+    return placeOnGrid(view, grid());
+  }
+  if (hasRows(view)) {
+    return layOutRows(view, describeIn(models));
+  }
+  return null;
+}
+
+/**
+ * Returns a function that describes an element as the first of the models that has it, with the
+ * children of all of them: those the latest model adds come last, as applying a diff writes them.
+ */
+function describeIn(models) {
+  return id => {
+    const elements = models.map(model => model.findElement(id)).filter(Boolean);
+    if (elements.length === 0) {
+      return null;
+    }
+    const children = elements.toReversed().flatMap(element => [...element.children()]);
+    return {
+      title: elements[0].title,
+      metadata: elements[0].getMetadata(),
+      children: [...new Set(children.map(child => child.id))],
+    };
+  };
+}
+
+/** Saves the layout of a view, which LikeC4 finds by `id`, unless LikeC4 lays it out itself. */
+function writeLayout(id, view) {
+  if (!view) {
+    return;
+  }
+  const layout = {...view, id, _layout: 'manual'};
+  writeFileSync(`${layoutsFolder}/${id}.likec4.snap`, `${JSON5.stringify(layout, null, 2)}\n`);
+}
 
 /** The boxes of a group of external systems, in one column, or two with `second` */
 function group(x, rows, first, second = []) {
@@ -406,7 +476,8 @@ function route(corners, side, {segment = 0, between, at = 0.5} = {}) {
   };
 }
 
-function writeLayout(view, {nodes, arrows}) {
+/** Returns the view with its nodes and arrows placed as `nodes` and `arrows` say. */
+function placeOnGrid(view, {nodes, arrows}) {
   view = structuredClone(view);
 
   for (const node of view.nodes) {
@@ -454,7 +525,5 @@ function writeLayout(view, {nodes, arrows}) {
   const maxX = Math.max(...boxes.map(n => n.x + n.width), ...points.map(([x]) => x));
   const maxY = Math.max(...boxes.map(n => n.y + n.height), ...points.map(([, y]) => y));
   view.bounds = {x: minX - 20, y: minY - 20, width: maxX - minX + 40, height: maxY - minY + 40};
-  view._layout = 'manual';
-
-  writeFileSync(`${model}.likec4/${view.id}.likec4.snap`, `${JSON5.stringify(view, null, 2)}\n`);
+  return view;
 }
