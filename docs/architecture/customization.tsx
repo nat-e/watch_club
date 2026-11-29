@@ -1,11 +1,13 @@
 // Draws the data model and the code views as rows, which scripts/architecture-rows.mjs lays out:
 // a table's columns, a struct's fields and a module's functions, each with its doc. In the compare
 // view of a diff, colors each row by what the diff does to it. Other elements keep LikeC4's boxes.
+// In sequences, draws a database transaction, a `try 'transaction'` block, as one frame.
 import {
   compoundElementNode,
   DefaultHandles,
   defaultNodeRenderer,
   defineCustomComponents,
+  defineNode,
   ElementNodeContainer,
   elementNode,
 } from 'likec4/react';
@@ -13,6 +15,7 @@ import type {ReactNode} from 'react';
 
 const DefaultElementNode = defaultNodeRenderer('element');
 const DefaultCompoundNode = defaultNodeRenderer('compound-element');
+const DefaultSubflow = defaultNodeRenderer('seq-subflow');
 
 /** The kinds of the frames of rows, whose titles keep their case, such as `mod sessions` */
 const FRAME_KINDS = new Set(['table', 'module', 'struct', 'enum', 'enumVariant']);
@@ -109,6 +112,26 @@ const Frame = compoundElementNode(({nodeProps, nodeModel}) => {
   );
 });
 
+/**
+ * A block of a sequence. LikeC4 has no block for a database transaction, so sequences write one
+ * as `try 'transaction'`: its `try` frame is left out, and its branch, whose title it holds, is a
+ * frame labelled "transaction".
+ */
+const Subflow = defineNode.seqSubflow(nodeProps => {
+  const {flowType, title} = nodeProps.data;
+  if (flowType === 'try') {
+    return null;
+  }
+  if (flowType === 'try-block' && title === 'transaction') {
+    return (
+      <div className="transaction">
+        <span className="transaction-label">transaction</span>
+      </div>
+    );
+  }
+  return <DefaultSubflow {...nodeProps} />;
+});
+
 // The sizes must match those scripts/architecture-rows.mjs lays rows out with. LikeC4 marks each
 // node of a compare view with a `likec4-diff-<status>` class
 const CSS = `
@@ -157,6 +180,23 @@ const CSS = `
   .likec4-diff-removed .row { background: #fee2e2; box-shadow: inset 4px 0 #dc2626; }
   .likec4-diff-removed .row-code { text-decoration: line-through; }
   .likec4-diff-modified .row { background: #ffedd5; box-shadow: inset 4px 0 #ea580c; }
+  .transaction {
+    position: absolute;
+    inset: 0;
+    border: 2px dashed #64748b;
+    border-radius: 8px;
+    background: rgb(100 116 139 / 6%);
+    pointer-events: none;
+  }
+  .transaction-label {
+    position: absolute;
+    top: 6px;
+    left: 10px;
+    font: 600 12px/16px system-ui, sans-serif;
+    color: #475569;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
 `;
 
 // biome-ignore lint/style/noDefaultExport: LikeC4 reads the customization from the default export
@@ -167,7 +207,12 @@ export default defineCustomComponents(({wrap}) => ({
       <style>{CSS}</style>
       <Original
         {...props}
-        renderNodes={{...props.renderNodes, element: Row, compoundElement: Frame}}
+        renderNodes={{
+          ...props.renderNodes,
+          element: Row,
+          compoundElement: Frame,
+          seqSubflow: Subflow,
+        }}
       />
     </>
   )),

@@ -171,6 +171,14 @@ views {
     '''
     variant sequence
 
+    // The participants: the people, the apps, the server, then the systems it calls. The domain
+    // has the name the use cases give it
+    include administrator, user, watchclub.web, watchclub.server.api
+    include watchclub.server.domains.accounts with {
+      title 'Accounts Domain'
+    }
+    include watchclub.database
+
     administrator -> watchclub.web 'creates an Invitation, and shares its link'
     watchclub.web -> watchclub.server.api 'POST /api/invitations' {
       technology 'max_uses'
@@ -211,6 +219,14 @@ views {
     '''
     variant sequence
 
+    // The participants: the people, the apps, the server, then the systems it calls. The domain
+    // has the name the use cases give it
+    include administrator, watchclub.web, watchclub.server.api
+    include watchclub.server.domains.accounts with {
+      title 'Accounts Domain'
+    }
+    include watchclub.database
+
     administrator -> watchclub.web 'opens WatchClub for the first time'
     watchclub.web -> watchclub.server.api 'GET /api/instance'
     watchclub.server.api -> watchclub.server.domains.accounts 'instance_administrator::exists()'
@@ -242,6 +258,14 @@ views {
       API's call the Accounts domain's function.
     '''
     variant sequence
+
+    // The participants: the people, the apps, the server, then the systems it calls. The domain
+    // has the name the use cases give it
+    include user, watchclub.web, watchclub.mobile, watchclub.server.api
+    include watchclub.server.domains.accounts with {
+      title 'Accounts Domain'
+    }
+    include watchclub.database
 
     alt {
       when 'on the web app' {
@@ -284,6 +308,14 @@ views {
     '''
     variant sequence
 
+    // The participants: the people, the apps, the server, then the systems it calls. The domain
+    // has the name the use cases give it
+    include user, watchclub.web, watchclub.server.api
+    include watchclub.server.domains.accounts with {
+      title 'Accounts Domain'
+    }
+    include watchclub.database
+
     user -> watchclub.web 'types their current password, and a new one twice, in Settings'
     watchclub.web -> watchclub.server.api 'PUT /api/me/password' {
       technology 'current_password, new_password'
@@ -312,6 +344,14 @@ views {
       Accounts domain's function.
     '''
     variant sequence
+
+    // The participants: the people, the apps, the server, then the systems it calls. The domain
+    // has the name the use cases give it
+    include administrator, user, watchclub.web, watchclub.server.api
+    include watchclub.server.domains.accounts with {
+      title 'Accounts Domain'
+    }
+    include watchclub.database
 
     administrator -> watchclub.web 'creates a Password Reset Link for a User, and shares it'
     watchclub.web -> watchclub.server.api 'POST /api/users/{user_id}/password-reset-link' {
@@ -349,6 +389,14 @@ views {
       endpoint, over its main parameters, and the API's calls the Contents domain's function.
     '''
     variant sequence
+
+    // The participants: the people, the apps, the server, then the systems it calls. The domain
+    // has the name the use cases give it
+    include user, watchclub.web, watchclub.server.api
+    include watchclub.server.domains.contents with {
+      title 'Contents Domain'
+    }
+    include metadataProviders.tmdb, metadataProviders.sportarr, metadataProviders.hardcover
 
     user -> watchclub.web 'picks Movies and TV Shows, Sports Events or Books, and types what they look for'
     watchclub.web -> watchclub.server.api 'GET /api/search' {
@@ -390,6 +438,14 @@ views {
       parameters, and the API's and the Jobs component's calls the Contents domain's function.
     '''
     variant sequence
+
+    // The participants: the people, the apps, the server, then the systems it calls. The domain
+    // has the name the use cases give it
+    include user, watchclub.web, watchclub.server.api
+    include watchclub.server.domains.contents with {
+      title 'Contents Domain'
+    }
+    include watchclub.server.jobs, watchclub.database, metadataProviders
 
     user -> watchclub.web 'opens the page of a Movie, a TV Show, a Sports Event or a Book'
     watchclub.web -> watchclub.server.api 'GET /api/contents/{content_type}/{external_id}' {
@@ -454,6 +510,14 @@ views {
     '''
     variant sequence
 
+    // The participants: the people, the apps, the server, then the systems it calls. The domain
+    // has the name the use cases give it
+    include administrator, watchclub.web, watchclub.server.api
+    include watchclub.server.domains.sources with {
+      title 'Sources Domain'
+    }
+    include watchclub.database, externalSources.radarr
+
     administrator -> watchclub.web "enters Radarr's address and API key"
     watchclub.web -> watchclub.server.api 'POST /api/sources/test-servarr-connection' {
       technology 'type, url, api_key'
@@ -486,6 +550,14 @@ views {
       endpoint, over its main parameters, and the API's calls the Sources domain's function.
     '''
     variant sequence
+
+    // The participants: the people, the apps, the server, then the systems it calls. The domain
+    // has the name the use cases give it
+    include administrator, watchclub.web, watchclub.server.api
+    include watchclub.server.domains.sources with {
+      title 'Sources Domain'
+    }
+    include watchclub.database, externalSources.radarr
 
     administrator -> watchclub.web "changes the app's URL, and enters a new API key, or none to keep the saved one"
     watchclub.web -> watchclub.server.api 'POST /api/sources/{id}/test-servarr-connection' {
@@ -523,10 +595,10 @@ views {
     title '6. Account Invitation Redeem'
     description '''
       accounts::invitations::redeem, which the API calls to create a User with an Invitation's code,
-      in the use case Redeem an Invitation: the functions each module of the Accounts domain calls in the next, to the
-      database, and what comes back when it matters. Calls to the database are its SQL statements,
-      in one transaction from BEGIN to COMMIT, whose UPDATE locks the Invitation so that people who
-      redeem it at once don't exceed its Max Uses.
+      in the use case Redeem an Invitation: the functions each module of the Accounts domain calls
+      in the next, what they do in the database, and what comes back when it matters. The frame is
+      one database transaction, which locks the Invitation so that people who redeem it at once
+      don't exceed its Max Uses.
     '''
     variant sequence
 
@@ -551,15 +623,16 @@ views {
     watchclub.server.api -> watchclub.server.domains.accounts.invitations 'redeem(code, username, password, locale)'
     watchclub.server.domains.accounts.invitations -> watchclub.server.domains.accounts.users 'Password::hash()'
     watchclub.server.domains.accounts.invitations <- watchclub.server.domains.accounts.users 'password_hash'
-    watchclub.server.domains.accounts.invitations -> watchclub.database 'BEGIN, then UPDATE invitations: one more use'
-    watchclub.server.domains.accounts.invitations <- watchclub.database 'the Invitation, or none when the code no longer works'
-    watchclub.server.domains.accounts.invitations -> watchclub.server.domains.accounts.users 'insert(username, password_hash, locale)'
-    watchclub.server.domains.accounts.users -> watchclub.database 'INSERT INTO users'
-    watchclub.server.domains.accounts.invitations <- watchclub.server.domains.accounts.users 'the CurrentUser, or a taken username'
-    watchclub.server.domains.accounts.invitations -> watchclub.server.domains.accounts.sessions 'create(user_id)'
-    watchclub.server.domains.accounts.sessions -> watchclub.database 'INSERT INTO sessions'
-    watchclub.server.domains.accounts.invitations <- watchclub.server.domains.accounts.sessions 'the SessionToken'
-    watchclub.server.domains.accounts.invitations -> watchclub.database 'COMMIT'
+    try 'transaction' {
+      watchclub.server.domains.accounts.invitations -> watchclub.database 'counts one use of the Invitation, and locks it'
+      watchclub.server.domains.accounts.invitations <- watchclub.database 'the Invitation, or none when the code no longer works'
+      watchclub.server.domains.accounts.invitations -> watchclub.server.domains.accounts.users 'insert(username, password_hash, locale)'
+      watchclub.server.domains.accounts.users -> watchclub.database 'inserts the User'
+      watchclub.server.domains.accounts.invitations <- watchclub.server.domains.accounts.users 'the CurrentUser, or a taken username'
+      watchclub.server.domains.accounts.invitations -> watchclub.server.domains.accounts.sessions 'create(user_id)'
+      watchclub.server.domains.accounts.sessions -> watchclub.database 'inserts the session'
+      watchclub.server.domains.accounts.invitations <- watchclub.server.domains.accounts.sessions 'the SessionToken'
+    }
     watchclub.server.api <- watchclub.server.domains.accounts.invitations '(CurrentUser, SessionToken)'
   }
 
@@ -568,10 +641,9 @@ views {
     description '''
       accounts::instance_administrator::create, which the API calls to create the Instance
       Administrator, in the use case Set up WatchClub: the functions each module of the Accounts
-      domain calls in the next, to the database, and what comes back when it matters. Calls to the
-      database are its SQL statements, in one transaction from BEGIN to COMMIT. A unique index lets
-      the users table hold only one Instance Administrator, so when Setup already ran, the INSERT
-      fails and nothing is created.
+      domain calls in the next, what they do in the database, and what comes back when it matters.
+      The frame is one database transaction. The database holds only one Instance Administrator, so
+      when Setup already ran, inserting it fails and nothing is created.
     '''
     variant sequence
 
@@ -596,14 +668,14 @@ views {
     watchclub.server.api -> watchclub.server.domains.accounts.instance_administrator 'create(username, password, locale)'
     watchclub.server.domains.accounts.instance_administrator -> watchclub.server.domains.accounts.users 'Password::hash()'
     watchclub.server.domains.accounts.instance_administrator <- watchclub.server.domains.accounts.users 'password_hash'
-    watchclub.server.domains.accounts.instance_administrator -> watchclub.database 'BEGIN'
-    watchclub.server.domains.accounts.instance_administrator -> watchclub.server.domains.accounts.users 'insert(username, password_hash, locale, is_instance_administrator: true)'
-    watchclub.server.domains.accounts.users -> watchclub.database 'INSERT INTO users'
-    watchclub.server.domains.accounts.instance_administrator <- watchclub.server.domains.accounts.users 'the CurrentUser, or a unique violation when Setup already ran'
-    watchclub.server.domains.accounts.instance_administrator -> watchclub.server.domains.accounts.sessions 'create(user_id)'
-    watchclub.server.domains.accounts.sessions -> watchclub.database 'INSERT INTO sessions'
-    watchclub.server.domains.accounts.instance_administrator <- watchclub.server.domains.accounts.sessions 'the SessionToken'
-    watchclub.server.domains.accounts.instance_administrator -> watchclub.database 'COMMIT'
+    try 'transaction' {
+      watchclub.server.domains.accounts.instance_administrator -> watchclub.server.domains.accounts.users 'insert(username, password_hash, locale, is_instance_administrator: true)'
+      watchclub.server.domains.accounts.users -> watchclub.database 'inserts the User'
+      watchclub.server.domains.accounts.instance_administrator <- watchclub.server.domains.accounts.users 'the CurrentUser, or a unique violation when Setup already ran'
+      watchclub.server.domains.accounts.instance_administrator -> watchclub.server.domains.accounts.sessions 'create(user_id)'
+      watchclub.server.domains.accounts.sessions -> watchclub.database 'inserts the session'
+      watchclub.server.domains.accounts.instance_administrator <- watchclub.server.domains.accounts.sessions 'the SessionToken'
+    }
     watchclub.server.api <- watchclub.server.domains.accounts.instance_administrator '(CurrentUser, SessionToken)'
   }
 
@@ -637,10 +709,10 @@ views {
 
     watchclub.server.api -> watchclub.server.domains.accounts.sessions 'sign_in(username, password)'
     watchclub.server.domains.accounts.sessions -> watchclub.server.domains.accounts.users 'check_credentials(username, password)'
-    watchclub.server.domains.accounts.users -> watchclub.database 'SELECT FROM users WHERE username'
-    watchclub.server.domains.accounts.users <- watchclub.database 'the User and their password_hash, or none'
+    watchclub.server.domains.accounts.users -> watchclub.database 'finds the User by their Username'
+    watchclub.server.domains.accounts.users <- watchclub.database 'the User, with their password hash, or none'
     watchclub.server.domains.accounts.sessions <- watchclub.server.domains.accounts.users 'the CurrentUser, or none for a wrong username or password'
-    watchclub.server.domains.accounts.sessions -> watchclub.database 'INSERT INTO sessions'
+    watchclub.server.domains.accounts.sessions -> watchclub.database 'inserts the session'
     watchclub.server.api <- watchclub.server.domains.accounts.sessions '(CurrentUser, SessionToken), or WrongCredentials'
   }
 
@@ -649,10 +721,9 @@ views {
     description '''
       accounts::users::change_password, which the API calls to change the signed-in User's
       password, in the use case Change a password: the calls of the Accounts domain's users module
-      to the database, and what comes back when it matters. Calls to the database are its SQL
-      statements. The UPDATE only changes the password while it's still the one checked, rather
-      than one a Password Reset Link set meanwhile, in the statement that signs out the User's
-      other sessions and cancels their Password Reset Link.
+      to the database, and what comes back when it matters. Saving the new password, signing out
+      the other devices and cancelling the Password Reset Link happen at once, and only while the
+      password is still the one checked, rather than one a Password Reset Link set meanwhile.
     '''
     variant sequence
 
@@ -672,14 +743,14 @@ views {
     }
 
     watchclub.server.api -> watchclub.server.domains.accounts.users 'change_password(user_id, current_session, current_password, new_password)'
-    watchclub.server.domains.accounts.users -> watchclub.database 'SELECT password_hash FROM users'
-    watchclub.server.domains.accounts.users <- watchclub.database 'the password_hash, which current_password must match'
+    watchclub.server.domains.accounts.users -> watchclub.database "reads the User's password hash"
+    watchclub.server.domains.accounts.users <- watchclub.database 'the password hash, which current_password must match'
     alt {
       when 'current_password is not theirs' {
         watchclub.server.api <- watchclub.server.domains.accounts.users 'WrongPassword'
       }
       else {
-        watchclub.server.domains.accounts.users -> watchclub.database 'UPDATE users: the new password_hash, with DELETE FROM sessions but the current one and FROM password_reset_links'
+        watchclub.server.domains.accounts.users -> watchclub.database 'saves the new password hash, signs out the other devices, and cancels the Password Reset Link'
         watchclub.server.api <- watchclub.server.domains.accounts.users 'nothing, or WrongPassword when a Password Reset Link changed it meanwhile'
       }
     }
@@ -746,11 +817,10 @@ views {
       contents::get_by_external_id, which the API calls to show a Content's page, in the use case
       Open a Content page: the functions each module of the Contents domain calls in the next, to
       the Jobs component, the database and the Metadata Providers, and what comes back when it
-      matters. Calls to the database are its SQL statements, and calls to the Metadata Providers
-      their requests. A saved Content shows at once, even over a day old: a job saves it again for
-      the next views. Saving writes every table in one transaction from BEGIN to COMMIT: each INSERT
-      updates the rows that already exist, and the DELETEs remove the credits and Media its
-      Metadata Provider no longer lists.
+      matters. Calls to the Metadata Providers are their requests. A saved Content shows at once,
+      even over a day old: a job saves it again for the next views. Saving is one database
+      transaction, the frame, which updates what already exists and deletes the credits and Media
+      its Metadata Provider no longer lists.
     '''
     variant sequence
 
@@ -778,13 +848,12 @@ views {
 
     watchclub.server.api -> watchclub.server.domains.contents.contents 'get_by_external_id(external_content_id, locale)'
     watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.store 'find_by_external_id(external_content_id, locale)'
-    watchclub.server.domains.contents.store -> watchclub.database 'SELECT FROM contents and content_localizations, in the Locale, then FROM content_credits'
+    watchclub.server.domains.contents.store -> watchclub.database 'finds the saved Content, with its texts in the Locale and its credits'
     watchclub.server.domains.contents.contents <- watchclub.server.domains.contents.store 'the saved Content, or none when nobody opened it yet'
     alt {
       when 'saved' {
         opt 'saved over a day ago' {
           watchclub.server.domains.contents.contents -> watchclub.server.jobs 'enqueue(RefreshContent { content_id })'
-          watchclub.server.jobs -> watchclub.database 'INSERT INTO jobs'
         }
         watchclub.server.api <- watchclub.server.domains.contents.contents 'the saved Content'
       }
@@ -809,12 +878,13 @@ views {
         }
         watchclub.server.domains.contents.contents <- watchclub.server.domains.contents.metadata_ "the ContentMetadata, or none when its Metadata Provider doesn't know it"
         watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.store 'save(metadata)'
-        watchclub.server.domains.contents.store -> watchclub.database 'BEGIN, then INSERT INTO contents and content_localizations'
-        watchclub.server.domains.contents.store -> watchclub.database 'INSERT INTO content_credits, then DELETE FROM content_credits: those no longer listed'
-        watchclub.server.domains.contents.store -> watchclub.database 'DELETE FROM media: those no longer listed, then INSERT INTO media and media_localizations'
-        watchclub.server.domains.contents.store -> watchclub.database 'COMMIT'
+        try 'transaction' {
+          watchclub.server.domains.contents.store -> watchclub.database 'inserts or updates the Content and its localizations'
+          watchclub.server.domains.contents.store -> watchclub.database 'inserts or updates its credits, and deletes those no longer listed'
+          watchclub.server.domains.contents.store -> watchclub.database 'deletes the Media no longer listed, and inserts or updates the others with their localizations'
+        }
         watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.store 'find_by_external_id(external_content_id, locale)'
-        watchclub.server.domains.contents.store -> watchclub.database 'SELECT FROM contents and content_localizations, in the Locale, then FROM content_credits'
+        watchclub.server.domains.contents.store -> watchclub.database 'finds the saved Content, with its texts in the Locale and its credits'
         watchclub.server.api <- watchclub.server.domains.contents.contents "the Content, or none when its Metadata Provider doesn't know it"
       }
     }
@@ -826,10 +896,9 @@ views {
       contents::refresh, which the Jobs component calls to save a Content again from its Metadata
       Provider, in the use case Open a Content page: the functions each module of the Contents
       domain calls in the next, to the database and the Metadata Providers, and what comes back when
-      it matters. Calls to the database are its SQL statements, and calls to the Metadata Providers
-      their requests. Saving writes every table in one transaction from BEGIN to COMMIT: each INSERT
-      updates the rows that already exist, and the DELETEs remove the credits and Media its
-      Metadata Provider no longer lists.
+      it matters. Calls to the Metadata Providers are their requests. Saving is one database
+      transaction, the frame, which updates what already exists and deletes the credits and Media
+      its Metadata Provider no longer lists.
     '''
     variant sequence
 
@@ -856,7 +925,7 @@ views {
 
     watchclub.server.jobs -> watchclub.server.domains.contents.contents 'refresh(content_id)'
     watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.store 'external_content_id(content_id)'
-    watchclub.server.domains.contents.store -> watchclub.database 'SELECT content_type, main_external_id FROM contents'
+    watchclub.server.domains.contents.store -> watchclub.database "finds the Content's External ID"
     watchclub.server.domains.contents.contents <- watchclub.server.domains.contents.store "its ExternalContentId, or none when there's no such Content"
     watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.metadata_ 'MetadataProviders::fetch(external_content_id)'
     alt {
@@ -878,10 +947,11 @@ views {
     }
     watchclub.server.domains.contents.contents <- watchclub.server.domains.contents.metadata_ 'the ContentMetadata, or none when its Metadata Provider no longer knows it, which leaves the Content as it is'
     watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.store 'save(metadata)'
-    watchclub.server.domains.contents.store -> watchclub.database 'BEGIN, then INSERT INTO contents and content_localizations'
-    watchclub.server.domains.contents.store -> watchclub.database 'INSERT INTO content_credits, then DELETE FROM content_credits: those no longer listed'
-    watchclub.server.domains.contents.store -> watchclub.database 'DELETE FROM media: those no longer listed, then INSERT INTO media and media_localizations'
-    watchclub.server.domains.contents.store -> watchclub.database 'COMMIT'
+    try 'transaction' {
+      watchclub.server.domains.contents.store -> watchclub.database 'inserts or updates the Content and its localizations'
+      watchclub.server.domains.contents.store -> watchclub.database 'inserts or updates its credits, and deletes those no longer listed'
+      watchclub.server.domains.contents.store -> watchclub.database 'deletes the Media no longer listed, and inserts or updates the others with their localizations'
+    }
   }
 
   dynamic view sources-servarr-test-connection {
@@ -959,7 +1029,7 @@ views {
     }
 
     watchclub.server.api -> watchclub.server.domains.sources.servarr 'test_saved_connection(id, url, api_key)'
-    watchclub.server.domains.sources.servarr -> watchclub.database 'SELECT source_type, api_key_encrypted FROM sources'
+    watchclub.server.domains.sources.servarr -> watchclub.database "finds the Source's app and encrypted API key"
     watchclub.server.domains.sources.servarr <- watchclub.database "the Source's app and encrypted API key, or none when it's no Radarr, Sonarr or Sportarr Source"
     watchclub.server.domains.sources.servarr -> externalSources.radarr 'GET /api/v3/system/status' {
       technology 'JSON over HTTP, API key in X-Api-Key'
