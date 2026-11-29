@@ -1,4 +1,5 @@
-//! TMDB's search for Movies and TV Shows.
+//! TMDB's search for Movies and TV Shows, which Users do, and the searches that find the one Movie
+//! a file holds, from its IMDb ID or its title and year.
 
 use std::num::NonZeroU32;
 
@@ -64,9 +65,47 @@ impl Tmdb {
             }
         }
     }
+
+    /// Returns the TMDB ID of the Movie with this IMDb ID, or None when TMDB has none.
+    pub async fn find_movie_by_imdb_id(&self, imdb_id: &str) -> anyhow::Result<Option<TmdbId>> {
+        let found: FoundByExternalId = self
+            .api
+            .get_required(
+                "/find/{external_id}",
+                &[imdb_id],
+                &[("external_source", "imdb_id")],
+            )
+            .await
+            .context("failed to find a Movie at TMDB by its IMDb ID")?;
+
+        Ok(found.movie_results.first().map(|movie| TmdbId(movie.id)))
+    }
+
+    /// Returns the TMDB ID of the Movie that best matches the title, out that year when there is
+    /// one, or None when none matches.
+    pub async fn find_movie_by_title(
+        &self,
+        title: &str,
+        year: Option<i16>,
+    ) -> anyhow::Result<Option<TmdbId>> {
+        let year = year.map(|year| year.to_string());
+        let mut params = vec![("query", title), ("include_adult", "false")];
+        if let Some(year) = &year {
+            params.push(("primary_release_year", year));
+        }
+
+        let found: MovieSearchPage = self
+            .api
+            .get_required("/search/movie", &[], &params)
+            .await
+            .context("failed to search TMDB for a Movie by its title")?;
+
+        Ok(found.results.first().map(|movie| TmdbId(movie.id)))
+    }
 }
 
-/// Returns the Content a result of TMDB's search is, or None for a person or a video.
+/// Returns the Content a result of a search for Movies, TV Shows and people is, or None for a
+/// person or a video.
 fn search_result(result: MultiSearchResult) -> Option<SearchResult> {
     match result {
         MultiSearchResult::Movie(movie) if movie.video => None,
@@ -90,6 +129,25 @@ fn search_result(result: MultiSearchResult) -> Option<SearchResult> {
         }),
         MultiSearchResult::Person => None,
     }
+}
+
+/// What TMDB knows with an ID from another catalog, from `GET /find/{external_id}`.
+#[derive(Debug, Deserialize)]
+struct FoundByExternalId {
+    /// The Movies with the ID, which TMDB lists most relevant first
+    movie_results: Vec<FoundMovie>,
+}
+
+/// A page of the results of a search for Movies, of which only their IDs matter.
+#[derive(Debug, Deserialize)]
+struct MovieSearchPage {
+    results: Vec<FoundMovie>,
+}
+
+/// A Movie that TMDB found, of which only its ID matters.
+#[derive(Debug, Deserialize)]
+struct FoundMovie {
+    id: u32,
 }
 
 /// A page of the results of a search for Movies, TV Shows and people.
