@@ -564,16 +564,17 @@ starts a session`" .-> WatchclubDatabase
   linkStyle 0,1,2,3,4,5,6,7,8 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
-### Redeem an Invitation, in the server
+### accounts::invitations::redeem
 
-The server's steps of the flow Redeem an Invitation: the function the API calls in the
-Accounts domain, then those each of its modules calls in the next, to the database, and what
-comes back when it matters. Calls to the database are its SQL statements, in one transaction
-from BEGIN to COMMIT.
+The call of the API that creates a User with an Invitation's code, in the flow Redeem an
+Invitation: the functions each module of the Accounts domain calls in the next, to the
+database, and what comes back when it matters. Calls to the database are its SQL statements,
+in one transaction from BEGIN to COMMIT, whose UPDATE locks the Invitation so that people who
+redeem it at once don't exceed its Max Uses.
 
 ```mermaid
 ---
-title: "Redeem an Invitation, in the server"
+title: "accounts::invitations::redeem"
 ---
 graph LR
   WatchclubServerApi@{ shape: rectangle, label: "API" }
@@ -583,9 +584,6 @@ graph LR
     WatchclubServerDomainsAccounts.Sessions@{ shape: rectangle, label: "accounts::sessions" }
   end
   WatchclubDatabase@{ shape: disk, label: "Database" }
-  WatchclubServerApi -. "`is_redeemable(code)`" .-> WatchclubServerDomainsAccounts.Invitations
-  WatchclubServerDomainsAccounts.Invitations -. "`SELECT FROM invitations`" .-> WatchclubDatabase
-  WatchclubServerDomainsAccounts.Invitations -. "`whether the code works`" .-> WatchclubServerApi
   WatchclubServerApi -. "`redeem(code, username, password, locale)`" .-> WatchclubServerDomainsAccounts.Invitations
   WatchclubServerDomainsAccounts.Invitations -. "`Password::hash()`" .-> WatchclubServerDomainsAccounts.Users
   WatchclubServerDomainsAccounts.Users -. "`password_hash`" .-> WatchclubServerDomainsAccounts.Invitations
@@ -605,7 +603,7 @@ longer works`" .-> WatchclubServerDomainsAccounts.Invitations
   class WatchclubServerApi,WatchclubDatabase gray
   classDef blue fill:#3b82f6,stroke:#2563eb,color:#eff6ff
   class WatchclubServerDomainsAccounts.Invitations,WatchclubServerDomainsAccounts.Users,WatchclubServerDomainsAccounts.Sessions blue
-  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 stroke:#8D8D8D,stroke-dasharray:8 4
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
 ### Dynamic diagram for WatchClub: Open a Content page

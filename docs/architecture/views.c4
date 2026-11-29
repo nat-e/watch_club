@@ -177,24 +177,25 @@ views {
     }
     user -> watchclub.web 'opens the link, and chooses a Username and a password'
     watchclub.web -> watchclub.server.api 'redeems the Invitation'
-    // Steps that open the detail: the functions each module of the domain calls
+    // Steps that open the sequence of the domain's call: the functions each of its modules calls
     watchclub.server.api -> watchclub.server.domains.accounts 'redeems the Invitation' {
-      navigateTo redeem-invitation-server
+      navigateTo accounts-invitations-redeem
     }
     watchclub.server.domains.accounts -> watchclub.database 'creates the User, counts one use, and starts a session' {
       technology 'SQL, SQLx'
-      navigateTo redeem-invitation-server
+      navigateTo accounts-invitations-redeem
     }
     watchclub.web <- watchclub.server.api 'signs the User in, with a session cookie'
   }
 
-  dynamic view redeem-invitation-server {
-    title 'Redeem an Invitation, in the server'
+  dynamic view accounts-invitations-redeem {
+    title 'accounts::invitations::redeem'
     description '''
-      The server's steps of the flow Redeem an Invitation: the function the API calls in the
-      Accounts domain, then those each of its modules calls in the next, to the database, and what
-      comes back when it matters. Calls to the database are its SQL statements, in one transaction
-      from BEGIN to COMMIT.
+      The call of the API that creates a User with an Invitation's code, in the flow Redeem an
+      Invitation: the functions each module of the Accounts domain calls in the next, to the
+      database, and what comes back when it matters. Calls to the database are its SQL statements,
+      in one transaction from BEGIN to COMMIT, whose UPDATE locks the Invitation so that people who
+      redeem it at once don't exceed its Max Uses.
     '''
     variant sequence
 
@@ -215,10 +216,6 @@ views {
     style watchclub.server.api, watchclub.database {
       color gray
     }
-
-    watchclub.server.api -> watchclub.server.domains.accounts.invitations 'is_redeemable(code)'
-    watchclub.server.domains.accounts.invitations -> watchclub.database 'SELECT FROM invitations'
-    watchclub.server.api <- watchclub.server.domains.accounts.invitations 'whether the code works'
 
     watchclub.server.api -> watchclub.server.domains.accounts.invitations 'redeem(code, username, password, locale)'
     watchclub.server.domains.accounts.invitations -> watchclub.server.domains.accounts.users 'Password::hash()'
