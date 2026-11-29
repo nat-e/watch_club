@@ -315,11 +315,11 @@ and return their errors in a `Result`: a row shows what a function returns when 
 title: "4. Server - Accounts Code Interfaces"
 ---
 graph TB
-  subgraph WatchclubServerDomainsAccountsInstance_administrator["`mod instance_administrator`"]
+  subgraph WatchclubServerDomainsAccountsInstance_administrator["`accounts::instance_administrator`"]
     WatchclubServerDomainsAccountsInstance_administrator.Exists@{ shape: rectangle, label: "exists" }
     WatchclubServerDomainsAccountsInstance_administrator.Create@{ shape: rectangle, label: "create" }
   end
-  subgraph WatchclubServerDomainsAccountsInvitations["`mod invitations`"]
+  subgraph WatchclubServerDomainsAccountsInvitations["`accounts::invitations`"]
     subgraph WatchclubServerDomainsAccountsInvitations.Invitation["`struct Invitation`"]
       WatchclubServerDomainsAccountsInvitations.Invitation.Id@{ shape: rectangle, label: "id" }
       WatchclubServerDomainsAccountsInvitations.Invitation.Code@{ shape: rectangle, label: "code" }
@@ -334,7 +334,7 @@ graph TB
     WatchclubServerDomainsAccountsInvitations.Is_redeemable@{ shape: rectangle, label: "is_redeemable" }
     WatchclubServerDomainsAccountsInvitations.Redeem@{ shape: rectangle, label: "redeem" }
   end
-  subgraph WatchclubServerDomainsAccountsPreferences["`mod preferences`"]
+  subgraph WatchclubServerDomainsAccountsPreferences["`accounts::preferences`"]
     subgraph WatchclubServerDomainsAccountsPreferences.UserPreferences["`struct UserPreferences`"]
       WatchclubServerDomainsAccountsPreferences.UserPreferences.Locale@{ shape: rectangle, label: "locale" }
       WatchclubServerDomainsAccountsPreferences.UserPreferences.Audio_language@{ shape: rectangle, label: "audio_language" }
@@ -343,14 +343,14 @@ graph TB
     end
     WatchclubServerDomainsAccountsPreferences.Save@{ shape: rectangle, label: "save" }
   end
-  subgraph WatchclubServerDomainsAccountsSessions["`mod sessions`"]
+  subgraph WatchclubServerDomainsAccountsSessions["`accounts::sessions`"]
     WatchclubServerDomainsAccountsSessions.SessionToken@{ shape: rectangle, label: "struct SessionToken" }
     WatchclubServerDomainsAccountsSessions.Sign_in@{ shape: rectangle, label: "sign_in" }
     WatchclubServerDomainsAccountsSessions.Get_current_user@{ shape: rectangle, label: "get_current_user" }
     WatchclubServerDomainsAccountsSessions.Sign_out@{ shape: rectangle, label: "sign_out" }
     WatchclubServerDomainsAccountsSessions.Delete_expired@{ shape: rectangle, label: "delete_expired" }
   end
-  subgraph WatchclubServerDomainsAccountsUsers["`mod users`"]
+  subgraph WatchclubServerDomainsAccountsUsers["`accounts::users`"]
     subgraph WatchclubServerDomainsAccountsUsers.CurrentUser["`struct CurrentUser`"]
       WatchclubServerDomainsAccountsUsers.CurrentUser.Id@{ shape: rectangle, label: "id" }
       WatchclubServerDomainsAccountsUsers.CurrentUser.Username@{ shape: rectangle, label: "username" }
@@ -387,7 +387,7 @@ and return their errors in a `Result`: a row shows what a function returns when 
 title: "4. Server - Contents Code Interfaces"
 ---
 graph TB
-  subgraph WatchclubServerDomainsContentsContents["`mod contents`"]
+  subgraph WatchclubServerDomainsContentsContents["`contents`"]
     subgraph WatchclubServerDomainsContentsContents.Content["`struct Content`"]
       WatchclubServerDomainsContentsContents.Content.Id@{ shape: rectangle, label: "id" }
       WatchclubServerDomainsContentsContents.Content.External_content_id@{ shape: rectangle, label: "external_content_id" }
@@ -424,16 +424,16 @@ graph TB
     WatchclubServerDomainsContentsContents.Get_by_external_id@{ shape: rectangle, label: "get_by_external_id" }
     WatchclubServerDomainsContentsContents.Refresh@{ shape: rectangle, label: "refresh" }
   end
-  subgraph WatchclubServerDomainsContentsImage["`mod image`"]
+  subgraph WatchclubServerDomainsContentsImage["`contents::image`"]
     WatchclubServerDomainsContentsImage.Image@{ shape: rectangle, label: "struct Image" }
   end
-  subgraph WatchclubServerDomainsContentsLocalizations["`mod localizations`"]
+  subgraph WatchclubServerDomainsContentsLocalizations["`contents::localizations`"]
     subgraph WatchclubServerDomainsContentsLocalizations.Translations["`struct Translations<T>`"]
       WatchclubServerDomainsContentsLocalizations.Translations.Original@{ shape: rectangle, label: "original" }
       WatchclubServerDomainsContentsLocalizations.Translations.Translated@{ shape: rectangle, label: "translated" }
     end
   end
-  subgraph WatchclubServerDomainsContentsMetadata_["`mod metadata`"]
+  subgraph WatchclubServerDomainsContentsMetadata_["`contents::metadata`"]
     subgraph WatchclubServerDomainsContentsMetadata_.MetadataProviders["`struct MetadataProviders`"]
       WatchclubServerDomainsContentsMetadata_.MetadataProviders.Tmdb@{ shape: rectangle, label: "tmdb" }
       WatchclubServerDomainsContentsMetadata_.MetadataProviders.Sportarr@{ shape: rectangle, label: "sportarr" }
@@ -468,7 +468,7 @@ graph TB
       WatchclubServerDomainsContentsMetadata_.ContentMetadata.Media@{ shape: rectangle, label: "media" }
     end
   end
-  subgraph WatchclubServerDomainsContentsStore["`mod store`"]
+  subgraph WatchclubServerDomainsContentsStore["`contents::store`"]
     WatchclubServerDomainsContentsStore.Save@{ shape: rectangle, label: "save" }
     WatchclubServerDomainsContentsStore.Find_by_external_id@{ shape: rectangle, label: "find_by_external_id" }
     WatchclubServerDomainsContentsStore.List_media@{ shape: rectangle, label: "list_media" }
@@ -488,7 +488,7 @@ and return their errors in a `Result`: a row shows what a function returns when 
 title: "4. Server - Sources Code Interfaces"
 ---
 graph TB
-  subgraph WatchclubServerDomainsSourcesSources["`mod sources`"]
+  subgraph WatchclubServerDomainsSourcesSources["`sources`"]
     subgraph WatchclubServerDomainsSourcesSources.Source["`enum Source`"]
       subgraph WatchclubServerDomainsSourcesSources.Source.Filesystem["`Filesystem`"]
         WatchclubServerDomainsSourcesSources.Source.Filesystem.Id@{ shape: rectangle, label: "id" }
@@ -505,11 +505,11 @@ graph TB
     WatchclubServerDomainsSourcesSources.Get@{ shape: rectangle, label: "get" }
     WatchclubServerDomainsSourcesSources.Delete@{ shape: rectangle, label: "delete" }
   end
-  subgraph WatchclubServerDomainsSourcesFilesystem["`mod filesystem`"]
+  subgraph WatchclubServerDomainsSourcesFilesystem["`sources::filesystem`"]
     WatchclubServerDomainsSourcesFilesystem.Create@{ shape: rectangle, label: "create" }
     WatchclubServerDomainsSourcesFilesystem.Update@{ shape: rectangle, label: "update" }
   end
-  subgraph WatchclubServerDomainsSourcesServarr["`mod servarr`"]
+  subgraph WatchclubServerDomainsSourcesServarr["`sources::servarr`"]
     subgraph WatchclubServerDomainsSourcesServarr.ServarrConfiguration["`struct ServarrConfiguration`"]
       WatchclubServerDomainsSourcesServarr.ServarrConfiguration.Url@{ shape: rectangle, label: "url" }
       WatchclubServerDomainsSourcesServarr.ServarrConfiguration.Quality_profile@{ shape: rectangle, label: "quality_profile" }
@@ -562,6 +562,60 @@ starts a session`" .-> WatchclubDatabase
   classDef sky fill:#0284c7,stroke:#0369a1,color:#f0f9ff
   class WatchclubServerApi,WatchclubServerDomainsAccounts sky
   linkStyle 0,1,2,3,4,5,6,7,8 stroke:#8D8D8D,stroke-dasharray:8 4
+```
+
+### Use case: Redeem an Invitation
+
+A new person opens an Invitation's link, then creates their User with it: the function each
+module calls in the next, from the web app to the database, and what comes back when it
+matters. Calls to the database are its SQL statements, in one transaction from BEGIN to
+COMMIT. It details the server's steps of the flow Redeem an Invitation.
+
+```mermaid
+---
+title: "Use case: Redeem an Invitation"
+---
+graph LR
+  WatchclubWeb@{ shape: rounded, label: "Web app" }
+  subgraph WatchclubServer["`Server`"]
+    WatchclubServer.ApiRoutes_invitations@{ shape: rectangle, label: "routes::invitations" }
+    WatchclubServer.ApiAuth@{ shape: rectangle, label: "auth" }
+    WatchclubServer.DomainsAccountsInvitations@{ shape: rectangle, label: "accounts::invitations" }
+    WatchclubServer.DomainsAccountsUsers@{ shape: rectangle, label: "accounts::users" }
+    WatchclubServer.DomainsAccountsSessions@{ shape: rectangle, label: "accounts::sessions" }
+  end
+  WatchclubDatabase@{ shape: disk, label: "Database" }
+  WatchclubWeb -. "`check_invitation(code)`" .-> WatchclubServer.ApiRoutes_invitations
+  WatchclubServer.ApiRoutes_invitations -. "`is_redeemable(code)`" .-> WatchclubServer.DomainsAccountsInvitations
+  WatchclubServer.DomainsAccountsInvitations -. "`SELECT FROM invitations`" .-> WatchclubDatabase
+  WatchclubServer.ApiRoutes_invitations -. "`redeemable: whether the code works`" .-> WatchclubWeb
+  WatchclubWeb -. "`redeem_invitation(code, username, 
+password, locale)`" .-> WatchclubServer.ApiRoutes_invitations
+  WatchclubServer.ApiRoutes_invitations -. "`redeem(code, username, password, locale)`" .-> WatchclubServer.DomainsAccountsInvitations
+  WatchclubServer.DomainsAccountsInvitations -. "`Password::hash()`" .-> WatchclubServer.DomainsAccountsUsers
+  WatchclubServer.DomainsAccountsUsers -. "`password_hash`" .-> WatchclubServer.DomainsAccountsInvitations
+  WatchclubServer.DomainsAccountsInvitations -. "`BEGIN, then UPDATE invitations: one more 
+use`" .-> WatchclubDatabase
+  WatchclubDatabase -. "`the Invitation, or none when the code no 
+longer works`" .-> WatchclubServer.DomainsAccountsInvitations
+  WatchclubServer.DomainsAccountsInvitations -. "`insert(username, password_hash, locale)`" .-> WatchclubServer.DomainsAccountsUsers
+  WatchclubServer.DomainsAccountsUsers -. "`INSERT INTO users`" .-> WatchclubDatabase
+  WatchclubServer.DomainsAccountsUsers -. "`the CurrentUser, or a taken username`" .-> WatchclubServer.DomainsAccountsInvitations
+  WatchclubServer.DomainsAccountsInvitations -. "`create(user_id)`" .-> WatchclubServer.DomainsAccountsSessions
+  WatchclubServer.DomainsAccountsSessions -. "`INSERT INTO sessions`" .-> WatchclubDatabase
+  WatchclubServer.DomainsAccountsSessions -. "`the SessionToken`" .-> WatchclubServer.DomainsAccountsInvitations
+  WatchclubServer.DomainsAccountsInvitations -. "`COMMIT`" .-> WatchclubDatabase
+  WatchclubServer.DomainsAccountsInvitations -. "`(CurrentUser, SessionToken)`" .-> WatchclubServer.ApiRoutes_invitations
+  WatchclubServer.ApiRoutes_invitations -. "`SessionCookie::set(token)`" .-> WatchclubServer.ApiAuth
+  WatchclubServer.ApiRoutes_invitations -. "`the current User, with the session 
+cookie`" .-> WatchclubWeb
+  classDef gray fill:#737373,stroke:#525252,color:#fafafa
+  class WatchclubWeb,WatchclubDatabase gray
+  classDef indigo fill:#6366f1,stroke:#4f46e5,color:#eef2ff
+  class WatchclubServer.ApiRoutes_invitations,WatchclubServer.ApiAuth indigo
+  classDef blue fill:#3b82f6,stroke:#2563eb,color:#eff6ff
+  class WatchclubServer.DomainsAccountsInvitations,WatchclubServer.DomainsAccountsUsers,WatchclubServer.DomainsAccountsSessions blue
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19 stroke:#8D8D8D,stroke-dasharray:8 4
 ```
 
 ### Dynamic diagram for WatchClub: Open a Content page

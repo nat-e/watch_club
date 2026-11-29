@@ -2,7 +2,7 @@
 // their functions, which the code view of its component shows. Keep them in step with the code.
 model {
   extend watchclub.server.domains.contents {
-    contents = module 'mod contents' {
+    contents = module 'contents' {
       metadata {
         doc 'Content: the Movies, TV Shows, Sports Events and Books that Users search for and open, from the Metadata Providers.'
       }
@@ -118,7 +118,7 @@ model {
       }
     }
 
-    image = module 'mod image' {
+    image = module 'contents::image' {
       metadata {
         doc 'Images: the pictures of a Content, such as its poster, in the sizes its Metadata Provider has.'
       }
@@ -130,7 +130,7 @@ model {
       }
     }
 
-    localizations = module 'mod localizations' {
+    localizations = module 'contents::localizations' {
       metadata { doc 'Localizations: the texts of a Content and of its Media in each Locale.' }
       Translations = struct 'struct Translations<T>' {
         metadata {
@@ -151,7 +151,7 @@ model {
       }
     }
 
-    metadata_ = module 'mod metadata' {
+    metadata_ = module 'contents::metadata' {
       metadata {
         doc 'Metadata: what the Metadata Providers, the catalogs that Content comes from, say about a Content, and the clients that ask them.'
       }
@@ -266,7 +266,7 @@ model {
       }
     }
 
-    store = module 'mod store' {
+    store = module 'contents::store' {
       metadata {
         doc "The saved Content: how the database stores a Content's metadata, and reads it back in a Locale."
       }

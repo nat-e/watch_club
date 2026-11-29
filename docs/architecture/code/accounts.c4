@@ -2,7 +2,7 @@
 // their functions, which the code view of its component shows. Keep them in step with the code.
 model {
   extend watchclub.server.domains.accounts {
-    instance_administrator = module 'mod instance_administrator' {
+    instance_administrator = module 'accounts::instance_administrator' {
       metadata {
         doc 'The Instance Administrator: the single User who administers the Instance, whom its first visitor creates in Setup.'
       }
@@ -20,7 +20,7 @@ model {
       }
     }
 
-    invitations = module 'mod invitations' {
+    invitations = module 'accounts::invitations' {
       metadata {
         doc 'Invitations: the links the Instance Administrator shares so that new people can create their account.'
       }
@@ -76,7 +76,7 @@ model {
       }
     }
 
-    preferences = module 'mod preferences' {
+    preferences = module 'accounts::preferences' {
       metadata {
         doc "User Preferences: a User's personal choices that shape their WatchClub experience."
       }
@@ -109,7 +109,7 @@ model {
       }
     }
 
-    sessions = module 'mod sessions' {
+    sessions = module 'accounts::sessions' {
       metadata {
         doc 'Sessions: what keeps a User signed in on a device, from signing in until they sign out or it expires.'
       }
@@ -142,7 +142,7 @@ model {
       }
     }
 
-    users = module 'mod users' {
+    users = module 'accounts::users' {
       metadata {
         doc 'Users: their usernames and passwords, the list of Users, and the Password Reset Links that let a User who forgot their password choose a new one.'
       }

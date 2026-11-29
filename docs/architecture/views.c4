@@ -176,12 +176,78 @@ views {
       technology 'SQL, SQLx'
     }
     user -> watchclub.web 'opens the link, and chooses a Username and a password'
-    watchclub.web -> watchclub.server.api 'redeems the Invitation'
-    watchclub.server.api -> watchclub.server.domains.accounts 'redeems the Invitation'
+    // Steps that open the detail: the functions each module of the server calls
+    watchclub.web -> watchclub.server.api 'redeems the Invitation' {
+      navigateTo redeem-invitation-calls
+    }
+    watchclub.server.api -> watchclub.server.domains.accounts 'redeems the Invitation' {
+      navigateTo redeem-invitation-calls
+    }
     watchclub.server.domains.accounts -> watchclub.database 'creates the User, counts one use, and starts a session' {
       technology 'SQL, SQLx'
+      navigateTo redeem-invitation-calls
     }
     watchclub.web <- watchclub.server.api 'signs the User in, with a session cookie'
+  }
+
+  dynamic view redeem-invitation-calls {
+    title 'Use case: Redeem an Invitation'
+    description '''
+      A new person opens an Invitation's link, then creates their User with it: the function each
+      module calls in the next, from the web app to the database, and what comes back when it
+      matters. Calls to the database are its SQL statements, in one transaction from BEGIN to
+      COMMIT. It details the server's steps of the flow Redeem an Invitation.
+    '''
+    variant sequence
+
+    // The participants, in the order they show, from the web app to the database. The server's
+    // frame holds its modules
+    include
+      watchclub.web,
+      watchclub.server,
+      watchclub.server.api.routes_invitations,
+      watchclub.server.api.auth,
+      watchclub.server.domains.accounts.invitations,
+      watchclub.server.domains.accounts.users,
+      watchclub.server.domains.accounts.sessions,
+      watchclub.database
+
+    // Systems outside the server in grey, the API's modules in indigo, the domains' in blue
+    style watchclub.web, watchclub.database {
+      color gray
+    }
+    style watchclub.server.api.* {
+      color indigo
+    }
+    style watchclub.server.domains.accounts.* {
+      color blue
+    }
+
+    watchclub.web -> watchclub.server.api.routes_invitations 'check_invitation(code)' {
+      technology 'GET /api/invitations/redeemable'
+    }
+    watchclub.server.api.routes_invitations -> watchclub.server.domains.accounts.invitations 'is_redeemable(code)'
+    watchclub.server.domains.accounts.invitations -> watchclub.database 'SELECT FROM invitations'
+    watchclub.web <- watchclub.server.api.routes_invitations 'redeemable: whether the code works'
+
+    watchclub.web -> watchclub.server.api.routes_invitations 'redeem_invitation(code, username, password, locale)' {
+      technology 'POST /api/invitations/redeem'
+    }
+    watchclub.server.api.routes_invitations -> watchclub.server.domains.accounts.invitations 'redeem(code, username, password, locale)'
+    watchclub.server.domains.accounts.invitations -> watchclub.server.domains.accounts.users 'Password::hash()'
+    watchclub.server.domains.accounts.invitations <- watchclub.server.domains.accounts.users 'password_hash'
+    watchclub.server.domains.accounts.invitations -> watchclub.database 'BEGIN, then UPDATE invitations: one more use'
+    watchclub.server.domains.accounts.invitations <- watchclub.database 'the Invitation, or none when the code no longer works'
+    watchclub.server.domains.accounts.invitations -> watchclub.server.domains.accounts.users 'insert(username, password_hash, locale)'
+    watchclub.server.domains.accounts.users -> watchclub.database 'INSERT INTO users'
+    watchclub.server.domains.accounts.invitations <- watchclub.server.domains.accounts.users 'the CurrentUser, or a taken username'
+    watchclub.server.domains.accounts.invitations -> watchclub.server.domains.accounts.sessions 'create(user_id)'
+    watchclub.server.domains.accounts.sessions -> watchclub.database 'INSERT INTO sessions'
+    watchclub.server.domains.accounts.invitations <- watchclub.server.domains.accounts.sessions 'the SessionToken'
+    watchclub.server.domains.accounts.invitations -> watchclub.database 'COMMIT'
+    watchclub.server.api.routes_invitations <- watchclub.server.domains.accounts.invitations '(CurrentUser, SessionToken)'
+    watchclub.server.api.routes_invitations -> watchclub.server.api.auth 'SessionCookie::set(token)'
+    watchclub.web <- watchclub.server.api.routes_invitations 'the current User, with the session cookie'
   }
 
   dynamic view open-content {

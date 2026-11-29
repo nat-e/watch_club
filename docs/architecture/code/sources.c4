@@ -2,7 +2,7 @@
 // their functions, which the code view of its component shows. Keep them in step with the code.
 model {
   extend watchclub.server.domains.sources {
-    sources = module 'mod sources' {
+    sources = module 'sources' {
       metadata { doc 'Sources: where WatchClub imports Media Files from.' }
       Source = enum 'enum Source' {
         metadata { doc 'A Source, with its Source Configuration.' }
@@ -33,7 +33,7 @@ model {
       delete = function 'delete' { metadata { signature '(id)' doc 'Deletes the Source.' } }
     }
 
-    filesystem = module 'mod filesystem' {
+    filesystem = module 'sources::filesystem' {
       metadata {
         doc "Filesystem Sources: a folder on the server, whose files and subfolders' files all have one Media Type."
       }
@@ -51,7 +51,7 @@ model {
       }
     }
 
-    servarr = module 'mod servarr' {
+    servarr = module 'sources::servarr' {
       metadata {
         doc 'Radarr, Sonarr and Sportarr Sources: their app, their Source Configuration, creating and updating them, and the connection test that checks the app at a URL takes an API key and lists the quality profiles and root folders the Instance Administrator chooses from.'
       }
