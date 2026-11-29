@@ -1,0 +1,445 @@
+//! What a file's path names: its Movie's title, year and IDs, and which files and folders an
+//! import skips.
+//!
+//! A port of Jellyfin's naming rules, through Phoenix: `CleanDateTimes` takes the year out of a
+//! file's name, `CleanStrings` strips the quality and release details around the title, and the
+//! bracket forms, such as `{tmdb-603}`, give the IDs. They need lookarounds, so they use
+//! `fancy-regex` rather than the regex crate.
+
+use std::sync::LazyLock;
+
+use fancy_regex::Regex;
+
+use crate::domain::contents::metadata::TmdbId;
+
+/// The extensions of the video files an import brings in, from Jellyfin's list
+const VIDEO_EXTENSIONS: &[&str] = &[
+    "001", "3g2", "3gp", "amv", "asf", "asx", "avi", "bin", "bivx", "divx", "dv", "dvr-ms", "f4v",
+    "fli", "flv", "ifo", "img", "iso", "m2t", "m2ts", "m2v", "m4v", "mkv", "mk3d", "mov", "mp4",
+    "mpe", "mpeg", "mpg", "mts", "mxf", "nrg", "nsv", "nuv", "ogg", "ogm", "ogv", "pva", "qt",
+    "rec", "rm", "rmvb", "strm", "svq3", "tp", "ts", "ty", "viv", "vob", "vp3", "webm", "wmv",
+    "wtv", "xvid",
+];
+
+/// The extensions a file's name keeps when its title is read, so that a name such as
+/// `My Movie 2013.12.09` doesn't lose its `.09`
+const MEDIA_EXTENSIONS: &[&str] = &[
+    "mkv", "mp4", "avi", "mov", "m4v", "mpg", "mpeg", "ogg", "ogv", "ogm", "wmv", "flv", "webm",
+    "ts", "m2ts", "mts", "vob", "iso", "img", "bin", "nrg", "rec", "wtv", "dvr-ms", "3gp", "3g2",
+    "asf", "asx", "divx", "dv", "f4v", "ifo", "m2t", "m2v", "mxf", "nsv", "nuv", "pva", "qt", "rm",
+    "rmvb", "strm", "svq3", "tp",
+];
+
+/// The folders an import never looks into, from Jellyfin's list: other apps' data, and the extras
+/// that aren't Media of their own
+const IGNORED_FOLDERS: &[&str] = &[
+    "metadata",
+    "ps3_update",
+    "ps3_vprm",
+    "extrafanart",
+    "extrathumbs",
+    ".actors",
+    ".wd_tv",
+    "lost+found",
+    "subs",
+    ".snapshots",
+    ".snapshot",
+    ".zfs",
+    "sample",
+    "samples",
+    "minta",
+    "trailers",
+    "backdrops",
+    "theme-music",
+    "behind the scenes",
+    "deleted scenes",
+    "interviews",
+    "scenes",
+    "shorts",
+    "featurettes",
+    "extras",
+    "extra",
+    "other",
+    "clips",
+    "temprec",
+    "tempsbe",
+    "eadir",
+    "@eadir",
+    "#recycle",
+    "@recycle",
+    ".@__thumb",
+    "$recycle.bin",
+    "system volume information",
+    ".grab",
+];
+
+/// The files an import never brings in, whatever their extension
+const IGNORED_FILES: &[&str] = &["small.jpg", "albumart.jpg", "thumbs.db"];
+
+/// The extensions of the files an import never brings in
+const IGNORED_EXTENSIONS: &[&str] = &["bts", "sync"];
+
+/// The words that end the name of a sample, which isn't a Movie of its own
+const SAMPLE_NAMES: &[&str] = &["sample", "minta"];
+
+/// The words that end the name of an extra, such as a trailer, which isn't a Movie of its own
+const EXTRA_NAMES: &[&str] = &[
+    "trailer",
+    "sample",
+    "theme",
+    "scene",
+    "clip",
+    "interview",
+    "behindthescenes",
+    "deleted",
+    "deletedscene",
+    "featurette",
+    "short",
+    "extra",
+    "other",
+];
+
+/// Jellyfin's `CleanDateTimes`: the year in a file's name, with the title before it
+static CLEAN_DATE_TIMES: LazyLock<[Regex; 2]> = LazyLock::new(|| {
+    [
+        regex(
+            r"(.+[^_,.\(\)\[\]\-])[_.\(\)\[\]\-](19[0-9]{2}|20[0-9]{2})(?![0-9]+|\W[0-9]{2}\W[0-9]{2})([ _,.\(\)\[\]\-][^0-9]|).*(19[0-9]{2}|20[0-9]{2})*",
+        ),
+        regex(
+            r"(.+[^_,.\(\)\[\]\-])[ _.\(\)\[\]\-]+(19[0-9]{2}|20[0-9]{2})(?![0-9]+|\W[0-9]{2}\W[0-9]{2})([ _,.\(\)\[\]\-][^0-9]|).*(19[0-9]{2}|20[0-9]{2})*",
+        ),
+    ]
+});
+
+/// Jellyfin's `CleanStrings`: the title in a file's name, without the quality and release details
+/// around it. Each keeps what its `cleaned` group holds
+static CLEAN_STRINGS: LazyLock<[Regex; 6]> = LazyLock::new(|| {
+    [
+        regex(
+            r"(?i)^\s*(?<cleaned>.+?)[ _,.\(\)\[\]\-](3d|sbs|tab|hsbs|htab|mvc|HDR|HDC|UHD|UltraHD|4k|ac3|dts|custom|dc|divx|divx5|dsr|dsrip|dutch|dvd|dvdrip|dvdscr|dvdscreener|screener|dvdivx|cam|fragment|fs|hdtv|hdrip|hdtvrip|internal|limited|multi|subs|ntsc|ogg|ogm|pal|pdtv|proper|repack|rerip|retail|cd[1-9]|r5|bd5|bd|se|svcd|swedish|german|read.nfo|nfofix|unrated|ws|telesync|ts|telecine|tc|brrip|bdrip|480p|480i|576p|576i|720p|720i|1080p|1080i|2160p|hrhd|hrhdtv|hddvd|bluray|blu-ray|x264|x265|h264|h265|xvid|xvidvd|xxx|www.www|AAC|DTS)(?=[ _,.\(\)\[\]\-]|$)",
+        ),
+        regex(r"(?i)^\s*(?<cleaned>.+?)((\s*\[[^\]]+\]\s*)+)(\.[^\s]+)?$"),
+        regex(r"(?i)^\s*(?<cleaned>.+?)\WE[0-9]+(-|~)E?[0-9]+(\W|$)"),
+        regex(r"(?i)^\s*\[[^\]]+\](?!\.\w+$)\s*(?<cleaned>.+)"),
+        regex(r"(?i)^\s*(?<cleaned>.+?)\s+-\s+[0-9]+\s*$"),
+        regex(
+            r"(?i)^\s*(?<cleaned>.+?)(([-._ ](trailer|sample))|-(scene|clip|behindthescenes|deleted|deletedscene|featurette|short|interview|other|extra))$",
+        ),
+    ]
+});
+
+/// An ID written in brackets, such as `{tmdb-603}`, `[tmdbid=603]` or `[imdbid-tt0133093]`
+static BRACKET_ID: LazyLock<Regex> = LazyLock::new(|| {
+    regex(r"(?i)[\[\(\{]\s*(tmdbid|tmdb|imdbid|imdb)\s*[=\-\s]\s*([^\]\)\}]+?)\s*[\]\)\}]")
+});
+
+/// An IMDb ID on its own, which says what it is, unlike a TMDB ID
+static BARE_IMDB_ID: LazyLock<Regex> = LazyLock::new(|| regex(r"tt\d{7,8}"));
+
+/// Runs of spaces, which separators leave behind
+static SPACES: LazyLock<Regex> = LazyLock::new(|| regex(r"\s+"));
+
+/// Returns the compiled pattern, which the crate's tests check.
+///
+/// # Panics
+///
+/// When the pattern is invalid, which its tests catch.
+fn regex(pattern: &str) -> Regex {
+    Regex::new(pattern).expect("the naming rules' patterns are valid")
+}
+
+/// Returns the title and the year a file's name gives: the year it holds, and the name around it
+/// without the quality and release details, such as `(The Matrix, 1999)` for
+/// `The Matrix (1999) 1080p.mkv`. Either is None when the name doesn't give it.
+pub(super) fn title_and_year(file_name: &str) -> (Option<String>, Option<i16>) {
+    let stem = drop_extension(file_name);
+    let (name_without_year, year) = take_year(stem);
+
+    (clean_title(name_without_year), year)
+}
+
+/// Returns the text without the quality and release details around it, such as `Amélie` for
+/// `Amélie.2001.1080p.BluRay.x264`, or None when nothing is left.
+pub(super) fn clean_title(text: &str) -> Option<String> {
+    let mut cleaned = text.to_owned();
+    for rule in CLEAN_STRINGS.iter() {
+        let inner = rule
+            .captures(&cleaned)
+            .ok()
+            .flatten()
+            .and_then(|captures| captures.name("cleaned"))
+            .map(|group| group.as_str().to_owned());
+        if let Some(inner) = inner {
+            cleaned = inner;
+        }
+    }
+
+    // The separators of a release name, such as `Big.Buck.Bunny`, stand for spaces
+    let spaced = cleaned.replace(['.', '_'], " ");
+    let title = SPACES
+        .replace_all(&spaced, " ")
+        .trim_matches(|character: char| character.is_whitespace() || character == '-')
+        .to_owned();
+    (!title.is_empty()).then_some(title)
+}
+
+/// Returns the TMDB ID and the IMDb ID the text names, such as `{tmdb-603}` or `tt0133093` in a
+/// path. Only the bracket forms give a TMDB ID, as a bare number could be anything.
+pub(super) fn external_ids(text: &str) -> (Option<TmdbId>, Option<String>) {
+    let mut tmdb_id = None;
+    let mut imdb_id = None;
+    for found in BRACKET_ID.captures_iter(text).flatten() {
+        let key = found[1].to_lowercase();
+        let value = found[2].trim();
+        match key.as_str() {
+            "tmdbid" | "tmdb" => tmdb_id = tmdb_id.or_else(|| value.parse().ok()),
+            _ => imdb_id = imdb_id.or_else(|| imdb_id_in(value)),
+        }
+    }
+
+    (tmdb_id, imdb_id.or_else(|| imdb_id_in(text)))
+}
+
+/// Returns the IMDb ID the text holds, lowercase, or None when it holds none.
+fn imdb_id_in(text: &str) -> Option<String> {
+    let found = BARE_IMDB_ID.find(text).ok().flatten()?;
+    Some(found.as_str().to_lowercase())
+}
+
+/// Returns whether the file is a video an import brings in, from its name.
+pub(super) fn is_video(file_name: &str) -> bool {
+    extension(file_name).is_some_and(|extension| VIDEO_EXTENSIONS.contains(&extension.as_str()))
+}
+
+/// Returns whether an import skips the file, such as a sample or a trailer.
+pub(super) fn is_ignored_file(file_name: &str) -> bool {
+    let name = file_name.to_lowercase();
+    if IGNORED_FILES.contains(&name.as_str())
+        || extension(file_name)
+            .is_some_and(|extension| IGNORED_EXTENSIONS.contains(&extension.as_str()))
+    {
+        return true;
+    }
+
+    let stem = stem(&name);
+    SAMPLE_NAMES
+        .iter()
+        .chain(EXTRA_NAMES.iter())
+        .any(|word| ends_with_word(stem, word))
+}
+
+/// Returns whether an import skips the folder and everything in it, such as another app's data or
+/// a folder of extras.
+pub(super) fn is_ignored_folder(folder_name: &str) -> bool {
+    let name = folder_name.to_lowercase();
+    IGNORED_FOLDERS.contains(&name.as_str())
+}
+
+/// Returns whether the entry is hidden, or holds the images a player shows while seeking, which
+/// aren't Media.
+pub(super) fn is_hidden_or_trickplay(name: &str) -> bool {
+    name.starts_with('.') || name.to_lowercase().contains(".trickplay")
+}
+
+/// Returns whether the name is the word, or ends with it after a separator, such as
+/// `The Matrix-trailer`.
+fn ends_with_word(name: &str, word: &str) -> bool {
+    name == word
+        || [".", "-", "_", " "]
+            .iter()
+            .any(|separator| name.ends_with(&format!("{separator}{word}")))
+}
+
+/// Returns the file's name without its extension, such as `Amélie (2001)`.
+pub(in crate::domain::sources) fn stem(file_name: &str) -> &str {
+    match file_name.rsplit_once('.') {
+        Some((stem, _)) if !stem.is_empty() => stem,
+        _ => file_name,
+    }
+}
+
+/// Returns the file's extension in lowercase, without its dot, or None when it has none.
+pub(in crate::domain::sources) fn extension(file_name: &str) -> Option<String> {
+    let (stem, extension) = file_name.rsplit_once('.')?;
+    (!stem.is_empty()).then(|| extension.to_lowercase())
+}
+
+/// Returns the file's name without the extension of a media file, keeping any other end, such as
+/// the `.09` of `My Movie 2013.12.09`.
+fn drop_extension(file_name: &str) -> &str {
+    let is_media = extension(file_name)
+        .is_some_and(|extension| MEDIA_EXTENSIONS.contains(&extension.as_str()));
+    if is_media { stem(file_name) } else { file_name }
+}
+
+/// Returns the name without the year it holds, with that year, such as `(The Matrix, 1999)` for
+/// `The Matrix (1999)`.
+fn take_year(stem: &str) -> (&str, Option<i16>) {
+    for rule in CLEAN_DATE_TIMES.iter() {
+        let Ok(Some(found)) = rule.captures(stem) else {
+            continue;
+        };
+        let (Some(name), Some(year)) = (found.get(1), found.get(2)) else {
+            continue;
+        };
+        if let Ok(year) = year.as_str().parse() {
+            return (name.as_str(), Some(year));
+        }
+    }
+
+    (stem, None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_title_and_year_a_file_name_gives() {
+        // Jellyfin's CleanDateTime tests, through Phoenix's port
+        let names = [
+            (
+                "The Wolf of Wall Street (2013).mkv",
+                "The Wolf of Wall Street",
+                Some(2013),
+            ),
+            (
+                "The Wolf of Wall Street 2001 (2013).mkv",
+                "The Wolf of Wall Street 2001",
+                Some(2013),
+            ),
+            ("300 (2006).mkv", "300", Some(2006)),
+            (
+                "curse.of.chucky.2013.stv.unrated.multi.1080p.bluray.x264-rough",
+                "curse of chucky",
+                Some(2013),
+            ),
+            ("Arrival.2016.2160p.Blu-Ray.HEVC.mkv", "Arrival", Some(2016)),
+            ("Super movie(2009).mp4", "Super movie", Some(2009)),
+            ("Drug War 2013.mp4", "Drug War", Some(2013)),
+            (
+                "My Movie (1997) - GreatestReleaseGroup 2019.mp4",
+                "My Movie",
+                Some(1997),
+            ),
+            ("First Man 2018 1080p.mkv", "First Man", Some(2018)),
+            (
+                "Maximum Ride - 2016 - WEBDL-1080p - x264 AC3.mkv",
+                "Maximum Ride",
+                Some(2016),
+            ),
+            (
+                "3.Days.to.Kill.2014.720p.BluRay.x264.YIFY.mkv",
+                "3 Days to Kill",
+                Some(2014),
+            ),
+            (
+                "Rain Man 1988 REMASTERED 1080p BluRay x264 AAC - Ozlem.mp4",
+                "Rain Man",
+                Some(1988),
+            ),
+            ("American.Psycho.mkv", "American Psycho", None),
+            ("My Movie 2013.12.09", "My Movie 2013 12 09", None),
+        ];
+
+        for (file_name, title, year) in names {
+            let found = title_and_year(file_name);
+            assert_eq!(
+                (found.0.as_deref(), found.1),
+                (Some(title), year),
+                "{file_name}"
+            );
+        }
+    }
+
+    #[test]
+    fn reads_no_title_from_a_name_that_is_only_release_details() {
+        assert_eq!(title_and_year(""), (None, None));
+    }
+
+    #[test]
+    fn strips_the_quality_and_release_details_around_a_title() {
+        // Jellyfin's CleanString tests
+        let names = [
+            ("Super movie 480p.mp4", "Super movie"),
+            ("Super movie Multi.mp4", "Super movie"),
+            ("Super movie [480p].mp4", "Super movie"),
+            ("480 Super movie [tmdbid=12345].mp4", "480 Super movie"),
+            (
+                "Crouching.Tiger.Hidden.Dragon.4K.UltraHD.HDR.BDrip-HDC.mkv",
+                "Crouching Tiger Hidden Dragon",
+            ),
+            (
+                "[HorribleSubs] Made in Abyss - 13 [720p].mkv",
+                "Made in Abyss",
+            ),
+        ];
+
+        for (file_name, title) in names {
+            assert_eq!(
+                clean_title(file_name).as_deref(),
+                Some(title),
+                "{file_name}"
+            );
+        }
+    }
+
+    #[test]
+    fn reads_the_ids_a_path_names_in_brackets() {
+        let paths = [
+            (
+                "The Matrix (1999) {tmdb-603}/The Matrix.mkv",
+                Some(603),
+                None,
+            ),
+            ("The Matrix [tmdbid-603].mkv", Some(603), None),
+            ("The Matrix [tmdbid=603].mkv", Some(603), None),
+            ("The Matrix [imdbid-tt0133093].mkv", None, Some("tt0133093")),
+            ("The Matrix tt0133093.mkv", None, Some("tt0133093")),
+            (
+                "The Matrix {tmdb-603} [imdbid-tt0133093].mkv",
+                Some(603),
+                Some("tt0133093"),
+            ),
+            ("The Matrix (1999).mkv", None, None),
+        ];
+
+        for (path, tmdb_id, imdb_id) in paths {
+            let (tmdb, imdb) = external_ids(path);
+            assert_eq!(
+                (tmdb.map(|id| id.to_string()), imdb.as_deref()),
+                (tmdb_id.map(|id: u32| id.to_string()), imdb_id),
+                "{path}"
+            );
+        }
+    }
+
+    #[test]
+    fn brings_in_videos_but_not_other_files() {
+        assert!(is_video("The Matrix.mkv"));
+        assert!(is_video("The Matrix.MP4"));
+        assert!(!is_video("The Matrix.nfo"));
+        assert!(!is_video("The Matrix.en.srt"));
+        assert!(!is_video("The Matrix"));
+    }
+
+    #[test]
+    fn skips_the_samples_and_extras_that_sit_next_to_a_movie() {
+        assert!(is_ignored_file("sample.mkv"));
+        assert!(is_ignored_file("The Matrix-trailer.mkv"));
+        assert!(is_ignored_file("The Matrix.sample.mkv"));
+        assert!(is_ignored_file("thumbs.db"));
+        assert!(!is_ignored_file("The Matrix (1999).mkv"));
+    }
+
+    #[test]
+    fn skips_the_folders_of_extras_and_of_other_apps() {
+        assert!(is_ignored_folder("Extras"));
+        assert!(is_ignored_folder("subs"));
+        assert!(is_ignored_folder("behind the scenes"));
+        assert!(!is_ignored_folder("The Matrix (1999)"));
+        assert!(is_hidden_or_trickplay(".hidden"));
+        assert!(is_hidden_or_trickplay("The Matrix.trickplay"));
+        assert!(!is_hidden_or_trickplay("The Matrix (1999)"));
+    }
+}

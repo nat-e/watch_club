@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE sources SET last_import_queued_at = now()\n        WHERE id = $1\n            -- An import waits or runs when it was queued after the last one finished and less\n            -- than an hour ago: an import job stops after 59 minutes, so an older one crashed\n            AND NOT coalesce(\n                last_import_queued_at > coalesce(last_import_finished_at, '-infinity')\n                    AND last_import_queued_at > now() - interval '1 hour',\n                false\n            )\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7252667a903686f829b008c8a59b410c5ee225b38bd61a35dfeb1abaea4a627c"
+}

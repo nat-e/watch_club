@@ -1,11 +1,24 @@
 //! Filesystem Sources: a folder on the server, whose files and subfolders' files all have one Media
 //! Type.
+//!
+//! An import of one lists the videos in its folder, with what their paths say of their Movie,
+//! which `naming` reads.
+
+pub(super) mod naming;
+
+use std::path::Path;
 
 use anyhow::Context;
 use sqlx_otel::QueryAnnotateExt;
+use tracing::Level;
+use walkdir::{DirEntry, WalkDir};
 
-use super::{Source, SourceId, UpdateSourceError};
-use crate::{db::Pool, domain::contents::MediaType, utils::filesystem::AbsoluteFolder};
+use super::{Source, SourceId, UpdateSourceError, media_imports::ImportCandidate};
+use crate::{
+    db::Pool,
+    domain::contents::{MediaType, matching::MovieIdentity},
+    utils::filesystem::AbsoluteFolder,
+};
 
 /// Creates a Filesystem Source of the folder, whose files have the Media Type, and returns it.
 #[tracing::instrument(skip_all)]
@@ -63,4 +76,122 @@ pub async fn update(
         media_type,
         path,
     })
+}
+
+/// Returns the import candidates in the folder and its subfolders: the video files, with their
+/// paths relative to the folder, and the title, year and IDs their path names, from Jellyfin's
+/// naming rules.
+///
+/// It skips what isn't a Movie of its own: hidden entries, symlinks, samples, extras, and the
+/// folders other apps keep their data in. A subfolder it can't read is logged and skipped, while a
+/// missing folder fails the import, as a Source whose disk isn't mounted must remove no file.
+pub(super) async fn list_import_candidates(folder: &Path) -> anyhow::Result<Vec<ImportCandidate>> {
+    let folder = folder.to_owned();
+    // Reading a folder blocks, and a large Library has thousands of them
+    tokio::task::spawn_blocking(move || walk_folder(&folder))
+        .await
+        .context("failed to list the Source's folder")?
+}
+
+/// Walks the folder, which blocks, and returns the videos in it, in path order.
+fn walk_folder(folder: &Path) -> anyhow::Result<Vec<ImportCandidate>> {
+    let mut candidates = Vec::new();
+    let mut entries = WalkDir::new(folder)
+        .follow_links(false)
+        .sort_by_file_name()
+        .into_iter();
+
+    while let Some(entry) = entries.next() {
+        let entry = match entry {
+            Ok(entry) => entry,
+            // The folder itself: the import stops rather than remove every Media File of a Source
+            // whose disk isn't mounted
+            Err(error) if error.depth() == 0 => {
+                return Err(anyhow::Error::new(error).context("failed to read the Source's folder"));
+            }
+            Err(error) => {
+                tracing::event!(
+                    name: "sources.filesystem.unreadable_folder",
+                    Level::WARN,
+                    exception.message = %format_args!("{error:#}"),
+                    "skipped a folder of a Source that WatchClub can't read",
+                );
+                continue;
+            }
+        };
+
+        // The folder itself, which no rule applies to
+        if entry.depth() == 0 {
+            continue;
+        }
+        let Some(name) = entry.file_name().to_str() else {
+            report_unreadable_name(&entry);
+            if entry.file_type().is_dir() {
+                entries.skip_current_dir();
+            }
+            continue;
+        };
+
+        if entry.file_type().is_dir() {
+            if naming::is_hidden_or_trickplay(name) || naming::is_ignored_folder(name) {
+                entries.skip_current_dir();
+            }
+            continue;
+        }
+        // A symlink can lead anywhere, such as back into the folder
+        let is_video_file = entry.file_type().is_file()
+            && naming::is_video(name)
+            && !naming::is_hidden_or_trickplay(name)
+            && !naming::is_ignored_file(name);
+        if !is_video_file {
+            continue;
+        }
+
+        match relative_path(folder, entry.path()) {
+            Some(path) => candidates.push(import_candidate(path, name)),
+            None => report_unreadable_name(&entry),
+        }
+    }
+
+    Ok(candidates)
+}
+
+/// Returns the entry's path under the folder, or None when it isn't text.
+fn relative_path(folder: &Path, path: &Path) -> Option<String> {
+    let relative: &Path = path.strip_prefix(folder).ok()?;
+    Some(relative.to_str()?.to_owned())
+}
+
+/// Returns the candidate the video at this path is: what its name and its folder's name say of its
+/// Movie.
+fn import_candidate(path: String, file_name: &str) -> ImportCandidate {
+    let (title, year) = naming::title_and_year(file_name);
+    // A `Movie (Year)/file` folder names the year when the file's name leaves it out
+    let folder_year = Path::new(&path)
+        .parent()
+        .and_then(Path::file_name)
+        .and_then(|folder| folder.to_str())
+        .and_then(|folder| naming::title_and_year(folder).1);
+    let (tmdb_id, imdb_id) = naming::external_ids(&path);
+
+    ImportCandidate {
+        identity: MovieIdentity {
+            tmdb_id,
+            imdb_id,
+            title,
+            year: year.or(folder_year),
+        },
+        path,
+    }
+}
+
+/// Logs that an entry's path isn't text, which WatchClub can't store.
+fn report_unreadable_name(entry: &DirEntry) {
+    tracing::event!(
+        name: "sources.filesystem.unreadable_name",
+        Level::WARN,
+        // With a placeholder for the characters that aren't text
+        file.path = %entry.path().display(),
+        "skipped an entry of a Source whose path isn't text",
+    );
 }

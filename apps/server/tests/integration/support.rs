@@ -83,9 +83,16 @@ pub async fn saved_api_key(db: &Pool, source_id: &str) -> EncryptedSecret {
 
 /// Returns the context jobs run with: this database, and Metadata Providers that nothing answers.
 pub fn job_context(db: &Pool) -> JobContext {
+    job_context_with(db, unreachable_metadata_providers())
+}
+
+/// Returns the context jobs run with, which finds Content at these Metadata Providers.
+pub fn job_context_with(db: &Pool, metadata_providers: MetadataProviders) -> JobContext {
     JobContext {
         db: db.clone(),
-        metadata_providers: unreachable_metadata_providers(),
+        metadata_providers,
+        encryption_key: encryption_key(),
+        http_client: http_client(),
     }
 }
 

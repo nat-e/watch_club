@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM media_file_parts WHERE media_file_id = ANY($1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8f8ddc872eec6cc634f98e9cc18c502dc8e0d913c85c2cd73d0e553e18fa30f2"
+}

@@ -24,11 +24,14 @@ use uuid::Uuid;
 
 pub use self::runner::{run, run_available};
 use crate::{
+    api_client::HttpClient,
     db::Pool,
     domain::{
         accounts::jobs::DeleteExpiredSessions,
         contents::{jobs::RefreshContent, metadata::MetadataProviders},
+        sources::jobs::{ImportMediaFiles, QueueMediaImports},
     },
+    utils::encryption::EncryptionKey,
 };
 
 /// Work that runs in the background: a struct with the job's arguments, which also sets its
@@ -57,12 +60,15 @@ pub trait Job: Serialize + DeserializeOwned {
     fn run(self, context: &JobContext) -> impl Future<Output = Result<(), JobError>> + Send;
 }
 
-/// What jobs share: the database and the Metadata Providers, as the requests have them in
-/// `ApiContext`.
+/// What jobs share: the database, the Metadata Providers, the key that reads the Sources' saved
+/// secrets and the connections to other services, as the requests have them in `ApiContext`.
 #[derive(Clone, Debug)]
 pub struct JobContext {
     pub db: Pool,
     pub metadata_providers: MetadataProviders,
+    pub encryption_key: EncryptionKey,
+    /// The connections that the calls to Sources' apps share
+    pub http_client: HttpClient,
 }
 
 /// The reason a job didn't complete. A job with nothing left to do, such as when what it works on
@@ -128,6 +134,8 @@ pub struct JobId(Uuid);
 enum AnyJob {
     DeleteExpiredSessions(DeleteExpiredSessions),
     RefreshContent(RefreshContent),
+    ImportMediaFiles(ImportMediaFiles),
+    QueueMediaImports(QueueMediaImports),
 }
 
 impl AnyJob {
@@ -138,6 +146,8 @@ impl AnyJob {
                 Self::DeleteExpiredSessions(serde_json::from_value(args)?)
             }
             RefreshContent::KIND => Self::RefreshContent(serde_json::from_value(args)?),
+            ImportMediaFiles::KIND => Self::ImportMediaFiles(serde_json::from_value(args)?),
+            QueueMediaImports::KIND => Self::QueueMediaImports(serde_json::from_value(args)?),
             _ => bail!("unknown kind of job: {kind}"),
         })
     }
@@ -146,6 +156,8 @@ impl AnyJob {
         match self {
             Self::DeleteExpiredSessions(_) => DeleteExpiredSessions::TIMEOUT,
             Self::RefreshContent(_) => RefreshContent::TIMEOUT,
+            Self::ImportMediaFiles(_) => ImportMediaFiles::TIMEOUT,
+            Self::QueueMediaImports(_) => QueueMediaImports::TIMEOUT,
         }
     }
 
@@ -153,6 +165,8 @@ impl AnyJob {
         match self {
             Self::DeleteExpiredSessions(job) => job.run(context).await,
             Self::RefreshContent(job) => job.run(context).await,
+            Self::ImportMediaFiles(job) => job.run(context).await,
+            Self::QueueMediaImports(job) => job.run(context).await,
         }
     }
 }
@@ -160,10 +174,13 @@ impl AnyJob {
 /// Returns the cron expression of each kind with a `SCHEDULE`, with the job to queue on it, by
 /// kind. List each such kind here.
 fn schedules() -> serde_json::Result<BTreeMap<&'static str, (&'static str, NewJob)>> {
-    [scheduled::<DeleteExpiredSessions>()]
-        .into_iter()
-        .flatten()
-        .collect()
+    [
+        scheduled::<DeleteExpiredSessions>(),
+        scheduled::<QueueMediaImports>(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 fn scheduled<J: Job + Default>()

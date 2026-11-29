@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT f.path,\n            EXISTS (SELECT FROM media_file_parts p WHERE p.media_file_id = f.id) AS \"matched!\"\n        FROM media_files f\n        WHERE f.source_id = $1\n        ORDER BY f.path\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "matched!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "0a4872d0330ef4f9b0989bc0d78043aa25eaf7681c71215528edccac58d133c9"
+}

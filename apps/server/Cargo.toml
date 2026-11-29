@@ -43,6 +43,9 @@ axum = { version = "0.8.9", features = ["macros"] }
 axum-extra = { version = "0.12.6", features = ["cookie", "typed-header"] }
 base64 = "0.23.1"
 croner = { version = "4.0.3", default-features = false, features = ["jiff"] }
+# Jellyfin's naming rules, which read a file's title, year and IDs with lookarounds that the regex
+# crate doesn't support
+fancy-regex = "0.20.2"
 # `catch_unwind`, which turns a panicking job into a failed attempt
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 getrandom = "0.4.3"
@@ -85,9 +88,13 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
 utoipa = { version = "6.0.0", features = ["uuid"] }
 utoipa-axum = "0.3.0"
 uuid = { version = "1.29.2", features = ["serde"] }
+# Walks a Filesystem Source's folder, where imports look for videos
+walkdir = "2.5.1"
 
 [dev-dependencies]
 http-body-util = "0.1.5"
+# The folders of files that the tests of imports read
+tempfile = "3.27.0"
 tower = { version = "0.5.3", features = ["util"] }
 watch_club_test_macros = { path = "test-macros" }
 # Stands in for TMDB and Hardcover

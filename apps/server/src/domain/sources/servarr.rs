@@ -4,6 +4,7 @@
 //! app.
 
 mod client;
+pub(super) mod radarr;
 
 use anyhow::Context;
 use reqwest::StatusCode;

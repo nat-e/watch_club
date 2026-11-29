@@ -2,7 +2,10 @@
 
 use secrecy::SecretString;
 use serde_json::{Value, json};
-use watch_club::domain::sources::servarr::{QualityProfile, ServarrApp, ServarrConfiguration};
+use watch_club::{
+    domain::sources::servarr::{QualityProfile, ServarrApp, ServarrConfiguration},
+    utils::filesystem::AbsoluteFolder,
+};
 use wiremock::{
     Mock, MockServer, Request, ResponseTemplate,
     matchers::{header, method, path},
@@ -100,6 +103,25 @@ impl FakeServarr {
         self.api_key.into()
     }
 
+    /// Answers `GET /movie` with these Movies, as Radarr lists its whole library at once.
+    pub async fn answer_movies(&self, movies: Vec<Value>) {
+        Mock::given(method("GET"))
+            .and(path("/api/v3/movie"))
+            .and(header("x-api-key", self.api_key))
+            .respond_with(ResponseTemplate::new(200).set_body_json(movies))
+            .mount(&self.server)
+            .await;
+    }
+
+    /// Answers `GET /movie` with an error, as a Radarr whose database is broken does.
+    pub async fn fail_to_list_movies(&self) {
+        Mock::given(method("GET"))
+            .and(path("/api/v3/movie"))
+            .respond_with(ResponseTemplate::new(500))
+            .mount(&self.server)
+            .await;
+    }
+
     /// Returns the Source Configuration of a Source of this app, with its API key and its `HD-1080p` profile.
     pub fn configuration(&self) -> Value {
         json!({
@@ -125,4 +147,29 @@ impl FakeServarr {
             local_root_folder_path: None,
         }
     }
+
+    /// Returns the same Source Configuration, with the app's root folder at this path on the
+    /// server, as a Radarr in Docker has.
+    pub async fn source_configuration_in(&self, local_root_folder: &str) -> ServarrConfiguration {
+        ServarrConfiguration {
+            local_root_folder_path: Some(AbsoluteFolder::parse(local_root_folder).await.unwrap()),
+            ..self.source_configuration()
+        }
+    }
+}
+
+/// Returns a Movie of a Radarr library, downloaded to `file` under `ROOT_FOLDER`, on the
+/// `HD-1080p` profile that the Sources of a fake app use.
+pub fn movie(tmdb_id: u32, title: &str, year: i16, file: &str) -> Value {
+    json!({
+        "id": tmdb_id,
+        "tmdbId": tmdb_id,
+        "imdbId": "",
+        "title": title,
+        "year": year,
+        "hasFile": true,
+        "qualityProfileId": 4,
+        "rootFolderPath": ROOT_FOLDER,
+        "movieFile": {"path": format!("{ROOT_FOLDER}/{file}")},
+    })
 }
