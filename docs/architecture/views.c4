@@ -480,9 +480,10 @@ views {
     description '''
       The Instance Administrator imports the Movies of a Radarr Source, or of a Filesystem Source of
       Movies, and every 15 minutes WatchClub imports the new and changed files of each of these
-      Sources. A job lists the Source\'s videos, removes those gone, and saves the new and changed
-      ones, or all of them, as Media Files matched to their Movie at TMDB, with their Subtitle Files.
-      The Source\'s card shows whether an import runs, and its numbers of files and Unmatched files.
+      Sources. Both start a job, [[view:sources-media-imports-run]], that lists the Source\'s videos,
+      removes those gone, and saves the new and changed ones, or all of them, as Media Files matched
+      to their Movie at TMDB, with their Subtitle Files. The Source\'s card shows whether an import
+      runs, and its numbers of files and Unmatched files.
     '''
     variant sequence
 
@@ -491,19 +492,21 @@ views {
     global predicate contents-domain
     include watchclub.server.jobs, watchclub.database, externalSources.radarr, externalSources.filesystem, metadataProviders.tmdb
 
-    administrator -> watchclub.web 'imports the Source\'s new and changed files, or all its files'
-    watchclub.web -> watchclub.server.api 'POST /api/sources/{id}/media-imports' {
-      technology 'id, files'
-    }
-    watchclub.server.api -> watchclub.server.domains.sources 'media_imports::start(source_id, files)'
-    watchclub.server.domains.sources -> watchclub.database 'saves when the import started, and queues its job, in one transaction'
-    watchclub.web <- watchclub.server.api 'accepted, or not found when the Source can\'t import'
-    opt 'every 15 minutes' {
-      watchclub.server.jobs -> watchclub.server.domains.sources 'media_imports::start_scheduled()'
-      watchclub.server.domains.sources -> watchclub.database 'queues an import of the new and changed files of each Source that imports, unless one waits or runs'
-    }
-    watchclub.server.jobs -> watchclub.server.domains.sources 'media_imports::run(source_id, files)' {
-      navigateTo sources-media-imports-run
+    alt {
+      when 'the Instance Administrator imports a Source' {
+        administrator -> watchclub.web 'imports the Source\'s new and changed files, or all its files'
+        watchclub.web -> watchclub.server.api 'POST /api/sources/{id}/media-imports' {
+          technology 'id, files'
+        }
+        watchclub.server.api -> watchclub.server.domains.sources 'media_imports::start(source_id, files)' {
+          navigateTo sources-media-imports-run
+        }
+      }
+      when 'every 15 minutes' {
+        watchclub.server.jobs -> watchclub.server.domains.sources 'media_imports::start_scheduled()' {
+          navigateTo sources-media-imports-run
+        }
+      }
     }
     alt {
       when 'Radarr' {
@@ -515,21 +518,18 @@ views {
     }
     watchclub.server.domains.sources -> externalSources.filesystem 'reads the size and times of each video, and of its subtitle files'
     watchclub.server.domains.sources -> watchclub.database 'removes the Media Files gone'
-    loop 'each batch of 500 new and changed videos' {
-      loop 'each video' {
-        watchclub.server.domains.sources -> watchclub.server.domains.contents 'contents::find_movie_media(identity)' {
-          navigateTo contents-find-movie-media
-        }
-        watchclub.server.domains.contents -> metadataProviders.tmdb 'finds the Movie, and fetches it unless it was saved in the last 15 minutes'
-        watchclub.server.domains.contents -> watchclub.database 'saves it'
+    loop 'each new and changed video' {
+      watchclub.server.domains.sources -> watchclub.server.domains.contents 'contents::find_movie_media(identity)' {
+        navigateTo contents-find-movie-media
       }
-      watchclub.server.domains.sources -> watchclub.database 'saves the videos, with their Movie\'s Part and their Subtitle Files'
+      watchclub.server.domains.contents -> metadataProviders.tmdb 'finds the Movie, and fetches it unless it was saved in the last 15 minutes'
+      watchclub.server.domains.contents -> watchclub.database 'saves it'
     }
-    watchclub.server.domains.sources -> watchclub.database 'saves the new and changed Subtitle Files of the other videos, and when the import finished'
+    watchclub.server.domains.sources -> watchclub.database 'saves the videos, with their Movie\'s Part and their Subtitle Files'
     administrator -> watchclub.web 'opens the Sources page'
     watchclub.web -> watchclub.server.api 'GET /api/sources'
     watchclub.server.api -> watchclub.server.domains.sources 'sources::list(), then media_imports::statuses()'
-    watchclub.server.domains.sources -> watchclub.database 'reads the Sources, whether an import of each waits or runs, and their numbers of files and Unmatched files'
+    watchclub.server.domains.sources -> watchclub.database 'reads the Sources, whether an import of each runs, and their numbers of files and Unmatched files'
   }
 
   // 6. The calls of the domains that the use cases open
