@@ -56,7 +56,7 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
             doc 'Imports the Source\'s files: lists them, removes those gone, matches the new and changed videos, or all of them, to their Movie, and saves them with their Subtitle Files.'
           }
         }
-        list_videos = function 'list_videos' {
+        list_source_videos = function 'list_source_videos' {
           metadata {
             signature '(source) -> Vec<ListedVideo>'
             doc 'Returns the videos the Source lists, from Radarr or its folder.'
@@ -65,19 +65,19 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
         }
         compare_with_saved_files = function 'compare_with_saved_files' {
           metadata {
-            signature '(videos, saved_files, scope) -> Changes'
+            signature '(videos, saved_files, scope) -> ChangedFiles'
             doc 'Returns the videos to save, with whether each needs matching, and the saved files the Source no longer lists.'
             visibility 'private'
           }
         }
-        import_videos = function 'import_videos' {
+        match_and_save_videos = function 'match_and_save_videos' {
           metadata {
             signature '(source_id, videos) -> ImportedCounts'
             doc 'Saves the videos as Media Files with their Subtitle Files, in batches of 500, after matching to their Movie those that need it.'
             visibility 'private'
           }
         }
-        statuses = function 'statuses' {
+        list_import_statuses = function 'list_import_statuses' {
           metadata {
             signature '() -> HashMap<SourceId, ImportStatus>'
             doc 'Returns the ImportStatus of each Source that imports.'
@@ -110,12 +110,12 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
         }
         scan_folders = function 'scan_folders' {
           metadata {
-            signature '(folder, videos) -> Scan'
+            signature '(folder, videos) -> FolderScan'
             doc 'Returns the videos on disk, with their FileStamp and their Subtitle Files, and the others, reading each folder once.'
             visibility 'pub(super)'
           }
         }
-        find_missing = function 'find_missing' {
+        find_missing_files = function 'find_missing_files' {
           metadata {
             signature '(folder, paths) -> Vec<String>'
             doc 'Returns the paths, relative to the folder, whose file is no longer on disk.'
@@ -135,14 +135,14 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
             visibility 'pub(super)'
           }
         }
-        remove_files = function 'remove_files' {
+        delete_media_files = function 'delete_media_files' {
           metadata {
             signature '(source_id, paths) -> u64'
             doc 'Removes the Source\'s Media Files at the paths, with their Subtitle Files, and returns their number.'
             visibility 'pub(super)'
           }
         }
-        save_files = function 'save_files' {
+        save_media_files = function 'save_media_files' {
           metadata {
             signature '(source_id, files) -> SavedCounts'
             doc 'Saves a batch of videos as Media Files with their Subtitle Files, and links those matched again to the first Part of their Movie\'s Media, in one transaction.'
@@ -189,6 +189,13 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
         title_ = field 'title' { metadata { type 'Option<String>' } }
         year = field 'year' { metadata { type 'Option<i16>' doc 'The year it came out' } }
       }
+      save_movie_from_tmdb = function 'save_movie_from_tmdb' {
+        metadata {
+          signature '(tmdb_id) -> Option<MediaId>'
+          doc 'Saves the Movie with this TMDB ID from TMDB, unless it was saved in the last 15 minutes, and returns its Media, or None when TMDB doesn\'t know it.'
+          visibility 'private'
+        }
+      }
       match_movie = function 'match_movie' {
         metadata {
           signature '(identity) -> Option<MediaId>'
@@ -213,10 +220,10 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
     }
 
     extend watchclub.server.domains.contents.store {
-      movie_media = function 'movie_media' {
+      find_saved_movie_media = function 'find_saved_movie_media' {
         metadata {
           signature '(tmdb_id) -> Option<SavedMovieMedia>'
-          doc 'Returns the Media of the saved Movie, with when the Movie was saved, or None when it isn\'t saved.'
+          doc 'Returns the ID of the saved Movie\'s Media, with when the Movie was saved from TMDB, or None when it isn\'t saved.'
           visibility 'pub(super)'
         }
       }

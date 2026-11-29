@@ -528,7 +528,7 @@ views {
     watchclub.server.domains.sources -> watchclub.database 'saves the videos as Media Files, with their Movie\'s Part and their Subtitle Files, and removes those gone'
     administrator -> watchclub.web 'opens the Sources page'
     watchclub.web -> watchclub.server.api 'GET /api/sources'
-    watchclub.server.api -> watchclub.server.domains.sources 'sources::list(), then media_imports::statuses()'
+    watchclub.server.api -> watchclub.server.domains.sources 'sources::list(), then media_imports::list_import_statuses()'
     watchclub.server.domains.sources -> watchclub.database 'reads the Sources, whether an import for each waits or runs, and their numbers of files and Unmatched files'
   }
 
@@ -811,17 +811,61 @@ views {
   dynamic view contents-match-movie {
     title '6. contents::match_movie'
     description '''
-      The Sources domain calls it to match a file to its Movie, in the use case Run an import for a
-      Source: the functions each module of the Contents domain calls in the next, to the database and
-      TMDB, and what comes back when it matters. Like Phoenix, it tries the file\'s TMDB ID, then its
-      IMDb ID, then its title and year, each when the step before finds nothing. It saves the Movie
-      again when it was saved over 15 minutes ago, so that importing all of a Source\'s files
-      refreshes its Movies. Fetching and saving work as in [[view:contents-get-by-external-id]].
+      The Sources domain calls it to match a video to its Movie, in the use case Run an import for a
+      Source: the functions each module of the Contents domain calls in the next, to TMDB, and what
+      comes back when it matters. Like Phoenix, it tries the video\'s TMDB ID, then its IMDb ID,
+      then its title and year, each when the video has it and the step before found no Movie, such
+      as when TMDB deleted a duplicate and no longer knows a TMDB ID. TMDB\'s /find and /search give
+      the TMDB ID of their first Movie. [[view:contents-save-movie-from-tmdb]] shows how each step
+      saves the Movie it finds.
     '''
     variant sequence
 
     include
       watchclub.server.domains.sources,
+      watchclub.server.domains.contents,
+      watchclub.server.domains.contents.contents,
+      watchclub.server.domains.contents.metadata_,
+      metadataProviders.tmdb
+    global style domain-call
+
+    watchclub.server.domains.sources -> watchclub.server.domains.contents.contents 'match_movie(identity)'
+    opt '1. TMDB ID' {
+      watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.contents 'save_movie_from_tmdb(tmdb_id)' {
+        navigateTo contents-save-movie-from-tmdb
+      }
+    }
+    opt '2. else IMDb ID' {
+      watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.metadata_ 'Tmdb::find_movie_by_imdb_id(imdb_id)'
+      watchclub.server.domains.contents.metadata_ -> metadataProviders.tmdb 'GET /3/find/{imdb_id}?external_source=imdb_id'
+      watchclub.server.domains.contents.contents <- watchclub.server.domains.contents.metadata_ 'a TMDB ID, or none'
+      watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.contents 'save_movie_from_tmdb(tmdb_id)' {
+        navigateTo contents-save-movie-from-tmdb
+      }
+    }
+    opt '3. else title and year' {
+      watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.metadata_ 'Tmdb::find_movie_by_title(title, year)'
+      watchclub.server.domains.contents.metadata_ -> metadataProviders.tmdb 'GET /3/search/movie?query={title}&primary_release_year={year}'
+      watchclub.server.domains.contents.contents <- watchclub.server.domains.contents.metadata_ 'a TMDB ID, or none'
+      watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.contents 'save_movie_from_tmdb(tmdb_id)' {
+        navigateTo contents-save-movie-from-tmdb
+      }
+    }
+    watchclub.server.domains.sources <- watchclub.server.domains.contents.contents 'the Movie\'s MediaId, or none when no step finds it'
+  }
+
+  dynamic view contents-save-movie-from-tmdb {
+    title '6. contents::save_movie_from_tmdb'
+    description '''
+      `contents::match_movie` calls it with the TMDB ID each of its steps finds, in
+      [[view:contents-match-movie]]: it saves the Movie from TMDB, unless it was saved in the last 15
+      minutes, and returns its Media. So importing all of a Source\'s files saves each of its Movies
+      again, while the files of one Movie fetch it only once. Fetching and saving work as in
+      [[view:contents-get-by-external-id]].
+    '''
+    variant sequence
+
+    include
       watchclub.server.domains.contents,
       watchclub.server.domains.contents.contents,
       watchclub.server.domains.contents.store,
@@ -830,35 +874,21 @@ views {
       metadataProviders.tmdb
     global style domain-call
 
-    watchclub.server.domains.sources -> watchclub.server.domains.contents.contents 'match_movie(identity)'
-    loop 'TMDB ID, IMDb ID, then title and year, until a step finds the Movie' {
-      alt {
-        when 'IMDb ID' {
-          watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.metadata_ 'Tmdb::find_movie_by_imdb_id(imdb_id)'
-          watchclub.server.domains.contents.metadata_ -> metadataProviders.tmdb 'GET /3/find/{imdb_id}?external_source=imdb_id'
-          watchclub.server.domains.contents.contents <- watchclub.server.domains.contents.metadata_ 'the first Movie\'s TMDB ID, or none'
-        }
-        when 'title and year' {
-          watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.metadata_ 'Tmdb::find_movie_by_title(title, year)'
-          watchclub.server.domains.contents.metadata_ -> metadataProviders.tmdb 'GET /3/search/movie?query={title}&primary_release_year={year}'
-          watchclub.server.domains.contents.contents <- watchclub.server.domains.contents.metadata_ 'the first Movie\'s TMDB ID, or none'
-        }
+    watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.contents 'save_movie_from_tmdb(tmdb_id)'
+    watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.store 'find_saved_movie_media(tmdb_id)'
+    watchclub.server.domains.contents.store -> watchclub.database 'finds the saved Movie\'s Media, and when the Movie was saved'
+    watchclub.server.domains.contents.contents <- watchclub.server.domains.contents.store 'its MediaId and the time the Movie was saved, or none when it isn\'t saved'
+    opt 'not saved, or saved over 15 minutes ago' {
+      watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.metadata_ 'MetadataProviders::fetch(Movie(tmdb_id))' {
+        navigateTo contents-get-by-external-id
       }
-      watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.store 'movie_media(tmdb_id)'
-      watchclub.server.domains.contents.store -> watchclub.database 'finds the saved Movie\'s Media, and when it was saved'
-      opt 'not saved, or saved over 15 minutes ago' {
-        watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.metadata_ 'MetadataProviders::fetch(Movie(tmdb_id))' {
-          navigateTo contents-get-by-external-id
-        }
-        watchclub.server.domains.contents.metadata_ -> metadataProviders.tmdb 'GET /3/movie/{id}, with its translations, images, videos and credits'
-        watchclub.server.domains.contents.contents <- watchclub.server.domains.contents.metadata_ 'the ContentMetadata, or none when TMDB doesn\'t know the TMDB ID'
-        watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.store 'save(metadata)'
-        watchclub.server.domains.contents.store -> watchclub.database 'saves the Movie and its Media in one transaction'
-        watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.store 'movie_media(tmdb_id)'
-        watchclub.server.domains.contents.store -> watchclub.database 'finds the saved Movie\'s Media'
-      }
+      watchclub.server.domains.contents.metadata_ -> metadataProviders.tmdb 'GET /3/movie/{tmdb_id}, with its translations, images, videos and credits'
+      watchclub.server.domains.contents.contents <- watchclub.server.domains.contents.metadata_ 'the ContentMetadata, or none when TMDB doesn\'t know the TMDB ID'
+      watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.store 'save(metadata)'
+      watchclub.server.domains.contents.store -> watchclub.database 'saves the Movie and its Media, in one transaction'
+      watchclub.server.domains.contents.contents -> watchclub.server.domains.contents.store 'find_saved_movie_media(tmdb_id)'
+      watchclub.server.domains.contents.store -> watchclub.database 'finds the saved Movie\'s Media'
     }
-    watchclub.server.domains.sources <- watchclub.server.domains.contents.contents 'the Movie\'s MediaId, or none when no step finds it'
   }
 
   dynamic view sources-servarr-test-connection {
@@ -935,8 +965,8 @@ views {
     description '''
       The Jobs component calls it to run an import that `media_imports::queue` queued, in the use
       case Run an import for a Source: its steps, each a call to a function of the Sources domain,
-      and what comes back when it matters. [[view:sources-media-imports-list-videos]] and
-      [[view:sources-media-imports-import-videos]] show the steps with a flow of their own. Paths
+      and what comes back when it matters. [[view:sources-media-imports-list-source-videos]] and
+      [[view:sources-media-imports-match-and-save-videos]] show the steps with a flow of their own. Paths
       are relative to the Source\'s folder: its path, or the root folder of its app, so that moving
       the folder keeps the Media Files. `compare_with_saved_files` finds what changed, in memory: a
       video needs saving when no Media File has its path, or when its size, modification time or
@@ -965,8 +995,8 @@ views {
     watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.sources 'get(source_id)'
     watchclub.server.domains.sources.sources -> watchclub.database 'finds the Source'
     watchclub.server.domains.sources.media_imports <- watchclub.server.domains.sources.sources 'the Source, or none when it was deleted, which ends the import'
-    watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports 'list_videos(source)' {
-      navigateTo sources-media-imports-list-videos
+    watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports 'list_source_videos(source)' {
+      navigateTo sources-media-imports-list-source-videos
     }
     opt 'the listing failed, such as when Radarr doesn\'t answer or the folder is gone' {
       watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports_store 'set_import_finished(source_id)'
@@ -979,20 +1009,20 @@ views {
     watchclub.server.domains.sources.media_imports_store -> watchclub.database 'reads the Source\'s Media Files and their Subtitle Files, with their FileStamp'
     watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports 'compare_with_saved_files(videos, saved_files, scope)'
     opt 'the Source lists files, but not all of those saved' {
-      watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.disk 'find_missing(folder, paths)'
+      watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.disk 'find_missing_files(folder, paths)'
       watchclub.server.domains.sources.disk -> externalSources.filesystem 'checks which of the others are no longer on disk'
-      watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports_store 'remove_files(source_id, paths)'
+      watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports_store 'delete_media_files(source_id, paths)'
       watchclub.server.domains.sources.media_imports_store -> watchclub.database 'deletes them, with their Subtitle Files and links to Parts'
     }
-    watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports 'import_videos(source_id, videos), with the videos to save' {
-      navigateTo sources-media-imports-import-videos
+    watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports 'match_and_save_videos(source_id, videos), with the videos to save' {
+      navigateTo sources-media-imports-match-and-save-videos
     }
     watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports_store 'set_import_finished(source_id)'
     watchclub.server.domains.sources.media_imports_store -> watchclub.database 'saves that the import finished now'
   }
 
-  dynamic view sources-media-imports-list-videos {
-    title '6. sources::media_imports::list_videos'
+  dynamic view sources-media-imports-list-source-videos {
+    title '6. sources::media_imports::list_source_videos'
     description '''
       `media_imports::run` calls it to list a Source\'s videos, in
       [[view:sources-media-imports-run]]: from Radarr, the files of its Movies in the Source\'s root
@@ -1012,7 +1042,7 @@ views {
       externalSources.filesystem
     global style domain-call
 
-    watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports 'list_videos(source)'
+    watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports 'list_source_videos(source)'
     alt {
       when 'Radarr' {
         watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.radarr 'list_movie_files(id, configuration)'
@@ -1028,8 +1058,8 @@ views {
     }
   }
 
-  dynamic view sources-media-imports-import-videos {
-    title '6. sources::media_imports::import_videos'
+  dynamic view sources-media-imports-match-and-save-videos {
+    title '6. sources::media_imports::match_and_save_videos'
     description '''
       `media_imports::run` calls it with the videos to save, in [[view:sources-media-imports-run]]:
       it matches to their Movie, through the Contents domain, those whose file is new or changed,
@@ -1050,7 +1080,7 @@ views {
       metadataProviders.tmdb
     global style domain-call
 
-    watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports 'import_videos(source_id, videos)'
+    watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports 'match_and_save_videos(source_id, videos)'
     loop 'each batch of 500 videos, by path' {
       loop 'each video that needs matching' {
         watchclub.server.domains.sources.media_imports -> watchclub.server.domains.contents 'contents::match_movie(identity)' {
@@ -1060,7 +1090,7 @@ views {
         watchclub.server.domains.contents -> watchclub.database 'saves it'
         watchclub.server.domains.sources.media_imports <- watchclub.server.domains.contents 'the Movie\'s MediaId, none when no step finds it, or an error that fails the video'
       }
-      watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports_store 'save_files(source_id, files)'
+      watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports_store 'save_media_files(source_id, files)'
       try 'transaction' {
         watchclub.server.domains.sources.media_imports_store -> watchclub.database 'inserts or updates the Media Files by path, with their FileStamp'
         watchclub.server.domains.sources.media_imports_store -> watchclub.database 'replaces the links to Parts of those matched again, with the first Part of their Movie\'s Media, which it inserts unless it exists'
