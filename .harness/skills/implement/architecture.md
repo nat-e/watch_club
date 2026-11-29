@@ -42,7 +42,7 @@ A use case lists its participants in this order: the people, the apps, the API, 
 
 A call lists the API or the Jobs component, the domain's frame with its modules in the order they show, then the database and the systems they call. It uses the `domain-call` style group. An arrow to a module shows the function it calls, and an arrow back what comes back when it matters. An arrow to the database says what it does, such as `inserts the User`, not its SQL. A `try 'transaction'` block draws a database transaction.
 
-A call shows one level: when the function calls internal functions of its module that have a flow of their own, each is a participant inside its module's frame, and the arrow to it opens its own view 6. The function's other steps show inline.
+A call shows one level: when the function calls internal functions of its module that have a flow of their own, each is an arrow from the module to itself, which opens the function's own view 6. That view starts with the same arrow. The function's other steps show inline.
 
 A description says, in a few sentences and in the glossary's terms, what the view shows and what the diagram doesn't make obvious, such as why a transaction locks a row. An arrow's label is a present-tense verb, from its source: `creates an Invitation, and shares its link`.
 
