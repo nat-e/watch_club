@@ -26,7 +26,7 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
         ImportStatus = struct 'struct ImportStatus' {
           metadata { doc 'What the card of a Source that imports shows of its imports.' }
           is_importing = field 'is_importing' {
-            metadata { type 'bool' doc 'Whether an import of the Source waits or runs' }
+            metadata { type 'bool' doc 'Whether an import for the Source waits or runs' }
           }
           file_count = field 'file_count' { metadata { type 'i64' } }
           unmatched_file_count = field 'unmatched_file_count' { metadata { type 'i64' } }
@@ -44,19 +44,13 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
           }
           identity = field 'identity' { metadata { type 'MovieIdentity' } }
         }
-        start = function 'start' {
+        queue = function 'queue' {
           metadata {
             signature '(source_id, files)'
-            doc 'Queues an import of the files of the Source that the choice includes.'
+            doc 'Queues an import for the Source, of the files the choice includes, unless one for it waits or runs.'
           }
         }
-        start_scheduled = function 'start_scheduled' {
-          metadata {
-            signature '()'
-            doc 'Queues an import of the new and changed files of every Source that imports, unless an import of it waits or runs.'
-          }
-        }
-        run = function 'run' {
+        start = function 'start' {
           metadata {
             signature '(source_id, files)'
             doc 'Imports the Source\'s files: removes those gone, matches the new and changed videos, or all of them, to their Movie, and saves them with their Subtitle Files, in batches of 500.'
@@ -216,9 +210,7 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
 
     // The tables
     extend watchclub.database.sources {
-      last_import_started_at = column 'last_import_started_at' {
-        metadata { type 'timestamptz' doc 'when its last import was queued' }
-      }
+      last_import_queued_at = column 'last_import_queued_at' { metadata { type 'timestamptz' } }
       last_import_finished_at = column 'last_import_finished_at' { metadata { type 'timestamptz' } }
     }
 

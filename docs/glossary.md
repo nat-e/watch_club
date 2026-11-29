@@ -204,7 +204,8 @@ One run that brings a **Source**'s files into WatchClub: it lists them, saves th
 - A **Source** has exactly one **Source Type** and one **Media Type**, which never change. A Filesystem **Source**'s **Media Type** is the one it was created with; Radarr brings **Movies**, Sonarr **TV Show Episodes** and Sportarr **Sports Events**
 - Deleting a **Source** removes its **Media Files** from WatchClub, but leaves them on disk
 - Radarr **Sources**, and Filesystem **Sources** of **Movies**, import their files; the others can't yet
-- The **Instance Administrator** runs a **Media Import** for a **Source**, of its new and changed files or of all its files. Every 15 minutes, WatchClub runs one for every **Source** that imports, of its new and changed files, unless one for it is running
+- The **Instance Administrator** runs a **Media Import** for a **Source**, of its new and changed files or of all its files. Every 15 minutes, WatchClub runs one for every **Source** that imports, of its new and changed files
+- A **Source** has one **Media Import** at a time: a new one can't start while another waits or runs
 - A file changed when its size, modification time or change time did. A new or changed video is matched again, and a new or changed **Subtitle File** is saved without matching its video again
 - A **Media Import** finds a video's **Movie** at TMDB by its TMDB ID, else its IMDb ID, else its title and year, and saves the **Movie** again when it was saved over 15 minutes ago. The **Media File** then holds the **Movie**'s first **Part**
 - A **Media Import** removes the **Media Files** that its **Source** no longer lists and that are gone from disk, with their **Subtitle Files**, and none when the **Source** lists no file. Their **Parts** stay

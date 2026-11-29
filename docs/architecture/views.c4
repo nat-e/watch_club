@@ -479,35 +479,36 @@ views {
     title '5. Use Case: Run an import for a Source'
     description '''
       The Instance Administrator runs an import for a Radarr Source, or for a Filesystem Source of
-      Movies, and every 15 minutes WatchClub runs one for each of these Sources, of their new and
-      changed files. Both start a job, [[view:sources-media-imports-run]], that lists the Source\'s videos,
-      removes those gone, and saves the new and changed ones, or all of them, as Media Files matched
-      to their Movie at TMDB, with their Subtitle Files. The Source\'s card shows whether an import
+      Movies, of its new and changed files or of all its files, and every 15 minutes WatchClub runs
+      one for each of these Sources, of their new and changed files. Either way, the import is
+      queued, unless one for the Source waits or runs, then a job starts it: it lists the Source\'s
+      videos, and saves the new and changed ones, or all of them, as Media Files matched to their
+      Movie at TMDB, with their Subtitle Files. The Source\'s card shows whether an import waits or
       runs, and its numbers of files and Unmatched files.
     '''
     variant sequence
 
-    // The Jobs component next to the API, as both start the import
+    // The Jobs component next to the API, as both queue imports
     include administrator, watchclub.web, watchclub.server.api, watchclub.server.jobs
     global predicate sources-domain
     global predicate contents-domain
     include watchclub.database, externalSources.radarr, externalSources.filesystem, metadataProviders.tmdb
 
-    alt {
-      when 'the Instance Administrator runs an import for a Source' {
-        administrator -> watchclub.web 'runs an import for the Source, of its new and changed files or of all its files'
-        watchclub.web -> watchclub.server.api 'POST /api/sources/{id}/media-imports' {
-          technology 'id, files'
-        }
-        watchclub.server.api -> watchclub.server.domains.sources 'media_imports::start(source_id, files)' {
-          navigateTo sources-media-imports-run
-        }
+    administrator -> watchclub.web 'runs an import for a Source, of its new and changed files or of all its files'
+    watchclub.web -> watchclub.server.api 'POST /api/sources/{id}/media-imports' {
+      technology 'id, files'
+    }
+    watchclub.server.api -> watchclub.server.domains.sources 'media_imports::queue(source_id, files)'
+    watchclub.server.domains.sources -> watchclub.server.jobs 'queues the import, unless one for the Source waits or runs'
+    watchclub.web <- watchclub.server.api 'accepted, or a conflict when an import for the Source waits or runs'
+    opt 'every 15 minutes' {
+      watchclub.server.jobs -> watchclub.server.domains.sources 'sources::list()'
+      loop 'each Source' {
+        watchclub.server.jobs -> watchclub.server.domains.sources 'media_imports::queue(source_id, NewAndChanged)'
       }
-      when 'every 15 minutes' {
-        watchclub.server.jobs -> watchclub.server.domains.sources 'media_imports::start_scheduled()' {
-          navigateTo sources-media-imports-run
-        }
-      }
+    }
+    watchclub.server.jobs -> watchclub.server.domains.sources 'media_imports::start(source_id, files)' {
+      navigateTo sources-media-imports-start
     }
     alt {
       when 'Radarr' {
@@ -517,8 +518,6 @@ views {
         watchclub.server.domains.sources -> externalSources.filesystem 'lists the videos in its folder'
       }
     }
-    watchclub.server.domains.sources -> externalSources.filesystem 'reads the size and times of each video, and of its subtitle files'
-    watchclub.server.domains.sources -> watchclub.database 'removes the Media Files gone'
     loop 'each new and changed video' {
       watchclub.server.domains.sources -> watchclub.server.domains.contents 'contents::find_movie_media(identity)' {
         navigateTo contents-find-movie-media
@@ -526,11 +525,11 @@ views {
       watchclub.server.domains.contents -> metadataProviders.tmdb 'finds the Movie, and fetches it unless it was saved in the last 15 minutes'
       watchclub.server.domains.contents -> watchclub.database 'saves it'
     }
-    watchclub.server.domains.sources -> watchclub.database 'saves the videos, with their Movie\'s Part and their Subtitle Files'
+    watchclub.server.domains.sources -> watchclub.database 'saves the videos as Media Files, with their Movie\'s Part and their Subtitle Files, and removes those gone'
     administrator -> watchclub.web 'opens the Sources page'
     watchclub.web -> watchclub.server.api 'GET /api/sources'
     watchclub.server.api -> watchclub.server.domains.sources 'sources::list(), then media_imports::statuses()'
-    watchclub.server.domains.sources -> watchclub.database 'reads the Sources, whether an import of each runs, and their numbers of files and Unmatched files'
+    watchclub.server.domains.sources -> watchclub.database 'reads the Sources, whether an import for each waits or runs, and their numbers of files and Unmatched files'
   }
 
   // 6. The calls of the domains that the use cases open
@@ -931,22 +930,21 @@ views {
     watchclub.server.api <- watchclub.server.domains.sources.servarr 'ServarrChoices, or NotFound, InvalidUrl or InvalidApiKey'
   }
 
-  dynamic view sources-media-imports-run {
-    title '6. sources::media_imports::run'
+  dynamic view sources-media-imports-start {
+    title '6. sources::media_imports::start'
     description '''
-      The Jobs component calls it to run an import for a Source, in the use case Run an import for a
-      Source: the functions each module of the Sources domain calls in the next, to the database, the
-      Source, the disk and the Contents domain, and what comes back when it matters. Paths are
-      relative to the Source\'s folder: its path, or the root folder of its app, so that moving the
-      folder keeps the Media Files. A video is new or changed when no Media File has its path, or
-      when its size, modification time or change time differ, and so is a Subtitle File. Apps can
-      set the modification time, such as Radarr to a Movie\'s release date, but not the change time,
-      which the system sets whenever the file changes. A file is removed only when the Source no longer lists it
-      and it\'s gone from disk, and none is when the Source lists no file, such as an unmounted disk.
-      Each batch is one database transaction, the frame, which writes its files in path order, so
-      that two imports of the same Source take turns. The import logs what it did: the files
-      matched, Unmatched, failed, missing from disk and removed, and the Subtitle Files saved and
-      removed.
+      The Jobs component calls it to run an import that `media_imports::queue` queued, in the use
+      case Run an import for a Source: the functions each module of the Sources domain calls in the
+      next, to the database, the Source, the disk and the Contents domain, and what comes back when
+      it matters. Paths are relative to the Source\'s folder: its path, or the root folder of its
+      app, so that moving the folder keeps the Media Files. A video is new or changed when no Media
+      File has its path, or when its size, modification time or change time differ, and so is a
+      Subtitle File. Apps can set the modification time, such as Radarr to a Movie\'s release date,
+      but not the change time, which the system sets whenever the file changes. A file is removed
+      only when the Source no longer lists it and it\'s gone from disk, and none is when the Source
+      lists no file, such as an unmounted disk. Each batch is one database transaction, the frame.
+      The import logs what it did: the files matched, Unmatched, failed, missing from disk and
+      removed, and the Subtitle Files saved and removed.
     '''
     variant sequence
 
@@ -965,7 +963,7 @@ views {
       externalSources.filesystem
     global style domain-call
 
-    watchclub.server.jobs -> watchclub.server.domains.sources.media_imports 'run(source_id, files)'
+    watchclub.server.jobs -> watchclub.server.domains.sources.media_imports 'start(source_id, files)'
     watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.sources 'get(source_id)'
     watchclub.server.domains.sources.sources -> watchclub.database 'finds the Source'
     watchclub.server.domains.sources.media_imports <- watchclub.server.domains.sources.sources 'the Source, or none when it was deleted, which ends the import'
