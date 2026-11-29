@@ -58,6 +58,12 @@
 [macros.table-overrides.'media_localizations']
 'media_id' = "::watch_club::domain::contents::MediaId"
 
+[macros.table-overrides.'media_parts']
+'media_id' = "::watch_club::domain::contents::MediaId"
+
+[macros.table-overrides.'media_files']
+'source_id' = "::watch_club::domain::sources::SourceId"
+
 [macros.table-overrides.'sources']
 'id' = "::watch_club::domain::sources::SourceId"
 'path' = "::watch_club::utils::filesystem::AbsoluteFolder"
