@@ -960,7 +960,8 @@ views {
       watchclub.server.domains.contents,
       watchclub.database,
       externalSources.radarr,
-      externalSources.filesystem
+      externalSources.filesystem,
+      metadataProviders.tmdb
     global style domain-call
 
     watchclub.server.jobs -> watchclub.server.domains.sources.media_imports 'start(source_id, scope)'
@@ -999,6 +1000,20 @@ views {
       loop 'each video' {
         watchclub.server.domains.sources.media_imports -> watchclub.server.domains.contents 'contents::find_movie_media(identity)' {
           navigateTo contents-find-movie-media
+        }
+        loop 'its TMDB ID, else its IMDb ID, else its title and year, until one finds the Movie' {
+          alt {
+            when 'IMDb ID' {
+              watchclub.server.domains.contents -> metadataProviders.tmdb 'GET /3/find/{imdb_id}?external_source=imdb_id'
+            }
+            when 'title and year' {
+              watchclub.server.domains.contents -> metadataProviders.tmdb 'GET /3/search/movie?query={title}&primary_release_year={year}'
+            }
+          }
+          opt 'the Movie isn\'t saved, or was saved over 15 minutes ago' {
+            watchclub.server.domains.contents -> metadataProviders.tmdb 'GET /3/movie/{tmdb_id}, with its translations, images, videos and credits'
+            watchclub.server.domains.contents -> watchclub.database 'saves the Movie and its Media'
+          }
         }
         watchclub.server.domains.sources.media_imports <- watchclub.server.domains.contents 'the Movie\'s MediaId, none when no step finds it, or an error that fails the video, which stays as it was'
       }
