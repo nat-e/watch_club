@@ -159,69 +159,60 @@ pub async fn run(
         return Ok(());
     };
 
-    let result = import_files(
-        db,
-        metadata_providers,
-        encryption_key,
-        http_client,
-        &source,
-        scope,
-    )
-    .await;
-    store::set_import_finished(db, source_id).await?;
-    result
-}
+    let imported: anyhow::Result<()> = async {
+        let folder = Path::new(import_folder(&source));
 
-/// Imports the Source's files, between `run`'s checks and the time it saves that the import
-/// finished.
-async fn import_files(
-    db: &Pool,
-    metadata_providers: &MetadataProviders,
-    encryption_key: &EncryptionKey,
-    http_client: &HttpClient,
-    source: &Source,
-    scope: ImportScope,
-) -> anyhow::Result<()> {
-    let source_id = source.id();
-    let folder = Path::new(import_folder(source));
+        // An unmounted disk, or a folder WatchClub lost its rights on, says nothing of the
+        // Source's files: the import stops rather than take them all for gone
+        if !disk::can_read_folder(folder).await {
+            anyhow::bail!("the Source's folder isn't a folder WatchClub can read");
+        }
 
-    // An unmounted disk, or a folder WatchClub lost its rights on, says nothing about the
-    // Source's files: the import stops rather than take them all for gone
-    if !disk::can_read_folder(folder).await {
-        anyhow::bail!("the Source's folder isn't a folder WatchClub can read");
+        let candidates = list_import_candidates(db, encryption_key, http_client, &source).await?;
+        let listed_count = candidates.len();
+
+        // What the disk says of them now, against what the last import saved
+        let folder_scan = disk::scan_folders(folder, candidates).await?;
+        let missing_count = folder_scan.missing.len();
+        let unreadable_count = folder_scan.unreadable.len();
+        report_files_not_read(&folder_scan);
+        let saved_files = store::list_saved_files(db, source_id).await?;
+        let changed = compare_with_saved_files(folder_scan, &saved_files, scope);
+
+        // Of the Media Files the Source no longer lists, only those gone from disk go: one
+        // WatchClub couldn't look at stays
+        let mut removed = RemovedCounts::default();
+        if !changed.no_longer_listed.is_empty() {
+            let gone = disk::find_missing_files(folder, changed.no_longer_listed).await?;
+            removed = store::delete_media_files(db, source_id, &gone).await?;
+        }
+
+        let counts =
+            match_and_save_candidates(db, metadata_providers, source_id, changed.to_save).await?;
+
+        tracing::event!(
+            name: "sources.import.finished",
+            Level::INFO,
+            import.listed = listed_count,
+            import.matched = counts.matched,
+            import.unmatched = counts.unmatched,
+            import.failed = counts.failed,
+            import.missing = missing_count,
+            import.unreadable = unreadable_count,
+            import.removed = removed.media_files,
+            import.subtitle_files_saved = counts.saved.subtitle_files_saved,
+            import.subtitle_files_removed =
+                counts.saved.subtitle_files_removed + removed.subtitle_files,
+            "imported the Source's files",
+        );
+        Ok(())
     }
+    .await;
 
-    let candidates = list_import_candidates(db, encryption_key, http_client, source).await?;
-    let listed_count = candidates.len();
-
-    let folder_scan = disk::scan_folders(folder, candidates).await?;
-    let missing_count = folder_scan.missing.len();
-    let unreadable_count = folder_scan.unreadable.len();
-    report_files_not_read(&folder_scan);
-    let saved_files = store::list_saved_files(db, source_id).await?;
-    let changed = compare_with_saved_files(folder_scan, &saved_files, scope);
-
-    let removed =
-        remove_files_that_are_gone(db, source_id, folder, changed.no_longer_listed).await?;
-    let counts =
-        match_and_save_candidates(db, metadata_providers, source_id, changed.to_save).await?;
-
-    tracing::event!(
-        name: "sources.import.finished",
-        Level::INFO,
-        import.listed = listed_count,
-        import.matched = counts.matched,
-        import.unmatched = counts.unmatched,
-        import.failed = counts.failed,
-        import.missing = missing_count,
-        import.unreadable = unreadable_count,
-        import.removed = removed.media_files,
-        import.subtitle_files_saved = counts.saved.subtitle_files_saved,
-        import.subtitle_files_removed =
-            counts.saved.subtitle_files_removed + removed.subtitle_files,
-        "imported the Source's files",
-    );
-    Ok(())
+    // Always save that the import finished, whatever it did: a Radarr that doesn't answer mustn't
+    // leave the Source importing for an hour
+    store::set_import_finished(db, source_id).await?;
+    imported
 }
 
 /// Returns the folder the Source's paths are relative to: a Filesystem Source's folder, or the
@@ -322,26 +313,6 @@ fn stamps_by_path(subtitle_files: &[SubtitleFile]) -> HashMap<String, FileStamp>
         .collect()
 }
 
-/// Deletes the Media Files the Source no longer lists and that are gone from disk, with their
-/// Subtitle Files, and returns how many of each went. A file WatchClub can't look at stays, so
-/// that a folder it can't read keeps its Media Files.
-async fn remove_files_that_are_gone(
-    db: &Pool,
-    source_id: SourceId,
-    folder: &Path,
-    no_longer_listed: Vec<String>,
-) -> anyhow::Result<RemovedCounts> {
-    if no_longer_listed.is_empty() {
-        return Ok(RemovedCounts::default());
-    }
-
-    let gone = disk::find_missing_files(folder, no_longer_listed).await?;
-    if gone.is_empty() {
-        return Ok(RemovedCounts::default());
-    }
-    store::delete_media_files(db, source_id, &gone).await
-}
-
 /// Saves the candidates as Media Files with their Subtitle Files, in batches of 500, after
 /// matching to their Movie those that need it.
 ///
@@ -359,11 +330,37 @@ async fn match_and_save_candidates(
     for batch in candidates.chunks_mut(BATCH_SIZE) {
         let mut files = Vec::with_capacity(batch.len());
         for candidate in batch.iter_mut() {
-            let Some(match_update) =
-                match_candidate(db, metadata_providers, candidate, &mut counts).await
-            else {
-                continue;
+            // A candidate whose video didn't change keeps the Parts it holds: only its Subtitle
+            // Files changed
+            let match_update = if candidate.needs_matching {
+                match matching::match_movie(db, metadata_providers, &candidate.candidate.identity)
+                    .await
+                {
+                    Ok(Some(media_id)) => {
+                        counts.matched += 1;
+                        MatchUpdate::Matched(media_id)
+                    }
+                    Ok(None) => {
+                        counts.unmatched += 1;
+                        MatchUpdate::Unmatched
+                    }
+                    // The candidate isn't saved, which leaves it as it is until the next import
+                    Err(error) => {
+                        counts.failed += 1;
+                        tracing::event!(
+                            name: "sources.import.match_failed",
+                            Level::WARN,
+                            file.path = %candidate.candidate.path,
+                            exception.message = %format_args!("{error:#}"),
+                            "failed to find the Movie of a file, which the next import tries again",
+                        );
+                        continue;
+                    }
+                }
+            } else {
+                MatchUpdate::Keep
             };
+
             files.push(FileToSave {
                 path: std::mem::take(&mut candidate.candidate.path),
                 stamp: candidate.stamp,
@@ -378,41 +375,6 @@ async fn match_and_save_candidates(
     }
 
     Ok(counts)
-}
-
-/// Returns what saving the candidate does to the Parts it holds, or None when its matching failed,
-/// which leaves it as it is until the next import.
-async fn match_candidate(
-    db: &Pool,
-    metadata_providers: &MetadataProviders,
-    candidate: &CandidateToSave,
-    counts: &mut ImportedCounts,
-) -> Option<MatchUpdate> {
-    if !candidate.needs_matching {
-        return Some(MatchUpdate::Keep);
-    }
-
-    match matching::match_movie(db, metadata_providers, &candidate.candidate.identity).await {
-        Ok(Some(media_id)) => {
-            counts.matched += 1;
-            Some(MatchUpdate::Matched(media_id))
-        }
-        Ok(None) => {
-            counts.unmatched += 1;
-            Some(MatchUpdate::Unmatched)
-        }
-        Err(error) => {
-            counts.failed += 1;
-            tracing::event!(
-                name: "sources.import.match_failed",
-                Level::WARN,
-                file.path = %candidate.candidate.path,
-                exception.message = %format_args!("{error:#}"),
-                "failed to find the Movie of a file, which the next import tries again",
-            );
-            None
-        }
-    }
 }
 
 /// Logs the files the Source lists that WatchClub couldn't look at, with a few of their paths
