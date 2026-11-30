@@ -5,6 +5,7 @@
 
 pub mod instance_administrator;
 pub mod invitations;
+pub mod jobs;
 pub mod preferences;
 pub mod sessions;
 mod token;

@@ -11,7 +11,7 @@ use watch_club::domain::{
 };
 use wiremock::{
     Mock, ResponseTemplate,
-    matchers::{header, method, path, query_param},
+    matchers::{header, method, path, query_param, query_param_is_missing},
 };
 
 use crate::support::{
@@ -648,6 +648,113 @@ async fn fetch_is_none_when_tmdb_has_nothing_with_the_id() {
         .await;
 
     let found = tmdb.client().fetch_tv_show(TmdbId::new(194)).await.unwrap();
+
+    assert_eq!(found, None);
+}
+
+#[tokio::test]
+async fn find_movie_by_imdb_id_returns_the_first_movie_tmdb_knows_with_it() {
+    let tmdb = FakeTmdb::start().await;
+    Mock::given(method("GET"))
+        .and(path("/find/tt0211915"))
+        .and(query_param("external_source", "imdb_id"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "movie_results": [{"id": 194}, {"id": 195}],
+            "person_results": [],
+            "tv_results": [],
+        })))
+        .expect(1)
+        .mount(&tmdb.server)
+        .await;
+
+    let found = tmdb
+        .client()
+        .find_movie_by_imdb_id("tt0211915")
+        .await
+        .unwrap();
+
+    assert_eq!(found, Some(TmdbId::new(194)));
+}
+
+#[tokio::test]
+async fn find_movie_by_imdb_id_is_none_when_tmdb_knows_no_movie_with_it() {
+    let tmdb = FakeTmdb::start().await;
+    tmdb.answer(
+        "/find/tt0000001",
+        json!({"movie_results": [], "person_results": [], "tv_results": []}),
+    )
+    .await;
+
+    let found = tmdb
+        .client()
+        .find_movie_by_imdb_id("tt0000001")
+        .await
+        .unwrap();
+
+    assert_eq!(found, None);
+}
+
+#[tokio::test]
+async fn find_movie_by_title_returns_the_best_match_of_the_year() {
+    let tmdb = FakeTmdb::start().await;
+    Mock::given(method("GET"))
+        .and(path("/search/movie"))
+        .and(query_param("query", "Amélie"))
+        .and(query_param("primary_release_year", "2001"))
+        .and(query_param("include_adult", "false"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(search_page(
+            1,
+            1,
+            &json!([movie(194, "Amélie"), movie(195, "Amélie again")]),
+        )))
+        .expect(1)
+        .mount(&tmdb.server)
+        .await;
+
+    let found = tmdb
+        .client()
+        .find_movie_by_title("Amélie", Some(2001))
+        .await
+        .unwrap();
+
+    assert_eq!(found, Some(TmdbId::new(194)));
+}
+
+#[tokio::test]
+async fn find_movie_by_title_searches_every_year_when_the_file_names_none() {
+    let tmdb = FakeTmdb::start().await;
+    Mock::given(method("GET"))
+        .and(path("/search/movie"))
+        .and(query_param_is_missing("primary_release_year"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(search_page(
+            1,
+            1,
+            &json!([movie(194, "Amélie")]),
+        )))
+        .expect(1)
+        .mount(&tmdb.server)
+        .await;
+
+    let found = tmdb
+        .client()
+        .find_movie_by_title("Amélie", None)
+        .await
+        .unwrap();
+
+    assert_eq!(found, Some(TmdbId::new(194)));
+}
+
+#[tokio::test]
+async fn find_movie_by_title_is_none_when_no_movie_matches() {
+    let tmdb = FakeTmdb::start().await;
+    tmdb.answer("/search/movie", search_page(1, 1, &json!([])))
+        .await;
+
+    let found = tmdb
+        .client()
+        .find_movie_by_title("Amélie", Some(2001))
+        .await
+        .unwrap();
 
     assert_eq!(found, None);
 }

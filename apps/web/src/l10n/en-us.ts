@@ -97,13 +97,15 @@ export default {
   sources: {
     actions: 'Actions for {{source}}',
     add: 'Add {{type}} source',
+    alreadyImporting:
+      'An import is already in progress for this source. Wait for it to finish before starting another.',
     configured: 'Source configured',
     connectionErrors: {
       invalidApiKey:
         "This API key doesn't work with {{app}}. Find yours in {{app}} under Settings > General.",
       invalidServarrUrl: 'Could not connect to {{app}} at this URL.',
     },
-    delete: 'Delete…',
+    delete: 'Delete',
     deleted: 'Source deleted',
     deleteDialog: {
       confirm: 'Delete source',
@@ -115,6 +117,8 @@ export default {
     description:
       "Sources are where WatchClub finds its videos, and where it sends your friends' requests.",
     edit: 'Edit',
+    fileCount_one: '{{count, number}} media file',
+    fileCount_other: '{{count, number}} media files',
     filesystemForm: {
       create: 'Create source',
       createDescription: 'Choose what to import from your filesystem.',
@@ -131,6 +135,17 @@ export default {
       notAbsolute: "Enter the folder's full path, such as /media/movies.",
       notFound: "We can't find this folder on WatchClub's server. Check the path.",
     },
+    importDialog: {
+      allFiles: 'All files',
+      allFilesDescription: 'Every file again, even the ones that did not change.',
+      intro: 'We import the movies of this source:',
+      newAndChanged: 'New and changed files',
+      newAndChangedDescription: 'The files we have not imported yet, and those that changed since.',
+      title: 'Run import',
+    },
+    importFailed: "We couldn't start the import. Try again in a moment.",
+    importing: 'Importing',
+    importStarted: 'Import started',
     mediaTypes: {
       movie: 'Movie',
       sportsEvent: 'Sports event',
@@ -143,6 +158,7 @@ export default {
     rootFolderErrors: {
       noneInApp: '{{app}} has no root folders. Add one in {{app}}, then connect again.',
     },
+    runImport: 'Run import',
     servarrForm: {
       add: 'Add source',
       apiKey: 'API key',
@@ -193,6 +209,8 @@ export default {
         name: 'Sportarr',
       },
     },
+    unmatchedFileCount_one: '{{count, number}} unmatched',
+    unmatchedFileCount_other: '{{count, number}} unmatched',
     updated: 'Source updated',
   },
   toaster: {

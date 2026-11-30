@@ -1,4 +1,5 @@
 mod image;
+mod matching;
 mod metadata {
     mod hardcover;
     mod sportarr;
@@ -7,7 +8,7 @@ mod metadata {
 
 use std::num::NonZeroU32;
 
-use jiff::civil::date;
+use jiff::{SignedDuration, civil::date};
 use serde_json::json;
 use sqlx::PgPool;
 use watch_club::{
@@ -19,7 +20,7 @@ use watch_club::{
             metadata::{HardcoverId, MetadataProviders, SportarrId, TmdbId},
         },
     },
-    jobs::{self, JobContext},
+    jobs,
 };
 use watch_club_test_macros::database_test;
 use wiremock::{
@@ -355,10 +356,7 @@ async fn refresh_saves_what_changed_and_deletes_the_episodes_tmdb_no_longer_list
     refreshed_tmdb
         .answer_in("/tv/87108", Locale::FrFr, french)
         .await;
-    let context = JobContext {
-        db: db.clone(),
-        metadata_providers: refreshed_tmdb.metadata_providers(),
-    };
+    let context = support::job_context_with(&db, refreshed_tmdb.metadata_providers());
     contents::get_by_external_id(&db, &context.metadata_providers, chernobyl(), Locale::EnUs)
         .await
         .unwrap()
@@ -409,6 +407,95 @@ async fn refresh_keeps_a_content_tmdb_no_longer_knows(db: PgPool) {
     assert_eq!(content, saved);
 }
 
+#[database_test]
+async fn save_if_stale_saves_a_content_nobody_opened_yet(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    tmdb.answer_fixtures().await;
+
+    let content_id = contents::save_if_stale(
+        &db,
+        &tmdb.metadata_providers(),
+        &amelie(),
+        SignedDuration::from_mins(15),
+    )
+    .await
+    .unwrap();
+
+    let saved = contents::get_by_external_id(
+        &db,
+        &support::unreachable_metadata_providers(),
+        amelie(),
+        Locale::EnUs,
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(content_id, Some(saved.id));
+}
+
+#[database_test]
+async fn save_if_stale_leaves_a_content_saved_in_the_last_max_age_alone(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    tmdb.answer_fixtures().await;
+    let max_age = SignedDuration::from_mins(15);
+    let saved = contents::save_if_stale(&db, &tmdb.metadata_providers(), &amelie(), max_age)
+        .await
+        .unwrap();
+
+    // TMDB isn't called again: nothing answers these Metadata Providers
+    let content_id = contents::save_if_stale(
+        &db,
+        &support::unreachable_metadata_providers(),
+        &amelie(),
+        max_age,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(content_id, saved);
+}
+
+#[database_test]
+async fn save_if_stale_saves_a_content_saved_over_max_age_ago_again(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    tmdb.answer_fixtures().await;
+    let providers = tmdb.metadata_providers();
+    let max_age = SignedDuration::from_mins(15);
+    let saved = contents::save_if_stale(&db, &providers, &amelie(), max_age)
+        .await
+        .unwrap()
+        .unwrap();
+    make_stale(&db, saved).await;
+
+    let content_id = contents::save_if_stale(&db, &providers, &amelie(), max_age)
+        .await
+        .unwrap();
+
+    assert_eq!(content_id, Some(saved));
+    assert!(refreshed_recently(&db, saved).await);
+}
+
+#[database_test]
+async fn save_if_stale_is_none_when_its_metadata_provider_doesnt_know_it(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    // Answers 404 to every request
+    let tmdb = FakeTmdb::start().await;
+
+    let content_id = contents::save_if_stale(
+        &db,
+        &tmdb.metadata_providers(),
+        &amelie(),
+        SignedDuration::from_mins(15),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(content_id, None);
+}
+
 /// Returns the External ID of the Movie of `fixtures/tmdb`, Amélie.
 fn amelie() -> ExternalContentId {
     ExternalContentId::Movie(TmdbId::new(fake_tmdb::MOVIE_ID))
@@ -428,6 +515,21 @@ async fn make_stale(db: &Pool, content_id: ContentId) {
     .execute(db)
     .await
     .unwrap();
+}
+
+/// Returns whether the Content was saved from its Metadata Provider in the last minute.
+async fn refreshed_recently(db: &Pool, content_id: ContentId) -> bool {
+    sqlx::query_scalar!(
+        r#"
+        SELECT metadata_refreshed_at > now() - interval '1 minute' AS "recently!"
+        FROM contents
+        WHERE id = $1
+        "#,
+        content_id as ContentId,
+    )
+    .fetch_one(db)
+    .await
+    .unwrap()
 }
 
 /// Returns the number of refreshes of a Content waiting in the queue.

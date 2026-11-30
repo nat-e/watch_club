@@ -32,6 +32,15 @@ export function isServarrSource(source: api.Source): source is ServarrSource {
 /** The query of every Source, oldest first. */
 export const sourcesQuery = queryOptions(api.listSourcesOptions());
 
+/** The failure of an import of a Source that already has one waiting or running. */
+export class AlreadyImportingError extends Error {
+  override readonly name = 'AlreadyImportingError';
+
+  constructor() {
+    super('an import for the Source waits or runs');
+  }
+}
+
 /** The failure of a connection to an app that isn't at the URL, or that rejected the API key. */
 export class ConnectionRefusedError extends Error {
   override readonly name = 'ConnectionRefusedError';
@@ -156,6 +165,31 @@ export const saveSourceMutation = mutationOptions({
       }
     }
     throw error;
+  },
+});
+
+/** The import to run for a Source: the Source, and which of its files it brings in. */
+interface MediaImportStart {
+  id: api.SourceId;
+  scope: api.MediaImport['scope'];
+}
+
+/**
+ * The mutation that runs an import for the Source, of the files in the scope, then refreshes the
+ * Sources. It throws an `AlreadyImportingError` when an import for the Source already waits or
+ * runs, and the API's error for other failures.
+ */
+export const mediaImportMutation = mutationOptions({
+  mutationFn: async ({id, scope}: MediaImportStart, {client: queryClient}) => {
+    const {error} = await api.queueMediaImport({path: {id}, body: {scope}});
+    if (error) {
+      if (!(error instanceof api.UnexpectedError) && error.code === 'already_importing') {
+        throw new AlreadyImportingError();
+      }
+      throw error;
+    }
+    // The Source's card then says that an import waits or runs
+    await queryClient.invalidateQueries({queryKey: sourcesQuery.queryKey});
   },
 });
 

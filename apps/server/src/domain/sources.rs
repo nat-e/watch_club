@@ -6,8 +6,12 @@
 //! `filesystem` or `servarr`, creates and updates its own, and `servarr` also tests the connection
 //! to Radarr, Sonarr and Sportarr apps. The `sources` table has a column for each Source
 //! Configuration's setting: each Source Type fills its own, which the table's constraints check.
+//!
+//! `media_imports` brings the files of the Sources that import into WatchClub.
 
 pub mod filesystem;
+pub mod jobs;
+pub mod media_imports;
 pub mod servarr;
 
 use std::fmt::{self, Display, Formatter};
@@ -103,6 +107,24 @@ impl Source {
             Self::Servarr { app, .. } => app.media_type(),
         }
     }
+
+    /// Returns whether the Source imports its files: Radarr Sources and Filesystem Sources of
+    /// Movies, for now.
+    pub const fn can_import(&self) -> bool {
+        match self {
+            Self::Filesystem { media_type, .. } => matches!(media_type, MediaType::Movie),
+            Self::Servarr { app, .. } => matches!(app, ServarrApp::Radarr),
+        }
+    }
+}
+
+/// What the card of a Source that imports shows of its imports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ImportStatus {
+    /// Whether an import for the Source waits or runs
+    pub is_importing: bool,
+    pub file_count: i64,
+    pub unmatched_file_count: i64,
 }
 
 /// The reason a Source wasn't updated.
@@ -142,6 +164,69 @@ pub async fn list(db: &Pool) -> anyhow::Result<Vec<Source>> {
     .context("failed to list the Sources")?;
 
     Ok(rows.into_iter().map(SourceRow::into_source).collect())
+}
+
+/// Returns every Source, oldest first, with its `ImportStatus`, or None when it can't import
+/// yet.
+#[tracing::instrument(skip_all)]
+pub async fn list_with_import_statuses(
+    db: &Pool,
+) -> anyhow::Result<Vec<(Source, Option<ImportStatus>)>> {
+    let rows = sqlx::query!(
+        r#"
+        SELECT s.id, s.source_type, s.media_type, s.path, s.url, s.quality_profile_id,
+            s.quality_profile_name, s.root_folder_path, s.local_root_folder_path,
+            -- An import waits or runs when it was queued after the last one finished and less
+            -- than an hour ago: an import job stops after 59 minutes, so an older one crashed
+            coalesce(
+                s.last_import_queued_at > coalesce(s.last_import_finished_at, '-infinity')
+                    AND s.last_import_queued_at > now() - interval '1 hour',
+                false
+            ) AS "is_importing!",
+            files.count AS "file_count!",
+            files.unmatched AS "unmatched_file_count!"
+        FROM sources s
+        CROSS JOIN LATERAL (
+            SELECT count(*) AS count,
+                count(*) FILTER (
+                    WHERE NOT EXISTS (
+                        SELECT FROM media_file_parts p WHERE p.media_file_id = f.id
+                    )
+                ) AS unmatched
+            FROM media_files f
+            WHERE f.source_id = s.id
+        ) files
+        ORDER BY s.inserted_at, s.id
+        "#
+    )
+    .with_operation("SELECT", "sources")
+    .fetch_all(db)
+    .await
+    .context("failed to list the Sources with their imports")?;
+
+    Ok(rows
+        .into_iter()
+        .map(|row| {
+            let source = SourceRow {
+                id: row.id,
+                source_type: row.source_type,
+                media_type: row.media_type,
+                path: row.path,
+                url: row.url,
+                quality_profile_id: row.quality_profile_id,
+                quality_profile_name: row.quality_profile_name,
+                root_folder_path: row.root_folder_path,
+                local_root_folder_path: row.local_root_folder_path,
+            }
+            .into_source();
+            let status = source.can_import().then_some(ImportStatus {
+                is_importing: row.is_importing,
+                file_count: row.file_count,
+                unmatched_file_count: row.unmatched_file_count,
+            });
+            (source, status)
+        })
+        .collect())
 }
 
 /// Returns the Source with this ID, or None when there's none.

@@ -11,7 +11,7 @@ use sqlx::types::Json;
 use sqlx_otel::QueryAnnotateExt;
 
 use super::{
-    Content, ContentId, ContentType, Credit, ExternalContentId, Media, MediaType,
+    Content, ContentId, ContentType, Credit, ExternalContentId, Media, MediaId, MediaType,
     metadata::ContentMetadata,
 };
 use crate::{
@@ -46,8 +46,8 @@ pub(super) async fn save(db: &Pool, metadata: &ContentMetadata) -> anyhow::Resul
     Ok(content_id)
 }
 
-/// Returns the saved Content with this External ID, with its texts in the Locale, or None when
-/// nobody opened it yet.
+/// Returns the saved Content with this External ID, with its texts in the Locale, or None when it
+/// isn't saved.
 pub(super) async fn find_by_external_id(
     db: &Pool,
     external_content_id: &ExternalContentId,
@@ -127,6 +127,48 @@ pub(super) async fn find_by_external_id(
         content,
         refreshed_at: row.metadata_refreshed_at.to_jiff(),
     }))
+}
+
+/// Returns the ID of the saved Content with this External ID, and when it was last saved from its
+/// Metadata Provider, or None when it isn't saved.
+pub(super) async fn find_id_and_refreshed_at(
+    db: &Pool,
+    external_content_id: &ExternalContentId,
+) -> anyhow::Result<Option<(ContentId, Timestamp)>> {
+    let content_type = external_content_id.content_type();
+    let row = sqlx::query!(
+        r#"
+        SELECT id, metadata_refreshed_at
+        FROM contents
+        WHERE content_type = $1 AND metadata_provider = $2 AND main_external_id = $3
+        "#,
+        content_type as ContentType,
+        content_type.metadata_provider() as _,
+        external_content_id.external_id(),
+    )
+    .with_operation("SELECT", "contents")
+    .fetch_optional(db)
+    .await
+    .context("failed to find a Content")?;
+
+    Ok(row.map(|row| (row.id, row.metadata_refreshed_at.to_jiff())))
+}
+
+/// Returns the ID of the saved Movie's one Media, or None when there's no such Movie.
+pub(super) async fn find_movie_media_id(
+    db: &Pool,
+    content_id: ContentId,
+) -> anyhow::Result<Option<MediaId>> {
+    let media_id = sqlx::query_scalar!(
+        "SELECT id FROM media WHERE content_id = $1 AND media_type = 'movie'",
+        content_id as ContentId,
+    )
+    .with_operation("SELECT", "media")
+    .fetch_optional(db)
+    .await
+    .context("failed to find a Movie's Media")?;
+
+    Ok(media_id)
 }
 
 /// Returns the Content's Media in order, such as a TV Show's Episodes by season and episode, with

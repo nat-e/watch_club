@@ -2471,7 +2471,7 @@
     },
     "/api/sources": {
       "get": {
-        "summary": "Returns every Source, oldest first.",
+        "summary": "Returns every Source, oldest first, with what its imports brought in.",
         "operationId": "list_sources",
         "responses": {
           "200": {
@@ -3314,6 +3314,226 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody_DeleteSourceRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "instance_administrator"
+            ]
+          },
+          {
+            "session_token": [
+              "instance_administrator"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/sources/{id}/media-imports": {
+      "post": {
+        "summary": "Runs an import for the Source, of its new and changed files or of all of them, which a job\ncarries out.",
+        "operationId": "queue_media_import",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The Source's ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SourceId"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The import is queued"
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Instance Administrator can do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "forbidden"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There's no Source that imports with this ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_QueueMediaImportRequestError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An import for the Source waits or runs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_QueueMediaImportRequestError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "payload_too_large"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body isn't JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unsupported_media_type"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
                 }
               }
             }
@@ -4982,6 +5202,56 @@
         ],
         "description": "The body of every error response: the error's `code` and details, and a message."
       },
+      "ErrorBody_QueueMediaImportRequestError": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "not_found"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "already_importing"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "The failures of a request to run an import for a Source."
+          },
+          {
+            "type": "object",
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "The failure in English, for developers rather than users"
+              }
+            }
+          }
+        ],
+        "description": "The body of every error response: the error's `code` and details, and a message."
+      },
       "ErrorBody_RedeemInvitationRequestError": {
         "allOf": [
           {
@@ -5431,6 +5701,39 @@
           }
         }
       },
+      "ImportScope": {
+        "type": "string",
+        "description": "Which files of its Source a Media Import processes: those not imported yet and those that\nchanged since, or all of them.",
+        "enum": [
+          "new_and_changed",
+          "all"
+        ]
+      },
+      "ImportStatus": {
+        "type": "object",
+        "description": "What a Source's card shows of its imports.",
+        "required": [
+          "is_importing",
+          "file_count",
+          "unmatched_file_count"
+        ],
+        "properties": {
+          "file_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The number of its Media Files"
+          },
+          "is_importing": {
+            "type": "boolean",
+            "description": "Whether an import for the Source waits or runs"
+          },
+          "unmatched_file_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The number of its Media Files whose Media WatchClub didn't find"
+          }
+        }
+      },
       "Instance": {
         "type": "object",
         "description": "The information apps need about the WatchClub instance, which they read before signing in too.",
@@ -5680,6 +5983,19 @@
         "format": "uuid",
         "description": "The unique ID of a Media."
       },
+      "MediaImport": {
+        "type": "object",
+        "description": "The import to run for a Source: which of its files it brings in.",
+        "required": [
+          "scope"
+        ],
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/ImportScope",
+            "description": "The files to import: those not imported yet and those that changed since, or all of them"
+          }
+        }
+      },
       "MediaType": {
         "type": "string",
         "description": "The kind of a Media, which tells the Content Type it belongs to.",
@@ -5827,6 +6143,39 @@
             "type": "string"
           }
         }
+      },
+      "QueueMediaImportRequestError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_found"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "already_importing"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The failures of a request to run an import for a Source."
       },
       "RedeemInvitationRequestError": {
         "oneOf": [
@@ -6174,11 +6523,23 @@
           "url",
           "quality_profile",
           "root_folder_path",
-          "local_root_folder_path"
+          "local_root_folder_path",
+          "import_status"
         ],
         "properties": {
           "id": {
             "$ref": "#/components/schemas/SourceId"
+          },
+          "import_status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImportStatus",
+                "description": "What its imports brought in, null when it can't import yet, and null in the answer to a\nsave, which only `GET /sources` fills"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "local_root_folder_path": {
             "type": [
@@ -6234,11 +6595,23 @@
               "id",
               "media_type",
               "path",
+              "import_status",
               "type"
             ],
             "properties": {
               "id": {
                 "$ref": "#/components/schemas/SourceId"
+              },
+              "import_status": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ImportStatus",
+                    "description": "What its imports brought in, null when it can't import yet, and null in the answer to a\nsave, which only `GET /sources` fills"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "media_type": {
                 "$ref": "#/components/schemas/MediaType"

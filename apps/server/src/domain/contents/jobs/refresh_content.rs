@@ -18,14 +18,7 @@ impl Job for RefreshContent {
     const KIND: &'static str = "refresh_content";
 
     async fn run(self, context: &JobContext) -> Result<(), JobError> {
-        // On the heap: fetching a TV Show's seasons makes a large future, which would make every
-        // job's as large
-        Box::pin(contents::refresh(
-            &context.db,
-            &context.metadata_providers,
-            self.content_id,
-        ))
-        .await?;
+        contents::refresh(&context.db, &context.metadata_providers, self.content_id).await?;
         Ok(())
     }
 }

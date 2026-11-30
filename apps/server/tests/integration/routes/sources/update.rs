@@ -40,7 +40,14 @@ async fn answers_with_the_updated_source(db: PgPool) {
     assert_eq!(response.status, StatusCode::OK, "{response:?}");
     assert_eq!(
         response.body,
-        json!({ "id": id, "type": "filesystem", "media_type": "movie", "path": OTHER_FOLDER })
+        json!({
+            "id": id,
+            "type": "filesystem",
+            "media_type": "movie",
+            "path": OTHER_FOLDER,
+            // The Sources list carries what a Source's imports brought in
+            "import_status": null,
+        })
     );
 }
 

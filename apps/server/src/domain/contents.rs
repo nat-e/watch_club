@@ -6,7 +6,9 @@
 //! Metadata Provider once their Content is saved.
 
 mod image;
+pub mod jobs;
 mod localizations;
+pub mod matching;
 pub mod metadata;
 mod store;
 
@@ -25,17 +27,17 @@ use utoipa::{
 };
 use uuid::Uuid;
 
-use self::metadata::{HardcoverId, MetadataProvider, MetadataProviders, SportarrId, TmdbId};
 pub use self::{
     image::{Image, ImageSource},
     localizations::{ContentTranslations, Language, MediaTranslations, Translations},
     store::list_media,
 };
-use super::accounts::preferences::Locale;
-use crate::{
-    db::Pool,
-    jobs::{self, RefreshContent},
+use self::{
+    jobs::RefreshContent,
+    metadata::{HardcoverId, MetadataProvider, MetadataProviders, SportarrId, TmdbId},
 };
+use super::accounts::preferences::Locale;
+use crate::db::Pool;
 
 /// The time after which a view of a Content queues a job that saves it again
 const REFRESH_AFTER: SignedDuration = SignedDuration::from_hours(24);
@@ -365,7 +367,7 @@ pub async fn get_by_external_id(
             let refresh = RefreshContent {
                 content_id: saved.content.id,
             };
-            if let Err(error) = jobs::enqueue(db, refresh).await {
+            if let Err(error) = crate::jobs::enqueue(db, refresh).await {
                 tracing::event!(
                     name: "contents.refresh.queue_failed",
                     Level::WARN,
@@ -385,6 +387,40 @@ pub async fn get_by_external_id(
         .await?
         .context("the Content just saved is missing")?;
     Ok(Some(saved.content))
+}
+
+/// Saves the Content from its Metadata Provider when it isn't saved or was saved over `max_age`
+/// ago, and returns its ID, or None when its Metadata Provider doesn't know it.
+///
+/// Unlike `refresh`, it also saves a Content nobody opened yet, and leaves alone one saved in the
+/// last `max_age`, so that an import of many files of the same Content fetches it once.
+#[tracing::instrument(
+    skip_all,
+    fields(
+        content.type = ?external_content_id.content_type(),
+        content.external_id = %external_content_id.external_id(),
+    ),
+)]
+pub async fn save_if_stale(
+    db: &Pool,
+    metadata_providers: &MetadataProviders,
+    external_content_id: &ExternalContentId,
+    max_age: SignedDuration,
+) -> anyhow::Result<Option<ContentId>> {
+    let saved = store::find_id_and_refreshed_at(db, external_content_id).await?;
+    if let Some((content_id, refreshed_at)) = saved
+        && refreshed_at > Timestamp::now() - max_age
+    {
+        return Ok(Some(content_id));
+    }
+
+    // A Content its Metadata Provider no longer knows counts as missing, even when it's saved:
+    // matching then goes on to the next way of finding it
+    let Some(metadata) = metadata_providers.fetch(external_content_id).await? else {
+        return Ok(None);
+    };
+    let content_id = store::save(db, &metadata).await?;
+    Ok(Some(content_id))
 }
 
 /// Saves the Content again, as its Metadata Provider has it now. When its Metadata Provider no

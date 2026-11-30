@@ -192,6 +192,28 @@ impl ApiClient {
         response.error_for_status()?.json().await
     }
 
+    /// GETs the JSON at `route`, like `get_required`, but gives the service `timeout` to answer
+    /// rather than the client's usual 10 s, as for an answer as large as an app's whole library.
+    ///
+    /// # Panics
+    ///
+    /// When `route` has more or fewer `{…}` than `args`.
+    pub(crate) async fn get_required_within<T: DeserializeOwned>(
+        &self,
+        route: &'static str,
+        args: &[&str],
+        params: &[(&str, &str)],
+        timeout: Duration,
+    ) -> Result<T, reqwest::Error> {
+        let request = self
+            .http
+            .get(self.url(route, args))
+            .query(params)
+            .timeout(timeout);
+        let response = self.send(request, format!("GET {route}")).await?;
+        response.error_for_status()?.json().await
+    }
+
     /// POSTs `body` as JSON to `route`, such as `/graphql`, and returns the JSON the service answers.
     pub(crate) async fn post<T: DeserializeOwned>(
         &self,

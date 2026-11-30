@@ -32,6 +32,11 @@ async fn lists_each_source_with_its_type_and_without_its_api_key(db: PgPool) {
                 "type": "filesystem",
                 "media_type": "movie",
                 "path": FOLDER,
+                "import_status": {
+                    "is_importing": false,
+                    "file_count": 0,
+                    "unmatched_file_count": 0,
+                },
             },
             {
                 "id": app.body["id"],
@@ -41,6 +46,11 @@ async fn lists_each_source_with_its_type_and_without_its_api_key(db: PgPool) {
                 "quality_profile": { "id": 4, "name": "HD-1080p" },
                 "root_folder_path": "/movies",
                 "local_root_folder_path": null,
+                "import_status": {
+                    "is_importing": false,
+                    "file_count": 0,
+                    "unmatched_file_count": 0,
+                },
             },
         ])
     );

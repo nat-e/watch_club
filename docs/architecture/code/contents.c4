@@ -116,6 +116,12 @@ model {
           doc 'Saves the Content again, as its Metadata Provider has it now.'
         }
       }
+      save_if_stale = function 'save_if_stale' {
+        metadata {
+          signature '(external_content_id, max_age) -> Option<ContentId>'
+          doc 'Saves the Content from its Metadata Provider when it isn\'t saved or was saved over `max_age` ago, and returns its ID, or None when its Metadata Provider doesn\'t know it.'
+        }
+      }
     }
 
     image = module 'contents::image' {
@@ -192,6 +198,18 @@ model {
           metadata {
             signature '(id) -> Option<ContentMetadata>'
             doc 'Returns the TV Show with this ID, with its TV Show Episodes from season 1, in every language TMDB has them, or None when TMDB doesn\'t know it.'
+          }
+        }
+        find_movie_by_imdb_id = function 'find_movie_by_imdb_id' {
+          metadata {
+            signature '(imdb_id) -> Option<TmdbId>'
+            doc 'Returns the TMDB ID of the Movie with this IMDb ID, or None when TMDB has none.'
+          }
+        }
+        find_movie_by_title = function 'find_movie_by_title' {
+          metadata {
+            signature '(title, year) -> Option<TmdbId>'
+            doc 'Returns the TMDB ID of the Movie that best matches the title, out that year when there is one, or None when none matches.'
           }
         }
       }
@@ -280,7 +298,7 @@ model {
       find_by_external_id = function 'find_by_external_id' {
         metadata {
           signature '(external_content_id, locale) -> Option<SavedContent>'
-          doc 'Returns the saved Content with this External ID, with its texts in the Locale, or None when nobody opened it yet.'
+          doc 'Returns the saved Content with this External ID, with its texts in the Locale, or None when it isn\'t saved.'
           visibility 'pub(super)'
         }
       }
@@ -295,6 +313,51 @@ model {
           signature '(content_id) -> Option<ExternalContentId>'
           doc 'Returns the External ID of the Content with this ID, or None when there\'s no such Content.'
           visibility 'pub(super)'
+        }
+      }
+      find_id_and_refreshed_at = function 'find_id_and_refreshed_at' {
+        metadata {
+          signature '(external_content_id) -> Option<(ContentId, Timestamp)>'
+          doc 'Returns the ID of the saved Content with this External ID, and when it was last saved from its Metadata Provider, or None when it isn\'t saved.'
+          visibility 'pub(super)'
+        }
+      }
+      find_movie_media_id = function 'find_movie_media_id' {
+        metadata {
+          signature '(content_id) -> Option<MediaId>'
+          doc 'Returns the ID of the saved Movie\'s one Media, or None when there\'s no such Movie.'
+          visibility 'pub(super)'
+        }
+      }
+    }
+
+    jobs = module 'contents::jobs' {
+      metadata {
+        doc 'The background jobs of the Contents domain, one kind per file. `crate::jobs` runs them.'
+      }
+      RefreshContent = struct 'struct RefreshContent' {
+        metadata {
+          doc 'The refresh of a Content\'s metadata, so that its next views show what changed.'
+        }
+        content_id = field 'content_id' { metadata { type 'ContentId' } }
+      }
+    }
+
+    matching = module 'contents::matching' {
+      metadata {
+        doc 'Matching: finding the Content and Media a file holds, from what the file says of them, at the Metadata Provider of its Content Type.'
+      }
+      MovieIdentity = struct 'struct MovieIdentity' {
+        metadata { doc 'What a file says of the Movie it holds, which finds the Movie at TMDB.' }
+        tmdb_id = field 'tmdb_id' { metadata { type 'Option<TmdbId>' } }
+        imdb_id = field 'imdb_id' { metadata { type 'Option<String>' doc 'Such as `tt0133093`' } }
+        title_ = field 'title' { metadata { type 'Option<String>' } }
+        year = field 'year' { metadata { type 'Option<i16>' doc 'The year it came out' } }
+      }
+      match_movie = function 'match_movie' {
+        metadata {
+          signature '(identity) -> Option<MediaId>'
+          doc 'Finds the Movie that the identity describes at TMDB, by its TMDB ID, else its IMDb ID, else its title and year, saves it unless it was saved in the last 15 minutes, and returns its Media, or None when no step finds it.'
         }
       }
     }

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT api_key_encrypted AS \"api_key!: EncryptedSecret\"\n        FROM sources\n        WHERE id = $1 AND source_type = 'radarr'\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "api_key!: EncryptedSecret",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "sources",
+            "name": "api_key_encrypted"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "1e07b29fd2424eabd9824c5a3aaa1cfdad6ad467d21a89e9c965b043b7fd19b4"
+}

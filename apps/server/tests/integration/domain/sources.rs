@@ -3,6 +3,7 @@
 //! connection to the apps.
 
 mod filesystem;
+mod media_imports;
 mod servarr;
 
 use sqlx::PgPool;

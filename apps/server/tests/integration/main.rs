@@ -60,6 +60,7 @@ mod routes {
         mod create;
         mod delete;
         mod list;
+        mod queue_media_import;
         mod test_servarr_connection;
         mod update;
     }

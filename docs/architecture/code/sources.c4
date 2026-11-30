@@ -31,6 +31,26 @@ model {
         }
       }
       delete = function 'delete' { metadata { signature '(id)' doc 'Deletes the Source.' } }
+      can_import = function 'Source::can_import' {
+        metadata {
+          signature '() -> bool'
+          doc 'Returns whether the Source imports its files: Radarr Sources and Filesystem Sources of Movies, for now.'
+        }
+      }
+      ImportStatus = struct 'struct ImportStatus' {
+        metadata { doc 'What the card of a Source that imports shows of its imports.' }
+        is_importing = field 'is_importing' {
+          metadata { type 'bool' doc 'Whether an import for the Source waits or runs' }
+        }
+        file_count = field 'file_count' { metadata { type 'i64' } }
+        unmatched_file_count = field 'unmatched_file_count' { metadata { type 'i64' } }
+      }
+      list_with_import_statuses = function 'list_with_import_statuses' {
+        metadata {
+          signature '() -> Vec<(Source, Option<ImportStatus>)>'
+          doc 'Returns every Source, oldest first, with its `ImportStatus`, or None when it can\'t import yet.'
+        }
+      }
     }
 
     filesystem = module 'sources::filesystem' {
@@ -47,6 +67,13 @@ model {
         metadata {
           signature '(id, path) -> Source'
           doc 'Gives the Filesystem Source with this ID another folder, and returns it.'
+        }
+      }
+      list_import_candidates = function 'list_import_candidates' {
+        metadata {
+          signature '(folder) -> Vec<ImportCandidate>'
+          doc 'Returns the import candidates in the folder and its subfolders: the video files, with their paths relative to the folder, and the title, year and IDs their path names, from Jellyfin\'s naming rules.'
+          visibility 'pub(super)'
         }
       }
     }
@@ -118,6 +145,262 @@ model {
         metadata {
           signature '(id, configuration, api_key) -> Source'
           doc 'Gives the Radarr, Sonarr or Sportarr Source with this ID the configuration, and the API key encrypted with `encryption_key`, or keeps its saved one without, and returns it.'
+        }
+      }
+    }
+
+    media_imports = module 'sources::media_imports' {
+      metadata {
+        doc 'Media Imports: the runs that bring the files of a Source into WatchClub as Media Files, matched to their Movie\'s Part, with their Subtitle Files.'
+      }
+      ImportScope = enum 'enum ImportScope' {
+        metadata {
+          type ' { NewAndChanged, All }'
+          doc 'Which files of its Source a Media Import processes: those not imported yet and those that changed since, or all of them.'
+        }
+      }
+      ImportCandidate = struct 'struct ImportCandidate' {
+        metadata {
+          doc 'A file that a Source lists, which an import saves as a Media File, with what the Source says of its Movie.'
+          visibility 'pub(in crate::domain::sources)'
+        }
+        path = field 'path' {
+          metadata {
+            type 'String'
+            doc 'Relative to the Source\'s folder, so that moving the folder keeps its Media Files'
+          }
+        }
+        identity = field 'identity' { metadata { type 'MovieIdentity' } }
+      }
+      queue = function 'queue' {
+        metadata {
+          signature '(source_id, scope)'
+          doc 'Queues an import for the Source, of the files in the scope, unless one for it waits or runs.'
+        }
+      }
+      run = function 'run' {
+        metadata {
+          signature '(source_id, scope)'
+          doc 'Imports the Source\'s files: lists them, removes those gone, matches the new and changed ones, or all of them, to their Movie, and saves them with their Subtitle Files.'
+        }
+      }
+      list_import_candidates = function 'list_import_candidates' {
+        metadata {
+          signature '(source) -> Vec<ImportCandidate>'
+          doc 'Returns the import candidates the Source lists, from Radarr or its folder.'
+          visibility 'private'
+        }
+      }
+      compare_with_saved_files = function 'compare_with_saved_files' {
+        metadata {
+          signature '(folder_scan, saved_files, scope) -> ChangedFiles'
+          doc 'Returns the candidates to save, with whether each needs matching, and the saved Media Files the Source no longer lists.'
+          visibility 'private'
+        }
+      }
+      match_and_save_candidates = function 'match_and_save_candidates' {
+        metadata {
+          signature '(source_id, candidates) -> ImportedCounts'
+          doc 'Saves the candidates as Media Files with their Subtitle Files, in batches of 500, after matching to their Movie those that need it.'
+          visibility 'private'
+        }
+      }
+    }
+
+    disk = module 'sources::media_imports::disk' {
+      metadata {
+        doc 'What the disk says of the files a Source lists: their size and times, and their Subtitle Files.'
+        visibility 'pub(super)'
+      }
+      FileStamp = struct 'struct FileStamp' {
+        metadata {
+          doc 'The size and times of a file, which tell whether it changed since its last import.'
+          visibility 'pub(super)'
+        }
+        size_ = field 'size' { metadata { type 'i64' } }
+        modified_at = field 'modified_at' {
+          metadata {
+            type 'Timestamp'
+            doc 'Its modification time, mtime: when its content was last written, which apps can set to any date'
+          }
+        }
+        changed_at = field 'changed_at' {
+          metadata {
+            type 'Timestamp'
+            doc 'Its change time, ctime: when its content or details, such as its name, last changed, which only the system sets'
+          }
+        }
+      }
+      FolderScan = struct 'struct FolderScan' {
+        metadata {
+          doc 'What the disk says of every candidate a Source lists.'
+          visibility 'pub(super)'
+        }
+        on_disk = field 'on_disk' {
+          metadata {
+            type 'Vec<CandidateOnDisk>'
+            doc 'The candidates on disk, with their `FileStamp` and their Subtitle Files'
+          }
+        }
+        missing = field 'missing' {
+          metadata { type 'Vec<String>' doc 'The paths of the candidates gone from disk' }
+        }
+        unreadable = field 'unreadable' {
+          metadata {
+            type 'Vec<String>'
+            doc 'The paths of the candidates in a folder WatchClub can\'t read'
+          }
+        }
+      }
+      can_read_folder = function 'can_read_folder' {
+        metadata {
+          signature '(folder) -> bool'
+          doc 'Returns whether the Source\'s folder is a folder WatchClub can read, which an import needs before it decides that a file is gone.'
+          visibility 'pub(super)'
+        }
+      }
+      scan_folders = function 'scan_folders' {
+        metadata {
+          signature '(folder, candidates) -> FolderScan'
+          doc 'Returns what the disk says of the candidates, reading each one\'s folder once.'
+          visibility 'pub(super)'
+        }
+      }
+      find_missing_files = function 'find_missing_files' {
+        metadata {
+          signature '(folder, paths) -> Vec<String>'
+          doc 'Returns the paths, relative to the folder, whose file is no longer on disk.'
+          visibility 'pub(super)'
+        }
+      }
+    }
+
+    media_imports_store = module 'sources::media_imports::store' {
+      metadata {
+        doc 'How the database stores Media Files, the Parts they hold and their Subtitle Files, and when each Source\'s last import was queued and finished.'
+        visibility 'private'
+      }
+      list_saved_files = function 'list_saved_files' {
+        metadata {
+          signature '(source_id) -> HashMap<String, SavedFile>'
+          doc 'Returns the Source\'s Media Files by path, with their `FileStamp` and their Subtitle Files\'.'
+          visibility 'pub(super)'
+        }
+      }
+      delete_media_files = function 'delete_media_files' {
+        metadata {
+          signature '(source_id, paths) -> RemovedCounts'
+          doc 'Deletes the Source\'s Media Files at the paths, with their Subtitle Files, and returns how many of each went.'
+          visibility 'pub(super)'
+        }
+      }
+      MatchUpdate = enum 'enum MatchUpdate' {
+        metadata {
+          type ' { Keep, Matched(MediaId), Unmatched }'
+          doc 'What saving a Media File does to the Parts it holds: keeps them, as when only its Subtitle Files changed, links it to the first Part of the Media, or leaves it Unmatched.'
+          visibility 'pub(super)'
+        }
+      }
+      save_media_files = function 'save_media_files' {
+        metadata {
+          signature '(source_id, files) -> SavedCounts'
+          doc 'Saves a batch of files as Media Files with their Subtitle Files, and updates the Parts each holds as its `MatchUpdate` says, in one transaction.'
+          visibility 'pub(super)'
+        }
+      }
+      lock_source_for_import = function 'lock_source_for_import' {
+        metadata {
+          signature '(source_id) -> Option<SourceToImport>'
+          doc 'Returns the Source with this ID, with whether an import for it waits or runs, or None when there\'s no such Source.'
+          visibility 'pub(super)'
+        }
+      }
+      set_import_queued = function 'set_import_queued' {
+        metadata {
+          signature '(source_id)'
+          doc 'Saves that an import for the Source was queued now.'
+          visibility 'pub(super)'
+        }
+      }
+      set_import_finished = function 'set_import_finished' {
+        metadata {
+          signature '(source_id)'
+          doc 'Saves that the Source\'s import finished now.'
+          visibility 'pub(super)'
+        }
+      }
+    }
+
+    naming = module 'sources::filesystem::naming' {
+      metadata {
+        doc 'What a file\'s path names: its Movie\'s title, year and IDs, and which files and folders an import skips.'
+        visibility 'pub(super)'
+      }
+      movie_identity = function 'movie_identity' {
+        metadata {
+          signature '(path) -> MovieIdentity'
+          doc 'Returns what a video\'s path says of its Movie: the title and year its name gives, the year its folder\'s name gives when its own has none, and the IDs written anywhere in the path.'
+          visibility 'pub(super)'
+        }
+      }
+      is_video = function 'is_video' {
+        metadata {
+          signature '(file_name) -> bool'
+          doc 'Returns whether the file is a video an import brings in, from its name.'
+          visibility 'pub(super)'
+        }
+      }
+      is_ignored_file = function 'is_ignored_file' {
+        metadata {
+          signature '(file_name) -> bool'
+          doc 'Returns whether an import skips the file, such as a sample or a trailer.'
+          visibility 'pub(super)'
+        }
+      }
+      is_ignored_folder = function 'is_ignored_folder' {
+        metadata {
+          signature '(folder_name) -> bool'
+          doc 'Returns whether an import skips the folder and everything in it, such as another app\'s data or a folder of extras.'
+          visibility 'pub(super)'
+        }
+      }
+      is_hidden_or_trickplay = function 'is_hidden_or_trickplay' {
+        metadata {
+          signature '(name) -> bool'
+          doc 'Returns whether the entry is hidden, or holds the images a player shows while seeking, which aren\'t Media.'
+          visibility 'pub(super)'
+        }
+      }
+    }
+
+    radarr = module 'sources::servarr::radarr' {
+      metadata {
+        doc 'Radarr\'s own calls: the files of the Movies it downloaded.'
+        visibility 'pub(super)'
+      }
+      list_import_candidates = function 'list_import_candidates' {
+        metadata {
+          signature '(id, configuration) -> Vec<ImportCandidate>'
+          doc 'Returns the import candidates of the Radarr Source: the files of its Movies in its root folder and on its quality profile, with their paths relative to it.'
+          visibility 'pub(in crate::domain::sources)'
+        }
+      }
+    }
+
+    jobs = module 'sources::jobs' {
+      metadata {
+        doc 'The background jobs of the Sources domain, one kind per file. `crate::jobs` runs them.'
+      }
+      ImportMediaFiles = struct 'struct ImportMediaFiles' {
+        metadata {
+          doc 'The import of a Source\'s files in the scope, which brings them in as Media Files.'
+        }
+        source_id = field 'source_id' { metadata { type 'SourceId' } }
+        scope = field 'scope' { metadata { type 'ImportScope' } }
+      }
+      QueueMediaImports = struct 'struct QueueMediaImports' {
+        metadata {
+          doc 'The round of imports that keeps the Library current, until Sources tell WatchClub what changed.'
         }
       }
     }

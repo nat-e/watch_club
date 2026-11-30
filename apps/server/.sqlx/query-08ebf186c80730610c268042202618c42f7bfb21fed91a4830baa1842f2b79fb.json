@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO subtitle_files (media_file_id, path, size, modified_at, changed_at)\n        SELECT *\n        FROM UNNEST($1::uuid[], $2::text[], $3::bigint[], $4::timestamptz[], $5::timestamptz[])\n        ON CONFLICT (media_file_id, path) DO UPDATE\n        SET size = EXCLUDED.size,\n            modified_at = EXCLUDED.modified_at,\n            changed_at = EXCLUDED.changed_at\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TextArray",
+        "Int8Array",
+        "TimestamptzArray",
+        "TimestamptzArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "08ebf186c80730610c268042202618c42f7bfb21fed91a4830baa1842f2b79fb"
+}

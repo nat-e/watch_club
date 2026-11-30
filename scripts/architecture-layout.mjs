@@ -310,8 +310,8 @@ function serverComponents() {
   const center = b => b.x + WIDTH / 2;
   const bottom = b => b.y + b.height;
 
-  // The server: its entry points on top, the jobs above Contents which they refresh and the API in
-  // the middle, and the domains below them in their own box
+  // The server: its entry points on top, the jobs above Contents and the API in the middle, and the
+  // domains below them in their own box
   const columnsGap = 120;
   const entryRow = 160;
   const domainsFrameY = entryRow + HEIGHT + 120;
@@ -402,11 +402,6 @@ function serverComponents() {
         [center(jobs), bottom(jobs)],
         [center(jobs), domains.y],
         'right',
-      ),
-      'watchclub.server.domains.contents->watchclub.server.jobs': arrow(
-        [contents.x + 60, contents.y],
-        [jobs.x + 60, bottom(jobs)],
-        'left',
       ),
       // Between Contents and Accounts, then beside the database, which the other arrows don't reach
       'watchclub.server.jobs->watchclub.database': route(

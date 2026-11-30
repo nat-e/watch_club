@@ -46,9 +46,10 @@ Present the design for approval, with little prose. Leave out the UI, because th
 
 When the change needs a plan, as `architecture.md` says, the plan is a LikeC4 diff:
 
-1. Write it, as `architecture.md` describes, with the changes to `docs/glossary.md`. Push them as the first commit of the draft pull request.
+1. Write it, as `architecture.md` describes, with the changes to `docs/glossary.md`. Don't commit it yet: the user reviews it locally.
 2. Start LikeC4's viewer. Give the user the problem or feature in one or two plain sentences, and links to the views the diff changes. Describe in the chat only what the views can't show.
-3. Make the changes the user asks for in new commits.
+3. Make the changes the user asks for in the working tree, and restart the viewer. Don't commit or push them: each push runs CI for a design that's still changing.
+4. Once the user approves the design, commit the plan and the glossary together, and push them as the first commit of the draft pull request.
 
 Otherwise, say why the change needs no plan, and present the design in the chat: the problem or feature in one or two plain sentences, and the interface changes, such as those of `packages/core`, in a ```diff block.
 
