@@ -152,6 +152,10 @@ fn group_by_folder(candidates: Vec<ImportCandidate>) -> BTreeMap<PathBuf, Vec<Im
 }
 
 /// Returns the `FileStamp` of each regular file in the folder, by name, which blocks.
+///
+/// It follows the folder when it's a symlink, a common way to keep some Movies on another disk:
+/// the Instance Administrator set up both the Source's app and the folders it points at. The
+/// Filesystem walk follows none, as Phoenix does, since it goes looking for videos.
 fn read_folder(folder: &Path) -> io::Result<BTreeMap<String, FileStamp>> {
     let mut files = BTreeMap::new();
     for entry in fs::read_dir(folder)? {
