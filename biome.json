@@ -12,6 +12,7 @@
       "!**/uniwind-types.d.ts",
       "!packages/api/openapi.json",
       "!**/*.md",
+      "!**/*.svg",
       "!apps/server/.sqlx",
       "!dev/catalog/media"
     ]
