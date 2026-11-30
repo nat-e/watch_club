@@ -129,8 +129,10 @@ export function SourceCard({source}: {source: Source}) {
   );
 }
 
-/** The number of files a Source's imports brought in, and of those whose media WatchClub didn't
- * find. */
+/**
+ * The number of Media Files a Source's imports brought in, and of those whose Movie WatchClub
+ * didn't find.
+ */
 function ImportedFiles({status}: {status: ImportStatus}) {
   const {t} = useTranslation('web');
 

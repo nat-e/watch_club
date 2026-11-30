@@ -97,7 +97,8 @@ export default {
   sources: {
     actions: 'Actions for {{source}}',
     add: 'Add {{type}} source',
-    alreadyImporting: 'An import is already running for this source.',
+    alreadyImporting:
+      'An import is already in progress for this source. Wait for it to finish before starting another.',
     configured: 'Source configured',
     connectionErrors: {
       invalidApiKey:
@@ -116,8 +117,8 @@ export default {
     description:
       "Sources are where WatchClub finds its videos, and where it sends your friends' requests.",
     edit: 'Edit',
-    fileCount_one: '{{count, number}} file',
-    fileCount_other: '{{count, number}} files',
+    fileCount_one: '{{count, number}} media file',
+    fileCount_other: '{{count, number}} media files',
     filesystemForm: {
       create: 'Create source',
       createDescription: 'Choose what to import from your filesystem.',
@@ -142,6 +143,7 @@ export default {
       newAndChangedDescription: 'The files we have not imported yet, and those that changed since.',
       title: 'Run import',
     },
+    importFailed: "We couldn't start the import. Try again in a moment.",
     importing: 'Importing',
     importStarted: 'Import started',
     mediaTypes: {

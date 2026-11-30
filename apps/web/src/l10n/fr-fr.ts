@@ -98,7 +98,8 @@ export default {
   sources: {
     actions: 'Actions pour {{source}}',
     add: 'Ajouter une source {{type}}',
-    alreadyImporting: 'Un import est déjà en cours pour cette source.',
+    alreadyImporting:
+      "Un import est déjà en cours pour cette source. Attends qu'il se termine avant d'en lancer un autre.",
     configured: 'Source configurée',
     connectionErrors: {
       invalidApiKey:
@@ -118,9 +119,9 @@ export default {
     description:
       "Les sources sont l'endroit où WatchClub trouve ses vidéos, et où il envoie les demandes de tes amis.",
     edit: 'Modifier',
-    fileCount_one: '{{count, number}} fichier',
-    fileCount_many: '',
-    fileCount_other: '{{count, number}} fichiers',
+    fileCount_one: '{{count, number}} fichier média',
+    fileCount_many: '{{count, number}} de fichiers médias',
+    fileCount_other: '{{count, number}} fichiers médias',
     filesystemForm: {
       create: 'Créer la source',
       createDescription: "Choisis ce qu'il faut importer depuis ton système de fichiers.",
@@ -147,6 +148,7 @@ export default {
         "Les fichiers qu'on n'a pas encore importés, et ceux qui ont changé depuis.",
       title: "Lancer l'import",
     },
+    importFailed: "On n'a pas pu lancer l'import. Réessaie dans un instant.",
     importing: 'Import en cours',
     importStarted: 'Import lancé',
     mediaTypes: {
@@ -219,7 +221,7 @@ export default {
       },
     },
     unmatchedFileCount_one: '{{count, number}} non associé',
-    unmatchedFileCount_many: '',
+    unmatchedFileCount_many: '{{count, number}} de non associés',
     unmatchedFileCount_other: '{{count, number}} non associés',
     updated: 'Source mise à jour',
   },

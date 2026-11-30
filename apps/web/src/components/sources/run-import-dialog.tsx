@@ -1,6 +1,7 @@
 import {useMutation} from '@tanstack/react-query';
 import type {MediaImport, SourceId} from '@watchclub/api';
 import {AlreadyImportingError, mediaImportMutation} from '@watchclub/core/sources/sources';
+import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
 import {Button} from '@/components/ui/button';
@@ -13,13 +14,24 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {Field, FieldContent, FieldDescription, FieldLabel, FieldTitle} from '@/components/ui/field';
+import {RadioGroup, RadioGroupItem} from '@/components/ui/radio-group';
 
-/** The files an import brings in, the one most imports use first. */
+/** The files an import brings in, the one most imports want first. */
 const SCOPES: ReadonlyArray<MediaImport['scope']> = ['new_and_changed', 'all'];
 
+/** The files most imports bring in, which the dialog opens on. */
+const DEFAULT_SCOPE: MediaImport['scope'] = 'new_and_changed';
+
+/** The name and description of one choice of files an import can bring in. */
+interface ScopeText {
+  name: string;
+  description: string;
+}
+
 /**
- * The dialog where the Instance Administrator runs an import for a Source: it starts as soon as
- * they choose which files it brings in.
+ * The dialog where the Instance Administrator runs an import for a Source: they choose which of
+ * its files it brings in, then start it.
  */
 export function RunImportDialog({
   sourceId,
@@ -35,7 +47,8 @@ export function RunImportDialog({
 }) {
   const {t} = useTranslation(['web', 'core']);
   const runImport = useMutation(mediaImportMutation);
-  const scopeTexts = {
+  const [scope, setScope] = useState<MediaImport['scope']>(DEFAULT_SCOPE);
+  const scopeTexts: Record<MediaImport['scope'], ScopeText> = {
     // biome-ignore-start lint/style/useNamingConvention: the API's scopes are snake_case
     new_and_changed: {
       name: t($ => $.web.sources.importDialog.newAndChanged),
@@ -48,20 +61,26 @@ export function RunImportDialog({
     // biome-ignore-end lint/style/useNamingConvention: the API's scopes are snake_case
   };
 
-  const start = (scope: MediaImport['scope']) => {
+  // The dialog lives as long as its Source's card, so every import starts from the default choice
+  const close = () => {
+    setScope(DEFAULT_SCOPE);
+    onOpenChange(false);
+  };
+
+  const start = () => {
     runImport.mutate(
       {id: sourceId, scope},
       {
         onSuccess: () => {
-          onOpenChange(false);
+          close();
           toast.success(t($ => $.web.sources.importStarted));
         },
         onError: error => {
-          onOpenChange(false);
+          close();
           toast.error(
             error instanceof AlreadyImportingError
               ? t($ => $.web.sources.alreadyImporting)
-              : t($ => $.core.errors.somethingWentWrong),
+              : t($ => $.web.sources.importFailed),
           );
         },
       },
@@ -69,33 +88,45 @@ export function RunImportDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={isOpen => {
+        if (!isOpen) {
+          close();
+        }
+      }}
+    >
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{t($ => $.web.sources.importDialog.title)}</DialogTitle>
           <DialogDescription>{t($ => $.web.sources.importDialog.intro)}</DialogDescription>
         </DialogHeader>
         <p className="font-mono text-sm break-all">{place}</p>
-        <div className="flex flex-col gap-3">
-          {SCOPES.map((scope, index) => (
-            <Button
-              key={scope}
-              variant={index === 0 ? 'default' : 'outline'}
-              disabled={runImport.isPending}
-              className="h-auto flex-col items-start gap-1 py-3 text-left whitespace-normal"
-              onClick={() => {
-                start(scope);
-              }}
-            >
-              <span className="font-medium">{scopeTexts[scope].name}</span>
-              <span className="text-xs opacity-80">{scopeTexts[scope].description}</span>
-            </Button>
+        <RadioGroup
+          value={scope}
+          onValueChange={(chosen: MediaImport['scope']) => {
+            setScope(chosen);
+          }}
+        >
+          {SCOPES.map(option => (
+            <FieldLabel key={option} htmlFor={`import-scope-${option}`}>
+              <Field orientation="horizontal">
+                <FieldContent>
+                  <FieldTitle>{scopeTexts[option].name}</FieldTitle>
+                  <FieldDescription>{scopeTexts[option].description}</FieldDescription>
+                </FieldContent>
+                <RadioGroupItem value={option} id={`import-scope-${option}`} />
+              </Field>
+            </FieldLabel>
           ))}
-        </div>
+        </RadioGroup>
         <DialogFooter>
-          <DialogClose render={<Button variant="ghost" />} disabled={runImport.isPending}>
+          <DialogClose render={<Button variant="outline" />} disabled={runImport.isPending}>
             {t($ => $.core.controls.cancel)}
           </DialogClose>
+          <Button disabled={runImport.isPending} onClick={start}>
+            {t($ => $.web.sources.runImport)}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
