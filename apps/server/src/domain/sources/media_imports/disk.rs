@@ -78,6 +78,12 @@ pub(super) async fn scan_folders(
         .context("failed to read the Source's folders")
 }
 
+/// Returns whether the Source's folder is a folder WatchClub can read, which an import needs
+/// before it decides that a file is gone.
+pub(super) async fn can_read_folder(folder: &Path) -> bool {
+    tokio::fs::read_dir(folder).await.is_ok()
+}
+
 /// Returns the paths, relative to the folder, whose file is no longer on disk.
 ///
 /// A file WatchClub can't look at, such as one in a folder it can't read, counts as there: an

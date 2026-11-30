@@ -574,6 +574,70 @@ async fn keeps_the_files_of_a_folder_it_cant_read(db: PgPool) {
 }
 
 #[database_test]
+async fn stops_and_removes_no_file_when_a_radarr_sources_folder_is_gone(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    tmdb.answer_fixtures().await;
+    let radarr = FakeServarr::radarr().await;
+    let folder = MovieFolder::new();
+    folder.write("Am\u{e9}lie (2001)/Am\u{e9}lie (2001).mkv", "a video");
+    folder.write("Other (2001)/Other (2001).mkv", "another video");
+    radarr
+        .answer_movies(vec![
+            fake_servarr::movie(
+                fake_tmdb::MOVIE_ID,
+                "Am\u{e9}lie",
+                2001,
+                "Am\u{e9}lie (2001)/Am\u{e9}lie (2001).mkv",
+            ),
+            fake_servarr::movie(
+                fake_tmdb::MOVIE_ID,
+                "Other",
+                2001,
+                "Other (2001)/Other (2001).mkv",
+            ),
+        ])
+        .await;
+    let source_id = create_servarr_source(&db, &radarr, &folder).await;
+    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
+        .await
+        .unwrap();
+    // Radarr no longer lists the second Movie, and the Source's disk isn't mounted: nothing says
+    // its file is gone
+    let smaller_library = FakeServarr::radarr().await;
+    smaller_library
+        .answer_movies(vec![fake_servarr::movie(
+            fake_tmdb::MOVIE_ID,
+            "Am\u{e9}lie",
+            2001,
+            "Am\u{e9}lie (2001)/Am\u{e9}lie (2001).mkv",
+        )])
+        .await;
+    sources::servarr::update(
+        &db,
+        &support::encryption_key(),
+        source_id,
+        smaller_library.source_configuration_in(folder.path()).await,
+        Some(&smaller_library.api_key()),
+    )
+    .await
+    .unwrap();
+    folder.unmount();
+
+    let result = import(&db, &tmdb, source_id, ImportScope::NewAndChanged).await;
+
+    assert!(result.is_err(), "{result:?}");
+    assert_eq!(
+        media_files(&db, source_id).await,
+        [
+            ("Am\u{e9}lie (2001)/Am\u{e9}lie (2001).mkv".to_owned(), true),
+            ("Other (2001)/Other (2001).mkv".to_owned(), true),
+        ]
+    );
+    assert!(!is_importing(&db, source_id).await);
+}
+
+#[database_test]
 async fn stops_and_removes_no_file_when_radarr_doesnt_answer(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;

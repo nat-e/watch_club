@@ -186,6 +186,13 @@ async fn import_files(
 ) -> anyhow::Result<()> {
     let source_id = source.id();
     let folder = Path::new(import_folder(source));
+
+    // An unmounted disk, or a folder WatchClub lost its rights on, says nothing about the
+    // Source's files: the import stops rather than take them all for gone
+    if !disk::can_read_folder(folder).await {
+        anyhow::bail!("the Source's folder isn't a folder WatchClub can read");
+    }
+
     let candidates = list_import_candidates(db, encryption_key, http_client, source).await?;
     let listed_count = candidates.len();
 
