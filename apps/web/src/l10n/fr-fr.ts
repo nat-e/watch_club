@@ -120,7 +120,7 @@ export default {
       "Les sources sont l'endroit où WatchClub trouve ses vidéos, et où il envoie les demandes de tes amis.",
     edit: 'Modifier',
     fileCount_one: '{{count, number}} fichier média',
-    fileCount_many: '{{count, number}} de fichiers médias',
+    fileCount_many: '{{count, number}} fichiers médias',
     fileCount_other: '{{count, number}} fichiers médias',
     filesystemForm: {
       create: 'Créer la source',
@@ -221,7 +221,7 @@ export default {
       },
     },
     unmatchedFileCount_one: '{{count, number}} non associé',
-    unmatchedFileCount_many: '{{count, number}} de non associés',
+    unmatchedFileCount_many: '{{count, number}} non associés',
     unmatchedFileCount_other: '{{count, number}} non associés',
     updated: 'Source mise à jour',
   },
