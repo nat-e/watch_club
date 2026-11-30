@@ -35,8 +35,8 @@ model {
     }
   }
 
-  watchclub.server.domains.sources -> externalSources 'will request Content and import Media Files' {
+  watchclub.server.domains.sources -> externalSources 'imports Media Files, and will request Content' {
     technology 'JSON over HTTP, file system'
-    description 'For now, only tests the connection'
+    description 'For now, imports the Movies of Radarr and of folders'
   }
 }

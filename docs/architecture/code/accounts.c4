@@ -238,5 +238,16 @@ model {
         }
       }
     }
+
+    jobs = module 'accounts::jobs' {
+      metadata {
+        doc 'The background jobs of the Accounts domain, one kind per file. `crate::jobs` runs them.'
+      }
+      DeleteExpiredSessions = struct 'struct DeleteExpiredSessions' {
+        metadata {
+          doc 'The cleanup of the sessions whose lifetime has run out, which would otherwise pile up.'
+        }
+      }
+    }
   }
 }
