@@ -55,6 +55,9 @@ diff library-domain 'Move Media Files to a Library domain' {
             doc 'What saving a Media File does to the Parts it holds: keeps them, as when only its Subtitle Files changed, links it to the first Part of the Media, or leaves it Unmatched.'
           }
         }
+        add = function 'SavedCounts::add' {
+          metadata { signature '(other)' doc 'Adds what another batch wrote.' }
+        }
         list_saved = function 'list_saved' {
           metadata {
             signature '(source_id) -> HashMap<String, SavedMediaFile>'

@@ -121,8 +121,8 @@ views {
     title '3. Server Components'
     description '''
       The API and the jobs are the entry points. Each domain has its module in
-      `apps/server/src/domain`, and its folder in `packages/core/src`. Amber shows what isn\'t built
-      yet.
+      `apps/server/src/domain`, and those the apps use their folder in `packages/core/src`. Amber
+      shows what isn\'t built yet.
     '''
     include *, watchclub.server.domains.*, metadataProviders.*, externalSources.*
   }
