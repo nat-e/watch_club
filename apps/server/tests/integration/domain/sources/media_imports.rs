@@ -71,15 +71,15 @@ async fn create_folder_source(db: &Pool, folder: &MovieFolder) -> SourceId {
         .id()
 }
 
-/// Creates a Radarr Source that downloads to the folder, and returns its ID.
-async fn create_radarr_source(db: &Pool, radarr: &FakeServarr, folder: &MovieFolder) -> SourceId {
-    let configuration = radarr.source_configuration_in(folder.path()).await;
+/// Creates a Source of the app, which downloads to the folder, and returns its ID.
+async fn create_servarr_source(db: &Pool, app: &FakeServarr, folder: &MovieFolder) -> SourceId {
+    let configuration = app.source_configuration_in(folder.path()).await;
     sources::servarr::create(
         db,
         &support::encryption_key(),
-        radarr.app(),
+        app.app(),
         configuration,
-        &radarr.api_key(),
+        &app.api_key(),
     )
     .await
     .unwrap()
@@ -481,7 +481,7 @@ async fn imports_the_files_of_the_movies_radarr_downloaded_to_its_root_folder(db
             }),
         ])
         .await;
-    let source_id = create_radarr_source(&db, &radarr, &folder).await;
+    let source_id = create_servarr_source(&db, &radarr, &folder).await;
 
     import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
         .await
@@ -521,7 +521,7 @@ async fn skips_a_file_radarr_lists_that_isnt_on_disk(db: PgPool) {
             ),
         ])
         .await;
-    let source_id = create_radarr_source(&db, &radarr, &folder).await;
+    let source_id = create_servarr_source(&db, &radarr, &folder).await;
 
     import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
         .await
@@ -550,7 +550,7 @@ async fn keeps_the_files_of_a_folder_it_cant_read(db: PgPool) {
             "Amélie (2001)/Amélie (2001).mkv",
         )])
         .await;
-    let source_id = create_radarr_source(&db, &radarr, &folder).await;
+    let source_id = create_servarr_source(&db, &radarr, &folder).await;
     import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
         .await
         .unwrap();
@@ -589,7 +589,7 @@ async fn stops_and_removes_no_file_when_radarr_doesnt_answer(db: PgPool) {
             "Amélie (2001)/Amélie (2001).mkv",
         )])
         .await;
-    let source_id = create_radarr_source(&db, &radarr, &folder).await;
+    let source_id = create_servarr_source(&db, &radarr, &folder).await;
     import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
         .await
         .unwrap();
@@ -705,7 +705,7 @@ async fn queue_refuses_a_source_that_cant_import_yet(db: PgPool) {
     )
     .await
     .unwrap();
-    let sonarr_source = create_radarr_source(&db, &sonarr, &folder).await;
+    let sonarr_source = create_servarr_source(&db, &sonarr, &folder).await;
 
     for source_id in [tv_shows.id(), sonarr_source] {
         let refused = media_imports::queue(&db, source_id, ImportScope::NewAndChanged).await;

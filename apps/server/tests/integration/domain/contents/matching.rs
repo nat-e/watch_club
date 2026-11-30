@@ -22,11 +22,6 @@ use crate::support::{FakeTmdb, fake_tmdb};
 /// The IMDb ID of the Movie of `fixtures/tmdb`, Amélie
 const IMDB_ID: &str = "tt0211915";
 
-/// Returns the identity of a file that says nothing of its Movie.
-fn nothing() -> MovieIdentity {
-    MovieIdentity::default()
-}
-
 /// Returns the ID of the one Media of the saved Movie with this TMDB ID.
 async fn media_id_of_movie(db: &Pool, tmdb_id: u32) -> MediaId {
     sqlx::query_scalar!(
@@ -68,17 +63,12 @@ async fn answer_search_by_title(tmdb: &FakeTmdb, title: &str, found: Option<u32>
         .and(query_param("query", title))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "page": 1,
-            "results": results,
             "total_pages": 1,
-            "total_results": results_count(found),
+            "total_results": results.len(),
+            "results": results,
         })))
         .mount(&tmdb.server)
         .await;
-}
-
-/// Returns the number of results an answer of TMDB says it has.
-fn results_count(found: Option<u32>) -> u32 {
-    u32::from(found.is_some())
 }
 
 #[database_test]
@@ -88,7 +78,7 @@ async fn match_movie_finds_the_movie_with_the_files_tmdb_id(db: PgPool) {
     tmdb.answer_fixtures().await;
     let identity = MovieIdentity {
         tmdb_id: Some(TmdbId::new(fake_tmdb::MOVIE_ID)),
-        ..nothing()
+        ..MovieIdentity::default()
     };
 
     let media_id = matching::match_movie(&db, &tmdb.metadata_providers(), &identity)
@@ -109,7 +99,7 @@ async fn match_movie_finds_the_movie_with_the_files_imdb_id(db: PgPool) {
     answer_find_by_imdb_id(&tmdb, IMDB_ID, Some(fake_tmdb::MOVIE_ID)).await;
     let identity = MovieIdentity {
         imdb_id: Some(IMDB_ID.to_owned()),
-        ..nothing()
+        ..MovieIdentity::default()
     };
 
     let media_id = matching::match_movie(&db, &tmdb.metadata_providers(), &identity)
@@ -131,7 +121,7 @@ async fn match_movie_finds_the_movie_with_the_files_title_and_year(db: PgPool) {
     let identity = MovieIdentity {
         title: Some("Amélie".to_owned()),
         year: Some(2001),
-        ..nothing()
+        ..MovieIdentity::default()
     };
 
     let media_id = matching::match_movie(&db, &tmdb.metadata_providers(), &identity)
@@ -154,7 +144,7 @@ async fn match_movie_goes_on_to_the_next_step_when_tmdb_doesnt_know_an_id(db: Pg
     let identity = MovieIdentity {
         tmdb_id: Some(TmdbId::new(1)),
         imdb_id: Some(IMDB_ID.to_owned()),
-        ..nothing()
+        ..MovieIdentity::default()
     };
 
     let media_id = matching::match_movie(&db, &tmdb.metadata_providers(), &identity)
@@ -194,7 +184,7 @@ async fn match_movie_asks_tmdb_nothing_when_the_file_says_nothing_of_its_movie(d
     let media_id = matching::match_movie(
         &db,
         &crate::support::unreachable_metadata_providers(),
-        &nothing(),
+        &MovieIdentity::default(),
     )
     .await
     .unwrap();
