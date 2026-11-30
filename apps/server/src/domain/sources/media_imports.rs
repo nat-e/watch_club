@@ -114,23 +114,21 @@ pub async fn queue(
     source_id: SourceId,
     scope: ImportScope,
 ) -> Result<(), QueueImportError> {
-    // A Source keeps its Source Type and Media Type, so what it can do doesn't change under the
-    // import. Only a Source deleted right here slips through, and its UPDATE then saves nothing
-    let source = sources::get(db, source_id)
-        .await?
-        .ok_or(QueueImportError::NotFound)?;
-    if !source.can_import() {
+    let mut transaction = db.begin().await.context("failed to start a transaction")?;
+
+    // Reading the Source in the transaction that queues the import locks it: a Source deleted,
+    // or an import queued, right here waits for this one to commit
+    let Some(locked) = store::lock_source_for_import(&mut transaction, source_id).await? else {
+        return Err(QueueImportError::NotFound);
+    };
+    if !locked.source.can_import() {
         return Err(QueueImportError::NotFound);
     }
-
-    let mut transaction = db
-        .begin()
-        .await
-        .context("failed to start a transaction")
-        .map_err(QueueImportError::Internal)?;
-    if !store::set_import_queued(&mut transaction, source_id).await? {
+    if locked.is_importing {
         return Err(QueueImportError::AlreadyImporting);
     }
+
+    store::set_import_queued(&mut transaction, source_id).await?;
     jobs::enqueue(&mut transaction, ImportMediaFiles { source_id, scope })
         .await
         .context("failed to queue the import")?;
