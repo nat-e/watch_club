@@ -8,7 +8,7 @@
 
 use jiff::SignedDuration;
 
-use super::{ContentId, ExternalContentId, MediaId, metadata::MetadataProviders, store};
+use super::{ExternalContentId, MediaId, metadata::MetadataProviders, store};
 use crate::{db::Pool, domain::contents::metadata::TmdbId};
 
 /// The time after which matching saves a Movie again: an import of all of a Source's files then
@@ -35,55 +35,40 @@ pub async fn match_movie(
     metadata_providers: &MetadataProviders,
     identity: &MovieIdentity,
 ) -> anyhow::Result<Option<MediaId>> {
-    let Some(content_id) = find_movie(db, metadata_providers, identity).await? else {
-        return Ok(None);
-    };
-
-    store::find_movie_media_id(db, content_id).await
-}
-
-/// Returns the ID of the saved Movie the identity describes, from the first step that finds it.
-async fn find_movie(
-    db: &Pool,
-    metadata_providers: &MetadataProviders,
-    identity: &MovieIdentity,
-) -> anyhow::Result<Option<ContentId>> {
-    if let Some(tmdb_id) = identity.tmdb_id
-        && let Some(content_id) = save_movie(db, metadata_providers, tmdb_id).await?
-    {
-        return Ok(Some(content_id));
+    // 1. The TMDB ID the file names, which Radarr always gives
+    let mut movie_id = None;
+    if let Some(tmdb_id) = identity.tmdb_id {
+        let movie = ExternalContentId::Movie(tmdb_id);
+        movie_id = super::save_if_stale(db, metadata_providers, &movie, SAVE_AGAIN_AFTER).await?;
     }
 
-    if let Some(imdb_id) = &identity.imdb_id
+    // 2. Else its IMDb ID, which TMDB says the Movie of
+    if movie_id.is_none()
+        && let Some(imdb_id) = &identity.imdb_id
         && let Some(tmdb_id) = metadata_providers
             .tmdb
             .find_movie_by_imdb_id(imdb_id)
             .await?
-        && let Some(content_id) = save_movie(db, metadata_providers, tmdb_id).await?
     {
-        return Ok(Some(content_id));
+        let movie = ExternalContentId::Movie(tmdb_id);
+        movie_id = super::save_if_stale(db, metadata_providers, &movie, SAVE_AGAIN_AFTER).await?;
     }
 
-    if let Some(title) = &identity.title
+    // 3. Else its title and year, which TMDB's search answers with its best match
+    if movie_id.is_none()
+        && let Some(title) = &identity.title
         && let Some(tmdb_id) = metadata_providers
             .tmdb
             .find_movie_by_title(title, identity.year)
             .await?
-        && let Some(content_id) = save_movie(db, metadata_providers, tmdb_id).await?
     {
-        return Ok(Some(content_id));
+        let movie = ExternalContentId::Movie(tmdb_id);
+        movie_id = super::save_if_stale(db, metadata_providers, &movie, SAVE_AGAIN_AFTER).await?;
     }
 
-    Ok(None)
-}
-
-/// Saves the Movie with this TMDB ID unless it was saved in the last 15 minutes, and returns its
-/// ID, or None when TMDB no longer knows it.
-async fn save_movie(
-    db: &Pool,
-    metadata_providers: &MetadataProviders,
-    tmdb_id: TmdbId,
-) -> anyhow::Result<Option<ContentId>> {
-    let movie = ExternalContentId::Movie(tmdb_id);
-    super::save_if_stale(db, metadata_providers, &movie, SAVE_AGAIN_AFTER).await
+    // The Movie's one Media, which saving the Movie created
+    let Some(movie_id) = movie_id else {
+        return Ok(None);
+    };
+    store::find_movie_media_id(db, movie_id).await
 }
