@@ -197,13 +197,15 @@ pub(super) async fn set_import_queued(
 ) -> anyhow::Result<bool> {
     let queued = sqlx::query!(
         r#"
-        UPDATE sources SET last_import_queued_at = now()
+        -- The clock's time, not the transaction's start, which an import queued in a long one
+        -- would date before the last import finished
+        UPDATE sources SET last_import_queued_at = clock_timestamp()
         WHERE id = $1
             -- An import waits or runs when it was queued after the last one finished and less
             -- than an hour ago: an import job stops after 59 minutes, so an older one crashed
             AND NOT coalesce(
                 last_import_queued_at > coalesce(last_import_finished_at, '-infinity')
-                    AND last_import_queued_at > now() - interval '1 hour',
+                    AND last_import_queued_at > clock_timestamp() - interval '1 hour',
                 false
             )
         "#,
@@ -220,7 +222,7 @@ pub(super) async fn set_import_queued(
 /// Saves that the Source's import finished now.
 pub(super) async fn set_import_finished(db: &Pool, source_id: SourceId) -> anyhow::Result<()> {
     sqlx::query!(
-        "UPDATE sources SET last_import_finished_at = now() WHERE id = $1",
+        "UPDATE sources SET last_import_finished_at = clock_timestamp() WHERE id = $1",
         source_id as SourceId,
     )
     .with_operation("UPDATE", "sources")
