@@ -14,11 +14,7 @@ use tracing::Level;
 use walkdir::{DirEntry, WalkDir};
 
 use super::{Source, SourceId, UpdateSourceError, media_imports::ImportCandidate};
-use crate::{
-    db::Pool,
-    domain::contents::{MediaType, matching::MovieIdentity},
-    utils::filesystem::AbsoluteFolder,
-};
+use crate::{db::Pool, domain::contents::MediaType, utils::filesystem::AbsoluteFolder};
 
 /// Creates a Filesystem Source of the folder, whose files have the Media Type, and returns it.
 #[tracing::instrument(skip_all)]
@@ -147,8 +143,13 @@ fn walk_folder(folder: &Path) -> anyhow::Result<Vec<ImportCandidate>> {
             continue;
         }
 
+        // The whole path says what the file's Movie is, while the Media File keeps the path under
+        // the Source's folder, so that moving the folder keeps its files
         match relative_path(folder, entry.path()) {
-            Some(path) => candidates.push(import_candidate(path, name)),
+            Some(path) => candidates.push(ImportCandidate {
+                path,
+                identity: naming::movie_identity(entry.path()),
+            }),
             None => report_unreadable_name(&entry),
         }
     }
@@ -160,29 +161,6 @@ fn walk_folder(folder: &Path) -> anyhow::Result<Vec<ImportCandidate>> {
 fn relative_path(folder: &Path, path: &Path) -> Option<String> {
     let relative: &Path = path.strip_prefix(folder).ok()?;
     Some(relative.to_str()?.to_owned())
-}
-
-/// Returns the candidate the video at this path is: what its name and its folder's name say of its
-/// Movie.
-fn import_candidate(path: String, file_name: &str) -> ImportCandidate {
-    let (title, year) = naming::title_and_year(file_name);
-    // A `Movie (Year)/file` folder names the year when the file's name leaves it out
-    let folder_year = Path::new(&path)
-        .parent()
-        .and_then(Path::file_name)
-        .and_then(|folder| folder.to_str())
-        .and_then(|folder| naming::title_and_year(folder).1);
-    let (tmdb_id, imdb_id) = naming::external_ids(&path);
-
-    ImportCandidate {
-        identity: MovieIdentity {
-            tmdb_id,
-            imdb_id,
-            title,
-            year: year.or(folder_year),
-        },
-        path,
-    }
 }
 
 /// Logs that an entry's path isn't text, which WatchClub can't store.

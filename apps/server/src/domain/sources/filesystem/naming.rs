@@ -6,12 +6,12 @@
 //! bracket forms, such as `{tmdb-603}`, give the IDs. They need lookarounds, so they use
 //! `fancy-regex` rather than the regex crate.
 
-use std::sync::LazyLock;
+use std::{path::Path, sync::LazyLock};
 
 use fancy_regex::Regex;
 
 use crate::{
-    domain::contents::metadata::TmdbId,
+    domain::contents::{matching::MovieIdentity, metadata::TmdbId},
     utils::filesystem::{extension, stem},
 };
 
@@ -151,10 +151,37 @@ fn regex(pattern: &str) -> Regex {
     Regex::new(pattern).expect("the naming rules' patterns are valid")
 }
 
+/// Returns what a video's path says of its Movie: the title and year its name gives, the year its
+/// folder's name gives when its own has none, and the IDs written anywhere in the path.
+///
+/// It takes the whole path, down from the root, as Phoenix does: a Movie's folder names its year
+/// and its IDs as well as the file does, wherever the Source's folder stops.
+pub(super) fn movie_identity(path: &Path) -> MovieIdentity {
+    let file_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("");
+    let (title, year) = title_and_year(file_name);
+    // A `Movie (Year)/file` folder names the year when the file's name leaves it out
+    let folder_year = path
+        .parent()
+        .and_then(Path::file_name)
+        .and_then(|folder| folder.to_str())
+        .and_then(|folder| title_and_year(folder).1);
+    let (tmdb_id, imdb_id) = external_ids(&path.to_string_lossy());
+
+    MovieIdentity {
+        tmdb_id,
+        imdb_id,
+        title,
+        year: year.or(folder_year),
+    }
+}
+
 /// Returns the title and the year a file's name gives: the year it holds, and the name around it
 /// without the quality and release details, such as `(The Matrix, 1999)` for
 /// `The Matrix (1999) 1080p.mkv`. Either is None when the name doesn't give it.
-pub(super) fn title_and_year(file_name: &str) -> (Option<String>, Option<i16>) {
+fn title_and_year(file_name: &str) -> (Option<String>, Option<i16>) {
     let stem = drop_extension(file_name);
     let (name_without_year, year) = take_year(stem);
 
@@ -163,7 +190,7 @@ pub(super) fn title_and_year(file_name: &str) -> (Option<String>, Option<i16>) {
 
 /// Returns the text without the quality and release details around it, such as `Amélie` for
 /// `Amélie.2001.1080p.BluRay.x264`, or None when nothing is left.
-pub(super) fn clean_title(text: &str) -> Option<String> {
+fn clean_title(text: &str) -> Option<String> {
     let mut cleaned = text.to_owned();
     for rule in CLEAN_STRINGS.iter() {
         let inner = rule
@@ -188,7 +215,7 @@ pub(super) fn clean_title(text: &str) -> Option<String> {
 
 /// Returns the TMDB ID and the IMDb ID the text names, such as `{tmdb-603}` or `tt0133093` in a
 /// path. Only the bracket forms give a TMDB ID, as a bare number could be anything.
-pub(super) fn external_ids(text: &str) -> (Option<TmdbId>, Option<String>) {
+fn external_ids(text: &str) -> (Option<TmdbId>, Option<String>) {
     let mut tmdb_id = None;
     let mut imdb_id = None;
     for found in BRACKET_ID.captures_iter(text).flatten() {
@@ -369,6 +396,46 @@ mod tests {
                 clean_title(file_name).as_deref(),
                 Some(title),
                 "{file_name}"
+            );
+        }
+    }
+
+    #[test]
+    fn reads_what_a_videos_whole_path_says_of_its_movie() {
+        let paths = [
+            // The file's own name gives everything
+            (
+                "/media/movies/Am\u{e9}lie (2001) {tmdb-194}.mkv",
+                "Am\u{e9}lie",
+                Some(2001),
+                Some(194),
+            ),
+            // Its folder gives the year and the ID
+            (
+                "/media/movies/Am\u{e9}lie (2001) {tmdb-194}/Am\u{e9}lie.mkv",
+                "Am\u{e9}lie",
+                Some(2001),
+                Some(194),
+            ),
+            // A file right in the Source's folder, whose name is the Movie's
+            (
+                "/media/Am\u{e9}lie (2001) {tmdb-194}/Am\u{e9}lie.mkv",
+                "Am\u{e9}lie",
+                Some(2001),
+                Some(194),
+            ),
+        ];
+
+        for (path, title, year, tmdb_id) in paths {
+            assert_eq!(
+                movie_identity(Path::new(path)),
+                MovieIdentity {
+                    tmdb_id: tmdb_id.map(TmdbId::new),
+                    imdb_id: None,
+                    title: Some(title.to_owned()),
+                    year,
+                },
+                "{path}"
             );
         }
     }
