@@ -10,7 +10,10 @@ use std::sync::LazyLock;
 
 use fancy_regex::Regex;
 
-use crate::domain::contents::metadata::TmdbId;
+use crate::{
+    domain::contents::metadata::TmdbId,
+    utils::filesystem::{extension, stem},
+};
 
 /// The extensions of the video files an import brings in, from Jellyfin's list
 const VIDEO_EXTENSIONS: &[&str] = &[
@@ -248,20 +251,6 @@ fn ends_with_word(name: &str, word: &str) -> bool {
         || [".", "-", "_", " "]
             .iter()
             .any(|separator| name.ends_with(&format!("{separator}{word}")))
-}
-
-/// Returns the file's name without its extension, such as `Amélie (2001)`.
-pub(in crate::domain::sources) fn stem(file_name: &str) -> &str {
-    match file_name.rsplit_once('.') {
-        Some((stem, _)) if !stem.is_empty() => stem,
-        _ => file_name,
-    }
-}
-
-/// Returns the file's extension in lowercase, without its dot, or None when it has none.
-pub(in crate::domain::sources) fn extension(file_name: &str) -> Option<String> {
-    let (stem, extension) = file_name.rsplit_once('.')?;
-    (!stem.is_empty()).then(|| extension.to_lowercase())
 }
 
 /// Returns the file's name without the extension of a media file, keeping any other end, such as

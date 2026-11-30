@@ -1,4 +1,4 @@
-//! Folders and paths on the server, as someone enters them.
+//! Folders and paths on the server: the ones someone enters, and what a file's name is made of.
 
 use std::{
     fmt::{self, Display, Formatter},
@@ -55,4 +55,18 @@ impl Display for AbsoluteFolder {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         self.0.fmt(formatter)
     }
+}
+
+/// Returns the file's name without its extension, such as `Amélie (2001)`.
+pub(crate) fn stem(file_name: &str) -> &str {
+    match file_name.rsplit_once('.') {
+        Some((stem, _)) if !stem.is_empty() => stem,
+        _ => file_name,
+    }
+}
+
+/// Returns the file's extension in lowercase, without its dot, or None when it has none.
+pub(crate) fn extension(file_name: &str) -> Option<String> {
+    let (stem, extension) = file_name.rsplit_once('.')?;
+    (!stem.is_empty()).then(|| extension.to_lowercase())
 }

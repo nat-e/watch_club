@@ -18,7 +18,7 @@ use anyhow::Context;
 use jiff::Timestamp;
 
 use super::ImportCandidate;
-use crate::domain::sources::filesystem::naming;
+use crate::utils::filesystem::{extension, stem};
 
 /// The extensions of the subtitle files an import brings in with their video
 const SUBTITLE_EXTENSIONS: &[&str] = &["ass", "srt", "ssa", "sub", "vtt"];
@@ -175,7 +175,7 @@ fn subtitle_files_of(
     video_name: &str,
     entries: &BTreeMap<String, FileStamp>,
 ) -> Vec<SubtitleFile> {
-    let video_stem = naming::stem(video_name).to_lowercase();
+    let video_stem = stem(video_name).to_lowercase();
 
     entries
         .iter()
@@ -190,14 +190,14 @@ fn subtitle_files_of(
 /// Returns whether the file is a subtitle file of the video whose name, without its extension, is
 /// `video_stem` in lowercase.
 fn is_subtitle_of(file_name: &str, video_stem: &str) -> bool {
-    let is_subtitle = naming::extension(file_name)
+    let is_subtitle = extension(file_name)
         .is_some_and(|extension| SUBTITLE_EXTENSIONS.contains(&extension.as_str()));
     if !is_subtitle || file_name.starts_with('.') {
         return false;
     }
 
-    let stem = naming::stem(file_name).to_lowercase();
-    stem == video_stem || stem.starts_with(&format!("{video_stem}."))
+    let subtitle_stem = stem(file_name).to_lowercase();
+    subtitle_stem == video_stem || subtitle_stem.starts_with(&format!("{video_stem}."))
 }
 
 /// Returns the name of the file at this path.
