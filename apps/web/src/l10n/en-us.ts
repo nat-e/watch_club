@@ -104,7 +104,7 @@ export default {
         "This API key doesn't work with {{app}}. Find yours in {{app}} under Settings > General.",
       invalidServarrUrl: 'Could not connect to {{app}} at this URL.',
     },
-    delete: 'Delete…',
+    delete: 'Delete',
     deleted: 'Source deleted',
     deleteDialog: {
       confirm: 'Delete source',
@@ -156,7 +156,7 @@ export default {
     rootFolderErrors: {
       noneInApp: '{{app}} has no root folders. Add one in {{app}}, then connect again.',
     },
-    runImport: 'Run import…',
+    runImport: 'Run import',
     servarrForm: {
       add: 'Add source',
       apiKey: 'API key',

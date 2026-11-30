@@ -81,7 +81,7 @@ export function SourceCard({source}: {source: Source}) {
         >
           <icons.EllipsisVerticalIcon />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent align="end" className="w-auto">
           {importStatus !== null && (
             <DropdownMenuItem
               onClick={() => {

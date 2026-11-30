@@ -105,7 +105,7 @@ export default {
         'Cette clé API ne fonctionne pas avec {{app}}. Tu trouveras la tienne dans {{app}}, sous Paramètres > Général.',
       invalidServarrUrl: 'Impossible de se connecter à {{app}} à cette URL.',
     },
-    delete: 'Supprimer…',
+    delete: 'Supprimer',
     deleted: 'Source supprimée',
     deleteDialog: {
       confirm: 'Supprimer la source',
@@ -163,7 +163,7 @@ export default {
       noneInApp:
         '{{app}} ne propose aucun dossier racine. Ajoute-en un dans {{app}}, puis relance la connexion.',
     },
-    runImport: "Lancer l'import…",
+    runImport: "Lancer l'import",
     servarrForm: {
       add: 'Ajouter la source',
       apiKey: 'Clé API',
