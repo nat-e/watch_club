@@ -43,6 +43,12 @@ diff library-domain 'Move Media Files to a Library domain' {
             }
           }
         }
+        from_metadata = function 'FileStamp::from_metadata' {
+          metadata {
+            signature '(metadata) -> FileStamp'
+            doc 'Returns what the file\'s details say of it, with its times as Postgres keeps them, to the microsecond, so that a saved `FileStamp` and a file that didn\'t change compare equal.'
+          }
+        }
         MatchUpdate = enum 'enum MatchUpdate' {
           metadata {
             type ' { Keep, Matched(MediaId), Unmatched }'
@@ -65,12 +71,6 @@ diff library-domain 'Move Media Files to a Library domain' {
           metadata {
             signature '(source_id, paths) -> RemovedCounts'
             doc 'Deletes the Source\'s Media Files at the paths, with their Subtitle Files, and returns how many of each went.'
-          }
-        }
-        count_by_source = function 'count_by_source' {
-          metadata {
-            signature '() -> HashMap<SourceId, MediaFileCounts>'
-            doc 'Returns how many Media Files each Source has, and how many of them are Unmatched.'
           }
         }
       }
