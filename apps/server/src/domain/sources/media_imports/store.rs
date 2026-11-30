@@ -286,9 +286,9 @@ async fn save_parts(
     files: &[FileToSave],
     file_ids: &HashMap<String, Uuid>,
 ) -> anyhow::Result<()> {
-    let mut matched_file_ids = Vec::new();
-    let mut matched_media_ids = Vec::new();
-    let mut updated_file_ids = Vec::new();
+    let mut matched_file_ids = Vec::with_capacity(files.len());
+    let mut matched_media_ids = Vec::with_capacity(files.len());
+    let mut updated_file_ids = Vec::with_capacity(files.len());
     for file in files {
         let Some(&file_id) = file_ids.get(&file.path) else {
             continue;
@@ -307,23 +307,36 @@ async fn save_parts(
         return Ok(());
     }
 
-    // Every matched Media's first Part, which a Media the files find for the first time has none
-    // of yet. Two files of the same Movie name it once
+    // The Media the files matched, each named once however many files hold it
     let media_ids: Vec<MediaId> = matched_media_ids
         .iter()
         .copied()
         .collect::<HashSet<_>>()
         .into_iter()
         .collect();
+
+    // Two Sources can bring the same Movie, so their imports must take the Media in one order,
+    // here by ID, or they deadlock. The lock holds them until the transaction ends, so a Media
+    // deleted meanwhile is left out of everything below and its files stay Unmatched
+    let locked_media_ids = sqlx::query_scalar!(
+        "SELECT id FROM media WHERE id = ANY($1) ORDER BY id FOR KEY SHARE",
+        &media_ids as &[MediaId],
+    )
+    .with_operation("SELECT", "media")
+    .fetch_all(&mut *transaction)
+    .await
+    .context("failed to lock the Media the files hold")?;
+
+    // A Media the files find for the first time has no Part yet
     sqlx::query!(
         r#"
         INSERT INTO media_parts (media_id, number)
-        SELECT media.id, 1
-        FROM UNNEST($1::uuid[]) AS matched (media_id)
-        JOIN media ON media.id = matched.media_id
+        SELECT media_id, 1
+        FROM UNNEST($1::uuid[]) AS locked (media_id)
+        ORDER BY media_id
         ON CONFLICT (media_id, number) DO NOTHING
         "#,
-        &media_ids as &[MediaId],
+        &locked_media_ids as &[MediaId],
     )
     .with_operation("INSERT", "media_parts")
     .execute(&mut *transaction)
@@ -339,7 +352,7 @@ async fn save_parts(
     .await
     .context("failed to delete the former Parts of the Media Files")?;
 
-    // A Media deleted meanwhile, such as by a refresh, has no Part: its file stays Unmatched
+    // A Media gone before the lock has no Part, which leaves its file Unmatched
     sqlx::query!(
         r#"
         INSERT INTO media_file_parts (media_file_id, media_part_id)
