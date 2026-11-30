@@ -161,12 +161,14 @@ impl AnyJob {
         }
     }
 
+    /// Does the job's work, on the heap: every kind's future would otherwise take as much room as
+    /// the largest, such as the Contents a refresh or an import fetches.
     async fn run(self, context: &JobContext) -> Result<(), JobError> {
         match self {
-            Self::DeleteExpiredSessions(job) => job.run(context).await,
-            Self::RefreshContent(job) => job.run(context).await,
-            Self::ImportMediaFiles(job) => job.run(context).await,
-            Self::QueueMediaImports(job) => job.run(context).await,
+            Self::DeleteExpiredSessions(job) => Box::pin(job.run(context)).await,
+            Self::RefreshContent(job) => Box::pin(job.run(context)).await,
+            Self::ImportMediaFiles(job) => Box::pin(job.run(context)).await,
+            Self::QueueMediaImports(job) => Box::pin(job.run(context)).await,
         }
     }
 }

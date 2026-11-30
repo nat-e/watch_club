@@ -27,15 +27,14 @@ impl Job for ImportMediaFiles {
     const MAX_ATTEMPTS: i16 = 1;
 
     async fn run(self, context: &JobContext) -> Result<(), JobError> {
-        // On the heap: an import's future holds the Contents it fetches, which are large
-        Box::pin(media_imports::run(
+        media_imports::run(
             &context.db,
             &context.metadata_providers,
             &context.encryption_key,
             &context.http_client,
             self.source_id,
             self.scope,
-        ))
+        )
         .await?;
         Ok(())
     }
