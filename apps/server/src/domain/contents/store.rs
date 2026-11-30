@@ -46,8 +46,8 @@ pub(super) async fn save(db: &Pool, metadata: &ContentMetadata) -> anyhow::Resul
     Ok(content_id)
 }
 
-/// Returns the saved Content with this External ID, with its texts in the Locale, or None when
-/// nobody opened it yet.
+/// Returns the saved Content with this External ID, with its texts in the Locale, or None when it
+/// isn't saved.
 pub(super) async fn find_by_external_id(
     db: &Pool,
     external_content_id: &ExternalContentId,

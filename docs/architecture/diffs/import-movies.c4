@@ -74,6 +74,7 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
       disk = module 'sources::media_imports::disk' {
         metadata {
           doc 'What the disk says of the files a Source lists: their size and times, and their Subtitle Files.'
+          visibility 'pub(super)'
         }
         FileStamp = struct 'struct FileStamp' {
           metadata {
@@ -115,6 +116,13 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
             }
           }
         }
+        can_read_folder = function 'can_read_folder' {
+          metadata {
+            signature '(folder) -> bool'
+            doc 'Returns whether the Source\'s folder is a folder WatchClub can read, which an import needs before it decides that a file is gone.'
+            visibility 'pub(super)'
+          }
+        }
         scan_folders = function 'scan_folders' {
           metadata {
             signature '(folder, candidates) -> FolderScan'
@@ -134,6 +142,7 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
       media_imports_store = module 'sources::media_imports::store' {
         metadata {
           doc 'How the database stores Media Files, the Parts they hold and their Subtitle Files, and when each Source\'s last import was queued and finished.'
+          visibility 'private'
         }
         list_saved_files = function 'list_saved_files' {
           metadata {
@@ -144,8 +153,8 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
         }
         delete_media_files = function 'delete_media_files' {
           metadata {
-            signature '(source_id, paths) -> u64'
-            doc 'Deletes the Source\'s Media Files at the paths, with their Subtitle Files, and returns their number.'
+            signature '(source_id, paths) -> RemovedCounts'
+            doc 'Deletes the Source\'s Media Files at the paths, with their Subtitle Files, and returns how many of each went.'
             visibility 'pub(super)'
           }
         }
@@ -163,10 +172,17 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
             visibility 'pub(super)'
           }
         }
+        lock_source_for_import = function 'lock_source_for_import' {
+          metadata {
+            signature '(source_id) -> Option<SourceToImport>'
+            doc 'Returns the Source with this ID, with whether an import for it waits or runs, or None when there\'s no such Source.'
+            visibility 'pub(super)'
+          }
+        }
         set_import_queued = function 'set_import_queued' {
           metadata {
-            signature '(source_id) -> bool'
-            doc 'Saves that an import for the Source was queued now, unless one waits or runs, and returns whether it did.'
+            signature '(source_id)'
+            doc 'Saves that an import for the Source was queued now.'
             visibility 'pub(super)'
           }
         }
@@ -179,8 +195,53 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
         }
       }
 
+      naming = module 'sources::filesystem::naming' {
+        metadata {
+          doc 'What a file\'s path names: its Movie\'s title, year and IDs, and which files and folders an import skips.'
+          visibility 'pub(super)'
+        }
+        movie_identity = function 'movie_identity' {
+          metadata {
+            signature '(path) -> MovieIdentity'
+            doc 'Returns what a video\'s path says of its Movie: the title and year its name gives, the year its folder\'s name gives when its own has none, and the IDs written anywhere in the path.'
+            visibility 'pub(super)'
+          }
+        }
+        is_video = function 'is_video' {
+          metadata {
+            signature '(file_name) -> bool'
+            doc 'Returns whether the file is a video an import brings in, from its name.'
+            visibility 'pub(super)'
+          }
+        }
+        is_ignored_file = function 'is_ignored_file' {
+          metadata {
+            signature '(file_name) -> bool'
+            doc 'Returns whether an import skips the file, such as a sample or a trailer.'
+            visibility 'pub(super)'
+          }
+        }
+        is_ignored_folder = function 'is_ignored_folder' {
+          metadata {
+            signature '(folder_name) -> bool'
+            doc 'Returns whether an import skips the folder and everything in it, such as another app\'s data or a folder of extras.'
+            visibility 'pub(super)'
+          }
+        }
+        is_hidden_or_trickplay = function 'is_hidden_or_trickplay' {
+          metadata {
+            signature '(name) -> bool'
+            doc 'Returns whether the entry is hidden, or holds the images a player shows while seeking, which aren\'t Media.'
+            visibility 'pub(super)'
+          }
+        }
+      }
+
       radarr = module 'sources::servarr::radarr' {
-        metadata { doc 'Radarr\'s own calls: the files of the Movies it downloaded.' }
+        metadata {
+          doc 'Radarr\'s own calls: the files of the Movies it downloaded.'
+          visibility 'pub(super)'
+        }
         list_import_candidates = function 'list_import_candidates' {
           metadata {
             signature '(id, configuration) -> Vec<ImportCandidate>'
@@ -220,6 +281,54 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
           signature '(folder) -> Vec<ImportCandidate>'
           doc 'Returns the import candidates in the folder and its subfolders: the video files, with their paths relative to the folder, and the title, year and IDs their path names, from Jellyfin\'s naming rules.'
           visibility 'pub(super)'
+        }
+      }
+    }
+
+    // The jobs of each domain, which the Jobs component runs
+    extend watchclub.server.domains.accounts {
+      jobs = module 'accounts::jobs' {
+        metadata {
+          doc 'The background jobs of the Accounts domain, one kind per file. `crate::jobs` runs them.'
+        }
+        DeleteExpiredSessions = struct 'struct DeleteExpiredSessions' {
+          metadata {
+            doc 'The cleanup of the sessions whose lifetime has run out, which would otherwise pile up.'
+          }
+        }
+      }
+    }
+
+    extend watchclub.server.domains.contents {
+      jobs = module 'contents::jobs' {
+        metadata {
+          doc 'The background jobs of the Contents domain, one kind per file. `crate::jobs` runs them.'
+        }
+        RefreshContent = struct 'struct RefreshContent' {
+          metadata {
+            doc 'The refresh of a Content\'s metadata, so that its next views show what changed.'
+          }
+          content_id = field 'content_id' { metadata { type 'ContentId' } }
+        }
+      }
+    }
+
+    extend watchclub.server.domains.sources {
+      jobs = module 'sources::jobs' {
+        metadata {
+          doc 'The background jobs of the Sources domain, one kind per file. `crate::jobs` runs them.'
+        }
+        ImportMediaFiles = struct 'struct ImportMediaFiles' {
+          metadata {
+            doc 'The import of a Source\'s files in the scope, which brings them in as Media Files.'
+          }
+          source_id = field 'source_id' { metadata { type 'SourceId' } }
+          scope = field 'scope' { metadata { type 'ImportScope' } }
+        }
+        QueueMediaImports = struct 'struct QueueMediaImports' {
+          metadata {
+            doc 'The round of imports that keeps the Library current, until Sources tell WatchClub what changed.'
+          }
         }
       }
     }
@@ -270,6 +379,15 @@ diff import-movies 'Import Movies from Radarr and Filesystem Sources' {
           signature '(external_content_id, max_age) -> Option<ContentId>'
           doc 'Saves the Content from its Metadata Provider when it isn\'t saved or was saved over `max_age` ago, and returns its ID, or None when its Metadata Provider doesn\'t know it.'
         }
+      }
+    }
+
+    // Imports save Movies before anyone opens them
+    extend watchclub.server.domains.contents.store.find_by_external_id {
+      metadata {
+        signature '(external_content_id, locale) -> Option<SavedContent>'
+        doc 'Returns the saved Content with this External ID, with its texts in the Locale, or None when it isn\'t saved.'
+        visibility 'pub(super)'
       }
     }
 
