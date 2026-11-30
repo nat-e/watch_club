@@ -1,6 +1,6 @@
 import type {ServarrApp, Source} from '@watchclub/api';
 import type {SourceType} from '@watchclub/core/sources/sources';
-import * as icons from 'lucide-react';
+import {HardDriveIcon, PlusIcon} from 'lucide-react';
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import radarrLogo from '@/components/sources/logos/radarr.svg';
@@ -47,7 +47,7 @@ export function SourceTypeSection({type, sources}: {type: SourceType; sources: S
               setIsAdding(true);
             }}
           >
-            <icons.PlusIcon />
+            <PlusIcon />
             {t($ => $.web.sources.add, {type: texts.name})}
           </Button>
         </CardHeader>
@@ -79,7 +79,7 @@ export function SourceTypeSection({type, sources}: {type: SourceType; sources: S
 /** The icon of a Source Type: a hard drive for the Filesystem, or the app's logo. */
 function SourceTypeIcon({type, className}: {type: SourceType; className: string}) {
   if (type === 'filesystem') {
-    return <icons.HardDriveIcon className={className} />;
+    return <HardDriveIcon className={className} />;
   }
 
   // Screen readers skip it, as the Source Type's name is beside it
