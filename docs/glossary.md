@@ -153,9 +153,6 @@ What **Users** play inside a **Content**: a **Movie**'s one Media, each **TV Sho
 **Media Type**:
 The kind of **Media**: Movie, TV Show Episode or Sports Event. It decides the **Content Type** that the **Media** belongs to.
 
-**Library**:
-All the **Content** that is available on the **Instance** and has **Media Files**.
-
 **Browse**:
 The WatchClub interface where a **User** looks through the **Library**.
 
@@ -167,8 +164,30 @@ The WatchClub interface where a **User** looks through the **Library**.
 - Searching for **Movies** leaves out what TMDB flags as videos rather than movies, such as filmed sports events, concerts and compilations: **Sports Events** come from sportarr.net
 - Opening a **Content** saves it from its **Metadata Provider**, with its **Media**, and its page then shows what's saved
 - A **Content** has a **Content Localization** in every **Locale**: each text in the Locale's language when its **Metadata Provider** has it, else in English, else in its original language
-- A **Media** can exist without a **Media File**, such as a **TV Show Episode** that isn't out yet
 - A **Book** has no **Media** yet
+
+## Library
+
+### Terms
+
+**Library**:
+All the **Content** that is available on the **Instance** and has **Media Files**.
+
+**Media File**:
+A file that brings **Media** to the **Instance**, such as a video, which WatchClub imports from a **Source**. It holds one or more **Parts**, or none when it's **Unmatched**.
+
+**Part**:
+A piece of a **Media**, in watching order, that a **Media File** holds. Most **Media** have one, the whole of it, such as a **Movie**'s.
+
+**Unmatched**:
+A **Media File** whose **Media** WatchClub didn't find: it holds no **Part**.
+
+**Subtitle File**:
+A subtitle file next to a **Media File**'s video, whose name starts with the video's, such as `The Matrix (1999).en.srt`.
+
+### Rules
+
+- A **Media** can exist without a **Media File**, such as a **TV Show Episode** that isn't out yet
 
 ## Sources
 
@@ -182,18 +201,6 @@ The kind of **Source**: Filesystem, Radarr, Sonarr or Sportarr.
 
 **Source Configuration**:
 What the **Instance Administrator** sets up for a **Source**: its folder on the server, or its app's address, API key, download quality and download folder.
-
-**Media File**:
-A file that brings **Media** to the **Instance**, such as a video, which WatchClub imports from a **Source**. It holds one or more **Parts**, or none when it's **Unmatched**.
-
-**Part**:
-A piece of a **Media**, in watching order, that a **Media File** holds. Most **Media** have one, the whole of it, such as a **Movie**'s.
-
-**Unmatched**:
-A **Media File** whose **Media** WatchClub didn't find: it holds no **Part**.
-
-**Subtitle File**:
-A subtitle file next to a **Media File**'s video, whose name starts with the video's, such as `The Matrix (1999).en.srt`.
 
 **Media Import**:
 One run that brings a **Source**'s files into WatchClub: it lists them, saves the new and changed ones as **Media Files** matched to their **Content**, with their **Subtitle Files**, and removes those gone.
