@@ -3,8 +3,8 @@
 //!
 //! An import is queued, then a job runs it. It lists what the Source has, from Radarr or from its
 //! folder, asks the disk what changed since the last import, matches the new and changed videos to
-//! their Movie, and saves them. Only the files that changed are processed again, so an import
-//! every 15 minutes costs little once a Library is in.
+//! their Movie, and saves them in the Library. Only the files that changed are processed again, so
+//! an import every 15 minutes costs little once a Library is in.
 
 pub(super) mod disk;
 mod store;
@@ -17,10 +17,7 @@ use std::{
 use anyhow::Context;
 use tracing::Level;
 
-use self::{
-    disk::{FileStamp, FolderScan, SubtitleFile},
-    store::{FileToSave, MatchUpdate, RemovedCounts, SavedCounts, SavedFile},
-};
+use self::disk::FolderScan;
 use super::{Source, SourceId, filesystem, servarr::radarr};
 use crate::{
     api_client::HttpClient,
@@ -29,6 +26,10 @@ use crate::{
         contents::{
             matching::{self, MovieIdentity},
             metadata::MetadataProviders,
+        },
+        library::media_files::{
+            self, FileStamp, MatchUpdate, MediaFileToSave, RemovedCounts, SavedCounts,
+            SavedMediaFile, SubtitleFile,
         },
         sources::{self, jobs::ImportMediaFiles},
     },
@@ -176,7 +177,7 @@ pub async fn run(
         let missing_count = folder_scan.missing.len();
         let unreadable_count = folder_scan.unreadable.len();
         report_files_not_read(&folder_scan);
-        let saved_files = store::list_saved_files(db, source_id).await?;
+        let saved_files = media_files::list_saved(db, source_id).await?;
         let changed = compare_with_saved_files(folder_scan, &saved_files, scope);
 
         // Of the Media Files the Source no longer lists, only those gone from disk go: one
@@ -184,7 +185,7 @@ pub async fn run(
         let mut removed = RemovedCounts::default();
         if !changed.no_longer_listed.is_empty() {
             let gone = disk::find_missing_files(folder, changed.no_longer_listed).await?;
-            removed = store::delete_media_files(db, source_id, &gone).await?;
+            removed = media_files::delete(db, source_id, &gone).await?;
         }
 
         let counts =
@@ -257,7 +258,7 @@ async fn list_import_candidates(
 /// new or changed, so that a subtitle file added next to it doesn't call TMDB.
 fn compare_with_saved_files(
     folder_scan: FolderScan,
-    saved_files: &HashMap<String, SavedFile>,
+    saved_files: &HashMap<String, SavedMediaFile>,
     scope: ImportScope,
 ) -> ChangedFiles {
     let imports_everything = scope == ImportScope::All;
@@ -361,7 +362,7 @@ async fn match_and_save_candidates(
                 MatchUpdate::Keep
             };
 
-            files.push(FileToSave {
+            files.push(MediaFileToSave {
                 path: std::mem::take(&mut candidate.candidate.path),
                 stamp: candidate.stamp,
                 subtitle_files: std::mem::take(&mut candidate.subtitle_files),
@@ -371,7 +372,7 @@ async fn match_and_save_candidates(
 
         counts
             .saved
-            .add(store::save_media_files(db, source_id, &files).await?);
+            .add(media_files::save(db, source_id, &files).await?);
     }
 
     Ok(counts)

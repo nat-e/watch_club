@@ -7,41 +7,20 @@
 
 use std::{
     collections::BTreeMap,
-    fs::{self, Metadata},
-    io,
-    os::unix::fs::MetadataExt,
+    fs, io,
     path::{Path, PathBuf},
-    time::SystemTime,
 };
 
 use anyhow::Context;
-use jiff::Timestamp;
 
 use super::ImportCandidate;
-use crate::utils::filesystem::{extension, stem};
+use crate::{
+    domain::library::media_files::{FileStamp, SubtitleFile},
+    utils::filesystem::{extension, stem},
+};
 
 /// The extensions of the subtitle files an import brings in with their video
 const SUBTITLE_EXTENSIONS: &[&str] = &["ass", "srt", "ssa", "sub", "vtt"];
-
-/// The size and times of a file, which tell whether it changed since its last import.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct FileStamp {
-    pub size: i64,
-    /// Its modification time, mtime: when its content was last written, which apps can set to any
-    /// date
-    pub modified_at: Timestamp,
-    /// Its change time, ctime: when its content or details, such as its name, last changed, which
-    /// only the system sets
-    pub changed_at: Timestamp,
-}
-
-/// A subtitle file next to a video, as the disk has it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct SubtitleFile {
-    /// Relative to the Source's folder, like its video's
-    pub path: String,
-    pub stamp: FileStamp,
-}
 
 /// A candidate the disk has, with what it says of it.
 #[derive(Debug)]
@@ -171,7 +150,7 @@ fn read_folder(folder: &Path) -> io::Result<BTreeMap<String, FileStamp>> {
             continue;
         }
         if let Ok(metadata) = entry.metadata() {
-            files.insert(name, file_stamp(&metadata));
+            files.insert(name, FileStamp::from_metadata(&metadata));
         }
     }
 
@@ -213,33 +192,6 @@ fn is_subtitle_of(file_name: &str, video_stem: &str) -> bool {
 /// Returns the name of the file at this path.
 fn file_name(path: &str) -> &str {
     path.rsplit_once('/').map_or(path, |(_, name)| name)
-}
-
-/// Returns what the file's details say of it, with its times as Postgres keeps them, to the
-/// microsecond, so that a saved `FileStamp` and a file that didn't change compare equal.
-fn file_stamp(metadata: &Metadata) -> FileStamp {
-    let modified_at = metadata.modified().ok().and_then(to_timestamp);
-    let changed_at = Timestamp::new(
-        metadata.ctime(),
-        metadata.ctime_nsec().try_into().unwrap_or(0),
-    );
-
-    FileStamp {
-        size: i64::try_from(metadata.len()).unwrap_or(i64::MAX),
-        modified_at: truncate_to_microseconds(modified_at.unwrap_or(Timestamp::UNIX_EPOCH)),
-        changed_at: truncate_to_microseconds(changed_at.unwrap_or(Timestamp::UNIX_EPOCH)),
-    }
-}
-
-/// Returns the time as a Timestamp, or None for one outside the range Postgres stores, such as a
-/// file whose date a broken drive gave the year 300 000.
-fn to_timestamp(time: SystemTime) -> Option<Timestamp> {
-    Timestamp::try_from(time).ok()
-}
-
-/// Returns the time without the fraction of a microsecond that Postgres drops.
-fn truncate_to_microseconds(time: Timestamp) -> Timestamp {
-    Timestamp::from_microsecond(time.as_microsecond()).unwrap_or(time)
 }
 
 #[cfg(test)]
