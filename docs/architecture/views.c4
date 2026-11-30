@@ -1061,11 +1061,11 @@ views {
     watchclub.server.domains.sources.media_imports <- watchclub.server.domains.sources.sources 'the Source, or none when it was deleted, which ends the import'
     watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.disk 'can_read_folder(folder)'
     watchclub.server.domains.sources.disk -> externalSources.filesystem 'reads the Source\'s folder, which says whether its disk is mounted'
-    alt {
-      when 'the folder can be read, and the Source lists its files' {
-        watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports 'list_import_candidates(source)' {
-          navigateTo sources-media-imports-list-import-candidates
-        }
+    opt 'the folder can be read' {
+      watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports 'list_import_candidates(source)' {
+        navigateTo sources-media-imports-list-import-candidates
+      }
+      opt 'the Source listed its files' {
         watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.disk 'scan_folders(folder, candidates)'
         watchclub.server.domains.sources.disk -> externalSources.filesystem 'reads each candidate\'s folder once: the candidate\'s size and times, and those of the subtitle files that start with its name'
         watchclub.server.domains.sources.media_imports <- watchclub.server.domains.sources.disk 'a FolderScan: the candidates on disk, with their FileStamp and Subtitle Files, and those missing or in a folder it can\'t read, which the import skips and logs'
@@ -1082,12 +1082,12 @@ views {
           navigateTo sources-media-imports-match-and-save-candidates
         }
       }
-      else 'the folder is gone, or Radarr doesn\'t answer' {
-        watchclub.server.jobs <- watchclub.server.domains.sources.media_imports 'the reason the import stopped, which the job logs: no file is removed'
-      }
     }
     watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports_store 'set_import_finished(source_id)'
     watchclub.server.domains.sources.media_imports_store -> watchclub.database 'saves that the import finished now'
+    opt 'the folder is gone, or the listing failed, such as when Radarr doesn\'t answer' {
+      watchclub.server.jobs <- watchclub.server.domains.sources.media_imports 'the reason the import stopped, which the job logs: no file is removed'
+    }
   }
 
   dynamic view sources-media-imports-list-import-candidates {
