@@ -76,6 +76,20 @@ diff library-domain 'Move Media Files to a Library domain' {
       }
     }
 
+    // The tables that move to the Library's group of the data model
+    extend watchclub.database.media_parts {
+      metadata { domain 'library' }
+    }
+    extend watchclub.database.media_files {
+      metadata { domain 'library' }
+    }
+    extend watchclub.database.media_file_parts {
+      metadata { domain 'library' }
+    }
+    extend watchclub.database.subtitle_files {
+      metadata { domain 'library' }
+    }
+
     // What stays in the Sources domain's store
     extend watchclub.server.domains.sources.media_imports_store {
       metadata {

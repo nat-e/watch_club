@@ -54,52 +54,22 @@ views {
       domain.
     '''
     group 'Accounts' {
-      include
-        watchclub.database.users,
-        watchclub.database.users.*,
-        watchclub.database.sessions,
-        watchclub.database.sessions.*,
-        watchclub.database.password_reset_links,
-        watchclub.database.password_reset_links.*,
-        watchclub.database.invitations,
-        watchclub.database.invitations.*
+      include watchclub.database.* where metadata.domain is 'accounts'
     }
     group 'Contents' {
-      include
-        watchclub.database.contents,
-        watchclub.database.contents.*,
-        watchclub.database.content_localizations,
-        watchclub.database.content_localizations.*,
-        watchclub.database.content_credits,
-        watchclub.database.content_credits.*,
-        watchclub.database.media,
-        watchclub.database.media.*,
-        watchclub.database.media_localizations,
-        watchclub.database.media_localizations.*
+      include watchclub.database.* where metadata.domain is 'contents'
     }
     group 'Library' {
-      include
-        watchclub.database.media_files,
-        watchclub.database.media_files.*,
-        watchclub.database.media_file_parts,
-        watchclub.database.media_file_parts.*,
-        watchclub.database.media_parts,
-        watchclub.database.media_parts.*,
-        watchclub.database.subtitle_files,
-        watchclub.database.subtitle_files.*
+      include watchclub.database.* where metadata.domain is 'library'
     }
     group 'Sources' {
-      include
-        watchclub.database.sources,
-        watchclub.database.sources.*
+      include watchclub.database.* where metadata.domain is 'sources'
     }
     group 'Jobs' {
-      include
-        watchclub.database.jobs,
-        watchclub.database.jobs.*,
-        watchclub.database.job_schedules,
-        watchclub.database.job_schedules.*
+      include watchclub.database.* where metadata.domain is 'jobs'
     }
+    // The tables' columns, which each table's `domain` puts in its domain's group
+    include watchclub.database.** where kind is column
   }
 
   view index {

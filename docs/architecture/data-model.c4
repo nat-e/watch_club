@@ -6,6 +6,7 @@ model {
   extend watchclub.database {
     // Accounts
     users = table 'users' {
+      metadata { domain 'accounts' }
       id = column 'id' { metadata { type 'uuid, primary key' } }
       username = column 'username' { metadata { type 'text, unique' } }
       password_hash = column 'password_hash' {
@@ -25,6 +26,7 @@ model {
     }
 
     sessions = table 'sessions' {
+      metadata { domain 'accounts' }
       token_hash = column 'token_hash' {
         metadata { type 'bytea, primary key' doc 'SHA-256 of the token' }
       }
@@ -33,6 +35,7 @@ model {
     }
 
     password_reset_links = table 'password_reset_links' {
+      metadata { domain 'accounts' }
       user_id = column 'user_id' { metadata { type 'uuid, primary key, foreign key' } }
       token_hash = column 'token_hash' {
         metadata { type 'bytea, unique' doc 'SHA-256 of the token' }
@@ -41,6 +44,7 @@ model {
     }
 
     invitations = table 'invitations' {
+      metadata { domain 'accounts' }
       id = column 'id' { metadata { type 'uuid, primary key' } }
       code = column 'code' { metadata { type 'text, unique' } }
       max_uses = column 'max_uses' { metadata { type 'bigint' doc 'no limit when null' } }
@@ -50,7 +54,7 @@ model {
 
     // Contents
     contents = table 'contents' {
-      metadata { doc 'A Content is unique by its Content Type, Metadata Provider and External ID' }
+      metadata { domain 'contents' doc 'A Content is unique by its Content Type, Metadata Provider and External ID' }
       id = column 'id' { metadata { type 'uuid, primary key' } }
       content_type = column 'content_type' {
         metadata { type 'content_type' doc 'movie, tv_show, sports_event or book' }
@@ -75,6 +79,7 @@ model {
     }
 
     content_localizations = table 'content_localizations' {
+      metadata { domain 'contents' }
       content_id = column 'content_id' { metadata { type 'uuid, primary key, foreign key' } }
       locale = column 'locale' { metadata { type 'locale, primary key' } }
       title_ = column 'title' { metadata { type 'text' } }
@@ -84,6 +89,7 @@ model {
     }
 
     content_credits = table 'content_credits' {
+      metadata { domain 'contents' }
       content_id = column 'content_id' { metadata { type 'uuid, primary key, foreign key' } }
       position = column 'position' { metadata { type 'integer, primary key' } }
       kind_ = column 'kind' { metadata { type 'credit_kind' doc 'director, actor, author…' } }
@@ -94,7 +100,7 @@ model {
     }
 
     media = table 'media' {
-      metadata { doc 'A Media is unique by its Content, Media Type, season and episode' }
+      metadata { domain 'contents' doc 'A Media is unique by its Content, Media Type, season and episode' }
       id = column 'id' { metadata { type 'uuid, primary key' } }
       content_id = column 'content_id' { metadata { type 'uuid, foreign key' } }
       media_type = column 'media_type' {
@@ -108,6 +114,7 @@ model {
     }
 
     media_localizations = table 'media_localizations' {
+      metadata { domain 'contents' }
       media_id = column 'media_id' { metadata { type 'uuid, primary key, foreign key' } }
       locale = column 'locale' { metadata { type 'locale, primary key' } }
       title_ = column 'title' { metadata { type 'text' } }
@@ -116,7 +123,7 @@ model {
 
     // Sources
     sources = table 'sources' {
-      metadata { doc 'Each Source Type fills its own columns, which the table checks' }
+      metadata { domain 'sources' doc 'Each Source Type fills its own columns, which the table checks' }
       id = column 'id' { metadata { type 'uuid, primary key' } }
       source_type = column 'source_type' {
         metadata { type 'source_type' doc 'filesystem, radarr, sonarr or sportarr' }
@@ -142,14 +149,14 @@ model {
     }
 
     media_parts = table 'media_parts' {
-      metadata { doc 'A Part is unique by its Media and number' }
+      metadata { domain 'sources' doc 'A Part is unique by its Media and number' }
       id = column 'id' { metadata { type 'uuid, primary key' } }
       media_id = column 'media_id' { metadata { type 'uuid, foreign key' } }
       number = column 'number' { metadata { type 'integer' doc 'from 1, in watching order' } }
     }
 
     media_files = table 'media_files' {
-      metadata { doc 'A Media File is unique by its Source and path' }
+      metadata { domain 'sources' doc 'A Media File is unique by its Source and path' }
       id = column 'id' { metadata { type 'uuid, primary key' } }
       source_id = column 'source_id' { metadata { type 'uuid, foreign key' } }
       path = column 'path' {
@@ -171,7 +178,7 @@ model {
     }
 
     media_file_parts = table 'media_file_parts' {
-      metadata { doc 'The Parts each Media File holds, none when it\'s Unmatched' }
+      metadata { domain 'sources' doc 'The Parts each Media File holds, none when it\'s Unmatched' }
       media_file_id = column 'media_file_id' {
         metadata { type 'uuid, primary key, foreign key' }
       }
@@ -181,7 +188,7 @@ model {
     }
 
     subtitle_files = table 'subtitle_files' {
-      metadata { doc 'A Subtitle File is unique by its Media File and path' }
+      metadata { domain 'sources' doc 'A Subtitle File is unique by its Media File and path' }
       id = column 'id' { metadata { type 'uuid, primary key' } }
       media_file_id = column 'media_file_id' { metadata { type 'uuid, foreign key' } }
       path = column 'path' {
@@ -204,6 +211,7 @@ model {
 
     // Jobs
     jobs = table 'jobs' {
+      metadata { domain 'jobs' }
       id = column 'id' { metadata { type 'uuid, primary key' } }
       queue = column 'queue' { metadata { type 'text' } }
       kind_ = column 'kind' { metadata { type 'text' doc 'such as delete_expired_sessions' } }
@@ -220,6 +228,7 @@ model {
     }
 
     job_schedules = table 'job_schedules' {
+      metadata { domain 'jobs' }
       name = column 'name' { metadata { type 'text, primary key' } }
       cron = column 'cron' { metadata { type 'text' doc 'such as 0 3 * * SUN' } }
       next_run_at = column 'next_run_at' { metadata { type 'timestamptz' } }
