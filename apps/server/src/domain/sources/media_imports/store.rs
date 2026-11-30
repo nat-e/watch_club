@@ -48,6 +48,13 @@ pub(super) struct FileToSave {
     pub match_update: MatchUpdate,
 }
 
+/// What removing the Media Files a Source no longer has took away, which an import logs.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct RemovedCounts {
+    pub media_files: u64,
+    pub subtitle_files: u64,
+}
+
 /// What saving a batch of files wrote, which an import logs.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct SavedCounts {
@@ -122,24 +129,38 @@ pub(super) async fn list_saved_files(
         .collect())
 }
 
-/// Deletes the Source's Media Files at the paths, with their Subtitle Files, and returns their
-/// number. Their Parts stay, as other Sources' files can hold them.
+/// Deletes the Source's Media Files at the paths, with their Subtitle Files, and returns how many
+/// of each went. Their Parts stay, as other Sources' files can hold them.
 pub(super) async fn delete_media_files(
     db: &Pool,
     source_id: SourceId,
     paths: &[String],
-) -> anyhow::Result<u64> {
+) -> anyhow::Result<RemovedCounts> {
     let deleted = sqlx::query!(
-        "DELETE FROM media_files WHERE source_id = $1 AND path = ANY($2)",
+        r#"
+        WITH gone AS (
+            DELETE FROM media_files
+            WHERE source_id = $1 AND path = ANY($2)
+            RETURNING id
+        )
+        SELECT (SELECT count(*) FROM gone) AS "media_files!",
+            -- The Subtitle Files the delete takes with it: its cascade only runs once the
+            -- statement ends, so they're still there to count
+            (SELECT count(*) FROM subtitle_files WHERE media_file_id IN (SELECT id FROM gone))
+                AS "subtitle_files!"
+        "#,
         source_id as SourceId,
         paths,
     )
     .with_operation("DELETE", "media_files")
-    .execute(db)
+    .fetch_one(db)
     .await
     .context("failed to delete the Source's Media Files")?;
 
-    Ok(deleted.rows_affected())
+    Ok(RemovedCounts {
+        media_files: u64::try_from(deleted.media_files).unwrap_or(0),
+        subtitle_files: u64::try_from(deleted.subtitle_files).unwrap_or(0),
+    })
 }
 
 /// Saves a batch of files as Media Files with their Subtitle Files, and updates the Parts each

@@ -19,7 +19,7 @@ use tracing::Level;
 
 use self::{
     disk::{FileStamp, FolderScan, SubtitleFile},
-    store::{FileToSave, MatchUpdate, SavedCounts, SavedFile},
+    store::{FileToSave, MatchUpdate, RemovedCounts, SavedCounts, SavedFile},
 };
 use super::{Source, SourceId, filesystem, servarr::radarr};
 use crate::{
@@ -217,9 +217,10 @@ async fn import_files(
         import.failed = counts.failed,
         import.missing = missing_count,
         import.unreadable = unreadable_count,
-        import.removed = removed,
+        import.removed = removed.media_files,
         import.subtitle_files_saved = counts.saved.subtitle_files_saved,
-        import.subtitle_files_removed = counts.saved.subtitle_files_removed,
+        import.subtitle_files_removed =
+            counts.saved.subtitle_files_removed + removed.subtitle_files,
         "imported the Source's files",
     );
     Ok(())
@@ -323,22 +324,22 @@ fn stamps_by_path(subtitle_files: &[SubtitleFile]) -> HashMap<String, FileStamp>
         .collect()
 }
 
-/// Deletes the Media Files the Source no longer lists and that are gone from disk, and returns
-/// their number. A file WatchClub can't look at stays, so that a folder it can't read keeps its
-/// Media Files.
+/// Deletes the Media Files the Source no longer lists and that are gone from disk, with their
+/// Subtitle Files, and returns how many of each went. A file WatchClub can't look at stays, so
+/// that a folder it can't read keeps its Media Files.
 async fn remove_files_that_are_gone(
     db: &Pool,
     source_id: SourceId,
     folder: &Path,
     no_longer_listed: Vec<String>,
-) -> anyhow::Result<u64> {
+) -> anyhow::Result<RemovedCounts> {
     if no_longer_listed.is_empty() {
-        return Ok(0);
+        return Ok(RemovedCounts::default());
     }
 
     let gone = disk::find_missing_files(folder, no_longer_listed).await?;
     if gone.is_empty() {
-        return Ok(0);
+        return Ok(RemovedCounts::default());
     }
     store::delete_media_files(db, source_id, &gone).await
 }
