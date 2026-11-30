@@ -27,10 +27,11 @@ use watch_club::{
         contents::{self, MediaType, metadata::MetadataProviders},
         sources::{
             self, Source, SourceType,
-            media_imports::{self, ImportScope, QueueImportError},
+            jobs::QueueMediaImports,
             servarr::{self, ServarrConfiguration},
         },
     },
+    jobs,
     utils::filesystem::AbsoluteFolder,
 };
 
@@ -72,20 +73,12 @@ async fn seed_instance_administrator(db: &Pool) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Queues an import of every Source that imports, which brings the dev catalog's Movies in as
-/// Media Files. The server's job runner runs them.
+/// Queues the job that imports the new and changed files of every Source that imports, which
+/// brings the dev catalog's Movies in as Media Files. The server's job runner runs it, and queues
+/// it again every 15 minutes.
 async fn queue_catalog_imports(db: &Pool) -> anyhow::Result<()> {
-    let sources = sources::list(db).await?;
-
-    let mut queued = 0;
-    for source in sources.iter().filter(|source| source.can_import()) {
-        match media_imports::queue(db, source.id(), ImportScope::NewAndChanged).await {
-            Ok(()) => queued += 1,
-            Err(QueueImportError::AlreadyImporting | QueueImportError::NotFound) => {}
-            Err(QueueImportError::Internal(error)) => return Err(error),
-        }
-    }
-    println!("Queued the import of {queued} Sources, which the server runs");
+    jobs::enqueue(db, QueueMediaImports {}).await?;
+    println!("Queued an import of every Source that imports, which the server runs");
     Ok(())
 }
 
