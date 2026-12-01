@@ -1,0 +1,185 @@
+// The plan of WC-153: Media Imports read each new and changed video and Subtitle File with
+// ffprobe, through the Library, which saves their Video, Audio and Text Tracks, corrected with what
+// titles and names say.
+diff import-tracks 'Import the Video, Audio and Text Tracks of Media Files' {
+  remove {
+    watchclub.server.domains.sources.media_imports.match_and_save_candidates
+    watchclub.server.domains.library.media_files.MatchUpdate
+  }
+
+  add {
+    watchclub.server.domains.library -> filesystem 'reads the tracks of Media Files' {
+      technology 'ffprobe'
+    }
+
+    // The Library domain's code
+    extend watchclub.server.domains.library {
+      tracks = module 'library::tracks' {
+        metadata {
+          doc 'The Video, Audio and Text Tracks of Media Files, as ffprobe reads them from a video or a Subtitle File, corrected with what their titles and names say.'
+        }
+        VideoContents = struct 'struct VideoContents' {
+          metadata {
+            doc 'What a video holds: its format, duration and bit rate, and its tracks, corrected.'
+          }
+          format = field 'format' {
+            metadata { type 'String' doc 'ffprobe\'s name of its container, such as `matroska,webm`' }
+          }
+          duration = field 'duration' { metadata { type 'Duration' } }
+          bit_rate = field 'bit_rate' { metadata { type 'i64' doc 'In bits per second' } }
+          video_tracks = field 'video_tracks' { metadata { type 'Vec<VideoTrack>' } }
+          audio_tracks = field 'audio_tracks' { metadata { type 'Vec<AudioTrack>' } }
+          text_tracks = field 'text_tracks' {
+            metadata { type 'Vec<TextTrack>' doc 'Those in the video, without its Subtitle Files\'' }
+          }
+        }
+        HdrFormat = enum 'enum HdrFormat' {
+          metadata {
+            type ' { Hdr10, Hlg, DolbyVision, DolbyVisionHdr10, DolbyVisionHlg, DolbyVisionSdr }'
+            doc 'The HDR format of a Video Track, with what a Dolby Vision one shows on a screen without Dolby Vision: HDR10, HLG, SDR, or nothing right.'
+          }
+        }
+        read_video = function 'read_video' {
+          metadata {
+            signature '(path) -> VideoContents'
+            doc 'Reads the video with ffprobe, and returns what it holds, with its tracks corrected.'
+          }
+        }
+        read_subtitle_file = function 'read_subtitle_file' {
+          metadata {
+            signature '(path, video_path, video_duration) -> TextTrack'
+            doc 'Reads the Subtitle File with ffprobe, and returns its Text Track, corrected with what its name says and its number of lines per minute of its video.'
+          }
+        }
+      }
+    }
+
+    extend watchclub.server.domains.library.media_files {
+      metadata {
+        doc 'Media Files: the files that Sources bring, with their tracks, the Parts of Media they hold and their Subtitle Files, as their last Media Import saved them.'
+      }
+      VideoUpdate = enum 'enum VideoUpdate' {
+        metadata {
+          type ' { Unchanged, Read { contents, media_id } }'
+          doc 'What saving a Media File does to its tracks and the Parts it holds: keeps them, as when only its Subtitle Files changed, or replaces its tracks with those read and links it to the first Part of the Media, or to none when it\'s Unmatched.'
+        }
+      }
+    }
+
+    extend watchclub.server.domains.library.media_files.list_saved {
+      metadata {
+        doc 'Returns the Source\'s Media Files by path, with their `FileStamp`, their duration and their Subtitle Files\' `FileStamp`.'
+      }
+    }
+
+    extend watchclub.server.domains.library.media_files.save {
+      metadata {
+        doc 'Saves a batch of the Source\'s files as Media Files with their tracks and Subtitle Files, and updates the Parts each holds as its `VideoUpdate` says, in one transaction.'
+      }
+    }
+
+    // The Sources domain's code
+    extend watchclub.server.domains.sources.media_imports {
+      metadata {
+        doc 'Media Imports: the runs that bring the files of a Source into WatchClub as Media Files, matched to their Movie\'s Part, with their tracks and Subtitle Files.'
+      }
+      read_match_and_save_candidates = function 'read_match_and_save_candidates' {
+        metadata {
+          signature '(folder, source_id, candidates) -> ImportedCounts'
+          doc 'Saves the candidates as Media Files with their tracks and Subtitle Files, in batches of 500, after reading and matching the videos that need it, and reading their Subtitle Files.'
+          visibility 'private'
+        }
+      }
+    }
+
+    extend watchclub.server.domains.sources.media_imports.run {
+      metadata {
+        doc 'Imports the Source\'s files: lists them, removes those gone, reads and matches the new and changed ones, or all of them, and saves them with their tracks and Subtitle Files.'
+      }
+    }
+
+    extend watchclub.server.domains.sources.media_imports.compare_with_saved_files {
+      metadata {
+        doc 'Returns the candidates to save, with whether each one\'s video needs reading and matching, and the saved Media Files the Source no longer lists.'
+      }
+    }
+
+    // The tables
+    extend watchclub.database.media_files {
+      format = column 'format' { metadata { type 'text' doc 'such as matroska,webm' } }
+      duration = column 'duration' { metadata { type 'interval' } }
+      bit_rate = column 'bit_rate' { metadata { type 'bigint' doc 'bits per second' } }
+    }
+
+    extend watchclub.database {
+      video_tracks = table 'video_tracks' {
+        metadata { domain 'library' doc 'A Video Track is unique by its Media File and stream' }
+        id = column 'id' { metadata { type 'uuid, primary key' } }
+        media_file_id = column 'media_file_id' { metadata { type 'uuid, foreign key' } }
+        stream_index = column 'stream_index' { metadata { type 'integer' doc 'in the video' } }
+        codec = column 'codec' { metadata { type 'text' doc 'such as hevc' } }
+        profile = column 'profile' { metadata { type 'text' doc 'such as Main 10' } }
+        level = column 'level' { metadata { type 'integer' } }
+        width = column 'width' { metadata { type 'integer' } }
+        height = column 'height' { metadata { type 'integer' } }
+        frame_rate = column 'frame_rate' { metadata { type 'double precision' } }
+        bit_rate = column 'bit_rate' { metadata { type 'bigint' doc 'bits per second' } }
+        bit_depth = column 'bit_depth' { metadata { type 'integer' } }
+        hdr_format = column 'hdr_format' {
+          metadata {
+            type 'hdr_format'
+            doc 'hdr10, hlg or dolby_vision, alone or with its hdr10, hlg or sdr fallback. None for SDR'
+          }
+        }
+        is_default = column 'is_default' { metadata { type 'boolean' } }
+      }
+
+      audio_tracks = table 'audio_tracks' {
+        metadata { domain 'library' doc 'An Audio Track is unique by its Media File and stream' }
+        id = column 'id' { metadata { type 'uuid, primary key' } }
+        media_file_id = column 'media_file_id' { metadata { type 'uuid, foreign key' } }
+        stream_index = column 'stream_index' { metadata { type 'integer' doc 'in the video' } }
+        codec = column 'codec' { metadata { type 'text' doc 'such as eac3' } }
+        language = column 'language' {
+          metadata { type 'text' doc 'BCP 47, with its region or script, such as fr-CA' }
+        }
+        title_ = column 'title' { metadata { type 'text' doc 'as the file names it' } }
+        channels = column 'channels' { metadata { type 'integer' } }
+        is_default = column 'is_default' { metadata { type 'boolean' } }
+        is_commentary = column 'is_commentary' { metadata { type 'boolean' } }
+        is_audio_description = column 'is_audio_description' { metadata { type 'boolean' } }
+      }
+
+      text_tracks = table 'text_tracks' {
+        metadata {
+          domain 'library'
+          doc 'A Text Track is in its Media File\'s video, at a stream, or in one of its Subtitle Files'
+        }
+        id = column 'id' { metadata { type 'uuid, primary key' } }
+        media_file_id = column 'media_file_id' { metadata { type 'uuid, foreign key' } }
+        stream_index = column 'stream_index' {
+          metadata { type 'integer' doc 'in the video, or none in a Subtitle File' }
+        }
+        subtitle_file_id = column 'subtitle_file_id' {
+          metadata { type 'uuid, unique, foreign key' doc 'or none in the video' }
+        }
+        codec = column 'codec' { metadata { type 'text' doc 'such as subrip or hdmv_pgs_subtitle' } }
+        language = column 'language' {
+          metadata { type 'text' doc 'BCP 47, with its region or script, such as pt-BR' }
+        }
+        title_ = column 'title' {
+          metadata { type 'text' doc 'as the file names it, or the end of its Subtitle File\'s name' }
+        }
+        is_default = column 'is_default' { metadata { type 'boolean' } }
+        is_forced = column 'is_forced' { metadata { type 'boolean' } }
+        is_sdh = column 'is_sdh' { metadata { type 'boolean' } }
+      }
+    }
+
+    // Foreign keys
+    watchclub.database.video_tracks.media_file_id -> watchclub.database.media_files.id
+    watchclub.database.audio_tracks.media_file_id -> watchclub.database.media_files.id
+    watchclub.database.text_tracks.media_file_id -> watchclub.database.media_files.id
+    watchclub.database.text_tracks.subtitle_file_id -> watchclub.database.subtitle_files.id
+  }
+}

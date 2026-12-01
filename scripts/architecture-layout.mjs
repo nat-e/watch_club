@@ -136,13 +136,16 @@ function systemContext() {
   const administrator = box(centerX + 40, user.y);
   const bottom = providers.bounds.y + providers.bounds.height;
   const observability = box(centerX - 120, bottom - 135, 240, 135);
-  const sources = group(
-    right(watchclub) + GROUP_GAP,
-    rows,
-    ['externalSources.radarr', 'externalSources.sonarr', 'externalSources.sportarr'],
-    [null, 'externalSources.filesystem'],
-  );
+  const apps = group(right(watchclub) + GROUP_GAP, rows, [
+    'automationApps.radarr',
+    'automationApps.sonarr',
+    'automationApps.sportarr',
+  ]);
+  // Below the apps, as the files they download land there
+  const filesystem = box(apps.bounds.x + PADDING, bottom + 120);
   const middle = watchclub.y + HEIGHT / 2;
+  const filesystemMiddle = filesystem.y + HEIGHT / 2;
+  const betweenGroups = right(watchclub) + GROUP_GAP / 2;
 
   return {
     nodes: {
@@ -150,10 +153,11 @@ function systemContext() {
       administrator,
       watchclub,
       observability,
+      filesystem,
       metadataProviders: providers.bounds,
       ...providers.children,
-      externalSources: sources.bounds,
-      ...sources.children,
+      automationApps: apps.bounds,
+      ...apps.children,
     },
     arrows: {
       'user->watchclub': arrow(
@@ -176,10 +180,20 @@ function systemContext() {
         [right(providers.bounds), middle],
         'above',
       ),
-      'watchclub->externalSources': arrow(
+      'watchclub->automationApps': arrow(
         [right(watchclub), middle],
-        [sources.bounds.x, middle],
+        [apps.bounds.x, middle],
         'above',
+      ),
+      'watchclub->filesystem': route(
+        [
+          [right(watchclub), watchclub.y + HEIGHT - 40],
+          [betweenGroups, watchclub.y + HEIGHT - 40],
+          [betweenGroups, filesystemMiddle],
+          [filesystem.x, filesystemMiddle],
+        ],
+        'above',
+        {segment: 2},
       ),
     },
   };
@@ -211,15 +225,18 @@ function containers() {
   const administrator = box(web.x, user.y);
   const bottom = watchclub.y + watchclub.height;
   const observability = box(centerX - 120, bottom + 120, 240, 135);
-  const sources = group(
-    right(watchclub) + GROUP_GAP,
-    rows,
-    ['externalSources.radarr', 'externalSources.sonarr', 'externalSources.sportarr'],
-    [null, 'externalSources.filesystem'],
-  );
+  const apps = group(right(watchclub) + GROUP_GAP, rows, [
+    'automationApps.radarr',
+    'automationApps.sonarr',
+    'automationApps.sportarr',
+  ]);
+  // Below the apps, as the files they download land there
+  const filesystem = box(apps.bounds.x + PADDING, apps.bounds.y + apps.bounds.height + 120);
   const middle = server.y + HEIGHT / 2;
   const clientsMiddle = castReceiver.y + HEIGHT / 2;
   const center = b => b.x + WIDTH / 2;
+  const filesystemMiddle = filesystem.y + HEIGHT / 2;
+  const betweenGroups = right(watchclub) + GROUP_GAP / 2;
 
   return {
     nodes: {
@@ -232,10 +249,11 @@ function containers() {
       'watchclub.castReceiver': castReceiver,
       'watchclub.server': server,
       'watchclub.database': database,
+      filesystem,
       metadataProviders: providers.bounds,
       ...providers.children,
-      externalSources: sources.bounds,
-      ...sources.children,
+      automationApps: apps.bounds,
+      ...apps.children,
     },
     arrows: {
       'user->watchclub.web': arrow([user.x + 64, user.y + HEIGHT], [center(web), web.y], 'left'),
@@ -295,11 +313,21 @@ function containers() {
         'above',
         {between: [right(providers.bounds), frameX]},
       ),
-      'watchclub.server->externalSources': arrow(
+      'watchclub.server->automationApps': arrow(
         [right(server), middle],
-        [sources.bounds.x, middle],
+        [apps.bounds.x, middle],
         'above',
-        {between: [right(watchclub), sources.bounds.x]},
+        {between: [right(watchclub), apps.bounds.x]},
+      ),
+      'watchclub.server->filesystem': route(
+        [
+          [right(server), server.y + HEIGHT - 40],
+          [betweenGroups, server.y + HEIGHT - 40],
+          [betweenGroups, filesystemMiddle],
+          [filesystem.x, filesystemMiddle],
+        ],
+        'above',
+        {segment: 2},
       ),
     },
   };
@@ -350,14 +378,16 @@ function serverComponents() {
   const web = box(api.x - WIDTH - clientsGap, castReceiver.y);
   const mobile = box(api.x + WIDTH + clientsGap, castReceiver.y);
   const database = box(api.x, bottom(server) + 160);
-  const sources = group(
-    right(server) + GROUP_GAP,
-    groupRows,
-    ['externalSources.radarr', 'externalSources.sonarr', 'externalSources.sportarr'],
-    [null, 'externalSources.filesystem'],
-  );
+  const apps = group(right(server) + GROUP_GAP, groupRows, [
+    'automationApps.radarr',
+    'automationApps.sonarr',
+    'automationApps.sportarr',
+  ]);
+  // Below Sources, beside the database
+  const filesystem = box(serverSources.x, database.y);
   const domainsMiddle = domainsRow + HEIGHT / 2;
   const betweenColumns = right(contents) + columnsGap / 2;
+  const filesystemMiddle = filesystem.y + HEIGHT / 2;
 
   return {
     nodes: {
@@ -374,10 +404,11 @@ function serverComponents() {
       'watchclub.server.domains.library': library,
       'watchclub.server.domains.sources': serverSources,
       'watchclub.database': database,
+      filesystem,
       metadataProviders: providers.bounds,
       ...providers.children,
-      externalSources: sources.bounds,
-      ...sources.children,
+      automationApps: apps.bounds,
+      ...apps.children,
     },
     arrows: {
       'watchclub.web->watchclub.server.api': arrow(
@@ -427,11 +458,25 @@ function serverComponents() {
         'above',
         {between: [right(providers.bounds), serverX]},
       ),
-      'watchclub.server.domains.sources->externalSources': arrow(
+      'watchclub.server.domains.sources->automationApps': arrow(
         [right(serverSources), domainsMiddle],
-        [sources.bounds.x, domainsMiddle],
+        [apps.bounds.x, domainsMiddle],
         'above',
-        {between: [right(server), sources.bounds.x]},
+        {between: [right(server), apps.bounds.x]},
+      ),
+      'watchclub.server.domains.sources->filesystem': arrow(
+        [center(serverSources), bottom(serverSources)],
+        [center(filesystem), filesystem.y],
+        'right',
+      ),
+      // Down beside the database, then into the Filesystem's side
+      'watchclub.server.domains.library->filesystem': route(
+        [
+          [center(library), bottom(library)],
+          [center(library), filesystemMiddle],
+          [filesystem.x, filesystemMiddle],
+        ],
+        'left',
       ),
     },
   };
