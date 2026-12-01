@@ -358,6 +358,8 @@ function serverComponents() {
   );
   const domainsMiddle = domainsRow + HEIGHT / 2;
   const betweenColumns = right(contents) + columnsGap / 2;
+  const filesystem = sources.children['externalSources.filesystem'];
+  const belowSources = bottom(sources.bounds) + 40;
 
   return {
     nodes: {
@@ -432,6 +434,17 @@ function serverComponents() {
         [sources.bounds.x, domainsMiddle],
         'above',
         {between: [right(server), sources.bounds.x]},
+      ),
+      // Below the server and the Sources group, then up into the Filesystem through the empty row below it
+      'watchclub.server.domains.library->externalSources.filesystem': route(
+        [
+          [center(library), bottom(library)],
+          [center(library), belowSources],
+          [center(filesystem), belowSources],
+          [center(filesystem), bottom(filesystem)],
+        ],
+        'below',
+        {segment: 1},
       ),
     },
   };
