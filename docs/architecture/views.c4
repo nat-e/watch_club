@@ -121,8 +121,8 @@ views {
     title '3. Server Components'
     description '''
       The API and the jobs are the entry points. Each domain has its module in
-      `apps/server/src/domain`, and its folder in `packages/core/src`. Amber shows what isn\'t built
-      yet.
+      `apps/server/src/domain`, and those the apps use their folder in `packages/core/src`. Amber
+      shows what isn\'t built yet.
     '''
     include *, watchclub.server.domains.*, metadataProviders.*, externalSources.*
   }
@@ -473,8 +473,7 @@ views {
       queued, unless one for the Source waits or runs, then a job runs it: it lists the Source\'s
       videos, and saves the new and changed ones, or all of them, in the Library, as Media Files
       matched to their Movie at TMDB, with their Subtitle Files. The Source\'s card shows whether an
-      import waits or runs, and its numbers of files and Unmatched files, which the Library
-      counts.
+      import waits or runs, and its numbers of files and Unmatched files.
     '''
     variant sequence
 
@@ -527,9 +526,7 @@ views {
     administrator -> watchclub.web 'opens the Sources page'
     watchclub.web -> watchclub.server.api 'GET /api/sources'
     watchclub.server.api -> watchclub.server.domains.sources 'sources::list_with_import_statuses()'
-    watchclub.server.domains.sources -> watchclub.database 'reads the Sources, and whether an import for each waits or runs'
-    watchclub.server.domains.sources -> watchclub.server.domains.library 'library::media_files::count_by_source()'
-    watchclub.server.domains.library -> watchclub.database 'counts each Source\'s Media Files, and those Unmatched'
+    watchclub.server.domains.sources -> watchclub.database 'reads the Sources, whether an import for each waits or runs, and their numbers of files and Unmatched files'
   }
 
   // 6. The calls of the domains that the use cases open

@@ -121,6 +121,68 @@ model {
       overview = column 'overview' { metadata { type 'text' } }
     }
 
+    // Library
+    media_parts = table 'media_parts' {
+      metadata { domain 'library' doc 'A Part is unique by its Media and number' }
+      id = column 'id' { metadata { type 'uuid, primary key' } }
+      media_id = column 'media_id' { metadata { type 'uuid, foreign key' } }
+      number = column 'number' { metadata { type 'integer' doc 'from 1, in watching order' } }
+    }
+
+    media_files = table 'media_files' {
+      metadata { domain 'library' doc 'A Media File is unique by its Source and path' }
+      id = column 'id' { metadata { type 'uuid, primary key' } }
+      source_id = column 'source_id' { metadata { type 'uuid, foreign key' } }
+      path = column 'path' {
+        metadata {
+          type 'text'
+          doc 'relative to the Source\'s folder: its path, or the root folder of its app'
+        }
+      }
+      size_ = column 'size' { metadata { type 'bigint' doc 'at its last import, as the times' } }
+      modified_at = column 'modified_at' {
+        metadata { type 'timestamptz' doc 'mtime: when its content was last written' }
+      }
+      changed_at = column 'changed_at' {
+        metadata {
+          type 'timestamptz'
+          doc 'ctime: when its content or details last changed, which apps can\'t set'
+        }
+      }
+    }
+
+    media_file_parts = table 'media_file_parts' {
+      metadata { domain 'library' doc 'The Parts each Media File holds, none when it\'s Unmatched' }
+      media_file_id = column 'media_file_id' {
+        metadata { type 'uuid, primary key, foreign key' }
+      }
+      media_part_id = column 'media_part_id' {
+        metadata { type 'uuid, primary key, foreign key' }
+      }
+    }
+
+    subtitle_files = table 'subtitle_files' {
+      metadata { domain 'library' doc 'A Subtitle File is unique by its Media File and path' }
+      id = column 'id' { metadata { type 'uuid, primary key' } }
+      media_file_id = column 'media_file_id' { metadata { type 'uuid, foreign key' } }
+      path = column 'path' {
+        metadata {
+          type 'text'
+          doc 'relative to the Source\'s folder: its path, or the root folder of its app'
+        }
+      }
+      size_ = column 'size' { metadata { type 'bigint' doc 'at its last import, as the times' } }
+      modified_at = column 'modified_at' {
+        metadata { type 'timestamptz' doc 'mtime: when its content was last written' }
+      }
+      changed_at = column 'changed_at' {
+        metadata {
+          type 'timestamptz'
+          doc 'ctime: when its content or details last changed, which apps can\'t set'
+        }
+      }
+    }
+
     // Sources
     sources = table 'sources' {
       metadata { domain 'sources' doc 'Each Source Type fills its own columns, which the table checks' }
@@ -146,67 +208,6 @@ model {
       }
       last_import_queued_at = column 'last_import_queued_at' { metadata { type 'timestamptz' } }
       last_import_finished_at = column 'last_import_finished_at' { metadata { type 'timestamptz' } }
-    }
-
-    media_parts = table 'media_parts' {
-      metadata { domain 'sources' doc 'A Part is unique by its Media and number' }
-      id = column 'id' { metadata { type 'uuid, primary key' } }
-      media_id = column 'media_id' { metadata { type 'uuid, foreign key' } }
-      number = column 'number' { metadata { type 'integer' doc 'from 1, in watching order' } }
-    }
-
-    media_files = table 'media_files' {
-      metadata { domain 'sources' doc 'A Media File is unique by its Source and path' }
-      id = column 'id' { metadata { type 'uuid, primary key' } }
-      source_id = column 'source_id' { metadata { type 'uuid, foreign key' } }
-      path = column 'path' {
-        metadata {
-          type 'text'
-          doc 'relative to the Source\'s folder: its path, or the root folder of its app'
-        }
-      }
-      size_ = column 'size' { metadata { type 'bigint' doc 'at its last import, as the times' } }
-      modified_at = column 'modified_at' {
-        metadata { type 'timestamptz' doc 'mtime: when its content was last written' }
-      }
-      changed_at = column 'changed_at' {
-        metadata {
-          type 'timestamptz'
-          doc 'ctime: when its content or details last changed, which apps can\'t set'
-        }
-      }
-    }
-
-    media_file_parts = table 'media_file_parts' {
-      metadata { domain 'sources' doc 'The Parts each Media File holds, none when it\'s Unmatched' }
-      media_file_id = column 'media_file_id' {
-        metadata { type 'uuid, primary key, foreign key' }
-      }
-      media_part_id = column 'media_part_id' {
-        metadata { type 'uuid, primary key, foreign key' }
-      }
-    }
-
-    subtitle_files = table 'subtitle_files' {
-      metadata { domain 'sources' doc 'A Subtitle File is unique by its Media File and path' }
-      id = column 'id' { metadata { type 'uuid, primary key' } }
-      media_file_id = column 'media_file_id' { metadata { type 'uuid, foreign key' } }
-      path = column 'path' {
-        metadata {
-          type 'text'
-          doc 'relative to the Source\'s folder: its path, or the root folder of its app'
-        }
-      }
-      size_ = column 'size' { metadata { type 'bigint' doc 'at its last import, as the times' } }
-      modified_at = column 'modified_at' {
-        metadata { type 'timestamptz' doc 'mtime: when its content was last written' }
-      }
-      changed_at = column 'changed_at' {
-        metadata {
-          type 'timestamptz'
-          doc 'ctime: when its content or details last changed, which apps can\'t set'
-        }
-      }
     }
 
     // Jobs
