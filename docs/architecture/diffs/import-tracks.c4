@@ -8,7 +8,7 @@ diff import-tracks 'Import the Video, Audio and Text Tracks of Media Files' {
   }
 
   add {
-    watchclub.server.domains.library -> externalSources.filesystem 'reads the tracks of Media Files' {
+    watchclub.server.domains.library -> filesystem 'reads the tracks of Media Files' {
       technology 'ffprobe'
     }
 

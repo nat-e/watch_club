@@ -93,6 +93,14 @@ model {
     }
   }
 
+  // The server's folders, where the Media Files are
+  filesystem = externalSystem 'Filesystem' {
+    description 'Folders of Media Files'
+    style {
+      shape storage
+    }
+  }
+
   observability = externalSystem 'Observability tools' {
     description 'OpenTelemetry, Sentry'
     // A helper, smaller than the systems WatchClub needs

@@ -78,11 +78,9 @@ views {
       Who uses WatchClub, and the systems it calls. Dashed frames group what\'s inside them, and an
       arrow to a frame stands for arrows to what\'s inside. The small grey box is optional.
     '''
-    include user, administrator, watchclub, metadataProviders, metadataProviders.*, externalSources, externalSources.*, observability
-    // One arrow to each group: the apps' downloads of posters and the Library's reads of the
-    // files are left out
+    include user, administrator, watchclub, metadataProviders, metadataProviders.*, automationApps, automationApps.*, filesystem, observability
+    // One arrow to each group: the apps' downloads of posters are left out
     exclude watchclub.web -> metadataProviders, watchclub.mobile -> metadataProviders
-    exclude watchclub.server.domains.library -> externalSources.filesystem
     // One label for the arrows that stand for several relationships, which a planned one doesn't
     // color
     include
@@ -95,6 +93,14 @@ views {
         title 'sends logs, traces, metrics and errors'
         technology 'OTLP, Sentry SDK'
       }
+    include
+      watchclub -> filesystem with {
+        title 'reads the Sources\' folders and their Media Files'
+        technology 'file system'
+      }
+    // The arrow's one label stands for the Library's reads of the files too, which LikeC4 doesn't
+    // label in a plan's comparison
+    exclude watchclub.server.domains.library -> *
   }
 
   view containers of watchclub {
@@ -103,11 +109,9 @@ views {
       The apps share their logic in `packages/core`. They also download posters from the Metadata
       Providers, and send their errors to Sentry. Amber shows what isn\'t built yet.
     '''
-    include *, metadataProviders.*, externalSources.*
-    // One arrow to each group, from the server: the apps' arrows are in the description, and the
-    // Library's reads of the files go with the arrow to the Sources
+    include *, metadataProviders.*, automationApps.*
+    // One arrow to each group, from the server: the apps' arrows are in the description
     exclude watchclub.web -> metadataProviders, watchclub.mobile -> metadataProviders
-    exclude watchclub.server.domains.library -> externalSources.filesystem
     exclude watchclub.web -> observability, watchclub.mobile -> observability
     include
       watchclub.server -> observability with {
@@ -119,6 +123,13 @@ views {
         title 'stores its data and its job queue'
         technology 'SQL, SQLx'
       }
+    include
+      watchclub.server -> filesystem with {
+        title 'reads the Sources\' folders and their Media Files'
+        technology 'file system'
+      }
+    // As in the context view
+    exclude watchclub.server.domains.library -> *
   }
 
   view server of watchclub.server {
@@ -128,7 +139,7 @@ views {
       `apps/server/src/domain`, and those the apps use their folder in `packages/core/src`. Amber
       shows what isn\'t built yet.
     '''
-    include *, watchclub.server.domains.*, metadataProviders.*, externalSources.*
+    include *, watchclub.server.domains.*, metadataProviders.*, automationApps.*
   }
 
   view accounts-code of watchclub.server.domains.accounts {
@@ -415,7 +426,7 @@ views {
 
     include administrator, watchclub.web, watchclub.server.api
     global predicate sources-domain
-    include watchclub.database, externalSources.radarr
+    include watchclub.database, automationApps.radarr
 
     administrator -> watchclub.web 'enters Radarr\'s address and API key'
     watchclub.web -> watchclub.server.api 'POST /api/sources/test-servarr-connection' {
@@ -424,7 +435,7 @@ views {
     watchclub.server.api -> watchclub.server.domains.sources 'servarr::test_connection(app, url, api_key)' {
       navigateTo sources-servarr-test-connection
     }
-    watchclub.server.domains.sources -> externalSources.radarr 'checks it\'s Radarr, and gets its quality profiles and root folders'
+    watchclub.server.domains.sources -> automationApps.radarr 'checks it\'s Radarr, and gets its quality profiles and root folders'
     watchclub.web <- watchclub.server.api 'the quality profiles and root folders, or whether the address or the API key is wrong'
     administrator -> watchclub.web 'chooses a quality profile and a root folder'
     watchclub.web -> watchclub.server.api 'POST /api/sources' {
@@ -445,7 +456,7 @@ views {
 
     include administrator, watchclub.web, watchclub.server.api
     global predicate sources-domain
-    include watchclub.database, externalSources.radarr
+    include watchclub.database, automationApps.radarr
 
     administrator -> watchclub.web 'changes the app\'s URL, and enters a new API key, or none to keep the saved one'
     watchclub.web -> watchclub.server.api 'POST /api/sources/{id}/test-servarr-connection' {
@@ -455,7 +466,7 @@ views {
       navigateTo sources-servarr-test-saved-connection
     }
     watchclub.server.domains.sources -> watchclub.database 'finds the Source and its saved API key'
-    watchclub.server.domains.sources -> externalSources.radarr 'checks that it answers and takes the API key, and lists its quality profiles and root folders'
+    watchclub.server.domains.sources -> automationApps.radarr 'checks that it answers and takes the API key, and lists its quality profiles and root folders'
     watchclub.web <- watchclub.server.api 'the app\'s quality profiles and root folders, or whether its URL or API key is wrong'
     administrator -> watchclub.web 'chooses a quality profile, a root folder, and where WatchClub sees that folder'
     watchclub.web -> watchclub.server.api 'PUT /api/sources/{id}' {
@@ -487,7 +498,7 @@ views {
     global predicate sources-domain
     global predicate contents-domain
     global predicate library-domain
-    include watchclub.database, externalSources.radarr, externalSources.filesystem, metadataProviders.tmdb
+    include watchclub.database, automationApps.radarr, filesystem, metadataProviders.tmdb
 
     administrator -> watchclub.web 'runs an import for a Source, of its new and changed files or of all its files'
     watchclub.web -> watchclub.server.api 'POST /api/sources/{id}/media-imports' {
@@ -509,17 +520,17 @@ views {
     }
     alt {
       when 'Radarr' {
-        watchclub.server.domains.sources -> externalSources.radarr 'lists its Movies'
+        watchclub.server.domains.sources -> automationApps.radarr 'lists its Movies'
       }
       when 'Filesystem' {
-        watchclub.server.domains.sources -> externalSources.filesystem 'lists the videos in its folder'
+        watchclub.server.domains.sources -> filesystem 'lists the videos in its folder'
       }
     }
     watchclub.server.domains.sources -> watchclub.server.domains.library 'library::media_files::delete(source_id, paths), of those gone'
     watchclub.server.domains.library -> watchclub.database 'deletes them, with their Subtitle Files'
     loop 'each new and changed video, or all of them' {
       watchclub.server.domains.sources -> watchclub.server.domains.library 'library::tracks::read_video(path)'
-      watchclub.server.domains.library -> externalSources.filesystem 'reads the video with ffprobe: its format, duration, bit rate and tracks'
+      watchclub.server.domains.library -> filesystem 'reads the video with ffprobe: its format, duration, bit rate and tracks'
       watchclub.server.domains.sources -> watchclub.server.domains.contents 'contents::matching::match_movie(identity)' {
         navigateTo contents-matching-match-movie
       }
@@ -528,7 +539,7 @@ views {
     }
     loop 'each Subtitle File of the videos to save' {
       watchclub.server.domains.sources -> watchclub.server.domains.library 'library::tracks::read_subtitle_file(path, video_path, video_duration)'
-      watchclub.server.domains.library -> externalSources.filesystem 'reads the file with ffprobe, which counts its lines'
+      watchclub.server.domains.library -> filesystem 'reads the file with ffprobe, which counts its lines'
     }
     watchclub.server.domains.sources -> watchclub.server.domains.library 'library::media_files::save(source_id, files), in batches of 500' {
       navigateTo library-media-files-save
@@ -931,20 +942,20 @@ views {
       watchclub.server.api,
       watchclub.server.domains.sources,
       watchclub.server.domains.sources.servarr,
-      externalSources.radarr
+      automationApps.radarr
     global style domain-call
 
     watchclub.server.api -> watchclub.server.domains.sources.servarr 'test_connection(app, url, api_key)'
-    watchclub.server.domains.sources.servarr -> externalSources.radarr 'GET /api/v3/system/status'
-    watchclub.server.domains.sources.servarr <- externalSources.radarr 'its name, such as Radarr'
+    watchclub.server.domains.sources.servarr -> automationApps.radarr 'GET /api/v3/system/status'
+    watchclub.server.domains.sources.servarr <- automationApps.radarr 'its name, such as Radarr'
     alt {
       when 'another app answers, such as Sonarr' {
         watchclub.server.api <- watchclub.server.domains.sources.servarr 'InvalidUrl'
       }
       else {
         parallel {
-          watchclub.server.domains.sources.servarr -> externalSources.radarr 'GET /api/v3/qualityprofile'
-          watchclub.server.domains.sources.servarr -> externalSources.radarr 'GET /api/v3/rootfolder'
+          watchclub.server.domains.sources.servarr -> automationApps.radarr 'GET /api/v3/qualityprofile'
+          watchclub.server.domains.sources.servarr -> automationApps.radarr 'GET /api/v3/rootfolder'
         }
         watchclub.server.api <- watchclub.server.domains.sources.servarr 'ServarrChoices: the quality profiles and root folders'
       }
@@ -968,19 +979,19 @@ views {
       watchclub.server.domains.sources,
       watchclub.server.domains.sources.servarr,
       watchclub.database,
-      externalSources.radarr
+      automationApps.radarr
     global style domain-call
 
     watchclub.server.api -> watchclub.server.domains.sources.servarr 'test_saved_connection(id, url, api_key)'
     watchclub.server.domains.sources.servarr -> watchclub.database 'finds the Source\'s app and encrypted API key'
     watchclub.server.domains.sources.servarr <- watchclub.database 'the Source\'s app and encrypted API key, or none when it\'s no Radarr, Sonarr or Sportarr Source'
-    watchclub.server.domains.sources.servarr -> externalSources.radarr 'GET /api/v3/system/status'
-    watchclub.server.domains.sources.servarr <- externalSources.radarr 'its name, which must be the Source\'s app, or a 401 when it rejects the API key'
+    watchclub.server.domains.sources.servarr -> automationApps.radarr 'GET /api/v3/system/status'
+    watchclub.server.domains.sources.servarr <- automationApps.radarr 'its name, which must be the Source\'s app, or a 401 when it rejects the API key'
     parallel {
-      watchclub.server.domains.sources.servarr -> externalSources.radarr 'GET /api/v3/qualityprofile'
-      watchclub.server.domains.sources.servarr -> externalSources.radarr 'GET /api/v3/rootfolder'
+      watchclub.server.domains.sources.servarr -> automationApps.radarr 'GET /api/v3/qualityprofile'
+      watchclub.server.domains.sources.servarr -> automationApps.radarr 'GET /api/v3/rootfolder'
     }
-    watchclub.server.domains.sources.servarr <- externalSources.radarr 'its quality profiles and root folders'
+    watchclub.server.domains.sources.servarr <- automationApps.radarr 'its quality profiles and root folders'
     watchclub.server.api <- watchclub.server.domains.sources.servarr 'ServarrChoices, or NotFound, InvalidUrl or InvalidApiKey'
   }
 
@@ -1060,7 +1071,7 @@ views {
       watchclub.server.domains.sources.media_imports_store,
       watchclub.server.domains.library,
       watchclub.database,
-      externalSources.filesystem
+      filesystem
     global style domain-call
 
     watchclub.server.jobs -> watchclub.server.domains.sources.media_imports 'run(source_id, scope)'
@@ -1068,21 +1079,21 @@ views {
     watchclub.server.domains.sources.sources -> watchclub.database 'finds the Source'
     watchclub.server.domains.sources.media_imports <- watchclub.server.domains.sources.sources 'the Source, or none when it was deleted, which ends the import'
     watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.disk 'can_read_folder(folder)'
-    watchclub.server.domains.sources.disk -> externalSources.filesystem 'reads the Source\'s folder, which says whether its disk is mounted'
+    watchclub.server.domains.sources.disk -> filesystem 'reads the Source\'s folder, which says whether its disk is mounted'
     opt 'the folder can be read' {
       watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports 'list_import_candidates(source)' {
         navigateTo sources-media-imports-list-import-candidates
       }
       opt 'the Source listed its files' {
         watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.disk 'scan_folders(folder, candidates)'
-        watchclub.server.domains.sources.disk -> externalSources.filesystem 'reads each candidate\'s folder once: the candidate\'s size and times, and those of the subtitle files that start with its name'
+        watchclub.server.domains.sources.disk -> filesystem 'reads each candidate\'s folder once: the candidate\'s size and times, and those of the subtitle files that start with its name'
         watchclub.server.domains.sources.media_imports <- watchclub.server.domains.sources.disk 'a FolderScan: the candidates on disk, with their FileStamp and Subtitle Files, and those missing or in a folder it can\'t read, which the import skips and logs'
         watchclub.server.domains.sources.media_imports -> watchclub.server.domains.library 'library::media_files::list_saved(source_id)'
         watchclub.server.domains.library -> watchclub.database 'reads the Source\'s Media Files and their Subtitle Files, with their FileStamp, and the videos\' duration'
         watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports 'compare_with_saved_files(folder_scan, saved_files, scope)'
         opt 'the Source lists files, but not all of those saved' {
           watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.disk 'find_missing_files(folder, paths)'
-          watchclub.server.domains.sources.disk -> externalSources.filesystem 'checks which of the others are no longer on disk'
+          watchclub.server.domains.sources.disk -> filesystem 'checks which of the others are no longer on disk'
           watchclub.server.domains.sources.media_imports -> watchclub.server.domains.library 'library::media_files::delete(source_id, paths)'
           watchclub.server.domains.library -> watchclub.database 'deletes them, with their Subtitle Files and links to Parts'
         }
@@ -1116,8 +1127,8 @@ views {
       watchclub.server.domains.sources.filesystem,
       watchclub.server.domains.sources.naming,
       watchclub.database,
-      externalSources.radarr,
-      externalSources.filesystem
+      automationApps.radarr,
+      filesystem
     global style domain-call
 
     watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports 'list_import_candidates(source)'
@@ -1125,12 +1136,12 @@ views {
       when 'Radarr' {
         watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.radarr 'list_import_candidates(id, configuration)'
         watchclub.server.domains.sources.radarr -> watchclub.database 'reads the Source\'s encrypted API key'
-        watchclub.server.domains.sources.radarr -> externalSources.radarr 'GET /api/v3/movie?excludeLocalCovers=true, within 1 minute'
+        watchclub.server.domains.sources.radarr -> automationApps.radarr 'GET /api/v3/movie?excludeLocalCovers=true, within 1 minute'
         watchclub.server.domains.sources.media_imports <- watchclub.server.domains.sources.radarr 'the candidates: the files of its Movies in the root folder and on the quality profile, with their TMDB ID, IMDb ID, title and year'
       }
       when 'Filesystem' {
         watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.filesystem 'list_import_candidates(folder)'
-        watchclub.server.domains.sources.filesystem -> externalSources.filesystem 'walks the folder and its subfolders, following no symlink'
+        watchclub.server.domains.sources.filesystem -> filesystem 'walks the folder and its subfolders, following no symlink'
         watchclub.server.domains.sources.filesystem -> watchclub.server.domains.sources.naming 'is_video(name), and is_hidden_or_trickplay, is_ignored_folder and is_ignored_file, which skip hidden entries, other apps\' folders, samples and extras'
         watchclub.server.domains.sources.filesystem -> watchclub.server.domains.sources.naming 'movie_identity(path)'
         watchclub.server.domains.sources.filesystem <- watchclub.server.domains.sources.naming 'a MovieIdentity: the title and year the video\'s name gives, the year its folder\'s name gives when its own has none, and the IDs the whole path names'
@@ -1164,7 +1175,7 @@ views {
       watchclub.server.domains.library,
       watchclub.server.domains.contents,
       watchclub.database,
-      externalSources.filesystem,
+      filesystem,
       metadataProviders.tmdb
     global style domain-call
 
@@ -1173,7 +1184,7 @@ views {
       loop 'each candidate' {
         opt 'its video needs reading and matching' {
           watchclub.server.domains.sources.media_imports -> watchclub.server.domains.library 'library::tracks::read_video(path)'
-          watchclub.server.domains.library -> externalSources.filesystem 'reads the video\'s streams and format with ffprobe, within 2 minutes'
+          watchclub.server.domains.library -> filesystem 'reads the video\'s streams and format with ffprobe, within 2 minutes'
           watchclub.server.domains.sources.media_imports <- watchclub.server.domains.library 'its VideoContents: its format, duration, bit rate and tracks, corrected, or an error that fails the candidate, such as when it has no video stream'
           watchclub.server.domains.sources.media_imports -> watchclub.server.domains.contents 'contents::matching::match_movie(identity)' {
             navigateTo contents-matching-match-movie
@@ -1184,7 +1195,7 @@ views {
         }
         loop 'each of its Subtitle Files' {
           watchclub.server.domains.sources.media_imports -> watchclub.server.domains.library 'library::tracks::read_subtitle_file(path, video_path, video_duration)'
-          watchclub.server.domains.library -> externalSources.filesystem 'reads the file with ffprobe, which counts its lines'
+          watchclub.server.domains.library -> filesystem 'reads the file with ffprobe, which counts its lines'
           watchclub.server.domains.sources.media_imports <- watchclub.server.domains.library 'its Text Track, corrected, or an error that leaves it out'
         }
       }
