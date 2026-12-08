@@ -29,10 +29,9 @@ model {
     }
   }
 
-
-  watchclub.server.domains.sources -> automationApps 'requests Content, follows its downloads, and lists its files' {
+  watchclub.server.domains.sources -> automationApps 'checks them, lists their files, requests Content and follows its downloads' {
     technology 'JSON over HTTP'
-    description 'For now, adds the requested Movies to Radarr, and lists the Movies of Radarr, the TV Show Episodes of Sonarr and the Sports Events of Sportarr'
+    description 'Checks each app and lists its quality profiles and root folders when the Instance Administrator sets it up, and lists the files of its Movies, TV Show Episodes or Sports Events for Media Imports. For now, only Radarr gets Content Requests'
   }
 
   watchclub.server.domains.sources -> filesystem 'reads the Sources\' folders' {
