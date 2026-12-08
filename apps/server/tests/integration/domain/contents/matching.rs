@@ -8,8 +8,8 @@ use watch_club::{
     domain::contents::{
         MediaId,
         matching::{
-            self, EpisodeIdentity, MatchedPart, MediaIdentity, MovieIdentity, TvShowEpisodesIdentity,
-            TvShowIdentity,
+            self, EpisodeIdentity, MatchedPart, MediaIdentity, MovieIdentity,
+            TvShowEpisodesIdentity, TvShowIdentity,
         },
         metadata::TmdbId,
     },
@@ -130,7 +130,9 @@ async fn match_media_finds_the_movie_with_the_files_tmdb_id(db: PgPool) {
 
     assert_eq!(
         parts,
-        [first_part(media_id_of_movie(&db, fake_tmdb::MOVIE_ID).await)]
+        [first_part(
+            media_id_of_movie(&db, fake_tmdb::MOVIE_ID).await
+        )]
     );
 }
 
@@ -149,7 +151,9 @@ async fn match_media_finds_the_movie_with_the_files_imdb_id(db: PgPool) {
 
     assert_eq!(
         parts,
-        [first_part(media_id_of_movie(&db, fake_tmdb::MOVIE_ID).await)]
+        [first_part(
+            media_id_of_movie(&db, fake_tmdb::MOVIE_ID).await
+        )]
     );
 }
 
@@ -169,7 +173,9 @@ async fn match_media_finds_the_movie_with_the_files_title_and_year(db: PgPool) {
 
     assert_eq!(
         parts,
-        [first_part(media_id_of_movie(&db, fake_tmdb::MOVIE_ID).await)]
+        [first_part(
+            media_id_of_movie(&db, fake_tmdb::MOVIE_ID).await
+        )]
     );
 }
 
@@ -190,7 +196,9 @@ async fn match_media_goes_on_to_the_next_step_when_tmdb_doesnt_know_an_id(db: Pg
 
     assert_eq!(
         parts,
-        [first_part(media_id_of_movie(&db, fake_tmdb::MOVIE_ID).await)]
+        [first_part(
+            media_id_of_movie(&db, fake_tmdb::MOVIE_ID).await
+        )]
     );
 }
 
@@ -320,7 +328,9 @@ async fn match_media_finds_the_tv_show_with_its_tvdb_id_else_its_imdb_id(db: PgP
 
         assert_eq!(
             parts,
-            [first_part(media_id_of_episode(&db, fake_tmdb::TV_SHOW_ID, 1).await)]
+            [first_part(
+                media_id_of_episode(&db, fake_tmdb::TV_SHOW_ID, 1).await
+            )]
         );
     }
 }
@@ -352,7 +362,9 @@ async fn match_media_finds_the_tv_show_with_its_title_and_year(db: PgPool) {
 
     assert_eq!(
         parts,
-        [first_part(media_id_of_episode(&db, fake_tmdb::TV_SHOW_ID, 5).await)]
+        [first_part(
+            media_id_of_episode(&db, fake_tmdb::TV_SHOW_ID, 5).await
+        )]
     );
 }
 

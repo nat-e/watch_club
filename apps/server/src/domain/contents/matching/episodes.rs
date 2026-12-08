@@ -72,9 +72,9 @@ fn find_part(tv_show_episodes: &[Media], file_episode: &EpisodeIdentity) -> Opti
             return Some(first_part(episode));
         }
 
-        let titled = tv_show_episodes.iter().find(|episode| {
-            file_title.names(episode) && aired_close(file_episode, episode)
-        });
+        let titled = tv_show_episodes
+            .iter()
+            .find(|episode| file_title.names(episode) && aired_close(file_episode, episode));
         if let Some(episode) = titled {
             return Some(MatchedPart {
                 media_id: episode.id,
@@ -99,7 +99,9 @@ fn first_part(episode: &Media) -> MatchedPart {
 fn aired_close(file_episode: &EpisodeIdentity, episode: &Media) -> bool {
     match (file_episode.air_date, episode.release_date) {
         (Some(file_aired), Some(aired)) => {
-            let days_apart = file_aired.since(aired).map_or(i32::MAX, |span| span.get_days());
+            let days_apart = file_aired
+                .since(aired)
+                .map_or(i32::MAX, |span| span.get_days());
             days_apart.abs() <= 1
         }
         (None, _) => episode.group_number == Some(file_episode.season_number),
@@ -275,10 +277,7 @@ mod tests {
 
     #[test]
     fn keeps_the_number_of_a_title_that_tmdb_also_numbers() {
-        let episodes = vec![
-            episode(1, "The Job (1)", 27),
-            episode(2, "The Job (2)", 27),
-        ];
+        let episodes = vec![episode(1, "The Job (1)", 27), episode(2, "The Job (2)", 27)];
 
         let parts = find_parts(&episodes, &[file_episode(7, "The Job (2)", Some(27))]);
 
@@ -328,7 +327,12 @@ mod tests {
 
     #[test]
     fn reads_the_part_number_of_each_way_titles_write_it() {
-        for title in ["Fun Run (2)", "Fun Run [Part 2]", "Fun Run, Part 2", "Fun Run - Part 2"] {
+        for title in [
+            "Fun Run (2)",
+            "Fun Run [Part 2]",
+            "Fun Run, Part 2",
+            "Fun Run - Part 2",
+        ] {
             assert_eq!(
                 Title::parse(title),
                 Title {

@@ -52,7 +52,10 @@ pub(in crate::domain::sources) async fn list_import_candidates(
 
     let mut candidates = Vec::new();
     for series in all_series {
-        if !configuration.holds(series.root_folder_path.as_deref(), series.quality_profile_id) {
+        if !configuration.holds(
+            series.root_folder_path.as_deref(),
+            series.quality_profile_id,
+        ) {
             continue;
         }
 

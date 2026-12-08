@@ -136,8 +136,11 @@ impl FakeServarr {
     /// Answers `GET /episode` for the series with this Sonarr ID with these episodes, with their
     /// files.
     pub async fn answer_episodes(&self, series_id: i32, episodes: Vec<Value>) {
-        self.answer_episodes_with(series_id, ResponseTemplate::new(200).set_body_json(episodes))
-            .await;
+        self.answer_episodes_with(
+            series_id,
+            ResponseTemplate::new(200).set_body_json(episodes),
+        )
+        .await;
     }
 
     /// Answers `GET /episode` for the series with this Sonarr ID with an error, as a Sonarr that
