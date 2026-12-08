@@ -1,19 +1,22 @@
-//! Radarr's own calls: the files of the Movies it downloaded.
+//! Radarr's own calls: the Movies WatchClub asks it to download, their downloads, and the files of
+//! the Movies it downloaded.
 
 use std::time::Duration;
 
-use anyhow::Context;
-use serde::Deserialize;
+use anyhow::{Context, bail};
+use serde::{Deserialize, Serialize, de::IgnoredAny};
+use serde_json::json;
 use sqlx_otel::QueryAnnotateExt;
 use tracing::Level;
 
-use super::{ServarrApp, ServarrConfiguration, SourceId};
+use super::{DownloadState, ServarrApp, ServarrConfiguration, ServarrItemId, SourceId};
 use crate::{
     api_client::{ApiClient, ApiCredentials, HttpClient},
     db::Pool,
     domain::{
         contents::{matching::MovieIdentity, metadata::TmdbId},
         library::media_files::ImportCandidate,
+        sources::{self, Source},
     },
     utils::encryption::{EncryptedSecret, EncryptionKey},
 };
@@ -35,14 +38,7 @@ pub(in crate::domain::sources) async fn list_import_candidates(
     id: SourceId,
     configuration: &ServarrConfiguration,
 ) -> anyhow::Result<Vec<ImportCandidate>> {
-    let api_key = saved_api_key(db, encryption_key, id).await?;
-    let credentials =
-        ApiCredentials::api_key(&api_key).context("the Source's API key is invalid")?;
-    let api = ApiClient::new(
-        http_client,
-        configuration.url.join(ServarrApp::Radarr.api_path()),
-        credentials,
-    );
+    let api = api(db, encryption_key, http_client, id, configuration).await?;
 
     let movies: Vec<RadarrMovie> = api
         .get_required_within(
@@ -68,6 +64,138 @@ pub(in crate::domain::sources) async fn list_import_candidates(
     );
 
     Ok(candidates)
+}
+
+/// Returns a client of the Radarr Source's API, with the Source's configuration, as they're saved.
+pub(super) async fn connect(
+    db: &Pool,
+    encryption_key: &EncryptionKey,
+    http_client: &HttpClient,
+    id: SourceId,
+) -> anyhow::Result<(ApiClient, ServarrConfiguration)> {
+    let Some(Source::Servarr {
+        app: ServarrApp::Radarr,
+        configuration,
+        ..
+    }) = sources::get(db, id).await?
+    else {
+        bail!("there's no Radarr Source with this ID");
+    };
+    let api = api(db, encryption_key, http_client, id, &configuration).await?;
+    Ok((api, configuration))
+}
+
+/// Returns Radarr's ID of the Movie, after adding it in the Source's quality profile and root
+/// folder, and searching for it, when Radarr doesn't have it.
+///
+/// A Movie Radarr already has keeps its own profile and folder, and its monitoring, as the Instance
+/// Administrator set them.
+pub(super) async fn find_or_add_movie(
+    api: &ApiClient,
+    configuration: &ServarrConfiguration,
+    tmdb_id: TmdbId,
+    title: &str,
+) -> anyhow::Result<ServarrItemId> {
+    let found: Vec<RadarrMovieId> = api
+        .get_required("/movie", &[], &[("tmdbId", &tmdb_id.to_string())])
+        .await
+        .context("failed to look for the Movie in Radarr")?;
+    if let Some(movie) = found.first() {
+        return Ok(movie.id);
+    }
+
+    let new_movie = NewMovie {
+        tmdb_id,
+        title,
+        quality_profile_id: configuration.quality_profile.id,
+        root_folder_path: &configuration.root_folder_path,
+        // Radarr never searches a Movie with no cinema, digital or disc date unless it's
+        // announced
+        minimum_availability: "announced",
+        monitored: true,
+        add_options: AddOptions {
+            search_for_movie: true,
+            monitor: "movieOnly",
+        },
+    };
+    let added: RadarrMovieId = api
+        .post("/movie", &new_movie)
+        .await
+        .context("failed to add the Movie to Radarr")?;
+    tracing::event!(
+        name: "sources.radarr.movie_added",
+        Level::INFO,
+        servarr.item_id = %added.id,
+        "added a requested Movie to Radarr, which searches for it",
+    );
+    Ok(added.id)
+}
+
+/// Returns the Movie's Download State: Downloaded once it has its file, or else what its entries in
+/// Radarr's download queue show, which it asks Radarr to refresh while it downloads. Returns None
+/// when Radarr shows nothing: no file and no entry, or no such Movie.
+pub(super) async fn download_state(
+    api: &ApiClient,
+    movie_id: ServarrItemId,
+) -> anyhow::Result<Option<DownloadState>> {
+    let movie_id = movie_id.to_string();
+    let movie: Option<MovieFileStatus> = api
+        .get("/movie/{id}", &[&movie_id], &[])
+        .await
+        .context("failed to read the Movie in Radarr")?;
+    let Some(movie) = movie else {
+        return Ok(None);
+    };
+    if movie.has_file {
+        return Ok(Some(DownloadState::Downloaded));
+    }
+
+    let entries: Vec<QueueEntry> = api
+        .get_required("/queue/details", &[], &[("movieId", &movie_id)])
+        .await
+        .context("failed to read Radarr's download queue")?;
+    let Some(first_entry) = entries.first() else {
+        return Ok(None);
+    };
+    if entries.iter().any(QueueEntry::is_stuck) {
+        return Ok(Some(DownloadState::NeedsAttention));
+    }
+
+    // Radarr reads its download client's progress every minute or two: asking it to read it now
+    // makes the next check current. It answers at once, and runs the command later
+    let refreshed = api
+        .post::<IgnoredAny>("/command", &json!({ "name": "RefreshMonitoredDownloads" }))
+        .await;
+    if let Err(error) = refreshed {
+        tracing::event!(
+            name: "sources.radarr.refresh_failed",
+            Level::WARN,
+            exception.message = %format_args!("{:#}", anyhow::Error::from(error)),
+            "failed to ask Radarr to refresh its downloads",
+        );
+    }
+
+    Ok(Some(DownloadState::Downloading {
+        percent: first_entry.downloaded_percent(),
+    }))
+}
+
+/// Returns a client of the Radarr Source's API, with its saved API key.
+async fn api(
+    db: &Pool,
+    encryption_key: &EncryptionKey,
+    http_client: &HttpClient,
+    id: SourceId,
+    configuration: &ServarrConfiguration,
+) -> anyhow::Result<ApiClient> {
+    let api_key = saved_api_key(db, encryption_key, id).await?;
+    let credentials =
+        ApiCredentials::api_key(&api_key).context("the Source's API key is invalid")?;
+    Ok(ApiClient::new(
+        http_client,
+        configuration.url.join(ServarrApp::Radarr.api_path()),
+        credentials,
+    ))
 }
 
 /// Returns the Source's API key, decrypted to call Radarr.
@@ -146,5 +274,79 @@ impl RadarrMovie {
                 year: self.year.filter(|&year| year > 0),
             },
         })
+    }
+}
+
+/// A Movie of a Radarr library, from `GET /movie?tmdbId=…` or `POST /movie`, of which only its ID
+/// matters.
+#[derive(Debug, Deserialize)]
+struct RadarrMovieId {
+    id: ServarrItemId,
+}
+
+/// A Movie for Radarr to add, as `POST /movie` takes it. Radarr fills in the rest from its TMDB ID.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct NewMovie<'a> {
+    tmdb_id: TmdbId,
+    title: &'a str,
+    quality_profile_id: i32,
+    root_folder_path: &'a str,
+    /// From when Radarr may download it, such as once it's `announced`
+    minimum_availability: &'static str,
+    monitored: bool,
+    add_options: AddOptions,
+}
+
+/// What Radarr does once it adds a Movie.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AddOptions {
+    search_for_movie: bool,
+    /// What it monitors, such as only this Movie rather than its whole collection
+    monitor: &'static str,
+}
+
+/// Whether Radarr has a Movie's file, from `GET /movie/{id}`.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MovieFileStatus {
+    #[serde(default)]
+    has_file: bool,
+}
+
+/// An entry of Radarr's download queue, from `GET /queue/details`: a download of the Movie.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct QueueEntry {
+    /// Such as `downloading`, `warning` or `failed`
+    status: String,
+    /// In bytes
+    size: f64,
+    /// In bytes. Radarr is renaming it from `sizeleft`
+    #[serde(alias = "sizeleft")]
+    size_left: f64,
+}
+
+impl QueueEntry {
+    /// Returns whether the download needs the Instance Administrator, as when it failed, or the
+    /// download client can't be reached.
+    fn is_stuck(&self) -> bool {
+        matches!(
+            self.status.as_str(),
+            "warning" | "failed" | "downloadClientUnavailable"
+        )
+    }
+
+    /// Returns how much of the download is done, in percent.
+    fn downloaded_percent(&self) -> u8 {
+        if self.size <= 0.0 {
+            return 0;
+        }
+        let percent = ((self.size - self.size_left) / self.size * 100.0).clamp(0.0, 100.0);
+        // Between 0 and 100, so it fits
+        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let percent = percent.floor() as u8;
+        percent
     }
 }
