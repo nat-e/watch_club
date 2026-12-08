@@ -224,6 +224,36 @@ model {
       is_audio_description = column 'is_audio_description' { metadata { type 'boolean' } }
     }
 
+    text_tracks = table 'text_tracks' {
+      metadata {
+        domain 'library'
+        doc 'A Text Track is unique by its Media File, its Subtitle File or none, and its stream'
+      }
+      id = column 'id' { metadata { type 'uuid, primary key' } }
+      media_file_id = column 'media_file_id' { metadata { type 'uuid, foreign key' } }
+      subtitle_file_id = column 'subtitle_file_id' {
+        metadata { type 'uuid, foreign key' doc 'the Subtitle File it\'s in, or none in the video' }
+      }
+      stream_index = column 'stream_index' {
+        metadata { type 'integer' doc 'in its file: the video or its Subtitle File' }
+      }
+      codec = column 'codec' {
+        metadata { type 'text' doc 'such as subrip, or hdmv_pgs_subtitle for pictures' }
+      }
+      language = column 'language' {
+        metadata { type 'text' doc 'BCP 47, with its region or script, such as pt-BR' }
+      }
+      title_ = column 'title' {
+        metadata {
+          type 'text'
+          doc 'as the video names it, or what its Subtitle File\'s name adds to its video\'s, in lowercase'
+        }
+      }
+      is_default = column 'is_default' { metadata { type 'boolean' } }
+      is_forced = column 'is_forced' { metadata { type 'boolean' } }
+      is_sdh = column 'is_sdh' { metadata { type 'boolean' } }
+    }
+
     // Sources
     sources = table 'sources' {
       metadata { domain 'sources' doc 'Each Source Type fills its own columns, which the table checks' }
@@ -291,4 +321,6 @@ model {
   watchclub.database.subtitle_files.media_file_id -> watchclub.database.media_files.id
   watchclub.database.video_tracks.media_file_id -> watchclub.database.media_files.id
   watchclub.database.audio_tracks.media_file_id -> watchclub.database.media_files.id
+  watchclub.database.text_tracks.media_file_id -> watchclub.database.media_files.id
+  watchclub.database.text_tracks.subtitle_file_id -> watchclub.database.subtitle_files.id
 }
