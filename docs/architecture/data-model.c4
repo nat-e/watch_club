@@ -296,7 +296,9 @@ model {
       metadata { domain 'requests' }
       content_id = column 'content_id' { metadata { type 'uuid, primary key, foreign key' } }
       user_id = column 'user_id' { metadata { type 'uuid, primary key, foreign key' } }
-      is_ready_unseen = column 'is_ready_unseen' { metadata { type 'boolean' } }
+      last_seen_at = column 'last_seen_at' {
+        metadata { type 'timestamptz' doc 'when the User last opened My Requests while following it' }
+      }
     }
     source_requests = table 'source_requests' {
       metadata { domain 'requests' }

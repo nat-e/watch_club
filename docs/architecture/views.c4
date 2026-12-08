@@ -572,7 +572,8 @@ views {
       A User requests a Movie that isn\'t in the Library from its page: they become a Request
       Subscriber of its Content Request, which the first User to request it creates. A new Content
       Request queues a job that asks every Radarr Source to download the Movie, and tries again when
-      one fails. The mobile app works the same way.
+      one fails. The Content Request is Unseen for the User until they open My Requests, whose link
+      counts it at once, as in [[view:follow-content-request]]. The mobile app works the same way.
     '''
     variant sequence
 
@@ -617,7 +618,7 @@ views {
       Content has Media Files, from any Source, and saves what Radarr shows of the others\'
       downloads. Once Radarr downloaded a Movie, the import of its Source every 15 minutes brings
       its file in, as in [[view:import-movies]], and the next run completes its Content Request.
-      The Request Subscribers see how many are Ready Unseen beside My Requests\' link, and follow
+      The Request Subscribers see how many are Unseen beside My Requests\' link, and follow
       them there: opening it saves that they saw them. While one of their Content Requests is
       Searching, Downloading or Importing, My Requests asks for them again every 10 seconds, as does
       the page of its Content. The mobile app works the same way.
@@ -633,7 +634,7 @@ views {
       watchclub.server.jobs -> watchclub.server.domains.requests 'requests::refresh()' {
         navigateTo requests-refresh
       }
-      watchclub.server.domains.requests -> watchclub.database 'completes the Content Requests whose Content has Media Files, which become Ready Unseen'
+      watchclub.server.domains.requests -> watchclub.database 'completes the Content Requests whose Content has Media Files, which become Unseen again'
       loop 'each Source Request that isn\'t Downloaded, of an incomplete Content Request' {
         watchclub.server.domains.requests -> watchclub.server.domains.sources 'servarr::check_download(source_id, item_id)'
         watchclub.server.domains.sources -> automationApps.radarr 'reads the Movie, and its entries in the download queue, which it asks Radarr to refresh while downloading'
@@ -641,9 +642,9 @@ views {
       }
     }
     user -> watchclub.web 'opens WatchClub'
-    watchclub.web -> watchclub.server.api 'GET /api/me/requests/ready-unseen-count'
-    watchclub.server.api -> watchclub.server.domains.requests 'requests::count_ready_unseen(user_id)'
-    watchclub.server.domains.requests -> watchclub.database 'counts the User\'s Ready Unseen Content Requests'
+    watchclub.web -> watchclub.server.api 'GET /api/me/requests/unseen-count'
+    watchclub.server.api -> watchclub.server.domains.requests 'requests::count_unseen(user_id)'
+    watchclub.server.domains.requests -> watchclub.database 'counts the User\'s Unseen Content Requests: those they followed, or that completed, since they last opened My Requests'
     watchclub.web <- watchclub.server.api 'the count, beside My Requests\' link'
     user -> watchclub.web 'opens My Requests'
     watchclub.web -> watchclub.server.api 'GET /api/me/requests'
@@ -651,11 +652,11 @@ views {
       navigateTo requests-list-for-user
     }
     watchclub.server.domains.requests -> watchclub.database 'reads the Content Requests the User follows, with their Content and Source Requests'
-    watchclub.web <- watchclub.server.api 'those ready to watch, Ready Unseen first, and those on the way, with their Content Request Status'
-    opt 'some are Ready Unseen' {
+    watchclub.web <- watchclub.server.api 'those ready to watch, and those on the way with their Content Request Status, the Unseen first'
+    opt 'some are Unseen' {
       watchclub.web -> watchclub.server.api 'POST /api/me/requests/seen'
       watchclub.server.api -> watchclub.server.domains.requests 'requests::mark_seen(user_id)'
-      watchclub.server.domains.requests -> watchclub.database 'saves that none of the User\'s Content Requests is Ready Unseen'
+      watchclub.server.domains.requests -> watchclub.database 'saves when the User saw their Unseen Content Requests'
     }
     user -> watchclub.web 'stops getting notified about one'
     watchclub.web -> watchclub.server.api 'DELETE /api/me/requests/{content_id}' {
@@ -1381,9 +1382,8 @@ views {
       Request Content when the Content has no Content Request, and Get Notified when it has one. The
       frame is one database transaction: of two Users who request a Content at once, one creates its
       Content Request, and both become Request Subscribers. Only the one who created it queues the
-      job that has the Sources download the Content. It locks the Content Request, as completing it
-      does in [[view:requests-refresh]]: a User who requests it as it completes finds it Ready Unseen
-      too.
+      job that has the Sources download the Content. The Content Request is Unseen for the User until
+      they open My Requests.
     '''
     variant sequence
 
@@ -1408,8 +1408,7 @@ views {
       else {
         try 'transaction' {
           watchclub.server.domains.requests.requests -> watchclub.database 'inserts its Content Request, unless there\'s one'
-          watchclub.server.domains.requests.requests -> watchclub.database 'locks the Content Request, and reads whether it\'s completed'
-          watchclub.server.domains.requests.requests -> watchclub.database 'inserts the User among its Request Subscribers, Ready Unseen when it\'s completed, unless they are one'
+          watchclub.server.domains.requests.requests -> watchclub.database 'inserts the User among its Request Subscribers, unless they are one'
           opt 'it inserted the Content Request' {
             watchclub.server.domains.requests.requests -> watchclub.server.jobs 'enqueue(SubmitContentRequest { content_id })'
           }
@@ -1465,7 +1464,7 @@ views {
     global style domain-call
 
     watchclub.server.api -> watchclub.server.domains.requests.requests 'list_for_user(user_id, locale)'
-    watchclub.server.domains.requests.requests -> watchclub.database 'reads the Content Requests the User follows, with their Content\'s title and poster in the Locale, the Ready Unseen first, then the last completed, then the last followed'
+    watchclub.server.domains.requests.requests -> watchclub.database 'reads the Content Requests the User follows, with their Content\'s title and poster in the Locale, and whether each is Unseen, then the last completed, then the last followed'
     watchclub.server.domains.requests.requests -> watchclub.server.domains.requests.source_requests 'furthest_downloads(content_ids), of the incomplete ones'
     watchclub.server.domains.requests.source_requests -> watchclub.database 'reads the Download States of their Source Requests'
     watchclub.server.domains.requests.requests <- watchclub.server.domains.requests.source_requests 'the download that got furthest of each'
@@ -1508,8 +1507,8 @@ views {
     description '''
       The job RefreshContentRequests calls it every 10 seconds, in the use case Follow a Content
       Request, unless its last run still waits or runs. It completes the Content Requests whose
-      Content has Media Files first, in [[view:requests-complete-fulfilled]], so that it follows only
-      the others\' Source Requests. A Source Request keeps its Download State when Radarr shows nothing of its Movie, such as when Radarr
+      Content has Media Files first, which become Unseen again for their Request Subscribers, so that
+      it follows only the others\' Source Requests. A Source Request keeps its Download State when Radarr shows nothing of its Movie, such as when Radarr
       briefly loses its download client, or deleted it. Radarr only reads its download client\'s
       progress every minute or two, so while a Movie downloads, WatchClub asks it to read it again,
       for the next run. A Source that fails is logged, and the others go on.
@@ -1527,9 +1526,8 @@ views {
     global style domain-call
 
     watchclub.server.jobs -> watchclub.server.domains.requests.requests 'refresh()'
-    watchclub.server.domains.requests.requests -> watchclub.server.domains.requests.requests 'complete_fulfilled()' {
-      navigateTo requests-complete-fulfilled
-    }
+    watchclub.server.domains.requests.requests -> watchclub.server.domains.requests.requests 'complete_fulfilled()'
+    watchclub.server.domains.requests.requests -> watchclub.database 'sets when the incomplete Content Requests whose Content has Media Files were completed'
     watchclub.server.domains.requests.requests -> watchclub.server.domains.requests.source_requests 'refresh()'
     watchclub.server.domains.requests.source_requests -> watchclub.database 'reads the Source Requests that aren\'t Downloaded, of incomplete Content Requests'
     loop 'each of these Source Requests' {
@@ -1541,31 +1539,6 @@ views {
       }
       watchclub.server.domains.requests.source_requests <- watchclub.server.domains.sources 'Downloaded when it has its file, Downloading or Needs Attention from its queue entries, or none'
       watchclub.server.domains.requests.source_requests -> watchclub.database 'saves the Download State when Radarr shows one'
-    }
-  }
-
-  dynamic view requests-complete-fulfilled {
-    title '6. requests::complete_fulfilled'
-    description '''
-      `requests::refresh` calls it every 10 seconds, in [[view:requests-refresh]]: it completes the
-      Content Requests whose Content has Media Files, from any Source, and makes them Ready Unseen for
-      their Request Subscribers. The frame is one database transaction, whose first statement locks
-      the Content Requests it completes. Its second statement, of its own, sees the Request
-      Subscribers that requests added while it waited for their locks: see
-      [[view:requests-request-content]].
-    '''
-    variant sequence
-
-    include
-      watchclub.server.domains.requests,
-      watchclub.server.domains.requests.requests,
-      watchclub.database
-    global style domain-call
-
-    watchclub.server.domains.requests.requests -> watchclub.server.domains.requests.requests 'complete_fulfilled()'
-    try 'transaction' {
-      watchclub.server.domains.requests.requests -> watchclub.database 'sets when the incomplete Content Requests whose Content has Media Files were completed, which locks them'
-      watchclub.server.domains.requests.requests -> watchclub.database 'makes them Ready Unseen for their Request Subscribers'
     }
   }
 }

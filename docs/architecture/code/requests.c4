@@ -23,13 +23,13 @@ model {
         ready = field 'ready' {
           metadata {
             type 'Vec<ReadyRequest>'
-            doc 'The Completed ones: the Ready Unseen first, then the last completed first'
+            doc 'The Completed ones: the Unseen first, then the last completed first'
           }
         }
         on_the_way = field 'on_the_way' {
           metadata {
             type 'Vec<RequestOnTheWay>'
-            doc 'The others, the last followed first'
+            doc 'The others: the Unseen first, then the last followed first'
           }
         }
       }
@@ -60,13 +60,13 @@ model {
       mark_seen = function 'mark_seen' {
         metadata {
           signature '(user_id)'
-          doc 'Saves that the User saw their Completed Content Requests, which are no longer Ready Unseen.'
+          doc 'Saves that the User saw their Content Requests in My Requests, which are no longer Unseen.'
         }
       }
-      count_ready_unseen = function 'count_ready_unseen' {
+      count_unseen = function 'count_unseen' {
         metadata {
           signature '(user_id) -> i64'
-          doc 'Returns the number of the User\'s Ready Unseen Content Requests.'
+          doc 'Returns the number of the User\'s Unseen Content Requests: those they followed, or that completed, since they last opened My Requests.'
         }
       }
       refresh = function 'refresh' {
@@ -85,7 +85,7 @@ model {
       complete_fulfilled = function 'complete_fulfilled' {
         metadata {
           signature '()'
-          doc 'Completes the Content Requests whose Content has Media Files, which become Ready Unseen for their Request Subscribers.'
+          doc 'Completes the Content Requests whose Content has Media Files, which become Unseen for their Request Subscribers once more.'
           visibility 'private'
         }
       }
