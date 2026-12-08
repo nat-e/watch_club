@@ -1,11 +1,13 @@
 //! Radarr, Sonarr and Sportarr Sources: their app, their Source Configuration, creating and updating
 //! them, and the connection test that checks the app at a URL takes an API key and lists the
 //! quality profiles and root folders the Instance Administrator chooses from. `client` calls the
-//! app to set up a Source, and `radarr` and `sonarr` list the files of a Source's Content.
+//! app to set up a Source, and `radarr`, `sonarr` and `sportarr` list the files of a Source's
+//! Content.
 
 mod client;
 pub(super) mod radarr;
 pub(super) mod sonarr;
+pub(super) mod sportarr;
 
 use std::time::Duration;
 
@@ -29,8 +31,8 @@ use crate::{
     },
 };
 
-/// The time an app has to answer with a list as large as its whole library, which Radarr and Sonarr
-/// don't page: a large one takes over 10 s, the time other calls get
+/// The time an app has to answer with a list as large as its whole library, which Radarr, Sonarr and
+/// Sportarr don't page: a large one takes over 10 s, the time other calls get
 const LIBRARY_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// One of the apps that a Source can be.

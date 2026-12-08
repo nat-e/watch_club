@@ -162,6 +162,17 @@ impl FakeServarr {
             .await;
     }
 
+    /// Answers `GET /api/events` with these Sports Events, as Sportarr lists every event it knows at
+    /// once.
+    pub async fn answer_events(&self, events: Vec<Value>) {
+        Mock::given(method("GET"))
+            .and(path("/api/events"))
+            .and(header("x-api-key", self.api_key))
+            .respond_with(ResponseTemplate::new(200).set_body_json(events))
+            .mount(&self.server)
+            .await;
+    }
+
     /// Returns the Source Configuration of a Source of this app, with its API key and its `HD-1080p` profile.
     pub fn configuration(&self) -> Value {
         json!({
@@ -240,5 +251,31 @@ pub fn episode(season: i32, number: i32, title: &str, file: Option<&str>) -> Val
         "airDate": "2019-05-06",
         "hasFile": file.is_some(),
         "episodeFile": episode_file,
+    })
+}
+
+/// Returns a Sports Event of a Sportarr library with this sportarr.net ID, on the `HD-1080p`
+/// profile that the Sources of a fake app use, with these files, such as `event_file`'s.
+pub fn sports_event(sportarr_id: &str, title: &str, files: &[Value]) -> Value {
+    json!({
+        "id": 1,
+        "externalId": sportarr_id,
+        "title": title,
+        "eventDate": "2024-09-15T00:00:00Z",
+        "qualityProfileId": 4,
+        "hasFile": !files.is_empty(),
+        "files": files,
+    })
+}
+
+/// Returns a file of a Sportarr event, downloaded to `file` under `ROOT_FOLDER`, which holds the
+/// Part with this number and name, or the whole event without one.
+pub fn event_file(file: &str, part: Option<(i32, &str)>) -> Value {
+    json!({
+        "filePath": format!("{ROOT_FOLDER}/{file}"),
+        "partNumber": part.map(|(number, _)| number),
+        "partName": part.map(|(_, name)| name),
+        "exists": true,
+        "isParked": false,
     })
 }

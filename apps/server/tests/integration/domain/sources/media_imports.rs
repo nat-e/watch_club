@@ -1,16 +1,16 @@
 //! Media Imports, through `domain::sources::media_imports`: what an import brings in from a
-//! folder, from Radarr and from Sonarr, with the tracks of its videos and the Parts they hold, what
-//! it skips, what it removes, and when another import can be queued.
+//! folder, from Radarr, from Sonarr and from Sportarr, with the tracks of its videos and the Parts
+//! they hold, what it skips, what it removes, and when another import can be queued.
 
 use std::{fs, path::Path};
 
-use serde_json::json;
+use serde_json::{Value, json};
 use sqlx::PgPool;
 use tempfile::TempDir;
 use watch_club::{
     db::Pool,
     domain::{
-        contents::MediaType,
+        contents::{MediaType, metadata::MetadataProviders},
         library::media_files::ImportScope,
         sources::{
             self, SourceId,
@@ -25,7 +25,9 @@ use wiremock::{
     matchers::{method, path},
 };
 
-use crate::support::{self, FakeServarr, FakeTmdb, fake_servarr, fake_tmdb, videos};
+use crate::support::{
+    self, FakeServarr, FakeSportarr, FakeTmdb, fake_servarr, fake_sportarr, fake_tmdb, videos,
+};
 
 /// A folder on the server, which a Source brings in.
 struct SourceFolder(TempDir);
@@ -109,16 +111,27 @@ async fn create_servarr_source(db: &Pool, app: &FakeServarr, folder: &SourceFold
     .id()
 }
 
-/// Runs an import of the Source's files in the scope, which finds Movies at this TMDB.
+/// Runs an import of the Source's files in the scope, which finds Movies and TV Shows at this TMDB.
 async fn import(
     db: &Pool,
     tmdb: &FakeTmdb,
     source_id: SourceId,
     scope: ImportScope,
 ) -> anyhow::Result<()> {
+    import_with(db, &tmdb.metadata_providers(), source_id, scope).await
+}
+
+/// Runs an import of the Source's files in the scope, which finds Content at these Metadata
+/// Providers.
+async fn import_with(
+    db: &Pool,
+    metadata_providers: &MetadataProviders,
+    source_id: SourceId,
+    scope: ImportScope,
+) -> anyhow::Result<()> {
     media_imports::run(
         db,
-        &tmdb.metadata_providers(),
+        metadata_providers,
         &support::encryption_key(),
         &support::http_client(),
         source_id,
@@ -169,6 +182,47 @@ async fn episode_parts(db: &Pool, source_id: SourceId) -> Vec<(String, i32, i32,
     .into_iter()
     .map(|row| (row.path, row.season, row.episode, row.part))
     .collect()
+}
+
+/// Returns the Parts of Sports Events that the Source's Media Files hold: the file's path, the
+/// sportarr.net ID of the Sports Event, and the Part's number and name, in path order.
+async fn sports_event_parts(
+    db: &Pool,
+    source_id: SourceId,
+) -> Vec<(String, String, i32, Option<String>)> {
+    sqlx::query!(
+        r#"
+        SELECT f.path, c.main_external_id AS sportarr_id, p.number, p.name
+        FROM media_files f
+        JOIN media_file_parts fp ON fp.media_file_id = f.id
+        JOIN media_parts p ON p.id = fp.media_part_id
+        JOIN media m ON m.id = p.media_id
+        JOIN contents c ON c.id = m.content_id
+        WHERE f.source_id = $1
+        ORDER BY f.path
+        "#,
+        source_id as SourceId,
+    )
+    .fetch_all(db)
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|row| (row.path, row.sportarr_id, row.number, row.name))
+    .collect()
+}
+
+/// Starts a sportarr.net that knows the Sports Events with these IDs, each as its fixture, Canelo
+/// Álvarez vs Edgar Berlanga, with its own ID.
+async fn sportarr_net_with_events(sportarr_ids: &[&str]) -> FakeSportarr {
+    let sportarr_net = FakeSportarr::start().await;
+    for sportarr_id in sportarr_ids {
+        let mut event: Value = fake_sportarr::fixture("event");
+        event["data"][0]["idEvent"] = json!(sportarr_id);
+        sportarr_net
+            .answer(&format!("/lookup/event/{sportarr_id}"), event)
+            .await;
+    }
+    sportarr_net
 }
 
 /// Returns the paths of the Source's Subtitle Files, in path order.
@@ -1316,6 +1370,81 @@ async fn skips_a_series_whose_episodes_sonarr_fails_to_list_and_imports_the_othe
 }
 
 #[database_test]
+async fn imports_the_files_of_the_sports_events_sportarr_downloaded_to_its_root_folder(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let sportarr_net = sportarr_net_with_events(&["ev-1", "ev-2"]).await;
+    let sportarr = FakeServarr::sportarr().await;
+    let folder = SourceFolder::new();
+    let whole_event = "Boxing/Season 2024/Boxing - S2024E01 - Fight.mkv";
+    let prelims = "UFC/Season 2024/UFC - S2024E02 - pt2 - UFC 300 - Prelims.mkv";
+    let main_card = "UFC/Season 2024/UFC - S2024E02 - pt3 - UFC 300 - Main Card.mkv";
+    let parked = "UFC/Season 2024/.sportarr-parked/UFC - S2024E02 - UFC 300.mkv";
+    let on_another_profile = "F1/Season 2024/F1 - S2024E01 - Race.mkv";
+    for file in [whole_event, prelims, main_card, parked, on_another_profile] {
+        folder.write_video(file, videos::short());
+    }
+    let mut parked_file = fake_servarr::event_file(parked, None);
+    parked_file["isParked"] = json!(true);
+    let mut other_event = fake_servarr::sports_event(
+        "ev-3",
+        "Race",
+        &[fake_servarr::event_file(on_another_profile, None)],
+    );
+    other_event["qualityProfileId"] = json!(1);
+    sportarr
+        .answer_events(vec![
+            fake_servarr::sports_event(
+                "ev-1",
+                "Fight",
+                &[fake_servarr::event_file(whole_event, None)],
+            ),
+            fake_servarr::sports_event(
+                "ev-2",
+                "UFC 300",
+                &[
+                    fake_servarr::event_file(prelims, Some((2, "Prelims"))),
+                    fake_servarr::event_file(main_card, Some((3, "Main Card"))),
+                    parked_file,
+                ],
+            ),
+            other_event,
+            fake_servarr::sports_event("ev-4", "Not downloaded", &[]),
+        ])
+        .await;
+    let source_id = create_servarr_source(&db, &sportarr, &folder).await;
+
+    import_with(
+        &db,
+        &sportarr_net.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
+
+    // Neither the parked file nor the one on another profile
+    assert_eq!(
+        sports_event_parts(&db, source_id).await,
+        [
+            (whole_event.to_owned(), "ev-1".to_owned(), 1, None),
+            (
+                prelims.to_owned(),
+                "ev-2".to_owned(),
+                2,
+                Some("Prelims".to_owned())
+            ),
+            (
+                main_card.to_owned(),
+                "ev-2".to_owned(),
+                3,
+                Some("Main Card".to_owned())
+            ),
+        ]
+    );
+    assert_eq!(media_files(&db, source_id).await.len(), 3);
+}
+
+#[database_test]
 async fn does_nothing_when_the_source_was_deleted(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
@@ -1396,19 +1525,15 @@ async fn queue_queues_an_import_again_when_the_last_one_crashed(db: PgPool) {
 #[database_test]
 async fn queue_refuses_a_source_that_cant_import_yet(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    let sportarr = FakeServarr::sportarr().await;
     let folder = SourceFolder::new();
-    let sports_events = create_folder_source_of(&db, &folder, MediaType::SportsEvent).await;
-    let sportarr_source = create_servarr_source(&db, &sportarr, &folder).await;
+    let source_id = create_folder_source_of(&db, &folder, MediaType::SportsEvent).await;
 
-    for source_id in [sports_events, sportarr_source] {
-        let refused = media_imports::queue(&db, source_id, ImportScope::NewAndChanged).await;
+    let refused = media_imports::queue(&db, source_id, ImportScope::NewAndChanged).await;
 
-        assert!(
-            matches!(refused, Err(QueueImportError::NotFound)),
-            "{refused:?}"
-        );
-    }
+    assert!(
+        matches!(refused, Err(QueueImportError::NotFound)),
+        "{refused:?}"
+    );
     assert_eq!(queued_imports(&db).await, 0);
 }
 

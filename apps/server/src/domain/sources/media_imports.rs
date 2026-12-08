@@ -1,8 +1,8 @@
 //! Media Imports: the runs that bring the files of a Source into the Library, one at a time per
 //! Source.
 //!
-//! An import is queued, then a job runs it. It lists what the Source has, from Radarr, Sonarr or its
-//! folder, and has the Library bring the files in: `library::media_files::import` reads the new and
+//! An import is queued, then a job runs it. It lists what the Source has, from Radarr, Sonarr,
+//! Sportarr or its folder, and has the Library bring the files in: `library::media_files::import` reads the new and
 //! changed ones, matches the new ones to the Media they hold, and saves them.
 
 mod store;
@@ -14,7 +14,7 @@ use tracing::Level;
 
 use super::{
     Source, SourceId, filesystem,
-    servarr::{ServarrApp, radarr, sonarr},
+    servarr::{ServarrApp, radarr, sonarr, sportarr},
 };
 use crate::{
     api_client::HttpClient,
@@ -140,7 +140,7 @@ async fn can_read_folder(folder: &Path) -> bool {
 }
 
 /// Returns the folder the Source's paths are relative to: a Filesystem Source's folder, or the
-/// root folder of a Radarr or Sonarr Source's app, as WatchClub sees it.
+/// root folder of a Radarr, Sonarr or Sportarr Source's app, as WatchClub sees it.
 fn import_folder(source: &Source) -> &str {
     match source {
         Source::Filesystem { path, .. } => path.as_str(),
@@ -153,7 +153,7 @@ fn import_folder(source: &Source) -> &str {
     }
 }
 
-/// Returns the import candidates the Source lists, from Radarr, Sonarr or its folder.
+/// Returns the import candidates the Source lists, from Radarr, Sonarr, Sportarr or its folder.
 async fn list_import_candidates(
     db: &Pool,
     encryption_key: &EncryptionKey,
@@ -181,8 +181,12 @@ async fn list_import_candidates(
                 .await
         }
         Source::Servarr {
+            id,
             app: ServarrApp::Sportarr,
-            ..
-        } => anyhow::bail!("Sportarr Sources can't import yet"),
+            configuration,
+        } => {
+            sportarr::list_import_candidates(db, encryption_key, http_client, *id, configuration)
+                .await
+        }
     }
 }

@@ -295,17 +295,19 @@ async fn save_files(
 }
 
 /// Links the new files that matched to the Parts they hold, which it inserts unless they exist. The
-/// other files keep theirs, or stay Unmatched.
+/// other files keep theirs, or stay Unmatched. A Part gets the first name a file gives it.
 async fn save_parts(transaction: &mut Transaction, files: &[SavedFile<'_>]) -> anyhow::Result<()> {
     let mut file_ids = Vec::new();
     let mut media_ids = Vec::new();
     let mut part_numbers = Vec::new();
+    let mut part_names = Vec::new();
     for (file_id, file) in files {
         if let VideoUpdate::New { parts, .. } = &file.video {
             for part in parts {
                 file_ids.push(*file_id);
                 media_ids.push(part.media_id);
                 part_numbers.push(part.number);
+                part_names.push(part.name.as_deref());
             }
         }
     }
@@ -333,19 +335,24 @@ async fn save_parts(transaction: &mut Transaction, files: &[SavedFile<'_>]) -> a
     .await
     .context("failed to lock the Media the files hold")?;
 
-    // A Part the files find for the first time doesn't exist yet. The join leaves out the Media
-    // gone before the lock
+    // A Part the files find for the first time doesn't exist yet, and one that has no name yet
+    // gets the one a file gives, if any. Each Part is written once, with a name when a file gives
+    // one. The join leaves out the Media gone before the lock
     sqlx::query!(
         r#"
-        INSERT INTO media_parts (media_id, number)
-        SELECT DISTINCT matched.media_id, matched.number
-        FROM UNNEST($1::uuid[], $2::integer[]) AS matched (media_id, number)
+        INSERT INTO media_parts (media_id, number, name)
+        SELECT DISTINCT ON (matched.media_id, matched.number)
+            matched.media_id, matched.number, matched.name
+        FROM UNNEST($1::uuid[], $2::integer[], $3::text[]) AS matched (media_id, number, name)
         JOIN media m ON m.id = matched.media_id
-        ORDER BY matched.media_id, matched.number
-        ON CONFLICT (media_id, number) DO NOTHING
+        ORDER BY matched.media_id, matched.number, matched.name NULLS LAST
+        ON CONFLICT (media_id, number) DO UPDATE
+        SET name = excluded.name
+        WHERE media_parts.name IS NULL AND excluded.name IS NOT NULL
         "#,
         &media_ids as &[MediaId],
         &part_numbers,
+        &part_names as &[Option<&str>],
     )
     .with_operation("INSERT", "media_parts")
     .execute(&mut *transaction)

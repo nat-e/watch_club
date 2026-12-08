@@ -108,14 +108,14 @@ impl Source {
         }
     }
 
-    /// Returns whether the Source imports its files: Radarr and Sonarr Sources, and Filesystem
-    /// Sources of Movies or TV Show Episodes, for now.
+    /// Returns whether the Source imports its files: Radarr, Sonarr and Sportarr Sources, and
+    /// Filesystem Sources of Movies or TV Show Episodes, for now.
     pub const fn can_import(&self) -> bool {
         match self {
             Self::Filesystem { media_type, .. } => {
                 matches!(media_type, MediaType::Movie | MediaType::TvShowEpisode)
             }
-            Self::Servarr { app, .. } => matches!(app, ServarrApp::Radarr | ServarrApp::Sonarr),
+            Self::Servarr { .. } => true,
         }
     }
 }
