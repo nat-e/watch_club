@@ -147,6 +147,33 @@ model {
           doc 'Gives the Radarr, Sonarr or Sportarr Source with this ID the configuration, and the API key encrypted with `encryption_key`, or keeps its saved one without, and returns it.'
         }
       }
+      ServarrItemId = struct 'struct ServarrItemId' {
+        metadata {
+          type 'i32'
+          doc 'The ID an app gives a Content it downloads, such as Radarr\'s ID of a Movie.'
+        }
+      }
+      new_item_id = function 'ServarrItemId::new' {
+        metadata { signature '(id) -> ServarrItemId' }
+      }
+      DownloadState = enum 'enum DownloadState' {
+        metadata {
+          type ' { Downloading { percent }, Downloaded, NeedsAttention }'
+          doc 'What an app shows of the download of a Content WatchClub asked it for.'
+        }
+      }
+      request_movie = function 'request_movie' {
+        metadata {
+          signature '(source_id, tmdb_id, title) -> ServarrItemId'
+          doc 'Has the Radarr Source download the Movie in its quality profile and root folder, or keep the one it has, and returns Radarr\'s ID of it.'
+        }
+      }
+      check_download = function 'check_download' {
+        metadata {
+          signature '(source_id, item_id) -> Option<DownloadState>'
+          doc 'Returns what the Source\'s app shows of the download of the Content with this ID, or None when it shows nothing, and has the app refresh the download\'s progress for the next check while it downloads.'
+        }
+      }
     }
 
     media_imports = module 'sources::media_imports' {
@@ -254,7 +281,7 @@ model {
 
     radarr = module 'sources::servarr::radarr' {
       metadata {
-        doc 'Radarr\'s own calls: the files of the Movies it downloaded.'
+        doc 'Radarr\'s own calls: the Movies WatchClub asks it to download, their downloads, and the files of the Movies it downloaded.'
         visibility 'pub(super)'
       }
       list_import_candidates = function 'list_import_candidates' {
@@ -262,6 +289,27 @@ model {
           signature '(id, configuration) -> Vec<ImportCandidate>'
           doc 'Returns the import candidates of the Radarr Source: the files of its Movies in its root folder and on its quality profile, with their paths relative to it.'
           visibility 'pub(in crate::domain::sources)'
+        }
+      }
+      connect = function 'connect' {
+        metadata {
+          signature '(id) -> (ApiClient, ServarrConfiguration)'
+          doc 'Returns a client of the Radarr Source\'s API, with the Source\'s configuration, as they\'re saved.'
+          visibility 'pub(super)'
+        }
+      }
+      find_or_add_movie = function 'find_or_add_movie' {
+        metadata {
+          signature '(configuration, tmdb_id, title) -> ServarrItemId'
+          doc 'Returns Radarr\'s ID of the Movie, after adding it in the Source\'s quality profile and root folder, and searching for it, when Radarr doesn\'t have it.'
+          visibility 'pub(super)'
+        }
+      }
+      download_state = function 'download_state' {
+        metadata {
+          signature '(movie_id) -> Option<DownloadState>'
+          doc 'Returns the Movie\'s Download State: Downloaded once it has its file, or else what its entries in Radarr\'s download queue show, which it asks Radarr to refresh while it downloads.'
+          visibility 'pub(super)'
         }
       }
     }

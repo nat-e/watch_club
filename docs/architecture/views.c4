@@ -181,9 +181,7 @@ views {
     include watchclub.server.domains.library.**
   }
 
-  // Without `of` until the plan content-requests is applied: a view of an element that only the
-  // plan adds doesn't exist in the model as is, so LikeC4 can't show it
-  view requests-code {
+  view requests-code of watchclub.server.domains.requests {
     title '4. Server - Requests Code Interfaces'
     description '''
       Its modules, with the structs that help understand them and their functions, each with the
