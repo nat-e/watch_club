@@ -151,7 +151,7 @@ diff import-tv-show-episodes 'Import TV Show Episodes from Sonarr and Filesystem
         metadata {
           signature '(id, app, url) -> ApiClient'
           doc 'Returns the client of the API of the Source\'s app, with the Source\'s API key, decrypted.'
-          visibility 'pub(super)'
+          visibility 'private'
         }
       }
     }
