@@ -501,16 +501,15 @@ views {
   dynamic view import-movies {
     title '5. Use Case: Run an import for a Source'
     description '''
-      The Instance Administrator runs an import for a Radarr or Sonarr Source, or for a Filesystem
-      Source of Movies or TV Show Episodes, of its new and changed files or of all its files, and
-      every 15 minutes WatchClub runs one for each of these Sources, of their new and changed files.
-      Either way, the import is queued, unless one for the Source waits or runs, then a job runs it:
-      it lists the Source\'s videos, and has the Library bring them in: it reads the new and changed
-      videos and Subtitle Files, or all of them, with ffprobe, matches the new videos to their Movie
-      or TV Show Episodes at TMDB, and saves them as Media Files with their Video, Audio and Text
-      Tracks, the Parts they hold and their Subtitle Files. A changed video keeps its Parts. The
-      Source\'s card shows whether an import waits or runs, and its numbers of files and Unmatched
-      files.
+      The Instance Administrator runs an import for a Source, of its new and changed files or of
+      all its files, and every 15 minutes WatchClub runs one for each Source, of its new and changed
+      files. Either way, the import is queued, unless one for the Source waits or runs, then a job
+      runs it: it lists the Source\'s videos, and has the Library bring them in: it reads the new
+      and changed videos and Subtitle Files, or all of them, with ffprobe, matches the new videos to
+      their Movie or TV Show Episodes at TMDB, or their Sports Event at sportarr.net, and saves them
+      as Media Files with their Video, Audio and Text Tracks, the Parts they hold and their Subtitle
+      Files. A changed video keeps its Parts. The Source\'s card shows whether an import waits or
+      runs, and its numbers of files and Unmatched files.
     '''
     variant sequence
 
@@ -519,7 +518,7 @@ views {
     global predicate sources-domain
     global predicate library-domain
     global predicate contents-domain
-    include watchclub.database, automationApps.radarr, automationApps.sonarr, filesystem, metadataProviders.tmdb
+    include watchclub.database, automationApps.radarr, automationApps.sonarr, automationApps.sportarr, filesystem, metadataProviders.tmdb, metadataProviders.sportarr
 
     administrator -> watchclub.web 'runs an import for a Source, of its new and changed files or of all its files'
     watchclub.web -> watchclub.server.api 'POST /api/sources/{id}/media-imports' {
@@ -532,7 +531,7 @@ views {
     watchclub.web <- watchclub.server.api 'accepted, or a conflict when an import for the Source waits or runs'
     opt 'every 15 minutes' {
       watchclub.server.jobs -> watchclub.server.domains.sources 'QueueMediaImports'
-      loop 'each Source that can import' {
+      loop 'each Source' {
         watchclub.server.domains.sources -> watchclub.server.jobs 'queues the import of its new and changed files, unless one for it waits or runs'
       }
     }
@@ -545,6 +544,9 @@ views {
       }
       when 'Sonarr' {
         watchclub.server.domains.sources -> automationApps.sonarr 'lists its series, then the episodes of each, with their files'
+      }
+      when 'Sportarr' {
+        watchclub.server.domains.sources -> automationApps.sportarr 'lists its Sports Events, with their files'
       }
       when 'Filesystem' {
         watchclub.server.domains.sources -> filesystem 'lists the videos in its folder'
@@ -559,7 +561,14 @@ views {
       watchclub.server.domains.library -> watchclub.server.domains.contents 'contents::matching::match_media(identity), for each new video' {
         navigateTo contents-matching-match-media
       }
-      watchclub.server.domains.contents -> metadataProviders.tmdb 'finds the Movie or TV Show, and fetches it unless it was saved in the last 15 minutes'
+      alt {
+        when 'a Movie or TV Show Episodes' {
+          watchclub.server.domains.contents -> metadataProviders.tmdb 'finds the Movie or TV Show, and fetches it unless it was saved in the last 15 minutes'
+        }
+        when 'a Sports Event' {
+          watchclub.server.domains.contents -> metadataProviders.sportarr 'finds the Sports Event, and fetches it unless it was saved in the last 15 minutes'
+        }
+      }
       watchclub.server.domains.contents -> watchclub.database 'saves it, and reads a TV Show\'s Episodes, which the video\'s episodes are found among'
       watchclub.server.domains.library -> filesystem 'reads the new and changed Subtitle Files, or all with the scope All, with ffprobe: their Text Tracks and lines'
       watchclub.server.domains.library -> watchclub.database 'saves the batch as Media Files, with their tracks, the Parts they hold and their Subtitle Files'
@@ -955,9 +964,10 @@ views {
     title '6. contents::matching::match_media'
     description '''
       The Library calls it to match a new video to the Media it holds, in the use case Run an import
-      for a Source, with what its Source says of them: a Movie, or TV Show Episodes. It returns the
-      Parts the video holds, in watching order: a Movie\'s first Part, or a Part of each of its TV
-      Show Episodes, or none when it\'s Unmatched.
+      for a Source, with what its Source says of them: a Movie, TV Show Episodes or a Sports Event.
+      It returns the Parts the video holds, in watching order: a Movie\'s first Part, a Part of each
+      of its TV Show Episodes, or the Part of its Sports Event that its Source gives, or none when
+      it\'s Unmatched.
     '''
     variant sequence
 
@@ -980,6 +990,12 @@ views {
           navigateTo contents-matching-match-tv-show-episodes
         }
         watchclub.server.domains.library <- watchclub.server.domains.contents.matching 'a Part of each of the TV Show Episodes, or none'
+      }
+      when 'a Sports Event' {
+        watchclub.server.domains.contents.matching -> watchclub.server.domains.contents.matching 'match_sports_event(identity)' {
+          navigateTo contents-matching-match-sports-event
+        }
+        watchclub.server.domains.library <- watchclub.server.domains.contents.matching 'the Part of the Sports Event\'s Media whose number and name the identity gives, else its first, or none'
       }
     }
   }
@@ -1115,17 +1131,73 @@ views {
       }
     }
     opt 'a step saved the Movie' {
-      watchclub.server.domains.contents.matching -> watchclub.server.domains.contents.store 'find_movie_media_id(content_id)'
+      watchclub.server.domains.contents.matching -> watchclub.server.domains.contents.store 'find_one_media_id(content_id)'
       watchclub.server.domains.contents.store -> watchclub.database 'finds the Movie\'s Media'
+    }
+  }
+
+  dynamic view contents-matching-match-sports-event {
+    title '6. contents::matching::match_sports_event'
+    description '''
+      `match_media` calls it, in [[view:contents-matching-match-media]], to match a video to its
+      Sports Event: the functions each module of the Contents domain calls in the next, to the
+      database and sportarr.net, and what comes back when it matters. Like Phoenix, it tries the
+      video\'s sportarr.net ID, which Sportarr always gives, then its title and year, as file names
+      often have no ID. sportarr.net\'s search finds the events whose title has every word, but
+      file names add words such as Prelims: the search drops the title\'s last word until events
+      match, and keeps the match only when it\'s the only event of that year, as shorter titles,
+      such as Formula 1, match other events. It stops at two words, so that UFC alone matches no
+      UFC event.
+
+      Every call to a service outside WatchClub that limits its calls, and asks to wait a minute at
+      most, waits that long and calls again, 3 times at most. sportarr.net allows 20 lookups of
+      Sports Events a minute, so a first import of many Sports Events takes about 3 s for each.
+    '''
+    variant sequence
+
+    include
+      watchclub.server.domains.contents,
+      watchclub.server.domains.contents.matching,
+      watchclub.server.domains.contents.contents,
+      watchclub.server.domains.contents.store,
+      watchclub.server.domains.contents.metadata_,
+      watchclub.database,
+      metadataProviders.sportarr
+    global style domain-call
+
+    watchclub.server.domains.contents.matching -> watchclub.server.domains.contents.matching 'match_sports_event(identity)'
+    opt '1. sportarr.net ID' {
+      watchclub.server.domains.contents.matching -> watchclub.server.domains.contents.contents 'save_if_stale(SportsEvent(sportarr_id), 15 minutes)' {
+        navigateTo contents-save-if-stale
+      }
+      watchclub.server.domains.contents.matching <- watchclub.server.domains.contents.contents 'its ContentId, or none'
+    }
+    opt '2. else title and year' {
+      watchclub.server.domains.contents.matching -> watchclub.server.domains.contents.metadata_ 'Sportarr::find_sports_event_by_title(title, year)'
+      loop 'from all the title\'s words, one fewer each time, while 2 are left and no event of the year matches' {
+        watchclub.server.domains.contents.metadata_ -> metadataProviders.sportarr 'GET /search/event/{words}'
+      }
+      watchclub.server.domains.contents.matching <- watchclub.server.domains.contents.metadata_ 'the ID of the only event of the year that matches, or none'
+      opt 'the search found a Sports Event' {
+        watchclub.server.domains.contents.matching -> watchclub.server.domains.contents.contents 'save_if_stale(SportsEvent(sportarr_id), 15 minutes)' {
+          navigateTo contents-save-if-stale
+        }
+        watchclub.server.domains.contents.matching <- watchclub.server.domains.contents.contents 'its ContentId, or none'
+      }
+    }
+    opt 'a step saved the Sports Event' {
+      watchclub.server.domains.contents.matching -> watchclub.server.domains.contents.store 'find_one_media_id(content_id)'
+      watchclub.server.domains.contents.store -> watchclub.database 'finds the Sports Event\'s Media'
     }
   }
 
   dynamic view contents-save-if-stale {
     title '6. contents::save_if_stale'
     description '''
-      `contents::matching` calls it, in [[view:contents-matching-match-movie]] and
-      [[view:contents-matching-match-tv-show-episodes]], to save a Movie or a TV Show unless it was
-      saved in the last 15 minutes: the functions each module of the Contents
+      `contents::matching` calls it, in [[view:contents-matching-match-movie]],
+      [[view:contents-matching-match-tv-show-episodes]] and
+      [[view:contents-matching-match-sports-event]], to save a Movie, a TV Show or a Sports Event
+      unless it was saved in the last 15 minutes: the functions each module of the Contents
       domain calls in the next, to the database and the Metadata Providers, and what comes back when
       it matters. Unlike `contents::refresh`, which saves a saved Content again whatever its age, it
       takes an External ID, saves a Content nobody saved yet, and returns none when its Metadata
@@ -1232,12 +1304,11 @@ views {
     title '6. sources::media_imports::queue'
     description '''
       The API calls it to queue an import for a Source, in the use case Run an import for a Source,
-      and the job that runs every 15 minutes calls it the same way for each Source that imports:
-      the functions the Sources domain calls in the next, and what comes back when it matters. It
-      all happens in one transaction, the frame, which locks the Source\'s row until it commits: of
-      two imports asked for at once, the second reads the first\'s queue time and stands down. A
-      Source that\'s gone, or that can\'t import yet, is not found, and one whose import waits or
-      runs is a conflict.
+      and the job that runs every 15 minutes calls it the same way for each Source: the functions
+      the Sources domain calls in the next, and what comes back when it matters. It all happens in
+      one transaction, the frame, which locks the Source\'s row until it commits: of two imports
+      asked for at once, the second reads the first\'s queue time and stands down. A Source that\'s
+      gone is not found, and one whose import waits or runs is a conflict.
     '''
     variant sequence
 
@@ -1253,10 +1324,10 @@ views {
     watchclub.server.api -> watchclub.server.domains.sources.media_imports 'queue(source_id, scope)'
     try 'transaction' {
       watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports_store 'lock_source_for_import(source_id)'
-      watchclub.server.domains.sources.media_imports_store -> watchclub.database 'reads the Source and whether an import for it waits or runs, and locks its row'
-      watchclub.server.domains.sources.media_imports <- watchclub.server.domains.sources.media_imports_store 'the Source, with whether an import waits or runs, or none when there\'s no such Source'
+      watchclub.server.domains.sources.media_imports_store -> watchclub.database 'reads whether an import for the Source waits or runs, and locks its row'
+      watchclub.server.domains.sources.media_imports <- watchclub.server.domains.sources.media_imports_store 'whether an import waits or runs, or none when there\'s no such Source'
       alt {
-        when 'no such Source, or it can\'t import yet' {
+        when 'no such Source' {
           watchclub.server.api <- watchclub.server.domains.sources.media_imports 'NotFound'
         }
         when 'an import for it waits or runs' {
@@ -1321,13 +1392,17 @@ views {
       [[view:sources-media-imports-run]]: from Radarr, the files of its Movies in the Source\'s root
       folder and on its quality profile; from Sonarr, the files of the TV Show Episodes of its
       series in the root folder and on the quality profile, one candidate per file with each
-      episode it holds; or from a folder, the videos in it and its subfolders, with what their path
-      names of their Movie or TV Show Episodes, which `naming` reads with Jellyfin\'s rules. Their
-      paths are relative to the Source\'s folder.
+      episode it holds; from Sportarr, the files of its Sports Events on the quality profile and in
+      the root folder, with the Part each holds; or from a folder, the videos in it and its
+      subfolders, with what their path names of their Movie, TV Show Episodes or Sports Event, which
+      `naming` reads with Jellyfin\'s rules. Their paths are relative to the Source\'s folder.
 
-      Radarr has no paging, and Sonarr lists a series\' episodes one series at a time, so each call
-      gets 1 minute. A series whose episodes Sonarr fails to list is skipped and logged: its files
-      aren\'t listed, so those still on disk stay as they are.
+      Radarr and Sportarr have no paging, and Sonarr lists a series\' episodes one series at a time,
+      so each call gets 1 minute. A series whose episodes Sonarr fails to list is skipped and
+      logged: its files aren\'t listed, so those still on disk stay as they are. Sportarr\'s events
+      don\'t say their root folder, so a file\'s path does. Sportarr lists only the files on disk,
+      and the import leaves out those it parks in a hidden folder, such as a UFC event\'s Parts once
+      it keeps the whole event.
     '''
     variant sequence
 
@@ -1336,12 +1411,14 @@ views {
       watchclub.server.domains.sources.media_imports,
       watchclub.server.domains.sources.radarr,
       watchclub.server.domains.sources.sonarr,
+      watchclub.server.domains.sources.sportarr,
       watchclub.server.domains.sources.servarr,
       watchclub.server.domains.sources.filesystem,
       watchclub.server.domains.sources.naming,
       watchclub.database,
       automationApps.radarr,
       automationApps.sonarr,
+      automationApps.sportarr,
       filesystem
     global style domain-call
 
@@ -1364,6 +1441,13 @@ views {
         }
         watchclub.server.domains.sources.media_imports <- watchclub.server.domains.sources.sonarr 'the candidates: the files of the episodes, with their series\' TMDB ID, TVDB ID, IMDb ID, title and year, and the season, number, title and air date of each episode they hold'
       }
+      when 'Sportarr' {
+        watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.sportarr 'list_import_candidates(id, configuration)'
+        watchclub.server.domains.sources.sportarr -> watchclub.server.domains.sources.servarr 'saved_app_api(id, Sportarr, url)'
+        watchclub.server.domains.sources.servarr -> watchclub.database 'reads the Source\'s encrypted API key'
+        watchclub.server.domains.sources.sportarr -> automationApps.sportarr 'GET /api/events, within 1 minute'
+        watchclub.server.domains.sources.media_imports <- watchclub.server.domains.sources.sportarr 'the candidates: the files of its Sports Events on the quality profile, in the root folder and not parked, with their sportarr.net ID, title and year, and the number and name of the Part each holds'
+      }
       when 'Filesystem' {
         watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.filesystem 'list_import_candidates(folder, media_type)'
         watchclub.server.domains.sources.filesystem -> filesystem 'walks the folder and its subfolders, following no symlink'
@@ -1376,6 +1460,10 @@ views {
           when 'TV Show Episodes' {
             watchclub.server.domains.sources.filesystem -> watchclub.server.domains.sources.naming 'tv_show_episodes_identity(folder, path)'
             watchclub.server.domains.sources.filesystem <- watchclub.server.domains.sources.naming 'a TvShowEpisodesIdentity: the season, number and title of each episode the video\'s name gives, such as S01E01-E02, the title and year of its TV Show\'s folder, and the IDs the whole path names'
+          }
+          when 'Sports Events' {
+            watchclub.server.domains.sources.filesystem -> watchclub.server.domains.sources.naming 'sports_event_identity(path)'
+            watchclub.server.domains.sources.filesystem <- watchclub.server.domains.sources.naming 'a SportsEventIdentity: the Part the video\'s name gives, such as pt2, the title and year the rest of it gives, the year its folder\'s name gives when its own has none, and the sportarr.net ID the whole path names'
           }
         }
         watchclub.server.domains.sources.media_imports <- watchclub.server.domains.sources.filesystem 'the candidates, with what their path says of their Media'
@@ -1435,8 +1523,8 @@ views {
       its region from its tag, else a code or a word of its title, such as VFQ, whether an Audio
       Track is a commentary or an audio description, and whether a Text Track is SDH or forced, from
       its title, its line count, which mkvmerge writes, or the Audio Tracks\' languages. Cover art
-      isn\'t a Video Track. Then Contents finds the Parts it holds: its Movie\'s, or its TV Show
-      Episodes\'.
+      isn\'t a Video Track. Then Contents finds the Parts it holds: its Movie\'s, its TV Show
+      Episodes\', or its Sports Event\'s.
 
       Then `tracks` reads each new or changed Subtitle File with ffprobe, which counts its lines,
       and corrects its Text Tracks with its label, what its name adds to its video\'s, such as
@@ -1450,7 +1538,7 @@ views {
       whose Subtitle Files changed, is saved without being read. One where nothing changed is left
       out. A video WatchClub can\'t see on disk, that ffprobe can\'t read within 2 minutes, that has
       no video stream, no duration or no bit rate, or whose matching fails, is skipped and logged,
-      and the next import tries it again; reading first saves the TMDB calls. A Subtitle File that
+      and the next import tries it again; reading first saves the Metadata Providers\' calls. A Subtitle File that
       ffprobe can\'t read, or that has no subtitle stream, is left out and logged: the save deletes
       it if it was saved, and the next import tries it again. `counts` counts what it reads and
       skips.
@@ -1465,7 +1553,7 @@ views {
       watchclub.server.domains.contents,
       watchclub.database,
       filesystem,
-      metadataProviders.tmdb
+      metadataProviders
     global style domain-call
 
     watchclub.server.domains.library.media_files -> watchclub.server.domains.library.media_files 'identify_candidate(folder, scope, candidate, saved_file, counts)'
@@ -1477,7 +1565,7 @@ views {
     watchclub.server.domains.library.media_files -> watchclub.server.domains.contents 'contents::matching::match_media(identity)' {
       navigateTo contents-matching-match-media
     }
-    watchclub.server.domains.contents -> metadataProviders.tmdb 'finds the Movie or TV Show by its IDs, else its title and year, and fetches it unless it was saved in the last 15 minutes'
+    watchclub.server.domains.contents -> metadataProviders 'finds the Movie, TV Show or Sports Event by its IDs, else its title and year, and fetches it unless it was saved in the last 15 minutes'
     watchclub.server.domains.contents -> watchclub.database 'saves it, and reads a TV Show\'s Episodes'
     watchclub.server.domains.library.media_files <- watchclub.server.domains.contents 'the Parts the video holds, or none when it\'s Unmatched'
     loop 'each new or changed Subtitle File' {
@@ -1493,8 +1581,9 @@ views {
     description '''
       `media_files::import` calls it with the Media Files to save of each batch of 20, by path, in
       [[view:library-media-files-import]]. A new video gets its tracks and the Parts it holds, such
-      as its Movie\'s first Part or a Part of each of its TV Show Episodes, or none when it\'s
-      Unmatched. A changed video gets its tracks replaced, as it can be another
+      as its Movie\'s first Part, a Part of each of its TV Show Episodes or its Sports Event\'s Main
+      Card, or none when it\'s Unmatched. A Part without a name gets the one a new video\'s Source
+      gives, such as Sportarr\'s Main Card, and keeps it. A changed video gets its tracks replaced, as it can be another
       release with its tracks in another order, and keeps its Parts. An unchanged video keeps both,
       and only its Subtitle Files are saved. A Subtitle File read gets its Text Tracks replaced,
       and one left out, as gone or unreadable, goes with its Text Tracks. The batch is one database
@@ -1515,7 +1604,7 @@ views {
     try 'transaction' {
       watchclub.server.domains.library.media_files_store -> watchclub.database 'inserts or updates the Media Files whose video was read, by path, with their FileStamp, format, duration and bit rate, and finds the others'
       watchclub.server.domains.library.media_files_store -> watchclub.database 'locks the Media the new files matched, by ID, and leaves out those deleted meanwhile, whose Parts the files don\'t get'
-      watchclub.server.domains.library.media_files_store -> watchclub.database 'links the new files to the Parts they hold, which it inserts unless they exist'
+      watchclub.server.domains.library.media_files_store -> watchclub.database 'links the new files to the Parts they hold, which it inserts unless they exist, and names those that have no name yet'
       watchclub.server.domains.library.media_files_store -> watchclub.database 'replaces the Video, Audio and Text Tracks in the videos read'
       watchclub.server.domains.library.media_files_store -> watchclub.database 'inserts or updates their Subtitle Files by path, and deletes their others'
       watchclub.server.domains.library.media_files_store -> watchclub.database 'replaces the Text Tracks of the Subtitle Files read'

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            -- An import waits or runs when it was queued after the last one finished and less\n            -- than an hour ago: an import job stops after 59 minutes, so an older one crashed\n            coalesce(\n                last_import_queued_at > coalesce(last_import_finished_at, '-infinity')\n                    AND last_import_queued_at > clock_timestamp() - interval '1 hour',\n                false\n            ) AS \"is_importing!\"\n        FROM sources\n        WHERE id = $1\n        FOR UPDATE\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "is_importing!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "9918299dbe6e336357ebe5b71b7f213ca4323a728584cba201ea9e21f0572059"
+}

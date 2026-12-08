@@ -1,16 +1,16 @@
 //! Media Imports, through `domain::sources::media_imports`: what an import brings in from a
-//! folder, from Radarr and from Sonarr, with the tracks of its videos and the Parts they hold, what
-//! it skips, what it removes, and when another import can be queued.
+//! folder, from Radarr, from Sonarr and from Sportarr, with the tracks of its videos and the Parts
+//! they hold, what it skips, what it removes, and when another import can be queued.
 
 use std::{fs, path::Path};
 
-use serde_json::json;
+use serde_json::{Value, json};
 use sqlx::PgPool;
 use tempfile::TempDir;
 use watch_club::{
     db::Pool,
     domain::{
-        contents::MediaType,
+        contents::{MediaType, metadata::MetadataProviders},
         library::media_files::ImportScope,
         sources::{
             self, SourceId,
@@ -25,7 +25,9 @@ use wiremock::{
     matchers::{method, path},
 };
 
-use crate::support::{self, FakeServarr, FakeTmdb, fake_servarr, fake_tmdb, videos};
+use crate::support::{
+    self, FakeServarr, FakeSportarr, FakeTmdb, fake_servarr, fake_sportarr, fake_tmdb, videos,
+};
 
 /// A folder on the server, which a Source brings in.
 struct SourceFolder(TempDir);
@@ -109,16 +111,17 @@ async fn create_servarr_source(db: &Pool, app: &FakeServarr, folder: &SourceFold
     .id()
 }
 
-/// Runs an import of the Source's files in the scope, which finds Movies at this TMDB.
+/// Runs an import of the Source's files in the scope, which finds Content at these Metadata
+/// Providers, such as a fake TMDB's.
 async fn import(
     db: &Pool,
-    tmdb: &FakeTmdb,
+    metadata_providers: &MetadataProviders,
     source_id: SourceId,
     scope: ImportScope,
 ) -> anyhow::Result<()> {
     media_imports::run(
         db,
-        &tmdb.metadata_providers(),
+        metadata_providers,
         &support::encryption_key(),
         &support::http_client(),
         source_id,
@@ -169,6 +172,47 @@ async fn episode_parts(db: &Pool, source_id: SourceId) -> Vec<(String, i32, i32,
     .into_iter()
     .map(|row| (row.path, row.season, row.episode, row.part))
     .collect()
+}
+
+/// Returns the Parts of Sports Events that the Source's Media Files hold: the file's path, the
+/// sportarr.net ID of the Sports Event, and the Part's number and name, in path order.
+async fn sports_event_parts(
+    db: &Pool,
+    source_id: SourceId,
+) -> Vec<(String, String, i32, Option<String>)> {
+    sqlx::query!(
+        r#"
+        SELECT f.path, c.main_external_id AS sportarr_id, p.number, p.name
+        FROM media_files f
+        JOIN media_file_parts fp ON fp.media_file_id = f.id
+        JOIN media_parts p ON p.id = fp.media_part_id
+        JOIN media m ON m.id = p.media_id
+        JOIN contents c ON c.id = m.content_id
+        WHERE f.source_id = $1
+        ORDER BY f.path
+        "#,
+        source_id as SourceId,
+    )
+    .fetch_all(db)
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|row| (row.path, row.sportarr_id, row.number, row.name))
+    .collect()
+}
+
+/// Starts a sportarr.net that knows the Sports Events with these IDs, each as its fixture, Canelo
+/// Álvarez vs Edgar Berlanga, with its own ID.
+async fn sportarr_net_with_events(sportarr_ids: &[&str]) -> FakeSportarr {
+    let sportarr_net = FakeSportarr::start().await;
+    for sportarr_id in sportarr_ids {
+        let mut event: Value = fake_sportarr::fixture("event");
+        event["data"][0]["idEvent"] = json!(sportarr_id);
+        sportarr_net
+            .answer(&format!("/lookup/event/{sportarr_id}"), event)
+            .await;
+    }
+    sportarr_net
 }
 
 /// Returns the paths of the Source's Subtitle Files, in path order.
@@ -377,9 +421,14 @@ async fn imports_the_videos_of_a_folder_with_their_subtitle_files(db: PgPool) {
     folder.write(".hidden/Amélie (2001).mkv", "a hidden copy");
     let source_id = create_folder_source(&db, &folder).await;
 
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
         media_files(&db, source_id).await,
@@ -400,9 +449,14 @@ async fn imports_a_file_whose_movie_it_doesnt_find_as_unmatched(db: PgPool) {
     folder.write_video("Home video (2024).mkv", videos::short());
     let source_id = create_folder_source(&db, &folder).await;
 
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
         media_files(&db, source_id).await,
@@ -426,9 +480,14 @@ async fn leaves_out_a_file_whose_matching_failed_and_imports_the_others(db: PgPo
     folder.write_video("Home video (2024).mkv", videos::short());
     let source_id = create_folder_source(&db, &folder).await;
 
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
         media_files(&db, source_id).await,
@@ -445,15 +504,25 @@ async fn leaves_the_files_that_didnt_change_alone(db: PgPool) {
     let video = amelie("Amélie (2001)");
     folder.write_video(&video, videos::short());
     let source_id = create_folder_source(&db, &folder).await;
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
     // A file the import leaves alone keeps the Part this takes away
     unlink_parts(&db, source_id).await;
 
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(media_files(&db, source_id).await, [(video, false)]);
 }
@@ -468,9 +537,14 @@ async fn saves_the_tracks_of_the_videos_it_reads(db: PgPool) {
     folder.write_video(&video, videos::short());
     let source_id = create_folder_source(&db, &folder).await;
 
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
 
     let saved = saved_video(&db, source_id, &video).await;
     assert_eq!(saved.format, "matroska,webm");
@@ -495,9 +569,14 @@ async fn saves_the_text_tracks_of_the_videos_it_reads(db: PgPool) {
     folder.write_video(&amelie("Amélie (2001)"), videos::with_subtitles());
     let source_id = create_folder_source(&db, &folder).await;
 
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
         text_tracks(&db, source_id).await,
@@ -525,9 +604,14 @@ async fn saves_the_text_tracks_of_the_subtitle_files_corrected_with_their_names(
     folder.write_subtitles("Amélie (2001) {tmdb-194}.en.sdh.srt", 1);
     let source_id = create_folder_source(&db, &folder).await;
 
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
         text_tracks(&db, source_id).await,
@@ -559,15 +643,25 @@ async fn checks_a_subtitle_file_named_forced_against_its_lines_per_minute(db: Pg
     folder.write_subtitles("Amélie (2001) {tmdb-194}.en.forced.srt", 1);
     folder.write_subtitles("Amélie (2001) {tmdb-194}.es.forced.srt", 10);
     let source_id = create_folder_source(&db, &folder).await;
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
     // Read on its own, a Subtitle File takes its video's duration from its Media File
     folder.write_subtitles("Amélie (2001) {tmdb-194}.fr.forced.srt", 1);
 
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
 
     let subtitle_file_tracks: Vec<SavedTextTrack> = text_tracks(&db, source_id)
         .await
@@ -609,16 +703,26 @@ async fn reads_only_the_subtitle_files_that_changed(db: PgPool) {
     folder.write_subtitles("Amélie (2001) {tmdb-194}.en.srt", 1);
     folder.write_subtitles("Amélie (2001) {tmdb-194}.fr.srt", 1);
     let source_id = create_folder_source(&db, &folder).await;
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
     // A video or Subtitle File read again would get back the tracks this takes away
     delete_tracks(&db, source_id).await;
     folder.write_subtitles("Amélie (2001) {tmdb-194}.fr.srt", 2);
 
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
         text_tracks(&db, source_id).await,
@@ -642,9 +746,14 @@ async fn leaves_out_the_subtitle_files_it_cant_read_until_it_can(db: PgPool) {
     folder.write("Amélie (2001) {tmdb-194}.en.srt", "not subtitles");
     folder.write_subtitles("Amélie (2001) {tmdb-194}.fr.srt", 1);
     let source_id = create_folder_source(&db, &folder).await;
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
     assert_eq!(media_files(&db, source_id).await, [(video, true)]);
     assert_eq!(
         subtitle_files(&db, source_id).await,
@@ -657,9 +766,14 @@ async fn leaves_out_the_subtitle_files_it_cant_read_until_it_can(db: PgPool) {
         "a copy that broke halfway",
     );
 
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
         text_tracks(&db, source_id).await,
@@ -683,9 +797,14 @@ async fn skips_a_new_video_it_cant_read_and_imports_the_others(db: PgPool) {
     folder.write(&amelie("Amélie (2001) - broken copy"), "not a video");
     let source_id = create_folder_source(&db, &folder).await;
 
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(media_files(&db, source_id).await, [(video, true)]);
 }
@@ -700,15 +819,20 @@ async fn reads_every_video_again_with_the_scope_all_but_matches_none(db: PgPool)
     folder.write_video(&video, videos::short());
     folder.write_subtitles("Amélie (2001) {tmdb-194}.en.srt", 1);
     let source_id = create_folder_source(&db, &folder).await;
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
     // A file matched again would get back the Part this takes away, and a file read again its
     // tracks
     unlink_parts(&db, source_id).await;
     delete_tracks(&db, source_id).await;
 
-    import(&db, &tmdb, source_id, ImportScope::All)
+    import(&db, &tmdb.metadata_providers(), source_id, ImportScope::All)
         .await
         .unwrap();
 
@@ -734,17 +858,27 @@ async fn reads_a_changed_video_again_and_keeps_its_movie(db: PgPool) {
     let video = amelie("Amélie (2001)");
     folder.write_video(&video, videos::short());
     let source_id = create_folder_source(&db, &folder).await;
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
     // A file matched again would get back the Part this takes away
     unlink_parts(&db, source_id).await;
     // Another release of the Movie, at the same path
     folder.write_video(&video, videos::long());
 
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(media_files(&db, source_id).await, [(video.clone(), false)]);
     assert_eq!(
@@ -764,14 +898,24 @@ async fn keeps_a_changed_video_it_cant_read_as_it_was(db: PgPool) {
     let video = amelie("Amélie (2001)");
     folder.write_video(&video, videos::short());
     let source_id = create_folder_source(&db, &folder).await;
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
     folder.write(&video, "a copy that broke halfway");
 
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(media_files(&db, source_id).await, [(video.clone(), true)]);
     assert_eq!(
@@ -791,17 +935,27 @@ async fn saves_the_subtitle_files_that_changed_without_matching_their_video_agai
     folder.write_video(&video, videos::short());
     folder.write_subtitles("Amélie (2001) {tmdb-194}.en.srt", 1);
     let source_id = create_folder_source(&db, &folder).await;
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
     unlink_parts(&db, source_id).await;
     // Bazarr downloaded another language and replaced the first one
     folder.write_subtitles("Amélie (2001) {tmdb-194}.fr.srt", 1);
     folder.write_subtitles("Amélie (2001) {tmdb-194}.en.srt", 2);
 
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
         subtitle_files(&db, source_id).await,
@@ -823,14 +977,24 @@ async fn removes_the_subtitle_files_that_are_gone(db: PgPool) {
     folder.write_video(&amelie("Amélie (2001)"), videos::short());
     folder.write_subtitles("Amélie (2001) {tmdb-194}.en.srt", 1);
     let source_id = create_folder_source(&db, &folder).await;
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
     folder.delete("Amélie (2001) {tmdb-194}.en.srt");
 
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(subtitle_files(&db, source_id).await, Vec::<String>::new());
 }
@@ -847,14 +1011,24 @@ async fn removes_the_media_files_that_are_gone_from_disk(db: PgPool) {
     folder.write_video(&deleted, videos::short());
     folder.write_subtitles("Amélie (2001) - other cut {tmdb-194}.en.srt", 1);
     let source_id = create_folder_source(&db, &folder).await;
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
     folder.delete(&deleted);
 
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(media_files(&db, source_id).await, [(kept, true)]);
     assert_eq!(subtitle_files(&db, source_id).await, Vec::<String>::new());
@@ -869,14 +1043,24 @@ async fn removes_no_file_when_the_source_lists_none(db: PgPool) {
     let video = amelie("Amélie (2001)");
     folder.write_video(&video, videos::short());
     let source_id = create_folder_source(&db, &folder).await;
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
     folder.delete(&video);
 
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(media_files(&db, source_id).await, [(video, true)]);
 }
@@ -890,12 +1074,23 @@ async fn stops_and_removes_no_file_when_the_folder_is_gone(db: PgPool) {
     let video = amelie("Amélie (2001)");
     folder.write_video(&video, videos::short());
     let source_id = create_folder_source(&db, &folder).await;
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
     folder.unmount();
 
-    let result = import(&db, &tmdb, source_id, ImportScope::NewAndChanged).await;
+    let result = import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await;
 
     assert!(result.is_err(), "{result:?}");
     assert_eq!(media_files(&db, source_id).await, [(video, true)]);
@@ -942,9 +1137,14 @@ async fn imports_the_files_of_the_movies_radarr_downloaded_to_its_root_folder(db
         .await;
     let source_id = create_servarr_source(&db, &radarr, &folder).await;
 
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
         media_files(&db, source_id).await,
@@ -973,9 +1173,14 @@ async fn imports_a_file_radarr_lists_twice_once(db: PgPool) {
     radarr.answer_movies(vec![amelie.clone(), amelie]).await;
     let source_id = create_servarr_source(&db, &radarr, &folder).await;
 
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
         media_files(&db, source_id).await,
@@ -1009,9 +1214,14 @@ async fn skips_a_file_radarr_lists_that_isnt_on_disk(db: PgPool) {
         .await;
     let source_id = create_servarr_source(&db, &radarr, &folder).await;
 
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
         media_files(&db, source_id).await,
@@ -1037,17 +1247,27 @@ async fn keeps_the_files_of_a_folder_it_cant_read(db: PgPool) {
         )])
         .await;
     let source_id = create_servarr_source(&db, &radarr, &folder).await;
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
     // A file stands where the Movie's folder was, so reading it fails as a folder WatchClub has no
     // rights on does
     fs::remove_dir_all(folder.0.path().join("Amélie (2001)")).unwrap();
     folder.write("Amélie (2001)", "not a folder");
 
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
         media_files(&db, source_id).await,
@@ -1085,9 +1305,14 @@ async fn stops_and_removes_no_file_when_a_radarr_sources_folder_is_gone(db: PgPo
         ])
         .await;
     let source_id = create_servarr_source(&db, &radarr, &folder).await;
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
     // Radarr no longer lists the second Movie, and the Source's disk isn't mounted: nothing says
     // its file is gone
     let smaller_library = FakeServarr::radarr().await;
@@ -1110,7 +1335,13 @@ async fn stops_and_removes_no_file_when_a_radarr_sources_folder_is_gone(db: PgPo
     .unwrap();
     folder.unmount();
 
-    let result = import(&db, &tmdb, source_id, ImportScope::NewAndChanged).await;
+    let result = import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await;
 
     assert!(result.is_err(), "{result:?}");
     assert_eq!(
@@ -1140,9 +1371,14 @@ async fn stops_and_removes_no_file_when_radarr_doesnt_answer(db: PgPool) {
         )])
         .await;
     let source_id = create_servarr_source(&db, &radarr, &folder).await;
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
     let broken_radarr = FakeServarr::radarr().await;
     broken_radarr.fail_to_list_movies().await;
     sources::servarr::update(
@@ -1155,7 +1391,13 @@ async fn stops_and_removes_no_file_when_radarr_doesnt_answer(db: PgPool) {
     .await
     .unwrap();
 
-    let result = import(&db, &tmdb, source_id, ImportScope::NewAndChanged).await;
+    let result = import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await;
 
     assert!(result.is_err(), "{result:?}");
     assert_eq!(
@@ -1185,9 +1427,14 @@ async fn imports_the_tv_show_episodes_of_a_folder(db: PgPool) {
     }
     let source_id = create_folder_source_of(&db, &folder, MediaType::TvShowEpisode).await;
 
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
         media_files(&db, source_id).await,
@@ -1257,9 +1504,14 @@ async fn imports_the_files_of_the_tv_show_episodes_sonarr_downloaded_to_its_root
         .await;
     let source_id = create_servarr_source(&db, &sonarr, &folder).await;
 
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
 
     // TV Shows are saved without their specials
     assert_eq!(
@@ -1305,14 +1557,183 @@ async fn skips_a_series_whose_episodes_sonarr_fails_to_list_and_imports_the_othe
         .await;
     let source_id = create_servarr_source(&db, &sonarr, &folder).await;
 
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
         media_files(&db, source_id).await,
         [(episode.to_owned(), true)]
     );
+}
+
+#[database_test]
+async fn imports_the_files_of_the_sports_events_sportarr_downloaded_to_its_root_folder(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let sportarr_net = sportarr_net_with_events(&["ev-1", "ev-2"]).await;
+    let sportarr = FakeServarr::sportarr().await;
+    let folder = SourceFolder::new();
+    let whole_event = "Boxing/Season 2024/Boxing - S2024E01 - Fight.mkv";
+    let prelims = "UFC/Season 2024/UFC - S2024E02 - pt2 - UFC 300 - Prelims.mkv";
+    let main_card = "UFC/Season 2024/UFC - S2024E02 - pt3 - UFC 300 - Main Card.mkv";
+    let parked = "UFC/Season 2024/.sportarr-parked/UFC - S2024E02 - UFC 300.mkv";
+    let on_another_profile = "F1/Season 2024/F1 - S2024E01 - Race.mkv";
+    for file in [whole_event, prelims, main_card, parked, on_another_profile] {
+        folder.write_video(file, videos::short());
+    }
+    let mut parked_file = fake_servarr::event_file(parked, None);
+    parked_file["isParked"] = json!(true);
+    let mut other_event = fake_servarr::sports_event(
+        "ev-3",
+        "Race",
+        &[fake_servarr::event_file(on_another_profile, None)],
+    );
+    other_event["qualityProfileId"] = json!(1);
+    sportarr
+        .answer_events(vec![
+            fake_servarr::sports_event(
+                "ev-1",
+                "Fight",
+                &[fake_servarr::event_file(whole_event, None)],
+            ),
+            fake_servarr::sports_event(
+                "ev-2",
+                "UFC 300",
+                &[
+                    fake_servarr::event_file(prelims, Some((2, "Prelims"))),
+                    fake_servarr::event_file(main_card, Some((3, "Main Card"))),
+                    parked_file,
+                ],
+            ),
+            other_event,
+            fake_servarr::sports_event("ev-4", "Not downloaded", &[]),
+        ])
+        .await;
+    let source_id = create_servarr_source(&db, &sportarr, &folder).await;
+
+    import(
+        &db,
+        &sportarr_net.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
+
+    // Neither the parked file nor the one on another profile
+    assert_eq!(
+        sports_event_parts(&db, source_id).await,
+        [
+            (whole_event.to_owned(), "ev-1".to_owned(), 1, None),
+            (
+                prelims.to_owned(),
+                "ev-2".to_owned(),
+                2,
+                Some("Prelims".to_owned())
+            ),
+            (
+                main_card.to_owned(),
+                "ev-2".to_owned(),
+                3,
+                Some("Main Card".to_owned())
+            ),
+        ]
+    );
+    assert_eq!(media_files(&db, source_id).await.len(), 3);
+}
+
+#[database_test]
+async fn imports_the_sports_events_of_a_folder_with_the_parts_their_names_give(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let sportarr_net = sportarr_net_with_events(&["ev-1", "ev-2"]).await;
+    let folder = SourceFolder::new();
+    let whole_event = "Boxing/Season 2024/Boxing - S2024E01 - Fight - sportarr-ev-1.mkv";
+    let friday =
+        "WRC/Season 2024/WRC - S2024E04 - pt1 - Croatia Rally - Friday - sportarr-ev-2.mkv";
+    let saturday =
+        "WRC/Season 2024/WRC - S2024E04 - pt2 - Croatia Rally - Saturday - sportarr-ev-2.mkv";
+    for file in [whole_event, friday, saturday] {
+        folder.write_video(file, videos::short());
+    }
+    let source_id = create_folder_source_of(&db, &folder, MediaType::SportsEvent).await;
+
+    import(
+        &db,
+        &sportarr_net.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        sports_event_parts(&db, source_id).await,
+        [
+            (whole_event.to_owned(), "ev-1".to_owned(), 1, None),
+            (friday.to_owned(), "ev-2".to_owned(), 1, None),
+            (saturday.to_owned(), "ev-2".to_owned(), 2, None),
+        ]
+    );
+}
+
+#[database_test]
+async fn gives_a_part_without_a_name_the_one_a_file_gives_and_keeps_it(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let sportarr_net = sportarr_net_with_events(&["ev-2"]).await;
+    // A folder imports the Main Card first, which its name doesn't name
+    let folder = SourceFolder::new();
+    let main_card = "UFC/Season 2024/UFC - S2024E02 - pt3 - UFC 300 - sportarr-ev-2.mkv";
+    folder.write_video(main_card, videos::short());
+    let folder_source = create_folder_source_of(&db, &folder, MediaType::SportsEvent).await;
+    import(
+        &db,
+        &sportarr_net.metadata_providers(),
+        folder_source,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
+    // Then Sportarr, which names it, then another Sportarr, which names it otherwise
+    let mut sportarr_sources = Vec::new();
+    for name in ["Main Card", "Main Event"] {
+        let sportarr = FakeServarr::sportarr().await;
+        let sportarr_folder = SourceFolder::new();
+        sportarr_folder.write_video(main_card, videos::short());
+        sportarr
+            .answer_events(vec![fake_servarr::sports_event(
+                "ev-2",
+                "UFC 300",
+                &[fake_servarr::event_file(main_card, Some((3, name)))],
+            )])
+            .await;
+        let source_id = create_servarr_source(&db, &sportarr, &sportarr_folder).await;
+        import(
+            &db,
+            &sportarr_net.metadata_providers(),
+            source_id,
+            ImportScope::NewAndChanged,
+        )
+        .await
+        .unwrap();
+        sportarr_sources.push((source_id, sportarr_folder));
+    }
+
+    for source_id in [folder_source, sportarr_sources[0].0, sportarr_sources[1].0] {
+        assert_eq!(
+            sports_event_parts(&db, source_id).await,
+            [(
+                main_card.to_owned(),
+                "ev-2".to_owned(),
+                3,
+                Some("Main Card".to_owned())
+            )]
+        );
+    }
 }
 
 #[database_test]
@@ -1323,9 +1744,14 @@ async fn does_nothing_when_the_source_was_deleted(db: PgPool) {
     let source_id = create_folder_source(&db, &folder).await;
     sources::delete(&db, source_id).await.unwrap();
 
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(media_files(&db, source_id).await, Vec::new());
 }
@@ -1358,9 +1784,14 @@ async fn queue_queues_an_import_again_once_the_last_one_finished(db: PgPool) {
     media_imports::queue(&db, source_id, ImportScope::NewAndChanged)
         .await
         .unwrap();
-    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
 
     media_imports::queue(&db, source_id, ImportScope::NewAndChanged)
         .await
@@ -1394,25 +1825,6 @@ async fn queue_queues_an_import_again_when_the_last_one_crashed(db: PgPool) {
 }
 
 #[database_test]
-async fn queue_refuses_a_source_that_cant_import_yet(db: PgPool) {
-    let db = watch_club::db::instrument(db);
-    let sportarr = FakeServarr::sportarr().await;
-    let folder = SourceFolder::new();
-    let sports_events = create_folder_source_of(&db, &folder, MediaType::SportsEvent).await;
-    let sportarr_source = create_servarr_source(&db, &sportarr, &folder).await;
-
-    for source_id in [sports_events, sportarr_source] {
-        let refused = media_imports::queue(&db, source_id, ImportScope::NewAndChanged).await;
-
-        assert!(
-            matches!(refused, Err(QueueImportError::NotFound)),
-            "{refused:?}"
-        );
-    }
-    assert_eq!(queued_imports(&db).await, 0);
-}
-
-#[database_test]
 async fn queue_refuses_a_source_that_doesnt_exist(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let folder = SourceFolder::new();
@@ -1435,7 +1847,6 @@ async fn is_importing(db: &Pool, source_id: SourceId) -> bool {
         .into_iter()
         .find_map(|(source, status)| (source.id() == source_id).then_some(status))
         .expect("the Source is listed")
-        .expect("the Source imports")
         .is_importing
 }
 

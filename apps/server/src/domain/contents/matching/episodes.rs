@@ -79,6 +79,7 @@ fn find_part(tv_show_episodes: &[Media], file_episode: &EpisodeIdentity) -> Opti
             return Some(MatchedPart {
                 media_id: episode.id,
                 number: file_title.part_number_in(episode),
+                name: None,
             });
         }
     }
@@ -91,6 +92,7 @@ fn first_part(episode: &Media) -> MatchedPart {
     MatchedPart {
         media_id: episode.id,
         number: 1,
+        name: None,
     }
 }
 
@@ -214,6 +216,7 @@ mod tests {
         MatchedPart {
             media_id: MediaId(Uuid::from_u128(u128::try_from(episode_number).unwrap())),
             number,
+            name: None,
         }
     }
 

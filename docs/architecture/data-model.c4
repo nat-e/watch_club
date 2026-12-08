@@ -127,6 +127,9 @@ model {
       id = column 'id' { metadata { type 'uuid, primary key' } }
       media_id = column 'media_id' { metadata { type 'uuid, foreign key' } }
       number = column 'number' { metadata { type 'integer' doc 'from 1, in watching order' } }
+      name = column 'name' {
+        metadata { type 'text' doc 'from its Source, such as Sportarr\'s Main Card; usually null' }
+      }
     }
 
     media_files = table 'media_files' {

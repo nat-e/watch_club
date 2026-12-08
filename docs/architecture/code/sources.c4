@@ -31,14 +31,8 @@ model {
         }
       }
       delete = function 'delete' { metadata { signature '(id)' doc 'Deletes the Source.' } }
-      can_import = function 'Source::can_import' {
-        metadata {
-          signature '() -> bool'
-          doc 'Returns whether the Source imports its files: Radarr and Sonarr Sources, and Filesystem Sources of Movies or TV Show Episodes, for now.'
-        }
-      }
       ImportStatus = struct 'struct ImportStatus' {
-        metadata { doc 'What the card of a Source that imports shows of its imports.' }
+        metadata { doc 'What the card of a Source shows of its imports.' }
         is_importing = field 'is_importing' {
           metadata { type 'bool' doc 'Whether an import for the Source waits or runs' }
         }
@@ -47,8 +41,8 @@ model {
       }
       list_with_import_statuses = function 'list_with_import_statuses' {
         metadata {
-          signature '() -> Vec<(Source, Option<ImportStatus>)>'
-          doc 'Returns every Source, oldest first, with its `ImportStatus`, or None when it can\'t import yet.'
+          signature '() -> Vec<(Source, ImportStatus)>'
+          doc 'Returns every Source, oldest first, with its `ImportStatus`.'
         }
       }
     }
@@ -72,7 +66,7 @@ model {
       list_import_candidates = function 'list_import_candidates' {
         metadata {
           signature '(folder, media_type) -> Vec<ImportCandidate>'
-          doc 'Returns the import candidates in the folder and its subfolders: the video files, with their paths relative to the folder, and what their path names of their Movie or TV Show Episodes, from Jellyfin\'s naming rules.'
+          doc 'Returns the import candidates in the folder and its subfolders: the video files, with their paths relative to the folder, and what their path names of their Movie, TV Show Episodes or Sports Event, from Jellyfin\'s naming rules.'
           visibility 'pub(super)'
         }
       }
@@ -202,7 +196,7 @@ model {
       list_import_candidates = function 'list_import_candidates' {
         metadata {
           signature '(source) -> Vec<ImportCandidate>'
-          doc 'Returns the import candidates the Source lists, from Radarr, Sonarr or its folder.'
+          doc 'Returns the import candidates the Source lists, from Radarr, Sonarr, Sportarr or its folder.'
           visibility 'private'
         }
       }
@@ -223,8 +217,8 @@ model {
       }
       lock_source_for_import = function 'lock_source_for_import' {
         metadata {
-          signature '(source_id) -> Option<SourceToImport>'
-          doc 'Returns the Source with this ID, with whether an import for it waits or runs, or None when there\'s no such Source.'
+          signature '(source_id) -> Option<bool>'
+          doc 'Returns whether an import for the Source with this ID waits or runs, or None when there\'s no such Source.'
           visibility 'pub(super)'
         }
       }
@@ -246,7 +240,7 @@ model {
 
     naming = module 'sources::filesystem::naming' {
       metadata {
-        doc 'What a file\'s path names: its Movie\'s title, year and IDs, or its TV Show\'s and the TV Show Episodes it holds, and which files and folders an import skips.'
+        doc 'What a file\'s path names: its Movie\'s title, year and IDs, its TV Show\'s and the TV Show Episodes it holds, or its Sports Event\'s and the Part it holds, and which files and folders an import skips.'
         visibility 'pub(super)'
       }
       movie_identity = function 'movie_identity' {
@@ -288,6 +282,13 @@ model {
         metadata {
           signature '(folder, path) -> TvShowEpisodesIdentity'
           doc 'Returns what a video\'s path says of its TV Show Episodes: the season and number of each, and its title, that its name gives, and the title and year of its TV Show\'s folder, a season folder\'s parent, and the IDs written anywhere in the path.'
+          visibility 'pub(super)'
+        }
+      }
+      sports_event_identity = function 'sports_event_identity' {
+        metadata {
+          signature '(path) -> SportsEventIdentity'
+          doc 'Returns what a video\'s path says of its Sports Event: the Part its name gives, such as `pt2`, the title and year the rest of its name gives, the year its folder\'s name gives when its own has none, and the sportarr.net ID written anywhere in the path, such as `sportarr-ev-369605`.'
           visibility 'pub(super)'
         }
       }
@@ -337,6 +338,20 @@ model {
         metadata {
           signature '(id, configuration) -> Vec<ImportCandidate>'
           doc 'Returns the import candidates of the Sonarr Source: the files of the TV Show Episodes of its series in its root folder and on its quality profile, with their paths relative to it.'
+          visibility 'pub(in crate::domain::sources)'
+        }
+      }
+    }
+
+    sportarr = module 'sources::servarr::sportarr' {
+      metadata {
+        doc 'Sportarr\'s own calls: the files of the Sports Events it downloaded.'
+        visibility 'pub(super)'
+      }
+      list_import_candidates = function 'list_import_candidates' {
+        metadata {
+          signature '(id, configuration) -> Vec<ImportCandidate>'
+          doc 'Returns the import candidates of the Sportarr Source: the files of its Sports Events on its quality profile, in its root folder and not parked, with their paths relative to it.'
           visibility 'pub(in crate::domain::sources)'
         }
       }

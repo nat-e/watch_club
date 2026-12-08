@@ -1,8 +1,8 @@
 //! Media Imports: the runs that bring the files of a Source into the Library, one at a time per
 //! Source.
 //!
-//! An import is queued, then a job runs it. It lists what the Source has, from Radarr, Sonarr or its
-//! folder, and has the Library bring the files in: `library::media_files::import` reads the new and
+//! An import is queued, then a job runs it. It lists what the Source has, from Radarr, Sonarr,
+//! Sportarr or its folder, and has the Library bring the files in: `library::media_files::import` reads the new and
 //! changed ones, matches the new ones to the Media they hold, and saves them.
 
 mod store;
@@ -14,7 +14,7 @@ use tracing::Level;
 
 use super::{
     Source, SourceId, filesystem,
-    servarr::{ServarrApp, radarr, sonarr},
+    servarr::{ServarrApp, radarr, sonarr, sportarr},
 };
 use crate::{
     api_client::HttpClient,
@@ -31,8 +31,7 @@ use crate::{
 /// The reason an import wasn't queued.
 #[derive(Debug, thiserror::Error)]
 pub enum QueueImportError {
-    /// There's no Source with the ID, or it can't import its files yet
-    #[error("no Source that imports has this ID")]
+    #[error("no Source has this ID")]
     NotFound,
     #[error("an import for the Source waits or runs")]
     AlreadyImporting,
@@ -54,13 +53,11 @@ pub async fn queue(
 
     // Reading the Source in the transaction that queues the import locks it: a Source deleted,
     // or an import queued, right here waits for this one to commit
-    let Some(locked) = store::lock_source_for_import(&mut transaction, source_id).await? else {
+    let Some(is_importing) = store::lock_source_for_import(&mut transaction, source_id).await?
+    else {
         return Err(QueueImportError::NotFound);
     };
-    if !locked.source.can_import() {
-        return Err(QueueImportError::NotFound);
-    }
-    if locked.is_importing {
+    if is_importing {
         return Err(QueueImportError::AlreadyImporting);
     }
 
@@ -140,7 +137,7 @@ async fn can_read_folder(folder: &Path) -> bool {
 }
 
 /// Returns the folder the Source's paths are relative to: a Filesystem Source's folder, or the
-/// root folder of a Radarr or Sonarr Source's app, as WatchClub sees it.
+/// root folder of a Radarr, Sonarr or Sportarr Source's app, as WatchClub sees it.
 fn import_folder(source: &Source) -> &str {
     match source {
         Source::Filesystem { path, .. } => path.as_str(),
@@ -153,7 +150,7 @@ fn import_folder(source: &Source) -> &str {
     }
 }
 
-/// Returns the import candidates the Source lists, from Radarr, Sonarr or its folder.
+/// Returns the import candidates the Source lists, from Radarr, Sonarr, Sportarr or its folder.
 async fn list_import_candidates(
     db: &Pool,
     encryption_key: &EncryptionKey,
@@ -181,8 +178,12 @@ async fn list_import_candidates(
                 .await
         }
         Source::Servarr {
+            id,
             app: ServarrApp::Sportarr,
-            ..
-        } => anyhow::bail!("Sportarr Sources can't import yet"),
+            configuration,
+        } => {
+            sportarr::list_import_candidates(db, encryption_key, http_client, *id, configuration)
+                .await
+        }
     }
 }

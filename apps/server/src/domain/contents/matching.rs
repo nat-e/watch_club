@@ -1,11 +1,11 @@
 //! Matching: finding the Content and Media a file holds, from what the file says of them, at the
 //! Metadata Provider of its Content Type.
 //!
-//! Movies and TV Show Episodes, at TMDB, for now. A file says what it can of its Content: Radarr
-//! and Sonarr give its IDs and title, and a file's path gives its title and year, and sometimes an
-//! ID. Each step below runs when the file says what it needs and the step before found no Content,
-//! as TMDB sometimes no longer knows an ID, such as a duplicate it deleted. Then `episodes` finds a
-//! file's TV Show Episodes among its TV Show's.
+//! Movies and TV Show Episodes, at TMDB, and Sports Events, at sportarr.net. A file says what it
+//! can of its Content: Radarr, Sonarr and Sportarr give its IDs and title, and a file's path gives
+//! its title and year, and sometimes an ID. Each step below runs when the file says what it needs
+//! and the step before found no Content, as TMDB sometimes no longer knows an ID, such as a
+//! duplicate it deleted. Then `episodes` finds a file's TV Show Episodes among its TV Show's.
 
 mod episodes;
 
@@ -14,7 +14,10 @@ use jiff::{SignedDuration, civil::Date};
 use super::{ContentId, ExternalContentId, MediaId, metadata::MetadataProviders, store};
 use crate::{
     db::Pool,
-    domain::{accounts::preferences::Locale, contents::metadata::TmdbId},
+    domain::{
+        accounts::preferences::Locale,
+        contents::metadata::{SportarrId, TmdbId},
+    },
 };
 
 /// The time after which matching saves a Content again, so that the files of one Content, which
@@ -27,6 +30,7 @@ const SAVE_AGAIN_AFTER: SignedDuration = SignedDuration::from_mins(15);
 pub enum MediaIdentity {
     Movie(MovieIdentity),
     TvShowEpisodes(TvShowEpisodesIdentity),
+    SportsEvent(SportsEventIdentity),
 }
 
 /// What a file says of the Movie it holds, which finds the Movie at TMDB.
@@ -71,16 +75,41 @@ pub struct EpisodeIdentity {
     pub air_date: Option<Date>,
 }
 
+/// What a file says of the Sports Event it holds, which finds it at sportarr.net, and of the Part
+/// of it the file holds.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SportsEventIdentity {
+    /// Such as `ev-369605`
+    pub sportarr_id: Option<SportarrId>,
+    pub title: Option<String>,
+    /// The year it took place
+    pub year: Option<i16>,
+    /// The Part of it the file holds, such as a UFC event's Main Card, or None when it holds the
+    /// whole Sports Event
+    pub part: Option<PartIdentity>,
+}
+
+/// What a file says of the Part of a Sports Event it holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PartIdentity {
+    /// From 1, in watching order, such as 3 for a UFC event's Main Card
+    pub number: i32,
+    /// Such as Main Card, which Sportarr gives
+    pub name: Option<String>,
+}
+
 /// A Part of a Media that a file holds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct MatchedPart {
     pub media_id: MediaId,
     /// From 1, in watching order
     pub number: i32,
+    /// Its name from the file's Source, such as Sportarr's Main Card
+    pub name: Option<String>,
 }
 
-/// Finds the Media that the identity describes at TMDB, and returns the Parts of them the file
-/// holds, in watching order, or none when it's Unmatched.
+/// Finds the Media that the identity describes at the Metadata Provider of their Content Type, and
+/// returns the Parts of them the file holds, in watching order, or none when it's Unmatched.
 #[tracing::instrument(skip_all)]
 pub async fn match_media(
     db: &Pool,
@@ -94,12 +123,31 @@ pub async fn match_media(
                 .map(|media_id| MatchedPart {
                     media_id,
                     number: 1,
+                    name: None,
                 })
                 .into_iter()
                 .collect())
         }
         MediaIdentity::TvShowEpisodes(episodes) => {
             match_tv_show_episodes(db, metadata_providers, episodes).await
+        }
+        MediaIdentity::SportsEvent(sports_event) => {
+            let media_id = match_sports_event(db, metadata_providers, sports_event).await?;
+
+            // A file that names no Part holds the whole Sports Event: its first Part, as a Movie's
+            let part = media_id.map(|media_id| match &sports_event.part {
+                Some(part) => MatchedPart {
+                    media_id,
+                    number: part.number,
+                    name: part.name.clone(),
+                },
+                None => MatchedPart {
+                    media_id,
+                    number: 1,
+                    name: None,
+                },
+            });
+            Ok(part.into_iter().collect())
         }
     }
 }
@@ -117,7 +165,7 @@ async fn match_movie(
     };
 
     // The Movie's one Media, which saving the Movie created
-    store::find_movie_media_id(db, movie_id).await
+    store::find_one_media_id(db, movie_id).await
 }
 
 /// Finds the Movie that the identity describes at TMDB, saves it unless it was saved in the last
@@ -217,6 +265,50 @@ async fn find_tv_show(
     Ok(None)
 }
 
+/// Finds the Sports Event that the identity describes at sportarr.net, by its sportarr.net ID, else
+/// its title and year, saves it unless it was saved in the last 15 minutes, and returns its Media,
+/// or None when no step finds it.
+async fn match_sports_event(
+    db: &Pool,
+    metadata_providers: &MetadataProviders,
+    identity: &SportsEventIdentity,
+) -> anyhow::Result<Option<MediaId>> {
+    let Some(sports_event_id) = find_sports_event(db, metadata_providers, identity).await? else {
+        return Ok(None);
+    };
+
+    // The Sports Event's one Media, which saving the Sports Event created
+    store::find_one_media_id(db, sports_event_id).await
+}
+
+/// Finds the Sports Event that the identity describes at sportarr.net, saves it unless it was saved
+/// in the last 15 minutes, and returns its ID, or None when no step finds it.
+async fn find_sports_event(
+    db: &Pool,
+    metadata_providers: &MetadataProviders,
+    identity: &SportsEventIdentity,
+) -> anyhow::Result<Option<ContentId>> {
+    // 1. The sportarr.net ID the file names, which Sportarr always gives
+    if let Some(sportarr_id) = &identity.sportarr_id
+        && let Some(sports_event_id) =
+            save_sports_event(db, metadata_providers, sportarr_id.clone()).await?
+    {
+        return Ok(Some(sports_event_id));
+    }
+
+    // 2. Else its title and year, as file names often have no ID
+    if let Some(title) = &identity.title
+        && let Some(sportarr_id) = metadata_providers
+            .sportarr
+            .find_sports_event_by_title(title, identity.year)
+            .await?
+    {
+        return save_sports_event(db, metadata_providers, sportarr_id).await;
+    }
+
+    Ok(None)
+}
+
 /// Saves the Movie with this TMDB ID unless it was saved in the last 15 minutes, and returns its
 /// ID, or None when TMDB doesn't know it.
 async fn save_movie(
@@ -237,4 +329,15 @@ async fn save_tv_show(
 ) -> anyhow::Result<Option<ContentId>> {
     let tv_show = ExternalContentId::TvShow(tmdb_id);
     super::save_if_stale(db, metadata_providers, &tv_show, SAVE_AGAIN_AFTER).await
+}
+
+/// Saves the Sports Event with this sportarr.net ID unless it was saved in the last 15 minutes, and
+/// returns its ID, or None when sportarr.net doesn't know it.
+async fn save_sports_event(
+    db: &Pool,
+    metadata_providers: &MetadataProviders,
+    sportarr_id: SportarrId,
+) -> anyhow::Result<Option<ContentId>> {
+    let sports_event = ExternalContentId::SportsEvent(sportarr_id);
+    super::save_if_stale(db, metadata_providers, &sports_event, SAVE_AGAIN_AFTER).await
 }

@@ -1,17 +1,18 @@
-//! Matching a file to the Media it holds at TMDB, through `contents::matching`: each step that
-//! finds its Movie or its TV Show, the TV Show Episodes it holds, and what it saves.
+//! Matching a file to the Media it holds at TMDB or sportarr.net, through `contents::matching`:
+//! each step that finds its Movie, its TV Show or its Sports Event, the TV Show Episodes or the
+//! Part of a Sports Event it holds, and what it saves.
 
-use serde_json::json;
+use serde_json::{Value, json};
 use sqlx::PgPool;
 use watch_club::{
     db::Pool,
     domain::contents::{
         MediaId,
         matching::{
-            self, EpisodeIdentity, MatchedPart, MediaIdentity, MovieIdentity,
-            TvShowEpisodesIdentity, TvShowIdentity,
+            self, EpisodeIdentity, MatchedPart, MediaIdentity, MovieIdentity, PartIdentity,
+            SportsEventIdentity, TvShowEpisodesIdentity, TvShowIdentity,
         },
-        metadata::TmdbId,
+        metadata::{SportarrId, TmdbId},
     },
 };
 use watch_club_test_macros::database_test;
@@ -20,7 +21,7 @@ use wiremock::{
     matchers::{method, path, query_param},
 };
 
-use crate::support::{FakeTmdb, fake_tmdb};
+use crate::support::{FakeSportarr, FakeTmdb, fake_sportarr, fake_tmdb};
 
 /// The IMDb ID of the Movie of `fixtures/tmdb`, Amélie
 const IMDB_ID: &str = "tt0211915";
@@ -80,6 +81,7 @@ const fn first_part(media_id: MediaId) -> MatchedPart {
     MatchedPart {
         media_id,
         number: 1,
+        name: None,
     }
 }
 
@@ -410,4 +412,198 @@ async fn match_media_asks_tmdb_nothing_when_the_file_names_no_episode(db: PgPool
     .unwrap();
 
     assert_eq!(parts, []);
+}
+
+/// The sportarr.net ID of the Sports Event of `fixtures/sportarr/event.json`, Canelo Álvarez vs
+/// Edgar Berlanga, on 15 September 2024
+const SPORTS_EVENT_ID: &str = "ev-575969";
+
+/// Returns the ID of the one Media of the saved Sports Event with this sportarr.net ID.
+async fn media_id_of_sports_event(db: &Pool, sportarr_id: &str) -> MediaId {
+    sqlx::query_scalar!(
+        r#"
+        SELECT m.id
+        FROM media m
+        JOIN contents c ON c.id = m.content_id
+        WHERE c.content_type = 'sports_event' AND c.main_external_id = $1
+        "#,
+        sportarr_id,
+    )
+    .fetch_one(db)
+    .await
+    .unwrap()
+}
+
+/// Matches a file with this identity to its Sports Event at the sportarr.net, and returns the Parts
+/// it holds.
+async fn match_sports_event(
+    db: &Pool,
+    sportarr: &FakeSportarr,
+    identity: SportsEventIdentity,
+) -> Vec<MatchedPart> {
+    matching::match_media(
+        db,
+        &sportarr.metadata_providers(),
+        &MediaIdentity::SportsEvent(identity),
+    )
+    .await
+    .unwrap()
+}
+
+/// Answers sportarr.net's search of this percent-encoded pattern, such as `UFC%25Prelims` for
+/// `UFC Prelims`, with these events.
+async fn answer_search_events(sportarr: &FakeSportarr, pattern: &str, events: Vec<Value>) {
+    sportarr
+        .answer(
+            &format!("/search/event/{pattern}"),
+            json!({"data": {"search": events}}),
+        )
+        .await;
+}
+
+/// Returns the Sports Event of `fixtures/sportarr/event.json`, as sportarr.net's search lists it.
+fn fixture_event() -> Value {
+    fake_sportarr::fixture("event")["data"][0].clone()
+}
+
+#[database_test]
+async fn match_media_finds_the_sports_event_with_the_files_sportarr_id(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let sportarr = FakeSportarr::start().await;
+    sportarr
+        .answer(
+            &format!("/lookup/event/{SPORTS_EVENT_ID}"),
+            fake_sportarr::fixture("event"),
+        )
+        .await;
+    let identity = SportsEventIdentity {
+        sportarr_id: Some(SportarrId::new(SPORTS_EVENT_ID)),
+        ..SportsEventIdentity::default()
+    };
+
+    let parts = match_sports_event(&db, &sportarr, identity).await;
+
+    assert_eq!(
+        parts,
+        [first_part(
+            media_id_of_sports_event(&db, SPORTS_EVENT_ID).await
+        )]
+    );
+}
+
+#[database_test]
+async fn match_media_gives_the_part_of_the_sports_event_the_file_names(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let sportarr = FakeSportarr::start().await;
+    sportarr
+        .answer(
+            &format!("/lookup/event/{SPORTS_EVENT_ID}"),
+            fake_sportarr::fixture("event"),
+        )
+        .await;
+    let identity = SportsEventIdentity {
+        sportarr_id: Some(SportarrId::new(SPORTS_EVENT_ID)),
+        part: Some(PartIdentity {
+            number: 3,
+            name: Some("Main Card".to_owned()),
+        }),
+        ..SportsEventIdentity::default()
+    };
+
+    let parts = match_sports_event(&db, &sportarr, identity).await;
+
+    assert_eq!(
+        parts,
+        [MatchedPart {
+            media_id: media_id_of_sports_event(&db, SPORTS_EVENT_ID).await,
+            number: 3,
+            name: Some("Main Card".to_owned()),
+        }]
+    );
+}
+
+#[database_test]
+async fn match_media_finds_the_sports_event_by_its_title_without_the_words_it_doesnt_have(
+    db: PgPool,
+) {
+    let db = watch_club::db::instrument(db);
+    // sportarr.net no longer knows the ID, and has no event with Prelims in its title
+    let sportarr = FakeSportarr::start().await;
+    sportarr
+        .answer("/lookup/event/ev-1", json!({"data": []}))
+        .await;
+    sportarr
+        .answer(
+            &format!("/lookup/event/{SPORTS_EVENT_ID}"),
+            fake_sportarr::fixture("event"),
+        )
+        .await;
+    answer_search_events(
+        &sportarr,
+        "Canelo%25%C3%81lvarez%25vs%25Edgar%25Berlanga%25Prelims",
+        Vec::new(),
+    )
+    .await;
+    answer_search_events(
+        &sportarr,
+        "Canelo%25%C3%81lvarez%25vs%25Edgar%25Berlanga",
+        vec![fixture_event()],
+    )
+    .await;
+    let identity = SportsEventIdentity {
+        sportarr_id: Some(SportarrId::new("ev-1")),
+        // Punctuation separates words, as spaces do
+        title: Some("Canelo-Álvarez vs. Edgar Berlanga - Prelims".to_owned()),
+        year: Some(2024),
+        ..SportsEventIdentity::default()
+    };
+
+    let parts = match_sports_event(&db, &sportarr, identity).await;
+
+    assert_eq!(
+        parts,
+        [first_part(
+            media_id_of_sports_event(&db, SPORTS_EVENT_ID).await
+        )]
+    );
+}
+
+#[database_test]
+async fn match_media_finds_no_sports_event_when_its_title_matches_several_of_its_year(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    // The fixture lists two of Canelo's fights in 2024
+    let sportarr = FakeSportarr::start().await;
+    sportarr
+        .answer(
+            "/search/event/Canelo%25Alvarez",
+            fake_sportarr::fixture("search_events"),
+        )
+        .await;
+    let identity = SportsEventIdentity {
+        title: Some("Canelo Alvarez".to_owned()),
+        year: Some(2024),
+        ..SportsEventIdentity::default()
+    };
+
+    let parts = match_sports_event(&db, &sportarr, identity).await;
+
+    assert_eq!(parts, []);
+    assert_eq!(sportarr.server.received_requests().await.unwrap().len(), 1);
+}
+
+#[database_test]
+async fn match_media_searches_no_sports_event_by_a_single_word(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let sportarr = FakeSportarr::start().await;
+    answer_search_events(&sportarr, "UFC%25Prelims", Vec::new()).await;
+    let identity = SportsEventIdentity {
+        title: Some("UFC - Prelims".to_owned()),
+        ..SportsEventIdentity::default()
+    };
+
+    let parts = match_sports_event(&db, &sportarr, identity).await;
+
+    // "UFC" alone would match every UFC event
+    assert_eq!(parts, []);
+    assert_eq!(sportarr.server.received_requests().await.unwrap().len(), 1);
 }

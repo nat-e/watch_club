@@ -154,19 +154,24 @@ pub(super) async fn find_id_and_refreshed_at(
     Ok(row.map(|row| (row.id, row.metadata_refreshed_at.to_jiff())))
 }
 
-/// Returns the ID of the saved Movie's one Media, or None when there's no such Movie.
-pub(super) async fn find_movie_media_id(
+/// Returns the ID of the one Media of the saved Movie or Sports Event, or None when there's no such
+/// Content.
+pub(super) async fn find_one_media_id(
     db: &Pool,
     content_id: ContentId,
 ) -> anyhow::Result<Option<MediaId>> {
     let media_id = sqlx::query_scalar!(
-        "SELECT id FROM media WHERE content_id = $1 AND media_type = 'movie'",
+        r#"
+        SELECT id
+        FROM media
+        WHERE content_id = $1 AND media_type IN ('movie', 'sports_event')
+        "#,
         content_id as ContentId,
     )
     .with_operation("SELECT", "media")
     .fetch_optional(db)
     .await
-    .context("failed to find a Movie's Media")?;
+    .context("failed to find the Media of a Movie or Sports Event")?;
 
     Ok(media_id)
 }

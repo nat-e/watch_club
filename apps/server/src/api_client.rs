@@ -1,6 +1,8 @@
 //! The client WatchClub calls other services' JSON APIs with, such as the Metadata Providers' and
-//! the Sources'. It calls once: callers decide whether to try again, as the jobs do. Its calls
-//! fail with reqwest's errors, whose `status()` and `is_timeout()` tell callers what went wrong.
+//! the Sources'. It calls once, unless the service limits its calls and says when to call again,
+//! as sportarr.net does past 20 lookups a minute: it then waits and calls again. Callers decide
+//! whether to try again after other failures, as the jobs do. Its calls fail with reqwest's
+//! errors, whose `status()` and `is_timeout()` tell callers what went wrong.
 
 use std::{
     fmt::{self, Display, Formatter},
@@ -11,15 +13,23 @@ use std::{
 use anyhow::Context;
 use reqwest::{
     Response, StatusCode, Url,
-    header::{AUTHORIZATION, HeaderName, HeaderValue},
+    header::{AUTHORIZATION, HeaderName, HeaderValue, RETRY_AFTER},
 };
 use reqwest_middleware::{ClientBuilder, ClientWithMiddleware, RequestBuilder};
 use reqwest_tracing::{OtelName, SpanBackendWithUrl, TracingMiddleware};
 use secrecy::{ExposeSecret, SecretString};
 use serde::{Serialize, de::DeserializeOwned};
+use tracing::Level;
 
 /// The name and version that calls tell services, as they ask
 const USER_AGENT: &str = concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
+
+/// The times a call is sent again to a service that limits its calls, such as sportarr.net
+const LIMITED_CALL_RETRIES: u32 = 3;
+
+/// The longest a call waits for a service that limits its calls: sportarr.net's limits are per
+/// minute. A service that asks for longer fails the call at once
+const LIMITED_CALL_LONGEST_WAIT: Duration = Duration::from_mins(1);
 
 /// The HTTP connections that the API clients share, which the server sets up once. Clones share
 /// them too.
@@ -227,6 +237,9 @@ impl ApiClient {
 
     /// Sends the request with the client's credentials, which `call` names in traces, such as
     /// `GET /movie/{id}`.
+    ///
+    /// When the service answers that it limits calls, with a 429 that says to wait a minute at
+    /// most, it waits that long and sends the request again, 3 times at most.
     async fn send(
         &self,
         request: RequestBuilder,
@@ -237,6 +250,33 @@ impl ApiClient {
             request = request.header(name.clone(), value.clone());
         }
 
+        let mut retries = 0;
+        loop {
+            // Only a request whose body can be sent twice can be retried, such as a GET's
+            let next_request = request.try_clone();
+            let response = Self::send_once(request).await?;
+
+            let wait = limited_call_wait(&response);
+            match (next_request, wait) {
+                (Some(next_request), Some(wait)) if retries < LIMITED_CALL_RETRIES => {
+                    tracing::event!(
+                        name: "api_client.call.limited",
+                        Level::INFO,
+                        server.address = response.url().host_str(),
+                        retry.wait_seconds = wait.as_secs(),
+                        "a service limited WatchClub's calls: waiting to call again",
+                    );
+                    tokio::time::sleep(wait).await;
+                    request = next_request;
+                    retries += 1;
+                }
+                _ => return Ok(response),
+            }
+        }
+    }
+
+    /// Sends the request once.
+    async fn send_once(request: RequestBuilder) -> Result<Response, reqwest::Error> {
         request.send().await.map_err(|error| match error {
             reqwest_middleware::Error::Reqwest(error) => error,
             reqwest_middleware::Error::Middleware(error) => {
@@ -270,4 +310,24 @@ impl ApiClient {
 
         self.base_url.join(segments).0
     }
+}
+
+/// Returns how long the service asks to wait before calling again, when it answers that it limits
+/// calls: a 429 with a `Retry-After` in seconds, of a minute at most. None for any other answer.
+fn limited_call_wait(response: &Response) -> Option<Duration> {
+    if response.status() != StatusCode::TOO_MANY_REQUESTS {
+        return None;
+    }
+
+    // A `Retry-After` can also be a date, which no service WatchClub calls sends
+    let seconds: u64 = response
+        .headers()
+        .get(RETRY_AFTER)?
+        .to_str()
+        .ok()?
+        .trim()
+        .parse()
+        .ok()?;
+    let wait = Duration::from_secs(seconds);
+    (wait <= LIMITED_CALL_LONGEST_WAIT).then_some(wait)
 }

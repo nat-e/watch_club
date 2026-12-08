@@ -1,9 +1,8 @@
 //! Fills the database with what to try the app with: the Instance Administrator, the Sources of
-//! the dev catalog's Radarr, Sonarr and Sportarr and of its folders of Movies and TV Shows, an
-//! import of the Sources that import, and the Contents no import brings in, saved from their
-//! Metadata Providers. Only for development: the primary worktree runs it with
-//! `pnpm --filter server seed`, and the other worktrees copy its database. It only adds what's
-//! missing, so it can run again, such as after the catalog changes.
+//! the dev catalog's Radarr, Sonarr and Sportarr and of its folders of Movies, TV Shows and Sports
+//! Events, and an import of every Source, which brings in their Contents. Only for development:
+//! the primary worktree runs it with `pnpm --filter server seed`, and the other worktrees copy its
+//! database. It only adds what's missing, so it can run again, such as after the catalog changes.
 
 mod catalog;
 
@@ -24,7 +23,6 @@ use watch_club::{
             preferences::Locale,
             users::{Password, Username},
         },
-        contents::{self, metadata::MetadataProviders},
         sources::{
             self, Source, SourceType,
             jobs::QueueMediaImports,
@@ -47,10 +45,8 @@ async fn main() -> anyhow::Result<()> {
     let http_client = HttpClient::new()?;
 
     seed_instance_administrator(&db).await?;
-    // Before the Contents, which need the internet
     seed_catalog_sources(&db, &config, &http_client).await?;
     queue_catalog_imports(&db).await?;
-    seed_catalog(&db, &config, &http_client).await?;
     Ok(())
 }
 
@@ -70,44 +66,12 @@ async fn seed_instance_administrator(db: &Pool) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Queues the job that imports the new and changed files of every Source that imports, which
-/// brings the dev catalog's Movies and TV Shows in as Media Files. The server's job runner runs it, and queues
-/// it again every 15 minutes.
+/// Queues the job that imports the new and changed files of every Source, which brings the dev
+/// catalog's Movies, TV Shows and Sports Events in as Media Files. The server's job runner runs it,
+/// and queues it again every 15 minutes.
 async fn queue_catalog_imports(db: &Pool) -> anyhow::Result<()> {
     jobs::enqueue(db, QueueMediaImports {}).await?;
-    println!("Queued an import of every Source that imports, which the server runs");
-    Ok(())
-}
-
-/// Saves the dev catalog's Contents that aren't saved yet, from their Metadata Providers. Fails on
-/// the first that can't be saved, such as without the internet.
-async fn seed_catalog(db: &Pool, config: &Config, http_client: &HttpClient) -> anyhow::Result<()> {
-    let metadata_providers = MetadataProviders::new(
-        http_client,
-        &config.tmdb_api_token,
-        &config.hardcover_api_token,
-    )?;
-
-    let external_content_ids = catalog::external_content_ids();
-    for external_content_id in &external_content_ids {
-        contents::get_by_external_id(
-            db,
-            &metadata_providers,
-            external_content_id.clone(),
-            Locale::EnUs,
-        )
-        .await
-        .with_context(|| format!("failed to save the dev catalog's {external_content_id:?}"))?
-        .with_context(|| {
-            format!(
-                "the Metadata Provider of the dev catalog's {external_content_id:?} doesn't know it"
-            )
-        })?;
-    }
-    println!(
-        "The database has the dev catalog's {} Contents",
-        external_content_ids.len()
-    );
+    println!("Queued an import of every Source, which the server runs");
     Ok(())
 }
 

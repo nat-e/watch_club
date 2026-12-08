@@ -1,8 +1,8 @@
 //! Filesystem Sources: a folder on the server, whose files and subfolders' files all have one Media
 //! Type.
 //!
-//! An import of one lists the videos in its folder, with what their paths say of their Movie or
-//! TV Show Episodes, which `naming` reads.
+//! An import of one lists the videos in its folder, with what their paths say of their Movie, TV
+//! Show Episodes or Sports Event, which `naming` reads.
 
 pub(super) mod naming;
 
@@ -82,8 +82,8 @@ pub async fn update(
 }
 
 /// Returns the import candidates in the folder and its subfolders: the video files, with their
-/// paths relative to the folder, and what their path names of their Movie or TV Show Episodes, as
-/// the Media Type says, from Jellyfin's naming rules.
+/// paths relative to the folder, and what their path names of their Movie, TV Show Episodes or
+/// Sports Event, as the Media Type says, from Jellyfin's naming rules.
 ///
 /// It skips what isn't Media of its own: hidden entries, symlinks, samples, extras, and the
 /// folders other apps keep their data in. A subfolder it can't read is logged and skipped, while a
@@ -97,7 +97,9 @@ pub(super) async fn list_import_candidates(
         MediaType::TvShowEpisode => |folder, path| {
             MediaIdentity::TvShowEpisodes(naming::tv_show_episodes_identity(folder, path))
         },
-        MediaType::SportsEvent => anyhow::bail!("Filesystem Sources of Sports Events can't import"),
+        MediaType::SportsEvent => {
+            |_, path| MediaIdentity::SportsEvent(naming::sports_event_identity(path))
+        }
     };
 
     let folder = folder.to_owned();
