@@ -6,6 +6,7 @@ diff import-sports-events 'Import Sports Events from Sportarr and Filesystem Sou
     watchclub.server.domains.sources.sources.can_import
     watchclub.server.domains.contents.store.find_movie_media_id
     watchclub.server.domains.sources -> automationApps 'requests Content, follows its downloads, and lists its files'
+    watchclub.server.domains.contents -> metadataProviders 'searches and fetches Content metadata'
   }
 
   add {
@@ -25,14 +26,20 @@ diff import-sports-events 'Import Sports Events from Sportarr and Filesystem Sou
         }
         title_ = field 'title' { metadata { type 'Option<String>' } }
         year = field 'year' { metadata { type 'Option<i16>' doc 'The year it took place' } }
-        part_number = field 'part_number' {
+        part = field 'part' {
           metadata {
-            type 'Option<i32>'
-            doc 'The number of the Part the file holds, such as 3 for a UFC event\'s Main Card, or None when it holds the whole Sports Event'
+            type 'Option<PartIdentity>'
+            doc 'The Part of it the file holds, such as a UFC event\'s Main Card, or None when it holds the whole Sports Event'
           }
         }
-        part_name = field 'part_name' {
-          metadata { type 'Option<String>' doc 'The name of that Part, such as Main Card, which Sportarr gives' }
+      }
+      PartIdentity = struct 'struct PartIdentity' {
+        metadata { doc 'What a file says of the Part of a Sports Event it holds.' }
+        number = field 'number' {
+          metadata { type 'i32' doc 'From 1, in watching order, such as 3 for a UFC event\'s Main Card' }
+        }
+        name = field 'name' {
+          metadata { type 'Option<String>' doc 'Such as Main Card, which Sportarr gives' }
         }
       }
       match_sports_event = function 'match_sports_event' {
@@ -138,6 +145,11 @@ diff import-sports-events 'Import Sports Events from Sportarr and Filesystem Sou
           }
         }
       }
+    }
+
+    watchclub.server.domains.contents -> metadataProviders 'searches and fetches Content metadata' {
+      technology 'JSON and GraphQL over HTTPS'
+      description 'Waits and calls again when a Metadata Provider limits its calls, a minute at most, as sportarr.net does past 20 lookups a minute'
     }
 
     watchclub.server.domains.sources -> automationApps 'requests Content, follows its downloads, and lists its files' {

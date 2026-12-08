@@ -1149,9 +1149,9 @@ views {
       such as Formula 1, match other events. It stops at two words, so that UFC alone matches no
       UFC event.
 
-      sportarr.net allows 20 lookups of Sports Events a minute: past them, it answers with the time
-      to wait, which the call waits before it asks again. A first import of many Sports Events then
-      takes about 3 s for each.
+      Every call to a service outside WatchClub that limits its calls, and asks to wait a minute at
+      most, waits that long and calls again, 3 times at most. sportarr.net allows 20 lookups of
+      Sports Events a minute, so a first import of many Sports Events takes about 3 s for each.
     '''
     variant sequence
 
@@ -1582,8 +1582,8 @@ views {
       `media_files::import` calls it with the Media Files to save of each batch of 20, by path, in
       [[view:library-media-files-import]]. A new video gets its tracks and the Parts it holds, such
       as its Movie\'s first Part, a Part of each of its TV Show Episodes or its Sports Event\'s Main
-      Card, or none when it\'s Unmatched. A Part gets the first name a video\'s Source gives it, such
-      as Sportarr\'s Main Card. A changed video gets its tracks replaced, as it can be another
+      Card, or none when it\'s Unmatched. A Part without a name gets the one a new video\'s Source
+      gives, such as Sportarr\'s Main Card, and keeps it. A changed video gets its tracks replaced, as it can be another
       release with its tracks in another order, and keeps its Parts. An unchanged video keeps both,
       and only its Subtitle Files are saved. A Subtitle File read gets its Text Tracks replaced,
       and one left out, as gone or unreadable, goes with its Text Tracks. The batch is one database
