@@ -14,7 +14,7 @@ model {
       }
       ImportCandidate = struct 'struct ImportCandidate' {
         metadata {
-          doc 'A file that a Source lists, which an import saves as a Media File, with what the Source says of its Movie.'
+          doc 'A file that a Source lists, which an import saves as a Media File, with what the Source says of its Media.'
         }
         path = field 'path' {
           metadata {
@@ -22,7 +22,7 @@ model {
             doc 'Relative to the Source\'s folder, so that moving the folder keeps its Media Files'
           }
         }
-        identity = field 'identity' { metadata { type 'MovieIdentity' } }
+        identity = field 'identity' { metadata { type 'MediaIdentity' } }
       }
       import_ = function 'import' {
         metadata {

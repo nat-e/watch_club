@@ -1,12 +1,17 @@
 //! Radarr, Sonarr and Sportarr Sources: their app, their Source Configuration, creating and updating
 //! them, and the connection test that checks the app at a URL takes an API key and lists the
-//! quality profiles and root folders the Instance Administrator chooses from. They also download
-//! the Content that Content Requests ask for: Radarr's Movies, for now. `client` calls the app.
+//! quality profiles and root folders the Instance Administrator chooses from. `client` calls the
+//! app to set up a Source, and `radarr` and `sonarr` list the files of a Source's Content. They also
+//! download the Content that Content Requests ask for: Radarr's Movies, for now.
 
 mod client;
 pub(super) mod radarr;
+pub(super) mod sonarr;
 
-use std::fmt::{self, Display, Formatter};
+use std::{
+    fmt::{self, Display, Formatter},
+    time::Duration,
+};
 
 use anyhow::Context;
 use reqwest::StatusCode;
@@ -19,7 +24,7 @@ use utoipa::ToSchema;
 use self::client::ServarrClient;
 use super::{Source, SourceId, SourceType, UpdateSourceError};
 use crate::{
-    api_client::{ApiCredentialsError, ApiUrl, ApiUrlError, HttpClient},
+    api_client::{ApiClient, ApiCredentials, ApiCredentialsError, ApiUrl, ApiUrlError, HttpClient},
     db::Pool,
     domain::contents::{MediaType, metadata::TmdbId},
     utils::{
@@ -27,6 +32,10 @@ use crate::{
         filesystem::AbsoluteFolder,
     },
 };
+
+/// The time an app has to answer with a list as large as its whole library, which Radarr and Sonarr
+/// don't page: a large one takes over 10 s, the time other calls get
+const LIBRARY_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// One of the apps that a Source can be.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -86,6 +95,27 @@ pub struct ServarrConfiguration {
     pub root_folder_path: String,
     /// The root folder, as WatchClub sees it when that's another path, such as in Docker
     pub local_root_folder_path: Option<AbsoluteFolder>,
+}
+
+impl ServarrConfiguration {
+    /// Returns whether Content that the app downloads to this root folder, in this quality profile,
+    /// belongs to the Source. The app's other Content belongs to other Sources.
+    fn holds(&self, root_folder_path: Option<&str>, quality_profile_id: Option<i32>) -> bool {
+        quality_profile_id == Some(self.quality_profile.id)
+            && root_folder_path
+                .is_some_and(|folder| folder.trim_end_matches('/') == self.root_folder())
+    }
+
+    /// Returns the path of a file, as the app sees it, relative to the Source's root folder, or None
+    /// when the app keeps it outside, where WatchClub doesn't look.
+    fn relative_path<'a>(&self, path: &'a str) -> Option<&'a str> {
+        path.strip_prefix(self.root_folder())?.strip_prefix('/')
+    }
+
+    /// Returns the root folder, as the app sees it, without a trailing slash.
+    fn root_folder(&self) -> &str {
+        self.root_folder_path.trim_end_matches('/')
+    }
 }
 
 /// The quality profiles and root folders of a Radarr, Sonarr or Sportarr app, which the Instance
@@ -338,6 +368,42 @@ pub async fn check_download(
 ) -> anyhow::Result<Option<DownloadState>> {
     let (api, _) = radarr::connect(db, encryption_key, http_client, source_id).await?;
     radarr::download_state(&api, item_id).await
+}
+
+/// Returns the client of the API of the Source's app, with the Source's API key, decrypted.
+async fn saved_app_api(
+    db: &Pool,
+    encryption_key: &EncryptionKey,
+    http_client: &HttpClient,
+    id: SourceId,
+    app: ServarrApp,
+    url: &ApiUrl,
+) -> anyhow::Result<ApiClient> {
+    let encrypted = sqlx::query_scalar!(
+        r#"
+        SELECT api_key_encrypted AS "api_key!: EncryptedSecret"
+        FROM sources
+        WHERE id = $1 AND source_type = $2
+        "#,
+        id as SourceId,
+        SourceType::from(app) as SourceType,
+    )
+    .with_operation("SELECT", "sources")
+    .fetch_optional(db)
+    .await
+    .context("failed to find the Source's API key")?
+    .context("the Source is gone")?;
+
+    let api_key = encryption_key
+        .decrypt(&encrypted)
+        .context("failed to decrypt the Source's API key, which has to be entered again")?;
+    let credentials =
+        ApiCredentials::api_key(&api_key).context("the Source's API key is invalid")?;
+    Ok(ApiClient::new(
+        http_client,
+        url.join(app.api_path()),
+        credentials,
+    ))
 }
 
 /// Returns the saved API key, decrypted to call the app. Refuses it when another key encrypted it,

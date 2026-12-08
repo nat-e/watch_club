@@ -1,7 +1,7 @@
 //! Fills the database with what to try the app with: the Instance Administrator, the Sources of
-//! the dev catalog's Radarr, Sonarr and Sportarr and of its folder of Movies, an import of the
-//! Sources that import, and the Contents no import brings in, saved from their Metadata
-//! Providers. Only for development: the primary worktree runs it with
+//! the dev catalog's Radarr, Sonarr and Sportarr and of its folders of Movies and TV Shows, an
+//! import of the Sources that import, and the Contents no import brings in, saved from their
+//! Metadata Providers. Only for development: the primary worktree runs it with
 //! `pnpm --filter server seed`, and the other worktrees copy its database. It only adds what's
 //! missing, so it can run again, such as after the catalog changes.
 
@@ -24,7 +24,7 @@ use watch_club::{
             preferences::Locale,
             users::{Password, Username},
         },
-        contents::{self, MediaType, metadata::MetadataProviders},
+        contents::{self, metadata::MetadataProviders},
         sources::{
             self, Source, SourceType,
             jobs::QueueMediaImports,
@@ -34,9 +34,6 @@ use watch_club::{
     jobs,
     utils::filesystem::AbsoluteFolder,
 };
-
-/// The dev catalog's folder of Movies in the primary worktree, which a Filesystem Source brings in
-const CATALOG_MOVIES_FOLDER: &str = "tmp/catalog/movies";
 
 /// The Instance Administrator's username
 const USERNAME: &str = "admin";
@@ -74,7 +71,7 @@ async fn seed_instance_administrator(db: &Pool) -> anyhow::Result<()> {
 }
 
 /// Queues the job that imports the new and changed files of every Source that imports, which
-/// brings the dev catalog's Movies in as Media Files. The server's job runner runs it, and queues
+/// brings the dev catalog's Movies and TV Shows in as Media Files. The server's job runner runs it, and queues
 /// it again every 15 minutes.
 async fn queue_catalog_imports(db: &Pool) -> anyhow::Result<()> {
     jobs::enqueue(db, QueueMediaImports {}).await?;
@@ -114,8 +111,8 @@ async fn seed_catalog(db: &Pool, config: &Config, http_client: &HttpClient) -> a
     Ok(())
 }
 
-/// Adds a Source for each of the dev catalog's apps, and one for its folder of Movies, unless the
-/// database has a Source of that app or that folder. Skips the apps that don't run.
+/// Adds a Source for each of the dev catalog's apps and folders, unless the database has a Source
+/// of that app, or a Filesystem Source of that folder's Media Type. Skips the apps that don't run.
 async fn seed_catalog_sources(
     db: &Pool,
     config: &Config,
@@ -124,7 +121,9 @@ async fn seed_catalog_sources(
     let existing_sources = sources::list(db).await?;
     // The catalog is in the primary worktree, which every worktree shares
     let primary_worktree = primary_worktree()?;
-    seed_catalog_movies_folder(db, &existing_sources, &primary_worktree).await?;
+    for folder in catalog::FOLDERS {
+        seed_catalog_folder(db, &existing_sources, &primary_worktree, &folder).await?;
+    }
 
     for source in catalog::SOURCES {
         let name = source.app.name();
@@ -194,33 +193,38 @@ async fn seed_catalog_sources(
     Ok(())
 }
 
-/// Adds a Filesystem Source of the dev catalog's folder of Movies, unless the database already
-/// has a Filesystem Source.
-async fn seed_catalog_movies_folder(
+/// Adds a Filesystem Source of the dev catalog's folder, unless the database already has a
+/// Filesystem Source of its Media Type.
+async fn seed_catalog_folder(
     db: &Pool,
     existing_sources: &[Source],
     primary_worktree: &Path,
+    folder: &catalog::CatalogFolder,
 ) -> anyhow::Result<()> {
-    let has_folder_source = existing_sources
-        .iter()
-        .any(|source| source.source_type() == SourceType::Filesystem);
+    let has_folder_source = existing_sources.iter().any(|source| {
+        source.source_type() == SourceType::Filesystem && source.media_type() == folder.media_type
+    });
     if has_folder_source {
-        println!("The database already has a Filesystem Source");
+        println!(
+            "The dev catalog's folder {} wasn't added, as the database has a Filesystem Source of its Media Type",
+            folder.path
+        );
         return Ok(());
     }
 
-    let folder = primary_worktree.join(CATALOG_MOVIES_FOLDER);
-    let path = match AbsoluteFolder::parse(&folder.to_string_lossy()).await {
+    let path = primary_worktree.join(folder.path);
+    let path = match AbsoluteFolder::parse(&path.to_string_lossy()).await {
         Ok(path) => path,
         Err(error) => {
             println!(
-                "The dev catalog's folder of Movies wasn't added, as {error}. Run `pnpm catalog`, then seed again"
+                "The dev catalog's folder {} wasn't added, as {error}. Run `pnpm catalog`, then seed again",
+                folder.path
             );
             return Ok(());
         }
     };
-    sources::filesystem::create(db, MediaType::Movie, path).await?;
-    println!("Added the dev catalog's folder of Movies as a Source");
+    sources::filesystem::create(db, folder.media_type, path).await?;
+    println!("Added the dev catalog's folder {} as a Source", folder.path);
     Ok(())
 }
 

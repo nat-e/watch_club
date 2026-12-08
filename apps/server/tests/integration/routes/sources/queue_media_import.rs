@@ -83,10 +83,10 @@ async fn answers_a_conflict_while_an_import_waits_or_runs(db: PgPool) {
 async fn answers_not_found_for_a_source_that_cant_import_yet(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let mut browser = support::admin_browser(&db).await;
-    let tv_shows = create_folder(&mut browser, "tv_show_episode").await;
+    let sports_events = create_folder(&mut browser, "sports_event").await;
 
     let response = browser
-        .post(&tv_shows, json!({ "scope": "new_and_changed" }))
+        .post(&sports_events, json!({ "scope": "new_and_changed" }))
         .await;
 
     assert_eq!(response.status, StatusCode::NOT_FOUND, "{response:?}");

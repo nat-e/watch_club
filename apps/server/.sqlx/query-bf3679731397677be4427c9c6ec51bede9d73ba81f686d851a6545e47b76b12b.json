@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO media_parts (media_id, number)\n        SELECT DISTINCT matched.media_id, matched.number\n        FROM UNNEST($1::uuid[], $2::integer[]) AS matched (media_id, number)\n        JOIN media m ON m.id = matched.media_id\n        ORDER BY matched.media_id, matched.number\n        ON CONFLICT (media_id, number) DO NOTHING\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Int4Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bf3679731397677be4427c9c6ec51bede9d73ba81f686d851a6545e47b76b12b"
+}

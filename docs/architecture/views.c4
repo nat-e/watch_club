@@ -501,15 +501,16 @@ views {
   dynamic view import-movies {
     title '5. Use Case: Run an import for a Source'
     description '''
-      The Instance Administrator runs an import for a Radarr Source, or for a Filesystem Source of
-      Movies, of its new and changed files or of all its files, and every 15 minutes WatchClub runs
-      one for each of these Sources, of their new and changed files. Either way, the import is
-      queued, unless one for the Source waits or runs, then a job runs it: it lists the Source\'s
-      videos, and has the Library bring them in: it reads the new and changed videos and Subtitle
-      Files, or all of them, with ffprobe, matches the new videos to their Movie at TMDB, and saves
-      them as Media Files with their Video, Audio and Text Tracks and their Subtitle Files. A
-      changed video keeps its Movie. The Source\'s card shows whether an import waits or runs, and
-      its numbers of files and Unmatched files.
+      The Instance Administrator runs an import for a Radarr or Sonarr Source, or for a Filesystem
+      Source of Movies or TV Show Episodes, of its new and changed files or of all its files, and
+      every 15 minutes WatchClub runs one for each of these Sources, of their new and changed files.
+      Either way, the import is queued, unless one for the Source waits or runs, then a job runs it:
+      it lists the Source\'s videos, and has the Library bring them in: it reads the new and changed
+      videos and Subtitle Files, or all of them, with ffprobe, matches the new videos to their Movie
+      or TV Show Episodes at TMDB, and saves them as Media Files with their Video, Audio and Text
+      Tracks, the Parts they hold and their Subtitle Files. A changed video keeps its Parts. The
+      Source\'s card shows whether an import waits or runs, and its numbers of files and Unmatched
+      files.
     '''
     variant sequence
 
@@ -518,7 +519,7 @@ views {
     global predicate sources-domain
     global predicate library-domain
     global predicate contents-domain
-    include watchclub.database, automationApps.radarr, filesystem, metadataProviders.tmdb
+    include watchclub.database, automationApps.radarr, automationApps.sonarr, filesystem, metadataProviders.tmdb
 
     administrator -> watchclub.web 'runs an import for a Source, of its new and changed files or of all its files'
     watchclub.web -> watchclub.server.api 'POST /api/sources/{id}/media-imports' {
@@ -542,6 +543,9 @@ views {
       when 'Radarr' {
         watchclub.server.domains.sources -> automationApps.radarr 'lists its Movies'
       }
+      when 'Sonarr' {
+        watchclub.server.domains.sources -> automationApps.sonarr 'lists its series, then the episodes of each, with their files'
+      }
       when 'Filesystem' {
         watchclub.server.domains.sources -> filesystem 'lists the videos in its folder'
       }
@@ -552,13 +556,13 @@ views {
     watchclub.server.domains.library -> watchclub.database 'deletes the Media Files the Source no longer lists, which are gone from disk'
     loop 'each batch of 20 videos' {
       watchclub.server.domains.library -> filesystem 'checks each video, and reads the new and changed ones, or all with the scope All, with ffprobe: format, duration, bit rate and tracks'
-      watchclub.server.domains.library -> watchclub.server.domains.contents 'contents::matching::match_movie(identity), for each new video' {
-        navigateTo contents-matching-match-movie
+      watchclub.server.domains.library -> watchclub.server.domains.contents 'contents::matching::match_media(identity), for each new video' {
+        navigateTo contents-matching-match-media
       }
-      watchclub.server.domains.contents -> metadataProviders.tmdb 'finds the Movie, and fetches it unless it was saved in the last 15 minutes'
-      watchclub.server.domains.contents -> watchclub.database 'saves it'
+      watchclub.server.domains.contents -> metadataProviders.tmdb 'finds the Movie or TV Show, and fetches it unless it was saved in the last 15 minutes'
+      watchclub.server.domains.contents -> watchclub.database 'saves it, and reads a TV Show\'s Episodes, which the video\'s episodes are found among'
       watchclub.server.domains.library -> filesystem 'reads the new and changed Subtitle Files, or all with the scope All, with ffprobe: their Text Tracks and lines'
-      watchclub.server.domains.library -> watchclub.database 'saves the batch as Media Files, with their tracks, their Movie\'s Part and their Subtitle Files'
+      watchclub.server.domains.library -> watchclub.database 'saves the batch as Media Files, with their tracks, the Parts they hold and their Subtitle Files'
     }
     administrator -> watchclub.web 'opens the Sources page'
     watchclub.web -> watchclub.server.api 'GET /api/sources'
@@ -947,11 +951,121 @@ views {
     watchclub.server.domains.contents.store -> watchclub.database 'saves the Content, its credits and its Media, in one transaction'
   }
 
+  dynamic view contents-matching-match-media {
+    title '6. contents::matching::match_media'
+    description '''
+      The Library calls it to match a new video to the Media it holds, in the use case Run an import
+      for a Source, with what its Source says of them: a Movie, or TV Show Episodes. It returns the
+      Parts the video holds, in watching order: a Movie\'s first Part, or a Part of each of its TV
+      Show Episodes, or none when it\'s Unmatched.
+    '''
+    variant sequence
+
+    include
+      watchclub.server.domains.library,
+      watchclub.server.domains.contents,
+      watchclub.server.domains.contents.matching
+    global style domain-call
+
+    watchclub.server.domains.library -> watchclub.server.domains.contents.matching 'match_media(identity)'
+    alt {
+      when 'a Movie' {
+        watchclub.server.domains.contents.matching -> watchclub.server.domains.contents.matching 'match_movie(identity)' {
+          navigateTo contents-matching-match-movie
+        }
+        watchclub.server.domains.library <- watchclub.server.domains.contents.matching 'the first Part of the Movie\'s Media, or none'
+      }
+      when 'TV Show Episodes' {
+        watchclub.server.domains.contents.matching -> watchclub.server.domains.contents.matching 'match_tv_show_episodes(identity)' {
+          navigateTo contents-matching-match-tv-show-episodes
+        }
+        watchclub.server.domains.library <- watchclub.server.domains.contents.matching 'a Part of each of the TV Show Episodes, or none'
+      }
+    }
+  }
+
+  dynamic view contents-matching-match-tv-show-episodes {
+    title '6. contents::matching::match_tv_show_episodes'
+    description '''
+      `match_media` calls it, in [[view:contents-matching-match-media]], to match a video to the TV
+      Show Episodes it holds: the functions each module of the Contents domain calls in the next, to
+      the database and TMDB, and what comes back when it matters. Like for a Movie, in
+      [[view:contents-matching-match-movie]], it finds the TV Show by each ID the video has, then by
+      its title and year, each when the step before found none, and saves it unless it was saved in
+      the last 15 minutes. TMDB\'s /find and /search give the TMDB ID of their first TV Show.
+
+      Sonarr and file names number TV Show Episodes like TVDB, which splits some that TMDB keeps
+      whole, so `episodes` matches each of the video\'s episodes to one of the TV Show\'s, as the
+      glossary says: by its number and title, else its title and air date, else its number. A title
+      such as "Fun Run (2)" makes the video Part 2 of "Fun Run". The video is Unmatched when one of
+      its episodes is none of the TV Show\'s, such as a special, or when it gives none.
+    '''
+    variant sequence
+
+    include
+      watchclub.server.domains.contents,
+      watchclub.server.domains.contents.matching,
+      watchclub.server.domains.contents.matching_episodes,
+      watchclub.server.domains.contents.contents,
+      watchclub.server.domains.contents.store,
+      watchclub.server.domains.contents.metadata_,
+      watchclub.database,
+      metadataProviders.tmdb
+    global style domain-call
+
+    watchclub.server.domains.contents.matching -> watchclub.server.domains.contents.matching 'match_tv_show_episodes(identity)'
+    opt '1. TMDB ID' {
+      watchclub.server.domains.contents.matching -> watchclub.server.domains.contents.contents 'save_if_stale(TvShow(tmdb_id), 15 minutes)' {
+        navigateTo contents-save-if-stale
+      }
+      watchclub.server.domains.contents.matching <- watchclub.server.domains.contents.contents 'its ContentId, or none'
+    }
+    opt '2. else TVDB ID' {
+      watchclub.server.domains.contents.matching -> watchclub.server.domains.contents.metadata_ 'Tmdb::find_tv_show_by_tvdb_id(tvdb_id)'
+      watchclub.server.domains.contents.metadata_ -> metadataProviders.tmdb 'GET /3/find/{tvdb_id}?external_source=tvdb_id'
+      watchclub.server.domains.contents.matching <- watchclub.server.domains.contents.metadata_ 'a TMDB ID, or none'
+      opt 'TMDB knows that TVDB ID' {
+        watchclub.server.domains.contents.matching -> watchclub.server.domains.contents.contents 'save_if_stale(TvShow(tmdb_id), 15 minutes)' {
+          navigateTo contents-save-if-stale
+        }
+        watchclub.server.domains.contents.matching <- watchclub.server.domains.contents.contents 'its ContentId, or none'
+      }
+    }
+    opt '3. else IMDb ID' {
+      watchclub.server.domains.contents.matching -> watchclub.server.domains.contents.metadata_ 'Tmdb::find_tv_show_by_imdb_id(imdb_id)'
+      watchclub.server.domains.contents.metadata_ -> metadataProviders.tmdb 'GET /3/find/{imdb_id}?external_source=imdb_id'
+      watchclub.server.domains.contents.matching <- watchclub.server.domains.contents.metadata_ 'a TMDB ID, or none'
+      opt 'TMDB knows that IMDb ID' {
+        watchclub.server.domains.contents.matching -> watchclub.server.domains.contents.contents 'save_if_stale(TvShow(tmdb_id), 15 minutes)' {
+          navigateTo contents-save-if-stale
+        }
+        watchclub.server.domains.contents.matching <- watchclub.server.domains.contents.contents 'its ContentId, or none'
+      }
+    }
+    opt '4. else title and year' {
+      watchclub.server.domains.contents.matching -> watchclub.server.domains.contents.metadata_ 'Tmdb::find_tv_show_by_title(title, year)'
+      watchclub.server.domains.contents.metadata_ -> metadataProviders.tmdb 'GET /3/search/tv?query={title}&first_air_date_year={year}'
+      watchclub.server.domains.contents.matching <- watchclub.server.domains.contents.metadata_ 'a TMDB ID, or none'
+      opt 'the search found a TV Show' {
+        watchclub.server.domains.contents.matching -> watchclub.server.domains.contents.contents 'save_if_stale(TvShow(tmdb_id), 15 minutes)' {
+          navigateTo contents-save-if-stale
+        }
+        watchclub.server.domains.contents.matching <- watchclub.server.domains.contents.contents 'its ContentId, or none'
+      }
+    }
+    opt 'a step saved the TV Show' {
+      watchclub.server.domains.contents.matching -> watchclub.server.domains.contents.store 'list_media(content_id, en-US)'
+      watchclub.server.domains.contents.store -> watchclub.database 'reads the TV Show\'s Episodes, with their English titles and air dates'
+      watchclub.server.domains.contents.matching -> watchclub.server.domains.contents.matching_episodes 'find_parts(tv_show_episodes, file_episodes)'
+      watchclub.server.domains.contents.matching <- watchclub.server.domains.contents.matching_episodes 'the Parts of the TV Show Episodes the video\'s episodes are, or none when one of them is none of them'
+    }
+  }
+
   dynamic view contents-matching-match-movie {
     title '6. contents::matching::match_movie'
     description '''
-      The Sources domain calls it to match a file to its Movie, in the use case Run an import for a
-      Source: the functions each module of the Contents domain calls in the next, to the database
+      `match_media` calls it, in [[view:contents-matching-match-media]], to match a video to its
+      Movie: the functions each module of the Contents domain calls in the next, to the database
       and TMDB, and what comes back when it matters. Like Phoenix, it tries the file\'s TMDB ID, then
       its IMDb ID, then its title and year, each when the file has it and the step before found no
       Movie, such as when TMDB deleted a duplicate and no longer knows a TMDB ID. TMDB\'s /find and
@@ -962,7 +1076,6 @@ views {
     variant sequence
 
     include
-      watchclub.server.domains.sources,
       watchclub.server.domains.contents,
       watchclub.server.domains.contents.matching,
       watchclub.server.domains.contents.contents,
@@ -972,7 +1085,7 @@ views {
       metadataProviders.tmdb
     global style domain-call
 
-    watchclub.server.domains.sources -> watchclub.server.domains.contents.matching 'match_movie(identity)'
+    watchclub.server.domains.contents.matching -> watchclub.server.domains.contents.matching 'match_movie(identity)'
     opt '1. TMDB ID' {
       watchclub.server.domains.contents.matching -> watchclub.server.domains.contents.contents 'save_if_stale(Movie(tmdb_id), 15 minutes)' {
         navigateTo contents-save-if-stale
@@ -1005,14 +1118,14 @@ views {
       watchclub.server.domains.contents.matching -> watchclub.server.domains.contents.store 'find_movie_media_id(content_id)'
       watchclub.server.domains.contents.store -> watchclub.database 'finds the Movie\'s Media'
     }
-    watchclub.server.domains.sources <- watchclub.server.domains.contents.matching 'the Movie\'s MediaId, or none when no step finds it'
   }
 
   dynamic view contents-save-if-stale {
     title '6. contents::save_if_stale'
     description '''
-      `contents::matching::match_movie` calls it, in [[view:contents-matching-match-movie]], to save
-      a Movie unless it was saved in the last 15 minutes: the functions each module of the Contents
+      `contents::matching` calls it, in [[view:contents-matching-match-movie]] and
+      [[view:contents-matching-match-tv-show-episodes]], to save a Movie or a TV Show unless it was
+      saved in the last 15 minutes: the functions each module of the Contents
       domain calls in the next, to the database and the Metadata Providers, and what comes back when
       it matters. Unlike `contents::refresh`, which saves a saved Content again whatever its age, it
       takes an External ID, saves a Content nobody saved yet, and returns none when its Metadata
@@ -1206,9 +1319,15 @@ views {
     description '''
       `media_imports::run` calls it to list a Source\'s import candidates, in
       [[view:sources-media-imports-run]]: from Radarr, the files of its Movies in the Source\'s root
-      folder and on its quality profile, or from a folder, the videos in it and its subfolders, with
-      the title, year and IDs their path names, which `naming` reads with Jellyfin\'s rules from the
-      whole path. Their paths are relative to the Source\'s folder.
+      folder and on its quality profile; from Sonarr, the files of the TV Show Episodes of its
+      series in the root folder and on the quality profile, one candidate per file with each
+      episode it holds; or from a folder, the videos in it and its subfolders, with what their path
+      names of their Movie or TV Show Episodes, which `naming` reads with Jellyfin\'s rules. Their
+      paths are relative to the Source\'s folder.
+
+      Radarr has no paging, and Sonarr lists a series\' episodes one series at a time, so each call
+      gets 1 minute. A series whose episodes Sonarr fails to list is skipped and logged: its files
+      aren\'t listed, so those still on disk stay as they are.
     '''
     variant sequence
 
@@ -1216,10 +1335,13 @@ views {
       watchclub.server.domains.sources,
       watchclub.server.domains.sources.media_imports,
       watchclub.server.domains.sources.radarr,
+      watchclub.server.domains.sources.sonarr,
+      watchclub.server.domains.sources.servarr,
       watchclub.server.domains.sources.filesystem,
       watchclub.server.domains.sources.naming,
       watchclub.database,
       automationApps.radarr,
+      automationApps.sonarr,
       filesystem
     global style domain-call
 
@@ -1227,17 +1349,36 @@ views {
     alt {
       when 'Radarr' {
         watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.radarr 'list_import_candidates(id, configuration)'
-        watchclub.server.domains.sources.radarr -> watchclub.database 'reads the Source\'s encrypted API key'
+        watchclub.server.domains.sources.radarr -> watchclub.server.domains.sources.servarr 'saved_app_api(id, Radarr, url)'
+        watchclub.server.domains.sources.servarr -> watchclub.database 'reads the Source\'s encrypted API key'
         watchclub.server.domains.sources.radarr -> automationApps.radarr 'GET /api/v3/movie?excludeLocalCovers=true, within 1 minute'
         watchclub.server.domains.sources.media_imports <- watchclub.server.domains.sources.radarr 'the candidates: the files of its Movies in the root folder and on the quality profile, with their TMDB ID, IMDb ID, title and year'
       }
+      when 'Sonarr' {
+        watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.sonarr 'list_import_candidates(id, configuration)'
+        watchclub.server.domains.sources.sonarr -> watchclub.server.domains.sources.servarr 'saved_app_api(id, Sonarr, url)'
+        watchclub.server.domains.sources.servarr -> watchclub.database 'reads the Source\'s encrypted API key'
+        watchclub.server.domains.sources.sonarr -> automationApps.sonarr 'GET /api/v3/series, within 1 minute'
+        loop 'each series in the root folder and on the quality profile' {
+          watchclub.server.domains.sources.sonarr -> automationApps.sonarr 'GET /api/v3/episode?seriesId={id}&includeEpisodeFile=true, within 1 minute'
+        }
+        watchclub.server.domains.sources.media_imports <- watchclub.server.domains.sources.sonarr 'the candidates: the files of the episodes, with their series\' TMDB ID, TVDB ID, IMDb ID, title and year, and the season, number, title and air date of each episode they hold'
+      }
       when 'Filesystem' {
-        watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.filesystem 'list_import_candidates(folder)'
+        watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.filesystem 'list_import_candidates(folder, media_type)'
         watchclub.server.domains.sources.filesystem -> filesystem 'walks the folder and its subfolders, following no symlink'
         watchclub.server.domains.sources.filesystem -> watchclub.server.domains.sources.naming 'is_video(name), and is_hidden_or_trickplay, is_ignored_folder and is_ignored_file, which skip hidden entries, other apps\' folders, samples and extras'
-        watchclub.server.domains.sources.filesystem -> watchclub.server.domains.sources.naming 'movie_identity(path)'
-        watchclub.server.domains.sources.filesystem <- watchclub.server.domains.sources.naming 'a MovieIdentity: the title and year the video\'s name gives, the year its folder\'s name gives when its own has none, and the IDs the whole path names'
-        watchclub.server.domains.sources.media_imports <- watchclub.server.domains.sources.filesystem 'the candidates, with what their path says of their Movie'
+        alt {
+          when 'Movies' {
+            watchclub.server.domains.sources.filesystem -> watchclub.server.domains.sources.naming 'movie_identity(path)'
+            watchclub.server.domains.sources.filesystem <- watchclub.server.domains.sources.naming 'a MovieIdentity: the title and year the video\'s name gives, the year its folder\'s name gives when its own has none, and the IDs the whole path names'
+          }
+          when 'TV Show Episodes' {
+            watchclub.server.domains.sources.filesystem -> watchclub.server.domains.sources.naming 'tv_show_episodes_identity(folder, path)'
+            watchclub.server.domains.sources.filesystem <- watchclub.server.domains.sources.naming 'a TvShowEpisodesIdentity: the season, number and title of each episode the video\'s name gives, such as S01E01-E02, the title and year of its TV Show\'s folder, and the IDs the whole path names'
+          }
+        }
+        watchclub.server.domains.sources.media_imports <- watchclub.server.domains.sources.filesystem 'the candidates, with what their path says of their Media'
       }
     }
   }
@@ -1294,7 +1435,8 @@ views {
       its region from its tag, else a code or a word of its title, such as VFQ, whether an Audio
       Track is a commentary or an audio description, and whether a Text Track is SDH or forced, from
       its title, its line count, which mkvmerge writes, or the Audio Tracks\' languages. Cover art
-      isn\'t a Video Track. Then Contents finds its Movie.
+      isn\'t a Video Track. Then Contents finds the Parts it holds: its Movie\'s, or its TV Show
+      Episodes\'.
 
       Then `tracks` reads each new or changed Subtitle File with ffprobe, which counts its lines,
       and corrects its Text Tracks with its label, what its name adds to its video\'s, such as
@@ -1303,7 +1445,7 @@ views {
       change.
 
       A changed video, whose size, modification time or change time differ, or any with the scope
-      All, is read again but not matched: it keeps its Movie, as its path, which says its Movie,
+      All, is read again but not matched: it keeps its Parts, as its path, which says its Media,
       didn\'t change. The scope All reads every Subtitle File again too. A video unchanged, but
       whose Subtitle Files changed, is saved without being read. One where nothing changed is left
       out. A video WatchClub can\'t see on disk, that ffprobe can\'t read within 2 minutes, that has
@@ -1332,12 +1474,12 @@ views {
     watchclub.server.domains.library.media_files -> watchclub.server.domains.library.tracks 'read_video(path)'
     watchclub.server.domains.library.tracks -> filesystem 'reads the video\'s streams and format with ffprobe'
     watchclub.server.domains.library.media_files <- watchclub.server.domains.library.tracks 'its VideoContents: its format, duration and bit rate, and its Video, Audio and Text Tracks, corrected'
-    watchclub.server.domains.library.media_files -> watchclub.server.domains.contents 'contents::matching::match_movie(identity)' {
-      navigateTo contents-matching-match-movie
+    watchclub.server.domains.library.media_files -> watchclub.server.domains.contents 'contents::matching::match_media(identity)' {
+      navigateTo contents-matching-match-media
     }
-    watchclub.server.domains.contents -> metadataProviders.tmdb 'finds the Movie by its TMDB ID, else its IMDb ID, else its title and year, and fetches it unless it was saved in the last 15 minutes'
-    watchclub.server.domains.contents -> watchclub.database 'saves it'
-    watchclub.server.domains.library.media_files <- watchclub.server.domains.contents 'the Movie\'s MediaId, or none when no step finds it'
+    watchclub.server.domains.contents -> metadataProviders.tmdb 'finds the Movie or TV Show by its IDs, else its title and year, and fetches it unless it was saved in the last 15 minutes'
+    watchclub.server.domains.contents -> watchclub.database 'saves it, and reads a TV Show\'s Episodes'
+    watchclub.server.domains.library.media_files <- watchclub.server.domains.contents 'the Parts the video holds, or none when it\'s Unmatched'
     loop 'each new or changed Subtitle File' {
       watchclub.server.domains.library.media_files -> watchclub.server.domains.library.media_files_disk 'subtitle_label(video_path, subtitle_path)'
       watchclub.server.domains.library.media_files -> watchclub.server.domains.library.tracks 'read_subtitle_file(path, label, video_duration)'
@@ -1350,13 +1492,14 @@ views {
     title '6. library::media_files::store::save'
     description '''
       `media_files::import` calls it with the Media Files to save of each batch of 20, by path, in
-      [[view:library-media-files-import]]. A new video gets its tracks and its Movie\'s first Part,
-      or none when it\'s Unmatched. A changed video gets its tracks replaced, as it can be another
+      [[view:library-media-files-import]]. A new video gets its tracks and the Parts it holds, such
+      as its Movie\'s first Part or a Part of each of its TV Show Episodes, or none when it\'s
+      Unmatched. A changed video gets its tracks replaced, as it can be another
       release with its tracks in another order, and keeps its Parts. An unchanged video keeps both,
       and only its Subtitle Files are saved. A Subtitle File read gets its Text Tracks replaced,
       and one left out, as gone or unreadable, goes with its Text Tracks. The batch is one database
       transaction, the frame, which
-      locks the Media the new files matched by ID, so that two imports that share a Movie write its
+      locks the Media the new files matched by ID, so that two imports that share a Media write its
       Parts in one order.
     '''
     variant sequence
@@ -1371,8 +1514,8 @@ views {
     watchclub.server.domains.library.media_files -> watchclub.server.domains.library.media_files_store 'save(source_id, files)'
     try 'transaction' {
       watchclub.server.domains.library.media_files_store -> watchclub.database 'inserts or updates the Media Files whose video was read, by path, with their FileStamp, format, duration and bit rate, and finds the others'
-      watchclub.server.domains.library.media_files_store -> watchclub.database 'locks the Media the new files matched, by ID, and leaves out those deleted meanwhile, whose files stay Unmatched'
-      watchclub.server.domains.library.media_files_store -> watchclub.database 'links the new files to the first Part of their Media, which it inserts unless it exists'
+      watchclub.server.domains.library.media_files_store -> watchclub.database 'locks the Media the new files matched, by ID, and leaves out those deleted meanwhile, whose Parts the files don\'t get'
+      watchclub.server.domains.library.media_files_store -> watchclub.database 'links the new files to the Parts they hold, which it inserts unless they exist'
       watchclub.server.domains.library.media_files_store -> watchclub.database 'replaces the Video, Audio and Text Tracks in the videos read'
       watchclub.server.domains.library.media_files_store -> watchclub.database 'inserts or updates their Subtitle Files by path, and deletes their others'
       watchclub.server.domains.library.media_files_store -> watchclub.database 'replaces the Text Tracks of the Subtitle Files read'

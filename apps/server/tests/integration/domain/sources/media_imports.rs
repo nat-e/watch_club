@@ -1,6 +1,6 @@
 //! Media Imports, through `domain::sources::media_imports`: what an import brings in from a
-//! folder and from Radarr, with the tracks of its videos, what it skips, what it removes, and when
-//! another import can be queued.
+//! folder, from Radarr and from Sonarr, with the tracks of its videos and the Parts they hold, what
+//! it skips, what it removes, and when another import can be queued.
 
 use std::{fs, path::Path};
 
@@ -27,10 +27,10 @@ use wiremock::{
 
 use crate::support::{self, FakeServarr, FakeTmdb, fake_servarr, fake_tmdb, videos};
 
-/// A folder of Movies on the server, which a Source brings in.
-struct MovieFolder(TempDir);
+/// A folder on the server, which a Source brings in.
+struct SourceFolder(TempDir);
 
-impl MovieFolder {
+impl SourceFolder {
     fn new() -> Self {
         Self(TempDir::new().unwrap())
     }
@@ -77,16 +77,25 @@ fn amelie(file_name: &str) -> String {
 }
 
 /// Creates a Filesystem Source of the Movies in the folder, and returns its ID.
-async fn create_folder_source(db: &Pool, folder: &MovieFolder) -> SourceId {
+async fn create_folder_source(db: &Pool, folder: &SourceFolder) -> SourceId {
+    create_folder_source_of(db, folder, MediaType::Movie).await
+}
+
+/// Creates a Filesystem Source of the folder, whose files have the Media Type, and returns its ID.
+async fn create_folder_source_of(
+    db: &Pool,
+    folder: &SourceFolder,
+    media_type: MediaType,
+) -> SourceId {
     let path = AbsoluteFolder::parse(folder.path()).await.unwrap();
-    sources::filesystem::create(db, MediaType::Movie, path)
+    sources::filesystem::create(db, media_type, path)
         .await
         .unwrap()
         .id()
 }
 
 /// Creates a Source of the app, which downloads to the folder, and returns its ID.
-async fn create_servarr_source(db: &Pool, app: &FakeServarr, folder: &MovieFolder) -> SourceId {
+async fn create_servarr_source(db: &Pool, app: &FakeServarr, folder: &SourceFolder) -> SourceId {
     let configuration = app.source_configuration_in(folder.path()).await;
     sources::servarr::create(
         db,
@@ -135,6 +144,30 @@ async fn media_files(db: &Pool, source_id: SourceId) -> Vec<(String, bool)> {
     .unwrap()
     .into_iter()
     .map(|row| (row.path, row.matched))
+    .collect()
+}
+
+/// Returns the TV Show Episodes whose Parts the Source's Media Files hold: the file's path, and the
+/// season, number and Part, in path and watching order.
+async fn episode_parts(db: &Pool, source_id: SourceId) -> Vec<(String, i32, i32, i32)> {
+    sqlx::query!(
+        r#"
+        SELECT f.path, m.group_number AS "season!", m.number_in_group AS "episode!",
+            p.number AS part
+        FROM media_files f
+        JOIN media_file_parts fp ON fp.media_file_id = f.id
+        JOIN media_parts p ON p.id = fp.media_part_id
+        JOIN media m ON m.id = p.media_id
+        WHERE f.source_id = $1
+        ORDER BY f.path, m.group_number, m.number_in_group, p.number
+        "#,
+        source_id as SourceId,
+    )
+    .fetch_all(db)
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|row| (row.path, row.season, row.episode, row.part))
     .collect()
 }
 
@@ -334,7 +367,7 @@ async fn imports_the_videos_of_a_folder_with_their_subtitle_files(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let folder = MovieFolder::new();
+    let folder = SourceFolder::new();
     let video = amelie("Amélie (2001)");
     folder.write_video(&format!("Amélie (2001)/{video}"), videos::short());
     folder.write_subtitles("Amélie (2001)/Amélie (2001) {tmdb-194}.en.srt", 1);
@@ -363,7 +396,7 @@ async fn imports_a_file_whose_movie_it_doesnt_find_as_unmatched(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     answer_empty_search(&tmdb).await;
-    let folder = MovieFolder::new();
+    let folder = SourceFolder::new();
     folder.write_video("Home video (2024).mkv", videos::short());
     let source_id = create_folder_source(&db, &folder).await;
 
@@ -388,7 +421,7 @@ async fn leaves_out_a_file_whose_matching_failed_and_imports_the_others(db: PgPo
         .mount(&tmdb.server)
         .await;
     answer_empty_search(&tmdb).await;
-    let folder = MovieFolder::new();
+    let folder = SourceFolder::new();
     folder.write_video(&amelie("Amélie (2001)"), videos::short());
     folder.write_video("Home video (2024).mkv", videos::short());
     let source_id = create_folder_source(&db, &folder).await;
@@ -408,7 +441,7 @@ async fn leaves_the_files_that_didnt_change_alone(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let folder = MovieFolder::new();
+    let folder = SourceFolder::new();
     let video = amelie("Amélie (2001)");
     folder.write_video(&video, videos::short());
     let source_id = create_folder_source(&db, &folder).await;
@@ -430,7 +463,7 @@ async fn saves_the_tracks_of_the_videos_it_reads(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let folder = MovieFolder::new();
+    let folder = SourceFolder::new();
     let video = amelie("Amélie (2001)");
     folder.write_video(&video, videos::short());
     let source_id = create_folder_source(&db, &folder).await;
@@ -458,7 +491,7 @@ async fn saves_the_text_tracks_of_the_videos_it_reads(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let folder = MovieFolder::new();
+    let folder = SourceFolder::new();
     folder.write_video(&amelie("Amélie (2001)"), videos::with_subtitles());
     let source_id = create_folder_source(&db, &folder).await;
 
@@ -486,7 +519,7 @@ async fn saves_the_text_tracks_of_the_subtitle_files_corrected_with_their_names(
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let folder = MovieFolder::new();
+    let folder = SourceFolder::new();
     folder.write_video(&amelie("Amélie (2001)"), videos::short());
     folder.write_subtitles("Amélie (2001) {tmdb-194}.pt-BR.srt", 1);
     folder.write_subtitles("Amélie (2001) {tmdb-194}.en.sdh.srt", 1);
@@ -520,7 +553,7 @@ async fn checks_a_subtitle_file_named_forced_against_its_lines_per_minute(db: Pg
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let folder = MovieFolder::new();
+    let folder = SourceFolder::new();
     // A video of 30 seconds, where 1 line is 2 a minute, and 10 lines 20
     folder.write_video(&amelie("Amélie (2001)"), videos::with_subtitles());
     folder.write_subtitles("Amélie (2001) {tmdb-194}.en.forced.srt", 1);
@@ -571,7 +604,7 @@ async fn reads_only_the_subtitle_files_that_changed(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let folder = MovieFolder::new();
+    let folder = SourceFolder::new();
     folder.write_video(&amelie("Amélie (2001)"), videos::with_subtitles());
     folder.write_subtitles("Amélie (2001) {tmdb-194}.en.srt", 1);
     folder.write_subtitles("Amélie (2001) {tmdb-194}.fr.srt", 1);
@@ -603,7 +636,7 @@ async fn leaves_out_the_subtitle_files_it_cant_read_until_it_can(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let folder = MovieFolder::new();
+    let folder = SourceFolder::new();
     let video = amelie("Amélie (2001)");
     folder.write_video(&video, videos::short());
     folder.write("Amélie (2001) {tmdb-194}.en.srt", "not subtitles");
@@ -644,7 +677,7 @@ async fn skips_a_new_video_it_cant_read_and_imports_the_others(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let folder = MovieFolder::new();
+    let folder = SourceFolder::new();
     let video = amelie("Amélie (2001)");
     folder.write_video(&video, videos::short());
     folder.write(&amelie("Amélie (2001) - broken copy"), "not a video");
@@ -662,7 +695,7 @@ async fn reads_every_video_again_with_the_scope_all_but_matches_none(db: PgPool)
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let folder = MovieFolder::new();
+    let folder = SourceFolder::new();
     let video = amelie("Amélie (2001)");
     folder.write_video(&video, videos::short());
     folder.write_subtitles("Amélie (2001) {tmdb-194}.en.srt", 1);
@@ -697,7 +730,7 @@ async fn reads_a_changed_video_again_and_keeps_its_movie(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let folder = MovieFolder::new();
+    let folder = SourceFolder::new();
     let video = amelie("Amélie (2001)");
     folder.write_video(&video, videos::short());
     let source_id = create_folder_source(&db, &folder).await;
@@ -727,7 +760,7 @@ async fn keeps_a_changed_video_it_cant_read_as_it_was(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let folder = MovieFolder::new();
+    let folder = SourceFolder::new();
     let video = amelie("Amélie (2001)");
     folder.write_video(&video, videos::short());
     let source_id = create_folder_source(&db, &folder).await;
@@ -753,7 +786,7 @@ async fn saves_the_subtitle_files_that_changed_without_matching_their_video_agai
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let folder = MovieFolder::new();
+    let folder = SourceFolder::new();
     let video = amelie("Amélie (2001)");
     folder.write_video(&video, videos::short());
     folder.write_subtitles("Amélie (2001) {tmdb-194}.en.srt", 1);
@@ -786,7 +819,7 @@ async fn removes_the_subtitle_files_that_are_gone(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let folder = MovieFolder::new();
+    let folder = SourceFolder::new();
     folder.write_video(&amelie("Amélie (2001)"), videos::short());
     folder.write_subtitles("Amélie (2001) {tmdb-194}.en.srt", 1);
     let source_id = create_folder_source(&db, &folder).await;
@@ -807,7 +840,7 @@ async fn removes_the_media_files_that_are_gone_from_disk(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let folder = MovieFolder::new();
+    let folder = SourceFolder::new();
     let kept = amelie("Amélie (2001)");
     let deleted = amelie("Amélie (2001) - other cut");
     folder.write_video(&kept, videos::short());
@@ -832,7 +865,7 @@ async fn removes_no_file_when_the_source_lists_none(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let folder = MovieFolder::new();
+    let folder = SourceFolder::new();
     let video = amelie("Amélie (2001)");
     folder.write_video(&video, videos::short());
     let source_id = create_folder_source(&db, &folder).await;
@@ -853,7 +886,7 @@ async fn stops_and_removes_no_file_when_the_folder_is_gone(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let folder = MovieFolder::new();
+    let folder = SourceFolder::new();
     let video = amelie("Amélie (2001)");
     folder.write_video(&video, videos::short());
     let source_id = create_folder_source(&db, &folder).await;
@@ -875,7 +908,7 @@ async fn imports_the_files_of_the_movies_radarr_downloaded_to_its_root_folder(db
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
     let radarr = FakeServarr::radarr().await;
-    let folder = MovieFolder::new();
+    let folder = SourceFolder::new();
     folder.write_video("Amélie (2001)/Amélie (2001).mkv", videos::short());
     folder.write_subtitles("Amélie (2001)/Amélie (2001).en.srt", 1);
     folder.write_video("Other (2001)/Other (2001).mkv", videos::short());
@@ -929,7 +962,7 @@ async fn imports_a_file_radarr_lists_twice_once(db: PgPool) {
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
     let radarr = FakeServarr::radarr().await;
-    let folder = MovieFolder::new();
+    let folder = SourceFolder::new();
     folder.write_video("Amélie (2001)/Amélie (2001).mkv", videos::short());
     let amelie = fake_servarr::movie(
         fake_tmdb::MOVIE_ID,
@@ -956,7 +989,7 @@ async fn skips_a_file_radarr_lists_that_isnt_on_disk(db: PgPool) {
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
     let radarr = FakeServarr::radarr().await;
-    let folder = MovieFolder::new();
+    let folder = SourceFolder::new();
     folder.write_video("Amélie (2001)/Amélie (2001).mkv", videos::short());
     radarr
         .answer_movies(vec![
@@ -992,7 +1025,7 @@ async fn keeps_the_files_of_a_folder_it_cant_read(db: PgPool) {
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
     let radarr = FakeServarr::radarr().await;
-    let folder = MovieFolder::new();
+    let folder = SourceFolder::new();
     folder.write_video("Amélie (2001)/Amélie (2001).mkv", videos::short());
     folder.write_subtitles("Amélie (2001)/Amélie (2001).en.srt", 1);
     radarr
@@ -1032,7 +1065,7 @@ async fn stops_and_removes_no_file_when_a_radarr_sources_folder_is_gone(db: PgPo
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
     let radarr = FakeServarr::radarr().await;
-    let folder = MovieFolder::new();
+    let folder = SourceFolder::new();
     folder.write_video("Am\u{e9}lie (2001)/Am\u{e9}lie (2001).mkv", videos::short());
     folder.write_video("Other (2001)/Other (2001).mkv", videos::short());
     radarr
@@ -1096,7 +1129,7 @@ async fn stops_and_removes_no_file_when_radarr_doesnt_answer(db: PgPool) {
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
     let radarr = FakeServarr::radarr().await;
-    let folder = MovieFolder::new();
+    let folder = SourceFolder::new();
     folder.write_video("Amélie (2001)/Amélie (2001).mkv", videos::short());
     radarr
         .answer_movies(vec![fake_servarr::movie(
@@ -1133,10 +1166,160 @@ async fn stops_and_removes_no_file_when_radarr_doesnt_answer(db: PgPool) {
 }
 
 #[database_test]
+async fn imports_the_tv_show_episodes_of_a_folder(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    tmdb.answer_fixtures().await;
+    let folder = SourceFolder::new();
+    let season = format!(
+        "Chernobyl (2019) {{tmdb-{}}}/Season 01",
+        fake_tmdb::TV_SHOW_ID
+    );
+    let one_episode = format!("{season}/Chernobyl - S01E01.mkv");
+    let two_episodes =
+        format!("{season}/Chernobyl - S01E02-E03 - Please Remain Calm + Open Wide, O Earth.mkv");
+    let not_at_tmdb = format!("{season}/Chernobyl - S01E06.mkv");
+    let no_episode = format!("{season}/Chernobyl.mkv");
+    for file in [&one_episode, &two_episodes, &not_at_tmdb, &no_episode] {
+        folder.write_video(file, videos::short());
+    }
+    let source_id = create_folder_source_of(&db, &folder, MediaType::TvShowEpisode).await;
+
+    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        media_files(&db, source_id).await,
+        [
+            (no_episode, false),
+            (one_episode.clone(), true),
+            (two_episodes.clone(), true),
+            (not_at_tmdb, false),
+        ]
+    );
+    assert_eq!(
+        episode_parts(&db, source_id).await,
+        [
+            (one_episode, 1, 1, 1),
+            (two_episodes.clone(), 1, 2, 1),
+            (two_episodes, 1, 3, 1),
+        ]
+    );
+}
+
+#[database_test]
+async fn imports_the_files_of_the_tv_show_episodes_sonarr_downloaded_to_its_root_folder(
+    db: PgPool,
+) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    tmdb.answer_fixtures().await;
+    let sonarr = FakeServarr::sonarr().await;
+    let folder = SourceFolder::new();
+    let one_episode = "Chernobyl/Season 01/Chernobyl - S01E01.mkv";
+    let two_episodes = "Chernobyl/Season 01/Chernobyl - S01E02-E03.mkv";
+    let special = "Chernobyl/Specials/Chernobyl - S00E01.mkv";
+    let on_another_profile = "Other/Season 01/Other - S01E01.mkv";
+    for file in [one_episode, two_episodes, special, on_another_profile] {
+        folder.write_video(file, videos::short());
+    }
+    let mut other_series = fake_servarr::series(2, 1, "Other");
+    other_series["qualityProfileId"] = json!(1);
+    sonarr
+        .answer_series(vec![
+            fake_servarr::series(1, fake_tmdb::TV_SHOW_ID, "Chernobyl"),
+            other_series,
+        ])
+        .await;
+    sonarr
+        .answer_episodes(
+            1,
+            vec![
+                fake_servarr::episode(0, 1, "Behind the Scenes", Some(special)),
+                fake_servarr::episode(1, 1, "1:23:45", Some(one_episode)),
+                fake_servarr::episode(1, 2, "Please Remain Calm", Some(two_episodes)),
+                fake_servarr::episode(1, 3, "Open Wide, O Earth", Some(two_episodes)),
+                fake_servarr::episode(1, 4, "The Happiness of All Mankind", None),
+            ],
+        )
+        .await;
+    sonarr
+        .answer_episodes(
+            2,
+            vec![fake_servarr::episode(
+                1,
+                1,
+                "Pilot",
+                Some(on_another_profile),
+            )],
+        )
+        .await;
+    let source_id = create_servarr_source(&db, &sonarr, &folder).await;
+
+    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
+        .await
+        .unwrap();
+
+    // TV Shows are saved without their specials
+    assert_eq!(
+        media_files(&db, source_id).await,
+        [
+            (one_episode.to_owned(), true),
+            (two_episodes.to_owned(), true),
+            (special.to_owned(), false),
+        ]
+    );
+    assert_eq!(
+        episode_parts(&db, source_id).await,
+        [
+            (one_episode.to_owned(), 1, 1, 1),
+            (two_episodes.to_owned(), 1, 2, 1),
+            (two_episodes.to_owned(), 1, 3, 1),
+        ]
+    );
+}
+
+#[database_test]
+async fn skips_a_series_whose_episodes_sonarr_fails_to_list_and_imports_the_others(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    tmdb.answer_fixtures().await;
+    let sonarr = FakeServarr::sonarr().await;
+    let folder = SourceFolder::new();
+    let episode = "Chernobyl/Season 01/Chernobyl - S01E01.mkv";
+    folder.write_video(episode, videos::short());
+    folder.write_video("Broken/Season 01/Broken - S01E01.mkv", videos::short());
+    sonarr
+        .answer_series(vec![
+            fake_servarr::series(1, 1, "Broken"),
+            fake_servarr::series(2, fake_tmdb::TV_SHOW_ID, "Chernobyl"),
+        ])
+        .await;
+    sonarr.fail_to_list_episodes(1).await;
+    sonarr
+        .answer_episodes(
+            2,
+            vec![fake_servarr::episode(1, 1, "1:23:45", Some(episode))],
+        )
+        .await;
+    let source_id = create_servarr_source(&db, &sonarr, &folder).await;
+
+    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        media_files(&db, source_id).await,
+        [(episode.to_owned(), true)]
+    );
+}
+
+#[database_test]
 async fn does_nothing_when_the_source_was_deleted(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
-    let folder = MovieFolder::new();
+    let folder = SourceFolder::new();
     let source_id = create_folder_source(&db, &folder).await;
     sources::delete(&db, source_id).await.unwrap();
 
@@ -1150,7 +1333,7 @@ async fn does_nothing_when_the_source_was_deleted(db: PgPool) {
 #[database_test]
 async fn queue_queues_one_import_at_a_time_for_a_source(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    let folder = MovieFolder::new();
+    let folder = SourceFolder::new();
     let source_id = create_folder_source(&db, &folder).await;
 
     media_imports::queue(&db, source_id, ImportScope::NewAndChanged)
@@ -1170,7 +1353,7 @@ async fn queue_queues_one_import_at_a_time_for_a_source(db: PgPool) {
 async fn queue_queues_an_import_again_once_the_last_one_finished(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
-    let folder = MovieFolder::new();
+    let folder = SourceFolder::new();
     let source_id = create_folder_source(&db, &folder).await;
     media_imports::queue(&db, source_id, ImportScope::NewAndChanged)
         .await
@@ -1189,7 +1372,7 @@ async fn queue_queues_an_import_again_once_the_last_one_finished(db: PgPool) {
 #[database_test]
 async fn queue_queues_an_import_again_when_the_last_one_crashed(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    let folder = MovieFolder::new();
+    let folder = SourceFolder::new();
     let source_id = create_folder_source(&db, &folder).await;
     media_imports::queue(&db, source_id, ImportScope::NewAndChanged)
         .await
@@ -1213,18 +1396,12 @@ async fn queue_queues_an_import_again_when_the_last_one_crashed(db: PgPool) {
 #[database_test]
 async fn queue_refuses_a_source_that_cant_import_yet(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    let sonarr = FakeServarr::sonarr().await;
-    let folder = MovieFolder::new();
-    let tv_shows = sources::filesystem::create(
-        &db,
-        MediaType::TvShowEpisode,
-        AbsoluteFolder::parse(folder.path()).await.unwrap(),
-    )
-    .await
-    .unwrap();
-    let sonarr_source = create_servarr_source(&db, &sonarr, &folder).await;
+    let sportarr = FakeServarr::sportarr().await;
+    let folder = SourceFolder::new();
+    let sports_events = create_folder_source_of(&db, &folder, MediaType::SportsEvent).await;
+    let sportarr_source = create_servarr_source(&db, &sportarr, &folder).await;
 
-    for source_id in [tv_shows.id(), sonarr_source] {
+    for source_id in [sports_events, sportarr_source] {
         let refused = media_imports::queue(&db, source_id, ImportScope::NewAndChanged).await;
 
         assert!(
@@ -1238,7 +1415,7 @@ async fn queue_refuses_a_source_that_cant_import_yet(db: PgPool) {
 #[database_test]
 async fn queue_refuses_a_source_that_doesnt_exist(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    let folder = MovieFolder::new();
+    let folder = SourceFolder::new();
     let source_id = create_folder_source(&db, &folder).await;
     sources::delete(&db, source_id).await.unwrap();
 

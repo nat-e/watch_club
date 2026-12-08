@@ -1,5 +1,5 @@
 //! A fake Radarr, Sonarr or Sportarr app, which answers the calls that setting up a Source makes,
-//! and those that the Media Imports and the Content Requests make to Radarr when told.
+//! the libraries that imports list, and the calls that Content Requests make to Radarr when told.
 
 use secrecy::SecretString;
 use serde_json::{Value, json};
@@ -198,6 +198,45 @@ impl FakeServarr {
             .collect()
     }
 
+    /// Answers `GET /series` with these series, as Sonarr lists its whole library at once.
+    pub async fn answer_series(&self, series: Vec<Value>) {
+        Mock::given(method("GET"))
+            .and(path("/api/v3/series"))
+            .and(header("x-api-key", self.api_key))
+            .respond_with(ResponseTemplate::new(200).set_body_json(series))
+            .mount(&self.server)
+            .await;
+    }
+
+    /// Answers `GET /episode` for the series with this Sonarr ID with these episodes, with their
+    /// files.
+    pub async fn answer_episodes(&self, series_id: i32, episodes: Vec<Value>) {
+        self.answer_episodes_with(
+            series_id,
+            ResponseTemplate::new(200).set_body_json(episodes),
+        )
+        .await;
+    }
+
+    /// Answers `GET /episode` for the series with this Sonarr ID with an error, as a Sonarr that
+    /// fails to list them does.
+    pub async fn fail_to_list_episodes(&self, series_id: i32) {
+        self.answer_episodes_with(series_id, ResponseTemplate::new(500))
+            .await;
+    }
+
+    /// Answers `GET /episode` for the series with this Sonarr ID, with its files, with `response`.
+    async fn answer_episodes_with(&self, series_id: i32, response: ResponseTemplate) {
+        Mock::given(method("GET"))
+            .and(path("/api/v3/episode"))
+            .and(query_param("seriesId", series_id.to_string()))
+            .and(query_param("includeEpisodeFile", "true"))
+            .and(header("x-api-key", self.api_key))
+            .respond_with(response)
+            .mount(&self.server)
+            .await;
+    }
+
     /// Returns the Source Configuration of a Source of this app, with its API key and its `HD-1080p` profile.
     pub fn configuration(&self) -> Value {
         json!({
@@ -254,4 +293,33 @@ pub fn movie(tmdb_id: u32, title: &str, year: i16, file: &str) -> Value {
 /// with this many bytes left of 1000.
 pub fn queue_entry(status: &str, size_left: u32) -> Value {
     json!({ "status": status, "size": 1000, "sizeleft": size_left })
+}
+
+/// Returns a series of a Sonarr library with this Sonarr ID and TMDB ID, downloaded under
+/// `ROOT_FOLDER`, on the `HD-1080p` profile that the Sources of a fake app use.
+pub fn series(id: i32, tmdb_id: u32, title: &str) -> Value {
+    json!({
+        "id": id,
+        "tmdbId": tmdb_id,
+        "tvdbId": 0,
+        "imdbId": "",
+        "title": title,
+        "year": 2019,
+        "qualityProfileId": 4,
+        "rootFolderPath": ROOT_FOLDER,
+    })
+}
+
+/// Returns an episode of a Sonarr series, downloaded to `file` under `ROOT_FOLDER`, or not
+/// downloaded without one.
+pub fn episode(season: i32, number: i32, title: &str, file: Option<&str>) -> Value {
+    let episode_file = file.map(|file| json!({"path": format!("{ROOT_FOLDER}/{file}")}));
+    json!({
+        "seasonNumber": season,
+        "episodeNumber": number,
+        "title": title,
+        "airDate": "2019-05-06",
+        "hasFile": file.is_some(),
+        "episodeFile": episode_file,
+    })
 }
