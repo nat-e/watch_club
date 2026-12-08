@@ -2,15 +2,8 @@
  * Content Requests: Users request a Movie that isn't in the Library, and follow it in My Requests
  * until it's ready, as both apps show them.
  */
-import {
-  mutationOptions,
-  type QueryClient,
-  queryOptions,
-  useMutation,
-  useQuery,
-} from '@tanstack/react-query';
+import {mutationOptions, type QueryClient, queryOptions, useQuery} from '@tanstack/react-query';
 import * as api from '@watchclub/api';
-import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {longDate} from '../contents/content';
 
@@ -122,103 +115,62 @@ async function reloadRequests(queryClient: QueryClient, contentId: string): Prom
   ]);
 }
 
-/** A Completed Content Request in My Requests. */
-export interface ReadyRequestItem {
-  content: api.RequestedContent;
-  /** Whether it was Unseen when My Requests opened, which shows it as new until it closes */
-  isNew: boolean;
-}
-
-/** A Content Request in My Requests that isn't Completed yet. */
-export interface OnTheWayItem {
-  content: api.RequestedContent;
-  status: api.ContentRequestStatus;
-  /** Whether it was Unseen when My Requests opened, which shows it as new until it closes */
-  isNew: boolean;
-}
-
 /** My Requests, as its screen shows them. */
 export interface MyRequestsScreen {
   /** The progress of loading them: they load when the screen opens */
   status: 'loading' | 'failed' | 'done';
-  /** The Completed ones: the new ones first, then the last completed first */
-  ready: ReadyRequestItem[];
-  /** The others: the new ones first, then the last followed first */
-  onTheWay: OnTheWayItem[];
+  /** The Completed ones: the Unseen first, then the last completed first */
+  ready: api.ReadyRequest[];
+  /** The others: the Unseen first, then the last followed first */
+  onTheWay: api.RequestOnTheWay[];
   /** Loads them again, after they failed */
   retry: () => void;
 }
 
 /**
- * Returns My Requests, and saves that the User saw them once they load from the server, which then
- * no longer count beside its link. Those that were Unseen then stay new until the screen closes,
- * even once it reloads them.
+ * Returns My Requests. The Unseen ones stay Unseen while the User looks at them, as the count
+ * beside its link: `markRequestsSeen` saves that they saw them once they leave.
  */
 export function useMyRequests(): MyRequestsScreen {
   const myRequests = useQuery(myRequestsQuery);
-  const [newContentIds, setNewContentIds] = useState<ReadonlySet<string> | null>(null);
-  // Once, from the first answer since the screen opened, rather than from a cached one that may
-  // be older, which a failed fetch keeps: a state set while drawing, as React allows for state that
-  // follows other values
-  if (myRequests.isSuccess && myRequests.isFetchedAfterMount && newContentIds === null) {
-    setNewContentIds(
-      new Set(
-        [...myRequests.data.ready, ...myRequests.data.on_the_way]
-          .filter(request => request.is_unseen)
-          .map(request => request.content.id),
-      ),
-    );
-  }
-
-  const {mutate: saveSeen} = useMutation({
-    mutationFn: async () => {
-      await api.markMyRequestsSeen({throwOnError: true});
-    },
-    onSuccess: (_result, _variables, _onMutateResult, {client}) => {
-      client.setQueryData(unseenCountQuery.queryKey, {count: 0});
-      client.setQueryData(myRequestsQuery.queryKey, cached =>
-        cached === undefined
-          ? cached
-          : {
-              // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
-              ready: cached.ready.map(request => ({...request, is_unseen: false})),
-              on_the_way: cached.on_the_way.map(request => ({...request, is_unseen: false})),
-              // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
-            },
-      );
-    },
-  });
-  const hasNewRequests = (newContentIds?.size ?? 0) > 0;
-  useEffect(() => {
-    if (hasNewRequests) {
-      saveSeen();
-    }
-  }, [hasNewRequests, saveSeen]);
-
-  const isNew = (request: {content: api.RequestedContent}) =>
-    newContentIds?.has(request.content.id) ?? false;
-  const ready: ReadyRequestItem[] = (myRequests.data?.ready ?? []).map(request => ({
-    content: request.content,
-    isNew: isNew(request),
-  }));
-  const onTheWay: OnTheWayItem[] = (myRequests.data?.on_the_way ?? []).map(request => ({
-    content: request.content,
-    status: request.status,
-    isNew: isNew(request),
-  }));
-  // Stable, so the new ones lead, as when they first loaded
-  const newFirst = (first: {isNew: boolean}, second: {isNew: boolean}) =>
-    Number(second.isNew) - Number(first.isNew);
-  ready.sort(newFirst);
-  onTheWay.sort(newFirst);
   return {
     status: myRequests.data ? 'done' : myRequests.isError ? 'failed' : 'loading',
-    ready,
-    onTheWay,
+    ready: myRequests.data?.ready ?? [],
+    onTheWay: myRequests.data?.on_the_way ?? [],
     retry: () => {
       void myRequests.refetch();
     },
   };
+}
+
+/**
+ * Saves that the User saw their Unseen Content Requests, when they leave My Requests, so that the
+ * count beside its link and the New badges clear together. Does nothing when My Requests showed
+ * none, and leaves them Unseen when saving fails.
+ */
+export async function markRequestsSeen(queryClient: QueryClient): Promise<void> {
+  const shown = queryClient.getQueryData(myRequestsQuery.queryKey);
+  const hasUnseen =
+    shown !== undefined && [...shown.ready, ...shown.on_the_way].some(request => request.is_unseen);
+  if (!hasUnseen) {
+    return;
+  }
+
+  const {error} = await api.markMyRequestsSeen();
+  if (error) {
+    return;
+  }
+  queryClient.setQueryData(myRequestsQuery.queryKey, cached =>
+    cached === undefined
+      ? cached
+      : {
+          // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+          ready: cached.ready.map(request => ({...request, is_unseen: false})),
+          on_the_way: cached.on_the_way.map(request => ({...request, is_unseen: false})),
+          // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+        },
+  );
+  await queryClient.invalidateQueries({queryKey: unseenCountQuery.queryKey});
 }
 
 /**

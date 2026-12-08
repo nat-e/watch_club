@@ -1,12 +1,7 @@
 import {useMutation} from '@tanstack/react-query';
 import {Link} from '@tanstack/react-router';
-import type {RequestedContent} from '@watchclub/api';
-import {
-  type MyRequestsScreen,
-  type OnTheWayItem,
-  type ReadyRequestItem,
-  stopNotificationsMutation,
-} from '@watchclub/core/requests/requests';
+import type {ReadyRequest, RequestedContent, RequestOnTheWay} from '@watchclub/api';
+import {type MyRequestsScreen, stopNotificationsMutation} from '@watchclub/core/requests/requests';
 import {cn} from 'cn';
 import {DownloadIcon, XIcon} from 'lucide-react';
 import {type RefObject, useEffect, useId, useRef, useState} from 'react';
@@ -76,7 +71,7 @@ export function MyRequestsContent({myRequests}: {myRequests: MyRequestsScreen}) 
  * The Completed Content Requests the User follows, as posters in a row that scrolls sideways. Those
  * completed since they last opened My Requests lead, with a New badge.
  */
-function ReadyToWatch({requests}: {requests: ReadyRequestItem[]}) {
+function ReadyToWatch({requests}: {requests: ReadyRequest[]}) {
   const {t} = useTranslation('core');
   const headingId = useId();
   return (
@@ -85,7 +80,7 @@ function ReadyToWatch({requests}: {requests: ReadyRequestItem[]}) {
         {t($ => $.core.myRequests.readyToWatch)}
       </h2>
       <ScrollRow list>
-        {requests.map(({content, isNew}) => (
+        {requests.map(({content, is_unseen: isNew}) => (
           <li key={content.id} className="w-36 shrink-0">
             <Link
               {...contentLink(content)}
@@ -121,7 +116,7 @@ function OnTheWay({
   stoppingContentId,
   onStop,
 }: {
-  requests: OnTheWayItem[];
+  requests: RequestOnTheWay[];
   heading: RefObject<HTMLHeadingElement | null>;
   /** The Content of the Content Request the User is stopping getting notified about, if any */
   stoppingContentId?: string;
@@ -154,7 +149,7 @@ function OnTheWay({
                 >
                   {request.content.title}
                 </Link>
-                {request.isNew && <Badge>{t($ => $.core.myRequests.new)}</Badge>}
+                {request.is_unseen && <Badge>{t($ => $.core.myRequests.new)}</Badge>}
               </span>
               <RequestStatus status={request.status} className="max-w-xs" />
             </span>

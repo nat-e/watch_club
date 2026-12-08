@@ -1,13 +1,13 @@
-import {useMutation} from '@tanstack/react-query';
-import type {RequestedContent} from '@watchclub/api';
+import {useMutation, useQueryClient} from '@tanstack/react-query';
+import type {ReadyRequest, RequestedContent, RequestOnTheWay} from '@watchclub/api';
 import {
-  type OnTheWayItem,
-  type ReadyRequestItem,
+  markRequestsSeen,
   stopNotificationsMutation,
   useMyRequests,
 } from '@watchclub/core/requests/requests';
-import {router} from 'expo-router';
+import {router, useFocusEffect} from 'expo-router';
 import {SymbolView} from 'expo-symbols';
+import {useCallback} from 'react';
 import {useTranslation} from 'react-i18next';
 import {ActivityIndicator, Pressable, ScrollView, Text, View} from 'react-native';
 import {toast} from 'sonner-native';
@@ -20,11 +20,20 @@ import {ScrollRow} from '@/components/scroll-row';
 
 /**
  * My Requests, where Users follow the Content they requested: those ready to watch, then those on
- * the way. Opening it saves that the User saw the ones that became ready.
+ * the way. Leaving it saves that the User saw the Unseen ones.
  */
 export default function MyRequests() {
   const {t} = useTranslation('core');
+  const queryClient = useQueryClient();
   const {status, ready, onTheWay, retry} = useMyRequests();
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        void markRequestsSeen(queryClient);
+      },
+      [queryClient],
+    ),
+  );
 
   switch (status) {
     case 'loading':
@@ -71,7 +80,7 @@ export default function MyRequests() {
  * The Completed Content Requests the User follows, as posters in a row that scrolls sideways. Those
  * completed since they last opened My Requests lead, with a New badge.
  */
-function ReadyToWatch({requests}: {requests: ReadyRequestItem[]}) {
+function ReadyToWatch({requests}: {requests: ReadyRequest[]}) {
   const {t} = useTranslation('core');
   return (
     <View className="gap-3">
@@ -79,7 +88,7 @@ function ReadyToWatch({requests}: {requests: ReadyRequestItem[]}) {
         {t($ => $.core.myRequests.readyToWatch)}
       </Text>
       <ScrollRow contentContainerClassName="gap-4 px-4">
-        {requests.map(({content, isNew}) => (
+        {requests.map(({content, is_unseen: isNew}) => (
           <Pressable
             key={content.id}
             accessibilityRole="button"
@@ -112,7 +121,7 @@ function ReadyToWatch({requests}: {requests: ReadyRequestItem[]}) {
  * stops getting notified about each. Those followed since they last opened My Requests lead, with a
  * New badge.
  */
-function OnTheWay({requests}: {requests: OnTheWayItem[]}) {
+function OnTheWay({requests}: {requests: RequestOnTheWay[]}) {
   const {t} = useTranslation('core');
   return (
     <View className="gap-1">
@@ -134,7 +143,7 @@ function OnTheWay({requests}: {requests: OnTheWayItem[]}) {
                 <Text className="shrink text-base font-semibold text-foreground" numberOfLines={2}>
                   {request.content.title}
                 </Text>
-                {request.isNew && <NewBadge />}
+                {request.is_unseen && <NewBadge />}
               </View>
               <RequestStatus status={request.status} />
             </View>
