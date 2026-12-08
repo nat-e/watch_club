@@ -1,6 +1,6 @@
 ---
 name: implement
-description: "Implement a Linear ticket or feature: agree on a design, plan it as a LikeC4 diff, build it, review it with subagents and publish a pull request for feedback. Wait for the user to invoke lgtm."
+description: "Implement a Linear ticket or feature from its approved plan, made with the plan skill: build it, review it with subagents and publish a pull request for feedback. Wait for the user to invoke lgtm."
 disable-model-invocation: true
 argument-hint: "[ticket-id or feature]"
 ---
@@ -22,44 +22,21 @@ Use the host’s subagent completion notifications. For background commands, ret
 ## 1. Start
 
 1. If the current branch is `rust`, stop and ask the user to create a worktree with `wt switch --create <branch>` and invoke the `implement` skill there.
-2. If you were given a Linear ticket, assign it to the user and move it to In Progress.
+2. If the ticket isn't Planned, or the feature has no approved plan, plan it first with the `plan` skill.
+3. If you were given a Linear ticket, assign it to the user and move it to In Progress.
+4. Unless the plan is already in `dev/plans`, copy it there from its `Plan: <change>` document in Linear. Open the prototype it names.
 
-## 2. Research
+## 2. Build
 
-Load the `software-design` skill. Then run these searches in parallel exploration subagents (Claude: Haiku, high effort; Pi: `Explore`, which defaults to `openai/gpt-6-luna` at high thinking):
+Build what the plan describes: the user approved its decisions. Ask the user about any decision it leaves open.
 
-- The code the change touches, and how the codebase already solves similar problems.
-- The idiomatic ways to solve it with the project's stack, how top products and engineering teams solve it, and their trade-offs.
-- The UX prototype for this feature, if there is one.
+In the draft pull request's first commit, make the glossary changes from the plan's Docs section. The pull request's description links to the ticket, never to the plan's content. Update `docs/architecture` and `docs/domains` with the code, as `architecture.md` says. When the design changes as you build, update the plan as `../plan/plan.md` says, and tell the user.
 
-For each non-trivial part, draft at least two designs and compare them by interface simplicity, information hiding and corner cases.
-
-## 3. Decisions
-
-Don't follow the ticket blindly: another agent may have written it without the user's review, or it may be outdated. Challenge the parts that add significant complexity: would a small change to the prototype, or dropping support for a corner case, make the code much simpler?
-
-Ask only about decisions that change the design: technical or product choices with subtle trade-offs. Describe each option in one short sentence. Then recommend one option, and say why, in one sentence. Keep asking until every decision is settled.
-
-## 4. Plan
-
-Present the design for approval, with little prose. Leave out the UI, because the prototype shows it.
-
-When the change needs a plan, as `architecture.md` says, the plan is a LikeC4 diff:
-
-1. Write it, as `architecture.md` describes, with the changes to `docs/glossary.md`. Don't commit it yet: the user reviews it locally.
-2. Start LikeC4's viewer. Give the user the problem or feature in one or two plain sentences, and links to the views the diff changes. Describe in the chat only what the views can't show.
-3. Make the changes the user asks for in the working tree, and restart the viewer. Don't commit or push them: each push runs CI for a design that's still changing.
-4. Once the user approves the design, commit the plan and the glossary together, and push them as the first commit of the draft pull request.
-
-Otherwise, say why the change needs no plan, and present the design in the chat: the problem or feature in one or two plain sentences, and the interface changes, such as those of `packages/core`, in a ```diff block.
-
-Implement once the user approves the design. When the design changes as you build, update the diff in a commit and tell the user.
-
-## 5. Review
+## 3. Review
 
 Launch every reviewer agent, in parallel.
 
-Tell each reviewer that the user's explicit decisions, including the approved plan, are settled. List the choices you made yourself in its area as something to challenge, including where you departed from the ticket or the prototype. Don't ask a reviewer to look outside its area: each one drops findings outside it.
+Tell each reviewer that the user's explicit decisions, including the approved plan, are settled, and give it the plan's path in `dev/plans`. List the choices you made yourself in its area as something to challenge, including where you departed from the plan or the prototype. Don't ask a reviewer to look outside its area: each one drops findings outside it.
 
 Then handle the findings:
 
@@ -69,8 +46,8 @@ Then handle the findings:
 
 From now on, re-run the affected reviewers only after significant changes, on the commits since their last run.
 
-## 6. Hand off
+## 4. Hand off
 
-1. If the plan is a LikeC4 diff, apply it in a last commit, as `architecture.md` describes. Then mark the pull request ready and give the user its link.
+1. Mark the pull request ready and give the user its link.
 2. When the user asks you to check the pull request comments, address them in new commits. You may push back on a comment you think is wrong. Reply in each comment's thread. Start every reply with the active assistant’s name (`Claude:` or `Pi:`), because you post under the user's account.
 3. Keep addressing feedback. Wait for the user to invoke the `lgtm` skill before handing control to it.

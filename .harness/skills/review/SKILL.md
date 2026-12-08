@@ -3,7 +3,7 @@ name: review
 description: "Start subagents to review a PR or set of changes."
 ---
 
-Start all the relevant reviewer agents: `software-design-reviewer`and `bug-reviewer`, Rust changes with `rust-reviewer`, API changes with `openapi-reviewer`, TypeScript changes with `typescript-reviewer`, database changes with `database-reviewer`, interface text with `copywriting-reviewer`, and changes to the server, the migrations or `docs/architecture` with `architecture-reviewer`.
+Start all the relevant reviewer agents: `software-design-reviewer`and `bug-reviewer`, Rust changes with `rust-reviewer`, API changes with `openapi-reviewer`, TypeScript changes with `typescript-reviewer`, database changes with `database-reviewer`, interface text with `copywriting-reviewer`, and changes to the server, the migrations, `docs/architecture` or `docs/domains` with `architecture-reviewer`.
 
 Give each reviewer the change and the context it needs, tell it explicitely to only focus on its area of expertise, and not to review bug, behavior or other general-purpose review unless it is it's area of focus.
 

@@ -19,10 +19,12 @@
 - Never run the server or the web app another way, such as with `cargo run`, `vite` or `nohup`. Never stop a process by name, such as with `pkill` or `killall`: it stops other worktrees' processes too. `process-compose` only reaches this worktree's
 - Never stop or restart the Docker containers, such as Postgres: all the worktrees share them
 
-## Plans
+## Tickets and Plans
 
-- Linear tickets describe only the outcome: the agent that implements a ticket designs the change with the `implement` skill.
-- Read `.harness/skills/implement/architecture.md` before changing `docs/architecture`: it describes how to write the model and its plans.
+- Tickets live in Linear, in the Watch Club team. They're short, as the `tickets` skill says: a bug, or an idea in a few sentences. New tickets go in Backlog: they're not planned yet.
+- The `plan` skill settles a ticket's design with the user, saves the plan as a document attached to the ticket, and moves the ticket to Planned. The `implement` skill builds a Planned ticket.
+- Read `.harness/skills/plan/plan.md` before writing a plan, and `.harness/skills/implement/architecture.md` before changing `docs/architecture` or `docs/domains`.
+- Plans never go in the repository, which is public: they live in `dev/plans`, which Git ignores, then in Linear.
 
 ## Rules
 
