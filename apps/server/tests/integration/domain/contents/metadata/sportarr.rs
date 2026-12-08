@@ -1,4 +1,7 @@
-use std::num::NonZeroU32;
+use std::{
+    num::NonZeroU32,
+    time::{Duration, Instant},
+};
 
 use jiff::civil::date;
 use serde_json::{Value, json};
@@ -203,4 +206,70 @@ async fn fetch_sports_event_is_none_when_sportarr_doesnt_know_the_id() {
         .unwrap();
 
     assert_eq!(found, None);
+}
+
+/// Answers sportarr.net's lookups of an event `times` times, or every time, with a 429 that asks
+/// to wait `retry_after` seconds, as past 20 lookups a minute.
+async fn limit_lookups(sportarr: &FakeSportarr, retry_after: &str, times: Option<u64>) {
+    let mock = Mock::given(method("GET"))
+        .and(path("/lookup/event/ev-575969"))
+        .respond_with(ResponseTemplate::new(429).insert_header("Retry-After", retry_after))
+        .with_priority(1);
+    let mock = match times {
+        Some(times) => mock.up_to_n_times(times),
+        None => mock,
+    };
+    mock.mount(&sportarr.server).await;
+}
+
+#[tokio::test]
+async fn fetch_sports_event_waits_the_time_sportarr_asks_when_it_limits_lookups() {
+    let sportarr = FakeSportarr::start().await;
+    limit_lookups(&sportarr, "1", Some(1)).await;
+    sportarr
+        .answer("/lookup/event/ev-575969", fixture("event"))
+        .await;
+
+    let started = Instant::now();
+    let event = sportarr
+        .client()
+        .fetch_sports_event(&SportarrId::new("ev-575969"))
+        .await
+        .unwrap();
+
+    assert!(event.is_some());
+    assert!(started.elapsed() >= Duration::from_secs(1));
+    assert_eq!(sportarr.server.received_requests().await.unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn fetch_sports_event_fails_when_sportarr_still_limits_lookups_after_3_waits() {
+    let sportarr = FakeSportarr::start().await;
+    limit_lookups(&sportarr, "0", None).await;
+
+    let error = sportarr
+        .client()
+        .fetch_sports_event(&SportarrId::new("ev-575969"))
+        .await
+        .unwrap_err();
+
+    let error = format!("{error:#}");
+    assert!(error.contains("429 Too Many Requests"), "{error}");
+    assert_eq!(sportarr.server.received_requests().await.unwrap().len(), 4);
+}
+
+#[tokio::test]
+async fn fetch_sports_event_fails_at_once_when_sportarr_asks_to_wait_over_a_minute() {
+    let sportarr = FakeSportarr::start().await;
+    limit_lookups(&sportarr, "61", None).await;
+
+    let error = sportarr
+        .client()
+        .fetch_sports_event(&SportarrId::new("ev-575969"))
+        .await
+        .unwrap_err();
+
+    let error = format!("{error:#}");
+    assert!(error.contains("429 Too Many Requests"), "{error}");
+    assert_eq!(sportarr.server.received_requests().await.unwrap().len(), 1);
 }
