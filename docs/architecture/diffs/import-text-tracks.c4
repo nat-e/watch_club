@@ -1,0 +1,135 @@
+// The plan of WC-154: Media Imports read the subtitles of each video they read, and each new or
+// changed Subtitle File, with ffprobe, and save them as Text Tracks, corrected with what titles,
+// names and line counts say. Views it changes: import-movies, library-media-files-import,
+// library-media-files-identify-candidate and library-media-files-store-save.
+diff import-text-tracks 'Import the Text Tracks of Media Files and Subtitle Files' {
+  remove {
+    watchclub.server.domains.library -> filesystem 'checks and reads the videos of the Sources\' files'
+  }
+
+  add {
+    watchclub.server.domains.library -> filesystem 'checks and reads the videos and Subtitle Files of the Sources\' files' {
+      technology 'file system, ffprobe'
+    }
+
+    // The Library domain's code
+    extend watchclub.server.domains.library.media_files.identify_candidate {
+      metadata {
+        signature '(folder, scope, candidate, saved_file, counts) -> Option<MediaFileToSave>'
+        doc 'Checks the candidate\'s files on disk, against the Media File saved at its path, if any, and returns what to save: its video read when it\'s new, changed or the scope is All, and matched when it\'s new, and its Subtitle Files read on the same terms.'
+      }
+    }
+
+    extend watchclub.server.domains.library.media_files_store.list_saved {
+      metadata {
+        doc 'Returns the Source\'s Media Files by path, with their `FileStamp` and duration, and their Subtitle Files\' `FileStamp`.'
+      }
+    }
+
+    extend watchclub.server.domains.library.media_files_store.save {
+      metadata {
+        signature '(source_id, files) -> u64'
+        doc 'Saves a batch of the Source\'s files as Media Files, as each one\'s `VideoUpdate` says, with their Subtitle Files and the Text Tracks read, in one transaction, and returns how many Subtitle Files it removed.'
+      }
+    }
+
+    extend watchclub.server.domains.library.media_files_disk {
+      subtitle_label = function 'subtitle_label' {
+        metadata {
+          signature '(video_path, subtitle_path) -> &str'
+          doc 'Returns what a Subtitle File\'s name adds to its video\'s, such as `fr.forced` for `Amélie (2001).fr.forced.srt`.'
+          visibility 'pub(super)'
+        }
+      }
+    }
+
+    extend watchclub.server.domains.library.tracks {
+      metadata {
+        doc 'The Video, Audio and Text Tracks of Media Files, as ffprobe reads them from a video or a Subtitle File, corrected with what their titles and names say.'
+      }
+      read_subtitle_file = function 'read_subtitle_file' {
+        metadata {
+          signature '(path, label, video_duration) -> Vec<TextTrack>'
+          doc 'Reads the Subtitle File with ffprobe, within 2 minutes, and returns its Text Tracks, corrected with what its label says and its lines per minute of its video.'
+          visibility 'pub(in crate::domain::library)'
+        }
+      }
+    }
+
+    extend watchclub.server.domains.library.tracks.VideoContents {
+      text_tracks = field 'text_tracks' {
+        metadata { type 'Vec<TextTrack>' doc 'Those in the video, without its Subtitle Files\'' }
+      }
+    }
+
+    extend watchclub.server.domains.library.tracks_ffprobe {
+      metadata {
+        doc 'ffprobe, which reads what a video or a subtitle file holds: its format and streams, in JSON whose numbers come as text, and whose details hide in tags and side data, which this module reads.'
+      }
+      probe_subtitle_file = function 'probe_subtitle_file' {
+        metadata {
+          signature '(path) -> Probe'
+          doc 'Runs ffprobe on the subtitle file, and returns what it says of its format and streams, with the packets of each stream counted: its lines.'
+          visibility 'pub(super)'
+        }
+      }
+    }
+
+    extend watchclub.server.domains.library.tracks_titles {
+      metadata {
+        doc 'What the title of a track says of it, such as "French VFQ", "Director\'s Commentary" or "English SDH": its language and region, and whether it\'s a commentary, an audio description, forced or SDH.'
+      }
+      says_forced = function 'Title::says_forced' {
+        metadata {
+          signature '() -> Option<bool>'
+          doc 'Returns whether the title says the track is forced, or full, which wins, or None when it says neither.'
+          visibility 'pub(super)'
+        }
+      }
+      says_sdh = function 'Title::says_sdh' {
+        metadata {
+          signature '(language) -> bool'
+          doc 'Returns whether the title says the track is an SDH Text Track, which `hi` says unless the track is in Hindi.'
+          visibility 'pub(super)'
+        }
+      }
+    }
+
+    // The tables
+    extend watchclub.database {
+      text_tracks = table 'text_tracks' {
+        metadata {
+          domain 'library'
+          doc 'A Text Track is unique by its Media File, its Subtitle File or none, and its stream'
+        }
+        id = column 'id' { metadata { type 'uuid, primary key' } }
+        media_file_id = column 'media_file_id' { metadata { type 'uuid, foreign key' } }
+        subtitle_file_id = column 'subtitle_file_id' {
+          metadata { type 'uuid, foreign key' doc 'the Subtitle File it\'s in, or none in the video' }
+        }
+        stream_index = column 'stream_index' {
+          metadata { type 'integer' doc 'in its file: the video or its Subtitle File' }
+        }
+        codec = column 'codec' {
+          metadata { type 'text' doc 'such as subrip, or hdmv_pgs_subtitle for pictures' }
+        }
+        language = column 'language' {
+          metadata { type 'text' doc 'BCP 47, with its region or script, such as pt-BR' }
+        }
+        title_ = column 'title' {
+          metadata {
+            type 'text'
+            doc 'as the file names it, or what its Subtitle File\'s name adds to its video\'s, such as fr.forced'
+          }
+        }
+        is_default = column 'is_default' { metadata { type 'boolean' } }
+        is_forced = column 'is_forced' { metadata { type 'boolean' } }
+        is_sdh = column 'is_sdh' { metadata { type 'boolean' } }
+      }
+    }
+
+    // Foreign keys
+    watchclub.database.text_tracks.media_file_id -> watchclub.database.media_files.id
+    watchclub.database.text_tracks.subtitle_file_id -> watchclub.database.subtitle_files.id
+  }
+}
