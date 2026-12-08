@@ -26,7 +26,8 @@ use crate::{
 ///
 /// Sonarr lists its series with no paging, then the episodes of one series at a time, with their
 /// files: a file holds one or more episodes. A series whose episodes Sonarr fails to list is
-/// skipped and logged: its files aren't listed, so the import leaves them as they are.
+/// skipped and logged: its files aren't listed, so the import leaves those still on disk as they
+/// are.
 #[tracing::instrument(skip_all, fields(source.id = %id))]
 pub(in crate::domain::sources) async fn list_import_candidates(
     db: &Pool,

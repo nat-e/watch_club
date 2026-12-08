@@ -323,7 +323,7 @@ async fn save_parts(transaction: &mut Transaction, files: &[SavedFile<'_>]) -> a
 
     // Two Sources can bring the same Media, so their imports must take it in one order, here by
     // ID, or they deadlock. The lock holds them until the transaction ends, so a Media deleted
-    // meanwhile is left out of everything below and its files stay Unmatched
+    // meanwhile is left out of everything below, and the files don't get its Parts
     sqlx::query_scalar!(
         "SELECT id FROM media WHERE id = ANY($1) ORDER BY id FOR KEY SHARE",
         &matched_media_ids as &[MediaId],
@@ -352,7 +352,7 @@ async fn save_parts(transaction: &mut Transaction, files: &[SavedFile<'_>]) -> a
     .await
     .context("failed to save the Parts the files hold")?;
 
-    // A Media gone before the lock has no Part, which leaves its file Unmatched
+    // A Media gone before the lock has no Part, which its files don't get
     sqlx::query!(
         r#"
         INSERT INTO media_file_parts (media_file_id, media_part_id)

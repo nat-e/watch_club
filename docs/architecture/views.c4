@@ -1203,7 +1203,7 @@ views {
 
       Radarr has no paging, and Sonarr lists a series\' episodes one series at a time, so each call
       gets 1 minute. A series whose episodes Sonarr fails to list is skipped and logged: its files
-      aren\'t listed, so they stay as they are.
+      aren\'t listed, so those still on disk stay as they are.
     '''
     variant sequence
 
@@ -1390,7 +1390,7 @@ views {
     watchclub.server.domains.library.media_files -> watchclub.server.domains.library.media_files_store 'save(source_id, files)'
     try 'transaction' {
       watchclub.server.domains.library.media_files_store -> watchclub.database 'inserts or updates the Media Files whose video was read, by path, with their FileStamp, format, duration and bit rate, and finds the others'
-      watchclub.server.domains.library.media_files_store -> watchclub.database 'locks the Media the new files matched, by ID, and leaves out those deleted meanwhile, whose files stay Unmatched'
+      watchclub.server.domains.library.media_files_store -> watchclub.database 'locks the Media the new files matched, by ID, and leaves out those deleted meanwhile, whose Parts the files don\'t get'
       watchclub.server.domains.library.media_files_store -> watchclub.database 'links the new files to the Parts they hold, which it inserts unless they exist'
       watchclub.server.domains.library.media_files_store -> watchclub.database 'replaces the Video, Audio and Text Tracks in the videos read'
       watchclub.server.domains.library.media_files_store -> watchclub.database 'inserts or updates their Subtitle Files by path, and deletes their others'
