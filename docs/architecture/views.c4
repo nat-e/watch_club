@@ -620,7 +620,8 @@ views {
       its file in, as in [[view:import-movies]], and the next run completes its Content Request.
       The Request Subscribers see how many are Unseen beside My Requests\' link, which the apps ask
       for again every minute, so that it shows a completed one on any screen, and follow
-      them there: opening it saves that they saw them. While one of their Content Requests is
+      them there, where the Unseen ones show as new: leaving it saves that they saw them, so that
+      the count and the New badges clear together. While one of their Content Requests is
       Searching, Downloading or Importing, My Requests asks for them again every 10 seconds, as does
       the page of its Content. The mobile app works the same way.
     '''
@@ -656,17 +657,18 @@ views {
     }
     watchclub.server.domains.requests -> watchclub.database 'reads the Content Requests the User follows, with their Content and Source Requests'
     watchclub.web <- watchclub.server.api 'those ready to watch, and those on the way with their Content Request Status, the Unseen first'
-    opt 'some are Unseen' {
-      watchclub.web -> watchclub.server.api 'POST /api/me/requests/seen'
-      watchclub.server.api -> watchclub.server.domains.requests 'requests::mark_seen(user_id)'
-      watchclub.server.domains.requests -> watchclub.database 'saves when the User saw their Unseen Content Requests'
-    }
     user -> watchclub.web 'stops getting notified about one'
     watchclub.web -> watchclub.server.api 'DELETE /api/me/requests/{content_id}' {
       technology 'content_id'
     }
     watchclub.server.api -> watchclub.server.domains.requests 'requests::stop_getting_notified(user_id, content_id)'
     watchclub.server.domains.requests -> watchclub.database 'removes the User from its Request Subscribers'
+    user -> watchclub.web 'leaves My Requests'
+    opt 'some were Unseen' {
+      watchclub.web -> watchclub.server.api 'POST /api/me/requests/seen'
+      watchclub.server.api -> watchclub.server.domains.requests 'requests::mark_seen(user_id)'
+      watchclub.server.domains.requests -> watchclub.database 'saves when the User saw their Unseen Content Requests'
+    }
   }
 
   // 6. The calls of the domains that the use cases open
