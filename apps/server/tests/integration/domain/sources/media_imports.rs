@@ -78,8 +78,17 @@ fn amelie(file_name: &str) -> String {
 
 /// Creates a Filesystem Source of the Movies in the folder, and returns its ID.
 async fn create_folder_source(db: &Pool, folder: &SourceFolder) -> SourceId {
+    create_folder_source_of(db, folder, MediaType::Movie).await
+}
+
+/// Creates a Filesystem Source of the folder, whose files have the Media Type, and returns its ID.
+async fn create_folder_source_of(
+    db: &Pool,
+    folder: &SourceFolder,
+    media_type: MediaType,
+) -> SourceId {
     let path = AbsoluteFolder::parse(folder.path()).await.unwrap();
-    sources::filesystem::create(db, MediaType::Movie, path)
+    sources::filesystem::create(db, media_type, path)
         .await
         .unwrap()
         .id()
@@ -1157,6 +1166,49 @@ async fn stops_and_removes_no_file_when_radarr_doesnt_answer(db: PgPool) {
 }
 
 #[database_test]
+async fn imports_the_tv_show_episodes_of_a_folder(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    tmdb.answer_fixtures().await;
+    let folder = SourceFolder::new();
+    let season = format!(
+        "Chernobyl (2019) {{tmdb-{}}}/Season 01",
+        fake_tmdb::TV_SHOW_ID
+    );
+    let one_episode = format!("{season}/Chernobyl - S01E01.mkv");
+    let two_episodes =
+        format!("{season}/Chernobyl - S01E02-E03 - Please Remain Calm + Open Wide, O Earth.mkv");
+    let not_at_tmdb = format!("{season}/Chernobyl - S01E06.mkv");
+    let no_episode = format!("{season}/Chernobyl.mkv");
+    for file in [&one_episode, &two_episodes, &not_at_tmdb, &no_episode] {
+        folder.write_video(file, videos::short());
+    }
+    let source_id = create_folder_source_of(&db, &folder, MediaType::TvShowEpisode).await;
+
+    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        media_files(&db, source_id).await,
+        [
+            (no_episode, false),
+            (one_episode.clone(), true),
+            (two_episodes.clone(), true),
+            (not_at_tmdb, false),
+        ]
+    );
+    assert_eq!(
+        episode_parts(&db, source_id).await,
+        [
+            (one_episode, 1, 1, 1),
+            (two_episodes.clone(), 1, 2, 1),
+            (two_episodes, 1, 3, 1),
+        ]
+    );
+}
+
+#[database_test]
 async fn imports_the_files_of_the_tv_show_episodes_sonarr_downloaded_to_its_root_folder(
     db: PgPool,
 ) {
@@ -1195,7 +1247,12 @@ async fn imports_the_files_of_the_tv_show_episodes_sonarr_downloaded_to_its_root
     sonarr
         .answer_episodes(
             2,
-            vec![fake_servarr::episode(1, 1, "Pilot", Some(on_another_profile))],
+            vec![fake_servarr::episode(
+                1,
+                1,
+                "Pilot",
+                Some(on_another_profile),
+            )],
         )
         .await;
     let source_id = create_servarr_source(&db, &sonarr, &folder).await;
@@ -1341,16 +1398,10 @@ async fn queue_refuses_a_source_that_cant_import_yet(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let sportarr = FakeServarr::sportarr().await;
     let folder = SourceFolder::new();
-    let tv_shows = sources::filesystem::create(
-        &db,
-        MediaType::TvShowEpisode,
-        AbsoluteFolder::parse(folder.path()).await.unwrap(),
-    )
-    .await
-    .unwrap();
+    let sports_events = create_folder_source_of(&db, &folder, MediaType::SportsEvent).await;
     let sportarr_source = create_servarr_source(&db, &sportarr, &folder).await;
 
-    for source_id in [tv_shows.id(), sportarr_source] {
+    for source_id in [sports_events, sportarr_source] {
         let refused = media_imports::queue(&db, source_id, ImportScope::NewAndChanged).await;
 
         assert!(

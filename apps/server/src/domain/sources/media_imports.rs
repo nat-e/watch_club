@@ -161,9 +161,9 @@ async fn list_import_candidates(
     source: &Source,
 ) -> anyhow::Result<Vec<ImportCandidate>> {
     match source {
-        Source::Filesystem { path, .. } => {
-            filesystem::list_import_candidates(Path::new(path.as_str())).await
-        }
+        Source::Filesystem {
+            path, media_type, ..
+        } => filesystem::list_import_candidates(Path::new(path.as_str()), *media_type).await,
         Source::Servarr {
             id,
             app: ServarrApp::Radarr,

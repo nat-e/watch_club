@@ -1,17 +1,21 @@
-//! What a file's path names: its Movie's title, year and IDs, and which files and folders an
-//! import skips.
+//! What a file's path names: its Movie's title, year and IDs, or its TV Show's and the TV Show
+//! Episodes it holds, and which files and folders an import skips.
 //!
 //! A port of Jellyfin's naming rules, through Phoenix: `CleanDateTimes` takes the year out of a
-//! file's name, `CleanStrings` strips the quality and release details around the title, and the
-//! bracket forms, such as `{tmdb-603}`, give the IDs. They need lookarounds, so they use
-//! `fancy-regex` rather than the regex crate.
+//! file's name, `CleanStrings` strips the quality and release details around the title, the
+//! bracket forms, such as `{tmdb-603}`, give the IDs, `EpisodeExpressions` read a TV Show
+//! Episode's season and number, such as `S01E02`, and `SeasonPathParser` tells a season's folder.
+//! They need lookarounds, so they use `fancy-regex` rather than the regex crate.
 
 use std::{path::Path, sync::LazyLock};
 
 use fancy_regex::Regex;
 
 use crate::{
-    domain::contents::{matching::MovieIdentity, metadata::TmdbId},
+    domain::contents::{
+        matching::{EpisodeIdentity, MovieIdentity, TvShowEpisodesIdentity, TvShowIdentity},
+        metadata::TmdbId,
+    },
     utils::filesystem::{extension, stem},
 };
 
@@ -131,13 +135,92 @@ static CLEAN_STRINGS: LazyLock<[Regex; 6]> = LazyLock::new(|| {
     ]
 });
 
-/// An ID written in brackets, such as `{tmdb-603}`, `[tmdbid=603]` or `[imdbid-tt0133093]`
+/// An ID written in brackets, such as `{tmdb-603}`, `[tvdbid=73378]` or `[imdbid-tt0133093]`
 static BRACKET_ID: LazyLock<Regex> = LazyLock::new(|| {
-    regex(r"(?i)[\[\(\{]\s*(tmdbid|tmdb|imdbid|imdb)\s*[=\-\s]\s*([^\]\)\}]+?)\s*[\]\)\}]")
+    regex(
+        r"(?i)[\[\(\{]\s*(tmdbid|tmdb|tvdbid|tvdb|imdbid|imdb)\s*[=\-\s]\s*([^\]\)\}]+?)\s*[\]\)\}]",
+    )
 });
 
 /// An IMDb ID on its own, which says what it is, unlike a TMDB ID
 static BARE_IMDB_ID: LazyLock<Regex> = LazyLock::new(|| regex(r"tt\d{7,8}"));
+
+/// Jellyfin's `EpisodeExpressions` that give a season and an episode number, in Jellyfin's order:
+/// the first that matches a file's name wins. Each runs on the name after a `/`, which their `.*/`
+/// expects. Those that give no season, such as an air date or an absolute number, are left out:
+/// their files can't match a TV Show Episode
+static EPISODE_EXPRESSIONS: LazyLock<[Regex; 7]> = LazyLock::new(|| {
+    [
+        // S01E02, with the TV Show's name before it
+        regex(
+            r".*/(?<seriesname>((?![Ss]([0-9]+)[\]\[ ._-]*[Ee]([0-9]+))[^/])*)?[Ss](?<seasonnumber>[0-9]+)[\]\[ ._-]*[Ee](?<epnumber>[0-9]+)([^/]*)$",
+        ),
+        // Show Season 1 Episode 2
+        regex(
+            r".*/((?<seriesname>[^/]+?)\s)?[Ss](?:eason)?\s*(?<seasonnumber>[0-9]+)\s+[Ee](?:pisode)?\s*(?<epnumber>[0-9]+).*$",
+        ),
+        // 1x02, with the TV Show's name before it
+        regex(
+            r".*/(?<seriesname>((?![sS]?[0-9]{1,4}[xX][0-9]{1,3})[^/])*)?(?:[sS]?(?<seasonnumber>[0-9]{1,4})[xX](?<epnumber>[0-9]+))[^/]*$",
+        ),
+        regex(
+            r".*/(?<seriesname>[^/]*)[sS](?<seasonnumber>[0-9]{1,4})[xX.]?[eE](?<epnumber>[0-9]+)[^/]*$",
+        ),
+        // 1x02 after a separator, such as `.1x02a`
+        regex(
+            r"[/._ \[\(-](?<seasonnumber>[0-9]+)x(?<epnumber>[0-9]+)(?:(?:[a-i]|\.[1-9])(?![0-9]))?([^/]*)$",
+        ),
+        regex(r".*/[sS]?(?<seasonnumber>[0-9]+)[xX](?<epnumber>[0-9]+)[^/]*$"),
+        regex(r".*/[sS](?<seasonnumber>[0-9]+)[xX]?[eE](?<epnumber>[0-9]+)[^/]*$"),
+    ]
+});
+
+/// Jellyfin's `MultipleEpisodeExpressions`, then Sonarr's Duplicate style, `S01E01 - S01E02`, which
+/// Jellyfin doesn't read: the last episode of a range, such as `S01E01-E03`. `(?![0-9iIpP])` keeps
+/// a resolution, such as `-1080p`, from ending a range
+static MULTIPLE_EPISODE_EXPRESSIONS: LazyLock<[Regex; 11]> = LazyLock::new(|| {
+    [
+        regex(
+            r".*/[sS]?(?<seasonnumber>[0-9]{1,4})[xX](?<epnumber>[0-9]{1,3})((-| - )[0-9]{1,4}[eExX](?<endingepnumber>[0-9]{1,3})(?![0-9iIpP]))+[^/]*$",
+        ),
+        regex(
+            r".*/[sS]?(?<seasonnumber>[0-9]{1,4})[xX](?<epnumber>[0-9]{1,3})((-| - )[0-9]{1,4}[xX][eE](?<endingepnumber>[0-9]{1,3})(?![0-9iIpP]))+[^/]*$",
+        ),
+        regex(
+            r".*/[sS]?(?<seasonnumber>[0-9]{1,4})[xX](?<epnumber>[0-9]{1,3})((-| - )?[xXeE](?<endingepnumber>[0-9]{1,3})(?![0-9iIpP]))+[^/]*$",
+        ),
+        regex(
+            r".*/[sS]?(?<seasonnumber>[0-9]{1,4})[xX](?<epnumber>[0-9]{1,3})(-[xE]?[eE]?(?<endingepnumber>[0-9]{1,3})(?![0-9iIpP]))+[^/]*$",
+        ),
+        regex(
+            r".*/(?<seriesname>((?![sS]?[0-9]{1,4}[xX][0-9]{1,3})[^/])*)?([sS]?(?<seasonnumber>[0-9]{1,4})[xX](?<epnumber>[0-9]{1,3}))((-| - )[0-9]{1,4}[xXeE](?<endingepnumber>[0-9]{1,3})(?![0-9iIpP]))+[^/]*$",
+        ),
+        regex(
+            r".*/(?<seriesname>((?![sS]?[0-9]{1,4}[xX][0-9]{1,3})[^/])*)?([sS]?(?<seasonnumber>[0-9]{1,4})[xX](?<epnumber>[0-9]{1,3}))((-| - )[0-9]{1,4}[xX][eE](?<endingepnumber>[0-9]{1,3})(?![0-9iIpP]))+[^/]*$",
+        ),
+        regex(
+            r".*/(?<seriesname>((?![sS]?[0-9]{1,4}[xX][0-9]{1,3})[^/])*)?([sS]?(?<seasonnumber>[0-9]{1,4})[xX](?<epnumber>[0-9]{1,3}))((-| - )?[xXeE](?<endingepnumber>[0-9]{1,3})(?![0-9iIpP]))+[^/]*$",
+        ),
+        regex(
+            r".*/(?<seriesname>((?![sS]?[0-9]{1,4}[xX][0-9]{1,3})[^/])*)?([sS]?(?<seasonnumber>[0-9]{1,4})[xX](?<epnumber>[0-9]{1,3}))(-[xX]?[eE]?(?<endingepnumber>[0-9]{1,3})(?![0-9iIpP]))+[^/]*$",
+        ),
+        regex(
+            r".*/(?<seriesname>[^/]*)[sS](?<seasonnumber>[0-9]{1,4})[xX\.]?[eE](?<epnumber>[0-9]{1,3})((-| - )?[xXeE](?<endingepnumber>[0-9]{1,3})(?![0-9iIpP]))+[^/]*$",
+        ),
+        regex(
+            r".*/(?<seriesname>[^/]*)[sS](?<seasonnumber>[0-9]{1,4})[xX\.]?[eE](?<epnumber>[0-9]{1,3})(-[xX]?[eE]?(?<endingepnumber>[0-9]{1,3})(?![0-9iIpP]))+[^/]*$",
+        ),
+        regex(
+            r".*/(?<seriesname>[^/]*)[sS](?<seasonnumber>[0-9]{1,4})[eE](?<epnumber>[0-9]{1,3})([ ._-]+[sS][0-9]{1,4}[eE](?<endingepnumber>[0-9]{1,3})(?![0-9iIpP]))+[^/]*$",
+        ),
+    ]
+});
+
+/// Jellyfin's `SeasonPathParser`: a season's folder named `S` and its number, such as `S01`, or
+/// `Season`, `Series` or `S` and its number, such as `Season 1`
+static SEASON_PREFIX: LazyLock<Regex> =
+    LazyLock::new(|| regex(r"^[sS]\d{1,4}(?!\d|[eE]\d)(?=\.|_|-|\[|\]|\s|$)"));
+static SEASON_WORD: LazyLock<Regex> = LazyLock::new(|| regex(r"(?i)^(season|series|s)\s*\d+$"));
 
 /// Runs of spaces, which separators leave behind
 static SPACES: LazyLock<Regex> = LazyLock::new(|| regex(r"\s+"));
@@ -168,14 +251,174 @@ pub(super) fn movie_identity(path: &Path) -> MovieIdentity {
         .and_then(Path::file_name)
         .and_then(|folder| folder.to_str())
         .and_then(|folder| title_and_year(folder).1);
-    let (tmdb_id, imdb_id) = external_ids(&path.to_string_lossy());
+    let ids = PathIds::read(&path.to_string_lossy());
 
     MovieIdentity {
-        tmdb_id,
-        imdb_id,
+        tmdb_id: ids.tmdb,
+        imdb_id: ids.imdb,
         title,
         year: year.or(folder_year),
     }
+}
+
+/// Returns what a video's path says of its TV Show Episodes: the season and number of each, and
+/// its title, that its name gives, and the title and year of its TV Show's folder, a season
+/// folder's parent, and the IDs written anywhere in the path. `folder` is the Source's.
+///
+/// The TV Show of a file right in the Source's folder, or in a season folder there, is the one its
+/// name gives before its numbers, such as `Bonanza` for `Bonanza - S01E26.mkv`.
+pub(super) fn tv_show_episodes_identity(folder: &Path, path: &Path) -> TvShowEpisodesIdentity {
+    let file_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("");
+    let episode_name = EpisodeName::parse(file_name);
+    let ids = PathIds::read(&path.to_string_lossy());
+
+    // A folder's IDs aren't part of the TV Show's title, which the search for it takes
+    let (title, year) = match tv_show_folder_name(folder, path) {
+        Some(name) => title_and_year(&BRACKET_ID.replace_all(name, "")),
+        None => (
+            episode_name
+                .as_ref()
+                .and_then(|name| name.tv_show_title.clone()),
+            None,
+        ),
+    };
+
+    TvShowEpisodesIdentity {
+        tv_show: TvShowIdentity {
+            tmdb_id: ids.tmdb,
+            tvdb_id: ids.tvdb,
+            imdb_id: ids.imdb,
+            title,
+            year,
+        },
+        episodes: episode_name
+            .map(EpisodeName::into_episodes)
+            .unwrap_or_default(),
+    }
+}
+
+/// What a video's name says of the TV Show Episodes it holds, such as
+/// `The Office (US) - S04E01-E02 - Fun Run.mkv`.
+#[derive(Debug, PartialEq, Eq)]
+struct EpisodeName {
+    /// The TV Show's name before the numbers, if any
+    tv_show_title: Option<String>,
+    season_number: i32,
+    /// The first and last episodes of the range it holds, the same for one episode
+    first_episode: i32,
+    last_episode: i32,
+    /// The text after the numbers, without the release details
+    title: Option<String>,
+}
+
+impl EpisodeName {
+    /// Reads the name of a video, or returns None when it gives no season and episode, with the
+    /// first of `EPISODE_EXPRESSIONS` that matches.
+    fn parse(file_name: &str) -> Option<Self> {
+        // The expressions expect a `/` before the name
+        let name = format!("/{}", drop_extension(file_name));
+        let found = EPISODE_EXPRESSIONS
+            .iter()
+            .find_map(|rule| rule.captures(&name).ok().flatten())?;
+        let season_number = found.name("seasonnumber")?.as_str().parse().ok()?;
+        let first = found.name("epnumber")?;
+        let first_episode = first.as_str().parse().ok()?;
+
+        let (last_episode, numbers_end) =
+            last_episode(&name, first_episode).unwrap_or((first_episode, first.end()));
+        // Sonarr puts the release details in brackets after the title: `Fun Run [WEBDL-1080p]`
+        let title = name[numbers_end..].split('[').next().and_then(clean_title);
+
+        Some(Self {
+            tv_show_title: found
+                .name("seriesname")
+                .and_then(|series| clean_title(series.as_str())),
+            season_number,
+            first_episode,
+            last_episode,
+            title,
+        })
+    }
+
+    /// Returns the TV Show Episodes the name gives, in watching order.
+    ///
+    /// Sonarr joins the titles of a file's episodes with ` + `, but names the halves of one story
+    /// by their shared title, `Fun Run` for "Fun Run (1)" and "Fun Run (2)": each half gets its
+    /// part number back.
+    fn into_episodes(self) -> Vec<EpisodeIdentity> {
+        let numbers: Vec<i32> = (self.first_episode..=self.last_episode).collect();
+        let titles: Vec<Option<String>> = match &self.title {
+            Some(title) if numbers.len() > 1 => {
+                let joined: Vec<&str> = title.split(" + ").collect();
+                if joined.len() == numbers.len() {
+                    joined.into_iter().map(|one| Some(one.to_owned())).collect()
+                } else {
+                    (1..=numbers.len())
+                        .map(|part| Some(format!("{title} ({part})")))
+                        .collect()
+                }
+            }
+            title => vec![title.clone(); numbers.len()],
+        };
+
+        numbers
+            .into_iter()
+            .zip(titles)
+            .map(|(episode_number, title)| EpisodeIdentity {
+                season_number: self.season_number,
+                episode_number,
+                title,
+                air_date: None,
+            })
+            .collect()
+    }
+}
+
+/// Returns the last episode of the range a name holds, after the first, with where its number
+/// ends, or None when it holds one episode.
+fn last_episode(name: &str, first_episode: i32) -> Option<(i32, usize)> {
+    MULTIPLE_EPISODE_EXPRESSIONS.iter().find_map(|rule| {
+        let found = rule.captures(name).ok().flatten()?;
+        let last = found.name("endingepnumber")?;
+        let number: i32 = last.as_str().parse().ok()?;
+        // A range can't end before it starts: `S03E21 - E2` is a title
+        (number >= first_episode).then_some((number, last.end()))
+    })
+}
+
+/// Returns the name of the TV Show's folder of the video at the path: its folder, or the parent of
+/// its season folder, or None when that's the Source's folder.
+fn tv_show_folder_name<'a>(folder: &Path, path: &'a Path) -> Option<&'a str> {
+    let parent = path.parent()?;
+    let parent_name = parent.file_name()?.to_str()?;
+    let tv_show_folder = if parent != folder && is_season_folder(parent_name) {
+        parent.parent()?
+    } else {
+        parent
+    };
+
+    if tv_show_folder == folder || !tv_show_folder.starts_with(folder) {
+        return None;
+    }
+    tv_show_folder.file_name()?.to_str()
+}
+
+/// Returns whether the folder holds a season of a TV Show, from its name, such as `Season 1`,
+/// `S01`, `01` or `Specials`.
+fn is_season_folder(name: &str) -> bool {
+    let lowercase = name.to_lowercase();
+    let digits: String = name
+        .chars()
+        .filter(|character| !matches!(character, ' ' | '.' | '_' | '-' | '[' | ']'))
+        .collect();
+
+    lowercase == "specials"
+        || (!digits.is_empty() && digits.chars().all(|character| character.is_ascii_digit()))
+        || SEASON_PREFIX.is_match(name).unwrap_or(false)
+        || SEASON_WORD.is_match(name).unwrap_or(false)
 }
 
 /// Returns the title and the year a file's name gives: the year it holds, and the name around it
@@ -213,21 +456,33 @@ fn clean_title(text: &str) -> Option<String> {
     (!title.is_empty()).then_some(title)
 }
 
-/// Returns the TMDB ID and the IMDb ID the text names, such as `{tmdb-603}` or `tt0133093` in a
-/// path. Only the bracket forms give a TMDB ID, as a bare number could be anything.
-fn external_ids(text: &str) -> (Option<TmdbId>, Option<String>) {
-    let mut tmdb_id = None;
-    let mut imdb_id = None;
-    for found in BRACKET_ID.captures_iter(text).flatten() {
-        let key = found[1].to_lowercase();
-        let value = found[2].trim();
-        match key.as_str() {
-            "tmdbid" | "tmdb" => tmdb_id = tmdb_id.or_else(|| value.parse().ok()),
-            _ => imdb_id = imdb_id.or_else(|| imdb_id_in(value)),
-        }
-    }
+/// The IDs a path names, in other catalogs.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct PathIds {
+    tmdb: Option<TmdbId>,
+    tvdb: Option<u32>,
+    imdb: Option<String>,
+}
 
-    (tmdb_id, imdb_id.or_else(|| imdb_id_in(text)))
+impl PathIds {
+    /// Returns the IDs the text names, such as `{tmdb-603}`, `{tvdb-73378}` or `tt0133093` in a
+    /// path, the first of each. Only the bracket forms give a TMDB or TVDB ID, as a bare number
+    /// could be anything.
+    fn read(text: &str) -> Self {
+        let mut ids = Self::default();
+        for found in BRACKET_ID.captures_iter(text).flatten() {
+            let key = found[1].to_lowercase();
+            let value = found[2].trim();
+            match key.as_str() {
+                "tmdbid" | "tmdb" => ids.tmdb = ids.tmdb.or_else(|| value.parse().ok()),
+                "tvdbid" | "tvdb" => ids.tvdb = ids.tvdb.or_else(|| value.parse().ok()),
+                _ => ids.imdb = ids.imdb.or_else(|| imdb_id_in(value)),
+            }
+        }
+
+        ids.imdb = ids.imdb.or_else(|| imdb_id_in(text));
+        ids
+    }
 }
 
 /// Returns the IMDb ID the text holds, lowercase, or None when it holds none.
@@ -461,13 +716,285 @@ mod tests {
         ];
 
         for (path, tmdb_id, imdb_id) in paths {
-            let (tmdb, imdb) = external_ids(path);
+            let ids = PathIds::read(path);
             assert_eq!(
-                (tmdb.map(|id| id.to_string()), imdb.as_deref()),
+                (ids.tmdb.map(|id| id.to_string()), ids.imdb.as_deref()),
                 (tmdb_id.map(|id: u32| id.to_string()), imdb_id),
                 "{path}"
             );
         }
+    }
+
+    /// Returns the season, the first and last episodes, and the title a video's name gives.
+    fn episodes_in(file_name: &str) -> Option<(i32, i32, i32, Option<String>)> {
+        EpisodeName::parse(file_name).map(|name| {
+            (
+                name.season_number,
+                name.first_episode,
+                name.last_episode,
+                name.title,
+            )
+        })
+    }
+
+    #[test]
+    fn reads_the_season_and_episode_a_file_name_gives() {
+        // Jellyfin's EpisodePathParser tests, through Phoenix's port
+        let names = [
+            ("Foo-S01E01", Some("Foo"), 1, 1),
+            ("Foo - S04E011", Some("Foo"), 4, 11),
+            ("Foo s01x01", Some("Foo"), 1, 1),
+            ("Foo (2019).S04E03", Some("Foo (2019)"), 4, 3),
+            ("seriesname S01E02 blah.avi", Some("seriesname"), 1, 2),
+            ("Running Man S2017E368.mkv", Some("Running Man"), 2017, 368),
+            ("seriesname 01x02 blah.avi", Some("seriesname"), 1, 2),
+            (
+                "The Simpsons.S25E09.Steal this episode.mp4",
+                Some("The Simpsons"),
+                25,
+                9,
+            ),
+            ("seriesname S01x02 blah.avi", Some("seriesname"), 1, 2),
+            ("seriesname S01xE02 blah.avi", Some("seriesname"), 1, 2),
+            (
+                "The Wonder Years s04e07 Christmas Party NTSC PDTV.avi",
+                Some("The Wonder Years"),
+                4,
+                7,
+            ),
+            (
+                "The Sopranos Season 3 Episode 09 - The Telltale Moozadell.avi",
+                Some("The Sopranos"),
+                3,
+                9,
+            ),
+            ("S01E01 - Baud (1).mkv", None, 1, 1),
+        ];
+
+        for (file_name, tv_show_title, season, episode) in names {
+            let name = EpisodeName::parse(file_name).expect(file_name);
+            assert_eq!(
+                (
+                    name.tv_show_title.as_deref(),
+                    name.season_number,
+                    name.first_episode
+                ),
+                (tv_show_title, season, episode),
+                "{file_name}"
+            );
+        }
+    }
+
+    #[test]
+    fn reads_no_episode_from_a_name_without_a_season() {
+        for file_name in [
+            "Home video (2024).mkv",
+            "[HorribleSubs] Hunter X Hunter - 136[720p].mkv",
+            "Show 2019-01-02.mkv",
+            "Episode 16.mkv",
+        ] {
+            assert_eq!(EpisodeName::parse(file_name), None, "{file_name}");
+        }
+    }
+
+    #[test]
+    fn reads_the_last_episode_of_a_range() {
+        // Jellyfin's MultiEpisodeTests, through Phoenix's port
+        let names = [
+            ("4x01 – 20 Hours in America (1).mkv", 1),
+            ("01x02 blah.avi", 2),
+            ("S01E02 blah.avi", 2),
+            ("02x03 - 04 Ep Name.mp4", 3),
+            ("My show name 02x03 - 04 Ep Name.mp4", 3),
+            ("Elementary - 02x03 - 02x04 - 02x15 - Ep Name.mp4", 15),
+            ("02x03-04-15 - Ep Name.mp4", 15),
+            ("Elementary - 02x03-E15 - Ep Name.mp4", 15),
+            ("Elementary - 02x03 - x04 - x15 - Ep Name.mp4", 15),
+            ("Elementary - 02x03x04x15 - Ep Name.mp4", 15),
+            ("Elementary - S01E23-E24-E26 - The Woman.mp4", 26),
+            ("S2009E23-E24-E26 - The Woman.mp4", 26),
+            ("series-s09e14-1080p.mkv", 14),
+            ("series-s09e14-720p.mkv", 14),
+            ("MOONLIGHTING_s01e01-e04.mkv", 4),
+            ("S01E01 The 6-10 to Lubbock [WEBRip-1080p][AV1 Opus].mkv", 1),
+            ("S05E23 11-59 [HDTV-1080p][x265 AC3].mkv", 23),
+            ("S01E01 1-23-45 [Bluray-1080p][AV1 Opus].mkv", 1),
+            (
+                "Star Trek Enterprise (2001) - S03E21 - E2 (1080p BluRay x265).mkv",
+                21,
+            ),
+            ("Show - S01E23-24-1080p.mkv", 24),
+        ];
+
+        for (file_name, last_episode) in names {
+            let name = EpisodeName::parse(file_name).expect(file_name);
+            assert_eq!(name.last_episode, last_episode, "{file_name}");
+        }
+    }
+
+    #[test]
+    fn reads_each_of_sonarrs_multi_episode_styles() {
+        // Sonarr's FileNameBuilder, with each style of S01E01, S01E02 and S01E03
+        for file_name in [
+            "Show - S01E01-02-03 - Title.mkv",
+            "Show - S01E01 - S01E02 - S01E03 - Title.mkv",
+            "Show.S01E01.S01E02.S01E03.Title.mkv",
+            "Show - S01E01E02E03 - Title.mkv",
+            "Show - S01E01-E02-E03 - Title.mkv",
+            "Show - S01E01-03 - Title.mkv",
+            "Show - S01E01-E03 - Title.mkv",
+        ] {
+            assert_eq!(
+                episodes_in(file_name),
+                Some((1, 1, 3, Some("Title".to_owned()))),
+                "{file_name}"
+            );
+        }
+    }
+
+    #[test]
+    fn reads_the_title_after_the_episode_numbers() {
+        let names = [
+            (
+                "The Office (US) - S04E02 - Fun Run (2).mkv",
+                Some("Fun Run (2)"),
+            ),
+            (
+                "The Office (US) - S04E02 - Fun Run (2) Bluray-1080p.mkv",
+                Some("Fun Run (2)"),
+            ),
+            (
+                "Friends (1994) - S01E02 - The One with the Sonogram at the End [WEBDL-1080p][EAC3 5.1][h265]-FTMVHD.mkv",
+                Some("The One with the Sonogram at the End"),
+            ),
+            (
+                "The.Office.US.S04E02.Fun.Run.Part.2.720p.HDTV.x264-GRP.mkv",
+                Some("Fun Run Part 2"),
+            ),
+            ("Elementary - 02x03 - Ep Name.mp4", Some("Ep Name")),
+            (
+                "Star Trek Enterprise (2001) - S03E21 - E2 (1080p BluRay x265).mkv",
+                Some("E2"),
+            ),
+            ("The Office (US) - S04E02.mkv", None),
+        ];
+
+        for (file_name, title) in names {
+            let name = EpisodeName::parse(file_name).expect(file_name);
+            assert_eq!(name.title.as_deref(), title, "{file_name}");
+        }
+    }
+
+    #[test]
+    fn gives_each_episode_of_a_file_its_title() {
+        let titles = |file_name: &str| -> Vec<(i32, Option<String>)> {
+            EpisodeName::parse(file_name)
+                .unwrap()
+                .into_episodes()
+                .into_iter()
+                .map(|episode| (episode.episode_number, episode.title))
+                .collect()
+        };
+
+        assert_eq!(
+            titles("S01E04-E05 - Make It Pay + FidoNet.mkv"),
+            [
+                (4, Some("Make It Pay".to_owned())),
+                (5, Some("FidoNet".to_owned()))
+            ]
+        );
+        // The halves of one story, which Sonarr names by their shared title
+        assert_eq!(
+            titles("S01E01-E02 - Baud.mkv"),
+            [
+                (1, Some("Baud (1)".to_owned())),
+                (2, Some("Baud (2)".to_owned()))
+            ]
+        );
+        assert_eq!(titles("S01E01-E02.mkv"), [(1, None), (2, None)]);
+    }
+
+    #[test]
+    fn reads_what_a_videos_path_says_of_its_tv_show() {
+        let folder = Path::new("/media/tv");
+        let paths = [
+            // A season folder in the TV Show's folder, which names its year and ID
+            (
+                "/media/tv/Bonanza (1959) {tvdb-73378}/Season 01/Bonanza - S01E26 - The Avenger.mkv",
+                Some("Bonanza"),
+                Some(1959),
+                Some(73_378),
+            ),
+            // The TV Show's folder alone
+            (
+                "/media/tv/BBS - The Documentary (2005)/S01E03 - SysOps and Users.mkv",
+                Some("BBS - The Documentary"),
+                Some(2005),
+                None,
+            ),
+            // A folder without a year, whose IDs aren't part of the title
+            (
+                "/media/tv/Bonanza {tvdb-73378}/S01/Bonanza - S01E26.mkv",
+                Some("Bonanza"),
+                None,
+                Some(73_378),
+            ),
+            // No TV Show folder: the name gives the TV Show
+            (
+                "/media/tv/Season 1/Bonanza - S01E26.mkv",
+                Some("Bonanza"),
+                None,
+                None,
+            ),
+            (
+                "/media/tv/Bonanza - S01E26.mkv",
+                Some("Bonanza"),
+                None,
+                None,
+            ),
+        ];
+
+        for (path, title, year, tvdb_id) in paths {
+            let identity = tv_show_episodes_identity(folder, Path::new(path));
+            assert_eq!(
+                identity.tv_show,
+                TvShowIdentity {
+                    tmdb_id: None,
+                    tvdb_id,
+                    imdb_id: None,
+                    title: title.map(str::to_owned),
+                    year,
+                },
+                "{path}"
+            );
+            assert_eq!(identity.episodes.len(), 1, "{path}");
+        }
+    }
+
+    #[test]
+    fn tells_a_season_folder_from_a_tv_shows() {
+        for name in [
+            "Season 1",
+            "season 02",
+            "Series 3",
+            "S01",
+            "S1",
+            "01",
+            "Specials",
+        ] {
+            assert!(is_season_folder(name), "{name}");
+        }
+        for name in ["Bonanza (1959)", "S01E01", "Seasons of Love"] {
+            assert!(!is_season_folder(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn reads_a_tvdb_id_in_brackets() {
+        let ids = PathIds::read("/tv/Bonanza (1959) {tvdb-73378}/Season 01/Bonanza - S01E26.mkv");
+
+        assert_eq!(ids.tvdb, Some(73_378));
+        assert_eq!(PathIds::read("Bonanza [tvdbid=73378]").tvdb, Some(73_378));
     }
 
     #[test]
