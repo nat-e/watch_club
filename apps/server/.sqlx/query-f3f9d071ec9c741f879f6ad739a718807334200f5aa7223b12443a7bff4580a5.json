@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT r.content_id, c.content_type, c.main_external_id, l.title, l.poster, c.release_date,\n            r.inserted_at AS requested_at, r.completed_at, s.is_ready_unseen\n        FROM request_subscribers s\n        JOIN content_requests r ON r.content_id = s.content_id\n        JOIN contents c ON c.id = s.content_id\n        JOIN content_localizations l ON l.content_id = s.content_id AND l.locale = $2\n        WHERE s.user_id = $1\n        ORDER BY s.is_ready_unseen DESC, r.completed_at DESC NULLS LAST, s.inserted_at DESC,\n            s.content_id\n        ",
+  "query": "\n        SELECT r.content_id, c.content_type, c.main_external_id, l.title, l.poster, c.release_date,\n            r.inserted_at AS requested_at, r.completed_at, unseen.is_unseen AS \"is_unseen!\"\n        FROM request_subscribers s\n        JOIN content_requests r ON r.content_id = s.content_id\n        JOIN contents c ON c.id = s.content_id\n        JOIN content_localizations l ON l.content_id = s.content_id AND l.locale = $2\n        CROSS JOIN LATERAL (\n            SELECT s.last_seen_at IS NULL\n                OR coalesce(r.completed_at > s.last_seen_at, false) AS is_unseen\n        ) unseen\n        WHERE s.user_id = $1\n        ORDER BY r.completed_at IS NULL, unseen.is_unseen DESC, r.completed_at DESC,\n            s.inserted_at DESC, s.content_id\n        ",
   "describe": {
     "columns": [
       {
@@ -105,14 +105,9 @@
       },
       {
         "ordinal": 8,
-        "name": "is_ready_unseen",
+        "name": "is_unseen!",
         "type_info": "Bool",
-        "origin": {
-          "Table": {
-            "table": "request_subscribers",
-            "name": "is_ready_unseen"
-          }
-        }
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -140,8 +135,8 @@
       true,
       false,
       true,
-      false
+      null
     ]
   },
-  "hash": "92e6a0f52eb5e939d863c364c782402fc2b4a682b7f38f35160d449b275a41dd"
+  "hash": "f3f9d071ec9c741f879f6ad739a718807334200f5aa7223b12443a7bff4580a5"
 }

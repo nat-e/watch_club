@@ -39,7 +39,7 @@ async fn lists_the_users_requests_ready_and_on_the_way(db: PgPool) {
                     "title": "Alien",
                     "poster": null,
                 },
-                "is_ready_unseen": true,
+                "is_unseen": true,
             }],
             "on_the_way": [{
                 "content": {
@@ -50,6 +50,7 @@ async fn lists_the_users_requests_ready_and_on_the_way(db: PgPool) {
                     "poster": null,
                 },
                 "status": { "kind": "searching" },
+                "is_unseen": true,
             }],
         })
     );

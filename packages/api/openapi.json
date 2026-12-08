@@ -2323,19 +2323,13 @@
         ]
       }
     },
-    "/api/me/requests/ready-unseen-count": {
-      "get": {
-        "summary": "Returns the number of the signed-in User's Ready Unseen Content Requests, which My Requests'\nlink shows.",
-        "operationId": "count_ready_unseen_requests",
+    "/api/me/requests/seen": {
+      "post": {
+        "summary": "Saves that the signed-in User saw their Content Requests, which are no longer Unseen. My Requests\ncalls it when it opens.",
+        "operationId": "mark_my_requests_seen",
         "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReadyUnseenCount"
-                }
-              }
-            }
+          "204": {
+            "description": "None of the User's Content Requests is Unseen"
           },
           "401": {
             "description": "The request was not authorized.",
@@ -2400,13 +2394,19 @@
         ]
       }
     },
-    "/api/me/requests/seen": {
-      "post": {
-        "summary": "Saves that the signed-in User saw their Completed Content Requests, which are no longer Ready\nUnseen. My Requests calls it when it opens.",
-        "operationId": "mark_my_requests_seen",
+    "/api/me/requests/unseen-count": {
+      "get": {
+        "summary": "Returns the number of the signed-in User's Unseen Content Requests, those they followed or that\ncompleted since they last opened My Requests, which its link shows.",
+        "operationId": "count_unseen_requests",
         "responses": {
-          "204": {
-            "description": "None of the User's Content Requests is Ready Unseen"
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnseenCount"
+                }
+              }
+            }
           },
           "401": {
             "description": "The request was not authorized.",
@@ -6898,14 +6898,14 @@
             "items": {
               "$ref": "#/components/schemas/RequestOnTheWay"
             },
-            "description": "The others, the last followed first"
+            "description": "The others: the Unseen first, then the last followed first"
           },
           "ready": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ReadyRequest"
             },
-            "description": "The Completed ones: the Ready Unseen first, then the last completed first"
+            "description": "The Completed ones: the Unseen first, then the last completed first"
           }
         }
       },
@@ -7086,28 +7086,15 @@
         "description": "A Completed Content Request that a User follows.",
         "required": [
           "content",
-          "is_ready_unseen"
+          "is_unseen"
         ],
         "properties": {
           "content": {
             "$ref": "#/components/schemas/RequestedContent"
           },
-          "is_ready_unseen": {
+          "is_unseen": {
             "type": "boolean",
-            "description": "Whether it was completed since the User last opened My Requests"
-          }
-        }
-      },
-      "ReadyUnseenCount": {
-        "type": "object",
-        "description": "The number of a User's Ready Unseen Content Requests.",
-        "required": [
-          "count"
-        ],
-        "properties": {
-          "count": {
-            "type": "integer",
-            "format": "int64"
+            "description": "Whether the User hasn't seen it in My Requests since they followed it, or since it completed"
           }
         }
       },
@@ -7220,11 +7207,16 @@
         "description": "A Content Request that a User follows, which isn't Completed yet.",
         "required": [
           "content",
-          "status"
+          "status",
+          "is_unseen"
         ],
         "properties": {
           "content": {
             "$ref": "#/components/schemas/RequestedContent"
+          },
+          "is_unseen": {
+            "type": "boolean",
+            "description": "Whether the User hasn't seen it in My Requests since they followed it"
           },
           "status": {
             "$ref": "#/components/schemas/ContentRequestStatus"
@@ -7833,6 +7825,19 @@
           "en",
           "fr"
         ]
+      },
+      "UnseenCount": {
+        "type": "object",
+        "description": "The number of a User's Unseen Content Requests.",
+        "required": [
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "UpdateInvitationRequestError": {
         "oneOf": [

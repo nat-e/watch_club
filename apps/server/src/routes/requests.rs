@@ -28,7 +28,7 @@ pub(super) fn routes() -> OpenApiRouter<ApiContext> {
         .routes(routes!(list_my_requests))
         .routes(routes!(request_content, stop_getting_notified))
         .routes(routes!(mark_my_requests_seen))
-        .routes(routes!(count_ready_unseen_requests))
+        .routes(routes!(count_unseen_requests))
 }
 
 /// Returns what the Content's page offers the signed-in User: Play once it's in the Library,
@@ -111,12 +111,12 @@ async fn stop_getting_notified(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Saves that the signed-in User saw their Completed Content Requests, which are no longer Ready
-/// Unseen. My Requests calls it when it opens.
+/// Saves that the signed-in User saw their Content Requests, which are no longer Unseen. My Requests
+/// calls it when it opens.
 #[utoipa::path(
     post,
     path = "/me/requests/seen",
-    responses((status = NO_CONTENT, description = "None of the User's Content Requests is Ready Unseen")),
+    responses((status = NO_CONTENT, description = "None of the User's Content Requests is Unseen")),
     security(("session_cookie" = []), ("session_token" = [])),
 )]
 async fn mark_my_requests_seen(
@@ -127,25 +127,25 @@ async fn mark_my_requests_seen(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Returns the number of the signed-in User's Ready Unseen Content Requests, which My Requests'
-/// link shows.
+/// Returns the number of the signed-in User's Unseen Content Requests, those they followed or that
+/// completed since they last opened My Requests, which its link shows.
 #[utoipa::path(
     get,
-    path = "/me/requests/ready-unseen-count",
-    responses((status = OK, body = ReadyUnseenCount)),
+    path = "/me/requests/unseen-count",
+    responses((status = OK, body = UnseenCount)),
     security(("session_cookie" = []), ("session_token" = [])),
 )]
-async fn count_ready_unseen_requests(
+async fn count_unseen_requests(
     State(db): State<Pool>,
     current_user: CurrentUser,
-) -> Result<Json<ReadyUnseenCount>, ApiError> {
-    let count = requests::count_ready_unseen(&db, current_user.id).await?;
-    Ok(Json(ReadyUnseenCount { count }))
+) -> Result<Json<UnseenCount>, ApiError> {
+    let count = requests::count_unseen(&db, current_user.id).await?;
+    Ok(Json(UnseenCount { count }))
 }
 
-/// The number of a User's Ready Unseen Content Requests.
+/// The number of a User's Unseen Content Requests.
 #[derive(Debug, Serialize, ToSchema)]
-struct ReadyUnseenCount {
+struct UnseenCount {
     count: i64,
 }
 

@@ -23,13 +23,14 @@ WHERE completed_at IS NULL;
 CREATE TABLE request_subscribers (
     content_id uuid NOT NULL REFERENCES content_requests ON DELETE CASCADE,
     user_id uuid NOT NULL REFERENCES users ON DELETE CASCADE,
-    -- Whether its Content Request was completed since the User last opened My Requests
-    is_ready_unseen boolean NOT NULL DEFAULT false,
+    -- When the User last opened My Requests while following it. The Content Request is Unseen until
+    -- they do, and again once it's completed after
+    last_seen_at timestamptz,
     inserted_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (content_id, user_id)
 );
 
--- Lets My Requests and its count of Ready Unseen Content Requests find a User's, and deleting a User
+-- Lets My Requests and its count of Unseen Content Requests find a User's, and deleting a User
 -- their rows
 CREATE INDEX request_subscribers_user_id ON request_subscribers (user_id);
 

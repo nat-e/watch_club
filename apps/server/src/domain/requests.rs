@@ -4,8 +4,9 @@
 //! Requesting a Content makes the User a Request Subscriber of its Content Request, which the first
 //! request creates, with a job that has the Sources download the Content: see `source_requests`.
 //! Every 10 seconds, `refresh` completes the Content Requests whose Content has Media Files, and
-//! saves what the Sources show of the others' downloads. A Content Request Status is worked out
-//! when it's read, from what's saved. Only Movies can be requested, for now.
+//! saves what the Sources show of the others' downloads. A Content Request Status, and whether a
+//! Content Request is Unseen, are worked out when they're read, from what's saved. Only Movies can
+//! be requested, for now.
 
 pub mod jobs;
 mod source_requests;
@@ -78,9 +79,9 @@ pub enum ContentRequestStatus {
 /// The Content Requests a User follows, in My Requests.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, ToSchema)]
 pub struct MyRequests {
-    /// The Completed ones: the Ready Unseen first, then the last completed first
+    /// The Completed ones: the Unseen first, then the last completed first
     pub ready: Vec<ReadyRequest>,
-    /// The others, the last followed first
+    /// The others: the Unseen first, then the last followed first
     pub on_the_way: Vec<RequestOnTheWay>,
 }
 
@@ -88,8 +89,8 @@ pub struct MyRequests {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 pub struct ReadyRequest {
     pub content: RequestedContent,
-    /// Whether it was completed since the User last opened My Requests
-    pub is_ready_unseen: bool,
+    /// Whether the User hasn't seen it in My Requests since they followed it, or since it completed
+    pub is_unseen: bool,
 }
 
 /// A Content Request that a User follows, which isn't Completed yet.
@@ -97,6 +98,8 @@ pub struct ReadyRequest {
 pub struct RequestOnTheWay {
     pub content: RequestedContent,
     pub status: ContentRequestStatus,
+    /// Whether the User hasn't seen it in My Requests since they followed it
+    pub is_unseen: bool,
 }
 
 /// The Content of a Content Request, as My Requests shows it, with its texts in one Locale.
@@ -191,25 +194,15 @@ pub async fn request_content(
     .context("failed to create a Content Request")?
     .is_some();
 
-    // Locks the Content Request until this commits: completing it meanwhile either waits, then
-    // makes this User's place Ready Unseen too, or finished first, which this reads
-    let completed_at = sqlx::query_scalar!(
-        "SELECT completed_at FROM content_requests WHERE content_id = $1 FOR UPDATE",
-        content_id as ContentId,
-    )
-    .with_operation("SELECT", "content_requests")
-    .fetch_one(&mut transaction)
-    .await
-    .context("failed to lock a Content Request")?;
+    // Unseen until the User opens My Requests
     sqlx::query!(
         r#"
-        INSERT INTO request_subscribers (content_id, user_id, is_ready_unseen)
-        VALUES ($1, $2, $3)
+        INSERT INTO request_subscribers (content_id, user_id)
+        VALUES ($1, $2)
         ON CONFLICT (content_id, user_id) DO NOTHING
         "#,
         content_id as ContentId,
         user_id as UserId,
-        completed_at.is_some(),
     )
     .with_operation("INSERT", "request_subscribers")
     .execute(&mut transaction)
@@ -263,19 +256,22 @@ pub async fn list_for_user(
     user_id: UserId,
     locale: Locale,
 ) -> anyhow::Result<MyRequests> {
-    // Only Completed Content Requests are Ready Unseen, so this order lists the Completed ones
-    // first, as `MyRequests` sorts them, then the others, the last followed first
+    // The Completed ones first, then the others, each in the order `MyRequests` lists them
     let rows = sqlx::query!(
         r#"
         SELECT r.content_id, c.content_type, c.main_external_id, l.title, l.poster, c.release_date,
-            r.inserted_at AS requested_at, r.completed_at, s.is_ready_unseen
+            r.inserted_at AS requested_at, r.completed_at, unseen.is_unseen AS "is_unseen!"
         FROM request_subscribers s
         JOIN content_requests r ON r.content_id = s.content_id
         JOIN contents c ON c.id = s.content_id
         JOIN content_localizations l ON l.content_id = s.content_id AND l.locale = $2
+        CROSS JOIN LATERAL (
+            SELECT s.last_seen_at IS NULL
+                OR coalesce(r.completed_at > s.last_seen_at, false) AS is_unseen
+        ) unseen
         WHERE s.user_id = $1
-        ORDER BY s.is_ready_unseen DESC, r.completed_at DESC NULLS LAST, s.inserted_at DESC,
-            s.content_id
+        ORDER BY r.completed_at IS NULL, unseen.is_unseen DESC, r.completed_at DESC,
+            s.inserted_at DESC, s.content_id
         "#,
         user_id as UserId,
         locale as Locale,
@@ -312,7 +308,7 @@ pub async fn list_for_user(
         if row.completed_at.is_some() {
             my_requests.ready.push(ReadyRequest {
                 content,
-                is_ready_unseen: row.is_ready_unseen,
+                is_unseen: row.is_unseen,
             });
         } else {
             let facts = StatusFacts {
@@ -324,20 +320,24 @@ pub async fn list_for_user(
             my_requests.on_the_way.push(RequestOnTheWay {
                 content,
                 status: facts.status(now),
+                is_unseen: row.is_unseen,
             });
         }
     }
     Ok(my_requests)
 }
 
-/// Saves that the User saw their Completed Content Requests, which are no longer Ready Unseen.
+/// Saves that the User saw their Content Requests in My Requests, which are no longer Unseen.
 #[tracing::instrument(skip_all)]
 pub async fn mark_seen(db: &Pool, user_id: UserId) -> anyhow::Result<()> {
     sqlx::query!(
         r#"
-        UPDATE request_subscribers
-        SET is_ready_unseen = false
-        WHERE user_id = $1 AND is_ready_unseen
+        UPDATE request_subscribers s
+        SET last_seen_at = now()
+        FROM content_requests r
+        WHERE s.user_id = $1
+            AND r.content_id = s.content_id
+            AND (s.last_seen_at IS NULL OR r.completed_at > s.last_seen_at)
         "#,
         user_id as UserId,
     )
@@ -348,21 +348,23 @@ pub async fn mark_seen(db: &Pool, user_id: UserId) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Returns the number of the User's Ready Unseen Content Requests.
+/// Returns the number of the User's Unseen Content Requests: those they followed, or that
+/// completed, since they last opened My Requests.
 #[tracing::instrument(skip_all)]
-pub async fn count_ready_unseen(db: &Pool, user_id: UserId) -> anyhow::Result<i64> {
+pub async fn count_unseen(db: &Pool, user_id: UserId) -> anyhow::Result<i64> {
     let count = sqlx::query_scalar!(
         r#"
         SELECT count(*) AS "count!"
-        FROM request_subscribers
-        WHERE user_id = $1 AND is_ready_unseen
+        FROM request_subscribers s
+        JOIN content_requests r ON r.content_id = s.content_id
+        WHERE s.user_id = $1 AND (s.last_seen_at IS NULL OR r.completed_at > s.last_seen_at)
         "#,
         user_id as UserId,
     )
     .with_operation("SELECT", "request_subscribers")
     .fetch_one(db)
     .await
-    .context("failed to count a User's Ready Unseen Content Requests")?;
+    .context("failed to count a User's Unseen Content Requests")?;
     Ok(count)
 }
 
@@ -378,13 +380,10 @@ pub async fn refresh(
     source_requests::refresh(db, encryption_key, http_client).await
 }
 
-/// Completes the Content Requests whose Content has Media Files, which become Ready Unseen for their
-/// Request Subscribers.
+/// Completes the Content Requests whose Content has Media Files, which become Unseen for their
+/// Request Subscribers once more.
 async fn complete_fulfilled(db: &Pool) -> anyhow::Result<()> {
-    let mut transaction = db.begin().await.context("failed to start a transaction")?;
-    // Locks the Content Requests it completes, as a request for one of them does: see
-    // `request_content`
-    let completed = sqlx::query_scalar!(
+    let completed = sqlx::query!(
         r#"
         UPDATE content_requests r
         SET completed_at = now()
@@ -395,42 +394,21 @@ async fn complete_fulfilled(db: &Pool) -> anyhow::Result<()> {
                 JOIN media_file_parts f ON f.media_part_id = p.id
                 WHERE m.content_id = r.content_id
             )
-        RETURNING r.content_id
         "#
     )
     .with_operation("UPDATE", "content_requests")
-    .fetch_all(&mut transaction)
+    .execute(db)
     .await
     .context("failed to complete the fulfilled Content Requests")?;
-    if completed.is_empty() {
-        return Ok(());
+
+    if completed.rows_affected() > 0 {
+        tracing::event!(
+            name: "requests.completed",
+            Level::INFO,
+            request.completed = completed.rows_affected(),
+            "completed Content Requests, which their Request Subscribers can now watch",
+        );
     }
-
-    // A statement of its own, which sees the Request Subscribers that the requests it waited for
-    // added
-    sqlx::query!(
-        r#"
-        UPDATE request_subscribers
-        SET is_ready_unseen = true
-        WHERE content_id = ANY($1)
-        "#,
-        &completed as &[ContentId],
-    )
-    .with_operation("UPDATE", "request_subscribers")
-    .execute(&mut transaction)
-    .await
-    .context("failed to make completed Content Requests Ready Unseen")?;
-    transaction
-        .commit()
-        .await
-        .context("failed to complete the fulfilled Content Requests")?;
-
-    tracing::event!(
-        name: "requests.completed",
-        Level::INFO,
-        request.completed = completed.len(),
-        "completed Content Requests, which their Request Subscribers can now watch",
-    );
     Ok(())
 }
 

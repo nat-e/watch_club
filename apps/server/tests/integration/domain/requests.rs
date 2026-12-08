@@ -230,24 +230,20 @@ mod request_content {
     }
 
     #[database_test]
-    async fn makes_a_completed_request_ready_unseen_for_a_new_subscriber(db: PgPool) {
+    async fn is_unseen_until_the_user_opens_my_requests(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let requester = support::create_user(&db, "remy").await;
         let user = support::create_user(&db, "colette").await;
         let content_id = create_amelie(&db).await;
         request(&db, &requester, content_id).await;
-        // Completed, though its Media File is gone since
-        sqlx::query!(
-            "UPDATE content_requests SET completed_at = now() WHERE content_id = $1",
-            content_id as ContentId,
-        )
-        .execute(&db)
-        .await
-        .unwrap();
 
         request(&db, &user, content_id).await;
+        let before = requests::count_unseen(&db, user.id).await.unwrap();
+        requests::mark_seen(&db, user.id).await.unwrap();
+        let after = requests::count_unseen(&db, user.id).await.unwrap();
 
-        assert_eq!(requests::count_ready_unseen(&db, user.id).await.unwrap(), 1);
+        assert_eq!((before, after), (1, 0));
+        assert_eq!(requests::count_unseen(&db, requester.id).await.unwrap(), 1);
     }
 
     #[database_test]
@@ -371,24 +367,29 @@ mod refresh {
     }
 
     #[database_test]
-    async fn completes_the_requests_whose_movie_is_in_the_library(db: PgPool) {
+    async fn completes_the_requests_whose_movie_is_in_the_library_which_are_unseen_again(
+        db: PgPool,
+    ) {
         let db = watch_club::db::instrument(db);
         let requester = support::create_user(&db, "remy").await;
         let subscriber = support::create_user(&db, "colette").await;
         let content_id = create_amelie(&db).await;
         request(&db, &requester, content_id).await;
         request(&db, &subscriber, content_id).await;
+        for user in [&requester, &subscriber] {
+            requests::mark_seen(&db, user.id).await.unwrap();
+        }
         support::add_movie_to_library(&db, content_id).await;
 
         refresh(&db).await;
 
         for user in [&requester, &subscriber] {
-            assert_eq!(requests::count_ready_unseen(&db, user.id).await.unwrap(), 1);
+            assert_eq!(requests::count_unseen(&db, user.id).await.unwrap(), 1);
             let my_requests = requests::list_for_user(&db, user.id, Locale::EnUs)
                 .await
                 .unwrap();
             assert_eq!(my_requests.ready.len(), 1);
-            assert!(my_requests.ready[0].is_ready_unseen);
+            assert!(my_requests.ready[0].is_unseen);
             assert_eq!(my_requests.on_the_way, []);
         }
     }
@@ -442,7 +443,27 @@ mod my_requests {
     }
 
     #[database_test]
-    async fn no_request_is_ready_unseen_once_the_user_saw_them(db: PgPool) {
+    async fn lists_the_unseen_requests_first(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let user = support::create_user(&db, "remy").await;
+        let alien = support::create_content(&db, ContentType::Movie, "1", "Alien", None).await;
+        request(&db, &user, alien).await;
+        requests::mark_seen(&db, user.id).await.unwrap();
+        let brazil = support::create_content(&db, ContentType::Movie, "2", "Brazil", None).await;
+        request(&db, &user, brazil).await;
+
+        let my_requests = list(&db, &user).await;
+
+        let unseen: Vec<_> = my_requests
+            .on_the_way
+            .iter()
+            .map(|request| (request.content.title.as_str(), request.is_unseen))
+            .collect();
+        assert_eq!(unseen, [("Brazil", true), ("Alien", false)]);
+    }
+
+    #[database_test]
+    async fn no_request_is_unseen_once_the_user_saw_them(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "remy").await;
         let content_id = create_amelie(&db).await;
@@ -452,8 +473,8 @@ mod my_requests {
 
         requests::mark_seen(&db, user.id).await.unwrap();
 
-        assert_eq!(requests::count_ready_unseen(&db, user.id).await.unwrap(), 0);
-        assert!(!list(&db, &user).await.ready[0].is_ready_unseen);
+        assert_eq!(requests::count_unseen(&db, user.id).await.unwrap(), 0);
+        assert!(!list(&db, &user).await.ready[0].is_unseen);
     }
 
     #[database_test]

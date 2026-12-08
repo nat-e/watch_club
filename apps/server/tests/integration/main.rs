@@ -57,9 +57,9 @@ mod routes {
     mod requests {
         mod availability;
         mod list;
-        mod ready_unseen;
         mod request;
         mod stop_getting_notified;
+        mod unseen;
     }
     mod search {
         mod get;
