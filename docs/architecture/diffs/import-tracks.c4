@@ -3,7 +3,10 @@
 // Tracks come with WC-154.
 diff import-tracks 'Import the Video and Audio Tracks of Media Files' {
   remove {
+    watchclub.server.domains.sources.media_imports.compare_with_saved_files
     watchclub.server.domains.sources.media_imports.match_and_save_candidates
+    watchclub.server.domains.sources.disk.FolderScan
+    watchclub.server.domains.sources.disk.scan_folders
     watchclub.server.domains.library.media_files.MatchUpdate
   }
 
@@ -51,8 +54,8 @@ diff import-tracks 'Import the Video and Audio Tracks of Media Files' {
       }
       VideoUpdate = enum 'enum VideoUpdate' {
         metadata {
-          type ' { Unchanged, Read { contents, media_id } }'
-          doc 'What saving a Media File does to its tracks and the Parts it holds: keeps them, as when only its Subtitle Files changed, or replaces its tracks with those read and links it to the first Part of the Media, or to none when it\'s Unmatched.'
+          type ' { Unchanged, Changed(VideoContents), New { contents, media_id } }'
+          doc 'What saving a Media File does to its video: nothing, as when only its Subtitle Files changed; replaces its tracks and keeps its Parts, when it changed; or saves its tracks and links it to the first Part of its Media, or to none when it\'s Unmatched, when it\'s new.'
         }
       }
     }
@@ -68,31 +71,49 @@ diff import-tracks 'Import the Video and Audio Tracks of Media Files' {
       metadata {
         doc 'Media Imports: the runs that bring the files of a Source into WatchClub as Media Files, matched to their Movie\'s Part, with their tracks and Subtitle Files.'
       }
-      import_changed_files = function 'import_changed_files' {
+      import_candidates = function 'import_candidates' {
         metadata {
-          signature '(folder, source_id, candidates) -> ImportedCounts'
-          doc 'Imports the new and changed files as Media Files, in batches of 20, each identified first, so that a stop loses at most 20 reads.'
+          signature '(folder, source_id, scope, candidates, saved_files) -> ImportedCounts'
+          doc 'Identifies the candidates in batches of 20, and saves the Media Files of each batch, so that a stop loses at most 20 reads.'
           visibility 'private'
         }
       }
       identify_candidate = function 'identify_candidate' {
         metadata {
-          signature '(folder, candidate) -> Option<MediaFileToSave>'
-          doc 'Returns the Media File to save for the candidate, with what its video holds and its Movie when the video changed, or None when its video can\'t be read or matched, which the next import tries again.'
+          signature '(folder, scope, candidate, saved_file) -> Identified'
+          doc 'Checks the candidate\'s files on disk, and returns the Media File to save: its video read when it\'s new, changed or imported again with the scope All, and matched when it\'s new.'
           visibility 'private'
+        }
+      }
+      Identified = enum 'enum Identified' {
+        metadata {
+          type ' { ToSave(MediaFileToSave), Unchanged, Missing, Failed }'
+          doc 'What identifying a candidate found: a Media File to save; nothing to save; no file on disk; or a video ffprobe couldn\'t read, or whose matching failed, which the next import tries again.'
+          visibility 'private'
+        }
+      }
+    }
+
+    extend watchclub.server.domains.sources.disk {
+      VideoOnDisk = enum 'enum VideoOnDisk' {
+        metadata {
+          type ' { Found { stamp, subtitle_files }, Missing, Unreadable }'
+          doc 'What the disk says of a candidate\'s video: its `FileStamp` and Subtitle Files, nothing there, or a folder WatchClub can\'t read.'
+          visibility 'pub(super)'
+        }
+      }
+      check_video = function 'check_video' {
+        metadata {
+          signature '(folder, path) -> VideoOnDisk'
+          doc 'Returns what the disk says of the video at the path, relative to the folder, and of the subtitle files next to it.'
+          visibility 'pub(super)'
         }
       }
     }
 
     extend watchclub.server.domains.sources.media_imports.run {
       metadata {
-        doc 'Imports the Source\'s files: lists them, removes those gone, reads and matches the new and changed ones, or all of them, and saves them with their tracks and Subtitle Files.'
-      }
-    }
-
-    extend watchclub.server.domains.sources.media_imports.compare_with_saved_files {
-      metadata {
-        doc 'Returns the candidates to save, with whether each one\'s video needs reading and matching, and the saved Media Files the Source no longer lists.'
+        doc 'Imports the Source\'s files: lists them, removes those gone, reads the new and changed videos, or all of them, matches the new ones, and saves them with their tracks and Subtitle Files.'
       }
     }
 

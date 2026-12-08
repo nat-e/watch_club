@@ -221,8 +221,8 @@ One run that brings a **Source**'s files into WatchClub: it lists them, saves th
 - Radarr **Sources**, and Filesystem **Sources** of **Movies**, import their files; the others can't yet
 - The **Instance Administrator** runs a **Media Import** for a **Source**, of its new and changed files or of all its files. Every 15 minutes, WatchClub runs one for every **Source** that imports, of its new and changed files
 - A **Source** has one **Media Import** at a time: a new one can't start while another waits or runs
-- A file changed when its size, modification time or change time did. A new or changed video is read and matched again, and a new or changed **Subtitle File** is saved without reading or matching its video again
+- A file changed when its size, modification time or change time did. A new video is read and matched; a changed one is read again and keeps its **Movie**, as its path didn't change. Importing all its files reads every video again. A new or changed **Subtitle File** is saved without reading its video again
 - A video that ffprobe can't read, or that has no video stream or no duration, fails like a video whose matching fails
-- A **Media Import** finds a video's **Movie** at TMDB by its TMDB ID, else its IMDb ID, else its title and year, and saves the **Movie** again when it was saved over 15 minutes ago. The **Media File** then holds the **Movie**'s first **Part**
+- A **Media Import** finds a new video's **Movie** at TMDB by its TMDB ID, else its IMDb ID, else its title and year, and saves the **Movie** again when it was saved over 15 minutes ago. The **Media File** then holds the **Movie**'s first **Part**
 - A **Media Import** removes the **Media Files** that its **Source** no longer lists and that are gone from disk, with their **Subtitle Files**, and none when the **Source** lists no file. Their **Parts** stay
 - A **Media Import** goes on when one **Movie** fails, and stops without removing any file when it can't list its **Source**'s files
