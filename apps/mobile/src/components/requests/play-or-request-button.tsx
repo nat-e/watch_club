@@ -6,14 +6,19 @@ import {
   background as swiftUiBackground,
 } from '@expo/ui/swift-ui/modifiers';
 import {useMutation, useQuery} from '@tanstack/react-query';
-import type {Content} from '@watchclub/api';
-import {availabilityQuery, contentRequestMutation} from '@watchclub/core/requests/requests';
+import type {Content, ContentRequestStatus} from '@watchclub/api';
+import {
+  availabilityQuery,
+  contentRequestMutation,
+  downloadedPercent,
+  useRequestStatusWords,
+} from '@watchclub/core/requests/requests';
 import {useTranslation} from 'react-i18next';
-import {View} from 'react-native';
+import {Text, View} from 'react-native';
 import {toast} from 'sonner-native';
 import {useCSSVariable} from 'uniwind';
 import {Host} from '@/components/host';
-import {RequestStatus} from '@/components/requests/request-status';
+import {RequestStatusSymbol} from '@/components/requests/request-status';
 
 /**
  * A Content's main action on its screen: Play once it's in the Library, disabled until Users can
@@ -27,11 +32,7 @@ export function PlayOrRequestButton({content}: {content: Content}) {
 
   switch (availability?.kind) {
     case 'requested':
-      return (
-        <View className="h-12 w-full max-w-sm justify-center rounded-full border border-border bg-secondary px-5">
-          <RequestStatus status={availability.status} />
-        </View>
-      );
+      return <RequestProgress title={content.title} status={availability.status} />;
     case 'in_library':
       return <MainButton label={t($ => $.core.contents.play)} />;
     case 'requestable':
@@ -82,5 +83,42 @@ function MainButton({label, onPress}: {label: string; onPress?: () => void}) {
         ]}
       />
     </Host>
+  );
+}
+
+/**
+ * How far the Content Request got, in the button's spot and shaped like it, but quiet: its words
+ * over a pink fill from the left, its percentage while it downloads and full once it's almost
+ * ready, as in the Phoenix app.
+ */
+function RequestProgress({title, status}: {title: string; status: ContentRequestStatus}) {
+  const {t} = useTranslation('core');
+  const statusWords = useRequestStatusWords();
+  const foreground = String(useCSSVariable('--color-foreground'));
+  const words = statusWords(status);
+  const percent = status.kind === 'importing' ? 100 : downloadedPercent(status);
+  return (
+    <View
+      accessible
+      accessibilityLabel={t($ => $.core.contents.requestStatus, {title, status: words})}
+      className="h-12 w-full max-w-sm justify-center overflow-hidden rounded-full border border-primary-border bg-primary-subtle px-cluster"
+    >
+      {percent !== null && (
+        <View
+          className="absolute inset-y-0 left-0 bg-primary-ring"
+          style={{width: `${percent}%`}}
+        />
+      )}
+      <View className="flex-row items-center justify-center gap-related">
+        <RequestStatusSymbol
+          status={status}
+          size={20}
+          color={status.kind === 'failed' ? undefined : foreground}
+        />
+        <Text className="shrink text-base font-semibold text-foreground" numberOfLines={1}>
+          {words}
+        </Text>
+      </View>
+    </View>
   );
 }

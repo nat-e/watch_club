@@ -31,6 +31,7 @@ export default {
     request: 'Request',
     requestFailed: "Couldn't send the request. Try again in a moment.",
     requestSent: "Request sent. We'll let you know when you can watch {{title}}.",
+    requestStatus: '{{title}}: {{status}}',
     runtime: '{{hours}} hr {{minutes}} min',
     runtime_hours: '{{hours}} hr',
     runtime_minutes: '{{minutes}} min',

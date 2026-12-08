@@ -1,18 +1,22 @@
 import {useMutation, useQuery} from '@tanstack/react-query';
-import type {Content} from '@watchclub/api';
-import {availabilityQuery, contentRequestMutation} from '@watchclub/core/requests/requests';
+import type {Content, ContentRequestStatus} from '@watchclub/api';
+import {
+  availabilityQuery,
+  contentRequestMutation,
+  downloadedPercent,
+  useRequestStatusWords,
+} from '@watchclub/core/requests/requests';
 import {DownloadIcon, PlayIcon} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
-import {RequestStatus} from '@/components/requests/request-status';
+import {RequestStatusIcon} from '@/components/requests/request-status';
 import {Button} from '@/components/ui/button';
 
-const BUTTON_CLASS_NAME = 'h-12 w-full gap-2 bg-clip-border px-6 text-base';
-
 /**
- * A Content's main action on its page: Play once it's in the Library, disabled until Users can play
- * it, Request while the User can request it, or the status of the Content Request they follow.
- * Request stays disabled while it loads, and for the Content Types that can't be requested yet.
+ * A Content's main action on its page, as in the Phoenix app: Play once it's in the Library,
+ * disabled until Users can play it, Request while the User can request it, or the status of the
+ * Content Request they follow in Play's spot. Request stays disabled while it loads, and for the
+ * Content Types that can't be requested yet.
  */
 export function PlayOrRequestButton({content}: {content: Content}) {
   const {t} = useTranslation('core');
@@ -21,15 +25,11 @@ export function PlayOrRequestButton({content}: {content: Content}) {
 
   switch (availability?.kind) {
     case 'requested':
-      return (
-        <span className="flex h-12 w-full items-center rounded-md border bg-secondary px-4">
-          <RequestStatus status={availability.status} className="flex-1" />
-        </span>
-      );
+      return <RequestProgress title={content.title} status={availability.status} />;
     case 'in_library':
       return (
-        <Button size="lg" disabled className={BUTTON_CLASS_NAME}>
-          <PlayIcon className="size-5" />
+        <Button size="lg" emphasis disabled className="w-full">
+          <PlayIcon />
           {t($ => $.core.contents.play)}
         </Button>
       );
@@ -38,7 +38,7 @@ export function PlayOrRequestButton({content}: {content: Content}) {
         <Button
           size="lg"
           disabled={request.isPending}
-          className={BUTTON_CLASS_NAME}
+          className="w-full"
           onClick={() => {
             request.mutate(content.id, {
               onSuccess: () => {
@@ -50,17 +50,51 @@ export function PlayOrRequestButton({content}: {content: Content}) {
             });
           }}
         >
-          <DownloadIcon className="size-5" />
+          <DownloadIcon />
           {t($ => $.core.contents.request)}
         </Button>
       );
     case 'unrequestable':
     case undefined:
       return (
-        <Button size="lg" disabled className={BUTTON_CLASS_NAME}>
-          <DownloadIcon className="size-5" />
+        <Button size="lg" disabled className="w-full">
+          <DownloadIcon />
           {t($ => $.core.contents.request)}
         </Button>
       );
   }
+}
+
+/**
+ * How far the Content Request got, in Play's spot and shaped like it, but quiet and not clickable:
+ * its words over a pink fill from the left, its percentage while it downloads and full once it's
+ * almost ready.
+ */
+function RequestProgress({title, status}: {title: string; status: ContentRequestStatus}) {
+  const {t} = useTranslation('core');
+  const statusWords = useRequestStatusWords();
+  const words = statusWords(status);
+  const percent = status.kind === 'importing' ? 100 : downloadedPercent(status);
+  return (
+    <div
+      role="img"
+      aria-label={t($ => $.core.contents.requestStatus, {title, status: words})}
+      className="relative flex h-control-lg w-full items-center justify-center overflow-hidden rounded-control border border-primary-border bg-primary-subtle px-cluster text-base font-semibold text-foreground"
+    >
+      {percent !== null && (
+        <span
+          aria-hidden="true"
+          className="absolute inset-y-0 left-0 bg-primary-ring transition-[width]"
+          style={{width: `${percent}%`}}
+        />
+      )}
+      <span className="relative flex min-w-0 items-center gap-related">
+        <RequestStatusIcon
+          status={status}
+          className={status.kind === 'failed' ? 'size-icon' : 'size-icon text-foreground!'}
+        />
+        <span className="truncate">{words}</span>
+      </span>
+    </div>
+  );
 }

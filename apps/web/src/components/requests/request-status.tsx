@@ -17,34 +17,50 @@ const STATUS_ICONS: Record<ContentRequestStatus['kind'], icons.LucideIcon> = {
 };
 
 /**
- * A Content Request Status: its icon and words, such as "52% downloaded", with a bar of how much is
- * done while a Source downloads it. The icon stands out while the download moves, and warns when
- * it's stuck.
+ * The icon of a Content Request Status, in its color, as in the Phoenix app: purple while a Source
+ * downloads it, red when it's stuck, and quiet otherwise. `className` sets its size, and a color
+ * with a trailing `!` to replace its own.
  */
-export function RequestStatus({
+export function RequestStatusIcon({
   status,
-  className,
+  className = 'size-icon-sm',
 }: {
   status: ContentRequestStatus;
   className?: string;
 }) {
+  const Icon = STATUS_ICONS[status.kind];
+  return (
+    <Icon
+      aria-hidden="true"
+      className={cn(
+        'shrink-0 text-subtle-foreground',
+        (status.kind === 'downloading' || status.kind === 'importing') && 'text-highlight',
+        status.kind === 'failed' && 'text-destructive',
+        className,
+      )}
+    />
+  );
+}
+
+/**
+ * A Content Request Status, as My Requests shows it: its icon and words, such as "52%
+ * downloaded", with a bar under them while a Source downloads it.
+ */
+export function RequestStatus({status}: {status: ContentRequestStatus}) {
   const statusWords = useRequestStatusWords();
   const words = statusWords(status);
   const percent = downloadedPercent(status);
-  const Icon = STATUS_ICONS[status.kind];
   return (
-    <span className={cn('flex min-w-0 flex-col gap-1.5', className)}>
-      <span className="flex items-center gap-2 text-sm">
-        <Icon
-          className={cn(
-            'size-4 shrink-0 text-muted-foreground',
-            (status.kind === 'downloading' || status.kind === 'importing') && 'text-primary',
-            status.kind === 'failed' && 'text-destructive',
-          )}
-        />
-        <span className="truncate">{words}</span>
+    <span className="flex min-w-0 flex-col">
+      <span className="flex gap-tight text-sm text-muted-foreground">
+        <span className="flex h-lh shrink-0 items-center">
+          <RequestStatusIcon status={status} />
+        </span>
+        {words}
       </span>
-      {percent !== null && <Progress value={percent} aria-label={words} />}
+      {percent !== null && (
+        <Progress value={percent} aria-label={words} className="mt-related max-w-48" />
+      )}
     </span>
   );
 }

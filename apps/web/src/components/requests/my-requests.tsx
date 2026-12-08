@@ -2,13 +2,13 @@ import {useMutation} from '@tanstack/react-query';
 import {Link} from '@tanstack/react-router';
 import type {ReadyRequest, RequestedContent, RequestOnTheWay} from '@watchclub/api';
 import {type MyRequestsScreen, stopNotificationsMutation} from '@watchclub/core/requests/requests';
-import {cn} from 'cn';
-import {DownloadIcon, XIcon} from 'lucide-react';
+import {ClapperboardIcon, DownloadIcon, XIcon} from 'lucide-react';
 import {type RefObject, useEffect, useId, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
 import {contentLink} from '@/components/contents/content-page';
 import {Poster} from '@/components/contents/poster';
+import {PosterCard} from '@/components/contents/poster-card';
 import {RequestStatus} from '@/components/requests/request-status';
 import {ScrollRow} from '@/components/scroll-row';
 import {Badge} from '@/components/ui/badge';
@@ -52,7 +52,11 @@ export function MyRequestsContent({myRequests}: {myRequests: MyRequestsScreen}) 
 
   const {ready, onTheWay} = myRequests;
   return (
-    <div ref={content} tabIndex={-1} className="flex min-w-0 flex-col gap-6 outline-none">
+    <div
+      ref={content}
+      tabIndex={-1}
+      className="@container flex min-w-0 flex-col gap-section outline-none"
+    >
       {ready.length === 0 && onTheWay.length === 0 && <NoRequests />}
       {ready.length > 0 && <ReadyToWatch requests={ready} />}
       {onTheWay.length > 0 && (
@@ -68,36 +72,21 @@ export function MyRequestsContent({myRequests}: {myRequests: MyRequestsScreen}) 
 }
 
 /**
- * The Completed Content Requests the User follows, as posters in a row that scrolls sideways. Those
- * completed since they last opened My Requests lead, with a New badge.
+ * The Completed Content Requests the User follows, as poster cards in a row that scrolls sideways.
+ * The Unseen ones lead, ringed, with a New badge.
  */
 function ReadyToWatch({requests}: {requests: ReadyRequest[]}) {
   const {t} = useTranslation('core');
   const headingId = useId();
   return (
-    <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-4">
+    <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-group">
       <h2 id={headingId} className="font-heading text-xl font-semibold">
         {t($ => $.core.myRequests.readyToWatch)}
       </h2>
       <ScrollRow list>
-        {requests.map(({content, is_unseen: isNew}) => (
-          <li key={content.id} className="w-36 shrink-0">
-            <Link
-              {...contentLink(content)}
-              className="flex flex-col gap-2 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-            >
-              <span className="relative">
-                <Poster
-                  image={content.poster}
-                  width={144}
-                  className={cn('w-36', isNew && 'ring-2 ring-primary')}
-                />
-                {isNew && (
-                  <Badge className="absolute top-2 left-2">{t($ => $.core.myRequests.new)}</Badge>
-                )}
-              </span>
-              <span className="truncate text-sm font-medium">{content.title}</span>
-            </Link>
+        {requests.map(request => (
+          <li key={request.content.id} className="w-28 shrink-0 @3xl:w-36">
+            <PosterCard content={request.content} width={144} isNew={request.is_unseen} />
           </li>
         ))}
       </ScrollRow>
@@ -107,8 +96,7 @@ function ReadyToWatch({requests}: {requests: ReadyRequest[]}) {
 
 /**
  * The Content Requests the User follows that aren't Completed, with their status, and a button that
- * stops getting notified about each, which `onStop` does. Those followed since they last opened My
- * Requests lead, with a New badge.
+ * stops getting notified about each, which `onStop` does. The Unseen ones lead, with a New badge.
  */
 function OnTheWay({
   requests,
@@ -125,33 +113,37 @@ function OnTheWay({
   const {t} = useTranslation('core');
   const headingId = useId();
   return (
-    <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-2">
-      <h2
-        id={headingId}
-        ref={heading}
-        tabIndex={-1}
-        className="font-heading text-xl font-semibold outline-none"
-      >
+    <section aria-labelledby={headingId} className="flex max-w-readable min-w-0 flex-col gap-group">
+      <h2 id={headingId} ref={heading} tabIndex={-1} className="font-heading text-xl font-semibold">
         {t($ => $.core.myRequests.onTheWay)}
       </h2>
-      <ul className="flex flex-col divide-y">
+      <ul className="flex flex-col gap-cluster">
         {requests.map(request => (
-          <li key={request.content.id} className="flex items-center gap-4 py-3">
+          <li key={request.content.id} className="flex items-center gap-group">
             {/* The title's link leads to the same page, for keyboards and screen readers */}
-            <Link {...contentLink(request.content)} tabIndex={-1} aria-hidden="true">
-              <Poster image={request.content.poster} width={48} className="w-12" />
+            <Link
+              {...contentLink(request.content)}
+              tabIndex={-1}
+              aria-hidden="true"
+              className="shrink-0"
+            >
+              <Poster image={request.content.poster} width={80} className="w-20" />
             </Link>
-            <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-              <span className="flex min-w-0 items-center gap-2">
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="flex min-w-0 items-center gap-related">
                 <Link
                   {...contentLink(request.content)}
-                  className="truncate rounded-sm font-semibold outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                  className="line-clamp-2 rounded-sm text-lg font-semibold hover:underline"
                 >
                   {request.content.title}
                 </Link>
-                {request.is_unseen && <Badge>{t($ => $.core.myRequests.new)}</Badge>}
+                {request.is_unseen && (
+                  <Badge variant="highlight" size="sm">
+                    {t($ => $.core.myRequests.new)}
+                  </Badge>
+                )}
               </span>
-              <RequestStatus status={request.status} className="max-w-xs" />
+              <RequestStatus status={request.status} />
             </span>
             <StopGettingNotifiedButton
               content={request.content}
@@ -182,9 +174,10 @@ function StopGettingNotifiedButton({
         render={
           <Button
             variant="ghost"
-            size="icon"
+            size="icon-sm"
             disabled={isStopping}
             aria-label={t($ => $.core.myRequests.stopGettingNotifiedAbout, {title: content.title})}
+            className="pointer-coarse:size-touch-target"
             onClick={() => {
               void onStop(content.id);
             }}
@@ -210,7 +203,8 @@ function NoRequests() {
         <EmptyTitle>{t($ => $.core.myRequests.emptyTitle)}</EmptyTitle>
         <EmptyDescription>{t($ => $.core.myRequests.emptyDescription)}</EmptyDescription>
       </EmptyHeader>
-      <Link to="/browse" className={buttonVariants()}>
+      <Link to="/browse" className={buttonVariants({variant: 'secondary'})}>
+        <ClapperboardIcon />
         {t($ => $.core.myRequests.browse)}
       </Link>
     </Empty>

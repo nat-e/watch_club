@@ -18,31 +18,51 @@ const STATUS_SYMBOLS: Record<ContentRequestStatus['kind'], SymbolViewProps['name
 };
 
 /**
- * A Content Request Status: its symbol and words, such as "52% downloaded", with a bar of how much
- * is done while a Source downloads it. The symbol stands out while the download moves, and warns
- * when it's stuck.
+ * Returns the color of a Content Request Status's symbol, as in the Phoenix app: purple while a
+ * Source downloads it, red when it's stuck, and quiet otherwise.
+ */
+export function useRequestStatusColor(status: ContentRequestStatus): string {
+  const [highlight, destructive, subtleForeground] = useCSSVariable([
+    '--color-highlight',
+    '--color-destructive',
+    '--color-subtle-foreground',
+  ]);
+  if (status.kind === 'downloading' || status.kind === 'importing') {
+    return String(highlight);
+  }
+  return String(status.kind === 'failed' ? destructive : subtleForeground);
+}
+
+/** The symbol of a Content Request Status, `color` or else in its own color. */
+export function RequestStatusSymbol({
+  status,
+  size,
+  color,
+}: {
+  status: ContentRequestStatus;
+  size: number;
+  color?: string;
+}) {
+  const ownColor = useRequestStatusColor(status);
+  return (
+    <SymbolView name={STATUS_SYMBOLS[status.kind]} tintColor={color ?? ownColor} size={size} />
+  );
+}
+
+/**
+ * A Content Request Status, as My Requests shows it: its symbol and words, such as "52%
+ * downloaded", with a bar under them while a Source downloads it.
  */
 export function RequestStatus({status}: {status: ContentRequestStatus}) {
   const statusWords = useRequestStatusWords();
-  const [primary, destructive, mutedForeground] = useCSSVariable([
-    '--color-primary',
-    '--color-destructive',
-    '--color-muted-foreground',
-  ]).map(value => String(value));
   const words = statusWords(status);
   const percent = downloadedPercent(status);
-  let symbolColor = mutedForeground;
-  if (status.kind === 'downloading' || status.kind === 'importing') {
-    symbolColor = primary;
-  } else if (status.kind === 'failed') {
-    symbolColor = destructive;
-  }
 
   return (
-    <View className="gap-1.5">
-      <View className="flex-row items-center gap-2">
-        <SymbolView name={STATUS_SYMBOLS[status.kind]} tintColor={symbolColor} size={16} />
-        <Text className="flex-1 text-sm text-foreground" numberOfLines={1}>
+    <View className="gap-related">
+      <View className="flex-row items-center gap-tight">
+        <RequestStatusSymbol status={status} size={16} />
+        <Text className="flex-1 text-sm text-muted-foreground" numberOfLines={1}>
           {words}
         </Text>
       </View>
@@ -51,7 +71,7 @@ export function RequestStatus({status}: {status: ContentRequestStatus}) {
           accessibilityRole="progressbar"
           accessibilityLabel={words}
           accessibilityValue={{min: 0, max: 100, now: percent}}
-          className="h-1.5 overflow-hidden rounded-full bg-muted"
+          className="h-1 max-w-48 overflow-hidden rounded-full bg-border"
         >
           <View className="h-full rounded-full bg-primary" style={{width: `${percent}%`}} />
         </View>

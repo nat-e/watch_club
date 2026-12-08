@@ -102,9 +102,9 @@ function ReadyToWatch({requests}: {requests: ReadyRequest[]}) {
             }}
             className="w-28 gap-2 rounded-lg focus:bg-accent"
           >
-            <View className={isNew ? 'rounded-xl border-2 border-primary' : undefined}>
+            <View className={isNew ? 'rounded-xl border-2 border-highlight' : undefined}>
               <Poster image={content.poster} width={isNew ? 108 : 112} />
-              {isNew && <NewBadge className="absolute top-2 left-2" />}
+              {isNew && <NewBadge className="absolute top-related right-related" />}
             </View>
             <Text className="text-sm font-medium text-foreground" numberOfLines={2}>
               {content.title}
@@ -186,7 +186,7 @@ function NewBadge({className}: {className?: string}) {
   const {t} = useTranslation('core');
   return (
     <Text
-      className={`overflow-hidden rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground ${className ?? ''}`}
+      className={`overflow-hidden rounded-full border border-highlight-border bg-highlight-subtle px-related py-0.5 text-xs font-semibold text-highlight ${className ?? ''}`}
     >
       {t($ => $.core.myRequests.new)}
     </Text>

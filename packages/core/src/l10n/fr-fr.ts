@@ -31,6 +31,7 @@ export default {
     request: 'Demander',
     requestFailed: "La demande n'a pas pu être envoyée. Réessaie dans un instant.",
     requestSent: 'Demande envoyée. On te prévient dès que tu pourras regarder {{title}}.',
+    requestStatus: '{{title}} : {{status}}',
     runtime: '{{hours}} h {{minutes}} min',
     runtime_hours: '{{hours}} h',
     runtime_minutes: '{{minutes}} min',
