@@ -54,7 +54,11 @@ pub trait Job: Serialize + DeserializeOwned {
     /// blocking work, such as `spawn_blocking` or a child process, needs its own limit.
     const TIMEOUT: Duration = Duration::from_mins(10);
     /// The cron expression, in UTC, on which the server queues this job by itself with its default
-    /// arguments, such as `0 3 * * SUN`. None for a job that only runs when something queues it.
+    /// arguments, such as `0 3 * * SUN`, or `*/10 * * * * *` with seconds first. None for a job that
+    /// only runs when something queues it.
+    ///
+    /// A run is skipped while a job of this kind waits, for its first attempt or a retry, or runs:
+    /// the schedule then moves on to its next time.
     const SCHEDULE: Option<&'static str> = None;
 
     /// Does the job's work.

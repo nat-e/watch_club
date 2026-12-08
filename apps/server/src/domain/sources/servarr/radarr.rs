@@ -321,6 +321,9 @@ struct MovieFileStatus {
 struct QueueEntry {
     /// Such as `downloading`, `warning` or `failed`
     status: String,
+    /// What Radarr makes of the download, `ok`, `warning` or `error`, such as a warning when it
+    /// can't import a file it downloaded
+    tracked_download_status: Option<String>,
     /// In bytes
     size: f64,
     /// In bytes. Radarr is renaming it from `sizeleft`
@@ -329,13 +332,18 @@ struct QueueEntry {
 }
 
 impl QueueEntry {
-    /// Returns whether the download needs the Instance Administrator, as when it failed, or the
-    /// download client can't be reached.
+    /// Returns whether the download needs the Instance Administrator, as when it failed, the
+    /// download client can't be reached, or Radarr can't import its file.
     fn is_stuck(&self) -> bool {
-        matches!(
+        let is_status_stuck = matches!(
             self.status.as_str(),
             "warning" | "failed" | "downloadClientUnavailable"
-        )
+        );
+        let is_tracking_stuck = matches!(
+            self.tracked_download_status.as_deref(),
+            Some("warning" | "error")
+        );
+        is_status_stuck || is_tracking_stuck
     }
 
     /// Returns how much of the download is done, in percent.

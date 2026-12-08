@@ -164,6 +164,29 @@ mod check_download {
     }
 
     #[database_test]
+    async fn needs_attention_when_radarr_cant_import_the_download(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let radarr = FakeServarr::radarr().await;
+        let source_id = support::create_radarr_source(&db, &radarr).await;
+        radarr.answer_movie(MOVIE_ID, false).await;
+        radarr
+            .answer_queue(
+                MOVIE_ID,
+                vec![json!({
+                    "status": "completed",
+                    "trackedDownloadStatus": "warning",
+                    "size": 1000,
+                    "sizeleft": 0,
+                })],
+            )
+            .await;
+
+        let download = check_download(&db, source_id).await;
+
+        assert_eq!(download, Some(DownloadState::NeedsAttention));
+    }
+
+    #[database_test]
     async fn shows_nothing_without_a_file_or_a_download(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let radarr = FakeServarr::radarr().await;

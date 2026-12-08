@@ -66,7 +66,7 @@ pub(super) async fn sync_schedules(db: &Pool) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Queues the job of each schedule whose next run has come, unless its last run still waits or
+/// Queues the job of each schedule whose next run has come, unless a job of its kind waits or
 /// runs, and moves the schedule to its next run after now. The next run comes from the stored cron
 /// expression, which a server with newer code may have changed.
 ///
@@ -95,7 +95,7 @@ pub(super) async fn enqueue_due(db: &Pool) -> anyhow::Result<()> {
         };
         // A schedule's name is its job's kind. Each state in its own condition, so that the
         // query reads the partial indexes of available and running jobs, not the finished ones
-        let is_last_run_unfinished = sqlx::query_scalar!(
+        let is_kind_unfinished = sqlx::query_scalar!(
             r#"
             SELECT EXISTS (
                 SELECT FROM jobs
@@ -107,8 +107,8 @@ pub(super) async fn enqueue_due(db: &Pool) -> anyhow::Result<()> {
         .with_operation("SELECT", "jobs")
         .fetch_one(&mut transaction)
         .await
-        .context("failed to find whether a scheduled job's last run is finished")?;
-        if !is_last_run_unfinished {
+        .context("failed to find whether a job of a scheduled kind waits or runs")?;
+        if !is_kind_unfinished {
             job.insert(&mut transaction).await?;
         }
         let next_run = next_run_after(&row.cron, row.now.to_jiff())?;

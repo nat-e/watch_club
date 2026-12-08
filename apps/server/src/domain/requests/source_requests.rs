@@ -197,7 +197,7 @@ pub(super) async fn furthest_downloads(
     .await
     .context("failed to read the downloads of Content Requests")?;
 
-    let mut furthest = HashMap::<ContentId, DownloadState>::new();
+    let mut furthest = HashMap::with_capacity(rows.len().min(content_ids.len()));
     for row in rows {
         let Some(download) =
             saved_download_state(Some(row.download_state), row.downloaded_percent)?
@@ -206,7 +206,7 @@ pub(super) async fn furthest_downloads(
         };
         furthest
             .entry(row.content_id)
-            .and_modify(|current| {
+            .and_modify(|current: &mut DownloadState| {
                 if how_far(download) > how_far(*current) {
                     *current = download;
                 }

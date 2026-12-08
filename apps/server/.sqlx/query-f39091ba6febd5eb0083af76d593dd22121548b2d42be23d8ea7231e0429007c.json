@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE content_requests r\n        SET completed_at = now()\n        WHERE r.completed_at IS NULL\n            AND EXISTS (\n                SELECT FROM media m\n                JOIN media_parts p ON p.media_id = m.id\n                JOIN media_file_parts f ON f.media_part_id = p.id\n                WHERE m.content_id = r.content_id\n            )\n        RETURNING r.content_id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "content_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "content_requests",
+            "name": "content_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f39091ba6febd5eb0083af76d593dd22121548b2d42be23d8ea7231e0429007c"
+}

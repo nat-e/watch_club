@@ -14,6 +14,10 @@ CREATE TABLE content_requests (
 
 -- Lets deleting a User find their Content Requests
 CREATE INDEX content_requests_requested_by_id ON content_requests (requested_by_id);
+-- Lets the refresh every 10 seconds find the incomplete Content Requests, apart from the completed
+-- ones, which pile up
+CREATE INDEX content_requests_incomplete ON content_requests (content_id)
+WHERE completed_at IS NULL;
 
 -- The Users who follow a Content Request in My Requests: its Request Subscribers
 CREATE TABLE request_subscribers (

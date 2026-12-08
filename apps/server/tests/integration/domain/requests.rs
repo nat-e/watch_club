@@ -230,6 +230,27 @@ mod request_content {
     }
 
     #[database_test]
+    async fn makes_a_completed_request_ready_unseen_for_a_new_subscriber(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let requester = support::create_user(&db, "remy").await;
+        let user = support::create_user(&db, "colette").await;
+        let content_id = create_amelie(&db).await;
+        request(&db, &requester, content_id).await;
+        // Completed, though its Media File is gone since
+        sqlx::query!(
+            "UPDATE content_requests SET completed_at = now() WHERE content_id = $1",
+            content_id as ContentId,
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+
+        request(&db, &user, content_id).await;
+
+        assert_eq!(requests::count_ready_unseen(&db, user.id).await.unwrap(), 1);
+    }
+
+    #[database_test]
     async fn refuses_a_movie_in_the_library_and_a_tv_show(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "remy").await;

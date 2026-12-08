@@ -129,46 +129,24 @@ pub async fn availability(
     user_id: UserId,
     content_id: ContentId,
 ) -> anyhow::Result<Option<Availability>> {
-    let row = sqlx::query!(
-        r#"
-        SELECT c.content_type, c.release_date, r.inserted_at AS "requested_at?",
-            r.completed_at, s.user_id IS NOT NULL AS "is_subscriber!",
-            EXISTS (
-                SELECT FROM media m
-                JOIN media_parts p ON p.media_id = m.id
-                JOIN media_file_parts f ON f.media_part_id = p.id
-                WHERE m.content_id = c.id
-            ) AS "is_in_library!"
-        FROM contents c
-        LEFT JOIN content_requests r ON r.content_id = c.id
-        LEFT JOIN request_subscribers s ON s.content_id = c.id AND s.user_id = $2
-        WHERE c.id = $1
-        "#,
-        content_id as ContentId,
-        user_id as UserId,
-    )
-    .with_operation("SELECT", "contents")
-    .fetch_optional(db)
-    .await
-    .context("failed to read whether a Content can be requested")?;
-    let Some(row) = row else {
+    let Some(facts) = ContentFacts::read(db, user_id, content_id).await? else {
         return Ok(None);
     };
 
-    let availability = if row.is_in_library {
+    let availability = if facts.is_in_library {
         Availability::InLibrary
-    } else if let (true, Some(requested_at)) = (row.is_subscriber, row.requested_at) {
+    } else if let Some(followed) = facts.followed_request {
         let furthest_downloads = source_requests::furthest_downloads(db, &[content_id]).await?;
-        let facts = StatusFacts {
-            requested_at: requested_at.to_jiff(),
-            is_completed: row.completed_at.is_some(),
-            release_date: row.release_date.map(jiff_sqlx::Date::to_jiff),
+        let status_facts = StatusFacts {
+            requested_at: followed.requested_at,
+            is_completed: followed.is_completed,
+            release_date: facts.release_date,
             furthest_download: furthest_downloads.get(&content_id).copied(),
         };
         Availability::Requested {
-            status: facts.status(Timestamp::now()),
+            status: status_facts.status(Timestamp::now()),
         }
-    } else if row.content_type == ContentType::Movie {
+    } else if facts.can_be_requested() {
         Availability::Requestable
     } else {
         Availability::Unrequestable
@@ -187,12 +165,11 @@ pub async fn request_content(
     user_id: UserId,
     content_id: ContentId,
 ) -> Result<(), RequestContentError> {
-    match availability(db, user_id, content_id).await? {
-        None => return Err(RequestContentError::NotFound),
-        Some(Availability::InLibrary | Availability::Unrequestable) => {
-            return Err(RequestContentError::NotRequestable);
-        }
-        Some(Availability::Requestable | Availability::Requested { .. }) => {}
+    let facts = ContentFacts::read(db, user_id, content_id)
+        .await?
+        .ok_or(RequestContentError::NotFound)?;
+    if !facts.can_be_requested() {
+        return Err(RequestContentError::NotRequestable);
     }
 
     // Of two Users who request a Content at once, the second waits for the first's Content Request
@@ -213,19 +190,32 @@ pub async fn request_content(
     .await
     .context("failed to create a Content Request")?
     .is_some();
+
+    // Locks the Content Request until this commits: completing it meanwhile either waits, then
+    // makes this User's place Ready Unseen too, or finished first, which this reads
+    let completed_at = sqlx::query_scalar!(
+        "SELECT completed_at FROM content_requests WHERE content_id = $1 FOR UPDATE",
+        content_id as ContentId,
+    )
+    .with_operation("SELECT", "content_requests")
+    .fetch_one(&mut transaction)
+    .await
+    .context("failed to lock a Content Request")?;
     sqlx::query!(
         r#"
-        INSERT INTO request_subscribers (content_id, user_id)
-        VALUES ($1, $2)
+        INSERT INTO request_subscribers (content_id, user_id, is_ready_unseen)
+        VALUES ($1, $2, $3)
         ON CONFLICT (content_id, user_id) DO NOTHING
         "#,
         content_id as ContentId,
         user_id as UserId,
+        completed_at.is_some(),
     )
     .with_operation("INSERT", "request_subscribers")
     .execute(&mut transaction)
     .await
     .context("failed to add a Request Subscriber")?;
+
     if created {
         crate::jobs::enqueue(&mut transaction, SubmitContentRequest { content_id })
             .await
@@ -295,8 +285,13 @@ pub async fn list_for_user(
     .await
     .context("failed to list a User's Content Requests")?;
 
-    let content_ids: Vec<_> = rows.iter().map(|row| row.content_id).collect();
-    let furthest_downloads = source_requests::furthest_downloads(db, &content_ids).await?;
+    // Only the incomplete ones' status comes from their downloads
+    let incomplete_ids: Vec<_> = rows
+        .iter()
+        .filter(|row| row.completed_at.is_none())
+        .map(|row| row.content_id)
+        .collect();
+    let furthest_downloads = source_requests::furthest_downloads(db, &incomplete_ids).await?;
     let now = Timestamp::now();
     let mut my_requests = MyRequests::default();
     for row in rows {
@@ -386,40 +381,131 @@ pub async fn refresh(
 /// Completes the Content Requests whose Content has Media Files, which become Ready Unseen for their
 /// Request Subscribers.
 async fn complete_fulfilled(db: &Pool) -> anyhow::Result<()> {
-    let completed = sqlx::query!(
+    let mut transaction = db.begin().await.context("failed to start a transaction")?;
+    // Locks the Content Requests it completes, as a request for one of them does: see
+    // `request_content`
+    let completed = sqlx::query_scalar!(
         r#"
-        WITH completed AS (
-            UPDATE content_requests r
-            SET completed_at = now()
-            WHERE r.completed_at IS NULL
-                AND EXISTS (
-                    SELECT FROM media m
-                    JOIN media_parts p ON p.media_id = m.id
-                    JOIN media_file_parts f ON f.media_part_id = p.id
-                    WHERE m.content_id = r.content_id
-                )
-            RETURNING r.content_id
-        )
-        UPDATE request_subscribers s
-        SET is_ready_unseen = true
-        FROM completed
-        WHERE s.content_id = completed.content_id
+        UPDATE content_requests r
+        SET completed_at = now()
+        WHERE r.completed_at IS NULL
+            AND EXISTS (
+                SELECT FROM media m
+                JOIN media_parts p ON p.media_id = m.id
+                JOIN media_file_parts f ON f.media_part_id = p.id
+                WHERE m.content_id = r.content_id
+            )
+        RETURNING r.content_id
         "#
     )
     .with_operation("UPDATE", "content_requests")
-    .execute(db)
+    .fetch_all(&mut transaction)
     .await
     .context("failed to complete the fulfilled Content Requests")?;
-
-    if completed.rows_affected() > 0 {
-        tracing::event!(
-            name: "requests.completed",
-            Level::INFO,
-            request.subscribers = completed.rows_affected(),
-            "completed Content Requests, which their Request Subscribers can now watch",
-        );
+    if completed.is_empty() {
+        return Ok(());
     }
+
+    // A statement of its own, which sees the Request Subscribers that the requests it waited for
+    // added
+    sqlx::query!(
+        r#"
+        UPDATE request_subscribers
+        SET is_ready_unseen = true
+        WHERE content_id = ANY($1)
+        "#,
+        &completed as &[ContentId],
+    )
+    .with_operation("UPDATE", "request_subscribers")
+    .execute(&mut transaction)
+    .await
+    .context("failed to make completed Content Requests Ready Unseen")?;
+    transaction
+        .commit()
+        .await
+        .context("failed to complete the fulfilled Content Requests")?;
+
+    tracing::event!(
+        name: "requests.completed",
+        Level::INFO,
+        request.completed = completed.len(),
+        "completed Content Requests, which their Request Subscribers can now watch",
+    );
     Ok(())
+}
+
+/// What a Content's page shows a User, and whether they can request it, depend on, as the database
+/// has it.
+#[derive(Clone, Copy, Debug)]
+struct ContentFacts {
+    content_type: ContentType,
+    /// The day it comes out, when its Metadata Provider knows it
+    release_date: Option<Date>,
+    /// Whether it has Media Files
+    is_in_library: bool,
+    /// Its Content Request, when the User is one of its Request Subscribers
+    followed_request: Option<FollowedRequest>,
+}
+
+/// A Content Request that a User follows, as `ContentFacts` reads it.
+#[derive(Clone, Copy, Debug)]
+struct FollowedRequest {
+    requested_at: Timestamp,
+    is_completed: bool,
+}
+
+impl ContentFacts {
+    /// Returns what the database has of the Content for the User, or None when there's no such
+    /// Content.
+    async fn read(
+        db: &Pool,
+        user_id: UserId,
+        content_id: ContentId,
+    ) -> anyhow::Result<Option<Self>> {
+        let row = sqlx::query!(
+            r#"
+            SELECT c.content_type, c.release_date, r.inserted_at AS "requested_at?",
+                r.completed_at, s.user_id IS NOT NULL AS "is_subscriber!",
+                EXISTS (
+                    SELECT FROM media m
+                    JOIN media_parts p ON p.media_id = m.id
+                    JOIN media_file_parts f ON f.media_part_id = p.id
+                    WHERE m.content_id = c.id
+                ) AS "is_in_library!"
+            FROM contents c
+            LEFT JOIN content_requests r ON r.content_id = c.id
+            LEFT JOIN request_subscribers s ON s.content_id = c.id AND s.user_id = $2
+            WHERE c.id = $1
+            "#,
+            content_id as ContentId,
+            user_id as UserId,
+        )
+        .with_operation("SELECT", "contents")
+        .fetch_optional(db)
+        .await
+        .context("failed to read a Content and its Content Request")?;
+
+        Ok(row.map(|row| {
+            let followed_request =
+                row.requested_at
+                    .filter(|_| row.is_subscriber)
+                    .map(|requested_at| FollowedRequest {
+                        requested_at: requested_at.to_jiff(),
+                        is_completed: row.completed_at.is_some(),
+                    });
+            Self {
+                content_type: row.content_type,
+                release_date: row.release_date.map(jiff_sqlx::Date::to_jiff),
+                is_in_library: row.is_in_library,
+                followed_request,
+            }
+        }))
+    }
+
+    /// Returns whether a User can request the Content: a Movie that isn't in the Library, for now.
+    fn can_be_requested(&self) -> bool {
+        self.content_type == ContentType::Movie && !self.is_in_library
+    }
 }
 
 /// What a Content Request's status comes from, as the database has it.
