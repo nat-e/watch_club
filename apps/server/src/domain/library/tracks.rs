@@ -1,9 +1,9 @@
-//! The Video and Audio Tracks of Media Files, as ffprobe reads them from a video, corrected with
-//! what their titles say.
+//! The Video, Audio and Text Tracks of Media Files, as ffprobe reads them from a video or a Subtitle
+//! File, corrected with what their titles and names say.
 //!
 //! Files often tag their tracks wrongly, or not at all: a French release can carry both VFF and VFQ
-//! audio, told apart only by their titles. Reading a video corrects them once, and the Library
-//! saves the corrected tracks, which the Player will read.
+//! audio, told apart only by their titles, and full subtitles flagged forced. Reading a file
+//! corrects them once, and the Library saves the corrected tracks, which the Player will read.
 
 mod ffprobe;
 mod languages;
@@ -11,7 +11,12 @@ mod titles;
 
 use std::{path::Path, time::Duration};
 
-use self::{ffprobe::Probe, titles::Title};
+use self::{ffprobe::Probe, languages::language_of, titles::Title};
+
+/// The fewest lines per minute of its video a full Text Track has, as a forced one only translates
+/// a few lines. Some full ones have fewer, such as EO's at 2.3, so this count only checks a track
+/// that a flag or a name says is forced
+const FULL_TRACK_MIN_LINES_PER_MINUTE: f64 = 5.0;
 
 /// What a video holds: its format, duration and bit rate, and its tracks, corrected.
 #[derive(Clone, Debug, PartialEq)]
@@ -23,6 +28,8 @@ pub struct VideoContents {
     pub bit_rate: i64,
     pub video_tracks: Vec<VideoTrack>,
     pub audio_tracks: Vec<AudioTrack>,
+    /// Those in the video, without its Subtitle Files'
+    pub text_tracks: Vec<TextTrack>,
 }
 
 /// A picture stream of a video, which cover art isn't.
@@ -64,6 +71,25 @@ pub struct AudioTrack {
     pub is_audio_description: bool,
 }
 
+/// A stream of subtitles, as text or pictures, in a video or in one of its Subtitle Files.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TextTrack {
+    /// Its place among the streams of its file: the video, or its Subtitle File
+    pub stream_index: i32,
+    /// Such as `subrip`, or `hdmv_pgs_subtitle` for pictures
+    pub codec: String,
+    /// Its language as a canonical BCP 47 tag, with its region or script, such as `pt-BR`
+    pub language: Option<String>,
+    /// As the video names it, or what its Subtitle File's name adds to its video's, in lowercase,
+    /// such as `fr.forced`
+    pub title: Option<String>,
+    pub is_default: bool,
+    /// Whether it only translates what the audio's language doesn't cover: a Forced Text Track
+    pub is_forced: bool,
+    /// Whether it also describes sounds, for deaf and hard of hearing viewers: an SDH Text Track
+    pub is_sdh: bool,
+}
+
 /// The HDR format of a Video Track, with what a Dolby Vision one shows on a screen without Dolby
 /// Vision: HDR10, HLG, SDR, or nothing right.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, sqlx::Type)]
@@ -91,6 +117,22 @@ pub(in crate::domain::library) async fn read_video(path: &Path) -> anyhow::Resul
     video_contents(&probe)
 }
 
+/// Reads the Subtitle File with ffprobe, within 2 minutes, and returns its Text Tracks, corrected
+/// with what its label says and its lines per minute of its video.
+///
+/// Its label is what its name adds to its video's, such as `fr.forced`: the rest, such as `Signs
+/// (2002)`, names its Movie. A label that says Full makes it full, and one that says Forced, like
+/// a flag, makes it forced only with fewer than 5 lines per minute: names are often wrong too. It
+/// fails when ffprobe can't read the file, or finds no subtitle stream in it.
+pub(in crate::domain::library) async fn read_subtitle_file(
+    path: &Path,
+    label: &str,
+    video_duration: Duration,
+) -> anyhow::Result<Vec<TextTrack>> {
+    let probe = ffprobe::probe_subtitle_file(path).await?;
+    subtitle_file_tracks(&probe, label, video_duration)
+}
+
 /// Returns what ffprobe says the video holds, with its tracks corrected.
 fn video_contents(probe: &Probe) -> anyhow::Result<VideoContents> {
     let Some(duration) = probe.format.duration() else {
@@ -109,11 +151,17 @@ fn video_contents(probe: &Probe) -> anyhow::Result<VideoContents> {
     if video_tracks.is_empty() {
         anyhow::bail!("the file has no video stream");
     }
-    let audio_tracks = probe
+    let audio_tracks: Vec<AudioTrack> = probe
         .streams
         .iter()
         .filter(|stream| stream.is_audio())
         .filter_map(audio_track)
+        .collect();
+    let text_tracks = probe
+        .streams
+        .iter()
+        .filter(|stream| stream.is_subtitle())
+        .filter_map(|stream| video_text_track(stream, duration, &audio_tracks))
         .collect();
 
     Ok(VideoContents {
@@ -122,7 +170,42 @@ fn video_contents(probe: &Probe) -> anyhow::Result<VideoContents> {
         bit_rate,
         video_tracks,
         audio_tracks,
+        text_tracks,
     })
+}
+
+/// Returns the Text Tracks of what ffprobe says the Subtitle File holds, corrected with its label.
+fn subtitle_file_tracks(
+    probe: &Probe,
+    label: &str,
+    video_duration: Duration,
+) -> anyhow::Result<Vec<TextTrack>> {
+    let title = Title::parse(Some(label));
+    let text_tracks: Vec<TextTrack> = probe
+        .streams
+        .iter()
+        .filter(|stream| stream.is_subtitle())
+        .filter_map(|stream| {
+            let language = title.language(stream.language());
+            let is_sdh = stream.is_sdh() || title.says_sdh(language.as_deref());
+            let says_forced = title.says_forced().unwrap_or_else(|| stream.is_forced());
+            Some(TextTrack {
+                stream_index: stream.index,
+                codec: stream.codec()?.to_owned(),
+                language,
+                title: (!label.is_empty()).then(|| label.to_owned()),
+                is_default: stream.is_default(),
+                is_forced: says_forced
+                    && has_few_lines(stream.line_count(), video_duration).unwrap_or(true),
+                is_sdh,
+            })
+        })
+        .collect();
+
+    if text_tracks.is_empty() {
+        anyhow::bail!("the file has no subtitle stream");
+    }
+    Ok(text_tracks)
 }
 
 /// Returns the Video Track of the stream, or None for one without a codec or a size, which no
@@ -160,6 +243,61 @@ fn audio_track(stream: &ffprobe::Stream) -> Option<AudioTrack> {
     })
 }
 
+/// Returns the Text Track of a subtitle stream of the video, corrected with what its title says, or
+/// None for one without a codec.
+///
+/// A title that says Forced or Full wins. Otherwise, a track its file flags forced is forced when
+/// it has fewer than 5 lines per minute of the video, or without a count, when it's in the language
+/// of an Audio Track, as a Forced Text Track translates what that language doesn't cover.
+fn video_text_track(
+    stream: &ffprobe::Stream,
+    video_duration: Duration,
+    audio_tracks: &[AudioTrack],
+) -> Option<TextTrack> {
+    let title = Title::parse(stream.title());
+    let language = title.language(stream.language());
+    let is_sdh = stream.is_sdh() || title.says_sdh(language.as_deref());
+    let is_forced = title.says_forced().unwrap_or_else(|| {
+        stream.is_forced()
+            && has_few_lines(stream.line_count(), video_duration)
+                .unwrap_or_else(|| is_in_an_audio_language(language.as_deref(), audio_tracks))
+    });
+
+    Some(TextTrack {
+        stream_index: stream.index,
+        codec: stream.codec()?.to_owned(),
+        language,
+        title: stream.title().map(str::to_owned),
+        is_default: stream.is_default(),
+        is_forced,
+        is_sdh,
+    })
+}
+
+/// Returns whether a Text Track has fewer lines per minute of its video than a full one has, or
+/// None without a count.
+fn has_few_lines(line_count: Option<i64>, video_duration: Duration) -> Option<bool> {
+    // Counts and durations are far below the 2^52 a float holds exactly
+    #[expect(clippy::cast_precision_loss)]
+    let line_count = line_count? as f64;
+    let minutes = video_duration.as_secs_f64() / 60.0;
+    Some(line_count / minutes < FULL_TRACK_MIN_LINES_PER_MINUTE)
+}
+
+/// Returns whether a Text Track in this language is in the language of one of the Audio Tracks. An
+/// unknown language could be any, so it is.
+fn is_in_an_audio_language(language: Option<&str>, audio_tracks: &[AudioTrack]) -> bool {
+    let Some(language) = language else {
+        return true;
+    };
+    audio_tracks.iter().any(|track| {
+        track
+            .language
+            .as_deref()
+            .is_none_or(|audio_language| language_of(audio_language) == language_of(language))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -187,6 +325,24 @@ mod tests {
     fn audio(index: i32, extra: serde_json::Value) -> serde_json::Value {
         let stream = json!({"index": index, "codec_type": "audio", "codec_name": "eac3"});
         with(stream, extra)
+    }
+
+    /// Returns what ffprobe says of an SRT stream, with the extra fields.
+    fn subtitle(index: i32, extra: serde_json::Value) -> serde_json::Value {
+        let stream = json!({"index": index, "codec_type": "subtitle", "codec_name": "subrip"});
+        with(stream, extra)
+    }
+
+    /// Returns the Text Tracks of a Subtitle File with this label, of a video of 90 minutes, from
+    /// what ffprobe says of its streams.
+    fn subtitle_file(label: &str, streams: serde_json::Value) -> anyhow::Result<Vec<TextTrack>> {
+        let mut probe = json!({"format": {"format_name": "srt"}});
+        probe["streams"] = streams;
+        subtitle_file_tracks(
+            &serde_json::from_value(probe).unwrap(),
+            label,
+            Duration::from_mins(90),
+        )
     }
 
     /// Returns the stream with the extra fields, which replace its own.
@@ -308,6 +464,179 @@ mod tests {
         assert!(tracks[3].is_audio_description);
         assert!(tracks[4].is_audio_description);
         assert_eq!(tracks[4].language, None);
+    }
+
+    #[test]
+    fn reads_what_a_player_needs_of_a_text_track() {
+        let contents = contents(json!([
+            video(0, json!({})),
+            subtitle(
+                1,
+                json!({
+                    "disposition": {"default": 1, "hearing_impaired": 1},
+                    "tags": {"language": "eng", "title": "English"},
+                })
+            ),
+            subtitle(2, json!({"codec_name": "hdmv_pgs_subtitle"})),
+            subtitle(3, json!({"codec_name": null})),
+        ]))
+        .unwrap();
+
+        let tracks = &contents.text_tracks;
+        assert_eq!(tracks.len(), 2);
+        assert_eq!(tracks[0].stream_index, 1);
+        assert_eq!(tracks[0].codec, "subrip");
+        assert_eq!(tracks[0].language.as_deref(), Some("en"));
+        assert_eq!(tracks[0].title.as_deref(), Some("English"));
+        assert!(tracks[0].is_default && tracks[0].is_sdh && !tracks[0].is_forced);
+        // Pictures are kept, though few Players show them
+        assert_eq!(tracks[1].codec, "hdmv_pgs_subtitle");
+        assert_eq!(tracks[1].language, None);
+    }
+
+    #[test]
+    fn corrects_the_text_tracks_with_their_titles() {
+        let contents = contents(json!([
+            video(0, json!({})),
+            subtitle(1, json!({"tags": {"language": "fre", "title": "VFQ"}})),
+            subtitle(2, json!({"tags": {"title": "English SDH"}})),
+            subtitle(3, json!({"tags": {"language": "eng", "title": "Forced"}})),
+            subtitle(
+                4,
+                json!({"disposition": {"forced": 1}, "tags": {"language": "fre", "title": "Full"}})
+            ),
+            subtitle(
+                5,
+                json!({"tags": {"language": "eng", "title": "Signs.2002.1080p.BluRay.x264-GROUP"}})
+            ),
+        ]))
+        .unwrap();
+
+        let tracks = &contents.text_tracks;
+        assert_eq!(tracks[0].language.as_deref(), Some("fr-CA"));
+        assert_eq!(tracks[1].language.as_deref(), Some("en"));
+        assert!(tracks[1].is_sdh);
+        assert!(tracks[2].is_forced);
+        assert!(!tracks[3].is_forced);
+        // A release's name says nothing of its track, though it names Signs
+        assert!(!tracks[4].is_forced);
+    }
+
+    #[test]
+    fn checks_a_track_flagged_forced_against_its_line_count() {
+        // Over 90 minutes, 100 lines is about 1 a minute, and 1 200 lines about 13
+        let contents = contents(json!([
+            video(0, json!({})),
+            audio(1, json!({"tags": {"language": "eng"}})),
+            subtitle(
+                2,
+                json!({"disposition": {"forced": 1}, "tags": {"language": "eng", "NUMBER_OF_FRAMES-eng": "100"}})
+            ),
+            subtitle(
+                3,
+                json!({"disposition": {"forced": 1}, "tags": {"language": "eng", "NUMBER_OF_FRAMES": "1200"}})
+            ),
+            subtitle(
+                4,
+                json!({"tags": {"language": "eng", "title": "Forced", "NUMBER_OF_FRAMES": "1200"}})
+            ),
+            subtitle(
+                5,
+                json!({"tags": {"language": "eng", "NUMBER_OF_FRAMES": "100"}})
+            ),
+        ]))
+        .unwrap();
+
+        let forced: Vec<bool> = contents
+            .text_tracks
+            .iter()
+            .map(|track| track.is_forced)
+            .collect();
+        assert_eq!(forced, [true, false, true, false]);
+    }
+
+    #[test]
+    fn checks_a_track_flagged_forced_without_a_count_against_the_audio_languages() {
+        let flagged = |language: Option<&str>| json!({"disposition": {"forced": 1}, "tags": {"language": language}});
+        let contents = contents(json!([
+            video(0, json!({})),
+            audio(1, json!({"tags": {"language": "fre", "title": "VFQ"}})),
+            subtitle(2, flagged(Some("fre"))),
+            subtitle(3, flagged(Some("eng"))),
+            subtitle(4, json!({"disposition": {"forced": 1}})),
+        ]))
+        .unwrap();
+
+        let forced: Vec<bool> = contents
+            .text_tracks
+            .iter()
+            .map(|track| track.is_forced)
+            .collect();
+        assert_eq!(forced, [true, false, true]);
+    }
+
+    #[test]
+    fn corrects_the_text_tracks_of_a_subtitle_file_with_its_label() {
+        let tracks = subtitle_file("pt-BR", json!([subtitle(0, json!({}))])).unwrap();
+        assert_eq!(tracks[0].language.as_deref(), Some("pt-BR"));
+        assert_eq!(tracks[0].title.as_deref(), Some("pt-BR"));
+        assert!(!tracks[0].is_forced && !tracks[0].is_sdh);
+
+        let tracks = subtitle_file("en.sdh", json!([subtitle(0, json!({}))])).unwrap();
+        assert!(tracks[0].is_sdh);
+        let tracks = subtitle_file("hi", json!([subtitle(0, json!({}))])).unwrap();
+        assert_eq!(tracks[0].language.as_deref(), Some("hi"));
+        assert!(!tracks[0].is_sdh);
+
+        let tracks = subtitle_file("", json!([subtitle(0, json!({}))])).unwrap();
+        assert_eq!(
+            (tracks[0].language.as_deref(), tracks[0].title.as_deref()),
+            (None, None)
+        );
+    }
+
+    #[test]
+    fn checks_a_subtitle_file_named_forced_against_its_line_count() {
+        let forced = |label: &str, lines: &str| {
+            let streams = json!([subtitle(0, json!({"nb_read_packets": lines}))]);
+            subtitle_file(label, streams).unwrap()[0].is_forced
+        };
+
+        assert!(forced("en.forced", "100"));
+        assert!(!forced("en.forced", "1200"));
+        assert!(!forced("en.forced.full", "100"));
+        assert!(!forced("en", "100"));
+    }
+
+    #[test]
+    fn reads_every_subtitle_stream_of_a_subtitle_file() {
+        let tracks = subtitle_file(
+            "",
+            json!([
+                subtitle(
+                    0,
+                    json!({"codec_name": "dvd_subtitle", "tags": {"language": "eng"}})
+                ),
+                subtitle(
+                    1,
+                    json!({"codec_name": "dvd_subtitle", "tags": {"language": "fre"}})
+                ),
+            ]),
+        )
+        .unwrap();
+
+        let languages: Vec<Option<&str>> = tracks
+            .iter()
+            .map(|track| track.language.as_deref())
+            .collect();
+        assert_eq!(languages, [Some("en"), Some("fr")]);
+    }
+
+    #[test]
+    fn fails_a_subtitle_file_without_a_subtitle_stream() {
+        let error = subtitle_file("en", json!([video(0, json!({}))])).unwrap_err();
+
+        assert!(error.to_string().contains("no subtitle stream"));
     }
 
     #[test]

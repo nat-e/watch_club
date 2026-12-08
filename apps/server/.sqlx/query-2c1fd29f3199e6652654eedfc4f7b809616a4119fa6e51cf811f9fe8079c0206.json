@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT s.path AS \"subtitle_file?\", t.language, t.is_forced, t.is_sdh\n        FROM text_tracks t\n        JOIN media_files f ON f.id = t.media_file_id\n        LEFT JOIN subtitle_files s ON s.id = t.subtitle_file_id\n        WHERE f.source_id = $1\n        ORDER BY f.path, s.path NULLS FIRST, t.stream_index\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "subtitle_file?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "subtitle_files",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "language",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "language"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "is_forced",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "is_forced"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "is_sdh",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "is_sdh"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "2c1fd29f3199e6652654eedfc4f7b809616a4119fa6e51cf811f9fe8079c0206"
+}

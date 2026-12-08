@@ -1,6 +1,6 @@
-//! What the title of a track says of it, such as "French VFQ" or "Director's Commentary": its
-//! language and region, and whether it's a commentary or an audio description. Files often tag
-//! their tracks wrongly, or not at all, and their titles tell more.
+//! What the title of a track says of it, such as "French VFQ", "Director's Commentary" or "English
+//! SDH": its language and region, and whether it's a commentary, an audio description, forced or
+//! SDH. Files often tag their tracks wrongly, or not at all, and their titles tell more.
 
 use std::{collections::HashMap, sync::LazyLock};
 
@@ -52,11 +52,20 @@ const REGIONS: &[(&str, &str)] = &[
 const EUROPEAN_WORDS: &[&str] = &["european", "europeen", "europeenne", "europe"];
 const EUROPEAN_REGIONS: &[(&str, &str)] = &[("es", "ES"), ("pt", "PT"), ("fr", "FR")];
 
-/// The words of titles that name a kind of track rather than a language, though some are codes,
-/// such as `sme`, Northern Sami's. `hi` is both Hindi and hearing impaired
-const TRACK_KIND_WORDS: &[&str] = &[
-    "sdh", "shd", "cc", "sme", "forced", "foreign", "force", "forces", "signs", "full", "complet",
-    "complete", "completo",
+/// The words of titles that say a Text Track is forced, or full, which wins
+const FORCED_WORDS: &[&str] = &["forced", "foreign", "force", "forces", "signs"];
+const FULL_WORDS: &[&str] = &["full", "complet", "complete", "completo"];
+
+/// The words of titles that say a Text Track is SDH, though `sme` is also Northern Sami's code.
+/// `hi`, hearing impaired, says so too, unless it's Hindi's code
+const SDH_WORDS: &[&str] = &[
+    "sdh",
+    "shd",
+    "cc",
+    "sme",
+    "hearing",
+    "deaf",
+    "malentendants",
 ];
 
 const COMMENTARY_WORDS: &[&str] = &["commentary", "commentaries", "commentaire", "commentaires"];
@@ -204,16 +213,36 @@ impl Title {
         self.has_word(AUDIO_DESCRIPTION_WORDS)
     }
 
+    /// Returns whether the title says the track is forced, or full, which wins, or None when it
+    /// says neither.
+    pub(super) fn says_forced(&self) -> Option<bool> {
+        if self.has_word(FULL_WORDS) {
+            Some(false)
+        } else if self.has_word(FORCED_WORDS) {
+            Some(true)
+        } else {
+            None
+        }
+    }
+
+    /// Returns whether the title says the track is an SDH Text Track, which `hi` says unless the
+    /// track is in Hindi.
+    pub(super) fn says_sdh(&self, language: Option<&str>) -> bool {
+        let is_hindi = language.is_some_and(|tag| language_of(tag) == "hi");
+        self.has_word(SDH_WORDS) || (!is_hindi && self.has_word(&["hi"]))
+    }
+
     /// Returns the language of a code in the title, such as `en` or `pt-br`, nearest the end first.
-    /// A title's other words are often codes too, such as `srt`, so only languages with a
-    /// two-letter code count, and `hi` names Hindi only without another language.
+    /// A title's other words are often codes too, such as `srt` or `sme`, so only languages with a
+    /// two-letter code count, the words of track kinds don't, and `hi` names Hindi only without
+    /// another language.
     fn language_code(&self) -> Option<String> {
         let mut tokens: Vec<&str> = self
             .tokens
             .iter()
             .rev()
             .map(String::as_str)
-            .filter(|token| !TRACK_KIND_WORDS.contains(token))
+            .filter(|token| !is_track_kind_word(token))
             .collect();
         tokens.sort_by_key(|token| *token == "hi");
 
@@ -234,6 +263,14 @@ fn fold(text: &str) -> String {
         .nfd()
         .filter(|c| !is_combining_mark(*c))
         .collect()
+}
+
+/// Returns whether the word says a Text Track's kind, such as `forced` or `sdh`, rather than its
+/// language.
+fn is_track_kind_word(word: &str) -> bool {
+    [FORCED_WORDS, FULL_WORDS, SDH_WORDS]
+        .iter()
+        .any(|words| words.contains(&word))
 }
 
 /// Returns the region or script the word names, such as `CA` for "vfq".
@@ -341,6 +378,43 @@ mod tests {
     #[test]
     fn keeps_a_short_title_with_a_release_word() {
         assert_eq!(language(None, "English - 1080p").as_deref(), Some("en"));
+    }
+
+    #[test]
+    fn says_whether_the_track_is_forced_or_full_which_wins() {
+        let says_forced = |title: &str| Title::parse(Some(title)).says_forced();
+
+        assert_eq!(says_forced("English Forced"), Some(true));
+        assert_eq!(says_forced("Signs & Songs"), Some(true));
+        assert_eq!(says_forced("fr.forced"), Some(true));
+        assert_eq!(says_forced("French Full"), Some(false));
+        assert_eq!(says_forced("Français (Complet)"), Some(false));
+        assert_eq!(says_forced("Full Forced"), Some(false));
+        assert_eq!(says_forced("English"), None);
+        assert_eq!(says_forced("Signs.2002.1080p.BluRay.x264-GROUP"), None);
+    }
+
+    #[test]
+    fn says_whether_the_track_is_sdh_unless_hi_is_hindi() {
+        let says_sdh =
+            |title: &str, language: Option<&str>| Title::parse(Some(title)).says_sdh(language);
+
+        assert!(says_sdh("English SDH", Some("en")));
+        assert!(says_sdh("English (CC)", Some("en")));
+        assert!(says_sdh("Français malentendants", Some("fr")));
+        assert!(says_sdh("en.hi", Some("en")));
+        assert!(!says_sdh("hi", Some("hi")));
+        assert!(says_sdh("Hindi SDH", Some("hi")));
+        assert!(!says_sdh("English", Some("en")));
+    }
+
+    #[test]
+    fn takes_no_language_from_the_words_of_track_kinds() {
+        assert_eq!(language(None, "sme"), None);
+        assert_eq!(language(None, "en.sdh").as_deref(), Some("en"));
+        assert_eq!(language(None, "en.hi").as_deref(), Some("en"));
+        assert_eq!(language(None, "hi").as_deref(), Some("hi"));
+        assert_eq!(language(None, "pt-BR.forced").as_deref(), Some("pt-BR"));
     }
 
     #[test]

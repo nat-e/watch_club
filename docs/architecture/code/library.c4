@@ -32,21 +32,21 @@ model {
       }
       identify_candidate = function 'identify_candidate' {
         metadata {
-          signature '(folder, scope, candidate, saved_file) -> Identified'
-          doc 'Checks the candidate\'s files on disk, against the Media File saved at its path, if any, and returns what to save: its video read when it\'s new, changed or the scope is All, and matched when it\'s new.'
+          signature '(folder, scope, candidate, saved_file, counts) -> Option<MediaFileToSave>'
+          doc 'Checks the candidate\'s files on disk, against the Media File saved at its path, if any, and returns what to save: its video read when it\'s new, changed or the scope is All, and matched when it\'s new, and its Subtitle Files read on the same terms.'
           visibility 'private'
         }
       }
     }
     media_files_store = module 'library::media_files::store' {
       metadata {
-        doc 'How the database stores Media Files, their tracks, the Parts they hold and their Subtitle Files.'
+        doc 'How the database stores Media Files, their tracks, the Parts they hold and their Subtitle Files, with the Text Tracks in them.'
         visibility 'private'
       }
       list_saved = function 'list_saved' {
         metadata {
           signature '(source_id) -> HashMap<String, SavedMediaFile>'
-          doc 'Returns the Source\'s Media Files by path, with their `FileStamp` and their Subtitle Files\'.'
+          doc 'Returns the Source\'s Media Files by path, with their `FileStamp` and duration, and their Subtitle Files\' `FileStamp`.'
           visibility 'pub(super)'
         }
       }
@@ -59,8 +59,8 @@ model {
       }
       save = function 'save' {
         metadata {
-          signature '(source_id, files) -> SavedCounts'
-          doc 'Saves a batch of the Source\'s files as Media Files, as each one\'s `VideoUpdate` says, with their Subtitle Files, in one transaction.'
+          signature '(source_id, files) -> u64'
+          doc 'Saves a batch of the Source\'s files as Media Files, as each one\'s `VideoUpdate` says, with their Subtitle Files and the Text Tracks read, in one transaction, and returns how many Subtitle Files it removed.'
           visibility 'pub(super)'
         }
       }
@@ -84,10 +84,17 @@ model {
           visibility 'pub(super)'
         }
       }
+      subtitle_label = function 'subtitle_label' {
+        metadata {
+          signature '(video_path, subtitle_path) -> String'
+          doc 'Returns what a Subtitle File\'s name adds to its video\'s, in lowercase, such as `fr.forced` for `Amélie (2001).FR.forced.srt`.'
+          visibility 'pub(super)'
+        }
+      }
     }
     tracks = module 'library::tracks' {
       metadata {
-        doc 'The Video and Audio Tracks of Media Files, as ffprobe reads them from a video, corrected with what their titles say.'
+        doc 'The Video, Audio and Text Tracks of Media Files, as ffprobe reads them from a video or a Subtitle File, corrected with what their titles and names say.'
       }
       VideoContents = struct 'struct VideoContents' {
         metadata {
@@ -100,6 +107,9 @@ model {
         bit_rate = field 'bit_rate' { metadata { type 'i64' doc 'In bits per second' } }
         video_tracks = field 'video_tracks' { metadata { type 'Vec<VideoTrack>' } }
         audio_tracks = field 'audio_tracks' { metadata { type 'Vec<AudioTrack>' } }
+        text_tracks = field 'text_tracks' {
+          metadata { type 'Vec<TextTrack>' doc 'Those in the video, without its Subtitle Files\'' }
+        }
       }
       HdrFormat = enum 'enum HdrFormat' {
         metadata {
@@ -114,10 +124,17 @@ model {
           visibility 'pub(in crate::domain::library)'
         }
       }
+      read_subtitle_file = function 'read_subtitle_file' {
+        metadata {
+          signature '(path, label, video_duration) -> Vec<TextTrack>'
+          doc 'Reads the Subtitle File with ffprobe, within 2 minutes, and returns its Text Tracks, corrected with what its label says and its lines per minute of its video.'
+          visibility 'pub(in crate::domain::library)'
+        }
+      }
     }
     tracks_ffprobe = module 'library::tracks::ffprobe' {
       metadata {
-        doc 'ffprobe, which reads what a video holds: its format and streams, in JSON whose numbers come as text, and whose details hide in tags and side data, which this module reads.'
+        doc 'ffprobe, which reads what a video or a subtitle file holds: its format and streams, in JSON whose numbers come as text, and whose details hide in tags and side data, which this module reads.'
         visibility 'private'
       }
       probe = function 'probe' {
@@ -127,10 +144,17 @@ model {
           visibility 'pub(super)'
         }
       }
+      probe_subtitle_file = function 'probe_subtitle_file' {
+        metadata {
+          signature '(path) -> Probe'
+          doc 'Runs ffprobe on the subtitle file, and returns what it says of its format and streams, with the packets of each stream counted: its lines.'
+          visibility 'pub(super)'
+        }
+      }
     }
     tracks_titles = module 'library::tracks::titles' {
       metadata {
-        doc 'What the title of a track says of it, such as "French VFQ" or "Director\'s Commentary": its language and region, and whether it\'s a commentary or an audio description.'
+        doc 'What the title of a track says of it, such as "French VFQ", "Director\'s Commentary" or "English SDH": its language and region, and whether it\'s a commentary, an audio description, forced or SDH.'
         visibility 'private'
       }
       parse = function 'Title::parse' {
@@ -158,6 +182,20 @@ model {
         metadata {
           signature '() -> bool'
           doc 'Returns whether the title says the track is an audio description, for blind and partially sighted viewers.'
+          visibility 'pub(super)'
+        }
+      }
+      says_forced = function 'Title::says_forced' {
+        metadata {
+          signature '() -> Option<bool>'
+          doc 'Returns whether the title says the track is forced, or full, which wins, or None when it says neither.'
+          visibility 'pub(super)'
+        }
+      }
+      says_sdh = function 'Title::says_sdh' {
+        metadata {
+          signature '(language) -> bool'
+          doc 'Returns whether the title says the track is an SDH Text Track, which `hi` says unless the track is in Hindi.'
           visibility 'pub(super)'
         }
       }

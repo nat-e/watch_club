@@ -1,9 +1,13 @@
-//! How the database stores Media Files, their tracks, the Parts they hold and their Subtitle Files.
+//! How the database stores Media Files, their tracks, the Parts they hold and their Subtitle Files,
+//! with the Text Tracks in them.
 //!
 //! An import saves them in batches: each statement takes a whole batch with `UNNEST`, so a batch
 //! costs a few statements rather than a few per file.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    time::Duration,
+};
 
 use anyhow::Context;
 use jiff_sqlx::ToSqlx;
@@ -16,7 +20,7 @@ use crate::{
     db::{Pool, Transaction},
     domain::{
         contents::MediaId,
-        library::tracks::{HdrFormat, VideoContents},
+        library::tracks::{HdrFormat, TextTrack, VideoContents},
         sources::SourceId,
     },
 };
@@ -25,6 +29,8 @@ use crate::{
 #[derive(Debug)]
 pub(super) struct SavedMediaFile {
     pub stamp: FileStamp,
+    /// How long its video plays, which its Subtitle Files' lines per minute count
+    pub duration: Duration,
     /// The `FileStamp` of each of its Subtitle Files, by path
     pub subtitle_files: BTreeMap<String, FileStamp>,
 }
@@ -35,9 +41,18 @@ pub(super) struct MediaFileToSave {
     /// Relative to the Source's folder
     pub path: String,
     pub stamp: FileStamp,
-    /// The `FileStamp` of every subtitle file next to it, by path, as the disk has them now
-    pub subtitle_files: BTreeMap<String, FileStamp>,
+    /// The subtitle files next to it to save, by path: all those on disk, but the ones that can't
+    /// be read
+    pub subtitle_files: BTreeMap<String, SubtitleFileToSave>,
     pub video: VideoUpdate,
+}
+
+/// A subtitle file to save as a Subtitle File, with what the disk says of it.
+#[derive(Debug)]
+pub(super) struct SubtitleFileToSave {
+    pub stamp: FileStamp,
+    /// Its Text Tracks, which replace its former ones, or None when it wasn't read: it keeps them
+    pub text_tracks: Option<Vec<TextTrack>>,
 }
 
 /// What saving a Media File does to its video: nothing, its tracks, or its tracks and Part.
@@ -62,20 +77,19 @@ pub(super) struct RemovedCounts {
     pub subtitle_files: u64,
 }
 
-/// What saving a batch of files wrote.
-#[derive(Clone, Copy, Debug, Default)]
-pub(super) struct SavedCounts {
-    pub subtitle_files_saved: u64,
-    pub subtitle_files_removed: u64,
-}
-
-/// Returns the Source's Media Files by path, with their `FileStamp` and their Subtitle Files'.
+/// Returns the Source's Media Files by path, with their `FileStamp` and duration, and their
+/// Subtitle Files' `FileStamp`.
 pub(super) async fn list_saved(
     db: &Pool,
     source_id: SourceId,
 ) -> anyhow::Result<HashMap<String, SavedMediaFile>> {
     let files = sqlx::query!(
-        "SELECT id, path, size, modified_at, changed_at FROM media_files WHERE source_id = $1",
+        r#"
+        SELECT id, path, size, modified_at, changed_at,
+            extract(epoch FROM duration)::float8 AS "duration_seconds!"
+        FROM media_files
+        WHERE source_id = $1
+        "#,
         source_id as SourceId,
     )
     .with_operation("SELECT", "media_files")
@@ -112,7 +126,7 @@ pub(super) async fn list_saved(
             );
     }
 
-    Ok(files
+    files
         .into_iter()
         .map(|file| {
             let saved = SavedMediaFile {
@@ -121,11 +135,13 @@ pub(super) async fn list_saved(
                     modified_at: file.modified_at.to_jiff(),
                     changed_at: file.changed_at.to_jiff(),
                 },
+                duration: Duration::try_from_secs_f64(file.duration_seconds)
+                    .context("a Media File's duration doesn't fit a Duration")?,
                 subtitle_files: subtitle_files_by_file.remove(&file.id).unwrap_or_default(),
             };
-            (file.path, saved)
+            Ok((file.path, saved))
         })
-        .collect())
+        .collect()
 }
 
 /// Deletes the Source's Media Files at the paths, with their tracks and Subtitle Files, and returns
@@ -164,7 +180,8 @@ pub(super) async fn delete(
 }
 
 /// Saves a batch of the Source's files as Media Files, as each one's `VideoUpdate` says, with
-/// their Subtitle Files, in one transaction.
+/// their Subtitle Files and the Text Tracks read, in one transaction, and returns how many Subtitle
+/// Files it removed.
 ///
 /// The files come in path order, so that two imports of the same Source lock rows in the same
 /// order and never deadlock.
@@ -172,7 +189,7 @@ pub(super) async fn save(
     db: &Pool,
     source_id: SourceId,
     files: &[MediaFileToSave],
-) -> anyhow::Result<SavedCounts> {
+) -> anyhow::Result<u64> {
     let mut transaction = db.begin().await.context("failed to start a transaction")?;
 
     let file_ids = save_files(&mut transaction, source_id, files).await?;
@@ -183,13 +200,13 @@ pub(super) async fn save(
         .collect();
     save_parts(&mut transaction, &saved).await?;
     save_tracks(&mut transaction, &saved).await?;
-    let counts = save_subtitle_files(&mut transaction, &saved).await?;
+    let subtitle_files_removed = save_subtitle_files(&mut transaction, &saved).await?;
 
     transaction
         .commit()
         .await
         .context("failed to save the Media Files")?;
-    Ok(counts)
+    Ok(subtitle_files_removed)
 }
 
 /// A file of the batch, with the ID of its Media File.
@@ -352,7 +369,8 @@ async fn save_parts(transaction: &mut Transaction, files: &[SavedFile<'_>]) -> a
     Ok(())
 }
 
-/// Replaces the Video and Audio Tracks of the files whose video was read.
+/// Replaces the Video and Audio Tracks of the files whose video was read, and the Text Tracks in
+/// their video.
 async fn save_tracks(transaction: &mut Transaction, files: &[SavedFile<'_>]) -> anyhow::Result<()> {
     let read: Vec<(Uuid, &VideoContents)> = files
         .iter()
@@ -379,9 +397,27 @@ async fn save_tracks(transaction: &mut Transaction, files: &[SavedFile<'_>]) -> 
     .execute(&mut *transaction)
     .await
     .context("failed to delete the former Audio Tracks")?;
+    sqlx::query!(
+        "DELETE FROM text_tracks WHERE media_file_id = ANY($1) AND subtitle_file_id IS NULL",
+        &read_file_ids,
+    )
+    .with_operation("DELETE", "text_tracks")
+    .execute(&mut *transaction)
+    .await
+    .context("failed to delete the former Text Tracks of the videos")?;
 
     insert_video_tracks(transaction, &read).await?;
-    insert_audio_tracks(transaction, &read).await
+    insert_audio_tracks(transaction, &read).await?;
+    let text_tracks: Vec<TextTrackToInsert> = read
+        .iter()
+        .flat_map(|(file_id, contents)| {
+            contents
+                .text_tracks
+                .iter()
+                .map(move |track| (*file_id, None, track))
+        })
+        .collect();
+    insert_text_tracks(transaction, &text_tracks).await
 }
 
 /// Inserts the Video Tracks of the files read.
@@ -518,12 +554,13 @@ async fn insert_audio_tracks(
     Ok(())
 }
 
-/// Inserts or updates the Subtitle Files of the batch's files, keeping their IDs, and deletes
-/// those that are gone from their folder.
+/// Inserts or updates the Subtitle Files of the batch's files, keeping their IDs, deletes the others
+/// with their Text Tracks, as they're gone or can't be read, and replaces the Text Tracks of those
+/// read. Returns how many it deleted.
 async fn save_subtitle_files(
     transaction: &mut Transaction,
     files: &[SavedFile<'_>],
-) -> anyhow::Result<SavedCounts> {
+) -> anyhow::Result<u64> {
     let saved_file_ids: Vec<Uuid> = files.iter().map(|(file_id, _)| *file_id).collect();
     let mut media_file_ids = Vec::new();
     let mut paths = Vec::new();
@@ -531,16 +568,16 @@ async fn save_subtitle_files(
     let mut modified_at = Vec::new();
     let mut changed_at = Vec::new();
     for (file_id, file) in files {
-        for (path, stamp) in &file.subtitle_files {
+        for (path, subtitle_file) in &file.subtitle_files {
             media_file_ids.push(*file_id);
             paths.push(path.as_str());
-            sizes.push(stamp.size);
-            modified_at.push(stamp.modified_at.to_sqlx());
-            changed_at.push(stamp.changed_at.to_sqlx());
+            sizes.push(subtitle_file.stamp.size);
+            modified_at.push(subtitle_file.stamp.modified_at.to_sqlx());
+            changed_at.push(subtitle_file.stamp.changed_at.to_sqlx());
         }
     }
 
-    sqlx::query!(
+    let saved = sqlx::query!(
         r#"
         INSERT INTO subtitle_files (media_file_id, path, size, modified_at, changed_at)
         SELECT *
@@ -549,6 +586,7 @@ async fn save_subtitle_files(
         SET size = EXCLUDED.size,
             modified_at = EXCLUDED.modified_at,
             changed_at = EXCLUDED.changed_at
+        RETURNING id, media_file_id, path
         "#,
         &media_file_ids,
         &paths as &[&str],
@@ -557,9 +595,13 @@ async fn save_subtitle_files(
         &changed_at as &[jiff_sqlx::Timestamp],
     )
     .with_operation("INSERT", "subtitle_files")
-    .execute(&mut *transaction)
+    .fetch_all(&mut *transaction)
     .await
     .context("failed to save the Subtitle Files")?;
+    let subtitle_file_ids: HashMap<(Uuid, &str), Uuid> = saved
+        .iter()
+        .map(|row| ((row.media_file_id, row.path.as_str()), row.id))
+        .collect();
 
     let removed = sqlx::query!(
         r#"
@@ -580,8 +622,93 @@ async fn save_subtitle_files(
     .await
     .context("failed to delete the Subtitle Files that are gone")?;
 
-    Ok(SavedCounts {
-        subtitle_files_saved: u64::try_from(paths.len()).unwrap_or(u64::MAX),
-        subtitle_files_removed: removed.rows_affected(),
-    })
+    // The Text Tracks of the Subtitle Files read
+    let mut read_subtitle_file_ids = Vec::new();
+    let mut text_tracks: Vec<TextTrackToInsert> = Vec::new();
+    for (file_id, file) in files {
+        for (path, subtitle_file) in &file.subtitle_files {
+            let Some(tracks) = &subtitle_file.text_tracks else {
+                continue;
+            };
+            let Some(subtitle_file_id) = subtitle_file_ids.get(&(*file_id, path.as_str())) else {
+                continue;
+            };
+            read_subtitle_file_ids.push(*subtitle_file_id);
+            text_tracks.extend(
+                tracks
+                    .iter()
+                    .map(|track| (*file_id, Some(*subtitle_file_id), track)),
+            );
+        }
+    }
+    sqlx::query!(
+        "DELETE FROM text_tracks WHERE subtitle_file_id = ANY($1)",
+        &read_subtitle_file_ids,
+    )
+    .with_operation("DELETE", "text_tracks")
+    .execute(&mut *transaction)
+    .await
+    .context("failed to delete the former Text Tracks of the Subtitle Files")?;
+    insert_text_tracks(transaction, &text_tracks).await?;
+
+    Ok(removed.rows_affected())
+}
+
+/// A Text Track to insert, with the ID of its Media File, and of its Subtitle File when it's in one.
+type TextTrackToInsert<'a> = (Uuid, Option<Uuid>, &'a TextTrack);
+
+/// Inserts the Text Tracks.
+async fn insert_text_tracks(
+    transaction: &mut Transaction,
+    tracks: &[TextTrackToInsert<'_>],
+) -> anyhow::Result<()> {
+    let mut media_file_ids = Vec::with_capacity(tracks.len());
+    let mut subtitle_file_ids = Vec::with_capacity(tracks.len());
+    let mut stream_indexes = Vec::with_capacity(tracks.len());
+    let mut codecs = Vec::with_capacity(tracks.len());
+    let mut languages = Vec::with_capacity(tracks.len());
+    let mut titles = Vec::with_capacity(tracks.len());
+    let mut defaults = Vec::with_capacity(tracks.len());
+    let mut forced = Vec::with_capacity(tracks.len());
+    let mut sdh = Vec::with_capacity(tracks.len());
+    for (media_file_id, subtitle_file_id, track) in tracks {
+        media_file_ids.push(*media_file_id);
+        subtitle_file_ids.push(*subtitle_file_id);
+        stream_indexes.push(track.stream_index);
+        codecs.push(track.codec.as_str());
+        languages.push(track.language.as_deref());
+        titles.push(track.title.as_deref());
+        defaults.push(track.is_default);
+        forced.push(track.is_forced);
+        sdh.push(track.is_sdh);
+    }
+
+    sqlx::query!(
+        r#"
+        INSERT INTO text_tracks (
+            media_file_id, subtitle_file_id, stream_index, codec, language, title, is_default,
+            is_forced, is_sdh
+        )
+        SELECT *
+        FROM UNNEST(
+            $1::uuid[], $2::uuid[], $3::integer[], $4::text[], $5::text[], $6::text[],
+            $7::boolean[], $8::boolean[], $9::boolean[]
+        )
+        "#,
+        &media_file_ids,
+        &subtitle_file_ids as &[Option<Uuid>],
+        &stream_indexes,
+        &codecs as &[&str],
+        &languages as &[Option<&str>],
+        &titles as &[Option<&str>],
+        &defaults,
+        &forced,
+        &sdh,
+    )
+    .with_operation("INSERT", "text_tracks")
+    .execute(&mut *transaction)
+    .await
+    .context("failed to save the Text Tracks")?;
+
+    Ok(())
 }

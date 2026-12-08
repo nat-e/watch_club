@@ -115,7 +115,8 @@ pub async fn run(
             import.unmatched = counts.unmatched,
             import.skipped = counts.skipped,
             import.removed = counts.media_files_removed,
-            import.subtitle_files_saved = counts.subtitle_files_saved,
+            import.subtitle_files_read = counts.subtitle_files_read,
+            import.subtitle_files_skipped = counts.subtitle_files_skipped,
             import.subtitle_files_removed = counts.subtitle_files_removed,
             "imported the Source's files",
         );
