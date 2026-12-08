@@ -104,11 +104,11 @@ export default {
     newRequestLabel: 'New, {{title}}',
     onTheWay: 'On the way',
     readyToWatch: 'Ready to watch',
-    readyUnseenCount_one: '{{count}} new request ready to watch',
-    readyUnseenCount_other: '{{count}} new requests ready to watch',
     stopGettingNotified: 'Stop getting notified',
     stopGettingNotifiedAbout: 'Stop getting notified about {{title}}',
     title: 'My Requests',
+    unseenCount_one: '{{count}} new',
+    unseenCount_other: '{{count}} new',
   },
   notFound: {
     description: "We couldn't find this page. It may not exist, or you may not have access to it.",

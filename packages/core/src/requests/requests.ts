@@ -17,6 +17,9 @@ import {longDate} from '../contents/content';
 /** The time between two reloads of a screen that shows a Content Request in progress */
 const REFRESH_INTERVAL_MS = 10_000;
 
+/** The time between two reloads of the number of Unseen Content Requests */
+const UNSEEN_COUNT_REFRESH_INTERVAL_MS = 60_000;
+
 /**
  * Returns whether the screens that show a Content Request Status reload it every 10 seconds: while
  * a Source looks for its Content for the first minutes, downloads it, or WatchClub imports it. The
@@ -69,10 +72,14 @@ export const myRequestsQuery = queryOptions({
 });
 
 /**
- * The query of the number of the User's Content Requests completed since they last opened My
- * Requests, which its link shows.
+ * The query of the number of the User's Unseen Content Requests, those they followed or that
+ * completed since they last opened My Requests, which its link shows. It reloads every minute, so
+ * that the link shows a Content Request that completed while the User looks at another screen.
  */
-export const readyUnseenCountQuery = queryOptions(api.countReadyUnseenRequestsOptions());
+export const unseenCountQuery = queryOptions({
+  ...api.countUnseenRequestsOptions(),
+  refetchInterval: UNSEEN_COUNT_REFRESH_INTERVAL_MS,
+});
 
 /**
  * The mutation that requests a Content for the User: Request Content, or Get Notified once somebody
@@ -103,18 +110,30 @@ export const stopNotificationsMutation = mutationOptions({
   },
 });
 
-/** Reloads My Requests, and what the Content's page offers, after the User changed what they follow. */
+/**
+ * Reloads My Requests, the number of Unseen ones, and what the Content's page offers, after the User
+ * changed what they follow.
+ */
 async function reloadRequests(queryClient: QueryClient, contentId: string): Promise<void> {
   await Promise.all([
     queryClient.invalidateQueries({queryKey: availabilityQuery(contentId).queryKey}),
     queryClient.invalidateQueries({queryKey: myRequestsQuery.queryKey}),
+    queryClient.invalidateQueries({queryKey: unseenCountQuery.queryKey}),
   ]);
 }
 
 /** A Completed Content Request in My Requests. */
 export interface ReadyRequestItem {
   content: api.RequestedContent;
-  /** Whether it was Ready Unseen when My Requests opened, which shows it as new until it closes */
+  /** Whether it was Unseen when My Requests opened, which shows it as new until it closes */
+  isNew: boolean;
+}
+
+/** A Content Request in My Requests that isn't Completed yet. */
+export interface OnTheWayItem {
+  content: api.RequestedContent;
+  status: api.ContentRequestStatus;
+  /** Whether it was Unseen when My Requests opened, which shows it as new until it closes */
   isNew: boolean;
 }
 
@@ -124,16 +143,16 @@ export interface MyRequestsScreen {
   status: 'loading' | 'failed' | 'done';
   /** The Completed ones: the new ones first, then the last completed first */
   ready: ReadyRequestItem[];
-  /** The others, the last followed first */
-  onTheWay: api.RequestOnTheWay[];
+  /** The others: the new ones first, then the last followed first */
+  onTheWay: OnTheWayItem[];
   /** Loads them again, after they failed */
   retry: () => void;
 }
 
 /**
- * Returns My Requests, and saves that the User saw their Completed ones once they load from the
- * server, which then no longer count beside its link. Those that were Ready Unseen then stay new
- * until the screen closes, even once it reloads them.
+ * Returns My Requests, and saves that the User saw them once they load from the server, which then
+ * no longer count beside its link. Those that were Unseen then stay new until the screen closes,
+ * even once it reloads them.
  */
 export function useMyRequests(): MyRequestsScreen {
   const myRequests = useQuery(myRequestsQuery);
@@ -144,8 +163,8 @@ export function useMyRequests(): MyRequestsScreen {
   if (myRequests.isSuccess && myRequests.isFetchedAfterMount && newContentIds === null) {
     setNewContentIds(
       new Set(
-        myRequests.data.ready
-          .filter(request => request.is_ready_unseen)
+        [...myRequests.data.ready, ...myRequests.data.on_the_way]
+          .filter(request => request.is_unseen)
           .map(request => request.content.id),
       ),
     );
@@ -156,14 +175,15 @@ export function useMyRequests(): MyRequestsScreen {
       await api.markMyRequestsSeen({throwOnError: true});
     },
     onSuccess: (_result, _variables, _onMutateResult, {client}) => {
-      client.setQueryData(readyUnseenCountQuery.queryKey, {count: 0});
+      client.setQueryData(unseenCountQuery.queryKey, {count: 0});
       client.setQueryData(myRequestsQuery.queryKey, cached =>
         cached === undefined
           ? cached
           : {
-              ...cached,
-              // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-              ready: cached.ready.map(request => ({...request, is_ready_unseen: false})),
+              // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+              ready: cached.ready.map(request => ({...request, is_unseen: false})),
+              on_the_way: cached.on_the_way.map(request => ({...request, is_unseen: false})),
+              // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
             },
       );
     },
@@ -175,16 +195,26 @@ export function useMyRequests(): MyRequestsScreen {
     }
   }, [hasNewRequests, saveSeen]);
 
+  const isNew = (request: {content: api.RequestedContent}) =>
+    newContentIds?.has(request.content.id) ?? false;
   const ready: ReadyRequestItem[] = (myRequests.data?.ready ?? []).map(request => ({
     content: request.content,
-    isNew: newContentIds?.has(request.content.id) ?? false,
+    isNew: isNew(request),
+  }));
+  const onTheWay: OnTheWayItem[] = (myRequests.data?.on_the_way ?? []).map(request => ({
+    content: request.content,
+    status: request.status,
+    isNew: isNew(request),
   }));
   // Stable, so the new ones lead, as when they first loaded
-  ready.sort((first, second) => Number(second.isNew) - Number(first.isNew));
+  const newFirst = (first: {isNew: boolean}, second: {isNew: boolean}) =>
+    Number(second.isNew) - Number(first.isNew);
+  ready.sort(newFirst);
+  onTheWay.sort(newFirst);
   return {
     status: myRequests.data ? 'done' : myRequests.isError ? 'failed' : 'loading',
     ready,
-    onTheWay: myRequests.data?.on_the_way ?? [],
+    onTheWay,
     retry: () => {
       void myRequests.refetch();
     },

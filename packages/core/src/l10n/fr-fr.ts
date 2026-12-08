@@ -105,12 +105,12 @@ export default {
     newRequestLabel: 'Nouveau, {{title}}',
     onTheWay: 'En route',
     readyToWatch: 'Prêts à regarder',
-    readyUnseenCount_one: '{{count}} nouvelle demande prête à regarder',
-    readyUnseenCount_many: '{{count}} nouvelles demandes prêtes à regarder',
-    readyUnseenCount_other: '{{count}} nouvelles demandes prêtes à regarder',
     stopGettingNotified: 'Ne plus me prévenir',
     stopGettingNotifiedAbout: 'Ne plus me prévenir pour {{title}}',
     title: 'Mes demandes',
+    unseenCount_one: '{{count}} nouvelle',
+    unseenCount_many: '{{count}} nouvelles',
+    unseenCount_other: '{{count}} nouvelles',
   },
   notFound: {
     description:

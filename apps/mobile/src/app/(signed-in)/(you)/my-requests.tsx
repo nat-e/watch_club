@@ -1,6 +1,7 @@
 import {useMutation} from '@tanstack/react-query';
-import type {RequestedContent, RequestOnTheWay} from '@watchclub/api';
+import type {RequestedContent} from '@watchclub/api';
 import {
+  type OnTheWayItem,
   type ReadyRequestItem,
   stopNotificationsMutation,
   useMyRequests,
@@ -94,11 +95,7 @@ function ReadyToWatch({requests}: {requests: ReadyRequestItem[]}) {
           >
             <View className={isNew ? 'rounded-xl border-2 border-primary' : undefined}>
               <Poster image={content.poster} width={isNew ? 108 : 112} />
-              {isNew && (
-                <Text className="absolute top-2 left-2 overflow-hidden rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground">
-                  {t($ => $.core.myRequests.new)}
-                </Text>
-              )}
+              {isNew && <NewBadge className="absolute top-2 left-2" />}
             </View>
             <Text className="text-sm font-medium text-foreground" numberOfLines={2}>
               {content.title}
@@ -112,9 +109,10 @@ function ReadyToWatch({requests}: {requests: ReadyRequestItem[]}) {
 
 /**
  * The Content Requests the User follows that aren't Completed, with their status, and a button that
- * stops getting notified about each.
+ * stops getting notified about each. Those followed since they last opened My Requests lead, with a
+ * New badge.
  */
-function OnTheWay({requests}: {requests: RequestOnTheWay[]}) {
+function OnTheWay({requests}: {requests: OnTheWayItem[]}) {
   const {t} = useTranslation('core');
   return (
     <View className="gap-1">
@@ -132,9 +130,12 @@ function OnTheWay({requests}: {requests: RequestOnTheWay[]}) {
           >
             <Poster image={request.content.poster} width={48} />
             <View className="flex-1 gap-1.5">
-              <Text className="text-base font-semibold text-foreground" numberOfLines={2}>
-                {request.content.title}
-              </Text>
+              <View className="flex-row items-center gap-2">
+                <Text className="shrink text-base font-semibold text-foreground" numberOfLines={2}>
+                  {request.content.title}
+                </Text>
+                {request.isNew && <NewBadge />}
+              </View>
               <RequestStatus status={request.status} />
             </View>
           </Pressable>
@@ -168,5 +169,17 @@ function StopGettingNotifiedButton({content}: {content: RequestedContent}) {
     >
       <SymbolView name={{ios: 'xmark', android: 'close'}} tintColor={mutedForeground} size={18} />
     </Pressable>
+  );
+}
+
+/** The badge of a Content Request the User hasn't seen in My Requests yet. */
+function NewBadge({className}: {className?: string}) {
+  const {t} = useTranslation('core');
+  return (
+    <Text
+      className={`overflow-hidden rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground ${className ?? ''}`}
+    >
+      {t($ => $.core.myRequests.new)}
+    </Text>
   );
 }

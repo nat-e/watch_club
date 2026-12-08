@@ -10,7 +10,7 @@ import {
 import {type CurrentUser, logoutMutation} from '@watchclub/api';
 import {currentUserQuery, forgetCurrentUser} from '@watchclub/core/accounts/current-user';
 import {useInstanceName} from '@watchclub/core/instance';
-import {readyUnseenCountQuery} from '@watchclub/core/requests/requests';
+import {unseenCountQuery} from '@watchclub/core/requests/requests';
 import * as icons from 'lucide-react';
 import {useEffect} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -93,7 +93,7 @@ function AppSidebar({user}: {user: CurrentUser}) {
   const router = useRouter();
   const {setOpenMobile} = useSidebar();
   const instanceName = useInstanceName();
-  const {data: readyUnseen} = useQuery(readyUnseenCountQuery);
+  const {data: unseen} = useQuery(unseenCountQuery);
   useEffect(
     () =>
       router.subscribe('onResolved', () => {
@@ -139,10 +139,8 @@ function AppSidebar({user}: {user: CurrentUser}) {
                   to="/my-requests"
                   icon={icons.DownloadIcon}
                   label={t($ => $.core.myRequests.navigationLabel)}
-                  count={readyUnseen?.count}
-                  countLabel={t($ => $.core.myRequests.readyUnseenCount, {
-                    count: readyUnseen?.count ?? 0,
-                  })}
+                  count={unseen?.count}
+                  countLabel={t($ => $.core.myRequests.unseenCount, {count: unseen?.count ?? 0})}
                 />
               </SidebarMenu>
             </nav>

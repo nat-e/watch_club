@@ -1,7 +1,7 @@
 import {FieldGroup, ListItem, Text} from '@expo/ui';
 import {useMutation, useQuery} from '@tanstack/react-query';
 import {useCurrentUser} from '@watchclub/core/accounts/current-user';
-import {readyUnseenCountQuery} from '@watchclub/core/requests/requests';
+import {unseenCountQuery} from '@watchclub/core/requests/requests';
 import {useTranslation} from 'react-i18next';
 import {useCSSVariable} from 'uniwind';
 import {ListScreen} from '@/components/layouts/list-screen';
@@ -9,7 +9,7 @@ import {linkRow} from '@/components/lists/link-row';
 import {useSessionStore} from '@/session';
 
 /**
- * You: who the User is, the pages that have no tab, with the number of Ready Unseen Content Requests
+ * You: who the User is, the pages that have no tab, with the number of Unseen Content Requests
  * beside My Requests, and signing out.
  */
 export default function You() {
@@ -18,7 +18,7 @@ export default function You() {
   const sessionStore = useSessionStore();
   const signOut = useMutation({mutationFn: () => sessionStore.signOut()});
   const destructive = useCSSVariable('--color-destructive');
-  const readyUnseenCount = useQuery(readyUnseenCountQuery).data?.count ?? 0;
+  const unseenCount = useQuery(unseenCountQuery).data?.count ?? 0;
 
   return (
     <ListScreen>
@@ -35,8 +35,8 @@ export default function You() {
         {linkRow({
           label: t($ => $.core.myRequests.navigationLabel),
           value:
-            readyUnseenCount > 0
-              ? t($ => $.core.myRequests.readyUnseenCount, {count: readyUnseenCount})
+            unseenCount > 0
+              ? t($ => $.core.myRequests.unseenCount, {count: unseenCount})
               : undefined,
           href: '/my-requests',
         })}

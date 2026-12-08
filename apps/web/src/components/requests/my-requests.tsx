@@ -1,8 +1,9 @@
 import {useMutation} from '@tanstack/react-query';
 import {Link} from '@tanstack/react-router';
-import type {RequestedContent, RequestOnTheWay} from '@watchclub/api';
+import type {RequestedContent} from '@watchclub/api';
 import {
   type MyRequestsScreen,
+  type OnTheWayItem,
   type ReadyRequestItem,
   stopNotificationsMutation,
 } from '@watchclub/core/requests/requests';
@@ -111,7 +112,8 @@ function ReadyToWatch({requests}: {requests: ReadyRequestItem[]}) {
 
 /**
  * The Content Requests the User follows that aren't Completed, with their status, and a button that
- * stops getting notified about each, which `onStop` does.
+ * stops getting notified about each, which `onStop` does. Those followed since they last opened My
+ * Requests lead, with a New badge.
  */
 function OnTheWay({
   requests,
@@ -119,7 +121,7 @@ function OnTheWay({
   stoppingContentId,
   onStop,
 }: {
-  requests: RequestOnTheWay[];
+  requests: OnTheWayItem[];
   heading: RefObject<HTMLHeadingElement | null>;
   /** The Content of the Content Request the User is stopping getting notified about, if any */
   stoppingContentId?: string;
@@ -145,12 +147,15 @@ function OnTheWay({
               <Poster image={request.content.poster} width={48} className="w-12" />
             </Link>
             <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-              <Link
-                {...contentLink(request.content)}
-                className="truncate rounded-sm font-semibold outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-              >
-                {request.content.title}
-              </Link>
+              <span className="flex min-w-0 items-center gap-2">
+                <Link
+                  {...contentLink(request.content)}
+                  className="truncate rounded-sm font-semibold outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                  {request.content.title}
+                </Link>
+                {request.isNew && <Badge>{t($ => $.core.myRequests.new)}</Badge>}
+              </span>
               <RequestStatus status={request.status} className="max-w-xs" />
             </span>
             <StopGettingNotifiedButton
