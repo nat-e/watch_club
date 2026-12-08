@@ -55,18 +55,19 @@ pub(super) async fn check_video(folder: &Path, path: &str) -> io::Result<VideoFi
         .map_err(io::Error::other)?
 }
 
-/// Returns what a Subtitle File's name adds to its video's, such as `fr.forced` for
-/// `Amélie (2001).fr.forced.srt`, from their paths, or nothing when it has its video's name.
-pub(super) fn subtitle_label<'a>(video_path: &str, subtitle_path: &'a str) -> &'a str {
-    let video_stem = stem(file_name(video_path));
-    let subtitle_stem = stem(file_name(subtitle_path));
-
-    // Its name starts with its video's, whatever the case, so the same number of characters
-    let after_video = subtitle_stem
-        .char_indices()
-        .nth(video_stem.chars().count())
-        .map_or("", |(index, _)| &subtitle_stem[index..]);
-    after_video.strip_prefix('.').unwrap_or(after_video)
+/// Returns what a Subtitle File's name adds to its video's, in lowercase, such as `fr.forced` for
+/// `Amélie (2001).FR.forced.srt`.
+///
+/// Its name starts with its video's whatever the case, so it compares them in lowercase too, which
+/// can change their length, as `İ` becomes `i̇`.
+pub(super) fn subtitle_label(video_path: &str, subtitle_path: &str) -> String {
+    let video_stem = stem(file_name(video_path)).to_lowercase();
+    let subtitle_stem = stem(file_name(subtitle_path)).to_lowercase();
+    let after_video = subtitle_stem.strip_prefix(&video_stem).unwrap_or_default();
+    after_video
+        .strip_prefix('.')
+        .unwrap_or(after_video)
+        .to_owned()
 }
 
 /// Returns the paths, relative to the folder, whose file is no longer on disk.
@@ -205,7 +206,12 @@ mod tests {
             "fr.forced"
         );
         assert_eq!(
-            subtitle_label(video, "Amélie (2001)/AMÉLIE (2001).en.srt"),
+            subtitle_label(video, "Amélie (2001)/AMÉLIE (2001).EN.srt"),
+            "en"
+        );
+        // Lowercase gives `İ` a combining dot
+        assert_eq!(
+            subtitle_label("İyi (2017).mkv", "i\u{307}yi (2017).en.srt"),
             "en"
         );
         assert_eq!(subtitle_label(video, "Amélie (2001)/Amélie (2001).srt"), "");

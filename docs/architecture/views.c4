@@ -533,12 +533,12 @@ views {
     watchclub.server.domains.library -> watchclub.database 'deletes the Media Files the Source no longer lists, which are gone from disk'
     loop 'each batch of 20 videos' {
       watchclub.server.domains.library -> filesystem 'checks each video, and reads the new and changed ones, or all with the scope All, with ffprobe: format, duration, bit rate and tracks'
-      watchclub.server.domains.library -> filesystem 'reads the new and changed Subtitle Files, or all with the scope All, with ffprobe: their Text Tracks and lines'
       watchclub.server.domains.library -> watchclub.server.domains.contents 'contents::matching::match_movie(identity), for each new video' {
         navigateTo contents-matching-match-movie
       }
       watchclub.server.domains.contents -> metadataProviders.tmdb 'finds the Movie, and fetches it unless it was saved in the last 15 minutes'
       watchclub.server.domains.contents -> watchclub.database 'saves it'
+      watchclub.server.domains.library -> filesystem 'reads the new and changed Subtitle Files, or all with the scope All, with ffprobe: their Text Tracks and lines'
       watchclub.server.domains.library -> watchclub.database 'saves the batch as Media Files, with their tracks, their Movie\'s Part and their Subtitle Files'
     }
     administrator -> watchclub.web 'opens the Sources page'

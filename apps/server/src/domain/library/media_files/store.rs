@@ -598,9 +598,9 @@ async fn save_subtitle_files(
     .fetch_all(&mut *transaction)
     .await
     .context("failed to save the Subtitle Files")?;
-    let subtitle_file_ids: HashMap<(Uuid, String), Uuid> = saved
-        .into_iter()
-        .map(|row| ((row.media_file_id, row.path), row.id))
+    let subtitle_file_ids: HashMap<(Uuid, &str), Uuid> = saved
+        .iter()
+        .map(|row| ((row.media_file_id, row.path.as_str()), row.id))
         .collect();
 
     let removed = sqlx::query!(
@@ -630,7 +630,7 @@ async fn save_subtitle_files(
             let Some(tracks) = &subtitle_file.text_tracks else {
                 continue;
             };
-            let Some(subtitle_file_id) = subtitle_file_ids.get(&(*file_id, path.clone())) else {
+            let Some(subtitle_file_id) = subtitle_file_ids.get(&(*file_id, path.as_str())) else {
                 continue;
             };
             read_subtitle_file_ids.push(*subtitle_file_id);

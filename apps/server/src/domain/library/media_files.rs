@@ -211,7 +211,7 @@ async fn identify_candidate(
             None
         } else {
             let label = disk::subtitle_label(&candidate.path, &path);
-            match tracks::read_subtitle_file(&folder.join(&path), label, video_duration).await {
+            match tracks::read_subtitle_file(&folder.join(&path), &label, video_duration).await {
                 Ok(text_tracks) => {
                     counts.subtitle_files_read += 1;
                     Some(text_tracks)

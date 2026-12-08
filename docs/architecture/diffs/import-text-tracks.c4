@@ -20,6 +20,12 @@ diff import-text-tracks 'Import the Text Tracks of Media Files and Subtitle File
       }
     }
 
+    extend watchclub.server.domains.library.media_files_store {
+      metadata {
+        doc 'How the database stores Media Files, their tracks, the Parts they hold and their Subtitle Files, with the Text Tracks in them.'
+      }
+    }
+
     extend watchclub.server.domains.library.media_files_store.list_saved {
       metadata {
         doc 'Returns the Source\'s Media Files by path, with their `FileStamp` and duration, and their Subtitle Files\' `FileStamp`.'
@@ -36,8 +42,8 @@ diff import-text-tracks 'Import the Text Tracks of Media Files and Subtitle File
     extend watchclub.server.domains.library.media_files_disk {
       subtitle_label = function 'subtitle_label' {
         metadata {
-          signature '(video_path, subtitle_path) -> &str'
-          doc 'Returns what a Subtitle File\'s name adds to its video\'s, such as `fr.forced` for `Amélie (2001).fr.forced.srt`.'
+          signature '(video_path, subtitle_path) -> String'
+          doc 'Returns what a Subtitle File\'s name adds to its video\'s, in lowercase, such as `fr.forced` for `Amélie (2001).FR.forced.srt`.'
           visibility 'pub(super)'
         }
       }
@@ -119,7 +125,7 @@ diff import-text-tracks 'Import the Text Tracks of Media Files and Subtitle File
         title_ = column 'title' {
           metadata {
             type 'text'
-            doc 'as the file names it, or what its Subtitle File\'s name adds to its video\'s, such as fr.forced'
+            doc 'as the video names it, or what its Subtitle File\'s name adds to its video\'s, in lowercase'
           }
         }
         is_default = column 'is_default' { metadata { type 'boolean' } }

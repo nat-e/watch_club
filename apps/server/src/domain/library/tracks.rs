@@ -80,8 +80,8 @@ pub struct TextTrack {
     pub codec: String,
     /// Its language as a canonical BCP 47 tag, with its region or script, such as `pt-BR`
     pub language: Option<String>,
-    /// As the video names it, or what its Subtitle File's name adds to its video's, such as
-    /// `fr.forced`
+    /// As the video names it, or what its Subtitle File's name adds to its video's, in lowercase,
+    /// such as `fr.forced`
     pub title: Option<String>,
     pub is_default: bool,
     /// Whether it only translates what the audio's language doesn't cover: a Forced Text Track
