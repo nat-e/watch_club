@@ -7,6 +7,7 @@ pub mod fake_hardcover;
 pub mod fake_servarr;
 pub mod fake_sportarr;
 pub mod fake_tmdb;
+pub mod videos;
 
 use std::process::Command;
 

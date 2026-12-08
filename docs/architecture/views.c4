@@ -78,7 +78,7 @@ views {
       Who uses WatchClub, and the systems it calls. Dashed frames group what\'s inside them, and an
       arrow to a frame stands for arrows to what\'s inside. The small grey box is optional.
     '''
-    include user, administrator, watchclub, metadataProviders, metadataProviders.*, externalSources, externalSources.*, observability
+    include user, administrator, watchclub, metadataProviders, metadataProviders.*, automationApps, automationApps.*, filesystem, observability
     // One arrow to each group: the apps' downloads of posters are left out
     exclude watchclub.web -> metadataProviders, watchclub.mobile -> metadataProviders
     // One label for the arrows that stand for several relationships, which a planned one doesn't
@@ -93,6 +93,14 @@ views {
         title 'sends logs, traces, metrics and errors'
         technology 'OTLP, Sentry SDK'
       }
+    include
+      watchclub -> filesystem with {
+        title 'reads the Sources\' folders and their Media Files'
+        technology 'file system'
+      }
+    // The arrow's one label stands for the Library's reads of the files too, which LikeC4 doesn't
+    // label in a plan's comparison
+    exclude watchclub.server.domains.library -> *
   }
 
   view containers of watchclub {
@@ -101,7 +109,7 @@ views {
       The apps share their logic in `packages/core`. They also download posters from the Metadata
       Providers, and send their errors to Sentry. Amber shows what isn\'t built yet.
     '''
-    include *, metadataProviders.*, externalSources.*
+    include *, metadataProviders.*, automationApps.*
     // One arrow to each group, from the server: the apps' arrows are in the description
     exclude watchclub.web -> metadataProviders, watchclub.mobile -> metadataProviders
     exclude watchclub.web -> observability, watchclub.mobile -> observability
@@ -115,6 +123,13 @@ views {
         title 'stores its data and its job queue'
         technology 'SQL, SQLx'
       }
+    include
+      watchclub.server -> filesystem with {
+        title 'reads the Sources\' folders and their Media Files'
+        technology 'file system'
+      }
+    // As in the context view
+    exclude watchclub.server.domains.library -> *
   }
 
   view server of watchclub.server {
@@ -124,7 +139,7 @@ views {
       `apps/server/src/domain`, and those the apps use their folder in `packages/core/src`. Amber
       shows what isn\'t built yet.
     '''
-    include *, watchclub.server.domains.*, metadataProviders.*, externalSources.*
+    include *, watchclub.server.domains.*, metadataProviders.*, automationApps.*
   }
 
   view accounts-code of watchclub.server.domains.accounts {
@@ -411,7 +426,7 @@ views {
 
     include administrator, watchclub.web, watchclub.server.api
     global predicate sources-domain
-    include watchclub.database, externalSources.radarr
+    include watchclub.database, automationApps.radarr
 
     administrator -> watchclub.web 'enters Radarr\'s address and API key'
     watchclub.web -> watchclub.server.api 'POST /api/sources/test-servarr-connection' {
@@ -420,7 +435,7 @@ views {
     watchclub.server.api -> watchclub.server.domains.sources 'servarr::test_connection(app, url, api_key)' {
       navigateTo sources-servarr-test-connection
     }
-    watchclub.server.domains.sources -> externalSources.radarr 'checks it\'s Radarr, and gets its quality profiles and root folders'
+    watchclub.server.domains.sources -> automationApps.radarr 'checks it\'s Radarr, and gets its quality profiles and root folders'
     watchclub.web <- watchclub.server.api 'the quality profiles and root folders, or whether the address or the API key is wrong'
     administrator -> watchclub.web 'chooses a quality profile and a root folder'
     watchclub.web -> watchclub.server.api 'POST /api/sources' {
@@ -441,7 +456,7 @@ views {
 
     include administrator, watchclub.web, watchclub.server.api
     global predicate sources-domain
-    include watchclub.database, externalSources.radarr
+    include watchclub.database, automationApps.radarr
 
     administrator -> watchclub.web 'changes the app\'s URL, and enters a new API key, or none to keep the saved one'
     watchclub.web -> watchclub.server.api 'POST /api/sources/{id}/test-servarr-connection' {
@@ -451,7 +466,7 @@ views {
       navigateTo sources-servarr-test-saved-connection
     }
     watchclub.server.domains.sources -> watchclub.database 'finds the Source and its saved API key'
-    watchclub.server.domains.sources -> externalSources.radarr 'checks that it answers and takes the API key, and lists its quality profiles and root folders'
+    watchclub.server.domains.sources -> automationApps.radarr 'checks that it answers and takes the API key, and lists its quality profiles and root folders'
     watchclub.web <- watchclub.server.api 'the app\'s quality profiles and root folders, or whether its URL or API key is wrong'
     administrator -> watchclub.web 'chooses a quality profile, a root folder, and where WatchClub sees that folder'
     watchclub.web -> watchclub.server.api 'PUT /api/sources/{id}' {
@@ -471,18 +486,20 @@ views {
       Movies, of its new and changed files or of all its files, and every 15 minutes WatchClub runs
       one for each of these Sources, of their new and changed files. Either way, the import is
       queued, unless one for the Source waits or runs, then a job runs it: it lists the Source\'s
-      videos, and saves the new and changed ones, or all of them, in the Library, as Media Files
-      matched to their Movie at TMDB, with their Subtitle Files. The Source\'s card shows whether an
-      import waits or runs, and its numbers of files and Unmatched files.
+      videos, and has the Library bring them in: it reads the new and changed ones, or all of them,
+      with ffprobe, matches the new ones to their Movie at TMDB, and saves them as Media Files with
+      their Video and Audio Tracks and their Subtitle Files. A changed video keeps its Movie. The
+      Source\'s card shows whether an import waits or runs, and its numbers of files and Unmatched
+      files.
     '''
     variant sequence
 
     // The Jobs component next to the API, as both queue imports
     include administrator, watchclub.web, watchclub.server.api, watchclub.server.jobs
     global predicate sources-domain
-    global predicate contents-domain
     global predicate library-domain
-    include watchclub.database, externalSources.radarr, externalSources.filesystem, metadataProviders.tmdb
+    global predicate contents-domain
+    include watchclub.database, automationApps.radarr, filesystem, metadataProviders.tmdb
 
     administrator -> watchclub.web 'runs an import for a Source, of its new and changed files or of all its files'
     watchclub.web -> watchclub.server.api 'POST /api/sources/{id}/media-imports' {
@@ -504,25 +521,25 @@ views {
     }
     alt {
       when 'Radarr' {
-        watchclub.server.domains.sources -> externalSources.radarr 'lists its Movies'
+        watchclub.server.domains.sources -> automationApps.radarr 'lists its Movies'
       }
       when 'Filesystem' {
-        watchclub.server.domains.sources -> externalSources.filesystem 'lists the videos in its folder'
+        watchclub.server.domains.sources -> filesystem 'lists the videos in its folder'
       }
     }
-    watchclub.server.domains.sources -> watchclub.server.domains.library 'library::media_files::delete(source_id, paths), of those gone'
-    watchclub.server.domains.library -> watchclub.database 'deletes them, with their Subtitle Files'
-    loop 'each new and changed video, or all of them' {
-      watchclub.server.domains.sources -> watchclub.server.domains.contents 'contents::matching::match_movie(identity)' {
+    watchclub.server.domains.sources -> watchclub.server.domains.library 'library::media_files::import(folder, source_id, scope, candidates)' {
+      navigateTo library-media-files-import
+    }
+    watchclub.server.domains.library -> watchclub.database 'deletes the Media Files the Source no longer lists, which are gone from disk'
+    loop 'each batch of 20 videos' {
+      watchclub.server.domains.library -> filesystem 'checks each video, and reads the new and changed ones, or all with the scope All, with ffprobe: format, duration, bit rate and tracks'
+      watchclub.server.domains.library -> watchclub.server.domains.contents 'contents::matching::match_movie(identity), for each new video' {
         navigateTo contents-matching-match-movie
       }
       watchclub.server.domains.contents -> metadataProviders.tmdb 'finds the Movie, and fetches it unless it was saved in the last 15 minutes'
       watchclub.server.domains.contents -> watchclub.database 'saves it'
+      watchclub.server.domains.library -> watchclub.database 'saves the batch as Media Files, with their tracks, their Movie\'s Part and their Subtitle Files'
     }
-    watchclub.server.domains.sources -> watchclub.server.domains.library 'library::media_files::save(source_id, files), in batches of 500' {
-      navigateTo library-media-files-save
-    }
-    watchclub.server.domains.library -> watchclub.database 'saves the videos as Media Files, with their Movie\'s Part and their Subtitle Files'
     administrator -> watchclub.web 'opens the Sources page'
     watchclub.web -> watchclub.server.api 'GET /api/sources'
     watchclub.server.api -> watchclub.server.domains.sources 'sources::list_with_import_statuses()'
@@ -920,20 +937,20 @@ views {
       watchclub.server.api,
       watchclub.server.domains.sources,
       watchclub.server.domains.sources.servarr,
-      externalSources.radarr
+      automationApps.radarr
     global style domain-call
 
     watchclub.server.api -> watchclub.server.domains.sources.servarr 'test_connection(app, url, api_key)'
-    watchclub.server.domains.sources.servarr -> externalSources.radarr 'GET /api/v3/system/status'
-    watchclub.server.domains.sources.servarr <- externalSources.radarr 'its name, such as Radarr'
+    watchclub.server.domains.sources.servarr -> automationApps.radarr 'GET /api/v3/system/status'
+    watchclub.server.domains.sources.servarr <- automationApps.radarr 'its name, such as Radarr'
     alt {
       when 'another app answers, such as Sonarr' {
         watchclub.server.api <- watchclub.server.domains.sources.servarr 'InvalidUrl'
       }
       else {
         parallel {
-          watchclub.server.domains.sources.servarr -> externalSources.radarr 'GET /api/v3/qualityprofile'
-          watchclub.server.domains.sources.servarr -> externalSources.radarr 'GET /api/v3/rootfolder'
+          watchclub.server.domains.sources.servarr -> automationApps.radarr 'GET /api/v3/qualityprofile'
+          watchclub.server.domains.sources.servarr -> automationApps.radarr 'GET /api/v3/rootfolder'
         }
         watchclub.server.api <- watchclub.server.domains.sources.servarr 'ServarrChoices: the quality profiles and root folders'
       }
@@ -957,19 +974,19 @@ views {
       watchclub.server.domains.sources,
       watchclub.server.domains.sources.servarr,
       watchclub.database,
-      externalSources.radarr
+      automationApps.radarr
     global style domain-call
 
     watchclub.server.api -> watchclub.server.domains.sources.servarr 'test_saved_connection(id, url, api_key)'
     watchclub.server.domains.sources.servarr -> watchclub.database 'finds the Source\'s app and encrypted API key'
     watchclub.server.domains.sources.servarr <- watchclub.database 'the Source\'s app and encrypted API key, or none when it\'s no Radarr, Sonarr or Sportarr Source'
-    watchclub.server.domains.sources.servarr -> externalSources.radarr 'GET /api/v3/system/status'
-    watchclub.server.domains.sources.servarr <- externalSources.radarr 'its name, which must be the Source\'s app, or a 401 when it rejects the API key'
+    watchclub.server.domains.sources.servarr -> automationApps.radarr 'GET /api/v3/system/status'
+    watchclub.server.domains.sources.servarr <- automationApps.radarr 'its name, which must be the Source\'s app, or a 401 when it rejects the API key'
     parallel {
-      watchclub.server.domains.sources.servarr -> externalSources.radarr 'GET /api/v3/qualityprofile'
-      watchclub.server.domains.sources.servarr -> externalSources.radarr 'GET /api/v3/rootfolder'
+      watchclub.server.domains.sources.servarr -> automationApps.radarr 'GET /api/v3/qualityprofile'
+      watchclub.server.domains.sources.servarr -> automationApps.radarr 'GET /api/v3/rootfolder'
     }
-    watchclub.server.domains.sources.servarr <- externalSources.radarr 'its quality profiles and root folders'
+    watchclub.server.domains.sources.servarr <- automationApps.radarr 'its quality profiles and root folders'
     watchclub.server.api <- watchclub.server.domains.sources.servarr 'ServarrChoices, or NotFound, InvalidUrl or InvalidApiKey'
   }
 
@@ -1020,22 +1037,16 @@ views {
     title '6. sources::media_imports::run'
     description '''
       The Jobs component calls it to run an import that `media_imports::queue` queued, in the use
-      case Run an import for a Source: its steps, each a call to a function of the Sources domain,
-      and what comes back when it matters. [[view:sources-media-imports-list-import-candidates]] and
-      [[view:sources-media-imports-match-and-save-candidates]] show the steps with a flow of their
-      own. Paths are relative to the Source\'s folder: its path, or the root folder of its app, so
-      that moving the folder keeps the Media Files. An import reads nothing until it has read that
-      folder, and stops when the folder is gone, as an unmounted disk must remove no file.
-      `compare_with_saved_files` finds what changed, in memory: an import candidate needs saving
-      when no Media File has its path, or when its size, modification time or change time, or those
-      of its Subtitle Files, differ, and matching when the candidate itself is new or changed. With
-      the scope All, every candidate needs both. Apps can set the modification time, such as Radarr
-      to a Movie\'s release date, but not the change time, which the system sets whenever the file
-      changes. A file is removed only when the Source no longer lists it and it\'s gone from disk,
-      and none is when the Source lists no file. Whether the import went through or stopped, it
-      ends by saving that it finished, so that a Radarr that doesn\'t answer doesn\'t leave the
-      Source importing for an hour. It logs what it did: the files matched, Unmatched, failed,
-      missing from disk and removed, and the Subtitle Files saved and removed.
+      case Run an import for a Source: it lists the Source\'s files, in
+      [[view:sources-media-imports-list-import-candidates]], and has the Library bring them in, in
+      [[view:library-media-files-import]]. Paths are relative to the Source\'s folder: its path, or
+      the root folder of its app, so that moving the folder keeps the Media Files.
+
+      The diagram shows the normal path. A Source deleted meanwhile ends the import at once. A folder
+      that can\'t be read, such as an unmounted disk, or a listing that fails, such as when Radarr
+      doesn\'t answer, stops it before anything is removed, and the job logs why. Whatever happens,
+      the import ends by saving that it finished, so that a Radarr that doesn\'t answer doesn\'t
+      leave the Source importing for an hour, and logs what the Library did.
     '''
     variant sequence
 
@@ -1044,46 +1055,25 @@ views {
       watchclub.server.domains.sources,
       watchclub.server.domains.sources.media_imports,
       watchclub.server.domains.sources.sources,
-      watchclub.server.domains.sources.disk,
       watchclub.server.domains.sources.media_imports_store,
       watchclub.server.domains.library,
       watchclub.database,
-      externalSources.filesystem
+      filesystem
     global style domain-call
 
     watchclub.server.jobs -> watchclub.server.domains.sources.media_imports 'run(source_id, scope)'
-    watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.sources 'get(source_id)'
-    watchclub.server.domains.sources.sources -> watchclub.database 'finds the Source'
-    watchclub.server.domains.sources.media_imports <- watchclub.server.domains.sources.sources 'the Source, or none when it was deleted, which ends the import'
-    watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.disk 'can_read_folder(folder)'
-    watchclub.server.domains.sources.disk -> externalSources.filesystem 'reads the Source\'s folder, which says whether its disk is mounted'
-    opt 'the folder can be read' {
-      watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports 'list_import_candidates(source)' {
-        navigateTo sources-media-imports-list-import-candidates
-      }
-      opt 'the Source listed its files' {
-        watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.disk 'scan_folders(folder, candidates)'
-        watchclub.server.domains.sources.disk -> externalSources.filesystem 'reads each candidate\'s folder once: the candidate\'s size and times, and those of the subtitle files that start with its name'
-        watchclub.server.domains.sources.media_imports <- watchclub.server.domains.sources.disk 'a FolderScan: the candidates on disk, with their FileStamp and Subtitle Files, and those missing or in a folder it can\'t read, which the import skips and logs'
-        watchclub.server.domains.sources.media_imports -> watchclub.server.domains.library 'library::media_files::list_saved(source_id)'
-        watchclub.server.domains.library -> watchclub.database 'reads the Source\'s Media Files and their Subtitle Files, with their FileStamp'
-        watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports 'compare_with_saved_files(folder_scan, saved_files, scope)'
-        opt 'the Source lists files, but not all of those saved' {
-          watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.disk 'find_missing_files(folder, paths)'
-          watchclub.server.domains.sources.disk -> externalSources.filesystem 'checks which of the others are no longer on disk'
-          watchclub.server.domains.sources.media_imports -> watchclub.server.domains.library 'library::media_files::delete(source_id, paths)'
-          watchclub.server.domains.library -> watchclub.database 'deletes them, with their Subtitle Files and links to Parts'
-        }
-        watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports 'match_and_save_candidates(source_id, candidates), with those to save' {
-          navigateTo sources-media-imports-match-and-save-candidates
-        }
-      }
+    watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.sources 'get(source_id), which finds the Source'
+    watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports 'can_read_folder(folder)'
+    watchclub.server.domains.sources.media_imports -> filesystem 'checks that WatchClub can read the Source\'s folder'
+    watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports 'list_import_candidates(source)' {
+      navigateTo sources-media-imports-list-import-candidates
     }
+    watchclub.server.domains.sources.media_imports -> watchclub.server.domains.library 'library::media_files::import(folder, source_id, scope, candidates)' {
+      navigateTo library-media-files-import
+    }
+    watchclub.server.domains.sources.media_imports <- watchclub.server.domains.library 'ImportCounts, which the import logs'
     watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports_store 'set_import_finished(source_id)'
     watchclub.server.domains.sources.media_imports_store -> watchclub.database 'saves that the import finished now'
-    opt 'the folder is gone, or the listing failed, such as when Radarr doesn\'t answer' {
-      watchclub.server.jobs <- watchclub.server.domains.sources.media_imports 'the reason the import stopped, which the job logs: no file is removed'
-    }
   }
 
   dynamic view sources-media-imports-list-import-candidates {
@@ -1104,8 +1094,8 @@ views {
       watchclub.server.domains.sources.filesystem,
       watchclub.server.domains.sources.naming,
       watchclub.database,
-      externalSources.radarr,
-      externalSources.filesystem
+      automationApps.radarr,
+      filesystem
     global style domain-call
 
     watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports 'list_import_candidates(source)'
@@ -1113,12 +1103,12 @@ views {
       when 'Radarr' {
         watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.radarr 'list_import_candidates(id, configuration)'
         watchclub.server.domains.sources.radarr -> watchclub.database 'reads the Source\'s encrypted API key'
-        watchclub.server.domains.sources.radarr -> externalSources.radarr 'GET /api/v3/movie?excludeLocalCovers=true, within 1 minute'
+        watchclub.server.domains.sources.radarr -> automationApps.radarr 'GET /api/v3/movie?excludeLocalCovers=true, within 1 minute'
         watchclub.server.domains.sources.media_imports <- watchclub.server.domains.sources.radarr 'the candidates: the files of its Movies in the root folder and on the quality profile, with their TMDB ID, IMDb ID, title and year'
       }
       when 'Filesystem' {
         watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.filesystem 'list_import_candidates(folder)'
-        watchclub.server.domains.sources.filesystem -> externalSources.filesystem 'walks the folder and its subfolders, following no symlink'
+        watchclub.server.domains.sources.filesystem -> filesystem 'walks the folder and its subfolders, following no symlink'
         watchclub.server.domains.sources.filesystem -> watchclub.server.domains.sources.naming 'is_video(name), and is_hidden_or_trickplay, is_ignored_folder and is_ignored_file, which skip hidden entries, other apps\' folders, samples and extras'
         watchclub.server.domains.sources.filesystem -> watchclub.server.domains.sources.naming 'movie_identity(path)'
         watchclub.server.domains.sources.filesystem <- watchclub.server.domains.sources.naming 'a MovieIdentity: the title and year the video\'s name gives, the year its folder\'s name gives when its own has none, and the IDs the whole path names'
@@ -1127,54 +1117,16 @@ views {
     }
   }
 
-  dynamic view sources-media-imports-match-and-save-candidates {
-    title '6. sources::media_imports::match_and_save_candidates'
+  dynamic view library-media-files-import {
+    title '6. library::media_files::import'
     description '''
-      `media_imports::run` calls it with the import candidates to save, in
-      [[view:sources-media-imports-run]]: it matches to their Movie, through the Contents domain,
-      the new and changed videos, or all of them with the scope All, and saves every candidate in
-      the Library, as a Media File with its Subtitle Files, in batches of 500, by path. A candidate
-      whose file didn\'t change keeps its match: only its Subtitle Files changed. A candidate whose
-      matching fails, such as when TMDB answers with an error, isn\'t saved: a new one stays out,
-      and a changed one keeps its match, size and times, so that the next import tries it again.
-    '''
-    variant sequence
-
-    include
-      watchclub.server.domains.sources,
-      watchclub.server.domains.sources.media_imports,
-      watchclub.server.domains.contents,
-      watchclub.server.domains.library,
-      watchclub.database,
-      metadataProviders.tmdb
-    global style domain-call
-
-    watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports 'match_and_save_candidates(source_id, candidates)'
-    loop 'each batch of 500 candidates, by path' {
-      loop 'each candidate that needs matching' {
-        watchclub.server.domains.sources.media_imports -> watchclub.server.domains.contents 'contents::matching::match_movie(identity)' {
-          navigateTo contents-matching-match-movie
-        }
-        watchclub.server.domains.contents -> metadataProviders.tmdb 'finds the Movie by its TMDB ID, else its IMDb ID, else its title and year, and fetches it unless it was saved in the last 15 minutes'
-        watchclub.server.domains.contents -> watchclub.database 'saves it'
-        watchclub.server.domains.sources.media_imports <- watchclub.server.domains.contents 'the Movie\'s MediaId, none when no step finds it, or an error that fails the candidate'
-      }
-      watchclub.server.domains.sources.media_imports -> watchclub.server.domains.library 'library::media_files::save(source_id, files)' {
-        navigateTo library-media-files-save
-      }
-      watchclub.server.domains.library -> watchclub.database 'saves the batch as Media Files, with their Parts and Subtitle Files, in one transaction'
-    }
-  }
-
-  dynamic view library-media-files-save {
-    title '6. library::media_files::save'
-    description '''
-      A Media Import\'s `media_imports::match_and_save_candidates` calls it with each batch of 500
-      files to save, by path, in [[view:sources-media-imports-match-and-save-candidates]]: it saves
-      them as Media Files of their Source, with their Subtitle Files, and links each to the Part its
-      MatchUpdate says. A file that keeps its match, whose Subtitle Files alone changed, keeps its
-      Parts. The batch is one database transaction, the frame, which locks the Media the files
-      matched by ID, so that two imports that share a Movie write its Parts in one order.
+      A Media Import\'s `media_imports::run` calls it with the import candidates its Source lists,
+      each path once, in [[view:sources-media-imports-run]]. It deletes the Media Files the Source no
+      longer lists, when they\'re gone from disk, and none when the Source lists nothing. Then, in
+      batches of 20 candidates by path, it identifies each one, and saves the batch\'s Media Files in
+      one transaction, so that an import that stops, such as when the job\'s hour runs out, loses at
+      most 20 reads. A batch where nothing changed saves nothing. It returns what it did, which the
+      import logs: the videos read, skipped, matched and Unmatched, and the files removed.
     '''
     variant sequence
 
@@ -1182,16 +1134,103 @@ views {
       watchclub.server.domains.sources,
       watchclub.server.domains.library,
       watchclub.server.domains.library.media_files,
+      watchclub.server.domains.library.media_files_store,
+      watchclub.server.domains.library.media_files_disk,
+      watchclub.database,
+      filesystem
+    global style domain-call
+
+    watchclub.server.domains.sources -> watchclub.server.domains.library.media_files 'import(folder, source_id, scope, candidates)'
+    watchclub.server.domains.library.media_files -> watchclub.server.domains.library.media_files_store 'list_saved(source_id)'
+    watchclub.server.domains.library.media_files_store -> watchclub.database 'reads the Source\'s Media Files and their Subtitle Files, with their FileStamp'
+    watchclub.server.domains.library.media_files -> watchclub.server.domains.library.media_files_disk 'find_missing_files(folder, paths), of the saved files the Source no longer lists'
+    watchclub.server.domains.library.media_files_disk -> filesystem 'checks which are no longer on disk'
+    watchclub.server.domains.library.media_files -> watchclub.server.domains.library.media_files_store 'delete(source_id, paths)'
+    watchclub.server.domains.library.media_files_store -> watchclub.database 'deletes them, with their Subtitle Files and links to Parts'
+    loop 'each batch of 20 candidates, by path' {
+      watchclub.server.domains.library.media_files -> watchclub.server.domains.library.media_files 'identify_candidate(folder, scope, candidate, saved_file), for each' {
+        navigateTo library-media-files-identify-candidate
+      }
+      watchclub.server.domains.library.media_files -> watchclub.server.domains.library.media_files_store 'save(source_id, files), of those to save' {
+        navigateTo library-media-files-store-save
+      }
+      watchclub.server.domains.library.media_files_store -> watchclub.database 'saves them, with their tracks, Parts and Subtitle Files, in one transaction'
+    }
+  }
+
+  dynamic view library-media-files-identify-candidate {
+    title '6. library::media_files::identify_candidate'
+    description '''
+      `media_files::import` calls it for each candidate, in [[view:library-media-files-import]],
+      with the Media File saved at its path, if any. The diagram shows a new video: no Media File is
+      saved at its path. `tracks` reads it with ffprobe, and corrects its tracks as the glossary\'s
+      rules say: an Audio Track\'s language from its title when its file doesn\'t tag one, its region
+      from its tag, else a code or a word of its title, such as VFQ, and whether it\'s a commentary or
+      an audio description. Cover art isn\'t a Video Track. Then Contents finds its Movie.
+
+      A changed video, whose size, modification time or change time differ, or any with the scope
+      All, is read again but not matched: it keeps its Movie, as its path, which says its Movie,
+      didn\'t change. A video unchanged, but whose Subtitle Files changed, is saved without being
+      read. One where nothing changed is left out. A video WatchClub can\'t see on disk, that ffprobe
+      can\'t read within 2 minutes, that has no video stream, no duration or no bit rate, or whose
+      matching fails, is skipped and logged, and the next import tries it again; reading first saves
+      the TMDB calls.
+    '''
+    variant sequence
+
+    include
+      watchclub.server.domains.library,
+      watchclub.server.domains.library.media_files,
+      watchclub.server.domains.library.media_files_disk,
+      watchclub.server.domains.library.tracks,
+      watchclub.server.domains.contents,
+      watchclub.database,
+      filesystem,
+      metadataProviders.tmdb
+    global style domain-call
+
+    watchclub.server.domains.library.media_files -> watchclub.server.domains.library.media_files 'identify_candidate(folder, scope, candidate, saved_file)'
+    watchclub.server.domains.library.media_files -> watchclub.server.domains.library.media_files_disk 'check_video(folder, path) → VideoFiles'
+    watchclub.server.domains.library.media_files_disk -> filesystem 'reads the video\'s size and times, and those of the subtitle files that start with its name'
+    watchclub.server.domains.library.media_files -> watchclub.server.domains.library.tracks 'read_video(path)'
+    watchclub.server.domains.library.tracks -> filesystem 'reads the video\'s streams and format with ffprobe'
+    watchclub.server.domains.library.media_files <- watchclub.server.domains.library.tracks 'its VideoContents: its format, duration and bit rate, and its Video and Audio Tracks, corrected'
+    watchclub.server.domains.library.media_files -> watchclub.server.domains.contents 'contents::matching::match_movie(identity)' {
+      navigateTo contents-matching-match-movie
+    }
+    watchclub.server.domains.contents -> metadataProviders.tmdb 'finds the Movie by its TMDB ID, else its IMDb ID, else its title and year, and fetches it unless it was saved in the last 15 minutes'
+    watchclub.server.domains.contents -> watchclub.database 'saves it'
+    watchclub.server.domains.library.media_files <- watchclub.server.domains.contents 'the Movie\'s MediaId, or none when no step finds it'
+  }
+
+  dynamic view library-media-files-store-save {
+    title '6. library::media_files::store::save'
+    description '''
+      `media_files::import` calls it with the Media Files to save of each batch of 20, by path, in
+      [[view:library-media-files-import]]. A new video gets its tracks and its Movie\'s first Part,
+      or none when it\'s Unmatched. A changed video gets its tracks replaced, as it can be another
+      release with its tracks in another order, and keeps its Parts. An unchanged video keeps both,
+      and only its Subtitle Files are saved. The batch is one database transaction, the frame, which
+      locks the Media the new files matched by ID, so that two imports that share a Movie write its
+      Parts in one order.
+    '''
+    variant sequence
+
+    include
+      watchclub.server.domains.library,
+      watchclub.server.domains.library.media_files,
+      watchclub.server.domains.library.media_files_store,
       watchclub.database
     global style domain-call
 
-    watchclub.server.domains.sources -> watchclub.server.domains.library.media_files 'save(source_id, files)'
+    watchclub.server.domains.library.media_files -> watchclub.server.domains.library.media_files_store 'save(source_id, files)'
     try 'transaction' {
-      watchclub.server.domains.library.media_files -> watchclub.database 'inserts or updates the Media Files by path, with their FileStamp'
-      watchclub.server.domains.library.media_files -> watchclub.database 'locks the Media the files matched, by ID, and leaves out those deleted meanwhile, whose files stay Unmatched'
-      watchclub.server.domains.library.media_files -> watchclub.database 'updates their links to Parts as their MatchUpdate says, with the first Part of the Media, which it inserts unless it exists'
-      watchclub.server.domains.library.media_files -> watchclub.database 'inserts or updates their Subtitle Files by path, and deletes their others'
+      watchclub.server.domains.library.media_files_store -> watchclub.database 'inserts or updates the Media Files whose video was read, by path, with their FileStamp, format, duration and bit rate, and finds the others'
+      watchclub.server.domains.library.media_files_store -> watchclub.database 'locks the Media the new files matched, by ID, and leaves out those deleted meanwhile, whose files stay Unmatched'
+      watchclub.server.domains.library.media_files_store -> watchclub.database 'links the new files to the first Part of their Media, which it inserts unless it exists'
+      watchclub.server.domains.library.media_files_store -> watchclub.database 'replaces the Video and Audio Tracks of the videos read'
+      watchclub.server.domains.library.media_files_store -> watchclub.database 'inserts or updates their Subtitle Files by path, and deletes their others'
     }
-    watchclub.server.domains.sources <- watchclub.server.domains.library.media_files 'how many Subtitle Files it saved and removed, which the import logs'
+    watchclub.server.domains.library.media_files <- watchclub.server.domains.library.media_files_store 'how many Subtitle Files it saved and removed'
   }
 }

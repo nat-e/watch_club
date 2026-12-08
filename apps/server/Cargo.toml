@@ -49,6 +49,11 @@ fancy-regex = "0.20.2"
 # `catch_unwind`, which turns a panicking job into a failed attempt
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 getrandom = "0.4.3"
+# Makes the language tags of tracks canonical with Unicode's CLDR data, so that `fre`, `fra` and `fr`
+# are one language
+icu_locale = "2.4.0"
+# The ISO 639 codes and names of languages, which a track's title can name
+isolang = { version = "2.4.0", features = ["list_languages", "local_names"] }
 jiff = { version = "0.2.43", features = ["serde"] }
 jiff-sqlx = { version = "0.2.2", features = ["postgres"] }
 opentelemetry = "0.33.1"
@@ -78,13 +83,16 @@ sqlx-otel = { version = "0.6.0", features = ["postgres", "runtime-tokio"] }
 thiserror = "2.0.21"
 # The `Duration` cookies take
 time = { version = "0.3.55", default-features = false }
-tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "sync", "net", "fs", "signal", "time"] }
+# `process` runs ffprobe, which reads videos
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "sync", "net", "fs", "signal", "time", "process"] }
 tokio-util = "0.7.20"
 # `catch-panic` answers a panicking handler with a 500, as any internal error
 tower-http = { version = "0.7.1", features = ["catch-panic", "trace"] }
 tracing = "0.1.44"
 tracing-opentelemetry = { version = "0.34.0", default-features = false }
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
+# Takes the accents off the titles of tracks, which name languages and regions
+unicode-normalization = "0.1.26"
 utoipa = { version = "6.0.0", features = ["uuid"] }
 utoipa-axum = "0.3.0"
 uuid = { version = "1.29.2", features = ["serde"] }

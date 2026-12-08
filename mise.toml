@@ -11,6 +11,9 @@ git-lfs = "3.8.1"
 # Run and check the Python in .harness
 uv = "0.13.7"
 ruff = "0.17.4"
+# The same ffmpeg and ffprobe in development, CI and the Docker image, from conda-forge. The server
+# reads videos with ffprobe
+"conda:ffmpeg" = "9.0.2"
 
 [settings]
 lockfile = true

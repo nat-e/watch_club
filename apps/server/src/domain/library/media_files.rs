@@ -1,454 +1,246 @@
-//! Media Files: the files that Sources bring, with the Parts of Media they hold and their Subtitle
-//! Files, as their last Media Import saved them.
+//! Media Files: the files that Sources bring, with their tracks, the Parts of Media they hold and
+//! their Subtitle Files, which a Media Import keeps up to date.
 //!
-//! A Media Import saves them in batches: each statement takes a whole batch with `UNNEST`, so a
-//! Library of thousands of files costs a few statements per batch rather than a few per file.
+//! A Media Import lists its Source's files, then has `import` bring them in. `import` checks each
+//! video on disk, against what the last import saved: it reads the new and changed ones with
+//! ffprobe, matches the new ones to their Movie, and saves them, 20 at a time. Only what changed is
+//! read again, so an import every 15 minutes costs little once a Library is in.
 
-use std::{
-    collections::{HashMap, HashSet},
-    fs::Metadata,
-    os::unix::fs::MetadataExt,
-    time::SystemTime,
+mod disk;
+mod store;
+
+use std::{collections::HashSet, path::Path};
+
+use tracing::Level;
+
+use self::{
+    disk::VideoFiles,
+    store::{MediaFileToSave, SavedMediaFile, VideoUpdate},
 };
-
-use anyhow::Context;
-use jiff::Timestamp;
-use jiff_sqlx::ToSqlx;
-use sqlx_otel::QueryAnnotateExt;
-use uuid::Uuid;
-
+use super::tracks;
 use crate::{
-    db::{Pool, Transaction},
-    domain::{contents::MediaId, sources::SourceId},
+    db::Pool,
+    domain::{
+        contents::{
+            matching::{self, MovieIdentity},
+            metadata::MetadataProviders,
+        },
+        sources::SourceId,
+    },
 };
 
-/// The size and times of a file, which tell whether it changed since its last import.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct FileStamp {
-    pub size: i64,
-    /// Its modification time, mtime: when its content was last written, which apps can set to any
-    /// date
-    pub modified_at: Timestamp,
-    /// Its change time, ctime: when its content or details, such as its name, last changed, which
-    /// only the system sets
-    pub changed_at: Timestamp,
+/// The number of files an import reads and matches before it saves them, in one transaction: an
+/// import that stops, such as when its job's hour runs out, loses at most this many reads
+const BATCH_SIZE: usize = 20;
+
+/// A file that a Source lists, which an import saves as a Media File, with what the Source says of
+/// its Movie.
+#[derive(Debug)]
+pub struct ImportCandidate {
+    /// Relative to the Source's folder, so that moving the folder keeps its Media Files
+    pub path: String,
+    pub identity: MovieIdentity,
 }
 
-impl FileStamp {
-    /// Returns what the file's details say of it, with its times as Postgres keeps them, to the
-    /// microsecond, so that a saved `FileStamp` and a file that didn't change compare equal.
-    pub fn from_metadata(metadata: &Metadata) -> Self {
-        let modified_at = metadata.modified().ok().and_then(to_timestamp);
-        let changed_at = Timestamp::new(
-            metadata.ctime(),
-            metadata.ctime_nsec().try_into().unwrap_or(0),
-        );
+/// Which videos of its Source a Media Import reads: those not imported yet and those that changed
+/// since, or all of them. Either way, only the new ones are matched to their Movie.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum ImportScope {
+    NewAndChanged,
+    All,
+}
 
-        Self {
-            size: i64::try_from(metadata.len()).unwrap_or(i64::MAX),
-            modified_at: truncate_to_microseconds(modified_at.unwrap_or(Timestamp::UNIX_EPOCH)),
-            changed_at: truncate_to_microseconds(changed_at.unwrap_or(Timestamp::UNIX_EPOCH)),
+/// What an import did, which its Source's import logs.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ImportCounts {
+    /// The videos read and saved, new or changed
+    pub read: u64,
+    /// The new videos saved matched to their Movie, and those saved Unmatched
+    pub matched: u64,
+    pub unmatched: u64,
+    /// The videos left for the next import, as WatchClub couldn't see, read or match them
+    pub skipped: u64,
+    /// The Media Files and Subtitle Files removed, as they're gone
+    pub media_files_removed: u64,
+    pub subtitle_files_removed: u64,
+    /// The rows of Subtitle Files written for the files saved, changed or not
+    pub subtitle_files_saved: u64,
+}
+
+/// What identifying a candidate found.
+#[derive(Debug)]
+enum Identified {
+    /// A Media File to save: its video read, or its Subtitle Files changed
+    // Boxed, as the other cases carry nothing
+    ToSave(Box<MediaFileToSave>),
+    /// Nothing that changed since its last import
+    Unchanged,
+    /// A video WatchClub couldn't see, read or match, which it logged, and which the next import
+    /// tries again
+    Skipped,
+}
+
+/// Brings the candidates of the Source in as Media Files: deletes the Source's Media Files it no
+/// longer lists, then reads, matches and saves the new and changed ones, in batches of 20, by path.
+///
+/// Paths are relative to the Source's folder. A Media File is deleted only when it's gone from
+/// disk, and none is when the Source lists no file, such as a Radarr that lost its library. Only
+/// one import of a Source runs at a time, so what's saved doesn't change while it runs.
+#[tracing::instrument(skip_all, fields(source.id = %source_id, import.scope = ?scope))]
+pub async fn import(
+    db: &Pool,
+    metadata_providers: &MetadataProviders,
+    folder: &Path,
+    source_id: SourceId,
+    scope: ImportScope,
+    candidates: Vec<ImportCandidate>,
+) -> anyhow::Result<ImportCounts> {
+    let candidates = each_path_once(candidates);
+    let saved_files = store::list_saved(db, source_id).await?;
+    let mut counts = ImportCounts::default();
+
+    // Of the Media Files the Source no longer lists, only those gone from disk go: one WatchClub
+    // couldn't look at stays
+    if !candidates.is_empty() {
+        let listed: HashSet<&str> = candidates
+            .iter()
+            .map(|candidate| candidate.path.as_str())
+            .collect();
+        let no_longer_listed = saved_files
+            .keys()
+            .filter(|path| !listed.contains(path.as_str()))
+            .cloned()
+            .collect();
+        let gone = disk::find_missing_files(folder, no_longer_listed).await?;
+        if !gone.is_empty() {
+            let removed = store::delete(db, source_id, &gone).await?;
+            counts.media_files_removed = removed.media_files;
+            counts.subtitle_files_removed = removed.subtitle_files;
         }
     }
-}
 
-/// A subtitle file next to a video, as the disk has it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SubtitleFile {
-    /// Relative to the Source's folder, like its video's
-    pub path: String,
-    pub stamp: FileStamp,
-}
+    for batch in candidates.chunks(BATCH_SIZE) {
+        let mut files = Vec::with_capacity(batch.len());
+        for candidate in batch {
+            let saved_file = saved_files.get(&candidate.path);
+            match identify_candidate(db, metadata_providers, folder, scope, candidate, saved_file)
+                .await
+            {
+                Identified::ToSave(file) => {
+                    counts.count(&file.video);
+                    files.push(*file);
+                }
+                Identified::Unchanged => {}
+                Identified::Skipped => counts.skipped += 1,
+            }
+        }
 
-/// A Media File as the last import saved it, with what the disk said of it then.
-#[derive(Debug)]
-pub struct SavedMediaFile {
-    pub stamp: FileStamp,
-    /// The `FileStamp` of each of its Subtitle Files, by path
-    pub subtitle_files: HashMap<String, FileStamp>,
-}
-
-/// What saving a Media File does to the Parts it holds: keeps them, as when only its Subtitle
-/// Files changed, links it to the first Part of the Media, or leaves it Unmatched.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MatchUpdate {
-    Keep,
-    Matched(MediaId),
-    Unmatched,
-}
-
-/// A file to save as a Media File, with what the disk says of it and what it holds.
-#[derive(Debug)]
-pub struct MediaFileToSave {
-    /// Relative to the Source's folder
-    pub path: String,
-    pub stamp: FileStamp,
-    /// Every subtitle file next to it, as the disk has them now
-    pub subtitle_files: Vec<SubtitleFile>,
-    pub match_update: MatchUpdate,
-}
-
-/// What deleting Media Files took away, which an import logs.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct RemovedCounts {
-    pub media_files: u64,
-    pub subtitle_files: u64,
-}
-
-/// What saving a batch of files wrote, which an import logs.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct SavedCounts {
-    pub subtitle_files_saved: u64,
-    pub subtitle_files_removed: u64,
-}
-
-impl SavedCounts {
-    /// Adds what another batch wrote.
-    pub fn add(&mut self, other: Self) {
-        self.subtitle_files_saved += other.subtitle_files_saved;
-        self.subtitle_files_removed += other.subtitle_files_removed;
-    }
-}
-
-/// Returns the Source's Media Files by path, with their `FileStamp` and their Subtitle Files'.
-#[tracing::instrument(skip_all, fields(source.id = %source_id))]
-pub async fn list_saved(
-    db: &Pool,
-    source_id: SourceId,
-) -> anyhow::Result<HashMap<String, SavedMediaFile>> {
-    let files = sqlx::query!(
-        "SELECT id, path, size, modified_at, changed_at FROM media_files WHERE source_id = $1",
-        source_id as SourceId,
-    )
-    .with_operation("SELECT", "media_files")
-    .fetch_all(db)
-    .await
-    .context("failed to list the Source's Media Files")?;
-
-    let subtitle_files = sqlx::query!(
-        r#"
-        SELECT s.media_file_id, s.path, s.size, s.modified_at, s.changed_at
-        FROM subtitle_files s
-        JOIN media_files f ON f.id = s.media_file_id
-        WHERE f.source_id = $1
-        "#,
-        source_id as SourceId,
-    )
-    .with_operation("SELECT", "subtitle_files")
-    .fetch_all(db)
-    .await
-    .context("failed to list the Source's Subtitle Files")?;
-
-    let mut subtitle_files_by_file: HashMap<Uuid, HashMap<String, FileStamp>> = HashMap::new();
-    for subtitle_file in subtitle_files {
-        subtitle_files_by_file
-            .entry(subtitle_file.media_file_id)
-            .or_default()
-            .insert(
-                subtitle_file.path,
-                FileStamp {
-                    size: subtitle_file.size,
-                    modified_at: subtitle_file.modified_at.to_jiff(),
-                    changed_at: subtitle_file.changed_at.to_jiff(),
-                },
-            );
+        if !files.is_empty() {
+            let saved = store::save(db, source_id, &files).await?;
+            counts.subtitle_files_saved += saved.subtitle_files_saved;
+            counts.subtitle_files_removed += saved.subtitle_files_removed;
+        }
     }
 
-    Ok(files
-        .into_iter()
-        .map(|file| {
-            let saved = SavedMediaFile {
-                stamp: FileStamp {
-                    size: file.size,
-                    modified_at: file.modified_at.to_jiff(),
-                    changed_at: file.changed_at.to_jiff(),
-                },
-                subtitle_files: subtitle_files_by_file.remove(&file.id).unwrap_or_default(),
-            };
-            (file.path, saved)
-        })
-        .collect())
-}
-
-/// Deletes the Source's Media Files at the paths, with their Subtitle Files, and returns how many
-/// of each went. Their Parts stay, as other Sources' files can hold them.
-#[tracing::instrument(skip_all, fields(source.id = %source_id))]
-pub async fn delete(
-    db: &Pool,
-    source_id: SourceId,
-    paths: &[String],
-) -> anyhow::Result<RemovedCounts> {
-    let deleted = sqlx::query!(
-        r#"
-        WITH gone AS (
-            DELETE FROM media_files
-            WHERE source_id = $1 AND path = ANY($2)
-            RETURNING id
-        )
-        SELECT (SELECT count(*) FROM gone) AS "media_files!",
-            -- The Subtitle Files the delete takes with it: its cascade only runs once the
-            -- statement ends, so they're still there to count
-            (SELECT count(*) FROM subtitle_files WHERE media_file_id IN (SELECT id FROM gone))
-                AS "subtitle_files!"
-        "#,
-        source_id as SourceId,
-        paths,
-    )
-    .with_operation("DELETE", "media_files")
-    .fetch_one(db)
-    .await
-    .context("failed to delete the Source's Media Files")?;
-
-    Ok(RemovedCounts {
-        media_files: u64::try_from(deleted.media_files).unwrap_or(0),
-        subtitle_files: u64::try_from(deleted.subtitle_files).unwrap_or(0),
-    })
-}
-
-/// Saves a batch of the Source's files as Media Files with their Subtitle Files, and updates the
-/// Parts each holds as its `MatchUpdate` says, in one transaction.
-///
-/// The files come in path order, so that two imports of the same Source lock rows in the same
-/// order and never deadlock.
-#[tracing::instrument(skip_all, fields(source.id = %source_id, media_files.count = files.len()))]
-pub async fn save(
-    db: &Pool,
-    source_id: SourceId,
-    files: &[MediaFileToSave],
-) -> anyhow::Result<SavedCounts> {
-    let mut transaction = db.begin().await.context("failed to start a transaction")?;
-
-    let file_ids = save_files(&mut transaction, source_id, files).await?;
-    save_parts(&mut transaction, files, &file_ids).await?;
-    let counts = save_subtitle_files(&mut transaction, files, &file_ids).await?;
-
-    transaction
-        .commit()
-        .await
-        .context("failed to save the Media Files")?;
     Ok(counts)
 }
 
-/// Inserts or updates the batch's Media Files with their `FileStamp`, and returns their IDs by
-/// path.
-async fn save_files(
-    transaction: &mut Transaction,
-    source_id: SourceId,
-    files: &[MediaFileToSave],
-) -> anyhow::Result<HashMap<String, Uuid>> {
-    let paths: Vec<_> = files.iter().map(|file| file.path.as_str()).collect();
-    let sizes: Vec<_> = files.iter().map(|file| file.stamp.size).collect();
-    let modified_at: Vec<_> = files
-        .iter()
-        .map(|file| file.stamp.modified_at.to_sqlx())
-        .collect();
-    let changed_at: Vec<_> = files
-        .iter()
-        .map(|file| file.stamp.changed_at.to_sqlx())
-        .collect();
-
-    let saved = sqlx::query!(
-        r#"
-        WITH listed AS (
-            SELECT *
-            FROM UNNEST($2::text[], $3::bigint[], $4::timestamptz[], $5::timestamptz[])
-                AS listed (path, size, modified_at, changed_at)
-        )
-        INSERT INTO media_files (source_id, path, size, modified_at, changed_at)
-        SELECT $1, path, size, modified_at, changed_at
-        FROM listed
-        ON CONFLICT (source_id, path) DO UPDATE
-        SET size = EXCLUDED.size,
-            modified_at = EXCLUDED.modified_at,
-            changed_at = EXCLUDED.changed_at
-        RETURNING id, path
-        "#,
-        source_id as SourceId,
-        &paths as &[&str],
-        &sizes,
-        &modified_at as &[jiff_sqlx::Timestamp],
-        &changed_at as &[jiff_sqlx::Timestamp],
-    )
-    .with_operation("INSERT", "media_files")
-    .fetch_all(&mut *transaction)
-    .await
-    .context("failed to save the Media Files")?;
-
-    Ok(saved.into_iter().map(|row| (row.path, row.id)).collect())
-}
-
-/// Gives the matched files their Movie's first Part, and the Unmatched ones none. The files that
-/// keep their match, whose Subtitle Files alone changed, stay as they are.
-async fn save_parts(
-    transaction: &mut Transaction,
-    files: &[MediaFileToSave],
-    file_ids: &HashMap<String, Uuid>,
-) -> anyhow::Result<()> {
-    let mut matched_file_ids = Vec::with_capacity(files.len());
-    let mut matched_media_ids = Vec::with_capacity(files.len());
-    let mut updated_file_ids = Vec::with_capacity(files.len());
-    for file in files {
-        let Some(&file_id) = file_ids.get(&file.path) else {
-            continue;
-        };
-        match file.match_update {
-            MatchUpdate::Keep => continue,
-            MatchUpdate::Matched(media_id) => {
-                matched_file_ids.push(file_id);
-                matched_media_ids.push(media_id);
+impl ImportCounts {
+    /// Counts what saving a file does to its video.
+    fn count(&mut self, video: &VideoUpdate) {
+        match video {
+            VideoUpdate::Unchanged => {}
+            VideoUpdate::Changed(_) => self.read += 1,
+            VideoUpdate::New { media_id, .. } => {
+                self.read += 1;
+                if media_id.is_some() {
+                    self.matched += 1;
+                } else {
+                    self.unmatched += 1;
+                }
             }
-            MatchUpdate::Unmatched => {}
         }
-        updated_file_ids.push(file_id);
     }
-    if updated_file_ids.is_empty() {
-        return Ok(());
-    }
-
-    // The Media the files matched, each named once however many files hold it
-    let media_ids: Vec<MediaId> = matched_media_ids
-        .iter()
-        .copied()
-        .collect::<HashSet<_>>()
-        .into_iter()
-        .collect();
-
-    // Two Sources can bring the same Movie, so their imports must take the Media in one order,
-    // here by ID, or they deadlock. The lock holds them until the transaction ends, so a Media
-    // deleted meanwhile is left out of everything below and its files stay Unmatched
-    let locked_media_ids = sqlx::query_scalar!(
-        "SELECT id FROM media WHERE id = ANY($1) ORDER BY id FOR KEY SHARE",
-        &media_ids as &[MediaId],
-    )
-    .with_operation("SELECT", "media")
-    .fetch_all(&mut *transaction)
-    .await
-    .context("failed to lock the Media the files hold")?;
-
-    // A Media the files find for the first time has no Part yet
-    sqlx::query!(
-        r#"
-        INSERT INTO media_parts (media_id, number)
-        SELECT media_id, 1
-        FROM UNNEST($1::uuid[]) AS locked (media_id)
-        ORDER BY media_id
-        ON CONFLICT (media_id, number) DO NOTHING
-        "#,
-        &locked_media_ids as &[MediaId],
-    )
-    .with_operation("INSERT", "media_parts")
-    .execute(&mut *transaction)
-    .await
-    .context("failed to save the Parts of the Media the files hold")?;
-
-    sqlx::query!(
-        "DELETE FROM media_file_parts WHERE media_file_id = ANY($1)",
-        &updated_file_ids,
-    )
-    .with_operation("DELETE", "media_file_parts")
-    .execute(&mut *transaction)
-    .await
-    .context("failed to delete the former Parts of the Media Files")?;
-
-    // A Media gone before the lock has no Part, which leaves its file Unmatched
-    sqlx::query!(
-        r#"
-        INSERT INTO media_file_parts (media_file_id, media_part_id)
-        SELECT matched.media_file_id, part.id
-        FROM UNNEST($1::uuid[], $2::uuid[]) AS matched (media_file_id, media_id)
-        JOIN media_parts part ON part.media_id = matched.media_id AND part.number = 1
-        "#,
-        &matched_file_ids,
-        &matched_media_ids as &[MediaId],
-    )
-    .with_operation("INSERT", "media_file_parts")
-    .execute(&mut *transaction)
-    .await
-    .context("failed to save the Parts the Media Files hold")?;
-
-    Ok(())
 }
 
-/// Inserts or updates the Subtitle Files of the batch's files, keeping their IDs, and deletes
-/// those that are gone from their folder.
-async fn save_subtitle_files(
-    transaction: &mut Transaction,
-    files: &[MediaFileToSave],
-    file_ids: &HashMap<String, Uuid>,
-) -> anyhow::Result<SavedCounts> {
-    let mut saved_file_ids = Vec::with_capacity(files.len());
-    let mut media_file_ids = Vec::new();
-    let mut paths = Vec::new();
-    let mut sizes = Vec::new();
-    let mut modified_at = Vec::new();
-    let mut changed_at = Vec::new();
-    for file in files {
-        let Some(&file_id) = file_ids.get(&file.path) else {
-            continue;
+/// Checks the candidate's files on disk, against the Media File saved at its path, if any, and
+/// returns what to save: its video read when it's new, changed or the scope is All, and matched
+/// when it's new.
+///
+/// A changed video keeps its Movie: its path, which says its Movie, didn't change, and a manual
+/// match must survive it. A video that can't be read isn't matched, which saves the TMDB calls.
+async fn identify_candidate(
+    db: &Pool,
+    metadata_providers: &MetadataProviders,
+    folder: &Path,
+    scope: ImportScope,
+    candidate: &ImportCandidate,
+    saved_file: Option<&SavedMediaFile>,
+) -> Identified {
+    let files = match disk::check_video(folder, &candidate.path).await {
+        Ok(files) => files,
+        Err(error) => return skip(candidate, "file not seen", &error),
+    };
+    let subtitle_files_changed =
+        saved_file.is_none_or(|saved| saved.subtitle_files != files.subtitle_files);
+    let reads_video = match saved_file {
+        None => true,
+        Some(saved) => scope == ImportScope::All || saved.stamp != files.stamp,
+    };
+    if !reads_video && !subtitle_files_changed {
+        return Identified::Unchanged;
+    }
+
+    let video = if reads_video {
+        let contents = match tracks::read_video(&folder.join(&candidate.path)).await {
+            Ok(contents) => contents,
+            Err(error) => return skip(candidate, "video not read", &error),
         };
-        saved_file_ids.push(file_id);
-        for subtitle_file in &file.subtitle_files {
-            media_file_ids.push(file_id);
-            paths.push(subtitle_file.path.as_str());
-            sizes.push(subtitle_file.stamp.size);
-            modified_at.push(subtitle_file.stamp.modified_at.to_sqlx());
-            changed_at.push(subtitle_file.stamp.changed_at.to_sqlx());
+        if saved_file.is_some() {
+            VideoUpdate::Changed(contents)
+        } else {
+            match matching::match_movie(db, metadata_providers, &candidate.identity).await {
+                Ok(media_id) => VideoUpdate::New { contents, media_id },
+                Err(error) => return skip(candidate, "Movie not found", &error),
+            }
         }
-    }
+    } else {
+        VideoUpdate::Unchanged
+    };
 
-    sqlx::query!(
-        r#"
-        INSERT INTO subtitle_files (media_file_id, path, size, modified_at, changed_at)
-        SELECT *
-        FROM UNNEST($1::uuid[], $2::text[], $3::bigint[], $4::timestamptz[], $5::timestamptz[])
-        ON CONFLICT (media_file_id, path) DO UPDATE
-        SET size = EXCLUDED.size,
-            modified_at = EXCLUDED.modified_at,
-            changed_at = EXCLUDED.changed_at
-        "#,
-        &media_file_ids,
-        &paths as &[&str],
-        &sizes,
-        &modified_at as &[jiff_sqlx::Timestamp],
-        &changed_at as &[jiff_sqlx::Timestamp],
-    )
-    .with_operation("INSERT", "subtitle_files")
-    .execute(&mut *transaction)
-    .await
-    .context("failed to save the Subtitle Files")?;
-
-    let removed = sqlx::query!(
-        r#"
-        DELETE FROM subtitle_files s
-        WHERE s.media_file_id = ANY($1)
-            AND NOT EXISTS (
-                SELECT
-                FROM UNNEST($2::uuid[], $3::text[]) AS listed (media_file_id, path)
-                WHERE listed.media_file_id = s.media_file_id AND listed.path = s.path
-            )
-        "#,
-        &saved_file_ids,
-        &media_file_ids,
-        &paths as &[&str],
-    )
-    .with_operation("DELETE", "subtitle_files")
-    .execute(&mut *transaction)
-    .await
-    .context("failed to delete the Subtitle Files that are gone")?;
-
-    Ok(SavedCounts {
-        subtitle_files_saved: u64::try_from(paths.len()).unwrap_or(u64::MAX),
-        subtitle_files_removed: removed.rows_affected(),
-    })
+    let VideoFiles {
+        stamp,
+        subtitle_files,
+    } = files;
+    Identified::ToSave(Box::new(MediaFileToSave {
+        path: candidate.path.clone(),
+        stamp,
+        subtitle_files,
+        video,
+    }))
 }
 
-/// Returns the time as a Timestamp, or None for one outside the range Postgres stores, such as a
-/// file whose date a broken drive gave the year 300 000.
-fn to_timestamp(time: SystemTime) -> Option<Timestamp> {
-    Timestamp::try_from(time).ok()
+/// Logs why the candidate is left for the next import, such as "video not read", and returns
+/// `Identified::Skipped`.
+fn skip(candidate: &ImportCandidate, reason: &str, error: &dyn std::fmt::Display) -> Identified {
+    tracing::event!(
+        name: "library.import.skipped",
+        Level::WARN,
+        file.path = %candidate.path,
+        import.skip_reason = reason,
+        exception.message = %format_args!("{error:#}"),
+        "skipped a file, which the next import tries again",
+    );
+    Identified::Skipped
 }
 
-/// Returns the time without the fraction of a microsecond that Postgres drops.
-fn truncate_to_microseconds(time: Timestamp) -> Timestamp {
-    Timestamp::from_microsecond(time.as_microsecond()).unwrap_or(time)
+/// Returns the candidates in path order, each path once, as a Source can list a file twice, and
+/// saving one path twice in a batch would fail it.
+fn each_path_once(mut candidates: Vec<ImportCandidate>) -> Vec<ImportCandidate> {
+    candidates.sort_by(|one, other| one.path.cmp(&other.path));
+    candidates.dedup_by(|one, other| one.path == other.path);
+    candidates
 }

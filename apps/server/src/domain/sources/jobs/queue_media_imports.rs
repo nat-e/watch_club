@@ -5,9 +5,12 @@ use serde::{Deserialize, Serialize};
 use tracing::Level;
 
 use crate::{
-    domain::sources::{
-        self,
-        media_imports::{self, ImportScope, QueueImportError},
+    domain::{
+        library::media_files::ImportScope,
+        sources::{
+            self,
+            media_imports::{self, QueueImportError},
+        },
     },
     jobs::{Job, JobContext, JobError},
 };

@@ -19,10 +19,11 @@ use crate::{
     db::Pool,
     domain::{
         contents::MediaType,
+        library::media_files::ImportScope,
         sources::{
             self, DeleteSourceError, ImportStatus, Source, SourceId, SourceType, UpdateSourceError,
             filesystem,
-            media_imports::{self, ImportScope, QueueImportError},
+            media_imports::{self, QueueImportError},
             servarr::{
                 self, QualityProfile, ServarrApp, ServarrChoices, ServarrConfiguration,
                 TestConnectionError, TestSavedConnectionError,

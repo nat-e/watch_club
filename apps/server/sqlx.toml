@@ -15,6 +15,7 @@
 'credit_kind' = "::watch_club::domain::contents::CreditKind"
 'genre' = "::watch_club::domain::contents::Genre"
 'source_type' = "::watch_club::domain::sources::SourceType"
+'hdr_format' = "::watch_club::domain::library::tracks::HdrFormat"
 
 [macros.table-overrides.'users']
 'id' = "::watch_club::domain::accounts::users::UserId"
