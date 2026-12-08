@@ -6,4 +6,5 @@
 
 pub mod accounts;
 pub mod contents;
+pub mod library;
 pub mod sources;

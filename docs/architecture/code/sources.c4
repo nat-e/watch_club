@@ -212,25 +212,6 @@ model {
         doc 'What the disk says of the files a Source lists: their size and times, and their Subtitle Files.'
         visibility 'pub(super)'
       }
-      FileStamp = struct 'struct FileStamp' {
-        metadata {
-          doc 'The size and times of a file, which tell whether it changed since its last import.'
-          visibility 'pub(super)'
-        }
-        size_ = field 'size' { metadata { type 'i64' } }
-        modified_at = field 'modified_at' {
-          metadata {
-            type 'Timestamp'
-            doc 'Its modification time, mtime: when its content was last written, which apps can set to any date'
-          }
-        }
-        changed_at = field 'changed_at' {
-          metadata {
-            type 'Timestamp'
-            doc 'Its change time, ctime: when its content or details, such as its name, last changed, which only the system sets'
-          }
-        }
-      }
       FolderScan = struct 'struct FolderScan' {
         metadata {
           doc 'What the disk says of every candidate a Source lists.'
@@ -277,36 +258,8 @@ model {
 
     media_imports_store = module 'sources::media_imports::store' {
       metadata {
-        doc 'How the database stores Media Files, the Parts they hold and their Subtitle Files, and when each Source\'s last import was queued and finished.'
+        doc 'How the database stores when each Source\'s last import was queued and finished.'
         visibility 'private'
-      }
-      list_saved_files = function 'list_saved_files' {
-        metadata {
-          signature '(source_id) -> HashMap<String, SavedFile>'
-          doc 'Returns the Source\'s Media Files by path, with their `FileStamp` and their Subtitle Files\'.'
-          visibility 'pub(super)'
-        }
-      }
-      delete_media_files = function 'delete_media_files' {
-        metadata {
-          signature '(source_id, paths) -> RemovedCounts'
-          doc 'Deletes the Source\'s Media Files at the paths, with their Subtitle Files, and returns how many of each went.'
-          visibility 'pub(super)'
-        }
-      }
-      MatchUpdate = enum 'enum MatchUpdate' {
-        metadata {
-          type ' { Keep, Matched(MediaId), Unmatched }'
-          doc 'What saving a Media File does to the Parts it holds: keeps them, as when only its Subtitle Files changed, links it to the first Part of the Media, or leaves it Unmatched.'
-          visibility 'pub(super)'
-        }
-      }
-      save_media_files = function 'save_media_files' {
-        metadata {
-          signature '(source_id, files) -> SavedCounts'
-          doc 'Saves a batch of files as Media Files with their Subtitle Files, and updates the Parts each holds as its `MatchUpdate` says, in one transaction.'
-          visibility 'pub(super)'
-        }
       }
       lock_source_for_import = function 'lock_source_for_import' {
         metadata {

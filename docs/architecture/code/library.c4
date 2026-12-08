@@ -1,0 +1,62 @@
+// The code of the Library domain: its modules, with the structs that help understand them and
+// their functions, which the code view of its component shows. Keep them in step with the code.
+model {
+  extend watchclub.server.domains.library {
+    media_files = module 'library::media_files' {
+      metadata {
+        doc 'Media Files: the files that Sources bring, with the Parts of Media they hold and their Subtitle Files, as their last Media Import saved them.'
+      }
+      FileStamp = struct 'struct FileStamp' {
+        metadata {
+          doc 'The size and times of a file, which tell whether it changed since its last import.'
+        }
+        size_ = field 'size' { metadata { type 'i64' } }
+        modified_at = field 'modified_at' {
+          metadata {
+            type 'Timestamp'
+            doc 'Its modification time, mtime: when its content was last written, which apps can set to any date'
+          }
+        }
+        changed_at = field 'changed_at' {
+          metadata {
+            type 'Timestamp'
+            doc 'Its change time, ctime: when its content or details, such as its name, last changed, which only the system sets'
+          }
+        }
+      }
+      from_metadata = function 'FileStamp::from_metadata' {
+        metadata {
+          signature '(metadata) -> FileStamp'
+          doc 'Returns what the file\'s details say of it, with its times as Postgres keeps them, to the microsecond, so that a saved `FileStamp` and a file that didn\'t change compare equal.'
+        }
+      }
+      MatchUpdate = enum 'enum MatchUpdate' {
+        metadata {
+          type ' { Keep, Matched(MediaId), Unmatched }'
+          doc 'What saving a Media File does to the Parts it holds: keeps them, as when only its Subtitle Files changed, links it to the first Part of the Media, or leaves it Unmatched.'
+        }
+      }
+      add = function 'SavedCounts::add' {
+        metadata { signature '(other)' doc 'Adds what another batch wrote.' }
+      }
+      list_saved = function 'list_saved' {
+        metadata {
+          signature '(source_id) -> HashMap<String, SavedMediaFile>'
+          doc 'Returns the Source\'s Media Files by path, with their `FileStamp` and their Subtitle Files\'.'
+        }
+      }
+      save = function 'save' {
+        metadata {
+          signature '(source_id, files) -> SavedCounts'
+          doc 'Saves a batch of the Source\'s files as Media Files with their Subtitle Files, and updates the Parts each holds as its `MatchUpdate` says, in one transaction.'
+        }
+      }
+      delete = function 'delete' {
+        metadata {
+          signature '(source_id, paths) -> RemovedCounts'
+          doc 'Deletes the Source\'s Media Files at the paths, with their Subtitle Files, and returns how many of each went.'
+        }
+      }
+    }
+  }
+}
