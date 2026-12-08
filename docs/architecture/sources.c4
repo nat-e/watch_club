@@ -2,7 +2,7 @@
 model {
   extend watchclub.server.domains {
     sources = component 'Sources' {
-      description 'Source setup and Media File import'
+      description 'Source setup and Media Imports'
       link ../../apps/server/src/domain/sources.rs 'Server code'
       link ../../packages/core/src/sources 'Apps code'
     }
@@ -36,6 +36,6 @@ model {
 
   watchclub.server.domains.sources -> filesystem 'reads the Sources\' folders' {
     technology 'file system'
-    description 'Lists the videos of Filesystem Sources, and finds which files of every Source changed'
+    description 'Lists the videos of Filesystem Sources, and checks that every Source\'s folder can be read'
   }
 }

@@ -151,26 +151,7 @@ model {
 
     media_imports = module 'sources::media_imports' {
       metadata {
-        doc 'Media Imports: the runs that bring the files of a Source into WatchClub as Media Files, matched to their Movie\'s Part, with their Subtitle Files.'
-      }
-      ImportScope = enum 'enum ImportScope' {
-        metadata {
-          type ' { NewAndChanged, All }'
-          doc 'Which files of its Source a Media Import processes: those not imported yet and those that changed since, or all of them.'
-        }
-      }
-      ImportCandidate = struct 'struct ImportCandidate' {
-        metadata {
-          doc 'A file that a Source lists, which an import saves as a Media File, with what the Source says of its Movie.'
-          visibility 'pub(in crate::domain::sources)'
-        }
-        path = field 'path' {
-          metadata {
-            type 'String'
-            doc 'Relative to the Source\'s folder, so that moving the folder keeps its Media Files'
-          }
-        }
-        identity = field 'identity' { metadata { type 'MovieIdentity' } }
+        doc 'Media Imports: the runs that bring the files of a Source into the Library, one at a time per Source.'
       }
       queue = function 'queue' {
         metadata {
@@ -181,7 +162,7 @@ model {
       run = function 'run' {
         metadata {
           signature '(source_id, scope)'
-          doc 'Imports the Source\'s files: lists them, removes those gone, matches the new and changed ones, or all of them, to their Movie, and saves them with their Subtitle Files.'
+          doc 'Imports the Source\'s files: lists them, and has the Library bring them in.'
         }
       }
       list_import_candidates = function 'list_import_candidates' {
@@ -191,70 +172,15 @@ model {
           visibility 'private'
         }
       }
-      compare_with_saved_files = function 'compare_with_saved_files' {
+      can_read_folder = function 'can_read_folder' {
         metadata {
-          signature '(folder_scan, saved_files, scope) -> ChangedFiles'
-          doc 'Returns the candidates to save, with whether each needs matching, and the saved Media Files the Source no longer lists.'
-          visibility 'private'
-        }
-      }
-      match_and_save_candidates = function 'match_and_save_candidates' {
-        metadata {
-          signature '(source_id, candidates) -> ImportedCounts'
-          doc 'Saves the candidates as Media Files with their Subtitle Files, in batches of 500, after matching to their Movie those that need it.'
+          signature '(folder) -> bool'
+          doc 'Returns whether the Source\'s folder is a folder WatchClub can read, which an import needs before it decides that a file is gone.'
           visibility 'private'
         }
       }
     }
 
-    disk = module 'sources::media_imports::disk' {
-      metadata {
-        doc 'What the disk says of the files a Source lists: their size and times, and their Subtitle Files.'
-        visibility 'pub(super)'
-      }
-      FolderScan = struct 'struct FolderScan' {
-        metadata {
-          doc 'What the disk says of every candidate a Source lists.'
-          visibility 'pub(super)'
-        }
-        on_disk = field 'on_disk' {
-          metadata {
-            type 'Vec<CandidateOnDisk>'
-            doc 'The candidates on disk, with their `FileStamp` and their Subtitle Files'
-          }
-        }
-        missing = field 'missing' {
-          metadata { type 'Vec<String>' doc 'The paths of the candidates gone from disk' }
-        }
-        unreadable = field 'unreadable' {
-          metadata {
-            type 'Vec<String>'
-            doc 'The paths of the candidates in a folder WatchClub can\'t read'
-          }
-        }
-      }
-      can_read_folder = function 'can_read_folder' {
-        metadata {
-          signature '(folder) -> bool'
-          doc 'Returns whether the Source\'s folder is a folder WatchClub can read, which an import needs before it decides that a file is gone.'
-          visibility 'pub(super)'
-        }
-      }
-      scan_folders = function 'scan_folders' {
-        metadata {
-          signature '(folder, candidates) -> FolderScan'
-          doc 'Returns what the disk says of the candidates, reading each one\'s folder once.'
-          visibility 'pub(super)'
-        }
-      }
-      find_missing_files = function 'find_missing_files' {
-        metadata {
-          signature '(folder, paths) -> Vec<String>'
-          doc 'Returns the paths, relative to the folder, whose file is no longer on disk.'
-          visibility 'pub(super)'
-        }
-      }
-    }
 
     media_imports_store = module 'sources::media_imports::store' {
       metadata {
