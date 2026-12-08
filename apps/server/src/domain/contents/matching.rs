@@ -84,11 +84,18 @@ pub struct SportsEventIdentity {
     pub title: Option<String>,
     /// The year it took place
     pub year: Option<i16>,
-    /// The number of the Part the file holds, such as 3 for a UFC event's Main Card, or None when
-    /// it holds the whole Sports Event
-    pub part_number: Option<i32>,
-    /// The name of that Part, such as Main Card, which Sportarr gives
-    pub part_name: Option<String>,
+    /// The Part of it the file holds, such as a UFC event's Main Card, or None when it holds the
+    /// whole Sports Event
+    pub part: Option<PartIdentity>,
+}
+
+/// What a file says of the Part of a Sports Event it holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PartIdentity {
+    /// From 1, in watching order, such as 3 for a UFC event's Main Card
+    pub number: i32,
+    /// Such as Main Card, which Sportarr gives
+    pub name: Option<String>,
 }
 
 /// A Part of a Media that a file holds.
@@ -128,11 +135,11 @@ pub async fn match_media(
             let media_id = match_sports_event(db, metadata_providers, sports_event).await?;
 
             // A file that names no Part holds the whole Sports Event: its first Part, as a Movie's
-            let part = media_id.map(|media_id| match sports_event.part_number {
-                Some(number) => MatchedPart {
+            let part = media_id.map(|media_id| match &sports_event.part {
+                Some(part) => MatchedPart {
                     media_id,
-                    number,
-                    name: sports_event.part_name.clone(),
+                    number: part.number,
+                    name: part.name.clone(),
                 },
                 None => MatchedPart {
                     media_id,

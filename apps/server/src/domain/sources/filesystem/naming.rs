@@ -17,8 +17,8 @@ use fancy_regex::Regex;
 use crate::{
     domain::contents::{
         matching::{
-            EpisodeIdentity, MovieIdentity, SportsEventIdentity, TvShowEpisodesIdentity,
-            TvShowIdentity,
+            EpisodeIdentity, MovieIdentity, PartIdentity, SportsEventIdentity,
+            TvShowEpisodesIdentity, TvShowIdentity,
         },
         metadata::{SportarrId, TmdbId},
     },
@@ -283,12 +283,13 @@ pub(super) fn sports_event_identity(path: &Path) -> SportsEventIdentity {
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or("");
-    let part_number = SPORTS_EVENT_PART
+    let part = SPORTS_EVENT_PART
         .captures(file_name)
         .ok()
         .flatten()
         .and_then(|found| found[1].parse().ok())
-        .filter(|&number| number > 0);
+        .filter(|&number| number > 0)
+        .map(|number| PartIdentity { number, name: None });
     let path_text = path.to_string_lossy();
     let sportarr_id = SPORTARR_ID
         .captures(path_text.as_ref())
@@ -306,8 +307,7 @@ pub(super) fn sports_event_identity(path: &Path) -> SportsEventIdentity {
         sportarr_id,
         title,
         year: year.or_else(|| folder_year(path)),
-        part_number,
-        part_name: None,
+        part,
     }
 }
 
@@ -801,8 +801,7 @@ mod tests {
                     sportarr_id: sportarr_id.map(SportarrId::new),
                     title: Some(title.to_owned()),
                     year,
-                    part_number,
-                    part_name: None,
+                    part: part_number.map(|number| PartIdentity { number, name: None }),
                 },
                 "{path}"
             );

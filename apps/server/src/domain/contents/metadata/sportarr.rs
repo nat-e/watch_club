@@ -104,10 +104,11 @@ impl Sportarr {
         title: &str,
         year: Option<i16>,
     ) -> anyhow::Result<Option<SportarrId>> {
-        // Separators, such as `-`, aren't words
+        // The words a search takes: what's between spaces and punctuation, such as `UFC` and `300`
+        // in `UFC-300`
         let words: Vec<&str> = title
-            .split_whitespace()
-            .filter(|word| word.chars().any(char::is_alphanumeric))
+            .split(|character: char| !character.is_alphanumeric())
+            .filter(|word| !word.is_empty())
             .collect();
 
         for word_count in (2..=words.len()).rev() {

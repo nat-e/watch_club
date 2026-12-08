@@ -9,8 +9,8 @@ use watch_club::{
     domain::contents::{
         MediaId,
         matching::{
-            self, EpisodeIdentity, MatchedPart, MediaIdentity, MovieIdentity, SportsEventIdentity,
-            TvShowEpisodesIdentity, TvShowIdentity,
+            self, EpisodeIdentity, MatchedPart, MediaIdentity, MovieIdentity, PartIdentity,
+            SportsEventIdentity, TvShowEpisodesIdentity, TvShowIdentity,
         },
         metadata::{SportarrId, TmdbId},
     },
@@ -503,8 +503,10 @@ async fn match_media_gives_the_part_of_the_sports_event_the_file_names(db: PgPoo
         .await;
     let identity = SportsEventIdentity {
         sportarr_id: Some(SportarrId::new(SPORTS_EVENT_ID)),
-        part_number: Some(3),
-        part_name: Some("Main Card".to_owned()),
+        part: Some(PartIdentity {
+            number: 3,
+            name: Some("Main Card".to_owned()),
+        }),
         ..SportsEventIdentity::default()
     };
 
@@ -550,7 +552,8 @@ async fn match_media_finds_the_sports_event_by_its_title_without_the_words_it_do
     .await;
     let identity = SportsEventIdentity {
         sportarr_id: Some(SportarrId::new("ev-1")),
-        title: Some("Canelo Álvarez vs. Edgar Berlanga - Prelims".to_owned()),
+        // Punctuation separates words, as spaces do
+        title: Some("Canelo-Álvarez vs. Edgar Berlanga - Prelims".to_owned()),
         year: Some(2024),
         ..SportsEventIdentity::default()
     };

@@ -11,7 +11,7 @@ use crate::{
     db::Pool,
     domain::{
         contents::{
-            matching::{MediaIdentity, SportsEventIdentity},
+            matching::{MediaIdentity, PartIdentity, SportsEventIdentity},
             metadata::SportarrId,
         },
         library::media_files::ImportCandidate,
@@ -120,10 +120,13 @@ impl SportarrEvent {
             .filter_map(|file| {
                 let path = configuration.relative_path(file.file_path.as_deref()?)?;
                 // Sportarr numbers the whole event 0, its "Full Event", when it numbers it at all
-                let part_number = file.part_number.filter(|&number| number > 0);
-                let part_name = part_number
-                    .and(file.part_name)
-                    .filter(|name| !name.trim().is_empty());
+                let part =
+                    file.part_number
+                        .filter(|&number| number > 0)
+                        .map(|number| PartIdentity {
+                            number,
+                            name: file.part_name.filter(|name| !name.trim().is_empty()),
+                        });
 
                 Some(ImportCandidate {
                     path: path.to_owned(),
@@ -131,8 +134,7 @@ impl SportarrEvent {
                         sportarr_id: sportarr_id.clone(),
                         title: title.clone(),
                         year,
-                        part_number,
-                        part_name,
+                        part,
                     }),
                 })
             })
