@@ -1,14 +1,14 @@
-// The plan of WC-153: Media Imports read each new and changed video and Subtitle File with
-// ffprobe, through the Library, which saves their Video, Audio and Text Tracks, corrected with what
-// titles and names say.
-diff import-tracks 'Import the Video, Audio and Text Tracks of Media Files' {
+// The plan of WC-153: Media Imports read each new and changed video with ffprobe, through the
+// Library, which saves its Video and Audio Tracks, corrected with what their titles say. Text
+// Tracks come with WC-154.
+diff import-tracks 'Import the Video and Audio Tracks of Media Files' {
   remove {
     watchclub.server.domains.sources.media_imports.match_and_save_candidates
     watchclub.server.domains.library.media_files.MatchUpdate
   }
 
   add {
-    watchclub.server.domains.library -> filesystem 'reads the tracks of Media Files' {
+    watchclub.server.domains.library -> filesystem 'reads the tracks of videos' {
       technology 'ffprobe'
     }
 
@@ -16,7 +16,7 @@ diff import-tracks 'Import the Video, Audio and Text Tracks of Media Files' {
     extend watchclub.server.domains.library {
       tracks = module 'library::tracks' {
         metadata {
-          doc 'The Video, Audio and Text Tracks of Media Files, as ffprobe reads them from a video or a Subtitle File, corrected with what their titles and names say.'
+          doc 'The Video and Audio Tracks of Media Files, as ffprobe reads them from a video, corrected with what their titles say.'
         }
         VideoContents = struct 'struct VideoContents' {
           metadata {
@@ -29,9 +29,6 @@ diff import-tracks 'Import the Video, Audio and Text Tracks of Media Files' {
           bit_rate = field 'bit_rate' { metadata { type 'i64' doc 'In bits per second' } }
           video_tracks = field 'video_tracks' { metadata { type 'Vec<VideoTrack>' } }
           audio_tracks = field 'audio_tracks' { metadata { type 'Vec<AudioTrack>' } }
-          text_tracks = field 'text_tracks' {
-            metadata { type 'Vec<TextTrack>' doc 'Those in the video, without its Subtitle Files\'' }
-          }
         }
         HdrFormat = enum 'enum HdrFormat' {
           metadata {
@@ -43,12 +40,6 @@ diff import-tracks 'Import the Video, Audio and Text Tracks of Media Files' {
           metadata {
             signature '(path) -> VideoContents'
             doc 'Reads the video with ffprobe, and returns what it holds, with its tracks corrected.'
-          }
-        }
-        read_subtitle_file = function 'read_subtitle_file' {
-          metadata {
-            signature '(path, video_path, video_duration) -> TextTrack'
-            doc 'Reads the Subtitle File with ffprobe, and returns its Text Track, corrected with what its name says and its number of lines per minute of its video.'
           }
         }
       }
@@ -66,12 +57,6 @@ diff import-tracks 'Import the Video, Audio and Text Tracks of Media Files' {
       }
     }
 
-    extend watchclub.server.domains.library.media_files.list_saved {
-      metadata {
-        doc 'Returns the Source\'s Media Files by path, with their `FileStamp`, their duration and their Subtitle Files\' `FileStamp`.'
-      }
-    }
-
     extend watchclub.server.domains.library.media_files.save {
       metadata {
         doc 'Saves a batch of the Source\'s files as Media Files with their tracks and Subtitle Files, and updates the Parts each holds as its `VideoUpdate` says, in one transaction.'
@@ -83,10 +68,17 @@ diff import-tracks 'Import the Video, Audio and Text Tracks of Media Files' {
       metadata {
         doc 'Media Imports: the runs that bring the files of a Source into WatchClub as Media Files, matched to their Movie\'s Part, with their tracks and Subtitle Files.'
       }
-      read_match_and_save_candidates = function 'read_match_and_save_candidates' {
+      import_changed_files = function 'import_changed_files' {
         metadata {
           signature '(folder, source_id, candidates) -> ImportedCounts'
-          doc 'Saves the candidates as Media Files with their tracks and Subtitle Files, in batches of 500, after reading and matching the videos that need it, and reading their Subtitle Files.'
+          doc 'Imports the new and changed files as Media Files, in batches of 500, each identified first.'
+          visibility 'private'
+        }
+      }
+      identify_candidate = function 'identify_candidate' {
+        metadata {
+          signature '(folder, candidate) -> Option<MediaFileToSave>'
+          doc 'Returns the Media File to save for the candidate, with what its video holds and its Movie when the video changed, or None when its video can\'t be read or matched, which the next import tries again.'
           visibility 'private'
         }
       }
@@ -149,37 +141,10 @@ diff import-tracks 'Import the Video, Audio and Text Tracks of Media Files' {
         is_commentary = column 'is_commentary' { metadata { type 'boolean' } }
         is_audio_description = column 'is_audio_description' { metadata { type 'boolean' } }
       }
-
-      text_tracks = table 'text_tracks' {
-        metadata {
-          domain 'library'
-          doc 'A Text Track is in its Media File\'s video, at a stream, or in one of its Subtitle Files'
-        }
-        id = column 'id' { metadata { type 'uuid, primary key' } }
-        media_file_id = column 'media_file_id' { metadata { type 'uuid, foreign key' } }
-        stream_index = column 'stream_index' {
-          metadata { type 'integer' doc 'in the video, or none in a Subtitle File' }
-        }
-        subtitle_file_id = column 'subtitle_file_id' {
-          metadata { type 'uuid, unique, foreign key' doc 'or none in the video' }
-        }
-        codec = column 'codec' { metadata { type 'text' doc 'such as subrip or hdmv_pgs_subtitle' } }
-        language = column 'language' {
-          metadata { type 'text' doc 'BCP 47, with its region or script, such as pt-BR' }
-        }
-        title_ = column 'title' {
-          metadata { type 'text' doc 'as the file names it, or the end of its Subtitle File\'s name' }
-        }
-        is_default = column 'is_default' { metadata { type 'boolean' } }
-        is_forced = column 'is_forced' { metadata { type 'boolean' } }
-        is_sdh = column 'is_sdh' { metadata { type 'boolean' } }
-      }
     }
 
     // Foreign keys
     watchclub.database.video_tracks.media_file_id -> watchclub.database.media_files.id
     watchclub.database.audio_tracks.media_file_id -> watchclub.database.media_files.id
-    watchclub.database.text_tracks.media_file_id -> watchclub.database.media_files.id
-    watchclub.database.text_tracks.subtitle_file_id -> watchclub.database.subtitle_files.id
   }
 }

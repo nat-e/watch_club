@@ -191,23 +191,11 @@ A picture stream in a **Media File**'s video, such as the film itself. Cover art
 **Audio Track**:
 A sound stream in a **Media File**'s video, such as the dialogue in one language, a commentary or an audio description.
 
-**Text Track**:
-Subtitles or captions of a **Media File**, in its video or in one of its **Subtitle Files**.
-
-**Forced Text Track**:
-A **Text Track** that only translates what the audio's language doesn't cover, such as signs or lines in another language.
-
-**SDH Text Track**:
-A **Text Track** that also describes sounds and names who speaks, for deaf and hard of hearing viewers.
-
 ### Rules
 
 - A **Media** can exist without a **Media File**, such as a **TV Show Episode** that isn't out yet
-- Reading a file with ffprobe gives its **Video**, **Audio** and **Text Tracks**, which replace those it had. Files often mark their tracks wrongly, so titles and names correct them
-- An **Audio** or **Text Track**'s language is its file's, else the one its title names, else its **Subtitle File**'s name, such as `.fr.srt`. Words such as VFQ or Latin American give its region
-- A **Text Track** is an **SDH Text Track** when its file flags it, or when its title or name says SDH, CC or HI
-- A **Text Track** in a video is a **Forced Text Track** when its title says Forced or Signs, and isn't when it says Full. Flagged forced, with neither, it is one when it has fewer than 5 lines per minute of the video, or without a count, when an **Audio Track** is in its language
-- A **Subtitle File** whose name says Forced, and not Full, is a **Forced Text Track** when it has fewer than 5 lines per minute of its video
+- Reading a video with ffprobe gives its **Video** and **Audio Tracks**, which replace those it had. Files often mark their tracks wrongly, so titles correct them
+- An **Audio Track**'s language is its file's, else the one its title names. Words such as VFQ or Latin American give its region, and words such as Commentary say it's a commentary or an audio description
 
 ## Sources
 
@@ -233,8 +221,8 @@ One run that brings a **Source**'s files into WatchClub: it lists them, saves th
 - Radarr **Sources**, and Filesystem **Sources** of **Movies**, import their files; the others can't yet
 - The **Instance Administrator** runs a **Media Import** for a **Source**, of its new and changed files or of all its files. Every 15 minutes, WatchClub runs one for every **Source** that imports, of its new and changed files
 - A **Source** has one **Media Import** at a time: a new one can't start while another waits or runs
-- A file changed when its size, modification time or change time did. A new or changed video is read and matched again, and a new or changed **Subtitle File** is read without reading or matching its video again
-- A video that ffprobe can't read, or that has no video stream or no duration, fails like a video whose matching fails. A **Subtitle File** that ffprobe can't read is left out, and its video saved
+- A file changed when its size, modification time or change time did. A new or changed video is read and matched again, and a new or changed **Subtitle File** is saved without reading or matching its video again
+- A video that ffprobe can't read, or that has no video stream or no duration, fails like a video whose matching fails
 - A **Media Import** finds a video's **Movie** at TMDB by its TMDB ID, else its IMDb ID, else its title and year, and saves the **Movie** again when it was saved over 15 minutes ago. The **Media File** then holds the **Movie**'s first **Part**
 - A **Media Import** removes the **Media Files** that its **Source** no longer lists and that are gone from disk, with their **Subtitle Files**, and none when the **Source** lists no file. Their **Parts** stay
 - A **Media Import** goes on when one **Movie** fails, and stops without removing any file when it can't list its **Source**'s files
