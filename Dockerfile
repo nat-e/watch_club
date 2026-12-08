@@ -4,6 +4,24 @@
 ARG NODE_VERSION=26.12.1
 ARG RUST_VERSION=1.99.1
 ARG DEBIAN_VERSION=trixie
+ARG MISE_VERSION=2026.11.7
+
+FROM jdxcode/mise:${MISE_VERSION} AS mise
+
+# ffmpeg and ffprobe from the conda-forge build that mise.lock pins, as in development and CI. The
+# final image keeps their folder, whose path mise names
+FROM debian:${DEBIAN_VERSION}-slim AS ffmpeg
+COPY --from=mise /usr/local/bin/mise /usr/local/bin/mise
+COPY --from=mise /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+ENV MISE_DATA_DIR=/opt/mise
+WORKDIR /tools
+COPY mise.toml mise.lock ./
+# mise.toml loads the Git-ignored .env of a worktree, which the image doesn't have
+RUN touch .env \
+    && mise trust mise.toml \
+    && mise install --locked conda:ffmpeg \
+    && ln -s "$(mise bin-paths conda:ffmpeg)" /opt/mise/ffmpeg-bin \
+    && rm -rf /opt/mise/conda-packages
 
 # The web app, built from the workspace packages it uses
 FROM node:${NODE_VERSION}-${DEBIAN_VERSION}-slim AS web
@@ -37,11 +55,13 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && cp target/release/watch_club /usr/local/bin/
 
 FROM debian:${DEBIAN_VERSION}-slim
-# tini reaps the processes the server starts
+# tini reaps the processes the server starts, such as ffprobe
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends ca-certificates curl tini \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=server /usr/local/bin/watch_club /usr/local/bin/
+COPY --from=ffmpeg /opt/mise /opt/mise
+ENV PATH="/opt/mise/ffmpeg-bin:${PATH}"
 USER nobody
 ENV PORT=4000
 EXPOSE 4000
