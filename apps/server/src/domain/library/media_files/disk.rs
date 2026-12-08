@@ -55,6 +55,20 @@ pub(super) async fn check_video(folder: &Path, path: &str) -> io::Result<VideoFi
         .map_err(io::Error::other)?
 }
 
+/// Returns what a Subtitle File's name adds to its video's, such as `fr.forced` for
+/// `Amélie (2001).fr.forced.srt`, from their paths, or nothing when it has its video's name.
+pub(super) fn subtitle_label<'a>(video_path: &str, subtitle_path: &'a str) -> &'a str {
+    let video_stem = stem(file_name(video_path));
+    let subtitle_stem = stem(file_name(subtitle_path));
+
+    // Its name starts with its video's, whatever the case, so the same number of characters
+    let after_video = subtitle_stem
+        .char_indices()
+        .nth(video_stem.chars().count())
+        .map_or("", |(index, _)| &subtitle_stem[index..]);
+    after_video.strip_prefix('.').unwrap_or(after_video)
+}
+
 /// Returns the paths, relative to the folder, whose file is no longer on disk.
 ///
 /// A file WatchClub can't look at, such as one in a folder it can't read, counts as there: an
@@ -180,6 +194,21 @@ mod tests {
         for name in names {
             assert!(is_subtitle_of(name, VIDEO_STEM), "{name}");
         }
+    }
+
+    #[test]
+    fn takes_the_label_of_a_subtitle_file_after_its_videos_name() {
+        let video = "Amélie (2001)/Amélie (2001).mkv";
+
+        assert_eq!(
+            subtitle_label(video, "Amélie (2001)/Amélie (2001).fr.forced.srt"),
+            "fr.forced"
+        );
+        assert_eq!(
+            subtitle_label(video, "Amélie (2001)/AMÉLIE (2001).en.srt"),
+            "en"
+        );
+        assert_eq!(subtitle_label(video, "Amélie (2001)/Amélie (2001).srt"), "");
     }
 
     #[test]

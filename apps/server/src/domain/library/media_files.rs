@@ -2,21 +2,22 @@
 //! their Subtitle Files, which a Media Import keeps up to date.
 //!
 //! A Media Import lists its Source's files, then has `import` bring them in. `import` checks each
-//! video on disk, against what the last import saved: it reads the new and changed ones with
-//! ffprobe, matches the new ones to their Movie, and saves them, 20 at a time. Only what changed is
-//! read again, so an import every 15 minutes costs little once a Library is in.
+//! video and its subtitle files on disk, against what the last import saved: it reads the new and
+//! changed ones with ffprobe, matches the new videos to their Movie, and saves them, 20 at a time.
+//! Only what changed is read again, so an import every 15 minutes costs little once a Library is
+//! in.
 
 mod disk;
 mod store;
 
-use std::{collections::HashSet, path::Path};
+use std::{
+    collections::{BTreeMap, HashSet},
+    path::Path,
+};
 
 use tracing::Level;
 
-use self::{
-    disk::VideoFiles,
-    store::{MediaFileToSave, SavedMediaFile, VideoUpdate},
-};
+use self::store::{MediaFileToSave, SavedMediaFile, SubtitleFileToSave, VideoUpdate};
 use super::tracks;
 use crate::{
     db::Pool,
@@ -63,24 +64,14 @@ pub struct ImportCounts {
     pub unmatched: u64,
     /// The videos left for the next import, as WatchClub couldn't see, read or match them
     pub skipped: u64,
-    /// The Media Files and Subtitle Files removed, as they're gone
+    /// The Subtitle Files read and saved, new or changed
+    pub subtitle_files_read: u64,
+    /// The Subtitle Files left for the next import, as ffprobe couldn't read them
+    pub subtitle_files_skipped: u64,
+    /// The Media Files removed, as they're gone, and the Subtitle Files, as they're gone or can't
+    /// be read anymore
     pub media_files_removed: u64,
     pub subtitle_files_removed: u64,
-    /// The rows of Subtitle Files written for the files saved, changed or not
-    pub subtitle_files_saved: u64,
-}
-
-/// What identifying a candidate found.
-#[derive(Debug)]
-enum Identified {
-    /// A Media File to save: its video read, or its Subtitle Files changed
-    // Boxed, as the other cases carry nothing
-    ToSave(Box<MediaFileToSave>),
-    /// Nothing that changed since its last import
-    Unchanged,
-    /// A video WatchClub couldn't see, read or match, which it logged, and which the next import
-    /// tries again
-    Skipped,
 }
 
 /// Brings the candidates of the Source in as Media Files: deletes the Source's Media Files it no
@@ -126,22 +117,21 @@ pub async fn import(
         let mut files = Vec::with_capacity(batch.len());
         for candidate in batch {
             let saved_file = saved_files.get(&candidate.path);
-            match identify_candidate(db, metadata_providers, folder, scope, candidate, saved_file)
-                .await
-            {
-                Identified::ToSave(file) => {
-                    counts.count(&file.video);
-                    files.push(*file);
-                }
-                Identified::Unchanged => {}
-                Identified::Skipped => counts.skipped += 1,
-            }
+            let file = identify_candidate(
+                db,
+                metadata_providers,
+                folder,
+                scope,
+                candidate,
+                saved_file,
+                &mut counts,
+            )
+            .await;
+            files.extend(file);
         }
 
         if !files.is_empty() {
-            let saved = store::save(db, source_id, &files).await?;
-            counts.subtitle_files_saved += saved.subtitle_files_saved;
-            counts.subtitle_files_removed += saved.subtitle_files_removed;
+            counts.subtitle_files_removed += store::save(db, source_id, &files).await?;
         }
     }
 
@@ -168,10 +158,12 @@ impl ImportCounts {
 
 /// Checks the candidate's files on disk, against the Media File saved at its path, if any, and
 /// returns what to save: its video read when it's new, changed or the scope is All, and matched
-/// when it's new.
+/// when it's new, and its Subtitle Files read on the same terms. None when nothing changed, or
+/// when its video is skipped. It counts what it reads and skips in `counts`.
 ///
 /// A changed video keeps its Movie: its path, which says its Movie, didn't change, and a manual
-/// match must survive it. A video that can't be read isn't matched, which saves the TMDB calls.
+/// match must survive it. A video that can't be read isn't matched, which saves the TMDB calls. A
+/// Subtitle File that can't be read is left out, so that the next import tries it again.
 async fn identify_candidate(
     db: &Pool,
     metadata_providers: &MetadataProviders,
@@ -179,62 +171,92 @@ async fn identify_candidate(
     scope: ImportScope,
     candidate: &ImportCandidate,
     saved_file: Option<&SavedMediaFile>,
-) -> Identified {
+    counts: &mut ImportCounts,
+) -> Option<MediaFileToSave> {
     let files = match disk::check_video(folder, &candidate.path).await {
         Ok(files) => files,
-        Err(error) => return skip(candidate, "file not seen", &error),
+        Err(error) => return skip_video(counts, candidate, "file not seen", &error),
     };
+    let unchanged_video = saved_file
+        .filter(|saved| scope == ImportScope::NewAndChanged && saved.stamp == files.stamp);
     let subtitle_files_changed =
         saved_file.is_none_or(|saved| saved.subtitle_files != files.subtitle_files);
-    let reads_video = match saved_file {
-        None => true,
-        Some(saved) => scope == ImportScope::All || saved.stamp != files.stamp,
-    };
-    if !reads_video && !subtitle_files_changed {
-        return Identified::Unchanged;
+    if unchanged_video.is_some() && !subtitle_files_changed {
+        return None;
     }
 
-    let video = if reads_video {
+    let (video, video_duration) = if let Some(saved) = unchanged_video {
+        (VideoUpdate::Unchanged, saved.duration)
+    } else {
         let contents = match tracks::read_video(&folder.join(&candidate.path)).await {
             Ok(contents) => contents,
-            Err(error) => return skip(candidate, "video not read", &error),
+            Err(error) => return skip_video(counts, candidate, "video not read", &error),
         };
+        let duration = contents.duration;
         if saved_file.is_some() {
-            VideoUpdate::Changed(contents)
+            (VideoUpdate::Changed(contents), duration)
         } else {
             match matching::match_movie(db, metadata_providers, &candidate.identity).await {
-                Ok(media_id) => VideoUpdate::New { contents, media_id },
-                Err(error) => return skip(candidate, "Movie not found", &error),
+                Ok(media_id) => (VideoUpdate::New { contents, media_id }, duration),
+                Err(error) => return skip_video(counts, candidate, "Movie not found", &error),
             }
         }
-    } else {
-        VideoUpdate::Unchanged
     };
+    counts.count(&video);
 
-    let VideoFiles {
-        stamp,
-        subtitle_files,
-    } = files;
-    Identified::ToSave(Box::new(MediaFileToSave {
+    let mut subtitle_files = BTreeMap::new();
+    for (path, stamp) in files.subtitle_files {
+        let saved_stamp = saved_file.and_then(|saved| saved.subtitle_files.get(&path));
+        let text_tracks = if scope == ImportScope::NewAndChanged && saved_stamp == Some(&stamp) {
+            None
+        } else {
+            let label = disk::subtitle_label(&candidate.path, &path);
+            match tracks::read_subtitle_file(&folder.join(&path), label, video_duration).await {
+                Ok(text_tracks) => {
+                    counts.subtitle_files_read += 1;
+                    Some(text_tracks)
+                }
+                Err(error) => {
+                    counts.subtitle_files_skipped += 1;
+                    log_skipped(&path, "subtitle file not read", &error);
+                    continue;
+                }
+            }
+        };
+        subtitle_files.insert(path, SubtitleFileToSave { stamp, text_tracks });
+    }
+
+    Some(MediaFileToSave {
         path: candidate.path.clone(),
-        stamp,
+        stamp: files.stamp,
         subtitle_files,
         video,
-    }))
+    })
 }
 
-/// Logs why the candidate is left for the next import, such as "video not read", and returns
-/// `Identified::Skipped`.
-fn skip(candidate: &ImportCandidate, reason: &str, error: &dyn std::fmt::Display) -> Identified {
+/// Counts the candidate's video as skipped, logs why, such as "video not read", and returns None:
+/// nothing of it is saved.
+fn skip_video(
+    counts: &mut ImportCounts,
+    candidate: &ImportCandidate,
+    reason: &str,
+    error: &dyn std::fmt::Display,
+) -> Option<MediaFileToSave> {
+    counts.skipped += 1;
+    log_skipped(&candidate.path, reason, error);
+    None
+}
+
+/// Logs why the file at the path is left for the next import, such as "video not read".
+fn log_skipped(path: &str, reason: &str, error: &dyn std::fmt::Display) {
     tracing::event!(
         name: "library.import.skipped",
         Level::WARN,
-        file.path = %candidate.path,
+        file.path = %path,
         import.skip_reason = reason,
         exception.message = %format_args!("{error:#}"),
         "skipped a file, which the next import tries again",
     );
-    Identified::Skipped
 }
 
 /// Returns the candidates in path order, each path once, as a Source can list a file twice, and

@@ -47,6 +47,11 @@ impl MovieFolder {
         fs::write(file, text).unwrap();
     }
 
+    /// Writes an SRT subtitle file with this number of lines, and the folders above it.
+    fn write_subtitles(&self, path: &str, lines: u32) {
+        self.write(path, &videos::subtitles(lines));
+    }
+
     /// Copies a video there, made with ffmpeg, and makes the folders above it.
     fn write_video(&self, path: &str, video: &Path) {
         let file = self.0.path().join(path);
@@ -231,12 +236,63 @@ async fn audio_tracks(db: &Pool, source_id: SourceId) -> Vec<(Option<String>, Op
     .collect()
 }
 
-/// Deletes the Video Tracks of the Source's Media Files, so that the next import shows which videos
-/// it read again.
+/// A Text Track as an import saved it: the path of the Subtitle File it's in, or none in the
+/// video, its language, and whether it's forced and SDH.
+type SavedTextTrack = (Option<String>, Option<String>, bool, bool);
+
+/// Returns the Text Tracks of the Source's Media Files, those in the videos first.
+async fn text_tracks(db: &Pool, source_id: SourceId) -> Vec<SavedTextTrack> {
+    sqlx::query!(
+        r#"
+        SELECT s.path AS "subtitle_file?", t.language, t.is_forced, t.is_sdh
+        FROM text_tracks t
+        JOIN media_files f ON f.id = t.media_file_id
+        LEFT JOIN subtitle_files s ON s.id = t.subtitle_file_id
+        WHERE f.source_id = $1
+        ORDER BY f.path, s.path NULLS FIRST, t.stream_index
+        "#,
+        source_id as SourceId,
+    )
+    .fetch_all(db)
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|row| (row.subtitle_file, row.language, row.is_forced, row.is_sdh))
+    .collect()
+}
+
+/// Returns a Text Track as an import saves it, in the Subtitle File at the path, or in the video.
+fn text_track(
+    subtitle_file: Option<&str>,
+    language: &str,
+    is_forced: bool,
+    is_sdh: bool,
+) -> SavedTextTrack {
+    (
+        subtitle_file.map(str::to_owned),
+        Some(language.to_owned()),
+        is_forced,
+        is_sdh,
+    )
+}
+
+/// Deletes the Video and Text Tracks of the Source's Media Files, so that the next import shows
+/// which videos and Subtitle Files it read again.
 async fn delete_tracks(db: &Pool, source_id: SourceId) {
     sqlx::query!(
         r#"
         DELETE FROM video_tracks t
+        USING media_files f
+        WHERE f.id = t.media_file_id AND f.source_id = $1
+        "#,
+        source_id as SourceId,
+    )
+    .execute(db)
+    .await
+    .unwrap();
+    sqlx::query!(
+        r#"
+        DELETE FROM text_tracks t
         USING media_files f
         WHERE f.id = t.media_file_id AND f.source_id = $1
         "#,
@@ -281,7 +337,7 @@ async fn imports_the_videos_of_a_folder_with_their_subtitle_files(db: PgPool) {
     let folder = MovieFolder::new();
     let video = amelie("Amélie (2001)");
     folder.write_video(&format!("Amélie (2001)/{video}"), videos::short());
-    folder.write("Amélie (2001)/Amélie (2001) {tmdb-194}.en.srt", "subtitles");
+    folder.write_subtitles("Amélie (2001)/Amélie (2001) {tmdb-194}.en.srt", 1);
     // Not a Movie of its own
     folder.write("Amélie (2001)/Amélie (2001)-trailer.mkv", "a trailer");
     folder.write("Amélie (2001)/Extras/Making of.mkv", "an extra");
@@ -398,6 +454,192 @@ async fn saves_the_tracks_of_the_videos_it_reads(db: PgPool) {
 }
 
 #[database_test]
+async fn saves_the_text_tracks_of_the_videos_it_reads(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    tmdb.answer_fixtures().await;
+    let folder = MovieFolder::new();
+    folder.write_video(&amelie("Amélie (2001)"), videos::with_subtitles());
+    let source_id = create_folder_source(&db, &folder).await;
+
+    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        text_tracks(&db, source_id).await,
+        [
+            // Titled "English SDH"
+            text_track(None, "en", false, true),
+            // Flagged forced without a line count: forced in the audio's language, French, and
+            // full in another
+            text_track(None, "fr", true, false),
+            text_track(None, "en", false, false),
+            // Flagged forced, with 1 line in 30 seconds
+            text_track(None, "en", true, false),
+        ]
+    );
+}
+
+#[database_test]
+async fn saves_the_text_tracks_of_the_subtitle_files_corrected_with_their_names(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    tmdb.answer_fixtures().await;
+    let folder = MovieFolder::new();
+    folder.write_video(&amelie("Amélie (2001)"), videos::short());
+    folder.write_subtitles("Amélie (2001) {tmdb-194}.pt-BR.srt", 1);
+    folder.write_subtitles("Amélie (2001) {tmdb-194}.en.sdh.srt", 1);
+    let source_id = create_folder_source(&db, &folder).await;
+
+    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        text_tracks(&db, source_id).await,
+        [
+            text_track(
+                Some("Amélie (2001) {tmdb-194}.en.sdh.srt"),
+                "en",
+                false,
+                true
+            ),
+            text_track(
+                Some("Amélie (2001) {tmdb-194}.pt-BR.srt"),
+                "pt-BR",
+                false,
+                false
+            ),
+        ]
+    );
+}
+
+#[database_test]
+async fn checks_a_subtitle_file_named_forced_against_its_lines_per_minute(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    tmdb.answer_fixtures().await;
+    let folder = MovieFolder::new();
+    // A video of 30 seconds, where 1 line is 2 a minute, and 10 lines 20
+    folder.write_video(&amelie("Amélie (2001)"), videos::with_subtitles());
+    folder.write_subtitles("Amélie (2001) {tmdb-194}.en.forced.srt", 1);
+    folder.write_subtitles("Amélie (2001) {tmdb-194}.es.forced.srt", 10);
+    let source_id = create_folder_source(&db, &folder).await;
+    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
+        .await
+        .unwrap();
+    // Read on its own, a Subtitle File takes its video's duration from its Media File
+    folder.write_subtitles("Amélie (2001) {tmdb-194}.fr.forced.srt", 1);
+
+    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
+        .await
+        .unwrap();
+
+    let subtitle_file_tracks: Vec<SavedTextTrack> = text_tracks(&db, source_id)
+        .await
+        .into_iter()
+        .filter(|(subtitle_file, ..)| subtitle_file.is_some())
+        .collect();
+    assert_eq!(
+        subtitle_file_tracks,
+        [
+            text_track(
+                Some("Amélie (2001) {tmdb-194}.en.forced.srt"),
+                "en",
+                true,
+                false
+            ),
+            text_track(
+                Some("Amélie (2001) {tmdb-194}.es.forced.srt"),
+                "es",
+                false,
+                false
+            ),
+            text_track(
+                Some("Amélie (2001) {tmdb-194}.fr.forced.srt"),
+                "fr",
+                true,
+                false
+            ),
+        ]
+    );
+}
+
+#[database_test]
+async fn reads_only_the_subtitle_files_that_changed(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    tmdb.answer_fixtures().await;
+    let folder = MovieFolder::new();
+    folder.write_video(&amelie("Amélie (2001)"), videos::with_subtitles());
+    folder.write_subtitles("Amélie (2001) {tmdb-194}.en.srt", 1);
+    folder.write_subtitles("Amélie (2001) {tmdb-194}.fr.srt", 1);
+    let source_id = create_folder_source(&db, &folder).await;
+    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
+        .await
+        .unwrap();
+    // A video or Subtitle File read again would get back the tracks this takes away
+    delete_tracks(&db, source_id).await;
+    folder.write_subtitles("Amélie (2001) {tmdb-194}.fr.srt", 2);
+
+    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        text_tracks(&db, source_id).await,
+        [text_track(
+            Some("Amélie (2001) {tmdb-194}.fr.srt"),
+            "fr",
+            false,
+            false
+        )]
+    );
+}
+
+#[database_test]
+async fn leaves_out_the_subtitle_files_it_cant_read_until_it_can(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    tmdb.answer_fixtures().await;
+    let folder = MovieFolder::new();
+    let video = amelie("Amélie (2001)");
+    folder.write_video(&video, videos::short());
+    folder.write("Amélie (2001) {tmdb-194}.en.srt", "not subtitles");
+    folder.write_subtitles("Amélie (2001) {tmdb-194}.fr.srt", 1);
+    let source_id = create_folder_source(&db, &folder).await;
+    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
+        .await
+        .unwrap();
+    assert_eq!(media_files(&db, source_id).await, [(video, true)]);
+    assert_eq!(
+        subtitle_files(&db, source_id).await,
+        ["Amélie (2001) {tmdb-194}.fr.srt"]
+    );
+    // The first file is mended, and the second breaks
+    folder.write_subtitles("Amélie (2001) {tmdb-194}.en.srt", 1);
+    folder.write(
+        "Amélie (2001) {tmdb-194}.fr.srt",
+        "a copy that broke halfway",
+    );
+
+    import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        text_tracks(&db, source_id).await,
+        [text_track(
+            Some("Amélie (2001) {tmdb-194}.en.srt"),
+            "en",
+            false,
+            false
+        )]
+    );
+}
+
+#[database_test]
 async fn skips_a_new_video_it_cant_read_and_imports_the_others(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
@@ -423,6 +665,7 @@ async fn reads_every_video_again_with_the_scope_all_but_matches_none(db: PgPool)
     let folder = MovieFolder::new();
     let video = amelie("Amélie (2001)");
     folder.write_video(&video, videos::short());
+    folder.write_subtitles("Amélie (2001) {tmdb-194}.en.srt", 1);
     let source_id = create_folder_source(&db, &folder).await;
     import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
         .await
@@ -438,6 +681,15 @@ async fn reads_every_video_again_with_the_scope_all_but_matches_none(db: PgPool)
 
     assert_eq!(media_files(&db, source_id).await, [(video, false)]);
     assert_eq!(video_tracks(&db, source_id).await.len(), 1);
+    assert_eq!(
+        text_tracks(&db, source_id).await,
+        [text_track(
+            Some("Amélie (2001) {tmdb-194}.en.srt"),
+            "en",
+            false,
+            false
+        )]
+    );
 }
 
 #[database_test]
@@ -504,15 +756,15 @@ async fn saves_the_subtitle_files_that_changed_without_matching_their_video_agai
     let folder = MovieFolder::new();
     let video = amelie("Amélie (2001)");
     folder.write_video(&video, videos::short());
-    folder.write("Amélie (2001) {tmdb-194}.en.srt", "subtitles");
+    folder.write_subtitles("Amélie (2001) {tmdb-194}.en.srt", 1);
     let source_id = create_folder_source(&db, &folder).await;
     import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
         .await
         .unwrap();
     unlink_parts(&db, source_id).await;
     // Bazarr downloaded another language and replaced the first one
-    folder.write("Amélie (2001) {tmdb-194}.fr.srt", "des sous-titres");
-    folder.write("Amélie (2001) {tmdb-194}.en.srt", "other subtitles");
+    folder.write_subtitles("Amélie (2001) {tmdb-194}.fr.srt", 1);
+    folder.write_subtitles("Amélie (2001) {tmdb-194}.en.srt", 2);
 
     import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
         .await
@@ -536,7 +788,7 @@ async fn removes_the_subtitle_files_that_are_gone(db: PgPool) {
     tmdb.answer_fixtures().await;
     let folder = MovieFolder::new();
     folder.write_video(&amelie("Amélie (2001)"), videos::short());
-    folder.write("Amélie (2001) {tmdb-194}.en.srt", "subtitles");
+    folder.write_subtitles("Amélie (2001) {tmdb-194}.en.srt", 1);
     let source_id = create_folder_source(&db, &folder).await;
     import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
         .await
@@ -560,7 +812,7 @@ async fn removes_the_media_files_that_are_gone_from_disk(db: PgPool) {
     let deleted = amelie("Amélie (2001) - other cut");
     folder.write_video(&kept, videos::short());
     folder.write_video(&deleted, videos::short());
-    folder.write("Amélie (2001) - other cut {tmdb-194}.en.srt", "subtitles");
+    folder.write_subtitles("Amélie (2001) - other cut {tmdb-194}.en.srt", 1);
     let source_id = create_folder_source(&db, &folder).await;
     import(&db, &tmdb, source_id, ImportScope::NewAndChanged)
         .await
@@ -625,7 +877,7 @@ async fn imports_the_files_of_the_movies_radarr_downloaded_to_its_root_folder(db
     let radarr = FakeServarr::radarr().await;
     let folder = MovieFolder::new();
     folder.write_video("Amélie (2001)/Amélie (2001).mkv", videos::short());
-    folder.write("Amélie (2001)/Amélie (2001).en.srt", "subtitles");
+    folder.write_subtitles("Amélie (2001)/Amélie (2001).en.srt", 1);
     folder.write_video("Other (2001)/Other (2001).mkv", videos::short());
     let mut on_another_profile = fake_servarr::movie(
         fake_tmdb::MOVIE_ID,
@@ -742,7 +994,7 @@ async fn keeps_the_files_of_a_folder_it_cant_read(db: PgPool) {
     let radarr = FakeServarr::radarr().await;
     let folder = MovieFolder::new();
     folder.write_video("Amélie (2001)/Amélie (2001).mkv", videos::short());
-    folder.write("Amélie (2001)/Amélie (2001).en.srt", "subtitles");
+    folder.write_subtitles("Amélie (2001)/Amélie (2001).en.srt", 1);
     radarr
         .answer_movies(vec![fake_servarr::movie(
             fake_tmdb::MOVIE_ID,

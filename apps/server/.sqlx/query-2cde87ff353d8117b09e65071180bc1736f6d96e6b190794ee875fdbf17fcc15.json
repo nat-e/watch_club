@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM text_tracks WHERE media_file_id = ANY($1) AND subtitle_file_id IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2cde87ff353d8117b09e65071180bc1736f6d96e6b190794ee875fdbf17fcc15"
+}
