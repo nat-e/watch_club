@@ -40,15 +40,15 @@ export function MyRequestsContent({myRequests}: {myRequests: MyRequestsScreen}) 
     }
   }, [isFocusLost]);
 
-  const stopGettingNotified = (contentId: string) => {
-    stop.mutate(contentId, {
-      onSuccess: () => {
-        setIsFocusLost(true);
-      },
-      onError: () => {
-        toast.error(t($ => $.core.errors.somethingWentWrong));
-      },
-    });
+  // Each call awaits its own result: the mutation's callbacks would only run for the last of two
+  // Content Requests stopped at once
+  const stopGettingNotified = async (contentId: string) => {
+    try {
+      await stop.mutateAsync(contentId);
+      setIsFocusLost(true);
+    } catch {
+      toast.error(t($ => $.core.errors.somethingWentWrong));
+    }
   };
   if (myRequests.status !== 'done') {
     return null;
@@ -123,7 +123,7 @@ function OnTheWay({
   heading: RefObject<HTMLHeadingElement | null>;
   /** The Content of the Content Request the User is stopping getting notified about, if any */
   stoppingContentId?: string;
-  onStop: (contentId: string) => void;
+  onStop: (contentId: string) => Promise<void>;
 }) {
   const {t} = useTranslation('core');
   const headingId = useId();
@@ -173,7 +173,7 @@ function StopGettingNotifiedButton({
 }: {
   content: RequestedContent;
   isStopping: boolean;
-  onStop: (contentId: string) => void;
+  onStop: (contentId: string) => Promise<void>;
 }) {
   const {t} = useTranslation('core');
   return (
@@ -186,7 +186,7 @@ function StopGettingNotifiedButton({
             disabled={isStopping}
             aria-label={t($ => $.core.myRequests.stopGettingNotifiedAbout, {title: content.title})}
             onClick={() => {
-              onStop(content.id);
+              void onStop(content.id);
             }}
           />
         }

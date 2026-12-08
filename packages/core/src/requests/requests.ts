@@ -139,8 +139,9 @@ export function useMyRequests(): MyRequestsScreen {
   const myRequests = useQuery(myRequestsQuery);
   const [newContentIds, setNewContentIds] = useState<ReadonlySet<string> | null>(null);
   // Once, from the first answer since the screen opened, rather than from a cached one that may
-  // be older: a state set while drawing, as React allows for state that follows other values
-  if (myRequests.data && myRequests.isFetchedAfterMount && newContentIds === null) {
+  // be older, which a failed fetch keeps: a state set while drawing, as React allows for state that
+  // follows other values
+  if (myRequests.isSuccess && myRequests.isFetchedAfterMount && newContentIds === null) {
     setNewContentIds(
       new Set(
         myRequests.data.ready
