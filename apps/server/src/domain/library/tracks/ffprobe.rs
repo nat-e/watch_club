@@ -1,5 +1,5 @@
-//! ffprobe, which reads what a video holds: its format and streams, in JSON whose numbers come as
-//! text, and whose details hide in tags and side data, which this module reads.
+//! ffprobe, which reads what a video or a subtitle file holds: its format and streams, in JSON whose
+//! numbers come as text, and whose details hide in tags and side data, which this module reads.
 
 use std::{collections::HashMap, path::Path, process::Stdio, time::Duration};
 
@@ -47,6 +47,8 @@ pub(super) struct Stream {
     pix_fmt: Option<String>,
     color_transfer: Option<String>,
     channels: Option<i32>,
+    /// The packets ffprobe counted, when asked to
+    nb_read_packets: Option<String>,
     #[serde(default)]
     disposition: HashMap<String, i32>,
     #[serde(default)]
@@ -63,14 +65,29 @@ struct SideData {
 }
 
 /// Runs ffprobe on the file, and returns what it says of its format and streams.
+pub(super) async fn probe(path: &Path) -> anyhow::Result<Probe> {
+    run(path, &[]).await
+}
+
+/// Runs ffprobe on the subtitle file, and returns what it says of its format and streams, with the
+/// packets of each stream counted: its lines.
+///
+/// Counting reads the whole file, which only a subtitle file is small enough for.
+pub(super) async fn probe_subtitle_file(path: &Path) -> anyhow::Result<Probe> {
+    run(path, &["-count_packets"]).await
+}
+
+/// Runs ffprobe on the file, with the extra arguments, and returns what it says of its format and
+/// streams.
 ///
 /// ffprobe reads up to 1 GB, or 200 seconds, of the file to find the details of every stream, as
 /// Jellyfin does: its defaults miss streams that start late.
-pub(super) async fn probe(path: &Path) -> anyhow::Result<Probe> {
+async fn run(path: &Path, extra_args: &[&str]) -> anyhow::Result<Probe> {
     let output = tokio::process::Command::new("ffprobe")
         .args(["-hide_banner", "-loglevel", "error", "-probesize", "1G"])
         .args(["-analyzeduration", "200M", "-print_format", "json"])
         .args(["-show_format", "-show_streams"])
+        .args(extra_args)
         .arg(path)
         .stdin(Stdio::null())
         // A stuck ffprobe goes with the import that waits for it
@@ -120,6 +137,11 @@ impl Stream {
     /// Returns whether it's a sound stream.
     pub fn is_audio(&self) -> bool {
         self.codec_type.as_deref() == Some("audio")
+    }
+
+    /// Returns whether it's a subtitle stream, of text or pictures.
+    pub fn is_subtitle(&self) -> bool {
+        self.codec_type.as_deref() == Some("subtitle")
     }
 
     /// Returns its codec, such as `hevc`, or None when ffprobe doesn't know it.
@@ -203,6 +225,28 @@ impl Stream {
     /// viewers.
     pub fn is_audio_description(&self) -> bool {
         self.flag("visual_impaired") || self.flag("descriptions")
+    }
+
+    /// Returns whether its file flags it as forced: subtitles that only translate what the audio's
+    /// language doesn't cover.
+    pub fn is_forced(&self) -> bool {
+        self.flag("forced")
+    }
+
+    /// Returns whether its file flags it for deaf and hard of hearing viewers, as subtitles that
+    /// also describe sounds, or as captions, which do too.
+    pub fn is_sdh(&self) -> bool {
+        self.flag("hearing_impaired") || self.flag("captions")
+    }
+
+    /// Returns its number of subtitle lines: the packets ffprobe counted, else the statistics that
+    /// mkvmerge writes in the file, or None when neither is there.
+    pub fn line_count(&self) -> Option<i64> {
+        let count = self
+            .nb_read_packets
+            .as_deref()
+            .or_else(|| self.tag_starting_with("NUMBER_OF_FRAMES"))?;
+        count.trim().parse().ok().filter(|count| *count >= 0)
     }
 
     /// Returns the language its file tags it with, such as `fre` or `fr-CA`, as the file writes it.
