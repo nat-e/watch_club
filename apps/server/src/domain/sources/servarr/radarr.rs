@@ -12,7 +12,10 @@ use crate::{
     api_client::{ApiClient, ApiCredentials, HttpClient},
     db::Pool,
     domain::{
-        contents::{matching::MovieIdentity, metadata::TmdbId},
+        contents::{
+            matching::{MediaIdentity, MovieIdentity},
+            metadata::TmdbId,
+        },
         library::media_files::ImportCandidate,
     },
     utils::encryption::{EncryptedSecret, EncryptionKey},
@@ -139,12 +142,12 @@ impl RadarrMovie {
 
         Some(ImportCandidate {
             path: path.to_owned(),
-            identity: MovieIdentity {
+            identity: MediaIdentity::Movie(MovieIdentity {
                 tmdb_id: self.tmdb_id.map(TmdbId::new),
                 imdb_id: self.imdb_id.filter(|imdb_id| !imdb_id.is_empty()),
                 title: self.title,
                 year: self.year.filter(|&year| year > 0),
-            },
+            }),
         })
     }
 }

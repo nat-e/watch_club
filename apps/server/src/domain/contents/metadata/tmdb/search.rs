@@ -1,5 +1,5 @@
-//! TMDB's search for Movies and TV Shows, which Users do, and the searches that find the one Movie
-//! a file holds, from its IMDb ID or its title and year.
+//! TMDB's search for Movies and TV Shows, which Users do, and the searches that find the Movie or
+//! the TV Show a file holds, from its IDs in other catalogs or its title and year.
 
 use std::num::NonZeroU32;
 
@@ -68,16 +68,10 @@ impl Tmdb {
 
     /// Returns the TMDB ID of the Movie with this IMDb ID, or None when TMDB has none.
     pub async fn find_movie_by_imdb_id(&self, imdb_id: &str) -> anyhow::Result<Option<TmdbId>> {
-        let found: FoundByExternalId = self
-            .api
-            .get_required(
-                "/find/{external_id}",
-                &[imdb_id],
-                &[("external_source", "imdb_id")],
-            )
+        let found = self
+            .find_by_external_id(imdb_id, "imdb_id")
             .await
             .context("failed to find a Movie at TMDB by its IMDb ID")?;
-
         Ok(found.movie_results.first().map(|movie| TmdbId(movie.id)))
     }
 
@@ -88,19 +82,74 @@ impl Tmdb {
         title: &str,
         year: Option<i16>,
     ) -> anyhow::Result<Option<TmdbId>> {
+        self.find_by_title("/search/movie", "primary_release_year", title, year)
+            .await
+            .context("failed to search TMDB for a Movie by its title")
+    }
+
+    /// Returns the TMDB ID of the TV Show with this TVDB ID, or None when TMDB has none.
+    pub async fn find_tv_show_by_tvdb_id(&self, tvdb_id: u32) -> anyhow::Result<Option<TmdbId>> {
+        let found = self
+            .find_by_external_id(&tvdb_id.to_string(), "tvdb_id")
+            .await
+            .context("failed to find a TV Show at TMDB by its TVDB ID")?;
+        Ok(found.tv_results.first().map(|tv_show| TmdbId(tv_show.id)))
+    }
+
+    /// Returns the TMDB ID of the TV Show with this IMDb ID, or None when TMDB has none.
+    pub async fn find_tv_show_by_imdb_id(&self, imdb_id: &str) -> anyhow::Result<Option<TmdbId>> {
+        let found = self
+            .find_by_external_id(imdb_id, "imdb_id")
+            .await
+            .context("failed to find a TV Show at TMDB by its IMDb ID")?;
+        Ok(found.tv_results.first().map(|tv_show| TmdbId(tv_show.id)))
+    }
+
+    /// Returns the TMDB ID of the TV Show that best matches the title, first aired that year when
+    /// there is one, or None when none matches.
+    pub async fn find_tv_show_by_title(
+        &self,
+        title: &str,
+        year: Option<i16>,
+    ) -> anyhow::Result<Option<TmdbId>> {
+        self.find_by_title("/search/tv", "first_air_date_year", title, year)
+            .await
+            .context("failed to search TMDB for a TV Show by its title")
+    }
+
+    /// Returns what TMDB knows with this ID from another catalog, which `source` names, such as
+    /// `imdb_id`.
+    async fn find_by_external_id(
+        &self,
+        external_id: &str,
+        source: &str,
+    ) -> Result<FoundByExternalId, reqwest::Error> {
+        self.api
+            .get_required(
+                "/find/{external_id}",
+                &[external_id],
+                &[("external_source", source)],
+            )
+            .await
+    }
+
+    /// Returns the TMDB ID of the first result of the search at `path`, for Movies or TV Shows,
+    /// of the title, out that year when there is one, which the search's `year_param` takes.
+    async fn find_by_title(
+        &self,
+        path: &'static str,
+        year_param: &str,
+        title: &str,
+        year: Option<i16>,
+    ) -> Result<Option<TmdbId>, reqwest::Error> {
         let year = year.map(|year| year.to_string());
         let mut params = vec![("query", title), ("include_adult", "false")];
         if let Some(year) = &year {
-            params.push(("primary_release_year", year));
+            params.push((year_param, year));
         }
 
-        let found: MovieSearchPage = self
-            .api
-            .get_required("/search/movie", &[], &params)
-            .await
-            .context("failed to search TMDB for a Movie by its title")?;
-
-        Ok(found.results.first().map(|movie| TmdbId(movie.id)))
+        let found: TitleSearchPage = self.api.get_required(path, &[], &params).await?;
+        Ok(found.results.first().map(|result| TmdbId(result.id)))
     }
 }
 
@@ -131,22 +180,25 @@ fn search_result(result: MultiSearchResult) -> Option<SearchResult> {
     }
 }
 
-/// What TMDB knows with an ID from another catalog, from `GET /find/{external_id}`.
+/// What TMDB knows with an ID from another catalog, from `GET /find/{external_id}`, most relevant
+/// first.
 #[derive(Debug, Deserialize)]
 struct FoundByExternalId {
-    /// The Movies with the ID, which TMDB lists most relevant first
-    movie_results: Vec<FoundMovie>,
+    #[serde(default)]
+    movie_results: Vec<Found>,
+    #[serde(default)]
+    tv_results: Vec<Found>,
 }
 
-/// A page of the results of a search for Movies, of which only their IDs matter.
+/// A page of the results of a search for Movies or for TV Shows, of which only their IDs matter.
 #[derive(Debug, Deserialize)]
-struct MovieSearchPage {
-    results: Vec<FoundMovie>,
+struct TitleSearchPage {
+    results: Vec<Found>,
 }
 
-/// A Movie that TMDB found, of which only its ID matters.
+/// A Movie or a TV Show that TMDB found, of which only its ID matters.
 #[derive(Debug, Deserialize)]
-struct FoundMovie {
+struct Found {
     id: u32,
 }
 

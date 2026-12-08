@@ -19,7 +19,7 @@ use super::disk::FileStamp;
 use crate::{
     db::{Pool, Transaction},
     domain::{
-        contents::MediaId,
+        contents::{MediaId, matching::MatchedPart},
         library::tracks::{HdrFormat, TextTrack, VideoContents},
         sources::SourceId,
     },
@@ -55,18 +55,17 @@ pub(super) struct SubtitleFileToSave {
     pub text_tracks: Option<Vec<TextTrack>>,
 }
 
-/// What saving a Media File does to its video: nothing, its tracks, or its tracks and Part.
+/// What saving a Media File does to its video: nothing, its tracks, or its tracks and Parts.
 #[derive(Debug)]
 pub(super) enum VideoUpdate {
     /// Only its Subtitle Files changed: it keeps its tracks and Parts
     Unchanged,
-    /// Read again: its tracks are replaced, and it keeps its Parts, as its path says its Movie
+    /// Read again: its tracks are replaced, and it keeps its Parts, as its path says its Media
     Changed(VideoContents),
-    /// Read and matched: its tracks are saved, and it holds the first Part of its Media, or none
-    /// when it's Unmatched
+    /// Read and matched: its tracks are saved, and it holds these Parts, none when it's Unmatched
     New {
         contents: VideoContents,
-        media_id: Option<MediaId>,
+        parts: Vec<MatchedPart>,
     },
 }
 
@@ -295,71 +294,76 @@ async fn save_files(
     Ok(saved.into_iter().map(|row| (row.path, row.id)).collect())
 }
 
-/// Gives the new files that matched the first Part of their Media. The others keep theirs, or
-/// stay Unmatched.
+/// Links the new files that matched to the Parts they hold, which it inserts unless they exist. The
+/// other files keep theirs, or stay Unmatched.
 async fn save_parts(transaction: &mut Transaction, files: &[SavedFile<'_>]) -> anyhow::Result<()> {
-    let mut matched_file_ids = Vec::with_capacity(files.len());
-    let mut matched_media_ids = Vec::with_capacity(files.len());
+    let mut file_ids = Vec::new();
+    let mut media_ids = Vec::new();
+    let mut part_numbers = Vec::new();
     for (file_id, file) in files {
-        if let VideoUpdate::New {
-            media_id: Some(media_id),
-            ..
-        } = file.video
-        {
-            matched_file_ids.push(*file_id);
-            matched_media_ids.push(media_id);
+        if let VideoUpdate::New { parts, .. } = &file.video {
+            for part in parts {
+                file_ids.push(*file_id);
+                media_ids.push(part.media_id);
+                part_numbers.push(part.number);
+            }
         }
     }
-    if matched_file_ids.is_empty() {
+    if file_ids.is_empty() {
         return Ok(());
     }
 
     // The Media the files matched, each named once however many files hold it
-    let media_ids: Vec<MediaId> = matched_media_ids
+    let matched_media_ids: Vec<MediaId> = media_ids
         .iter()
         .copied()
         .collect::<HashSet<_>>()
         .into_iter()
         .collect();
 
-    // Two Sources can bring the same Movie, so their imports must take the Media in one order,
-    // here by ID, or they deadlock. The lock holds them until the transaction ends, so a Media
-    // deleted meanwhile is left out of everything below and its files stay Unmatched
-    let locked_media_ids = sqlx::query_scalar!(
+    // Two Sources can bring the same Media, so their imports must take it in one order, here by
+    // ID, or they deadlock. The lock holds them until the transaction ends, so a Media deleted
+    // meanwhile is left out of everything below and its files stay Unmatched
+    sqlx::query_scalar!(
         "SELECT id FROM media WHERE id = ANY($1) ORDER BY id FOR KEY SHARE",
-        &media_ids as &[MediaId],
+        &matched_media_ids as &[MediaId],
     )
     .with_operation("SELECT", "media")
     .fetch_all(&mut *transaction)
     .await
     .context("failed to lock the Media the files hold")?;
 
-    // A Media the files find for the first time has no Part yet
+    // A Part the files find for the first time doesn't exist yet. The join leaves out the Media
+    // gone before the lock
     sqlx::query!(
         r#"
         INSERT INTO media_parts (media_id, number)
-        SELECT media_id, 1
-        FROM UNNEST($1::uuid[]) AS locked (media_id)
-        ORDER BY media_id
+        SELECT DISTINCT matched.media_id, matched.number
+        FROM UNNEST($1::uuid[], $2::integer[]) AS matched (media_id, number)
+        JOIN media m ON m.id = matched.media_id
+        ORDER BY matched.media_id, matched.number
         ON CONFLICT (media_id, number) DO NOTHING
         "#,
-        &locked_media_ids as &[MediaId],
+        &media_ids as &[MediaId],
+        &part_numbers,
     )
     .with_operation("INSERT", "media_parts")
     .execute(&mut *transaction)
     .await
-    .context("failed to save the Parts of the Media the files hold")?;
+    .context("failed to save the Parts the files hold")?;
 
     // A Media gone before the lock has no Part, which leaves its file Unmatched
     sqlx::query!(
         r#"
         INSERT INTO media_file_parts (media_file_id, media_part_id)
         SELECT matched.media_file_id, part.id
-        FROM UNNEST($1::uuid[], $2::uuid[]) AS matched (media_file_id, media_id)
-        JOIN media_parts part ON part.media_id = matched.media_id AND part.number = 1
+        FROM UNNEST($1::uuid[], $2::uuid[], $3::integer[])
+            AS matched (media_file_id, media_id, number)
+        JOIN media_parts part ON part.media_id = matched.media_id AND part.number = matched.number
         "#,
-        &matched_file_ids,
-        &matched_media_ids as &[MediaId],
+        &file_ids,
+        &media_ids as &[MediaId],
+        &part_numbers,
     )
     .with_operation("INSERT", "media_file_parts")
     .execute(&mut *transaction)

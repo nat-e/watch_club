@@ -16,7 +16,10 @@ use walkdir::{DirEntry, WalkDir};
 use super::{Source, SourceId, UpdateSourceError};
 use crate::{
     db::Pool,
-    domain::{contents::MediaType, library::media_files::ImportCandidate},
+    domain::{
+        contents::{MediaType, matching::MediaIdentity},
+        library::media_files::ImportCandidate,
+    },
     utils::filesystem::AbsoluteFolder,
 };
 
@@ -152,7 +155,7 @@ fn walk_folder(folder: &Path) -> anyhow::Result<Vec<ImportCandidate>> {
         match relative_path(folder, entry.path()) {
             Some(path) => candidates.push(ImportCandidate {
                 path,
-                identity: naming::movie_identity(entry.path()),
+                identity: MediaIdentity::Movie(naming::movie_identity(entry.path())),
             }),
             None => report_unreadable_name(&entry),
         }
