@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "check": "tsc --build",
+    "check": "tsc --build tsconfig.app.json tsconfig.node.json",
+    "check:prototypes": "tsc --project tsconfig.prototypes.json",
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
