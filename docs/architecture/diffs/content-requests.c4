@@ -29,7 +29,7 @@ diff content-requests 'Request Movies, and follow them until they\'re ready' {
         }
         Availability = enum 'enum Availability' {
           metadata {
-            type ' { InLibrary, Unrequestable, Requestable, Requested(ContentRequestStatus) }'
+            type ' { InLibrary, Unrequestable, Requestable, Requested { status } }'
             doc 'What a Content\'s page offers a User: Play once it\'s in the Library, Request while they can request it, or the Content Request Status of the one they follow.'
           }
         }
@@ -44,13 +44,13 @@ diff content-requests 'Request Movies, and follow them until they\'re ready' {
           ready = field 'ready' {
             metadata {
               type 'Vec<ReadyRequest>'
-              doc 'The Completed ones, with whether each is Ready Unseen, which come first, then the last completed first'
+              doc 'The Completed ones: the Ready Unseen first, then the last completed first'
             }
           }
           on_the_way = field 'on_the_way' {
             metadata {
               type 'Vec<RequestOnTheWay>'
-              doc 'The others, with their Content Request Status, the last followed first'
+              doc 'The others, the last followed first'
             }
           }
         }
@@ -96,6 +96,13 @@ diff content-requests 'Request Movies, and follow them until they\'re ready' {
             doc 'Brings the Content Requests up to date: completes those whose Content has Media Files, then saves what the Sources show of the others\' downloads.'
           }
         }
+        read = function 'ContentFacts::read' {
+          metadata {
+            signature '(user_id, content_id) -> Option<ContentFacts>'
+            doc 'Returns what the database has of the Content for the User, or None when there\'s no such Content.'
+            visibility 'private'
+          }
+        }
         complete_fulfilled = function 'complete_fulfilled' {
           metadata {
             signature '()'
@@ -121,6 +128,13 @@ diff content-requests 'Request Movies, and follow them until they\'re ready' {
           metadata {
             signature '()'
             doc 'Saves the Download State that each Source shows of the Source Requests to follow: those that aren\'t Downloaded, of incomplete Content Requests.'
+            visibility 'pub(super)'
+          }
+        }
+        furthest_downloads = function 'furthest_downloads' {
+          metadata {
+            signature '(content_ids) -> HashMap<ContentId, DownloadState>'
+            doc 'Returns the download that got furthest of each of these Contents\' Source Requests, for those whose Source shows one.'
             visibility 'pub(super)'
           }
         }
@@ -150,6 +164,9 @@ diff content-requests 'Request Movies, and follow them until they\'re ready' {
           doc 'The ID an app gives a Content it downloads, such as Radarr\'s ID of a Movie.'
         }
       }
+      new_item_id = function 'ServarrItemId::new' {
+        metadata { signature '(id) -> ServarrItemId' }
+      }
       DownloadState = enum 'enum DownloadState' {
         metadata {
           type ' { Downloading { percent }, Downloaded, NeedsAttention }'
@@ -173,16 +190,23 @@ diff content-requests 'Request Movies, and follow them until they\'re ready' {
       metadata {
         doc 'Radarr\'s own calls: the Movies WatchClub asks it to download, their downloads, and the files of the Movies it downloaded.'
       }
+      connect = function 'connect' {
+        metadata {
+          signature '(id) -> (ApiClient, ServarrConfiguration)'
+          doc 'Returns a client of the Radarr Source\'s API, with the Source\'s configuration, as they\'re saved.'
+          visibility 'pub(super)'
+        }
+      }
       find_or_add_movie = function 'find_or_add_movie' {
         metadata {
-          signature '(api, configuration, tmdb_id, title) -> ServarrItemId'
+          signature '(configuration, tmdb_id, title) -> ServarrItemId'
           doc 'Returns Radarr\'s ID of the Movie, after adding it in the Source\'s quality profile and root folder, and searching for it, when Radarr doesn\'t have it.'
           visibility 'pub(super)'
         }
       }
       download_state = function 'download_state' {
         metadata {
-          signature '(api, movie_id) -> Option<DownloadState>'
+          signature '(movie_id) -> Option<DownloadState>'
           doc 'Returns the Movie\'s Download State: Downloaded once it has its file, or else what its entries in Radarr\'s download queue show, which it asks Radarr to refresh while it downloads.'
           visibility 'pub(super)'
         }
