@@ -1510,10 +1510,8 @@ views {
     description '''
       The job RefreshContentRequests calls it every 10 seconds, in the use case Follow a Content
       Request, unless its last run still waits or runs. It completes the Content Requests whose
-      Content has Media Files first, so that it follows only the others\' Source Requests. The second
-      statement of the frame, a transaction, sees the Request Subscribers that requests added while
-      it waited for their locks: see [[view:requests-request-content]]. A Source
-      Request keeps its Download State when Radarr shows nothing of its Movie, such as when Radarr
+      Content has Media Files first, in [[view:requests-complete-fulfilled]], so that it follows only
+      the others\' Source Requests. A Source Request keeps its Download State when Radarr shows nothing of its Movie, such as when Radarr
       briefly loses its download client, or deleted it. Radarr only reads its download client\'s
       progress every minute or two, so while a Movie downloads, WatchClub asks it to read it again,
       for the next run. A Source that fails is logged, and the others go on.
@@ -1531,10 +1529,8 @@ views {
     global style domain-call
 
     watchclub.server.jobs -> watchclub.server.domains.requests.requests 'refresh()'
-    watchclub.server.domains.requests.requests -> watchclub.server.domains.requests.requests 'complete_fulfilled()'
-    try 'transaction' {
-      watchclub.server.domains.requests.requests -> watchclub.database 'sets when the incomplete Content Requests whose Content has Media Files were completed, which locks them'
-      watchclub.server.domains.requests.requests -> watchclub.database 'makes them Ready Unseen for their Request Subscribers, in a statement of its own'
+    watchclub.server.domains.requests.requests -> watchclub.server.domains.requests.requests 'complete_fulfilled()' {
+      navigateTo requests-complete-fulfilled
     }
     watchclub.server.domains.requests.requests -> watchclub.server.domains.requests.source_requests 'refresh()'
     watchclub.server.domains.requests.source_requests -> watchclub.database 'reads the Source Requests that aren\'t Downloaded, of incomplete Content Requests'
@@ -1547,6 +1543,31 @@ views {
       }
       watchclub.server.domains.requests.source_requests <- watchclub.server.domains.sources 'Downloaded when it has its file, Downloading or Needs Attention from its queue entries, or none'
       watchclub.server.domains.requests.source_requests -> watchclub.database 'saves the Download State when Radarr shows one'
+    }
+  }
+
+  dynamic view requests-complete-fulfilled {
+    title '6. requests::complete_fulfilled'
+    description '''
+      `requests::refresh` calls it every 10 seconds, in [[view:requests-refresh]]: it completes the
+      Content Requests whose Content has Media Files, from any Source, and makes them Ready Unseen for
+      their Request Subscribers. The frame is one database transaction, whose first statement locks
+      the Content Requests it completes. Its second statement, of its own, sees the Request
+      Subscribers that requests added while it waited for their locks: see
+      [[view:requests-request-content]].
+    '''
+    variant sequence
+
+    include
+      watchclub.server.domains.requests,
+      watchclub.server.domains.requests.requests,
+      watchclub.database
+    global style domain-call
+
+    watchclub.server.domains.requests.requests -> watchclub.server.domains.requests.requests 'complete_fulfilled()'
+    try 'transaction' {
+      watchclub.server.domains.requests.requests -> watchclub.database 'sets when the incomplete Content Requests whose Content has Media Files were completed, which locks them'
+      watchclub.server.domains.requests.requests -> watchclub.database 'makes them Ready Unseen for their Request Subscribers'
     }
   }
 }
