@@ -5,9 +5,9 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    domain::sources::{
-        SourceId,
-        media_imports::{self, ImportScope},
+    domain::{
+        library::media_files::ImportScope,
+        sources::{SourceId, media_imports},
     },
     jobs::{Job, JobContext, JobError},
 };

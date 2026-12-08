@@ -117,7 +117,7 @@ fn video_contents(probe: &Probe) -> anyhow::Result<VideoContents> {
         .collect();
 
     Ok(VideoContents {
-        format: probe.format.format_name.clone(),
+        format: probe.format.name.clone(),
         duration,
         bit_rate,
         video_tracks,
@@ -166,33 +166,34 @@ mod tests {
 
     use super::*;
 
-    /// Returns what a video holds, from what ffprobe says of its streams.
+    /// Returns what a video of 90 minutes holds, from what ffprobe says of its streams.
     fn contents(streams: serde_json::Value) -> anyhow::Result<VideoContents> {
-        let probe: Probe = serde_json::from_value(json!({
+        let mut probe = json!({
             "format": {"format_name": "matroska,webm", "duration": "5400.000000", "size": "4050000000"},
-            "streams": streams,
-        }))
-        .unwrap();
-        video_contents(&probe)
+        });
+        probe["streams"] = streams;
+        video_contents(&serde_json::from_value(probe).unwrap())
     }
 
+    /// Returns what ffprobe says of a 4K HEVC stream, with the extra fields.
     fn video(index: i32, extra: serde_json::Value) -> serde_json::Value {
-        let mut stream = json!({
+        let stream = json!({
             "index": index, "codec_type": "video", "codec_name": "hevc", "width": 3840, "height": 2160,
         });
-        stream
-            .as_object_mut()
-            .unwrap()
-            .extend(extra.as_object().unwrap().clone());
-        stream
+        with(stream, extra)
     }
 
+    /// Returns what ffprobe says of an E-AC-3 stream, with the extra fields.
     fn audio(index: i32, extra: serde_json::Value) -> serde_json::Value {
-        let mut stream = json!({"index": index, "codec_type": "audio", "codec_name": "eac3"});
-        stream
-            .as_object_mut()
-            .unwrap()
-            .extend(extra.as_object().unwrap().clone());
+        let stream = json!({"index": index, "codec_type": "audio", "codec_name": "eac3"});
+        with(stream, extra)
+    }
+
+    /// Returns the stream with the extra fields, which replace its own.
+    fn with(mut stream: serde_json::Value, extra: serde_json::Value) -> serde_json::Value {
+        if let (Some(fields), serde_json::Value::Object(extra)) = (stream.as_object_mut(), extra) {
+            fields.extend(extra);
+        }
         stream
     }
 
@@ -201,7 +202,7 @@ mod tests {
         let contents = contents(json!([video(0, json!({}))])).unwrap();
 
         assert_eq!(contents.format, "matroska,webm");
-        assert_eq!(contents.duration, Duration::from_secs(5400));
+        assert_eq!(contents.duration, Duration::from_mins(90));
         // From the size and duration, as the format gives no bit rate
         assert_eq!(contents.bit_rate, 6_000_000);
     }

@@ -23,7 +23,8 @@ pub(super) struct Probe {
 #[derive(Debug, Deserialize)]
 pub(super) struct Format {
     /// Such as `matroska,webm`
-    pub format_name: String,
+    #[serde(rename = "format_name")]
+    pub name: String,
     duration: Option<String>,
     bit_rate: Option<String>,
     size: Option<String>,

@@ -13,8 +13,12 @@ use sqlx_otel::QueryAnnotateExt;
 use tracing::Level;
 use walkdir::{DirEntry, WalkDir};
 
-use super::{Source, SourceId, UpdateSourceError, media_imports::ImportCandidate};
-use crate::{db::Pool, domain::contents::MediaType, utils::filesystem::AbsoluteFolder};
+use super::{Source, SourceId, UpdateSourceError};
+use crate::{
+    db::Pool,
+    domain::{contents::MediaType, library::media_files::ImportCandidate},
+    utils::filesystem::AbsoluteFolder,
+};
 
 /// Creates a Filesystem Source of the folder, whose files have the Media Type, and returns it.
 #[tracing::instrument(skip_all)]

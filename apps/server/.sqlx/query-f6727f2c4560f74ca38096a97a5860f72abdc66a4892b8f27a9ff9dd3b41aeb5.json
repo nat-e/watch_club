@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO video_tracks (\n            media_file_id, stream_index, codec, profile, level, width, height, frame_rate,\n            bit_rate, bit_depth, hdr_format, is_default\n        )\n        SELECT *\n        FROM UNNEST(\n            $1::uuid[], $2::integer[], $3::text[], $4::text[], $5::integer[], $6::integer[],\n            $7::integer[], $8::double precision[], $9::bigint[], $10::integer[],\n            $11::hdr_format[], $12::boolean[]\n        )\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Int4Array",
+        "TextArray",
+        "TextArray",
+        "Int4Array",
+        "Int4Array",
+        "Int4Array",
+        "Float8Array",
+        "Int8Array",
+        "Int4Array",
+        {
+          "Custom": {
+            "name": "hdr_format[]",
+            "kind": {
+              "Array": {
+                "Custom": {
+                  "name": "hdr_format",
+                  "kind": {
+                    "Enum": [
+                      "hdr10",
+                      "hlg",
+                      "dolby_vision",
+                      "dolby_vision_hdr10",
+                      "dolby_vision_hlg",
+                      "dolby_vision_sdr"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "BoolArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f6727f2c4560f74ca38096a97a5860f72abdc66a4892b8f27a9ff9dd3b41aeb5"
+}

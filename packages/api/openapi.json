@@ -5703,7 +5703,7 @@
       },
       "ImportScope": {
         "type": "string",
-        "description": "Which files of its Source a Media Import processes: those not imported yet and those that\nchanged since, or all of them.",
+        "description": "Which videos of its Source a Media Import reads: those not imported yet and those that changed\nsince, or all of them. Either way, only the new ones are matched to their Movie.",
         "enum": [
           "new_and_changed",
           "all"

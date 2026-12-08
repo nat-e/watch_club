@@ -1,0 +1,607 @@
+//! How the database stores Media Files, their tracks, the Parts they hold and their Subtitle Files.
+//!
+//! An import saves them in batches: each statement takes a whole batch with `UNNEST`, so a batch
+//! costs a few statements rather than a few per file.
+
+use std::collections::{HashMap, HashSet};
+
+use anyhow::Context;
+use jiff_sqlx::ToSqlx;
+use sqlx::postgres::types::PgInterval;
+use sqlx_otel::QueryAnnotateExt;
+use uuid::Uuid;
+
+use super::disk::{FileStamp, SubtitleFile};
+use crate::{
+    db::{Pool, Transaction},
+    domain::{
+        contents::MediaId,
+        library::tracks::{HdrFormat, VideoContents},
+        sources::SourceId,
+    },
+};
+
+/// A Media File as the last import saved it, with what the disk said of it then.
+#[derive(Debug)]
+pub(super) struct SavedMediaFile {
+    pub stamp: FileStamp,
+    /// The `FileStamp` of each of its Subtitle Files, by path
+    pub subtitle_files: HashMap<String, FileStamp>,
+}
+
+/// A file to save as a Media File, with what the disk says of it and what it holds.
+#[derive(Debug)]
+pub(super) struct MediaFileToSave {
+    /// Relative to the Source's folder
+    pub path: String,
+    pub stamp: FileStamp,
+    /// Every subtitle file next to it, as the disk has them now
+    pub subtitle_files: Vec<SubtitleFile>,
+    pub video: VideoUpdate,
+}
+
+/// What saving a Media File does to its video: nothing, its tracks, or its tracks and Part.
+#[derive(Debug)]
+pub(super) enum VideoUpdate {
+    /// Only its Subtitle Files changed: it keeps its tracks and Parts
+    Unchanged,
+    /// Read again: its tracks are replaced, and it keeps its Parts, as its path says its Movie
+    Changed(VideoContents),
+    /// Read and matched: its tracks are saved, and it holds the first Part of its Media, or none
+    /// when it's Unmatched
+    New {
+        contents: VideoContents,
+        media_id: Option<MediaId>,
+    },
+}
+
+/// What deleting Media Files took away.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct RemovedCounts {
+    pub media_files: u64,
+    pub subtitle_files: u64,
+}
+
+/// What saving a batch of files wrote.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct SavedCounts {
+    pub subtitle_files_saved: u64,
+    pub subtitle_files_removed: u64,
+}
+
+/// Returns the Source's Media Files by path, with their `FileStamp` and their Subtitle Files'.
+pub(super) async fn list_saved(
+    db: &Pool,
+    source_id: SourceId,
+) -> anyhow::Result<HashMap<String, SavedMediaFile>> {
+    let files = sqlx::query!(
+        "SELECT id, path, size, modified_at, changed_at FROM media_files WHERE source_id = $1",
+        source_id as SourceId,
+    )
+    .with_operation("SELECT", "media_files")
+    .fetch_all(db)
+    .await
+    .context("failed to list the Source's Media Files")?;
+
+    let subtitle_files = sqlx::query!(
+        r#"
+        SELECT s.media_file_id, s.path, s.size, s.modified_at, s.changed_at
+        FROM subtitle_files s
+        JOIN media_files f ON f.id = s.media_file_id
+        WHERE f.source_id = $1
+        "#,
+        source_id as SourceId,
+    )
+    .with_operation("SELECT", "subtitle_files")
+    .fetch_all(db)
+    .await
+    .context("failed to list the Source's Subtitle Files")?;
+
+    let mut subtitle_files_by_file: HashMap<Uuid, HashMap<String, FileStamp>> = HashMap::new();
+    for subtitle_file in subtitle_files {
+        subtitle_files_by_file
+            .entry(subtitle_file.media_file_id)
+            .or_default()
+            .insert(
+                subtitle_file.path,
+                FileStamp {
+                    size: subtitle_file.size,
+                    modified_at: subtitle_file.modified_at.to_jiff(),
+                    changed_at: subtitle_file.changed_at.to_jiff(),
+                },
+            );
+    }
+
+    Ok(files
+        .into_iter()
+        .map(|file| {
+            let saved = SavedMediaFile {
+                stamp: FileStamp {
+                    size: file.size,
+                    modified_at: file.modified_at.to_jiff(),
+                    changed_at: file.changed_at.to_jiff(),
+                },
+                subtitle_files: subtitle_files_by_file.remove(&file.id).unwrap_or_default(),
+            };
+            (file.path, saved)
+        })
+        .collect())
+}
+
+/// Deletes the Source's Media Files at the paths, with their tracks and Subtitle Files, and returns
+/// how many Media Files and Subtitle Files went. Their Parts stay, as other Sources' files can hold
+/// them.
+pub(super) async fn delete(
+    db: &Pool,
+    source_id: SourceId,
+    paths: &[String],
+) -> anyhow::Result<RemovedCounts> {
+    let deleted = sqlx::query!(
+        r#"
+        WITH gone AS (
+            DELETE FROM media_files
+            WHERE source_id = $1 AND path = ANY($2)
+            RETURNING id
+        )
+        SELECT (SELECT count(*) FROM gone) AS "media_files!",
+            -- The Subtitle Files the delete takes with it: its cascade only runs once the
+            -- statement ends, so they're still there to count
+            (SELECT count(*) FROM subtitle_files WHERE media_file_id IN (SELECT id FROM gone))
+                AS "subtitle_files!"
+        "#,
+        source_id as SourceId,
+        paths,
+    )
+    .with_operation("DELETE", "media_files")
+    .fetch_one(db)
+    .await
+    .context("failed to delete the Source's Media Files")?;
+
+    Ok(RemovedCounts {
+        media_files: u64::try_from(deleted.media_files).unwrap_or(0),
+        subtitle_files: u64::try_from(deleted.subtitle_files).unwrap_or(0),
+    })
+}
+
+/// Saves a batch of the Source's files as Media Files, as each one's `VideoUpdate` says, with
+/// their Subtitle Files, in one transaction.
+///
+/// The files come in path order, so that two imports of the same Source lock rows in the same
+/// order and never deadlock.
+pub(super) async fn save(
+    db: &Pool,
+    source_id: SourceId,
+    files: &[MediaFileToSave],
+) -> anyhow::Result<SavedCounts> {
+    let mut transaction = db.begin().await.context("failed to start a transaction")?;
+
+    let file_ids = save_files(&mut transaction, source_id, files).await?;
+    save_parts(&mut transaction, files, &file_ids).await?;
+    save_tracks(&mut transaction, files, &file_ids).await?;
+    let counts = save_subtitle_files(&mut transaction, files, &file_ids).await?;
+
+    transaction
+        .commit()
+        .await
+        .context("failed to save the Media Files")?;
+    Ok(counts)
+}
+
+impl VideoUpdate {
+    /// Returns what reading the video found, or None when it wasn't read.
+    fn contents(&self) -> Option<&VideoContents> {
+        match self {
+            Self::Unchanged => None,
+            Self::Changed(contents) | Self::New { contents, .. } => Some(contents),
+        }
+    }
+}
+
+/// Inserts or updates the Media Files whose video was read, with their `FileStamp` and what the
+/// read found, and returns the IDs of the batch's files by path. The others didn't change.
+async fn save_files(
+    transaction: &mut Transaction,
+    source_id: SourceId,
+    files: &[MediaFileToSave],
+) -> anyhow::Result<HashMap<String, Uuid>> {
+    let mut paths = Vec::with_capacity(files.len());
+    let mut sizes = Vec::with_capacity(files.len());
+    let mut modified_at = Vec::with_capacity(files.len());
+    let mut changed_at = Vec::with_capacity(files.len());
+    let mut formats = Vec::with_capacity(files.len());
+    let mut durations = Vec::with_capacity(files.len());
+    let mut bit_rates = Vec::with_capacity(files.len());
+    let mut unchanged_paths = Vec::new();
+    for file in files {
+        let Some(contents) = file.video.contents() else {
+            unchanged_paths.push(file.path.as_str());
+            continue;
+        };
+        paths.push(file.path.as_str());
+        sizes.push(file.stamp.size);
+        modified_at.push(file.stamp.modified_at.to_sqlx());
+        changed_at.push(file.stamp.changed_at.to_sqlx());
+        formats.push(contents.format.as_str());
+        durations.push(PgInterval::try_from(contents.duration).map_err(|error| {
+            anyhow::anyhow!("a video lasts longer than Postgres stores: {error}")
+        })?);
+        bit_rates.push(contents.bit_rate);
+    }
+
+    let saved = sqlx::query!(
+        r#"
+        WITH read AS (
+            INSERT INTO media_files (
+                source_id, path, size, modified_at, changed_at, format, duration, bit_rate
+            )
+            SELECT $1, *
+            FROM UNNEST(
+                $2::text[], $3::bigint[], $4::timestamptz[], $5::timestamptz[], $6::text[],
+                $7::interval[], $8::bigint[]
+            )
+            ON CONFLICT (source_id, path) DO UPDATE
+            SET size = EXCLUDED.size,
+                modified_at = EXCLUDED.modified_at,
+                changed_at = EXCLUDED.changed_at,
+                format = EXCLUDED.format,
+                duration = EXCLUDED.duration,
+                bit_rate = EXCLUDED.bit_rate
+            RETURNING id, path
+        )
+        SELECT id AS "id!", path AS "path!" FROM read
+        UNION ALL
+        SELECT id, path FROM media_files WHERE source_id = $1 AND path = ANY($9)
+        "#,
+        source_id as SourceId,
+        &paths as &[&str],
+        &sizes,
+        &modified_at as &[jiff_sqlx::Timestamp],
+        &changed_at as &[jiff_sqlx::Timestamp],
+        &formats as &[&str],
+        &durations,
+        &bit_rates,
+        &unchanged_paths as &[&str],
+    )
+    .with_operation("INSERT", "media_files")
+    .fetch_all(&mut *transaction)
+    .await
+    .context("failed to save the Media Files")?;
+
+    Ok(saved.into_iter().map(|row| (row.path, row.id)).collect())
+}
+
+/// Gives the new files the first Part of their Media, or none when they're Unmatched. The others
+/// keep theirs.
+async fn save_parts(
+    transaction: &mut Transaction,
+    files: &[MediaFileToSave],
+    file_ids: &HashMap<String, Uuid>,
+) -> anyhow::Result<()> {
+    let mut new_file_ids = Vec::new();
+    let mut matched_file_ids = Vec::new();
+    let mut matched_media_ids = Vec::new();
+    for file in files {
+        let VideoUpdate::New { media_id, .. } = &file.video else {
+            continue;
+        };
+        let Some(&file_id) = file_ids.get(&file.path) else {
+            continue;
+        };
+        new_file_ids.push(file_id);
+        if let Some(media_id) = media_id {
+            matched_file_ids.push(file_id);
+            matched_media_ids.push(*media_id);
+        }
+    }
+    if new_file_ids.is_empty() {
+        return Ok(());
+    }
+
+    // The Media the files matched, each named once however many files hold it
+    let media_ids: Vec<MediaId> = matched_media_ids
+        .iter()
+        .copied()
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+
+    // Two Sources can bring the same Movie, so their imports must take the Media in one order,
+    // here by ID, or they deadlock. The lock holds them until the transaction ends, so a Media
+    // deleted meanwhile is left out of everything below and its files stay Unmatched
+    let locked_media_ids = sqlx::query_scalar!(
+        "SELECT id FROM media WHERE id = ANY($1) ORDER BY id FOR KEY SHARE",
+        &media_ids as &[MediaId],
+    )
+    .with_operation("SELECT", "media")
+    .fetch_all(&mut *transaction)
+    .await
+    .context("failed to lock the Media the files hold")?;
+
+    // A Media the files find for the first time has no Part yet
+    sqlx::query!(
+        r#"
+        INSERT INTO media_parts (media_id, number)
+        SELECT media_id, 1
+        FROM UNNEST($1::uuid[]) AS locked (media_id)
+        ORDER BY media_id
+        ON CONFLICT (media_id, number) DO NOTHING
+        "#,
+        &locked_media_ids as &[MediaId],
+    )
+    .with_operation("INSERT", "media_parts")
+    .execute(&mut *transaction)
+    .await
+    .context("failed to save the Parts of the Media the files hold")?;
+
+    // A file saved since the import listed what's saved, by another import, may hold a Part
+    // already
+    sqlx::query!(
+        "DELETE FROM media_file_parts WHERE media_file_id = ANY($1)",
+        &new_file_ids,
+    )
+    .with_operation("DELETE", "media_file_parts")
+    .execute(&mut *transaction)
+    .await
+    .context("failed to delete the former Parts of the Media Files")?;
+
+    // A Media gone before the lock has no Part, which leaves its file Unmatched
+    sqlx::query!(
+        r#"
+        INSERT INTO media_file_parts (media_file_id, media_part_id)
+        SELECT matched.media_file_id, part.id
+        FROM UNNEST($1::uuid[], $2::uuid[]) AS matched (media_file_id, media_id)
+        JOIN media_parts part ON part.media_id = matched.media_id AND part.number = 1
+        "#,
+        &matched_file_ids,
+        &matched_media_ids as &[MediaId],
+    )
+    .with_operation("INSERT", "media_file_parts")
+    .execute(&mut *transaction)
+    .await
+    .context("failed to save the Parts the Media Files hold")?;
+
+    Ok(())
+}
+
+/// Replaces the Video and Audio Tracks of the files whose video was read.
+async fn save_tracks(
+    transaction: &mut Transaction,
+    files: &[MediaFileToSave],
+    file_ids: &HashMap<String, Uuid>,
+) -> anyhow::Result<()> {
+    let read: Vec<(Uuid, &VideoContents)> = files
+        .iter()
+        .filter_map(|file| Some((*file_ids.get(&file.path)?, file.video.contents()?)))
+        .collect();
+    if read.is_empty() {
+        return Ok(());
+    }
+    let read_file_ids: Vec<Uuid> = read.iter().map(|(file_id, _)| *file_id).collect();
+
+    sqlx::query!(
+        "DELETE FROM video_tracks WHERE media_file_id = ANY($1)",
+        &read_file_ids,
+    )
+    .with_operation("DELETE", "video_tracks")
+    .execute(&mut *transaction)
+    .await
+    .context("failed to delete the former Video Tracks")?;
+    sqlx::query!(
+        "DELETE FROM audio_tracks WHERE media_file_id = ANY($1)",
+        &read_file_ids,
+    )
+    .with_operation("DELETE", "audio_tracks")
+    .execute(&mut *transaction)
+    .await
+    .context("failed to delete the former Audio Tracks")?;
+
+    insert_video_tracks(transaction, &read).await?;
+    insert_audio_tracks(transaction, &read).await
+}
+
+/// Inserts the Video Tracks of the files read.
+async fn insert_video_tracks(
+    transaction: &mut Transaction,
+    read: &[(Uuid, &VideoContents)],
+) -> anyhow::Result<()> {
+    let tracks = read.iter().flat_map(|(file_id, contents)| {
+        contents
+            .video_tracks
+            .iter()
+            .map(move |track| (*file_id, track))
+    });
+    let mut file_ids = Vec::new();
+    let mut stream_indexes = Vec::new();
+    let mut codecs = Vec::new();
+    let mut profiles = Vec::new();
+    let mut levels = Vec::new();
+    let mut widths = Vec::new();
+    let mut heights = Vec::new();
+    let mut frame_rates = Vec::new();
+    let mut bit_rates = Vec::new();
+    let mut bit_depths = Vec::new();
+    let mut hdr_formats = Vec::new();
+    let mut defaults = Vec::new();
+    for (file_id, track) in tracks {
+        file_ids.push(file_id);
+        stream_indexes.push(track.stream_index);
+        codecs.push(track.codec.as_str());
+        profiles.push(track.profile.as_deref());
+        levels.push(track.level);
+        widths.push(track.width);
+        heights.push(track.height);
+        frame_rates.push(track.frame_rate);
+        bit_rates.push(track.bit_rate);
+        bit_depths.push(track.bit_depth);
+        hdr_formats.push(track.hdr_format);
+        defaults.push(track.is_default);
+    }
+
+    sqlx::query!(
+        r#"
+        INSERT INTO video_tracks (
+            media_file_id, stream_index, codec, profile, level, width, height, frame_rate,
+            bit_rate, bit_depth, hdr_format, is_default
+        )
+        SELECT *
+        FROM UNNEST(
+            $1::uuid[], $2::integer[], $3::text[], $4::text[], $5::integer[], $6::integer[],
+            $7::integer[], $8::double precision[], $9::bigint[], $10::integer[],
+            $11::hdr_format[], $12::boolean[]
+        )
+        "#,
+        &file_ids,
+        &stream_indexes,
+        &codecs as &[&str],
+        &profiles as &[Option<&str>],
+        &levels as &[Option<i32>],
+        &widths,
+        &heights,
+        &frame_rates as &[Option<f64>],
+        &bit_rates as &[Option<i64>],
+        &bit_depths as &[Option<i32>],
+        &hdr_formats as &[Option<HdrFormat>],
+        &defaults,
+    )
+    .with_operation("INSERT", "video_tracks")
+    .execute(&mut *transaction)
+    .await
+    .context("failed to save the Video Tracks")?;
+
+    Ok(())
+}
+
+/// Inserts the Audio Tracks of the files read.
+async fn insert_audio_tracks(
+    transaction: &mut Transaction,
+    read: &[(Uuid, &VideoContents)],
+) -> anyhow::Result<()> {
+    let tracks = read.iter().flat_map(|(file_id, contents)| {
+        contents
+            .audio_tracks
+            .iter()
+            .map(move |track| (*file_id, track))
+    });
+    let mut file_ids = Vec::new();
+    let mut stream_indexes = Vec::new();
+    let mut codecs = Vec::new();
+    let mut languages = Vec::new();
+    let mut titles = Vec::new();
+    let mut channels = Vec::new();
+    let mut defaults = Vec::new();
+    let mut commentaries = Vec::new();
+    let mut audio_descriptions = Vec::new();
+    for (file_id, track) in tracks {
+        file_ids.push(file_id);
+        stream_indexes.push(track.stream_index);
+        codecs.push(track.codec.as_str());
+        languages.push(track.language.as_deref());
+        titles.push(track.title.as_deref());
+        channels.push(track.channels);
+        defaults.push(track.is_default);
+        commentaries.push(track.is_commentary);
+        audio_descriptions.push(track.is_audio_description);
+    }
+
+    sqlx::query!(
+        r#"
+        INSERT INTO audio_tracks (
+            media_file_id, stream_index, codec, language, title, channels, is_default,
+            is_commentary, is_audio_description
+        )
+        SELECT *
+        FROM UNNEST(
+            $1::uuid[], $2::integer[], $3::text[], $4::text[], $5::text[], $6::integer[],
+            $7::boolean[], $8::boolean[], $9::boolean[]
+        )
+        "#,
+        &file_ids,
+        &stream_indexes,
+        &codecs as &[&str],
+        &languages as &[Option<&str>],
+        &titles as &[Option<&str>],
+        &channels as &[Option<i32>],
+        &defaults,
+        &commentaries,
+        &audio_descriptions,
+    )
+    .with_operation("INSERT", "audio_tracks")
+    .execute(&mut *transaction)
+    .await
+    .context("failed to save the Audio Tracks")?;
+
+    Ok(())
+}
+
+/// Inserts or updates the Subtitle Files of the batch's files, keeping their IDs, and deletes
+/// those that are gone from their folder.
+async fn save_subtitle_files(
+    transaction: &mut Transaction,
+    files: &[MediaFileToSave],
+    file_ids: &HashMap<String, Uuid>,
+) -> anyhow::Result<SavedCounts> {
+    let mut saved_file_ids = Vec::with_capacity(files.len());
+    let mut media_file_ids = Vec::new();
+    let mut paths = Vec::new();
+    let mut sizes = Vec::new();
+    let mut modified_at = Vec::new();
+    let mut changed_at = Vec::new();
+    for file in files {
+        let Some(&file_id) = file_ids.get(&file.path) else {
+            continue;
+        };
+        saved_file_ids.push(file_id);
+        for subtitle_file in &file.subtitle_files {
+            media_file_ids.push(file_id);
+            paths.push(subtitle_file.path.as_str());
+            sizes.push(subtitle_file.stamp.size);
+            modified_at.push(subtitle_file.stamp.modified_at.to_sqlx());
+            changed_at.push(subtitle_file.stamp.changed_at.to_sqlx());
+        }
+    }
+
+    sqlx::query!(
+        r#"
+        INSERT INTO subtitle_files (media_file_id, path, size, modified_at, changed_at)
+        SELECT *
+        FROM UNNEST($1::uuid[], $2::text[], $3::bigint[], $4::timestamptz[], $5::timestamptz[])
+        ON CONFLICT (media_file_id, path) DO UPDATE
+        SET size = EXCLUDED.size,
+            modified_at = EXCLUDED.modified_at,
+            changed_at = EXCLUDED.changed_at
+        "#,
+        &media_file_ids,
+        &paths as &[&str],
+        &sizes,
+        &modified_at as &[jiff_sqlx::Timestamp],
+        &changed_at as &[jiff_sqlx::Timestamp],
+    )
+    .with_operation("INSERT", "subtitle_files")
+    .execute(&mut *transaction)
+    .await
+    .context("failed to save the Subtitle Files")?;
+
+    let removed = sqlx::query!(
+        r#"
+        DELETE FROM subtitle_files s
+        WHERE s.media_file_id = ANY($1)
+            AND NOT EXISTS (
+                SELECT
+                FROM UNNEST($2::uuid[], $3::text[]) AS listed (media_file_id, path)
+                WHERE listed.media_file_id = s.media_file_id AND listed.path = s.path
+            )
+        "#,
+        &saved_file_ids,
+        &media_file_ids,
+        &paths as &[&str],
+    )
+    .with_operation("DELETE", "subtitle_files")
+    .execute(&mut *transaction)
+    .await
+    .context("failed to delete the Subtitle Files that are gone")?;
+
+    Ok(SavedCounts {
+        subtitle_files_saved: u64::try_from(paths.len()).unwrap_or(u64::MAX),
+        subtitle_files_removed: removed.rows_affected(),
+    })
+}

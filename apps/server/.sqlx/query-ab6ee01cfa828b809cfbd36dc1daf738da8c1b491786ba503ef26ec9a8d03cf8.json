@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO audio_tracks (\n            media_file_id, stream_index, codec, language, title, channels, is_default,\n            is_commentary, is_audio_description\n        )\n        SELECT *\n        FROM UNNEST(\n            $1::uuid[], $2::integer[], $3::text[], $4::text[], $5::text[], $6::integer[],\n            $7::boolean[], $8::boolean[], $9::boolean[]\n        )\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Int4Array",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "Int4Array",
+        "BoolArray",
+        "BoolArray",
+        "BoolArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ab6ee01cfa828b809cfbd36dc1daf738da8c1b491786ba503ef26ec9a8d03cf8"
+}

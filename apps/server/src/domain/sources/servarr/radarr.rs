@@ -13,7 +13,7 @@ use crate::{
     db::Pool,
     domain::{
         contents::{matching::MovieIdentity, metadata::TmdbId},
-        sources::media_imports::ImportCandidate,
+        library::media_files::ImportCandidate,
     },
     utils::encryption::{EncryptedSecret, EncryptionKey},
 };
