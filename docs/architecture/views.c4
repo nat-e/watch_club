@@ -1050,8 +1050,8 @@ views {
       doesn\'t answer, stops it before anything is removed, and the job logs why; a Source that lists
       no file removes none. Whatever happens, the import ends by saving that it finished, so that a
       Radarr that doesn\'t answer doesn\'t leave the Source importing for an hour. It logs what it
-      did: the videos read, those it couldn\'t read, the files matched, Unmatched, failed, missing
-      from disk and removed, and the Subtitle Files saved and removed.
+      did: the videos read, skipped, matched, Unmatched and removed, and the Subtitle Files saved and
+      removed.
     '''
     variant sequence
 
@@ -1192,7 +1192,7 @@ views {
     global style domain-call
 
     watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports 'identify_candidate(folder, scope, candidate, saved_file)'
-    watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.disk 'check_video(folder, path) → VideoOnDisk'
+    watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.disk 'check_video(folder, path) → VideoFiles'
     watchclub.server.domains.sources.disk -> filesystem 'reads the video\'s size and times, and those of the subtitle files that start with its name'
     watchclub.server.domains.sources.media_imports -> watchclub.server.domains.library 'library::tracks::read_video(path)'
     watchclub.server.domains.library -> filesystem 'reads the video\'s streams and format with ffprobe'

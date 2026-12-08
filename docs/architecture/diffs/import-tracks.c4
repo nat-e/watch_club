@@ -87,25 +87,18 @@ diff import-tracks 'Import the Video and Audio Tracks of Media Files' {
       }
       Identified = enum 'enum Identified' {
         metadata {
-          type ' { ToSave(MediaFileToSave), Unchanged, Missing, Failed }'
-          doc 'What identifying a candidate found: a Media File to save; nothing to save; no file on disk; or a video ffprobe couldn\'t read, or whose matching failed, which the next import tries again.'
+          type ' { ToSave(MediaFileToSave), Unchanged, Skipped }'
+          doc 'What identifying a candidate found: a Media File to save; nothing that changed; or a video it couldn\'t see, read or match, which it logs, and which the next import tries again.'
           visibility 'private'
         }
       }
     }
 
     extend watchclub.server.domains.sources.disk {
-      VideoOnDisk = enum 'enum VideoOnDisk' {
-        metadata {
-          type ' { Found { stamp, subtitle_files }, Missing, Unreadable }'
-          doc 'What the disk says of a candidate\'s video: its `FileStamp` and Subtitle Files, nothing there, or a folder WatchClub can\'t read.'
-          visibility 'pub(super)'
-        }
-      }
       check_video = function 'check_video' {
         metadata {
-          signature '(folder, path) -> VideoOnDisk'
-          doc 'Returns what the disk says of the video at the path, relative to the folder, and of the subtitle files next to it.'
+          signature '(folder, path) -> io::Result<VideoFiles>'
+          doc 'Returns the `FileStamp` of the video at the path, relative to the folder, and the subtitle files next to it, or the error that keeps WatchClub from seeing them, such as a missing file or a folder it can\'t read.'
           visibility 'pub(super)'
         }
       }
