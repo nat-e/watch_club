@@ -1,12 +1,8 @@
-//! The dev catalog in `dev/catalog/media`, which the seed saves: the External ID of each Content
-//! no Source imports yet, and the Sources of its folders and of the Radarr, Sonarr and Sportarr
-//! that `pnpm catalog` runs. Its Movies and TV Shows come in through its Sources' imports, so they
-//! aren't listed here.
+//! The dev catalog in `dev/catalog/media`, which the seed saves: the Sources of its folders and of
+//! the Radarr, Sonarr and Sportarr that `pnpm catalog` runs. Its Contents come in through their
+//! imports.
 
-use watch_club::domain::{
-    contents::{ExternalContentId, MediaType, metadata::SportarrId},
-    sources::servarr::ServarrApp,
-};
+use watch_club::domain::{contents::MediaType, sources::servarr::ServarrApp};
 
 /// A folder of the catalog, which a Filesystem Source brings in, with the Media Type of its files.
 pub struct CatalogFolder {
@@ -16,8 +12,9 @@ pub struct CatalogFolder {
 }
 
 /// The folders of the catalog that Filesystem Sources bring in. The TV Shows' has files numbered
-/// like TVDB, which splits an episode that TMDB keeps whole, and files that hold two episodes
-pub const FOLDERS: [CatalogFolder; 2] = [
+/// like TVDB, which splits an episode that TMDB keeps whole, and files that hold two episodes. The
+/// Sports Events' has two Parts of one event
+pub const FOLDERS: [CatalogFolder; 3] = [
     CatalogFolder {
         path: "tmp/catalog/movies",
         media_type: MediaType::Movie,
@@ -25,6 +22,10 @@ pub const FOLDERS: [CatalogFolder; 2] = [
     CatalogFolder {
         path: "tmp/catalog/tv",
         media_type: MediaType::TvShowEpisode,
+    },
+    CatalogFolder {
+        path: "tmp/catalog/sports",
+        media_type: MediaType::SportsEvent,
     },
 ];
 
@@ -66,19 +67,3 @@ pub const SOURCES: [CatalogSource; 3] = [
         local_root_folder: "tmp/catalog/sportarr",
     },
 ];
-
-/// The catalog's Sports Events, by sportarr.net ID
-const SPORTS_EVENTS: [&str; 5] = [
-    "ev-2621992", // DTM 2019, Norisring
-    "ev-174596",  // Formula E 2015, Punta del Este ePrix
-    "ev-174620",  // Formula E 2017, Mexico City ePrix
-    "ev-369578",  // WRC 2022, Croatia Rally
-    "ev-369605",  // WRC 2024, Croatia Rally
-];
-
-/// Returns the External IDs of the catalog's Contents that no import brings in: its Sports Events.
-pub fn external_content_ids() -> Vec<ExternalContentId> {
-    SPORTS_EVENTS
-        .map(|id| ExternalContentId::SportsEvent(SportarrId::new(id)))
-        .into()
-}
