@@ -1,0 +1,91 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT c.content_type, c.release_date, r.inserted_at AS \"requested_at?\",\n            r.completed_at, s.user_id IS NOT NULL AS \"is_subscriber!\",\n            EXISTS (\n                SELECT FROM media m\n                JOIN media_parts p ON p.media_id = m.id\n                JOIN media_file_parts f ON f.media_part_id = p.id\n                WHERE m.content_id = c.id\n            ) AS \"is_in_library!\"\n        FROM contents c\n        LEFT JOIN content_requests r ON r.content_id = c.id\n        LEFT JOIN request_subscribers s ON s.content_id = c.id AND s.user_id = $2\n        WHERE c.id = $1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "content_type",
+        "type_info": {
+          "Custom": {
+            "name": "content_type",
+            "kind": {
+              "Enum": [
+                "movie",
+                "tv_show",
+                "sports_event",
+                "book"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "content_type"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "release_date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "release_date"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "requested_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "content_requests",
+            "name": "inserted_at"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "completed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "content_requests",
+            "name": "completed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "is_subscriber!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "is_in_library!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "180fa0dd1c2ea7cd320080676c5cd91ca81d3bfbf5d8c052c5d6e6ecd31d08b8"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO jobs (queue, kind, max_attempts, run_at)\n            VALUES ('default', 'delete_expired_sessions', 3, now() + interval '1 hour')\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "53c4227ef232ad584cad0c5964e6688e30a8d3996dd659970229044f3bba20c5"
+}

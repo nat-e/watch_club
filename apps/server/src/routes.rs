@@ -8,6 +8,7 @@ mod instance;
 mod invitations;
 mod me;
 mod password_reset;
+mod requests;
 mod search;
 mod sources;
 mod users;
@@ -39,6 +40,7 @@ pub(crate) fn routes() -> OpenApiRouter<ApiContext> {
         .merge(password_reset::routes())
         .merge(search::routes())
         .merge(contents::routes())
+        .merge(requests::routes())
         .merge(sources::routes())
         // Unknown API paths aren't found, rather than showing the web app
         .fallback(unknown_endpoint);

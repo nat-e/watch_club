@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE request_subscribers\n        SET is_ready_unseen = false\n        WHERE user_id = $1 AND is_ready_unseen\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "72ec240d8c9f88e1dd7b0e997a5759577263c3d6117e4f175d5e456c9db62862"
+}

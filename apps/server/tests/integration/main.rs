@@ -15,6 +15,7 @@ mod domain {
         mod users;
     }
     mod contents;
+    mod requests;
     mod sources;
 }
 mod jobs;
@@ -52,6 +53,13 @@ mod routes {
     mod password_reset {
         mod check;
         mod reset;
+    }
+    mod requests {
+        mod availability;
+        mod list;
+        mod ready_unseen;
+        mod request;
+        mod stop_getting_notified;
     }
     mod search {
         mod get;
