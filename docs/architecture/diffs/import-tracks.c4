@@ -71,7 +71,7 @@ diff import-tracks 'Import the Video and Audio Tracks of Media Files' {
       import_changed_files = function 'import_changed_files' {
         metadata {
           signature '(folder, source_id, candidates) -> ImportedCounts'
-          doc 'Imports the new and changed files as Media Files, in batches of 500, each identified first.'
+          doc 'Imports the new and changed files as Media Files, in batches of 20, each identified first, so that a stop loses at most 20 reads.'
           visibility 'private'
         }
       }

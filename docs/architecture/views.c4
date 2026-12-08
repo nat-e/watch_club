@@ -537,7 +537,7 @@ views {
       watchclub.server.domains.contents -> metadataProviders.tmdb 'finds the Movie, and fetches it unless it was saved in the last 15 minutes'
       watchclub.server.domains.contents -> watchclub.database 'saves it'
     }
-    watchclub.server.domains.sources -> watchclub.server.domains.library 'library::media_files::save(source_id, files), in batches of 500' {
+    watchclub.server.domains.sources -> watchclub.server.domains.library 'library::media_files::save(source_id, files), in batches of 20' {
       navigateTo library-media-files-save
     }
     watchclub.server.domains.library -> watchclub.database 'saves the videos as Media Files, with their Movie\'s Part, their tracks and their Subtitle Files'
@@ -1140,8 +1140,9 @@ views {
     title '6. sources::media_imports::import_changed_files'
     description '''
       `media_imports::run` calls it with the import candidates to save, in
-      [[view:sources-media-imports-run]]: in batches of 500, by path, it identifies each candidate,
-      then saves the batch in the Library, as Media Files with their tracks and Subtitle Files. A
+      [[view:sources-media-imports-run]]: in batches of 20, by path, it identifies each candidate,
+      then saves the batch in the Library, as Media Files with their tracks and Subtitle Files: an
+      import that stops, such as when the job\'s hour runs out, loses at most 20 reads. A
       candidate that `identify_candidate` skips, as its video can\'t be read or matched, isn\'t
       saved: a new one stays out, and a changed one keeps its match, size, times and tracks, so that
       the next import tries it again.
@@ -1156,7 +1157,7 @@ views {
     global style domain-call
 
     watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports 'import_changed_files(folder, source_id, candidates)'
-    loop 'each batch of 500 candidates, by path' {
+    loop 'each batch of 20 candidates, by path' {
       watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports 'identify_candidate(folder, candidate), for each' {
         navigateTo sources-media-imports-identify-candidate
       }
@@ -1210,7 +1211,7 @@ views {
   dynamic view library-media-files-save {
     title '6. library::media_files::save'
     description '''
-      A Media Import\'s `media_imports::import_changed_files` calls it with each batch of 500 files to
+      A Media Import\'s `media_imports::import_changed_files` calls it with each batch of 20 files to
       save, by path, in [[view:sources-media-imports-import-changed-files]]: it saves them as Media
       Files of their Source, with their tracks and Subtitle Files, and links each to the Part its
       VideoUpdate says. A file whose video wasn\'t read, as only its Subtitle Files changed, keeps its
