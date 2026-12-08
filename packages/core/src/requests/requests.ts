@@ -7,7 +7,7 @@ import {
   type QueryClient,
   queryOptions,
   useMutation,
-  useSuspenseQuery,
+  useQuery,
 } from '@tanstack/react-query';
 import {
   type ContentRequestStatus,
@@ -128,29 +128,37 @@ export interface ReadyRequestItem {
 
 /** My Requests, as its screen shows them. */
 export interface MyRequestsScreen {
+  /** The progress of loading them: they load when the screen opens */
+  status: 'loading' | 'failed' | 'done';
   /** The Completed ones: the new ones first, then the last completed first */
   ready: ReadyRequestItem[];
   /** The others, the last followed first */
   onTheWay: RequestOnTheWay[];
+  /** Loads them again, after they failed */
+  retry: () => void;
 }
 
 /**
- * Returns My Requests, and saves that the User saw their Completed ones, which no longer count
- * beside its link. Those that were Ready Unseen when the screen opened stay new until it closes,
- * even once it reloads them.
+ * Returns My Requests, and saves that the User saw their Completed ones once they load, which then
+ * no longer count beside its link. Those that were Ready Unseen when they first loaded stay new
+ * until the screen closes, even once it reloads them.
  */
 export function useMyRequests(): MyRequestsScreen {
-  const {data: myRequests} = useSuspenseQuery(myRequestsQuery);
-  const [newContentIds] = useState(
-    () =>
+  const myRequests = useQuery(myRequestsQuery);
+  const [newContentIds, setNewContentIds] = useState<ReadonlySet<string> | null>(null);
+  // Once, when they first load: a state set while drawing, as React allows for state that follows
+  // other values
+  if (myRequests.data && newContentIds === null) {
+    setNewContentIds(
       new Set(
-        myRequests.ready
+        myRequests.data.ready
           .filter(request => request.is_ready_unseen)
           .map(request => request.content.id),
       ),
-  );
+    );
+  }
 
-  const markSeen = useMutation({
+  const {mutate: saveSeen} = useMutation({
     mutationFn: async () => {
       await markMyRequestsSeen({throwOnError: true});
     },
@@ -158,21 +166,27 @@ export function useMyRequests(): MyRequestsScreen {
       client.setQueryData(readyUnseenCountQuery.queryKey, {count: 0});
     },
   });
-  const hasNewRequests = newContentIds.size > 0;
-  const {mutate: saveSeen} = markSeen;
+  const hasNewRequests = (newContentIds?.size ?? 0) > 0;
   useEffect(() => {
     if (hasNewRequests) {
       saveSeen();
     }
   }, [hasNewRequests, saveSeen]);
 
-  const ready = myRequests.ready.map(request => ({
+  const ready = (myRequests.data?.ready ?? []).map(request => ({
     content: request.content,
-    isNew: newContentIds.has(request.content.id),
+    isNew: newContentIds?.has(request.content.id) ?? false,
   }));
-  // Stable, so the new ones lead, as when the screen opened
+  // Stable, so the new ones lead, as when they first loaded
   ready.sort((first, second) => Number(second.isNew) - Number(first.isNew));
-  return {ready, onTheWay: myRequests.on_the_way};
+  return {
+    status: myRequests.data ? 'done' : myRequests.isError ? 'failed' : 'loading',
+    ready,
+    onTheWay: myRequests.data?.on_the_way ?? [],
+    retry: () => {
+      void myRequests.refetch();
+    },
+  };
 }
 
 /**

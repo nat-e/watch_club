@@ -15,8 +15,9 @@ export const Route = createFileRoute('/_shell/my-requests')({
 
 function MyRequests() {
   const {t} = useTranslation('core');
-  const {ready, onTheWay} = useMyRequests();
-  const hasNone = ready.length === 0 && onTheWay.length === 0;
+  // The loader loaded them, or showed the error
+  const {status, ready, onTheWay} = useMyRequests();
+  const hasNone = status === 'done' && ready.length === 0 && onTheWay.length === 0;
   return (
     <Page title={t($ => $.core.myRequests.title)}>
       {hasNone && <NoRequests />}
