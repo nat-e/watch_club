@@ -1,19 +1,14 @@
 // Writes the layouts that LikeC4 uses for the diagrams of docs/architecture, rather than its own:
-// the System Context, Container and Component diagrams, aligned on a grid, and the data model and
-// the code views, as rows. For each diff in docs/architecture/diffs, it also writes the layouts of
-// the views the diff changes, `<view>@<diff>`, which compare the model before and after it. Git
-// ignores them: `pnpm fix`, `pnpm check` and `pnpm c4` write them first. Give a new element of the
-// grid diagrams its place here.
+// the System Context, Container and Component diagrams, aligned on a grid, and the data model, as
+// rows. Git ignores them: `pnpm fix`, `pnpm check` and `pnpm c4` write them first. Give a new
+// element of the grid diagrams its place here.
 import {mkdirSync, rmSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {LikeC4} from 'likec4';
 import {hasRows, layOutRows} from './architecture-rows.mjs';
 
-const likec4Packages = createRequire(import.meta.resolve('likec4'));
-const JSON5 = likec4Packages('json5');
-const {applyModelDiff} = await import(likec4Packages.resolve('@likec4/core/compute-view'));
-const {LikeC4Model} = await import(likec4Packages.resolve('@likec4/core/model'));
+const JSON5 = createRequire(import.meta.resolve('likec4'))('json5');
 const WIDTH = 320;
 const HEIGHT = 180;
 const PADDING = 42;
@@ -27,63 +22,28 @@ const GRID_DIAGRAMS = {index: systemContext, containers, server: serverComponent
 const model = fileURLToPath(new URL('../docs/architecture/', import.meta.url));
 const layoutsFolder = `${model}.likec4`;
 
-// Without the layouts of last time, LikeC4 computes its own, and a diff that's gone leaves none
+// Without the layouts of last time, LikeC4 lays out the views itself, and a view that's gone
+// leaves none
 rmSync(layoutsFolder, {recursive: true, force: true});
 mkdirSync(layoutsFolder);
 const likec4 = await LikeC4.fromWorkspace(model, {logger: false});
-const asIs = await likec4.computedModel();
-const projectId = asIs.project.id;
+const computedModel = await likec4.computedModel();
 
 for (const view of Object.values((await likec4.layoutedModel()).$data.views)) {
-  writeLayout(view.id, layOut(view, [asIs]));
-}
-
-// The compare views of each diff, which have the elements of the model before and after it
-for (const diff of await likec4.modelDiffs.list(projectId)) {
-  const after = LikeC4Model.create(applyModelDiff(asIs.$data, asIs.$data.diffs[diff.id]));
-  for (const {id} of diff.views) {
-    const view = await likec4.modelDiffs.layoutCompareView({
-      projectId,
-      diffId: diff.id,
-      viewId: id,
-    });
-    writeLayout(`${id}@${diff.id}`, layOut(view, [after, asIs]));
-  }
+  writeLayout(view.id, layOut(view, computedModel));
 }
 await likec4.dispose();
 
-/**
- * Returns the view with our layout, or null for a view LikeC4 lays out itself, such as a use case.
- * `models` have the texts of its elements, the latest first.
- */
-function layOut(view, models) {
+/** Returns the view with our layout, or null for a view LikeC4 lays out itself. */
+function layOut(view, computedModel) {
   const grid = GRID_DIAGRAMS[view.id];
   if (grid) {
     return placeOnGrid(view, grid());
   }
   if (hasRows(view)) {
-    return layOutRows(view, describeIn(models));
+    return layOutRows(view, computedModel);
   }
   return null;
-}
-
-/**
- * Returns a function that describes an element as the first of the models that has it, with the
- * children of all of them: those the latest model adds come last, as applying a diff writes them.
- */
-function describeIn(models) {
-  return id => {
-    const elements = models.map(model => model.findElement(id)).filter(Boolean);
-    if (elements.length === 0) {
-      return null;
-    }
-    const children = elements.toReversed().flatMap(element => [...element.children()]);
-    return {
-      title: elements[0].title,
-      metadata: elements[0].getMetadata(),
-      children: [...new Set(children.map(child => child.id))],
-    };
-  };
 }
 
 /** Saves the layout of a view, which LikeC4 finds by `id`, unless LikeC4 lays it out itself. */
@@ -208,21 +168,20 @@ function containers() {
   ]);
   const right = b => b.x + b.width;
 
-  // WatchClub: the clients in a row, with the Chromecast receiver in the middle between the apps that
-  // cast to it, the server below it, and the database below the web app
+  // WatchClub: the apps in a row, the server below between them, and the database below the web app
   const clientsGap = 120;
   const frameX = right(providers.bounds) + GROUP_GAP;
   const left = frameX + PADDING;
   const web = box(left, rows[0]);
-  const castReceiver = box(left + WIDTH + clientsGap, rows[0]);
-  const mobile = box(left + 2 * (WIDTH + clientsGap), rows[0]);
-  const centerX = castReceiver.x + WIDTH / 2;
-  const server = box(castReceiver.x, rows[1]);
+  const mobile = box(left + WIDTH + clientsGap, rows[0]);
+  const server = box(left + (WIDTH + clientsGap) / 2, rows[1]);
+  const centerX = server.x + WIDTH / 2;
   const database = box(left, rows[2]);
-  const watchclub = frame(frameX, rows, 3 * WIDTH + 2 * clientsGap + 2 * PADDING);
+  const watchclub = frame(frameX, rows, 2 * WIDTH + clientsGap + 2 * PADDING);
 
-  const user = box(server.x, watchclub.y - 160 - HEIGHT);
-  const administrator = box(web.x, user.y);
+  // Each person above the app they use most
+  const administrator = box(web.x, watchclub.y - 160 - HEIGHT);
+  const user = box(mobile.x, administrator.y);
   const bottom = watchclub.y + watchclub.height;
   const observability = box(centerX - 120, bottom + 120, 240, 135);
   const apps = group(right(watchclub) + GROUP_GAP, rows, [
@@ -233,7 +192,6 @@ function containers() {
   // Below the apps, as the files they download land there
   const filesystem = box(apps.bounds.x + PADDING, apps.bounds.y + apps.bounds.height + 120);
   const middle = server.y + HEIGHT / 2;
-  const clientsMiddle = castReceiver.y + HEIGHT / 2;
   const center = b => b.x + WIDTH / 2;
   const filesystemMiddle = filesystem.y + HEIGHT / 2;
   const betweenGroups = right(watchclub) + GROUP_GAP / 2;
@@ -246,7 +204,6 @@ function containers() {
       watchclub,
       'watchclub.web': web,
       'watchclub.mobile': mobile,
-      'watchclub.castReceiver': castReceiver,
       'watchclub.server': server,
       'watchclub.database': database,
       filesystem,
@@ -256,41 +213,25 @@ function containers() {
       ...apps.children,
     },
     arrows: {
-      'user->watchclub.web': arrow([user.x + 64, user.y + HEIGHT], [center(web), web.y], 'left'),
       'administrator->watchclub.web': arrow(
         [web.x + 80, administrator.y + HEIGHT],
         [web.x + 80, web.y],
         'left',
       ),
-      'user->watchclub.castReceiver': arrow(
-        [centerX, user.y + HEIGHT],
-        [centerX, castReceiver.y],
+      'user->watchclub.web': arrow(
+        [user.x + 64, user.y + HEIGHT],
+        [right(web) - 64, web.y],
         'right',
       ),
       'user->watchclub.mobile': arrow(
-        [right(user) - 64, user.y + HEIGHT],
-        [center(mobile), mobile.y],
+        [right(user) - 80, user.y + HEIGHT],
+        [right(mobile) - 80, mobile.y],
         'right',
-      ),
-      'watchclub.web->watchclub.castReceiver': arrow(
-        [right(web), clientsMiddle],
-        [castReceiver.x, clientsMiddle],
-        'above',
-      ),
-      'watchclub.mobile->watchclub.castReceiver': arrow(
-        [mobile.x, clientsMiddle],
-        [right(castReceiver), clientsMiddle],
-        'above',
       ),
       'watchclub.web->watchclub.server': arrow(
         [center(web), web.y + HEIGHT],
         [server.x + 64, server.y],
         'left',
-      ),
-      'watchclub.castReceiver->watchclub.server': arrow(
-        [centerX, castReceiver.y + HEIGHT],
-        [centerX, server.y],
-        'right',
       ),
       'watchclub.mobile->watchclub.server': arrow(
         [center(mobile), mobile.y + HEIGHT],
@@ -354,13 +295,13 @@ function serverComponents() {
   const domainsFrameX = serverX + PADDING;
   const column = i => domainsFrameX + PADDING + i * (WIDTH + columnsGap);
   // Sources last, next to the systems it imports from
-  const [contents, accounts, conversations, requests, library, serverSources] = [
-    0, 1, 2, 3, 4, 5,
-  ].map(i => box(column(i), domainsRow));
+  const [contents, accounts, requests, library, serverSources] = [0, 1, 2, 3, 4].map(i =>
+    box(column(i), domainsRow),
+  );
   const domains = {
     x: domainsFrameX,
     y: domainsFrameY,
-    width: 6 * WIDTH + 5 * columnsGap + 2 * PADDING,
+    width: 5 * WIDTH + 4 * columnsGap + 2 * PADDING,
     height: domainsRow + HEIGHT + PADDING - domainsFrameY,
   };
   const jobs = box(contents.x, entryRow);
@@ -372,11 +313,10 @@ function serverComponents() {
     height: bottom(domains) + PADDING - (entryRow - PADDING_TOP),
   };
 
-  // The clients above, as in the Containers view, and the database below
+  // The apps above, as in the Containers view, and the database below
   const clientsGap = 120;
-  const castReceiver = box(api.x, server.y - 160 - HEIGHT);
-  const web = box(api.x - WIDTH - clientsGap, castReceiver.y);
-  const mobile = box(api.x + WIDTH + clientsGap, castReceiver.y);
+  const web = box(api.x - (WIDTH + clientsGap) / 2, server.y - 160 - HEIGHT);
+  const mobile = box(api.x + (WIDTH + clientsGap) / 2, web.y);
   const database = box(api.x, bottom(server) + 160);
   const apps = group(right(server) + GROUP_GAP, groupRows, [
     'automationApps.radarr',
@@ -392,7 +332,6 @@ function serverComponents() {
   return {
     nodes: {
       'watchclub.web': web,
-      'watchclub.castReceiver': castReceiver,
       'watchclub.mobile': mobile,
       'watchclub.server': server,
       'watchclub.server.api': api,
@@ -400,7 +339,6 @@ function serverComponents() {
       'watchclub.server.domains': domains,
       'watchclub.server.domains.contents': contents,
       'watchclub.server.domains.accounts': accounts,
-      'watchclub.server.domains.conversations': conversations,
       'watchclub.server.domains.requests': requests,
       'watchclub.server.domains.library': library,
       'watchclub.server.domains.sources': serverSources,
@@ -416,11 +354,6 @@ function serverComponents() {
         [center(web), bottom(web)],
         [api.x + 64, api.y],
         'left',
-      ),
-      'watchclub.castReceiver->watchclub.server.api': arrow(
-        [center(castReceiver), bottom(castReceiver)],
-        [center(api), api.y],
-        'right',
       ),
       'watchclub.mobile->watchclub.server.api': arrow(
         [center(mobile), bottom(mobile)],
@@ -477,7 +410,7 @@ function serverComponents() {
           [center(library), filesystemMiddle],
           [filesystem.x, filesystemMiddle],
         ],
-        'left',
+        'right',
       ),
     },
   };

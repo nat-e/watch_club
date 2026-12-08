@@ -1,0 +1,51 @@
+# Contents
+
+Contents finds the Movies, TV Shows, Sports Events and Books that Users search for and open, at their Metadata Provider, and saves them with their Media. The [glossary](../glossary.md#contents) has its terms and rules.
+
+## Search for Content
+
+A User searches for Movies and TV Shows, Sports Events or Books, which the server looks for at the Metadata Provider of their scope. TMDB's pages also list people, so when a page has no Movies or TV Shows, the server reads the next one.
+
+```mermaid
+sequenceDiagram
+  actor User
+  participant Web as Web app
+  participant Server
+  participant Providers as Metadata Providers
+
+  User->>Web: picks Movies and TV Shows, Sports Events or Books, and types what they look for
+  Web->>Server: GET /api/search
+  Server->>Providers: searches the Metadata Provider of the scope
+  Server-->>Web: a page of results, and the next page's number, which the web app asks for when the User scrolls to the end
+```
+
+## Open a Content page
+
+A User opens the page of a Movie, a TV Show, a Sports Event or a Book. The first time anyone opens it, the server saves it from its Metadata Provider; when it was saved over a day ago, the page shows it at once, and a job saves it again later.
+
+```mermaid
+sequenceDiagram
+  actor User
+  participant Web as Web app
+  participant Server
+  participant Database
+  participant Providers as Metadata Providers
+
+  User->>Web: opens the page of a Movie, a TV Show, a Sports Event or a Book
+  Web->>Server: GET /api/contents/{content_type}/{external_id}
+  Server->>Database: finds the saved Content, in the User's Locale
+  alt saved over a day ago
+    Server->>Database: queues a job that saves it again
+  else not saved
+    Server->>Providers: fetches it
+    Server->>Database: saves it, with its Media, and reads it back in the User's Locale
+  end
+  Server-->>Web: the Content, or not found when its Metadata Provider doesn't know it
+  User->>Web: opens a TV Show's Episodes
+  Web->>Server: GET /api/contents/{content_id}/media
+  Server->>Database: reads its Media in order, in the User's Locale
+  opt later, when a job was queued
+    Server->>Providers: fetches the Content again
+    Server->>Database: saves what changed
+  end
+```

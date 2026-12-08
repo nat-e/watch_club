@@ -2,7 +2,7 @@
 
 WatchClub is a self-hosted, private, invite-only media server where people can watch and discuss **Content**. Discovery is curated by other people's recommendations, and it invites **Users** to engage about the **Content**.
 
-For each domain: its terms, which the code, the docs and the interface use, and its rules. Its tables are in the data model of the [architecture model](architecture), `data-model.c4`, which `pnpm c4` shows.
+For each domain: its terms, which the code, the docs and the interface use, and its rules. Its page in [`domains`](domains) shows its main flows, and its tables are in the data model of the [architecture model](architecture), `data-model.c4`, which `pnpm c4` shows.
 
 A change to a domain updates this file first, in the first commit of its pull request. The Phoenix app's glossary, `~/dev/watch_club/CONTEXT.md`, has the terms this app hasn't rebuilt yet: copy them from it when this app grows.
 

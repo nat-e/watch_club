@@ -2,7 +2,7 @@
 // has its own file, such as contents.c4, with its component and the systems it uses.
 model {
   user = person 'User' {
-    description 'Watches and discusses Content'
+    description 'Searches for, opens and requests Content'
   }
 
   administrator = person 'Instance Administrator' {
@@ -30,13 +30,6 @@ model {
         shape mobile
       }
       link ../../apps/mobile 'Code'
-    }
-
-    castReceiver = container 'Chromecast receiver' {
-      #planned
-      technology 'Google Cast Web Receiver'
-      description 'Plays Media on a TV. Hosted on GitHub Pages'
-      icon md:cast
     }
 
     server = container 'Server' {
@@ -120,9 +113,8 @@ model {
     }
   }
 
-  user -> watchclub.web 'browses, searches and opens Content'
-  user -> watchclub.mobile 'browses, searches and opens Content, on a phone'
-  user -[planned]-> watchclub.castReceiver 'watches Media on a TV'
+  user -> watchclub.web 'browses, searches, opens and requests Content'
+  user -> watchclub.mobile 'browses, searches, opens and requests Content, on a phone'
   administrator -> watchclub.web 'manages Users, Invitations and Sources'
 
   watchclub.web -> watchclub.server.api 'makes API calls to' {
@@ -132,15 +124,6 @@ model {
   watchclub.mobile -> watchclub.server.api 'makes API calls to' {
     technology 'JSON over HTTP, client generated from OpenAPI'
     description 'Bearer token'
-  }
-  watchclub.web -[planned]-> watchclub.castReceiver 'casts Media' {
-    technology 'Google Cast'
-  }
-  watchclub.mobile -[planned]-> watchclub.castReceiver 'casts Media' {
-    technology 'Google Cast'
-  }
-  watchclub.castReceiver -[planned]-> watchclub.server.api 'loads and plays Media' {
-    technology 'HLS and WebSocket over HTTPS'
   }
 
   watchclub.server.api -> watchclub.server.domains 'calls use cases'
