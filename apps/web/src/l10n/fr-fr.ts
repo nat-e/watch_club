@@ -142,7 +142,7 @@ export default {
     importDialog: {
       allFiles: 'Tous les fichiers',
       allFilesDescription: "Tous les fichiers à nouveau, même ceux qui n'ont pas changé.",
-      intro: 'On importe les films de cette source :',
+      intro: 'On importe les fichiers de cette source :',
       newAndChanged: 'Fichiers nouveaux et modifiés',
       newAndChangedDescription:
         "Les fichiers qu'on n'a pas encore importés, et ceux qui ont changé depuis.",

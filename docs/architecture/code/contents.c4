@@ -212,6 +212,24 @@ model {
             doc 'Returns the TMDB ID of the Movie that best matches the title, out that year when there is one, or None when none matches.'
           }
         }
+        find_tv_show_by_tvdb_id = function 'find_tv_show_by_tvdb_id' {
+          metadata {
+            signature '(tvdb_id) -> Option<TmdbId>'
+            doc 'Returns the TMDB ID of the TV Show with this TVDB ID, or None when TMDB has none.'
+          }
+        }
+        find_tv_show_by_imdb_id = function 'find_tv_show_by_imdb_id' {
+          metadata {
+            signature '(imdb_id) -> Option<TmdbId>'
+            doc 'Returns the TMDB ID of the TV Show with this IMDb ID, or None when TMDB has none.'
+          }
+        }
+        find_tv_show_by_title = function 'find_tv_show_by_title' {
+          metadata {
+            signature '(title, year) -> Option<TmdbId>'
+            doc 'Returns the TMDB ID of the TV Show that best matches the title, first aired that year when there is one, or None when none matches.'
+          }
+        }
       }
       Sportarr = struct 'struct Sportarr' {
         metadata { doc 'sportarr.net.' }
@@ -347,6 +365,12 @@ model {
       metadata {
         doc 'Matching: finding the Content and Media a file holds, from what the file says of them, at the Metadata Provider of its Content Type.'
       }
+      MediaIdentity = enum 'enum MediaIdentity' {
+        metadata {
+          type ' { Movie(MovieIdentity), TvShowEpisodes(TvShowEpisodesIdentity) }'
+          doc 'What a file says of the Media it holds, which finds them at the Metadata Provider of their Content Type.'
+        }
+      }
       MovieIdentity = struct 'struct MovieIdentity' {
         metadata { doc 'What a file says of the Movie it holds, which finds the Movie at TMDB.' }
         tmdb_id = field 'tmdb_id' { metadata { type 'Option<TmdbId>' } }
@@ -354,10 +378,74 @@ model {
         title_ = field 'title' { metadata { type 'Option<String>' } }
         year = field 'year' { metadata { type 'Option<i16>' doc 'The year it came out' } }
       }
+      TvShowEpisodesIdentity = struct 'struct TvShowEpisodesIdentity' {
+        metadata {
+          doc 'What a file says of the TV Show Episodes it holds, which finds them at TMDB.'
+        }
+        tv_show = field 'tv_show' { metadata { type 'TvShowIdentity' } }
+        episodes = field 'episodes' {
+          metadata {
+            type 'Vec<EpisodeIdentity>'
+            doc 'In watching order, none when the file\'s name gives no season and episode'
+          }
+        }
+      }
+      TvShowIdentity = struct 'struct TvShowIdentity' {
+        metadata { doc 'What a file says of the TV Show its TV Show Episodes are from.' }
+        tmdb_id = field 'tmdb_id' { metadata { type 'Option<TmdbId>' } }
+        tvdb_id = field 'tvdb_id' { metadata { type 'Option<u32>' } }
+        imdb_id = field 'imdb_id' { metadata { type 'Option<String>' doc 'Such as `tt0052451`' } }
+        title_ = field 'title' { metadata { type 'Option<String>' } }
+        year = field 'year' { metadata { type 'Option<i16>' doc 'The year it first aired' } }
+      }
+      EpisodeIdentity = struct 'struct EpisodeIdentity' {
+        metadata {
+          doc 'What a file says of one TV Show Episode it holds, numbered like TVDB, as Sonarr and most file names do.'
+        }
+        season_number = field 'season_number' { metadata { type 'i32' } }
+        episode_number = field 'episode_number' { metadata { type 'i32' } }
+        title_ = field 'title' { metadata { type 'Option<String>' } }
+        air_date = field 'air_date' {
+          metadata { type 'Option<Date>' doc 'The day it aired, which Sonarr gives and file names don\'t' }
+        }
+      }
+      MatchedPart = struct 'struct MatchedPart' {
+        metadata { doc 'A Part of a Media that a file holds.' }
+        media_id = field 'media_id' { metadata { type 'MediaId' } }
+        number = field 'number' { metadata { type 'i32' doc 'From 1, in watching order' } }
+      }
+      match_media = function 'match_media' {
+        metadata {
+          signature '(identity) -> Vec<MatchedPart>'
+          doc 'Finds the Media that the identity describes at TMDB, and returns the Parts of them the file holds, in watching order, or none when it\'s Unmatched.'
+        }
+      }
       match_movie = function 'match_movie' {
         metadata {
           signature '(identity) -> Option<MediaId>'
           doc 'Finds the Movie that the identity describes at TMDB, by its TMDB ID, else its IMDb ID, else its title and year, saves it unless it was saved in the last 15 minutes, and returns its Media, or None when no step finds it.'
+          visibility 'private'
+        }
+      }
+      match_tv_show_episodes = function 'match_tv_show_episodes' {
+        metadata {
+          signature '(identity) -> Vec<MatchedPart>'
+          doc 'Finds the TV Show that the identity describes at TMDB, by its TMDB ID, else its TVDB ID, else its IMDb ID, else its title and year, saves it unless it was saved in the last 15 minutes, and returns the Parts of its TV Show Episodes the file holds, or none when it\'s Unmatched.'
+          visibility 'private'
+        }
+      }
+    }
+
+    matching_episodes = module 'contents::matching::episodes' {
+      metadata {
+        doc 'Finding the TV Show Episodes a file holds among its TV Show\'s, which TMDB numbers apart from TVDB: TVDB splits some episodes that TMDB keeps whole.'
+        visibility 'private'
+      }
+      find_parts = function 'find_parts' {
+        metadata {
+          signature '(tv_show_episodes, file_episodes) -> Option<Vec<MatchedPart>>'
+          doc 'Returns the Parts of the TV Show\'s Episodes that the file\'s episodes are, in watching order, or None when one of them is none of its Episodes.'
+          visibility 'pub(super)'
         }
       }
     }

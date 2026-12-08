@@ -1,8 +1,8 @@
 //! Filesystem Sources: a folder on the server, whose files and subfolders' files all have one Media
 //! Type.
 //!
-//! An import of one lists the videos in its folder, with what their paths say of their Movie,
-//! which `naming` reads.
+//! An import of one lists the videos in its folder, with what their paths say of their Movie or
+//! TV Show Episodes, which `naming` reads.
 
 pub(super) mod naming;
 
@@ -16,7 +16,10 @@ use walkdir::{DirEntry, WalkDir};
 use super::{Source, SourceId, UpdateSourceError};
 use crate::{
     db::Pool,
-    domain::{contents::MediaType, library::media_files::ImportCandidate},
+    domain::{
+        contents::{MediaType, matching::MediaIdentity},
+        library::media_files::ImportCandidate,
+    },
     utils::filesystem::AbsoluteFolder,
 };
 
@@ -79,22 +82,37 @@ pub async fn update(
 }
 
 /// Returns the import candidates in the folder and its subfolders: the video files, with their
-/// paths relative to the folder, and the title, year and IDs their path names, from Jellyfin's
-/// naming rules.
+/// paths relative to the folder, and what their path names of their Movie or TV Show Episodes, as
+/// the Media Type says, from Jellyfin's naming rules.
 ///
-/// It skips what isn't a Movie of its own: hidden entries, symlinks, samples, extras, and the
+/// It skips what isn't Media of its own: hidden entries, symlinks, samples, extras, and the
 /// folders other apps keep their data in. A subfolder it can't read is logged and skipped, while a
 /// missing folder fails the import, as a Source whose disk isn't mounted must remove no file.
-pub(super) async fn list_import_candidates(folder: &Path) -> anyhow::Result<Vec<ImportCandidate>> {
+pub(super) async fn list_import_candidates(
+    folder: &Path,
+    media_type: MediaType,
+) -> anyhow::Result<Vec<ImportCandidate>> {
+    let identify: fn(&Path, &Path) -> MediaIdentity = match media_type {
+        MediaType::Movie => |_, path| MediaIdentity::Movie(naming::movie_identity(path)),
+        MediaType::TvShowEpisode => |folder, path| {
+            MediaIdentity::TvShowEpisodes(naming::tv_show_episodes_identity(folder, path))
+        },
+        MediaType::SportsEvent => anyhow::bail!("Filesystem Sources of Sports Events can't import"),
+    };
+
     let folder = folder.to_owned();
     // Reading a folder blocks, and a large Library has thousands of them
-    tokio::task::spawn_blocking(move || walk_folder(&folder))
+    tokio::task::spawn_blocking(move || walk_folder(&folder, identify))
         .await
         .context("failed to list the Source's folder")?
 }
 
-/// Walks the folder, which blocks, and returns the videos in it, in path order.
-fn walk_folder(folder: &Path) -> anyhow::Result<Vec<ImportCandidate>> {
+/// Walks the folder, which blocks, and returns the videos in it, in path order, with what
+/// `identify` reads of their Media from the folder and their path.
+fn walk_folder(
+    folder: &Path,
+    identify: fn(&Path, &Path) -> MediaIdentity,
+) -> anyhow::Result<Vec<ImportCandidate>> {
     let mut candidates = Vec::new();
     let mut entries = WalkDir::new(folder)
         .follow_links(false)
@@ -147,12 +165,12 @@ fn walk_folder(folder: &Path) -> anyhow::Result<Vec<ImportCandidate>> {
             continue;
         }
 
-        // The whole path says what the file's Movie is, while the Media File keeps the path under
+        // The whole path says what the file's Media are, while the Media File keeps the path under
         // the Source's folder, so that moving the folder keeps its files
         match relative_path(folder, entry.path()) {
             Some(path) => candidates.push(ImportCandidate {
                 path,
-                identity: naming::movie_identity(entry.path()),
+                identity: identify(folder, entry.path()),
             }),
             None => report_unreadable_name(&entry),
         }

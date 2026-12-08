@@ -3,7 +3,8 @@
 //!
 //! A Media Import lists its Source's files, then has `import` bring them in. `import` checks each
 //! video and its subtitle files on disk, against what the last import saved: it reads the new and
-//! changed ones with ffprobe, matches the new videos to their Movie, and saves them, 20 at a time.
+//! changed ones with ffprobe, matches the new videos to the Media they hold, and saves them, 20 at
+//! a time.
 //! Only what changed is read again, so an import every 15 minutes costs little once a Library is
 //! in.
 
@@ -23,7 +24,7 @@ use crate::{
     db::Pool,
     domain::{
         contents::{
-            matching::{self, MovieIdentity},
+            matching::{self, MediaIdentity},
             metadata::MetadataProviders,
         },
         sources::SourceId,
@@ -35,16 +36,16 @@ use crate::{
 const BATCH_SIZE: usize = 20;
 
 /// A file that a Source lists, which an import saves as a Media File, with what the Source says of
-/// its Movie.
+/// its Media.
 #[derive(Debug)]
 pub struct ImportCandidate {
     /// Relative to the Source's folder, so that moving the folder keeps its Media Files
     pub path: String,
-    pub identity: MovieIdentity,
+    pub identity: MediaIdentity,
 }
 
 /// Which videos of its Source a Media Import reads: those not imported yet and those that changed
-/// since, or all of them. Either way, only the new ones are matched to their Movie.
+/// since, or all of them. Either way, only the new ones are matched to their Media.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema,
 )]
@@ -59,7 +60,7 @@ pub enum ImportScope {
 pub struct ImportCounts {
     /// The videos read and saved, new or changed
     pub read: u64,
-    /// The new videos saved matched to their Movie, and those saved Unmatched
+    /// The new videos saved holding Parts of Media, and those saved Unmatched
     pub matched: u64,
     pub unmatched: u64,
     /// The videos left for the next import, as WatchClub couldn't see, read or match them
@@ -144,12 +145,12 @@ impl ImportCounts {
         match video {
             VideoUpdate::Unchanged => {}
             VideoUpdate::Changed(_) => self.read += 1,
-            VideoUpdate::New { media_id, .. } => {
+            VideoUpdate::New { parts, .. } => {
                 self.read += 1;
-                if media_id.is_some() {
-                    self.matched += 1;
-                } else {
+                if parts.is_empty() {
                     self.unmatched += 1;
+                } else {
+                    self.matched += 1;
                 }
             }
         }
@@ -161,7 +162,7 @@ impl ImportCounts {
 /// when it's new, and its Subtitle Files read on the same terms. None when nothing changed, or
 /// when its video is skipped. It counts what it reads and skips in `counts`.
 ///
-/// A changed video keeps its Movie: its path, which says its Movie, didn't change, and a manual
+/// A changed video keeps its Parts: its path, which says its Media, didn't change, and a manual
 /// match must survive it. A video that can't be read isn't matched, which saves the TMDB calls. A
 /// Subtitle File that can't be read is left out, so that the next import tries it again.
 async fn identify_candidate(
@@ -196,9 +197,9 @@ async fn identify_candidate(
         if saved_file.is_some() {
             (VideoUpdate::Changed(contents), duration)
         } else {
-            match matching::match_movie(db, metadata_providers, &candidate.identity).await {
-                Ok(media_id) => (VideoUpdate::New { contents, media_id }, duration),
-                Err(error) => return skip_video(counts, candidate, "Movie not found", &error),
+            match matching::match_media(db, metadata_providers, &candidate.identity).await {
+                Ok(parts) => (VideoUpdate::New { contents, parts }, duration),
+                Err(error) => return skip_video(counts, candidate, "matching failed", &error),
             }
         }
     };

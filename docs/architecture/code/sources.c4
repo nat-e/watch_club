@@ -34,7 +34,7 @@ model {
       can_import = function 'Source::can_import' {
         metadata {
           signature '() -> bool'
-          doc 'Returns whether the Source imports its files: Radarr Sources and Filesystem Sources of Movies, for now.'
+          doc 'Returns whether the Source imports its files: Radarr and Sonarr Sources, and Filesystem Sources of Movies or TV Show Episodes, for now.'
         }
       }
       ImportStatus = struct 'struct ImportStatus' {
@@ -71,8 +71,8 @@ model {
       }
       list_import_candidates = function 'list_import_candidates' {
         metadata {
-          signature '(folder) -> Vec<ImportCandidate>'
-          doc 'Returns the import candidates in the folder and its subfolders: the video files, with their paths relative to the folder, and the title, year and IDs their path names, from Jellyfin\'s naming rules.'
+          signature '(folder, media_type) -> Vec<ImportCandidate>'
+          doc 'Returns the import candidates in the folder and its subfolders: the video files, with their paths relative to the folder, and what their path names of their Movie or TV Show Episodes, from Jellyfin\'s naming rules.'
           visibility 'pub(super)'
         }
       }
@@ -147,6 +147,13 @@ model {
           doc 'Gives the Radarr, Sonarr or Sportarr Source with this ID the configuration, and the API key encrypted with `encryption_key`, or keeps its saved one without, and returns it.'
         }
       }
+      saved_app_api = function 'saved_app_api' {
+        metadata {
+          signature '(id, app, url) -> ApiClient'
+          doc 'Returns the client of the API of the Source\'s app, with the Source\'s API key, decrypted.'
+          visibility 'private'
+        }
+      }
     }
 
     media_imports = module 'sources::media_imports' {
@@ -168,7 +175,7 @@ model {
       list_import_candidates = function 'list_import_candidates' {
         metadata {
           signature '(source) -> Vec<ImportCandidate>'
-          doc 'Returns the import candidates the Source lists, from Radarr or its folder.'
+          doc 'Returns the import candidates the Source lists, from Radarr, Sonarr or its folder.'
           visibility 'private'
         }
       }
@@ -212,7 +219,7 @@ model {
 
     naming = module 'sources::filesystem::naming' {
       metadata {
-        doc 'What a file\'s path names: its Movie\'s title, year and IDs, and which files and folders an import skips.'
+        doc 'What a file\'s path names: its Movie\'s title, year and IDs, or its TV Show\'s and the TV Show Episodes it holds, and which files and folders an import skips.'
         visibility 'pub(super)'
       }
       movie_identity = function 'movie_identity' {
@@ -250,6 +257,13 @@ model {
           visibility 'pub(super)'
         }
       }
+      tv_show_episodes_identity = function 'tv_show_episodes_identity' {
+        metadata {
+          signature '(folder, path) -> TvShowEpisodesIdentity'
+          doc 'Returns what a video\'s path says of its TV Show Episodes: the season and number of each, and its title, that its name gives, and the title and year of its TV Show\'s folder, a season folder\'s parent, and the IDs written anywhere in the path.'
+          visibility 'pub(super)'
+        }
+      }
     }
 
     radarr = module 'sources::servarr::radarr' {
@@ -261,6 +275,20 @@ model {
         metadata {
           signature '(id, configuration) -> Vec<ImportCandidate>'
           doc 'Returns the import candidates of the Radarr Source: the files of its Movies in its root folder and on its quality profile, with their paths relative to it.'
+          visibility 'pub(in crate::domain::sources)'
+        }
+      }
+    }
+
+    sonarr = module 'sources::servarr::sonarr' {
+      metadata {
+        doc 'Sonarr\'s own calls: the files of the TV Show Episodes it downloaded.'
+        visibility 'pub(super)'
+      }
+      list_import_candidates = function 'list_import_candidates' {
+        metadata {
+          signature '(id, configuration) -> Vec<ImportCandidate>'
+          doc 'Returns the import candidates of the Sonarr Source: the files of the TV Show Episodes of its series in its root folder and on its quality profile, with their paths relative to it.'
           visibility 'pub(in crate::domain::sources)'
         }
       }
