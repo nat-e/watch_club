@@ -27,6 +27,10 @@
 - Read `.harness/skills/plan/plan.md` before writing a plan, and `.harness/skills/implement/architecture.md` before changing `docs/architecture` or `docs/domains`.
 - Plans never go in the repository, which is public: they live in Linear.
 
+## Prototypes
+
+- Prototypes are pages of the web app, in `apps/web/prototypes`, which Git ignores. The `prototype` skill describes them: load it before creating or changing one
+
 ## Rules
 
 - Do not modify `.harness` without being prompted to do so. Harness improvement is always done in a separate session.
