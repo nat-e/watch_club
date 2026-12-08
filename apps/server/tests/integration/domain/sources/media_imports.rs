@@ -1445,6 +1445,95 @@ async fn imports_the_files_of_the_sports_events_sportarr_downloaded_to_its_root_
 }
 
 #[database_test]
+async fn imports_the_sports_events_of_a_folder_with_the_parts_their_names_give(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let sportarr_net = sportarr_net_with_events(&["ev-1", "ev-2"]).await;
+    let folder = SourceFolder::new();
+    let whole_event = "Boxing/Season 2024/Boxing - S2024E01 - Fight - sportarr-ev-1.mkv";
+    let friday =
+        "WRC/Season 2024/WRC - S2024E04 - pt1 - Croatia Rally - Friday - sportarr-ev-2.mkv";
+    let saturday =
+        "WRC/Season 2024/WRC - S2024E04 - pt2 - Croatia Rally - Saturday - sportarr-ev-2.mkv";
+    for file in [whole_event, friday, saturday] {
+        folder.write_video(file, videos::short());
+    }
+    let source_id = create_folder_source_of(&db, &folder, MediaType::SportsEvent).await;
+
+    import_with(
+        &db,
+        &sportarr_net.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        sports_event_parts(&db, source_id).await,
+        [
+            (whole_event.to_owned(), "ev-1".to_owned(), 1, None),
+            (friday.to_owned(), "ev-2".to_owned(), 1, None),
+            (saturday.to_owned(), "ev-2".to_owned(), 2, None),
+        ]
+    );
+}
+
+#[database_test]
+async fn gives_a_part_the_first_name_a_file_gives_it(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let sportarr_net = sportarr_net_with_events(&["ev-2"]).await;
+    // A folder imports the Main Card first, which its name doesn't name
+    let folder = SourceFolder::new();
+    let main_card = "UFC/Season 2024/UFC - S2024E02 - pt3 - UFC 300 - sportarr-ev-2.mkv";
+    folder.write_video(main_card, videos::short());
+    let folder_source = create_folder_source_of(&db, &folder, MediaType::SportsEvent).await;
+    import_with(
+        &db,
+        &sportarr_net.metadata_providers(),
+        folder_source,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
+    // Then Sportarr, which names it, then another Sportarr, which names it otherwise
+    let mut sportarr_sources = Vec::new();
+    for name in ["Main Card", "Main Event"] {
+        let sportarr = FakeServarr::sportarr().await;
+        let sportarr_folder = SourceFolder::new();
+        sportarr_folder.write_video(main_card, videos::short());
+        sportarr
+            .answer_events(vec![fake_servarr::sports_event(
+                "ev-2",
+                "UFC 300",
+                &[fake_servarr::event_file(main_card, Some((3, name)))],
+            )])
+            .await;
+        let source_id = create_servarr_source(&db, &sportarr, &sportarr_folder).await;
+        import_with(
+            &db,
+            &sportarr_net.metadata_providers(),
+            source_id,
+            ImportScope::NewAndChanged,
+        )
+        .await
+        .unwrap();
+        sportarr_sources.push((source_id, sportarr_folder));
+    }
+
+    for source_id in [folder_source, sportarr_sources[0].0, sportarr_sources[1].0] {
+        assert_eq!(
+            sports_event_parts(&db, source_id).await,
+            [(
+                main_card.to_owned(),
+                "ev-2".to_owned(),
+                3,
+                Some("Main Card".to_owned())
+            )]
+        );
+    }
+}
+
+#[database_test]
 async fn does_nothing_when_the_source_was_deleted(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
@@ -1523,21 +1612,6 @@ async fn queue_queues_an_import_again_when_the_last_one_crashed(db: PgPool) {
 }
 
 #[database_test]
-async fn queue_refuses_a_source_that_cant_import_yet(db: PgPool) {
-    let db = watch_club::db::instrument(db);
-    let folder = SourceFolder::new();
-    let source_id = create_folder_source_of(&db, &folder, MediaType::SportsEvent).await;
-
-    let refused = media_imports::queue(&db, source_id, ImportScope::NewAndChanged).await;
-
-    assert!(
-        matches!(refused, Err(QueueImportError::NotFound)),
-        "{refused:?}"
-    );
-    assert_eq!(queued_imports(&db).await, 0);
-}
-
-#[database_test]
 async fn queue_refuses_a_source_that_doesnt_exist(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let folder = SourceFolder::new();
@@ -1560,7 +1634,6 @@ async fn is_importing(db: &Pool, source_id: SourceId) -> bool {
         .into_iter()
         .find_map(|(source, status)| (source.id() == source_id).then_some(status))
         .expect("the Source is listed")
-        .expect("the Source imports")
         .is_importing
 }
 

@@ -61,7 +61,10 @@ async fn list_sources(
 ) -> Result<Json<Vec<SourceResponse>>, ApiError> {
     let sources = sources::list_with_import_statuses(&db).await?;
     Ok(Json(
-        sources.into_iter().map(SourceResponse::from).collect(),
+        sources
+            .into_iter()
+            .map(|(source, status)| SourceResponse::from((source, Some(status))))
+            .collect(),
     ))
 }
 
@@ -74,7 +77,7 @@ async fn list_sources(
     request_body = MediaImportBody,
     responses(
         (status = ACCEPTED, description = "The import is queued"),
-        (status = NOT_FOUND, body = ErrorBody<QueueMediaImportRequestError>, description = "There's no Source that imports with this ID"),
+        (status = NOT_FOUND, body = ErrorBody<QueueMediaImportRequestError>, description = "There's no Source with this ID"),
         (status = CONFLICT, body = ErrorBody<QueueMediaImportRequestError>, description = "An import for the Source waits or runs"),
     ),
     security(("session_cookie" = ["instance_administrator"]), ("session_token" = ["instance_administrator"])),
@@ -270,8 +273,8 @@ enum SourceResponse {
         id: SourceId,
         media_type: MediaType,
         path: String,
-        /// What its imports brought in, null when it can't import yet, and null in the answer to a
-        /// save, which only `GET /sources` fills
+        /// What its imports brought in, null in the answer to a save, which only `GET /sources`
+        /// fills
         #[schema(required = true)]
         import_status: Option<ImportStatusResponse>,
     },
@@ -318,8 +321,7 @@ struct ServarrSourceResponse {
     /// The root folder, as WatchClub sees it when that's another path, such as in Docker
     #[schema(required = true)]
     local_root_folder_path: Option<String>,
-    /// What its imports brought in, null when it can't import yet, and null in the answer to a
-    /// save, which only `GET /sources` fills
+    /// What its imports brought in, null in the answer to a save, which only `GET /sources` fills
     #[schema(required = true)]
     import_status: Option<ImportStatusResponse>,
 }
@@ -676,7 +678,7 @@ struct MediaImportBody {
 #[derive(Debug, Serialize, ToSchema, thiserror::Error)]
 #[serde(tag = "code", rename_all = "snake_case")]
 enum QueueMediaImportRequestError {
-    #[error("no Source that imports has this ID")]
+    #[error("no Source has this ID")]
     NotFound,
     #[error("an import for the Source waits or runs")]
     AlreadyImporting,

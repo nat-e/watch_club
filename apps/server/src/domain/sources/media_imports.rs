@@ -31,8 +31,7 @@ use crate::{
 /// The reason an import wasn't queued.
 #[derive(Debug, thiserror::Error)]
 pub enum QueueImportError {
-    /// There's no Source with the ID, or it can't import its files yet
-    #[error("no Source that imports has this ID")]
+    #[error("no Source has this ID")]
     NotFound,
     #[error("an import for the Source waits or runs")]
     AlreadyImporting,
@@ -54,13 +53,11 @@ pub async fn queue(
 
     // Reading the Source in the transaction that queues the import locks it: a Source deleted,
     // or an import queued, right here waits for this one to commit
-    let Some(locked) = store::lock_source_for_import(&mut transaction, source_id).await? else {
+    let Some(is_importing) = store::lock_source_for_import(&mut transaction, source_id).await?
+    else {
         return Err(QueueImportError::NotFound);
     };
-    if !locked.source.can_import() {
-        return Err(QueueImportError::NotFound);
-    }
-    if locked.is_importing {
+    if is_importing {
         return Err(QueueImportError::AlreadyImporting);
     }
 

@@ -107,20 +107,9 @@ impl Source {
             Self::Servarr { app, .. } => app.media_type(),
         }
     }
-
-    /// Returns whether the Source imports its files: Radarr, Sonarr and Sportarr Sources, and
-    /// Filesystem Sources of Movies or TV Show Episodes, for now.
-    pub const fn can_import(&self) -> bool {
-        match self {
-            Self::Filesystem { media_type, .. } => {
-                matches!(media_type, MediaType::Movie | MediaType::TvShowEpisode)
-            }
-            Self::Servarr { .. } => true,
-        }
-    }
 }
 
-/// What the card of a Source that imports shows of its imports.
+/// What the card of a Source shows of its imports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ImportStatus {
     /// Whether an import for the Source waits or runs
@@ -168,12 +157,9 @@ pub async fn list(db: &Pool) -> anyhow::Result<Vec<Source>> {
     Ok(rows.into_iter().map(SourceRow::into_source).collect())
 }
 
-/// Returns every Source, oldest first, with its `ImportStatus`, or None when it can't import
-/// yet.
+/// Returns every Source, oldest first, with its `ImportStatus`.
 #[tracing::instrument(skip_all)]
-pub async fn list_with_import_statuses(
-    db: &Pool,
-) -> anyhow::Result<Vec<(Source, Option<ImportStatus>)>> {
+pub async fn list_with_import_statuses(db: &Pool) -> anyhow::Result<Vec<(Source, ImportStatus)>> {
     let rows = sqlx::query!(
         r#"
         SELECT s.id, s.source_type, s.media_type, s.path, s.url, s.quality_profile_id,
@@ -221,11 +207,11 @@ pub async fn list_with_import_statuses(
                 local_root_folder_path: row.local_root_folder_path,
             }
             .into_source();
-            let status = source.can_import().then_some(ImportStatus {
+            let status = ImportStatus {
                 is_importing: row.is_importing,
                 file_count: row.file_count,
                 unmatched_file_count: row.unmatched_file_count,
-            });
+            };
             (source, status)
         })
         .collect())

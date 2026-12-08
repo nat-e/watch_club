@@ -1,5 +1,4 @@
-//! The job that queues an import of the new and changed files of every Source that imports, every
-//! 15 minutes.
+//! The job that queues an import of the new and changed files of every Source, every 15 minutes.
 
 use serde::{Deserialize, Serialize};
 use tracing::Level;
@@ -27,7 +26,7 @@ impl Job for QueueMediaImports {
         let sources = sources::list(&context.db).await?;
 
         let mut queued = 0;
-        for source in sources.iter().filter(|source| source.can_import()) {
+        for source in &sources {
             match media_imports::queue(&context.db, source.id(), ImportScope::NewAndChanged).await {
                 Ok(()) => queued += 1,
                 // The Source is already importing, or was deleted since it was listed

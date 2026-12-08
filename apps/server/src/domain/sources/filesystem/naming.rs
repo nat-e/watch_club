@@ -1,11 +1,14 @@
-//! What a file's path names: its Movie's title, year and IDs, or its TV Show's and the TV Show
-//! Episodes it holds, and which files and folders an import skips.
+//! What a file's path names: its Movie's title, year and IDs, its TV Show's and the TV Show
+//! Episodes it holds, or its Sports Event's and the Part it holds, and which files and folders an
+//! import skips.
 //!
 //! A port of Jellyfin's naming rules, through Phoenix: `CleanDateTimes` takes the year out of a
 //! file's name, `CleanStrings` strips the quality and release details around the title, the
 //! bracket forms, such as `{tmdb-603}`, give the IDs, `EpisodeExpressions` read a TV Show
 //! Episode's season and number, such as `S01E02`, and `SeasonPathParser` tells a season's folder.
-//! They need lookarounds, so they use `fancy-regex` rather than the regex crate.
+//! Sportarr's names give a Sports Event's sportarr.net ID and Part, such as
+//! `sportarr-ev-369605` and `pt2`. They need lookarounds, so they use `fancy-regex` rather than
+//! the regex crate.
 
 use std::{path::Path, sync::LazyLock};
 
@@ -13,8 +16,11 @@ use fancy_regex::Regex;
 
 use crate::{
     domain::contents::{
-        matching::{EpisodeIdentity, MovieIdentity, TvShowEpisodesIdentity, TvShowIdentity},
-        metadata::TmdbId,
+        matching::{
+            EpisodeIdentity, MovieIdentity, SportsEventIdentity, TvShowEpisodesIdentity,
+            TvShowIdentity,
+        },
+        metadata::{SportarrId, TmdbId},
     },
     utils::filesystem::{extension, stem},
 };
@@ -145,6 +151,17 @@ static BRACKET_ID: LazyLock<Regex> = LazyLock::new(|| {
 /// An IMDb ID on its own, which says what it is, unlike a TMDB ID
 static BARE_IMDB_ID: LazyLock<Regex> = LazyLock::new(|| regex(r"tt\d{7,8}"));
 
+/// A sportarr.net ID, as Sportarr writes it in its names: `sportarr-ev-369605`, whose group is
+/// the ID, `ev-369605`
+static SPORTARR_ID: LazyLock<Regex> = LazyLock::new(|| regex(r"(?i)\bsportarr[-_ ]?(ev-\d+)\b"));
+
+/// The Part of a Sports Event that a name gives, as Sportarr writes it, `pt2`, or as people do,
+/// `Part 2`, with the separator before it, such as Sportarr's ` - `, so that removing it leaves
+/// the title around it whole. Its group is the Part's number
+static SPORTS_EVENT_PART: LazyLock<Regex> = LazyLock::new(|| {
+    regex(r"(?i)(?:^|\s+-\s+|[ _.\-\(\[])(?:pt|part)[ _.\-]?([0-9]{1,2})(?=[ _.\-\)\]]|$)")
+});
+
 /// Jellyfin's `EpisodeExpressions` that give a season and an episode number, in Jellyfin's order:
 /// the first that matches a file's name wins. Each runs on the name after a `/`, which their `.*/`
 /// expects. Those that give no season, such as an air date or an absolute number, are left out:
@@ -245,20 +262,59 @@ pub(super) fn movie_identity(path: &Path) -> MovieIdentity {
         .and_then(|name| name.to_str())
         .unwrap_or("");
     let (title, year) = title_and_year(file_name);
-    // A `Movie (Year)/file` folder names the year when the file's name leaves it out
-    let folder_year = path
-        .parent()
-        .and_then(Path::file_name)
-        .and_then(|folder| folder.to_str())
-        .and_then(|folder| title_and_year(folder).1);
     let ids = PathIds::read(&path.to_string_lossy());
 
+    // A `Movie (Year)/file` folder names the year when the file's name leaves it out
     MovieIdentity {
         tmdb_id: ids.tmdb,
         imdb_id: ids.imdb,
         title,
-        year: year.or(folder_year),
+        year: year.or_else(|| folder_year(path)),
     }
+}
+
+/// Returns what a video's path says of its Sports Event: the Part its name gives, such as `pt2`,
+/// the title and year the rest of its name gives, the year its folder's name gives when its own
+/// has none, and the sportarr.net ID written anywhere in the path, such as `sportarr-ev-369605`.
+///
+/// A name gives no Part's name, which only Sportarr knows.
+pub(super) fn sports_event_identity(path: &Path) -> SportsEventIdentity {
+    let file_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("");
+    let part_number = SPORTS_EVENT_PART
+        .captures(file_name)
+        .ok()
+        .flatten()
+        .and_then(|found| found[1].parse().ok())
+        .filter(|&number| number > 0);
+    let path_text = path.to_string_lossy();
+    let sportarr_id = SPORTARR_ID
+        .captures(path_text.as_ref())
+        .ok()
+        .flatten()
+        .map(|found| SportarrId::new(found[1].to_lowercase()));
+
+    // Neither the Part nor the ID is part of the title, which the search for the Sports Event takes
+    let without_part = SPORTS_EVENT_PART.replace_all(file_name, "");
+    let without_id = SPORTARR_ID.replace_all(without_part.as_ref(), "");
+    let (title, year) = title_and_year(&without_id);
+
+    // A `Season 2024/file` folder names the year when the file's name leaves it out
+    SportsEventIdentity {
+        sportarr_id,
+        title,
+        year: year.or_else(|| folder_year(path)),
+        part_number,
+        part_name: None,
+    }
+}
+
+/// Returns the year the name of the video's folder gives, such as 1999 for `The Matrix (1999)`.
+fn folder_year(path: &Path) -> Option<i16> {
+    let folder = path.parent()?.file_name()?.to_str()?;
+    title_and_year(folder).1
 }
 
 /// Returns what a video's path says of its TV Show Episodes: the season and number of each, and
@@ -689,6 +745,64 @@ mod tests {
                     imdb_id: None,
                     title: Some(title.to_owned()),
                     year,
+                },
+                "{path}"
+            );
+        }
+    }
+
+    #[test]
+    fn reads_what_a_path_says_of_its_sports_event_and_the_part_it_holds() {
+        // Sportarr's names, and a release's, whose folder gives its year
+        let paths = [
+            (
+                "/sports/WRC/Season 2024/WRC - S2024E04 - pt2 - WRC Croatia Rally - Saturday - \
+                 sportarr-ev-369605.mkv",
+                Some("ev-369605"),
+                "WRC - S2024E04 - WRC Croatia Rally - Saturday",
+                Some(2024),
+                Some(2),
+            ),
+            (
+                "/sports/UFC/UFC - s2025e002 - UFC 311 - 1080p - Sportarr-EV-028133.mkv",
+                Some("ev-028133"),
+                "UFC - s2025e002 - UFC 311",
+                None,
+                None,
+            ),
+            (
+                "/sports/UFC 294 (2023)/UFC.294.Part.1.Prelims.1080p.WEB-DL.H264-GROUP.mp4",
+                None,
+                "UFC 294 Prelims",
+                Some(2023),
+                Some(1),
+            ),
+            (
+                "/sports/UFC.328.Prelims.2026.1080p.WEB-DL.mp4",
+                None,
+                "UFC 328 Prelims",
+                Some(2026),
+                None,
+            ),
+            // A word that only starts with `part` gives no Part
+            (
+                "/sports/Partizan vs Crvena Zvezda 2024.mkv",
+                None,
+                "Partizan vs Crvena Zvezda",
+                Some(2024),
+                None,
+            ),
+        ];
+
+        for (path, sportarr_id, title, year, part_number) in paths {
+            assert_eq!(
+                sports_event_identity(Path::new(path)),
+                SportsEventIdentity {
+                    sportarr_id: sportarr_id.map(SportarrId::new),
+                    title: Some(title.to_owned()),
+                    year,
+                    part_number,
+                    part_name: None,
                 },
                 "{path}"
             );

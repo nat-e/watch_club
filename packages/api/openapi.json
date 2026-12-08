@@ -4050,7 +4050,7 @@
             }
           },
           "404": {
-            "description": "There's no Source that imports with this ID",
+            "description": "There's no Source with this ID",
             "content": {
               "application/json": {
                 "schema": {
@@ -7544,7 +7544,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/ImportStatus",
-                "description": "What its imports brought in, null when it can't import yet, and null in the answer to a\nsave, which only `GET /sources` fills"
+                "description": "What its imports brought in, null in the answer to a save, which only `GET /sources` fills"
               },
               {
                 "type": "null"
@@ -7616,7 +7616,7 @@
                 "oneOf": [
                   {
                     "$ref": "#/components/schemas/ImportStatus",
-                    "description": "What its imports brought in, null when it can't import yet, and null in the answer to a\nsave, which only `GET /sources` fills"
+                    "description": "What its imports brought in, null in the answer to a save, which only `GET /sources`\nfills"
                   },
                   {
                     "type": "null"
