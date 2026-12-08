@@ -223,7 +223,7 @@ function ContentHeader({
             <ul className="flex flex-wrap justify-center gap-1 @3xl:justify-start">
               {content.genres.map(genre => (
                 <li key={genre}>
-                  <Badge variant="secondary" className="border-border">
+                  <Badge variant="secondary" size="sm">
                     {genreNames[genre]}
                   </Badge>
                 </li>

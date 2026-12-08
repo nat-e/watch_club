@@ -118,7 +118,7 @@ function InvitationCard({invitation}: {invitation: Invitation}) {
           <DropdownMenuTrigger
             render={
               <Button
-                variant="outline"
+                variant="secondary"
                 size="icon"
                 aria-label={t($ => $.web.invitations.actions)}
               />

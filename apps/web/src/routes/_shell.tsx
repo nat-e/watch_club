@@ -16,6 +16,7 @@ import {useEffect} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
 import {Avatar, AvatarFallback} from '@/components/ui/avatar';
+import {Badge} from '@/components/ui/badge';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -34,7 +35,6 @@ import {
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
-  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
@@ -191,14 +191,16 @@ function SectionLink({
         }
       >
         <Icon />
-        <span>{label}</span>
-        {count > 0 && <span className="sr-only">{countLabel}</span>}
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        {count > 0 && (
+          <>
+            <Badge variant="highlight" size="sm" aria-hidden="true">
+              {count}
+            </Badge>
+            <span className="sr-only">{countLabel}</span>
+          </>
+        )}
       </SidebarMenuButton>
-      {count > 0 && (
-        <SidebarMenuBadge aria-hidden="true" className="bg-primary text-primary-foreground">
-          {count}
-        </SidebarMenuBadge>
-      )}
     </SidebarMenuItem>
   );
 }
@@ -227,8 +229,8 @@ function UserMenu({user}: {user: CurrentUser}) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<SidebarMenuButton size="lg" />}>
-        <Avatar size="sm">
-          <AvatarFallback>{initial}</AvatarFallback>
+        <Avatar>
+          <AvatarFallback userId={user.id}>{initial}</AvatarFallback>
         </Avatar>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate font-medium">{user.username}</span>

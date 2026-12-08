@@ -91,12 +91,12 @@ function UserRow({user}: {user: User}) {
       <TableCell className="max-w-0">
         <div className="flex items-center gap-3">
           <Avatar>
-            <AvatarFallback>{initial}</AvatarFallback>
+            <AvatarFallback userId={user.id}>{initial}</AvatarFallback>
           </Avatar>
           <div className="flex min-w-0 flex-col gap-1">
             <span className="truncate font-semibold">{user.username}</span>
             {user.is_instance_administrator && (
-              <Badge variant="secondary">
+              <Badge variant="highlight">
                 <ShieldIcon />
                 {t($ => $.core.user.instanceAdministrator)}
               </Badge>
@@ -112,7 +112,7 @@ function UserRow({user}: {user: User}) {
           <DropdownMenuTrigger
             render={
               <Button
-                variant="outline"
+                variant="secondary"
                 size="icon"
                 aria-label={t($ => $.web.users.actionsFor, {username: user.username})}
               />

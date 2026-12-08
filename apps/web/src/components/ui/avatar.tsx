@@ -16,7 +16,8 @@ function Avatar({
       data-slot="avatar"
       data-size={size}
       className={cn(
-        "group/avatar relative flex size-8 shrink-0 rounded-full select-none after:absolute after:inset-0 after:rounded-full after:border after:border-border after:mix-blend-darken data-[size=lg]:size-10 data-[size=sm]:size-6 dark:after:mix-blend-lighten",
+        // The Phoenix app's sizes: sm, md, which is the default, and lg
+        "group/avatar relative flex size-7 shrink-0 overflow-hidden rounded-full font-semibold select-none data-[size=lg]:size-10 data-[size=sm]:size-5",
         className
       )}
       {...props}
@@ -37,15 +38,54 @@ function AvatarImage({ className, ...props }: AvatarPrimitive.Image.Props) {
   )
 }
 
+/**
+ * The colors of avatars without a picture, as in the Phoenix app: each User keeps one, which tells
+ * them apart. Raw palette colors, kept in this component, rather than the theme's tokens
+ */
+const AVATAR_COLORS = [
+  "bg-blue-500",
+  "bg-emerald-500",
+  "bg-amber-500",
+  "bg-red-500",
+  "bg-violet-500",
+  "bg-cyan-500",
+  "bg-lime-500",
+  "bg-orange-500",
+  "bg-pink-500",
+  "bg-indigo-500",
+  "bg-teal-500",
+  "bg-purple-500",
+  "bg-green-500",
+  "bg-rose-500",
+  "bg-sky-500",
+  "bg-lime-600",
+  "bg-red-600",
+  "bg-violet-600",
+  "bg-emerald-600",
+  "bg-amber-600",
+]
+
+/** Returns the color of the avatar of the User with this ID, the same each time. */
+function avatarColor(userId: string): string {
+  let hash = 0
+  for (const character of userId) {
+    hash = (hash * 31 + (character.codePointAt(0) ?? 0)) % 2_147_483_647
+  }
+  return AVATAR_COLORS[hash % AVATAR_COLORS.length] ?? "bg-blue-500"
+}
+
+/** The initial of a User without a picture, on their color, which their ID picks. */
 function AvatarFallback({
   className,
+  userId,
   ...props
-}: AvatarPrimitive.Fallback.Props) {
+}: AvatarPrimitive.Fallback.Props & { userId: string }) {
   return (
     <AvatarPrimitive.Fallback
       data-slot="avatar-fallback"
       className={cn(
-        "flex size-full items-center justify-center rounded-full bg-muted text-sm text-muted-foreground group-data-[size=sm]/avatar:text-xs",
+        "flex size-full items-center justify-center rounded-full text-base leading-none text-white group-data-[size=lg]/avatar:text-lg group-data-[size=sm]/avatar:text-sm",
+        avatarColor(userId),
         className
       )}
       {...props}
