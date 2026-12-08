@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.19](https://github.com/nat-e/watch_club/compare/v0.1.18...v0.1.19) (2026-12-08)
+
+
+### Bug Fixes
+
+* **deps:** update dependency ash_authentication to v4.15.2 [security] ([#184](https://github.com/nat-e/watch_club/issues/184)) ([581dcf2](https://github.com/nat-e/watch_club/commit/581dcf29cfb2870dced1fffbb9e489a0b4b5e4c1))
+* **deps:** update dependency ash_authentication to v4.15.3 [security] ([#191](https://github.com/nat-e/watch_club/issues/191)) ([2e7bce6](https://github.com/nat-e/watch_club/commit/2e7bce630b4fe1d216d66fc6badc83d1786de44e))
+
 ## [0.1.18](https://github.com/nat-e/watch_club/compare/v0.1.17...v0.1.18) (2026-11-28)
 
 
