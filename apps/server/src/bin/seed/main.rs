@@ -206,8 +206,8 @@ async fn seed_catalog_folder(
     });
     if has_folder_source {
         println!(
-            "The database already has a Filesystem Source of {:?}",
-            folder.media_type
+            "The dev catalog's folder {} wasn't added, as the database has a Filesystem Source of its Media Type",
+            folder.path
         );
         return Ok(());
     }
