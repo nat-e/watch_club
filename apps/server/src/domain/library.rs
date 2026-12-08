@@ -1,7 +1,9 @@
 //! The Library: the Content available on the Instance, through the Media Files that Sources bring.
 //!
-//! This domain keeps the Media Files, the Parts of Media they hold and their Subtitle Files. Media
-//! Imports, in `sources`, decide which files to save and their Media, and save them here.
+//! This domain keeps the Media Files, their tracks, the Parts of Media they hold and their Subtitle
+//! Files. A Media Import, in `sources`, lists its Source's files and hands them to
+//! `media_files::import`, which reads the new and changed videos, matches the new ones to their
+//! Movie and saves them.
 
 pub mod media_files;
 pub mod tracks;

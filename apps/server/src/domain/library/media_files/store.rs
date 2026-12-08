@@ -3,7 +3,7 @@
 //! An import saves them in batches: each statement takes a whole batch with `UNNEST`, so a batch
 //! costs a few statements rather than a few per file.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use anyhow::Context;
 use jiff_sqlx::ToSqlx;
@@ -11,7 +11,7 @@ use sqlx::postgres::types::PgInterval;
 use sqlx_otel::QueryAnnotateExt;
 use uuid::Uuid;
 
-use super::disk::{FileStamp, SubtitleFile};
+use super::disk::FileStamp;
 use crate::{
     db::{Pool, Transaction},
     domain::{
@@ -26,7 +26,7 @@ use crate::{
 pub(super) struct SavedMediaFile {
     pub stamp: FileStamp,
     /// The `FileStamp` of each of its Subtitle Files, by path
-    pub subtitle_files: HashMap<String, FileStamp>,
+    pub subtitle_files: BTreeMap<String, FileStamp>,
 }
 
 /// A file to save as a Media File, with what the disk says of it and what it holds.
@@ -35,8 +35,8 @@ pub(super) struct MediaFileToSave {
     /// Relative to the Source's folder
     pub path: String,
     pub stamp: FileStamp,
-    /// Every subtitle file next to it, as the disk has them now
-    pub subtitle_files: Vec<SubtitleFile>,
+    /// The `FileStamp` of every subtitle file next to it, by path, as the disk has them now
+    pub subtitle_files: BTreeMap<String, FileStamp>,
     pub video: VideoUpdate,
 }
 
@@ -97,7 +97,7 @@ pub(super) async fn list_saved(
     .await
     .context("failed to list the Source's Subtitle Files")?;
 
-    let mut subtitle_files_by_file: HashMap<Uuid, HashMap<String, FileStamp>> = HashMap::new();
+    let mut subtitle_files_by_file: HashMap<Uuid, BTreeMap<String, FileStamp>> = HashMap::new();
     for subtitle_file in subtitle_files {
         subtitle_files_by_file
             .entry(subtitle_file.media_file_id)
@@ -176,9 +176,14 @@ pub(super) async fn save(
     let mut transaction = db.begin().await.context("failed to start a transaction")?;
 
     let file_ids = save_files(&mut transaction, source_id, files).await?;
-    save_parts(&mut transaction, files, &file_ids).await?;
-    save_tracks(&mut transaction, files, &file_ids).await?;
-    let counts = save_subtitle_files(&mut transaction, files, &file_ids).await?;
+    // A file whose row is gone, as when its Source was deleted meanwhile, has nothing left to save
+    let saved: Vec<SavedFile> = files
+        .iter()
+        .filter_map(|file| Some((*file_ids.get(&file.path)?, file)))
+        .collect();
+    save_parts(&mut transaction, &saved).await?;
+    save_tracks(&mut transaction, &saved).await?;
+    let counts = save_subtitle_files(&mut transaction, &saved).await?;
 
     transaction
         .commit()
@@ -186,6 +191,9 @@ pub(super) async fn save(
         .context("failed to save the Media Files")?;
     Ok(counts)
 }
+
+/// A file of the batch, with the ID of its Media File.
+type SavedFile<'a> = (Uuid, &'a MediaFileToSave);
 
 impl VideoUpdate {
     /// Returns what reading the video found, or None when it wasn't read.
@@ -270,30 +278,22 @@ async fn save_files(
     Ok(saved.into_iter().map(|row| (row.path, row.id)).collect())
 }
 
-/// Gives the new files the first Part of their Media, or none when they're Unmatched. The others
-/// keep theirs.
-async fn save_parts(
-    transaction: &mut Transaction,
-    files: &[MediaFileToSave],
-    file_ids: &HashMap<String, Uuid>,
-) -> anyhow::Result<()> {
-    let mut new_file_ids = Vec::new();
-    let mut matched_file_ids = Vec::new();
-    let mut matched_media_ids = Vec::new();
-    for file in files {
-        let VideoUpdate::New { media_id, .. } = &file.video else {
-            continue;
-        };
-        let Some(&file_id) = file_ids.get(&file.path) else {
-            continue;
-        };
-        new_file_ids.push(file_id);
-        if let Some(media_id) = media_id {
-            matched_file_ids.push(file_id);
-            matched_media_ids.push(*media_id);
+/// Gives the new files that matched the first Part of their Media. The others keep theirs, or
+/// stay Unmatched.
+async fn save_parts(transaction: &mut Transaction, files: &[SavedFile<'_>]) -> anyhow::Result<()> {
+    let mut matched_file_ids = Vec::with_capacity(files.len());
+    let mut matched_media_ids = Vec::with_capacity(files.len());
+    for (file_id, file) in files {
+        if let VideoUpdate::New {
+            media_id: Some(media_id),
+            ..
+        } = file.video
+        {
+            matched_file_ids.push(*file_id);
+            matched_media_ids.push(media_id);
         }
     }
-    if new_file_ids.is_empty() {
+    if matched_file_ids.is_empty() {
         return Ok(());
     }
 
@@ -333,17 +333,6 @@ async fn save_parts(
     .await
     .context("failed to save the Parts of the Media the files hold")?;
 
-    // A file saved since the import listed what's saved, by another import, may hold a Part
-    // already
-    sqlx::query!(
-        "DELETE FROM media_file_parts WHERE media_file_id = ANY($1)",
-        &new_file_ids,
-    )
-    .with_operation("DELETE", "media_file_parts")
-    .execute(&mut *transaction)
-    .await
-    .context("failed to delete the former Parts of the Media Files")?;
-
     // A Media gone before the lock has no Part, which leaves its file Unmatched
     sqlx::query!(
         r#"
@@ -364,14 +353,10 @@ async fn save_parts(
 }
 
 /// Replaces the Video and Audio Tracks of the files whose video was read.
-async fn save_tracks(
-    transaction: &mut Transaction,
-    files: &[MediaFileToSave],
-    file_ids: &HashMap<String, Uuid>,
-) -> anyhow::Result<()> {
+async fn save_tracks(transaction: &mut Transaction, files: &[SavedFile<'_>]) -> anyhow::Result<()> {
     let read: Vec<(Uuid, &VideoContents)> = files
         .iter()
-        .filter_map(|file| Some((*file_ids.get(&file.path)?, file.video.contents()?)))
+        .filter_map(|(file_id, file)| Some((*file_id, file.video.contents()?)))
         .collect();
     if read.is_empty() {
         return Ok(());
@@ -537,26 +522,21 @@ async fn insert_audio_tracks(
 /// those that are gone from their folder.
 async fn save_subtitle_files(
     transaction: &mut Transaction,
-    files: &[MediaFileToSave],
-    file_ids: &HashMap<String, Uuid>,
+    files: &[SavedFile<'_>],
 ) -> anyhow::Result<SavedCounts> {
-    let mut saved_file_ids = Vec::with_capacity(files.len());
+    let saved_file_ids: Vec<Uuid> = files.iter().map(|(file_id, _)| *file_id).collect();
     let mut media_file_ids = Vec::new();
     let mut paths = Vec::new();
     let mut sizes = Vec::new();
     let mut modified_at = Vec::new();
     let mut changed_at = Vec::new();
-    for file in files {
-        let Some(&file_id) = file_ids.get(&file.path) else {
-            continue;
-        };
-        saved_file_ids.push(file_id);
-        for subtitle_file in &file.subtitle_files {
-            media_file_ids.push(file_id);
-            paths.push(subtitle_file.path.as_str());
-            sizes.push(subtitle_file.stamp.size);
-            modified_at.push(subtitle_file.stamp.modified_at.to_sqlx());
-            changed_at.push(subtitle_file.stamp.changed_at.to_sqlx());
+    for (file_id, file) in files {
+        for (path, stamp) in &file.subtitle_files {
+            media_file_ids.push(*file_id);
+            paths.push(path.as_str());
+            sizes.push(stamp.size);
+            modified_at.push(stamp.modified_at.to_sqlx());
+            changed_at.push(stamp.changed_at.to_sqlx());
         }
     }
 

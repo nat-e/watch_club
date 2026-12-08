@@ -9,15 +9,12 @@
 mod disk;
 mod store;
 
-use std::{
-    collections::{HashMap, HashSet},
-    path::Path,
-};
+use std::{collections::HashSet, path::Path};
 
 use tracing::Level;
 
 use self::{
-    disk::{FileStamp, SubtitleFile, VideoFiles},
+    disk::VideoFiles,
     store::{MediaFileToSave, SavedMediaFile, VideoUpdate},
 };
 use super::tracks;
@@ -59,9 +56,9 @@ pub enum ImportScope {
 /// What an import did, which its Source's import logs.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ImportCounts {
-    /// The videos read, new or changed
+    /// The videos read and saved, new or changed
     pub read: u64,
-    /// The new videos matched to their Movie, and those Unmatched
+    /// The new videos saved matched to their Movie, and those saved Unmatched
     pub matched: u64,
     pub unmatched: u64,
     /// The videos left for the next import, as WatchClub couldn't see, read or match them
@@ -69,7 +66,7 @@ pub struct ImportCounts {
     /// The Media Files and Subtitle Files removed, as they're gone
     pub media_files_removed: u64,
     pub subtitle_files_removed: u64,
-    /// The Subtitle Files saved, new or changed
+    /// The rows of Subtitle Files written for the files saved, changed or not
     pub subtitle_files_saved: u64,
 }
 
@@ -185,10 +182,10 @@ async fn identify_candidate(
 ) -> Identified {
     let files = match disk::check_video(folder, &candidate.path).await {
         Ok(files) => files,
-        Err(error) => return skip(candidate, "couldn't see the file", &error),
+        Err(error) => return skip(candidate, "file not seen", &error),
     };
-    let subtitle_files_changed = saved_file
-        .is_none_or(|saved| saved.subtitle_files != stamps_by_path(&files.subtitle_files));
+    let subtitle_files_changed =
+        saved_file.is_none_or(|saved| saved.subtitle_files != files.subtitle_files);
     let reads_video = match saved_file {
         None => true,
         Some(saved) => scope == ImportScope::All || saved.stamp != files.stamp,
@@ -200,14 +197,14 @@ async fn identify_candidate(
     let video = if reads_video {
         let contents = match tracks::read_video(&folder.join(&candidate.path)).await {
             Ok(contents) => contents,
-            Err(error) => return skip(candidate, "couldn't read the video", &error),
+            Err(error) => return skip(candidate, "video not read", &error),
         };
         if saved_file.is_some() {
             VideoUpdate::Changed(contents)
         } else {
             match matching::match_movie(db, metadata_providers, &candidate.identity).await {
                 Ok(media_id) => VideoUpdate::New { contents, media_id },
-                Err(error) => return skip(candidate, "couldn't find the video's Movie", &error),
+                Err(error) => return skip(candidate, "Movie not found", &error),
             }
         }
     } else {
@@ -226,22 +223,16 @@ async fn identify_candidate(
     }))
 }
 
-/// Returns the `FileStamp` of each subtitle file by path, as the saved ones are.
-fn stamps_by_path(subtitle_files: &[SubtitleFile]) -> HashMap<String, FileStamp> {
-    subtitle_files
-        .iter()
-        .map(|subtitle_file| (subtitle_file.path.clone(), subtitle_file.stamp))
-        .collect()
-}
-
-/// Logs why the candidate is left for the next import, and returns `Identified::Skipped`.
+/// Logs why the candidate is left for the next import, such as "video not read", and returns
+/// `Identified::Skipped`.
 fn skip(candidate: &ImportCandidate, reason: &str, error: &dyn std::fmt::Display) -> Identified {
     tracing::event!(
         name: "library.import.skipped",
         Level::WARN,
         file.path = %candidate.path,
+        import.skip_reason = reason,
         exception.message = %format_args!("{error:#}"),
-        "skipped a file, which the next import tries again: {reason}",
+        "skipped a file, which the next import tries again",
     );
     Identified::Skipped
 }

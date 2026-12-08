@@ -2,15 +2,11 @@
 //! folders: real ones, as imports read them with ffprobe.
 
 use std::{
+    fs,
     path::{Path, PathBuf},
-    process::Command,
+    process::{self, Command},
     sync::LazyLock,
 };
-
-use tempfile::TempDir;
-
-/// The folder of the videos, kept until the tests end
-static FOLDER: LazyLock<TempDir> = LazyLock::new(|| TempDir::new().unwrap());
 
 /// A video of 1 second, with a French Audio Track titled "Français VFQ"
 static SHORT: LazyLock<PathBuf> = LazyLock::new(|| make("short.mkv", 1));
@@ -29,9 +25,14 @@ pub fn long() -> &'static Path {
     &LONG
 }
 
-/// Makes the video with ffmpeg, with its built-in encoders, and returns its path.
+/// Makes the video with ffmpeg, with its built-in encoders, and returns its path, in the folder
+/// Cargo keeps for the tests' files, which each run writes again.
 fn make(name: &str, seconds: u32) -> PathBuf {
-    let path = FOLDER.path().join(name);
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("videos");
+    fs::create_dir_all(&folder).unwrap();
+    let path = folder.join(name);
+    // Written aside, then moved, so that two test runs at once don't read a half-written video
+    let partial = folder.join(format!("{}.{name}", process::id()));
     let output = Command::new("ffmpeg")
         .args(["-hide_banner", "-loglevel", "error", "-y"])
         .args(["-f", "lavfi", "-i"])
@@ -45,7 +46,7 @@ fn make(name: &str, seconds: u32) -> PathBuf {
             "-metadata:s:a:0",
             "title=Français VFQ",
         ])
-        .arg(&path)
+        .arg(&partial)
         .output()
         .expect("ffmpeg runs, as mise installs it");
     assert!(
@@ -53,5 +54,6 @@ fn make(name: &str, seconds: u32) -> PathBuf {
         "ffmpeg failed: {}",
         String::from_utf8_lossy(&output.stderr)
     );
+    fs::rename(&partial, &path).unwrap();
     path
 }

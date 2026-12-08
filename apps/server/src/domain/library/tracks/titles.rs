@@ -75,28 +75,42 @@ const RELEASE_WORDS: &[&str] = &[
 ];
 const RELEASE_NAME_MIN_WORDS: usize = 5;
 
-/// The single-word names of languages, in English and in each language itself, such as "french",
-/// "francais" or "deutsch", in lowercase and without accents, by their two-letter code. Words that
-/// name a region too, such as "latin", count as regions
+/// The names of languages, in English and in each language itself, such as "french", "francais",
+/// "deutsch" or "norwegian bokmal", in lowercase and without accents, by their two-letter code. A
+/// name of several words also counts by its last one, such as "greek" for ISO's "Modern Greek",
+/// unless that's another language's name. Words that name a region too, such as "latin", count as
+/// regions
 static LANGUAGE_NAMES: LazyLock<HashMap<String, &'static str>> = LazyLock::new(|| {
-    let mut names = HashMap::new();
-    for language in isolang::languages() {
-        let Some(code) = language.to_639_1() else {
-            continue;
-        };
-        for name in [Some(language.to_name()), language.to_autonym()]
-            .into_iter()
-            .flatten()
-        {
-            let name = fold(name);
-            let is_one_word = !name.is_empty() && !name.contains(char::is_whitespace);
-            if is_one_word && region_of(&name).is_none() {
-                names.entry(name).or_insert(code);
-            }
+    let names: Vec<(Vec<String>, &'static str)> = isolang::languages()
+        .filter_map(|language| Some((language, language.to_639_1()?)))
+        .flat_map(|(language, code)| {
+            [Some(language.to_name()), language.to_autonym()]
+                .into_iter()
+                .flatten()
+                .map(move |name| (words_of(name), code))
+        })
+        .filter(|(words, _)| !words.is_empty())
+        .collect();
+
+    let mut by_name = HashMap::new();
+    for (words, code) in &names {
+        let name = words.join(" ");
+        if region_of(&name).is_none() {
+            by_name.entry(name).or_insert(*code);
         }
     }
-    names
+    for (words, code) in &names {
+        if let [_, .., last] = words.as_slice()
+            && region_of(last).is_none()
+        {
+            by_name.entry(last.clone()).or_insert(*code);
+        }
+    }
+    by_name
 });
+
+/// The most words a language's name has, such as "norwegian bokmal"
+const LANGUAGE_NAME_MAX_WORDS: usize = 3;
 
 /// The words of a track's title, in lowercase and without accents. A title that is a release's
 /// name has none: its words say nothing about the track.
@@ -142,12 +156,7 @@ impl Title {
         let title_code = self.language_code();
         let tag = tag
             .and_then(canonical_tag)
-            .or_else(|| {
-                self.words
-                    .iter()
-                    .find_map(|word| language_named(word))
-                    .map(str::to_owned)
-            })
+            .or_else(|| self.language_named().map(str::to_owned))
             .or_else(|| title_code.clone())?;
         let language = language_of(&tag);
 
@@ -172,6 +181,16 @@ impl Title {
             Some(region) => canonical_tag(&format!("{language}-{region}")).or(Some(tag)),
             None => Some(tag),
         }
+    }
+
+    /// Returns the two-letter code of the language the title names, such as `nb` for "Norwegian
+    /// Bokmål", trying the names of several words first.
+    fn language_named(&self) -> Option<&'static str> {
+        (1..=LANGUAGE_NAME_MAX_WORDS).rev().find_map(|size| {
+            self.words
+                .windows(size)
+                .find_map(|words| LANGUAGE_NAMES.get(&words.join(" ")).copied())
+        })
     }
 
     /// Returns whether the title says the track is a commentary.
@@ -222,9 +241,14 @@ fn region_of(word: &str) -> Option<&'static str> {
     find(REGIONS, word)
 }
 
-/// Returns the two-letter code of the language the word names, such as `fr` for "francais".
-fn language_named(word: &str) -> Option<&'static str> {
-    LANGUAGE_NAMES.get(word).copied()
+/// Returns the words of a name, in lowercase and without accents: "Norwegian Bokmål" → `norwegian`,
+/// `bokmal`.
+fn words_of(name: &str) -> Vec<String> {
+    fold(name)
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 /// Returns whether the word is one that only a release's name has, such as `1080p` or `x264`.
@@ -265,6 +289,9 @@ mod tests {
         assert_eq!(language(None, "Français").as_deref(), Some("fr"));
         assert_eq!(language(None, "Deutsch").as_deref(), Some("de"));
         assert_eq!(language(Some("und"), "Spanish").as_deref(), Some("es"));
+        assert_eq!(language(None, "Greek").as_deref(), Some("el"));
+        assert_eq!(language(None, "Norwegian Bokmål").as_deref(), Some("nb"));
+        assert_eq!(language(None, "Norwegian").as_deref(), Some("no"));
     }
 
     #[test]

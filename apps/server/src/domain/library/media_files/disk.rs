@@ -2,10 +2,11 @@
 //! it, which tell whether it changed since its last import.
 
 use std::{
+    collections::BTreeMap,
     fs::{self, Metadata},
     io,
     os::unix::fs::MetadataExt,
-    path::{Path, PathBuf},
+    path::Path,
     time::SystemTime,
 };
 
@@ -29,20 +30,13 @@ pub(super) struct FileStamp {
     pub changed_at: Timestamp,
 }
 
-/// A subtitle file next to a video, as the disk has it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct SubtitleFile {
-    /// Relative to the Source's folder, like its video's
-    pub path: String,
-    pub stamp: FileStamp,
-}
-
 /// A video as the disk has it, with the subtitle files next to it.
 #[derive(Debug)]
 pub(super) struct VideoFiles {
     pub stamp: FileStamp,
-    /// In path order
-    pub subtitle_files: Vec<SubtitleFile>,
+    /// The `FileStamp` of each subtitle file, by its path, relative to the Source's folder like
+    /// the video's
+    pub subtitle_files: BTreeMap<String, FileStamp>,
 }
 
 /// Returns the `FileStamp` of the video at the path, relative to the folder, and its subtitle files:
@@ -108,7 +102,7 @@ fn check_video_blocking(folder: &Path, path: &str) -> io::Result<VideoFiles> {
 
     let subfolder = Path::new(path).parent().unwrap_or(Path::new(""));
     let video_stem = stem(file_name(path)).to_lowercase();
-    let mut subtitle_files = Vec::new();
+    let mut subtitle_files = BTreeMap::new();
     for entry in fs::read_dir(folder.join(subfolder))? {
         let entry = entry?;
         let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
@@ -122,13 +116,10 @@ fn check_video_blocking(folder: &Path, path: &str) -> io::Result<VideoFiles> {
             continue;
         }
         if let Ok(metadata) = entry.metadata() {
-            subtitle_files.push(SubtitleFile {
-                path: path_in(subfolder, &name),
-                stamp: FileStamp::from_metadata(&metadata),
-            });
+            let path = subfolder.join(&name).to_string_lossy().into_owned();
+            subtitle_files.insert(path, FileStamp::from_metadata(&metadata));
         }
     }
-    subtitle_files.sort_by(|one, other| one.path.cmp(&other.path));
 
     Ok(VideoFiles {
         stamp: FileStamp::from_metadata(&metadata),
@@ -157,12 +148,6 @@ fn is_subtitle_of(file_name: &str, video_stem: &str) -> bool {
 /// Returns the name of the file at this path.
 fn file_name(path: &str) -> &str {
     path.rsplit_once('/').map_or(path, |(_, name)| name)
-}
-
-/// Returns the path of a file in the subfolder, relative to the Source's folder.
-fn path_in(subfolder: &Path, name: &str) -> String {
-    let path: PathBuf = subfolder.join(name);
-    path.to_string_lossy().into_owned()
 }
 
 /// Returns the time as a Timestamp, or None for one outside the range Postgres stores, such as a

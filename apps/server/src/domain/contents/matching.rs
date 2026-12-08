@@ -11,8 +11,8 @@ use jiff::SignedDuration;
 use super::{ExternalContentId, MediaId, metadata::MetadataProviders, store};
 use crate::{db::Pool, domain::contents::metadata::TmdbId};
 
-/// The time after which matching saves a Movie again: an import of all of a Source's files then
-/// saves each of its Movies again, while the files of one Movie fetch it once
+/// The time after which matching saves a Movie again, so that the files of one Movie, which an
+/// import matches one after the other, fetch it once
 const SAVE_AGAIN_AFTER: SignedDuration = SignedDuration::from_mins(15);
 
 /// What a file says of the Movie it holds, which finds the Movie at TMDB.
