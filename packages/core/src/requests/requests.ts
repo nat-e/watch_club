@@ -1,0 +1,209 @@
+/**
+ * Content Requests: Users request a Movie that isn't in the Library, and follow it in My Requests
+ * until it's ready, as both apps show them.
+ */
+import {
+  mutationOptions,
+  type QueryClient,
+  queryOptions,
+  useMutation,
+  useSuspenseQuery,
+} from '@tanstack/react-query';
+import {
+  type ContentRequestStatus,
+  countReadyUnseenRequestsOptions,
+  getAvailabilityOptions,
+  listMyRequestsOptions,
+  markMyRequestsSeen,
+  type RequestedContent,
+  type RequestOnTheWay,
+  requestContent,
+  stopGettingNotified,
+} from '@watchclub/api';
+import {useEffect, useState} from 'react';
+import {useTranslation} from 'react-i18next';
+import {longDate} from '../contents/content';
+
+/** The time between two reloads of a screen that shows a Content Request in progress */
+const REFRESH_INTERVAL_MS = 10_000;
+
+/**
+ * Returns whether a Content Request Status can change at any moment, while a Source looks for its
+ * Content or downloads it, or WatchClub imports it. The screens that show one reload it every 10
+ * seconds.
+ */
+export function isInProgress(status: ContentRequestStatus): boolean {
+  switch (status.kind) {
+    case 'searching':
+    case 'downloading':
+    case 'importing':
+      return true;
+    case 'not_found':
+    case 'not_released':
+    case 'failed':
+    case 'completed':
+      return false;
+  }
+}
+
+/**
+ * Returns the query of what a Content's page offers the User: Play once it's in the Library,
+ * Request, or the status of the Content Request they follow, which it reloads every 10 seconds while
+ * it's in progress.
+ */
+export function availabilityQuery(contentId: string) {
+  return queryOptions({
+    // biome-ignore lint/style/useNamingConvention: the API's path parameters are snake_case
+    ...getAvailabilityOptions({path: {content_id: contentId}}),
+    refetchInterval: query => {
+      const availability = query.state.data;
+      const isRequestInProgress =
+        availability?.kind === 'requested' && isInProgress(availability.status);
+      return isRequestInProgress ? REFRESH_INTERVAL_MS : false;
+    },
+  });
+}
+
+/**
+ * The query of My Requests: the Content Requests the User follows, which it reloads every 10
+ * seconds while one on the way is in progress.
+ */
+export const myRequestsQuery = queryOptions({
+  ...listMyRequestsOptions(),
+  refetchInterval: query => {
+    const onTheWay = query.state.data?.on_the_way ?? [];
+    return onTheWay.some(request => isInProgress(request.status)) ? REFRESH_INTERVAL_MS : false;
+  },
+});
+
+/**
+ * The query of the number of the User's Content Requests completed since they last opened My
+ * Requests, which its link shows.
+ */
+export const readyUnseenCountQuery = queryOptions(countReadyUnseenRequestsOptions());
+
+/**
+ * The mutation that requests a Content for the User: Request Content, or Get Notified once somebody
+ * else requested it. It then reloads what the Content's page offers, and My Requests. Named apart
+ * from the API client's `requestContentMutation`, which doesn't reload them.
+ */
+export const contentRequestMutation = mutationOptions({
+  mutationFn: async (contentId: string) => {
+    // biome-ignore lint/style/useNamingConvention: the API's path parameters are snake_case
+    await requestContent({path: {content_id: contentId}, throwOnError: true});
+  },
+  onSuccess: async (_result, contentId, _onMutateResult, {client}) => {
+    await reloadRequests(client, contentId);
+  },
+});
+
+/**
+ * The mutation that makes the User stop getting notified about a Content's Content Request, which
+ * leaves their My Requests. It then reloads My Requests, and what the Content's page offers.
+ */
+export const stopNotificationsMutation = mutationOptions({
+  mutationFn: async (contentId: string) => {
+    // biome-ignore lint/style/useNamingConvention: the API's path parameters are snake_case
+    await stopGettingNotified({path: {content_id: contentId}, throwOnError: true});
+  },
+  onSuccess: async (_result, contentId, _onMutateResult, {client}) => {
+    await reloadRequests(client, contentId);
+  },
+});
+
+/** Reloads My Requests, and what the Content's page offers, after the User changed what they follow. */
+async function reloadRequests(queryClient: QueryClient, contentId: string): Promise<void> {
+  await Promise.all([
+    queryClient.invalidateQueries({queryKey: availabilityQuery(contentId).queryKey}),
+    queryClient.invalidateQueries({queryKey: myRequestsQuery.queryKey}),
+  ]);
+}
+
+/** A Completed Content Request in My Requests. */
+export interface ReadyRequestItem {
+  content: RequestedContent;
+  /** Whether it was Ready Unseen when My Requests opened, which shows it as new until it closes */
+  isNew: boolean;
+}
+
+/** My Requests, as its screen shows them. */
+export interface MyRequestsScreen {
+  /** The Completed ones: the new ones first, then the last completed first */
+  ready: ReadyRequestItem[];
+  /** The others, the last followed first */
+  onTheWay: RequestOnTheWay[];
+}
+
+/**
+ * Returns My Requests, and saves that the User saw their Completed ones, which no longer count
+ * beside its link. Those that were Ready Unseen when the screen opened stay new until it closes,
+ * even once it reloads them.
+ */
+export function useMyRequests(): MyRequestsScreen {
+  const {data: myRequests} = useSuspenseQuery(myRequestsQuery);
+  const [newContentIds] = useState(
+    () =>
+      new Set(
+        myRequests.ready
+          .filter(request => request.is_ready_unseen)
+          .map(request => request.content.id),
+      ),
+  );
+
+  const markSeen = useMutation({
+    mutationFn: async () => {
+      await markMyRequestsSeen({throwOnError: true});
+    },
+    onSuccess: (_result, _variables, _onMutateResult, {client}) => {
+      client.setQueryData(readyUnseenCountQuery.queryKey, {count: 0});
+    },
+  });
+  const hasNewRequests = newContentIds.size > 0;
+  const {mutate: saveSeen} = markSeen;
+  useEffect(() => {
+    if (hasNewRequests) {
+      saveSeen();
+    }
+  }, [hasNewRequests, saveSeen]);
+
+  const ready = myRequests.ready.map(request => ({
+    content: request.content,
+    isNew: newContentIds.has(request.content.id),
+  }));
+  // Stable, so the new ones lead, as when the screen opened
+  ready.sort((first, second) => Number(second.isNew) - Number(first.isNew));
+  return {ready, onTheWay: myRequests.on_the_way};
+}
+
+/**
+ * Returns how much of a Content Request's download is done, from 0 to 100, while a Source downloads
+ * it, or null.
+ */
+export function downloadedPercent(status: ContentRequestStatus): number | null {
+  return status.kind === 'downloading' ? status.percent : null;
+}
+
+/** Returns the words of a Content Request Status, such as "52% downloaded". */
+export function useRequestStatusWords(): (status: ContentRequestStatus) => string {
+  const {t, i18n} = useTranslation('core');
+  return status => {
+    switch (status.kind) {
+      case 'searching':
+        return t($ => $.core.requestStatuses.searching);
+      case 'not_found':
+        return t($ => $.core.requestStatuses.notFound);
+      case 'not_released':
+        return t($ => $.core.requestStatuses.notReleased, {
+          date: longDate(status.release_date, i18n.language),
+        });
+      case 'downloading':
+        return t($ => $.core.requestStatuses.downloading, {percent: status.percent});
+      case 'importing':
+        return t($ => $.core.requestStatuses.importing);
+      case 'failed':
+        return t($ => $.core.requestStatuses.failed);
+      case 'completed':
+        return t($ => $.core.requestStatuses.completed);
+    }
+  };
+}

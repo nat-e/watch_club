@@ -27,7 +27,10 @@ export default {
     notFound_sportsEvent: "On n'a pas trouvé ce contenu.",
     notFound_tvShow: "On n'a pas trouvé cette série.",
     originalLanguage: 'Langue originale : {{language}}',
+    play: 'Lire',
     request: 'Demander',
+    requestFailed: "La demande n'a pas pu être envoyée. Réessaie dans un instant.",
+    requestSent: 'Demande envoyée. On te prévient dès que tu pourras regarder {{title}}.',
     runtime: '{{hours}} h {{minutes}} min',
     runtime_hours: '{{hours}} h',
     runtime_minutes: '{{minutes}} min',
@@ -93,7 +96,18 @@ export default {
     title: 'Messagerie',
   },
   myRequests: {
+    browse: 'Parcourir',
+    emptyDescription:
+      "Demande les films que tu aimerais regarder. Tu peux suivre leur avancement ici jusqu'à ce qu'ils soient prêts.",
+    emptyTitle: 'Aucune demande pour le moment',
     navigationLabel: 'Demandes',
+    new: 'Nouveau',
+    onTheWay: 'En route',
+    readyToWatch: 'Prêts à regarder',
+    readyUnseenCount_one: '{{count}} nouvelle demande prête à regarder',
+    readyUnseenCount_other: '{{count}} nouvelles demandes prêtes à regarder',
+    stopGettingNotified: 'Ne plus me prévenir',
+    stopGettingNotifiedAbout: 'Ne plus me prévenir pour {{title}}',
     title: 'Mes demandes',
   },
   notFound: {
@@ -115,6 +129,15 @@ export default {
   },
   playlists: {
     title: 'Playlists',
+  },
+  requestStatuses: {
+    completed: 'Terminé',
+    downloading: '{{percent}} % téléchargé',
+    failed: 'Téléchargement bloqué',
+    importing: 'Presque là',
+    notFound: 'Introuvable, on continue à chercher',
+    notReleased: 'Sort le {{date}}',
+    searching: 'Recherche en cours',
   },
   search: {
     failed: "La recherche n'a pas fonctionné.",
