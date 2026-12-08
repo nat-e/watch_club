@@ -101,6 +101,7 @@ export default {
     emptyTitle: 'No requests yet',
     navigationLabel: 'Requests',
     new: 'New',
+    newRequestLabel: 'New, {{title}}',
     onTheWay: 'On the way',
     readyToWatch: 'Ready to watch',
     readyUnseenCount_one: '{{count}} new request ready to watch',

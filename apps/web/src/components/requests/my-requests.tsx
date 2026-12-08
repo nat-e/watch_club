@@ -1,10 +1,14 @@
 import {useMutation} from '@tanstack/react-query';
 import {Link} from '@tanstack/react-router';
 import type {RequestedContent, RequestOnTheWay} from '@watchclub/api';
-import {type ReadyRequestItem, stopNotificationsMutation} from '@watchclub/core/requests/requests';
+import {
+  type MyRequestsScreen,
+  type ReadyRequestItem,
+  stopNotificationsMutation,
+} from '@watchclub/core/requests/requests';
 import {cn} from 'cn';
 import {DownloadIcon, XIcon} from 'lucide-react';
-import {type RefObject, useId, useRef} from 'react';
+import {type RefObject, useEffect, useId, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
 import {contentLink} from '@/components/contents/content-page';
@@ -17,10 +21,61 @@ import {Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle} from '@/co
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/ui/tooltip';
 
 /**
+ * My Requests' content once they load: those ready to watch, then those on the way, or what My
+ * Requests is for while the User follows none. Once the User stops getting notified about one, the
+ * focus goes to the On the way heading, or to this content when that section is gone.
+ */
+export function MyRequestsContent({myRequests}: {myRequests: MyRequestsScreen}) {
+  const {t} = useTranslation('core');
+  const content = useRef<HTMLDivElement>(null);
+  const onTheWayHeading = useRef<HTMLHeadingElement>(null);
+  // Here rather than in each row's button, whose row leaves before the mutation's callbacks run
+  const stop = useMutation(stopNotificationsMutation);
+  const [isFocusLost, setIsFocusLost] = useState(false);
+  // Once the list without the row drew
+  useEffect(() => {
+    if (isFocusLost) {
+      (onTheWayHeading.current ?? content.current)?.focus();
+      setIsFocusLost(false);
+    }
+  }, [isFocusLost]);
+
+  const stopGettingNotified = (contentId: string) => {
+    stop.mutate(contentId, {
+      onSuccess: () => {
+        setIsFocusLost(true);
+      },
+      onError: () => {
+        toast.error(t($ => $.core.errors.somethingWentWrong));
+      },
+    });
+  };
+  if (myRequests.status !== 'done') {
+    return null;
+  }
+
+  const {ready, onTheWay} = myRequests;
+  return (
+    <div ref={content} tabIndex={-1} className="flex min-w-0 flex-col gap-6 outline-none">
+      {ready.length === 0 && onTheWay.length === 0 && <NoRequests />}
+      {ready.length > 0 && <ReadyToWatch requests={ready} />}
+      {onTheWay.length > 0 && (
+        <OnTheWay
+          requests={onTheWay}
+          heading={onTheWayHeading}
+          stoppingContentId={stop.isPending ? stop.variables : undefined}
+          onStop={stopGettingNotified}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
  * The Completed Content Requests the User follows, as posters in a row that scrolls sideways. Those
  * completed since they last opened My Requests lead, with a New badge.
  */
-export function ReadyToWatch({requests}: {requests: ReadyRequestItem[]}) {
+function ReadyToWatch({requests}: {requests: ReadyRequestItem[]}) {
   const {t} = useTranslation('core');
   const headingId = useId();
   return (
@@ -56,12 +111,22 @@ export function ReadyToWatch({requests}: {requests: ReadyRequestItem[]}) {
 
 /**
  * The Content Requests the User follows that aren't Completed, with their status, and a button that
- * stops getting notified about each. Once one leaves, the focus goes to the section's heading.
+ * stops getting notified about each, which `onStop` does.
  */
-export function OnTheWay({requests}: {requests: RequestOnTheWay[]}) {
+function OnTheWay({
+  requests,
+  heading,
+  stoppingContentId,
+  onStop,
+}: {
+  requests: RequestOnTheWay[];
+  heading: RefObject<HTMLHeadingElement | null>;
+  /** The Content of the Content Request the User is stopping getting notified about, if any */
+  stoppingContentId?: string;
+  onStop: (contentId: string) => void;
+}) {
   const {t} = useTranslation('core');
   const headingId = useId();
-  const heading = useRef<HTMLHeadingElement>(null);
   return (
     <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-2">
       <h2
@@ -88,7 +153,11 @@ export function OnTheWay({requests}: {requests: RequestOnTheWay[]}) {
               </Link>
               <RequestStatus status={request.status} className="max-w-xs" />
             </span>
-            <StopGettingNotifiedButton content={request.content} afterStop={heading} />
+            <StopGettingNotifiedButton
+              content={request.content}
+              isStopping={stoppingContentId === request.content.id}
+              onStop={onStop}
+            />
           </li>
         ))}
       </ul>
@@ -96,19 +165,17 @@ export function OnTheWay({requests}: {requests: RequestOnTheWay[]}) {
   );
 }
 
-/**
- * The button that stops getting notified about a Content Request, which leaves My Requests, then
- * moves the focus to `afterStop`.
- */
+/** The button that stops getting notified about a Content Request, which leaves My Requests. */
 function StopGettingNotifiedButton({
   content,
-  afterStop,
+  isStopping,
+  onStop,
 }: {
   content: RequestedContent;
-  afterStop: RefObject<HTMLElement | null>;
+  isStopping: boolean;
+  onStop: (contentId: string) => void;
 }) {
   const {t} = useTranslation('core');
-  const stop = useMutation(stopNotificationsMutation);
   return (
     <Tooltip>
       <TooltipTrigger
@@ -116,17 +183,10 @@ function StopGettingNotifiedButton({
           <Button
             variant="ghost"
             size="icon"
-            disabled={stop.isPending}
+            disabled={isStopping}
             aria-label={t($ => $.core.myRequests.stopGettingNotifiedAbout, {title: content.title})}
             onClick={() => {
-              stop.mutate(content.id, {
-                onSuccess: () => {
-                  afterStop.current?.focus();
-                },
-                onError: () => {
-                  toast.error(t($ => $.core.errors.somethingWentWrong));
-                },
-              });
+              onStop(content.id);
             }}
           />
         }
@@ -138,8 +198,8 @@ function StopGettingNotifiedButton({
   );
 }
 
-/** What My Requests shows while the User follows no Content Request: what it's for, and Browse. */
-export function NoRequests() {
+/** The empty state of My Requests: what it's for, and a link to Browse. */
+function NoRequests() {
   const {t} = useTranslation('core');
   return (
     <Empty>

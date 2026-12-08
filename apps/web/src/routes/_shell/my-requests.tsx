@@ -2,7 +2,7 @@ import {createFileRoute} from '@tanstack/react-router';
 import {myRequestsQuery, useMyRequests} from '@watchclub/core/requests/requests';
 import {useTranslation} from 'react-i18next';
 import {Page} from '@/components/layouts/page';
-import {NoRequests, OnTheWay, ReadyToWatch} from '@/components/requests/my-requests';
+import {MyRequestsContent} from '@/components/requests/my-requests';
 
 /**
  * My Requests, where Users follow the Content they requested: those ready to watch, then those on
@@ -15,14 +15,10 @@ export const Route = createFileRoute('/_shell/my-requests')({
 
 function MyRequests() {
   const {t} = useTranslation('core');
-  // The loader loaded them, or showed the error
-  const {status, ready, onTheWay} = useMyRequests();
-  const hasNone = status === 'done' && ready.length === 0 && onTheWay.length === 0;
+  const myRequests = useMyRequests();
   return (
     <Page title={t($ => $.core.myRequests.title)}>
-      {hasNone && <NoRequests />}
-      {ready.length > 0 && <ReadyToWatch requests={ready} />}
-      {onTheWay.length > 0 && <OnTheWay requests={onTheWay} />}
+      <MyRequestsContent myRequests={myRequests} />
     </Page>
   );
 }

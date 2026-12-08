@@ -83,7 +83,9 @@ function ReadyToWatch({requests}: {requests: ReadyRequestItem[]}) {
             key={content.id}
             accessibilityRole="button"
             accessibilityLabel={
-              isNew ? `${t($ => $.core.myRequests.new)}, ${content.title}` : content.title
+              isNew
+                ? t($ => $.core.myRequests.newRequestLabel, {title: content.title})
+                : content.title
             }
             onPress={() => {
               openContentScreen(content);

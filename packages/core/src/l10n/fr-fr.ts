@@ -102,6 +102,7 @@ export default {
     emptyTitle: 'Aucune demande pour le moment',
     navigationLabel: 'Demandes',
     new: 'Nouveau',
+    newRequestLabel: 'Nouveau, {{title}}',
     onTheWay: 'En route',
     readyToWatch: 'Prêts à regarder',
     readyUnseenCount_one: '{{count}} nouvelle demande prête à regarder',

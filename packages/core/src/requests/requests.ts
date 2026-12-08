@@ -9,17 +9,7 @@ import {
   useMutation,
   useQuery,
 } from '@tanstack/react-query';
-import {
-  type ContentRequestStatus,
-  countReadyUnseenRequestsOptions,
-  getAvailabilityOptions,
-  listMyRequestsOptions,
-  markMyRequestsSeen,
-  type RequestedContent,
-  type RequestOnTheWay,
-  requestContent,
-  stopGettingNotified,
-} from '@watchclub/api';
+import * as api from '@watchclub/api';
 import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {longDate} from '../contents/content';
@@ -28,11 +18,12 @@ import {longDate} from '../contents/content';
 const REFRESH_INTERVAL_MS = 10_000;
 
 /**
- * Returns whether a Content Request Status can change at any moment, while a Source looks for its
- * Content or downloads it, or WatchClub imports it. The screens that show one reload it every 10
- * seconds.
+ * Returns whether the screens that show a Content Request Status reload it every 10 seconds: while
+ * a Source looks for its Content for the first minutes, downloads it, or WatchClub imports it. The
+ * other statuses change rarely, such as Not Found while the Sources keep looking, and reload with
+ * the screen.
  */
-export function isInProgress(status: ContentRequestStatus): boolean {
+export function needsFrequentRefresh(status: api.ContentRequestStatus): boolean {
   switch (status.kind) {
     case 'searching':
     case 'downloading':
@@ -54,12 +45,12 @@ export function isInProgress(status: ContentRequestStatus): boolean {
 export function availabilityQuery(contentId: string) {
   return queryOptions({
     // biome-ignore lint/style/useNamingConvention: the API's path parameters are snake_case
-    ...getAvailabilityOptions({path: {content_id: contentId}}),
+    ...api.getAvailabilityOptions({path: {content_id: contentId}}),
     refetchInterval: query => {
       const availability = query.state.data;
-      const isRequestInProgress =
-        availability?.kind === 'requested' && isInProgress(availability.status);
-      return isRequestInProgress ? REFRESH_INTERVAL_MS : false;
+      const isRefreshing =
+        availability?.kind === 'requested' && needsFrequentRefresh(availability.status);
+      return isRefreshing ? REFRESH_INTERVAL_MS : false;
     },
   });
 }
@@ -69,10 +60,11 @@ export function availabilityQuery(contentId: string) {
  * seconds while one on the way is in progress.
  */
 export const myRequestsQuery = queryOptions({
-  ...listMyRequestsOptions(),
+  ...api.listMyRequestsOptions(),
   refetchInterval: query => {
     const onTheWay = query.state.data?.on_the_way ?? [];
-    return onTheWay.some(request => isInProgress(request.status)) ? REFRESH_INTERVAL_MS : false;
+    const isRefreshing = onTheWay.some(request => needsFrequentRefresh(request.status));
+    return isRefreshing ? REFRESH_INTERVAL_MS : false;
   },
 });
 
@@ -80,7 +72,7 @@ export const myRequestsQuery = queryOptions({
  * The query of the number of the User's Content Requests completed since they last opened My
  * Requests, which its link shows.
  */
-export const readyUnseenCountQuery = queryOptions(countReadyUnseenRequestsOptions());
+export const readyUnseenCountQuery = queryOptions(api.countReadyUnseenRequestsOptions());
 
 /**
  * The mutation that requests a Content for the User: Request Content, or Get Notified once somebody
@@ -90,7 +82,7 @@ export const readyUnseenCountQuery = queryOptions(countReadyUnseenRequestsOption
 export const contentRequestMutation = mutationOptions({
   mutationFn: async (contentId: string) => {
     // biome-ignore lint/style/useNamingConvention: the API's path parameters are snake_case
-    await requestContent({path: {content_id: contentId}, throwOnError: true});
+    await api.requestContent({path: {content_id: contentId}, throwOnError: true});
   },
   onSuccess: async (_result, contentId, _onMutateResult, {client}) => {
     await reloadRequests(client, contentId);
@@ -104,7 +96,7 @@ export const contentRequestMutation = mutationOptions({
 export const stopNotificationsMutation = mutationOptions({
   mutationFn: async (contentId: string) => {
     // biome-ignore lint/style/useNamingConvention: the API's path parameters are snake_case
-    await stopGettingNotified({path: {content_id: contentId}, throwOnError: true});
+    await api.stopGettingNotified({path: {content_id: contentId}, throwOnError: true});
   },
   onSuccess: async (_result, contentId, _onMutateResult, {client}) => {
     await reloadRequests(client, contentId);
@@ -121,7 +113,7 @@ async function reloadRequests(queryClient: QueryClient, contentId: string): Prom
 
 /** A Completed Content Request in My Requests. */
 export interface ReadyRequestItem {
-  content: RequestedContent;
+  content: api.RequestedContent;
   /** Whether it was Ready Unseen when My Requests opened, which shows it as new until it closes */
   isNew: boolean;
 }
@@ -133,22 +125,22 @@ export interface MyRequestsScreen {
   /** The Completed ones: the new ones first, then the last completed first */
   ready: ReadyRequestItem[];
   /** The others, the last followed first */
-  onTheWay: RequestOnTheWay[];
+  onTheWay: api.RequestOnTheWay[];
   /** Loads them again, after they failed */
   retry: () => void;
 }
 
 /**
- * Returns My Requests, and saves that the User saw their Completed ones once they load, which then
- * no longer count beside its link. Those that were Ready Unseen when they first loaded stay new
+ * Returns My Requests, and saves that the User saw their Completed ones once they load from the
+ * server, which then no longer count beside its link. Those that were Ready Unseen then stay new
  * until the screen closes, even once it reloads them.
  */
 export function useMyRequests(): MyRequestsScreen {
   const myRequests = useQuery(myRequestsQuery);
   const [newContentIds, setNewContentIds] = useState<ReadonlySet<string> | null>(null);
-  // Once, when they first load: a state set while drawing, as React allows for state that follows
-  // other values
-  if (myRequests.data && newContentIds === null) {
+  // Once, from the first answer since the screen opened, rather than from a cached one that may
+  // be older: a state set while drawing, as React allows for state that follows other values
+  if (myRequests.data && myRequests.isFetchedAfterMount && newContentIds === null) {
     setNewContentIds(
       new Set(
         myRequests.data.ready
@@ -160,10 +152,19 @@ export function useMyRequests(): MyRequestsScreen {
 
   const {mutate: saveSeen} = useMutation({
     mutationFn: async () => {
-      await markMyRequestsSeen({throwOnError: true});
+      await api.markMyRequestsSeen({throwOnError: true});
     },
     onSuccess: (_result, _variables, _onMutateResult, {client}) => {
       client.setQueryData(readyUnseenCountQuery.queryKey, {count: 0});
+      client.setQueryData(myRequestsQuery.queryKey, cached =>
+        cached === undefined
+          ? cached
+          : {
+              ...cached,
+              // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+              ready: cached.ready.map(request => ({...request, is_ready_unseen: false})),
+            },
+      );
     },
   });
   const hasNewRequests = (newContentIds?.size ?? 0) > 0;
@@ -173,7 +174,7 @@ export function useMyRequests(): MyRequestsScreen {
     }
   }, [hasNewRequests, saveSeen]);
 
-  const ready = (myRequests.data?.ready ?? []).map(request => ({
+  const ready: ReadyRequestItem[] = (myRequests.data?.ready ?? []).map(request => ({
     content: request.content,
     isNew: newContentIds?.has(request.content.id) ?? false,
   }));
@@ -193,12 +194,12 @@ export function useMyRequests(): MyRequestsScreen {
  * Returns how much of a Content Request's download is done, from 0 to 100, while a Source downloads
  * it, or null.
  */
-export function downloadedPercent(status: ContentRequestStatus): number | null {
+export function downloadedPercent(status: api.ContentRequestStatus): number | null {
   return status.kind === 'downloading' ? status.percent : null;
 }
 
 /** Returns the words of a Content Request Status, such as "52% downloaded". */
-export function useRequestStatusWords(): (status: ContentRequestStatus) => string {
+export function useRequestStatusWords(): (status: api.ContentRequestStatus) => string {
   const {t, i18n} = useTranslation('core');
   return status => {
     switch (status.kind) {

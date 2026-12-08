@@ -1,27 +1,19 @@
 import type {ContentRequestStatus} from '@watchclub/api';
 import {downloadedPercent, useRequestStatusWords} from '@watchclub/core/requests/requests';
 import {cn} from 'cn';
-import {
-  CalendarIcon,
-  CircleAlertIcon,
-  CircleCheckIcon,
-  DownloadIcon,
-  type LucideIcon,
-  SearchIcon,
-  SearchXIcon,
-} from 'lucide-react';
+import * as icons from 'lucide-react';
 import {Progress} from '@/components/ui/progress';
 
-const STATUS_ICONS: Record<ContentRequestStatus['kind'], LucideIcon> = {
-  searching: SearchIcon,
+const STATUS_ICONS: Record<ContentRequestStatus['kind'], icons.LucideIcon> = {
+  searching: icons.SearchIcon,
   // biome-ignore lint/style/useNamingConvention: the API's statuses are snake_case
-  not_found: SearchXIcon,
+  not_found: icons.SearchXIcon,
   // biome-ignore lint/style/useNamingConvention: the API's statuses are snake_case
-  not_released: CalendarIcon,
-  downloading: DownloadIcon,
-  importing: DownloadIcon,
-  failed: CircleAlertIcon,
-  completed: CircleCheckIcon,
+  not_released: icons.CalendarIcon,
+  downloading: icons.DownloadIcon,
+  importing: icons.DownloadIcon,
+  failed: icons.CircleAlertIcon,
+  completed: icons.CircleCheckIcon,
 };
 
 /**

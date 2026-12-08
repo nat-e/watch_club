@@ -1,19 +1,19 @@
 import {describe, expect, it} from 'vitest';
-import {downloadedPercent, isInProgress} from '../../src/requests/requests';
+import {downloadedPercent, needsFrequentRefresh} from '../../src/requests/requests';
 
-describe('isInProgress', () => {
-  it('is true while a Source looks for the Content, downloads it, or WatchClub imports it', () => {
-    expect(isInProgress({kind: 'searching'})).toBe(true);
-    expect(isInProgress({kind: 'downloading', percent: 52})).toBe(true);
-    expect(isInProgress({kind: 'importing'})).toBe(true);
+describe('needsFrequentRefresh', () => {
+  it('is true while a Source looks for the Content at first, downloads it, or WatchClub imports it', () => {
+    expect(needsFrequentRefresh({kind: 'searching'})).toBe(true);
+    expect(needsFrequentRefresh({kind: 'downloading', percent: 52})).toBe(true);
+    expect(needsFrequentRefresh({kind: 'importing'})).toBe(true);
   });
 
-  it('is false once nothing changes on its own', () => {
-    expect(isInProgress({kind: 'not_found'})).toBe(false);
+  it('is false for the statuses that change rarely, or never again', () => {
+    expect(needsFrequentRefresh({kind: 'not_found'})).toBe(false);
     // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-    expect(isInProgress({kind: 'not_released', release_date: '2027-01-01'})).toBe(false);
-    expect(isInProgress({kind: 'failed'})).toBe(false);
-    expect(isInProgress({kind: 'completed'})).toBe(false);
+    expect(needsFrequentRefresh({kind: 'not_released', release_date: '2027-01-01'})).toBe(false);
+    expect(needsFrequentRefresh({kind: 'failed'})).toBe(false);
+    expect(needsFrequentRefresh({kind: 'completed'})).toBe(false);
   });
 });
 
