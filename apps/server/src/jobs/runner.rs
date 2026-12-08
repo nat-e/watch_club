@@ -1,6 +1,6 @@
 //! The runner, which runs the queued jobs inside the server: each queue's jobs in parallel up to
-//! its limit, with retries, and the maintenance that queues the scheduled jobs, rescues the jobs a
-//! crash left running and deletes old ones.
+//! its limit, with retries, and the maintenance that queues the scheduled jobs every second, and
+//! every minute rescues the jobs a crash left running and deletes old ones.
 
 use std::{panic::AssertUnwindSafe, time::Duration};
 
@@ -28,7 +28,10 @@ const MAX_TIMEOUT: Duration = RESCUE_AFTER.saturating_sub(Duration::from_mins(1)
 /// The time an idle queue waits before it looks for due jobs again.
 const POLL_INTERVAL: Duration = Duration::from_secs(1);
 
-/// The time between two rounds of maintenance, which is as late as a scheduled job can be queued.
+/// The time between two looks for due scheduled jobs, which is as late as one can be queued.
+const SCHEDULE_INTERVAL: Duration = Duration::from_secs(1);
+
+/// The time between two rounds of the rest of the maintenance.
 const MAINTENANCE_INTERVAL: Duration = Duration::from_mins(1);
 
 /// The time finished jobs are kept, to look into what happened.
@@ -73,6 +76,7 @@ pub async fn run(context: JobContext, shutdown: CancellationToken) -> anyhow::Re
 pub async fn run_available(context: &JobContext) -> anyhow::Result<()> {
     let db = &context.db;
     schedules::sync_schedules(db).await?;
+    schedules::enqueue_due(db).await?;
     run_maintenance(db).await?;
     for queue in Queue::ALL {
         while let Some(job) = claim_jobs(db, queue, 1).await?.pop() {
@@ -301,30 +305,44 @@ impl AttemptEnd {
     }
 }
 
-/// Runs the maintenance every minute, starting now, until `shutdown` is cancelled.
+/// Queues the due scheduled jobs every second, and runs the rest of the maintenance every minute,
+/// starting now, until `shutdown` is cancelled.
 async fn maintain(db: &Pool, shutdown: &CancellationToken) {
-    let mut ticks = time::interval(MAINTENANCE_INTERVAL);
-    ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let mut schedule_ticks = time::interval(SCHEDULE_INTERVAL);
+    schedule_ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let mut maintenance_ticks = time::interval(MAINTENANCE_INTERVAL);
+    maintenance_ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
     loop {
         tokio::select! {
             () = shutdown.cancelled() => break,
-            _ = ticks.tick() => {}
-        }
-        if let Err(error) = run_maintenance(db).await {
-            tracing::event!(
-                name: "jobs.maintenance.failed",
-                Level::ERROR,
-                exception.message = %format_args!("{error:#}"),
-                "failed to maintain the jobs",
-            );
+            _ = schedule_ticks.tick() => {
+                let queued = observability::without_export(schedules::enqueue_due(db)).await;
+                if let Err(error) = queued {
+                    tracing::event!(
+                        name: "jobs.schedules.failed",
+                        Level::ERROR,
+                        exception.message = %format_args!("{error:#}"),
+                        "failed to queue the due scheduled jobs",
+                    );
+                }
+            }
+            _ = maintenance_ticks.tick() => {
+                if let Err(error) = run_maintenance(db).await {
+                    tracing::event!(
+                        name: "jobs.maintenance.failed",
+                        Level::ERROR,
+                        exception.message = %format_args!("{error:#}"),
+                        "failed to maintain the jobs",
+                    );
+                }
+            }
         }
     }
 }
 
-/// Queues the due scheduled jobs, rescues the jobs left running, deletes the old ones and records
-/// the waiting jobs in the metrics.
+/// Rescues the jobs left running, deletes the old ones and records the waiting jobs in the
+/// metrics.
 async fn run_maintenance(db: &Pool) -> anyhow::Result<()> {
-    observability::without_export(schedules::enqueue_due(db)).await?;
     rescue_jobs(db).await?;
     observability::without_export(delete_old_jobs(db)).await?;
     observability::without_export(super::observability::record_waiting(db)).await

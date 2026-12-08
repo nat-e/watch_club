@@ -197,7 +197,7 @@ function ConnectionStep({
           </form.Field>
           <form.FormError />
           <DialogFooter>
-            <DialogClose render={<Button variant="outline" />}>
+            <DialogClose render={<Button variant="secondary" />}>
               {t($ => $.core.controls.cancel)}
             </DialogClose>
             <form.SubmitButton pending={t($ => $.web.sources.servarrForm.connecting)}>
@@ -367,7 +367,7 @@ function QualityProfileAndRootFolderStep({
           </form.Subscribe>
           <form.FormError />
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onBack}>
+            <Button type="button" variant="secondary" onClick={onBack}>
               <ArrowLeftIcon />
               {t($ => $.core.controls.back)}
             </Button>

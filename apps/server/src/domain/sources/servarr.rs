@@ -2,14 +2,17 @@
 //! them, and the connection test that checks the app at a URL takes an API key and lists the
 //! quality profiles and root folders the Instance Administrator chooses from. `client` calls the
 //! app to set up a Source, and `radarr`, `sonarr` and `sportarr` list the files of a Source's
-//! Content.
+//! Content. They also download the Content that Content Requests ask for: Radarr's Movies, for now.
 
 mod client;
 pub(super) mod radarr;
 pub(super) mod sonarr;
 pub(super) mod sportarr;
 
-use std::time::Duration;
+use std::{
+    fmt::{self, Display, Formatter},
+    time::Duration,
+};
 
 use anyhow::Context;
 use reqwest::StatusCode;
@@ -24,7 +27,7 @@ use super::{Source, SourceId, SourceType, UpdateSourceError};
 use crate::{
     api_client::{ApiClient, ApiCredentials, ApiCredentialsError, ApiUrl, ApiUrlError, HttpClient},
     db::Pool,
-    domain::contents::MediaType,
+    domain::contents::{MediaType, metadata::TmdbId},
     utils::{
         encryption::{EncryptedSecret, EncryptionKey},
         filesystem::AbsoluteFolder,
@@ -123,6 +126,35 @@ pub struct ServarrChoices {
     pub quality_profiles: Vec<QualityProfile>,
     /// The paths of its root folders, as it sees them, such as `/movies`
     pub root_folders: Vec<String>,
+}
+
+/// The ID an app gives a Content it downloads, such as Radarr's ID of a Movie.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type)]
+#[sqlx(transparent)]
+pub struct ServarrItemId(i32);
+
+impl ServarrItemId {
+    pub const fn new(id: i32) -> Self {
+        Self(id)
+    }
+}
+
+impl Display for ServarrItemId {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        self.0.fmt(formatter)
+    }
+}
+
+/// What an app shows of the download of a Content WatchClub asked it for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DownloadState {
+    /// In its download client, with how much is done, from 0 to 100
+    Downloading { percent: u8 },
+    /// The app has its file
+    Downloaded,
+    /// Stuck, such as when the download failed or the download client can't be reached: the
+    /// Instance Administrator has to look into it
+    NeedsAttention,
 }
 
 /// The reason WatchClub can't use a Source's app: which of its URL and API key the Instance
@@ -307,6 +339,36 @@ pub async fn test_saved_connection(
         None => decrypt_api_key(encryption_key, &saved.api_key_encrypted)?,
     };
     Ok(test_connection(http_client, app, url, &api_key).await?)
+}
+
+/// Has the Radarr Source download the Movie in its quality profile and root folder, or keep the one
+/// it has, and returns Radarr's ID of it.
+#[tracing::instrument(skip_all, fields(source.id = %source_id, content.external_id = %tmdb_id))]
+pub async fn request_movie(
+    db: &Pool,
+    encryption_key: &EncryptionKey,
+    http_client: &HttpClient,
+    source_id: SourceId,
+    tmdb_id: TmdbId,
+    title: &str,
+) -> anyhow::Result<ServarrItemId> {
+    let (api, configuration) = radarr::connect(db, encryption_key, http_client, source_id).await?;
+    radarr::find_or_add_movie(&api, &configuration, tmdb_id, title).await
+}
+
+/// Returns what the Source's app shows of the download of the Content with this ID, or None when it
+/// shows nothing, and has the app refresh the download's progress for the next check while it
+/// downloads.
+#[tracing::instrument(skip_all, fields(source.id = %source_id, servarr.item_id = %item_id))]
+pub async fn check_download(
+    db: &Pool,
+    encryption_key: &EncryptionKey,
+    http_client: &HttpClient,
+    source_id: SourceId,
+    item_id: ServarrItemId,
+) -> anyhow::Result<Option<DownloadState>> {
+    let (api, _) = radarr::connect(db, encryption_key, http_client, source_id).await?;
+    radarr::download_state(&api, item_id).await
 }
 
 /// Returns the client of the API of the Source's app, with the Source's API key, decrypted.

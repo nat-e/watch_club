@@ -281,6 +281,43 @@ model {
       last_import_finished_at = column 'last_import_finished_at' { metadata { type 'timestamptz' } }
     }
 
+    // Requests
+    content_requests = table 'content_requests' {
+      metadata { domain 'requests' doc 'A Content has at most one Content Request' }
+      content_id = column 'content_id' { metadata { type 'uuid, primary key, foreign key' } }
+      requested_by_id = column 'requested_by_id' {
+        metadata { type 'uuid, foreign key' doc 'the User who made it, null once deleted' }
+      }
+      completed_at = column 'completed_at' {
+        metadata { type 'timestamptz' doc 'when its Content first had Media Files' }
+      }
+    }
+    request_subscribers = table 'request_subscribers' {
+      metadata { domain 'requests' }
+      content_id = column 'content_id' { metadata { type 'uuid, primary key, foreign key' } }
+      user_id = column 'user_id' { metadata { type 'uuid, primary key, foreign key' } }
+      last_seen_at = column 'last_seen_at' {
+        metadata { type 'timestamptz' doc 'when the User last saw it in My Requests' }
+      }
+    }
+    source_requests = table 'source_requests' {
+      metadata { domain 'requests' }
+      content_id = column 'content_id' { metadata { type 'uuid, primary key, foreign key' } }
+      source_id = column 'source_id' { metadata { type 'uuid, primary key, foreign key' } }
+      item_id = column 'item_id' {
+        metadata { type 'integer' doc 'the app\'s ID of the Content, such as Radarr\'s of a Movie' }
+      }
+      download_state = column 'download_state' {
+        metadata {
+          type 'download_state'
+          doc 'downloading, downloaded or needs_attention, null until the app shows one'
+        }
+      }
+      downloaded_percent = column 'downloaded_percent' {
+        metadata { type 'smallint' doc 'while downloading, from 0 to 100' }
+      }
+    }
+
     // Jobs
     jobs = table 'jobs' {
       metadata { domain 'jobs' }
@@ -302,7 +339,7 @@ model {
     job_schedules = table 'job_schedules' {
       metadata { domain 'jobs' }
       name = column 'name' { metadata { type 'text, primary key' } }
-      cron = column 'cron' { metadata { type 'text' doc 'such as 0 3 * * SUN' } }
+      cron = column 'cron' { metadata { type 'text' doc 'such as 0 3 * * SUN, or */10 * * * * * with seconds first' } }
       next_run_at = column 'next_run_at' { metadata { type 'timestamptz' } }
     }
   }
@@ -321,6 +358,12 @@ model {
   watchclub.database.subtitle_files.media_file_id -> watchclub.database.media_files.id
   watchclub.database.video_tracks.media_file_id -> watchclub.database.media_files.id
   watchclub.database.audio_tracks.media_file_id -> watchclub.database.media_files.id
+  watchclub.database.content_requests.content_id -> watchclub.database.contents.id
+  watchclub.database.content_requests.requested_by_id -> watchclub.database.users.id
+  watchclub.database.request_subscribers.content_id -> watchclub.database.content_requests.content_id
+  watchclub.database.request_subscribers.user_id -> watchclub.database.users.id
+  watchclub.database.source_requests.content_id -> watchclub.database.content_requests.content_id
+  watchclub.database.source_requests.source_id -> watchclub.database.sources.id
   watchclub.database.text_tracks.media_file_id -> watchclub.database.media_files.id
   watchclub.database.text_tracks.subtitle_file_id -> watchclub.database.subtitle_files.id
 }

@@ -339,6 +339,130 @@
         ]
       }
     },
+    "/api/contents/{content_id}/availability": {
+      "get": {
+        "summary": "Returns what the Content's page offers the signed-in User: Play once it's in the Library,\nRequest while they can request it, or the Content Request Status of the one they follow.",
+        "operationId": "get_availability",
+        "parameters": [
+          {
+            "name": "content_id",
+            "in": "path",
+            "description": "The Content's ID in WatchClub",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ContentId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Availability"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There's no such Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_GetAvailabilityRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
     "/api/contents/{content_id}/media": {
       "get": {
         "summary": "Returns the Content's Media in order, such as a TV Show's Episodes by season and episode, with\ntheir texts in the signed-in User's Locale. A Content that isn't saved has none.",
@@ -2074,6 +2198,465 @@
                       "type": "string",
                       "enum": [
                         "unsupported_media_type"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
+    "/api/me/requests": {
+      "get": {
+        "summary": "Returns My Requests: the Content Requests the signed-in User follows, with their Content's title\nand poster in the User's Locale.",
+        "operationId": "list_my_requests",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyRequests"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
+    "/api/me/requests/seen": {
+      "post": {
+        "summary": "Saves that the signed-in User saw their Content Requests, which are no longer Unseen. My Requests\ncalls it when it opens.",
+        "operationId": "mark_my_requests_seen",
+        "responses": {
+          "204": {
+            "description": "None of the User's Content Requests is Unseen"
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
+    "/api/me/requests/unseen-count": {
+      "get": {
+        "summary": "Returns the number of the signed-in User's Unseen Content Requests, those they followed or that\ncompleted since they last opened My Requests, which its link shows.",
+        "operationId": "count_unseen_requests",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnseenCount"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
+    "/api/me/requests/{content_id}": {
+      "put": {
+        "summary": "Requests the Content for the signed-in User: Request Content, or Get Notified when somebody else\nrequested it already. Doing it again changes nothing.",
+        "operationId": "request_content",
+        "parameters": [
+          {
+            "name": "content_id",
+            "in": "path",
+            "description": "The Content's ID in WatchClub",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ContentId"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The User follows the Content's Content Request"
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There's no such Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_RequestContentRequestError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The Content is in the Library, or its Content Type can't be requested yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_RequestContentRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      },
+      "delete": {
+        "summary": "Stops getting notified about the Content's Content Request, which leaves the signed-in User's My\nRequests. Does nothing when they don't follow it.",
+        "operationId": "stop_getting_notified",
+        "parameters": [
+          {
+            "name": "content_id",
+            "in": "path",
+            "description": "The Content's ID in WatchClub",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ContentId"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The User doesn't follow the Content's Content Request"
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
                       ]
                     },
                     "message": {
@@ -4256,6 +4839,75 @@
           "fr"
         ]
       },
+      "Availability": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "It has Media Files",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "in_library"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Its Content Type can't be requested yet",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "unrequestable"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The User can request it: Request Content, or Get Notified once somebody else did",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "requestable"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The User is a Request Subscriber of its Content Request",
+            "required": [
+              "status",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "requested"
+                ]
+              },
+              "status": {
+                "$ref": "#/components/schemas/ContentRequestStatus"
+              }
+            }
+          }
+        ],
+        "description": "What a Content's page offers a User: Play once it's in the Library, Request while they can\nrequest it, or the Content Request Status of the one they follow."
+      },
       "ChangePasswordRequestError": {
         "oneOf": [
           {
@@ -4452,6 +5104,128 @@
         "type": "string",
         "format": "uuid",
         "description": "The unique ID of a Content in WatchClub. Actions take it rather than an External ID, which a\nMetadata Provider can change."
+      },
+      "ContentRequestStatus": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Requested less than 5 minutes ago, and no Source shows its download yet",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "searching"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Requested over 5 minutes ago, and no Source shows its download. The Sources keep looking",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "not_found"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "No Source shows its download, and its Content comes out after today",
+            "required": [
+              "release_date",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "not_released"
+                ]
+              },
+              "release_date": {
+                "type": "string",
+                "format": "date"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A Source downloads it",
+            "required": [
+              "percent",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "downloading"
+                ]
+              },
+              "percent": {
+                "type": "integer",
+                "format": "int32",
+                "description": "How much is done, from 0 to 100",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A Source downloaded its file, which WatchClub hasn't imported yet",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "importing"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Its download is stuck, which the Instance Administrator has to look into",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "failed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Its Content has had Media Files",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "completed"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "How far a Content Request got, which its Request Subscribers see."
       },
       "ContentType": {
         "type": "string",
@@ -5130,6 +5904,42 @@
         ],
         "description": "The body of every error response: the error's `code` and details, and a message."
       },
+      "ErrorBody_GetAvailabilityRequestError": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "not_found"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "The failures of a request for what a Content's page offers."
+          },
+          {
+            "type": "object",
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "The failure in English, for developers rather than users"
+              }
+            }
+          }
+        ],
+        "description": "The body of every error response: the error's `code` and details, and a message."
+      },
       "ErrorBody_GetContentRequestError": {
         "allOf": [
           {
@@ -5323,6 +6133,57 @@
               }
             ],
             "description": "The failures of a request to redeem an Invitation."
+          },
+          {
+            "type": "object",
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "The failure in English, for developers rather than users"
+              }
+            }
+          }
+        ],
+        "description": "The body of every error response: the error's `code` and details, and a message."
+      },
+      "ErrorBody_RequestContentRequestError": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "not_found"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "It's in the Library, or its Content Type can't be requested yet",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "not_requestable"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "The failures of a request to request a Content."
           },
           {
             "type": "object",
@@ -5647,6 +6508,25 @@
           "war",
           "western"
         ]
+      },
+      "GetAvailabilityRequestError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_found"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The failures of a request for what a Content's page offers."
       },
       "GetContentRequestError": {
         "oneOf": [
@@ -6005,6 +6885,30 @@
           "sports_event"
         ]
       },
+      "MyRequests": {
+        "type": "object",
+        "description": "The Content Requests a User follows, in My Requests.",
+        "required": [
+          "ready",
+          "on_the_way"
+        ],
+        "properties": {
+          "on_the_way": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequestOnTheWay"
+            },
+            "description": "The others: the Unseen first, then the last followed first"
+          },
+          "ready": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReadyRequest"
+            },
+            "description": "The Completed ones: the Unseen first, then the last completed first"
+          }
+        }
+      },
       "NewInstanceAdministrator": {
         "type": "object",
         "description": "The Instance Administrator that Setup creates.",
@@ -6177,6 +7081,23 @@
         ],
         "description": "The failures of a request to run an import for a Source."
       },
+      "ReadyRequest": {
+        "type": "object",
+        "description": "A Completed Content Request that a User follows.",
+        "required": [
+          "content",
+          "is_unseen"
+        ],
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/RequestedContent"
+          },
+          "is_unseen": {
+            "type": "boolean",
+            "description": "Whether the User hasn't seen it in My Requests since they followed it, or since it completed"
+          }
+        }
+      },
       "RedeemInvitationRequestError": {
         "oneOf": [
           {
@@ -6246,6 +7167,95 @@
           }
         ],
         "description": "The failures of a request to redeem an Invitation."
+      },
+      "RequestContentRequestError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_found"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "It's in the Library, or its Content Type can't be requested yet",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_requestable"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The failures of a request to request a Content."
+      },
+      "RequestOnTheWay": {
+        "type": "object",
+        "description": "A Content Request that a User follows, which isn't Completed yet.",
+        "required": [
+          "content",
+          "status",
+          "is_unseen"
+        ],
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/RequestedContent"
+          },
+          "is_unseen": {
+            "type": "boolean",
+            "description": "Whether the User hasn't seen it in My Requests since they followed it"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ContentRequestStatus"
+          }
+        }
+      },
+      "RequestedContent": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ExternalContentId"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "poster"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/ContentId"
+              },
+              "poster": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Image"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "The Content of a Content Request, as My Requests shows it, with its texts in one Locale."
       },
       "ResetPasswordRequestError": {
         "oneOf": [
@@ -6815,6 +7825,19 @@
           "en",
           "fr"
         ]
+      },
+      "UnseenCount": {
+        "type": "object",
+        "description": "The number of a User's Unseen Content Requests.",
+        "required": [
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "UpdateInvitationRequestError": {
         "oneOf": [

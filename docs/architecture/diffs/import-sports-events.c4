@@ -5,7 +5,7 @@ diff import-sports-events 'Import Sports Events from Sportarr and Filesystem Sou
   remove {
     watchclub.server.domains.sources.sources.can_import
     watchclub.server.domains.contents.store.find_movie_media_id
-    watchclub.server.domains.sources -> automationApps 'lists the files of their Content, and will request Content'
+    watchclub.server.domains.sources -> automationApps 'requests Content, follows its downloads, and lists its files'
   }
 
   add {
@@ -133,9 +133,9 @@ diff import-sports-events 'Import Sports Events from Sportarr and Filesystem Sou
       }
     }
 
-    watchclub.server.domains.sources -> automationApps 'lists the files of their Content, and will request Content' {
+    watchclub.server.domains.sources -> automationApps 'requests Content, follows its downloads, and lists its files' {
       technology 'JSON over HTTP'
-      description 'For now, lists the Movies of Radarr, the TV Show Episodes of Sonarr and the Sports Events of Sportarr'
+      description 'For now, adds the requested Movies to Radarr, and lists the Movies of Radarr, the TV Show Episodes of Sonarr and the Sports Events of Sportarr'
     }
   }
 }

@@ -18,7 +18,7 @@ use std::{
 use anyhow::Context;
 use jiff::civil::Date;
 use secrecy::SecretString;
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::{
     api_client::{ApiClient, ApiCredentials, ApiUrl, HttpClient},
@@ -44,8 +44,8 @@ const PROFILE_WIDTHS: [u32; 2] = [45, 185];
 const STILL_WIDTHS: [u32; 3] = [92, 185, 300];
 
 /// The ID of a Movie or a TV Show at TMDB, which numbers Movies and TV Shows apart: a Movie and a TV
-/// Show can have the same.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Show can have the same. It goes in JSON as a number, as TMDB and Radarr take it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct TmdbId(u32);
 
 impl TmdbId {

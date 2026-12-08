@@ -32,7 +32,12 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
+  }
+  /* The focus indicator of everything that doesn't draw its own, as in the Phoenix app: a solid
+     outline with a gap, which reads on any background and any fill. Fields draw a halo instead */
+  :focus-visible {
+    @apply outline-2 outline-offset-2;
   }
   body {
     @apply bg-background font-sans text-foreground antialiased;

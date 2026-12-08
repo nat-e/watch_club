@@ -66,9 +66,12 @@ pub(super) async fn sync_schedules(db: &Pool) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Queues the job of each schedule whose next run has come, and moves the schedule to its next
-/// run after now. The next run comes from the stored cron expression, which a server with newer
-/// code may have changed.
+/// Queues the job of each schedule whose next run has come, unless a job of its kind waits or
+/// runs, and moves the schedule to its next run after now. The next run comes from the stored cron
+/// expression, which a server with newer code may have changed.
+///
+/// A job that takes longer than its schedule's interval, such as one that runs every 10 seconds
+/// and waits for a slow app, then runs again once it's done, rather than piling up.
 pub(super) async fn enqueue_due(db: &Pool) -> anyhow::Result<()> {
     let mut schedules = super::schedules().context("failed to serialize a scheduled job")?;
     let mut transaction = db.begin().await.context("failed to start a transaction")?;
@@ -90,7 +93,24 @@ pub(super) async fn enqueue_due(db: &Pool) -> anyhow::Result<()> {
         let Some((_, job)) = schedules.remove(row.name.as_str()) else {
             continue;
         };
-        job.insert(&mut transaction).await?;
+        // A schedule's name is its job's kind. Each state in its own condition, so that the
+        // query reads the partial indexes of available and running jobs, not the finished ones
+        let is_kind_unfinished = sqlx::query_scalar!(
+            r#"
+            SELECT EXISTS (
+                SELECT FROM jobs
+                WHERE kind = $1 AND (state = 'available' OR state = 'executing')
+            ) AS "exists!"
+            "#,
+            row.name,
+        )
+        .with_operation("SELECT", "jobs")
+        .fetch_one(&mut transaction)
+        .await
+        .context("failed to find whether a job of a scheduled kind waits or runs")?;
+        if !is_kind_unfinished {
+            job.insert(&mut transaction).await?;
+        }
         let next_run = next_run_after(&row.cron, row.now.to_jiff())?;
         sqlx::query!(
             "UPDATE job_schedules SET next_run_at = $2 WHERE name = $1",

@@ -8,11 +8,11 @@ import {
   useSearchHint,
   useSearchScopeNames,
 } from '@watchclub/core/contents/search';
-import {router} from 'expo-router';
 import type {ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import {ActivityIndicator, FlatList, Pressable, Text, View} from 'react-native';
 import {ChoiceChips} from '@/components/choice-chips';
+import {openContentScreen} from '@/components/contents/content-screen';
 import {Poster} from '@/components/contents/poster';
 import {Host} from '@/components/host';
 import {Description, useAnnouncement} from '@/components/text';
@@ -90,21 +90,7 @@ function SearchResultRow({result}: {result: SearchResult}) {
     <Pressable
       accessibilityRole="button"
       onPress={() => {
-        const params = {id: result.external_id};
-        switch (result.content_type) {
-          case 'movie':
-            router.push({pathname: '/movies/[id]', params});
-            break;
-          case 'tv_show':
-            router.push({pathname: '/shows/[id]', params});
-            break;
-          case 'sports_event':
-            router.push({pathname: '/sports/[id]', params});
-            break;
-          case 'book':
-            router.push({pathname: '/books/[id]', params});
-            break;
-        }
+        openContentScreen(result);
       }}
       className="flex-row items-center gap-4 px-4 py-2 active:bg-pressed focus:bg-accent"
     >
