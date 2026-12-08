@@ -1,0 +1,179 @@
+// The plan of WC-155: Sonarr Sources, and Filesystem Sources of TV Show Episodes, import their
+// files. A file can hold several TV Show Episodes, so matching returns the Parts a file holds,
+// whatever its Media Type, and the Library saves them all.
+diff import-tv-show-episodes 'Import TV Show Episodes from Sonarr and Filesystem Sources' {
+  remove {
+    watchclub.server.domains.sources -> automationApps 'lists the files of their Content, and will request Content'
+  }
+
+  add {
+    // Matching finds the Parts a file holds, of a Movie or of TV Show Episodes
+    extend watchclub.server.domains.contents.matching {
+      MediaIdentity = enum 'enum MediaIdentity' {
+        metadata {
+          type ' { Movie(MovieIdentity), TvShowEpisodes(TvShowEpisodesIdentity) }'
+          doc 'What a file says of the Media it holds, which finds them at the Metadata Provider of their Content Type.'
+        }
+      }
+      TvShowEpisodesIdentity = struct 'struct TvShowEpisodesIdentity' {
+        metadata {
+          doc 'What a file says of the TV Show Episodes it holds, which finds them at TMDB.'
+        }
+        tv_show = field 'tv_show' { metadata { type 'TvShowIdentity' } }
+        episodes = field 'episodes' {
+          metadata {
+            type 'Vec<EpisodeIdentity>'
+            doc 'In watching order, none when the file\'s name gives no season and episode'
+          }
+        }
+      }
+      TvShowIdentity = struct 'struct TvShowIdentity' {
+        metadata { doc 'What a file says of the TV Show its TV Show Episodes are from.' }
+        tmdb_id = field 'tmdb_id' { metadata { type 'Option<TmdbId>' } }
+        tvdb_id = field 'tvdb_id' { metadata { type 'Option<u32>' } }
+        imdb_id = field 'imdb_id' { metadata { type 'Option<String>' doc 'Such as `tt0052451`' } }
+        title_ = field 'title' { metadata { type 'Option<String>' } }
+        year = field 'year' { metadata { type 'Option<i16>' doc 'The year it first aired' } }
+      }
+      EpisodeIdentity = struct 'struct EpisodeIdentity' {
+        metadata {
+          doc 'What a file says of one TV Show Episode it holds, numbered like TVDB, as Sonarr and most file names do.'
+        }
+        season_number = field 'season_number' { metadata { type 'i32' } }
+        episode_number = field 'episode_number' { metadata { type 'i32' } }
+        title_ = field 'title' { metadata { type 'Option<String>' } }
+        air_date = field 'air_date' {
+          metadata { type 'Option<Date>' doc 'The day it aired, which Sonarr gives and file names don\'t' }
+        }
+      }
+      MatchedPart = struct 'struct MatchedPart' {
+        metadata { doc 'A Part of a Media that a file holds.' }
+        media_id = field 'media_id' { metadata { type 'MediaId' } }
+        number = field 'number' { metadata { type 'i32' doc 'From 1, in watching order' } }
+      }
+      match_media = function 'match_media' {
+        metadata {
+          signature '(identity) -> Vec<MatchedPart>'
+          doc 'Finds the Media that the identity describes at TMDB, and returns the Parts of them the file holds, in watching order, or none when it\'s Unmatched.'
+        }
+      }
+      match_tv_show_episodes = function 'match_tv_show_episodes' {
+        metadata {
+          signature '(identity) -> Vec<MatchedPart>'
+          doc 'Finds the TV Show that the identity describes at TMDB, by its TMDB ID, else its TVDB ID, else its IMDb ID, else its title and year, saves it unless it was saved in the last 15 minutes, and returns the Parts of its TV Show Episodes the file holds, or none when it\'s Unmatched.'
+          visibility 'private'
+        }
+      }
+    }
+
+    // match_media calls it
+    extend watchclub.server.domains.contents.matching.match_movie {
+      metadata { visibility 'private' }
+    }
+
+    extend watchclub.server.domains.contents {
+      matching_episodes = module 'contents::matching::episodes' {
+        metadata {
+          doc 'Finding the TV Show Episodes a file holds among its TV Show\'s, which TMDB numbers apart from TVDB: TVDB splits some episodes that TMDB keeps whole.'
+          visibility 'private'
+        }
+        find_parts = function 'find_parts' {
+          metadata {
+            signature '(tv_show_episodes, file_episodes) -> Option<Vec<MatchedPart>>'
+            doc 'Returns the Parts of the TV Show\'s Episodes that the file\'s episodes are, in watching order, or None when one of them is none of its Episodes.'
+            visibility 'pub(super)'
+          }
+        }
+      }
+    }
+
+    // TMDB finds TV Shows as it finds Movies
+    extend watchclub.server.domains.contents.metadata_.Tmdb {
+      find_tv_show_by_tvdb_id = function 'find_tv_show_by_tvdb_id' {
+        metadata {
+          signature '(tvdb_id) -> Option<TmdbId>'
+          doc 'Returns the TMDB ID of the TV Show with this TVDB ID, or None when TMDB has none.'
+        }
+      }
+      find_tv_show_by_imdb_id = function 'find_tv_show_by_imdb_id' {
+        metadata {
+          signature '(imdb_id) -> Option<TmdbId>'
+          doc 'Returns the TMDB ID of the TV Show with this IMDb ID, or None when TMDB has none.'
+        }
+      }
+      find_tv_show_by_title = function 'find_tv_show_by_title' {
+        metadata {
+          signature '(title, year) -> Option<TmdbId>'
+          doc 'Returns the TMDB ID of the TV Show that best matches the title, first aired that year when there is one, or None when none matches.'
+        }
+      }
+    }
+
+    // The Library saves what matching found, whatever the Media Type
+    extend watchclub.server.domains.library.media_files.ImportCandidate {
+      metadata {
+        doc 'A file that a Source lists, which an import saves as a Media File, with what the Source says of its Media.'
+      }
+    }
+    extend watchclub.server.domains.library.media_files.ImportCandidate.identity {
+      metadata { type 'MediaIdentity' }
+    }
+
+    // Sonarr Sources, and Filesystem Sources of TV Show Episodes, import
+    extend watchclub.server.domains.sources.sources.can_import {
+      metadata {
+        doc 'Returns whether the Source imports its files: Radarr and Sonarr Sources, and Filesystem Sources of Movies or TV Show Episodes, for now.'
+      }
+    }
+    extend watchclub.server.domains.sources.media_imports.list_import_candidates {
+      metadata { doc 'Returns the import candidates the Source lists, from Radarr, Sonarr or its folder.' }
+    }
+    extend watchclub.server.domains.sources.filesystem.list_import_candidates {
+      metadata {
+        signature '(folder, media_type) -> Vec<ImportCandidate>'
+        doc 'Returns the import candidates in the folder and its subfolders: the video files, with their paths relative to the folder, and what their path names of their Movie or TV Show Episodes, from Jellyfin\'s naming rules.'
+      }
+    }
+    extend watchclub.server.domains.sources.naming {
+      metadata {
+        doc 'What a file\'s path names: its Movie\'s title, year and IDs, or its TV Show\'s and the TV Show Episodes it holds, and which files and folders an import skips.'
+      }
+      tv_show_episodes_identity = function 'tv_show_episodes_identity' {
+        metadata {
+          signature '(folder, path) -> TvShowEpisodesIdentity'
+          doc 'Returns what a video\'s path says of its TV Show Episodes: the season and number of each, and its title, that its name gives, and the title and year of its TV Show\'s folder, a season folder\'s parent, and the IDs written anywhere in the path.'
+          visibility 'pub(super)'
+        }
+      }
+    }
+    extend watchclub.server.domains.sources.servarr {
+      saved_app_api = function 'saved_app_api' {
+        metadata {
+          signature '(id, app, url) -> ApiClient'
+          doc 'Returns the client of the API of the Source\'s app, with the Source\'s API key, decrypted.'
+          visibility 'pub(super)'
+        }
+      }
+    }
+    extend watchclub.server.domains.sources {
+      sonarr = module 'sources::servarr::sonarr' {
+        metadata {
+          doc 'Sonarr\'s own calls: the files of the TV Show Episodes it downloaded.'
+          visibility 'pub(super)'
+        }
+        list_import_candidates = function 'list_import_candidates' {
+          metadata {
+            signature '(id, configuration) -> Vec<ImportCandidate>'
+            doc 'Returns the import candidates of the Sonarr Source: the files of the TV Show Episodes of its series in its root folder and on its quality profile, with their paths relative to it.'
+            visibility 'pub(in crate::domain::sources)'
+          }
+        }
+      }
+    }
+
+    watchclub.server.domains.sources -> automationApps 'lists the files of their Content, and will request Content' {
+      technology 'JSON over HTTP'
+      description 'For now, lists the Movies of Radarr and the TV Show Episodes of Sonarr'
+    }
+  }
+}
