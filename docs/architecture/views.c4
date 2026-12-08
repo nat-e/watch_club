@@ -531,15 +531,15 @@ views {
       navigateTo library-media-files-import
     }
     watchclub.server.domains.library -> watchclub.database 'deletes the Media Files the Source no longer lists, which are gone from disk'
-    loop 'each new or changed video, or all of them with the scope All, in batches of 20' {
-      watchclub.server.domains.library -> filesystem 'checks the video, and reads it with ffprobe: its format, duration, bit rate and tracks'
-      watchclub.server.domains.library -> watchclub.server.domains.contents 'contents::matching::match_movie(identity), for a new video' {
+    loop 'each batch of 20 videos' {
+      watchclub.server.domains.library -> filesystem 'checks each video, and reads the new and changed ones, or all with the scope All, with ffprobe: format, duration, bit rate and tracks'
+      watchclub.server.domains.library -> watchclub.server.domains.contents 'contents::matching::match_movie(identity), for each new video' {
         navigateTo contents-matching-match-movie
       }
       watchclub.server.domains.contents -> metadataProviders.tmdb 'finds the Movie, and fetches it unless it was saved in the last 15 minutes'
       watchclub.server.domains.contents -> watchclub.database 'saves it'
+      watchclub.server.domains.library -> watchclub.database 'saves the batch as Media Files, with their tracks, their Movie\'s Part and their Subtitle Files'
     }
-    watchclub.server.domains.library -> watchclub.database 'saves the videos as Media Files, with their tracks, their Movie\'s Part and their Subtitle Files'
     administrator -> watchclub.web 'opens the Sources page'
     watchclub.web -> watchclub.server.api 'GET /api/sources'
     watchclub.server.api -> watchclub.server.domains.sources 'sources::list_with_import_statuses()'
@@ -1064,7 +1064,7 @@ views {
     watchclub.server.jobs -> watchclub.server.domains.sources.media_imports 'run(source_id, scope)'
     watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.sources 'get(source_id), which finds the Source'
     watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports 'can_read_folder(folder)'
-    watchclub.server.domains.sources.media_imports -> filesystem 'reads the Source\'s folder, which says whether its disk is mounted'
+    watchclub.server.domains.sources.media_imports -> filesystem 'checks that WatchClub can read the Source\'s folder'
     watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports 'list_import_candidates(source)' {
       navigateTo sources-media-imports-list-import-candidates
     }
@@ -1165,15 +1165,16 @@ views {
       with the Media File saved at its path, if any. The diagram shows a new video: no Media File is
       saved at its path. `tracks` reads it with ffprobe, and corrects its tracks as the glossary\'s
       rules say: an Audio Track\'s language from its title when its file doesn\'t tag one, its region
-      from words such as VFQ, and whether it\'s a commentary or an audio description. Cover art isn\'t
-      a Video Track. Then Contents finds its Movie.
+      from its tag, else a code or a word of its title, such as VFQ, and whether it\'s a commentary or
+      an audio description. Cover art isn\'t a Video Track. Then Contents finds its Movie.
 
       A changed video, whose size, modification time or change time differ, or any with the scope
       All, is read again but not matched: it keeps its Movie, as its path, which says its Movie,
       didn\'t change. A video unchanged, but whose Subtitle Files changed, is saved without being
       read. One where nothing changed is left out. A video WatchClub can\'t see on disk, that ffprobe
-      can\'t read within 2 minutes, that has no video stream or no duration, or whose matching fails,
-      is skipped and logged, and the next import tries it again; reading first saves the TMDB calls.
+      can\'t read within 2 minutes, that has no video stream, no duration or no bit rate, or whose
+      matching fails, is skipped and logged, and the next import tries it again; reading first saves
+      the TMDB calls.
     '''
     variant sequence
 

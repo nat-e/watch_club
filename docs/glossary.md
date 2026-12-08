@@ -195,7 +195,7 @@ A sound stream in a **Media File**'s video, such as the dialogue in one language
 
 - A **Media** can exist without a **Media File**, such as a **TV Show Episode** that isn't out yet
 - Reading a video with ffprobe gives its **Video** and **Audio Tracks**, which replace those it had. Files often mark their tracks wrongly, so titles correct them
-- An **Audio Track**'s language is its file's, else the one its title names. Words such as VFQ or Latin American give its region, and words such as Commentary say it's a commentary or an audio description
+- An **Audio Track**'s language is its file's, else the one its title names, else a code in its title. Its region is its file's, else one a code in its title gives, such as pt-BR, else one a word gives, such as VFQ or Latin American. Words such as Commentary say it's a commentary or an audio description
 
 ## Sources
 
@@ -222,7 +222,7 @@ One run that brings a **Source**'s files into WatchClub: it lists them, saves th
 - The **Instance Administrator** runs a **Media Import** for a **Source**, of its new and changed files or of all its files. Every 15 minutes, WatchClub runs one for every **Source** that imports, of its new and changed files
 - A **Source** has one **Media Import** at a time: a new one can't start while another waits or runs
 - A file changed when its size, modification time or change time did. A new video is read and matched; a changed one is read again and keeps its **Movie**, as its path didn't change. Importing all its files reads every video again. A new or changed **Subtitle File** is saved without reading its video again
-- A video that ffprobe can't read, or that has no video stream or no duration, fails like a video whose matching fails
+- A video that ffprobe can't read, or that has no video stream, no duration or no bit rate, fails like a video whose matching fails
 - A **Media Import** finds a new video's **Movie** at TMDB by its TMDB ID, else its IMDb ID, else its title and year, and saves the **Movie** again when it was saved over 15 minutes ago. The **Media File** then holds the **Movie**'s first **Part**
 - A **Media Import** removes the **Media Files** that its **Source** no longer lists and that are gone from disk, with their **Subtitle Files**, and none when the **Source** lists no file. Their **Parts** stay
 - A **Media Import** goes on when one **Movie** fails, and stops without removing any file when it can't list its **Source**'s files

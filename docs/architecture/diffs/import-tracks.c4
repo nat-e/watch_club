@@ -4,6 +4,7 @@
 // titles say. Sources keep queueing imports and listing their files. Text Tracks come with WC-154.
 diff import-tracks 'Import the Video and Audio Tracks of Media Files' {
   remove {
+    watchclub.server.domains.sources -> filesystem 'reads the Sources\' folders'
     watchclub.server.domains.sources.disk
     watchclub.server.domains.sources.media_imports.ImportScope
     watchclub.server.domains.sources.media_imports.ImportCandidate
@@ -21,6 +22,11 @@ diff import-tracks 'Import the Video and Audio Tracks of Media Files' {
   add {
     watchclub.server.domains.library -> filesystem 'checks and reads the videos of the Sources\' files' {
       technology 'file system, ffprobe'
+    }
+
+    watchclub.server.domains.sources -> filesystem 'reads the Sources\' folders' {
+      technology 'file system'
+      description 'Lists the videos of Filesystem Sources, and checks that every Source\'s folder can be read'
     }
 
     // The Library domain's code
@@ -49,13 +55,13 @@ diff import-tracks 'Import the Video and Audio Tracks of Media Files' {
       import_ = function 'import' {
         metadata {
           signature '(folder, source_id, scope, candidates) -> ImportCounts'
-          doc 'Brings the candidates of the Source in as Media Files: deletes those it no longer lists, and reads, matches and saves the new and changed ones, in batches of 20.'
+          doc 'Brings the candidates of the Source in as Media Files: deletes the Source\'s Media Files it no longer lists, then reads, matches and saves the new and changed ones, in batches of 20, by path.'
         }
       }
       identify_candidate = function 'identify_candidate' {
         metadata {
           signature '(folder, scope, candidate, saved_file) -> Identified'
-          doc 'Checks the candidate\'s files on disk, reads its video when it\'s new, changed or the scope is All, and matches it when it\'s new.'
+          doc 'Checks the candidate\'s files on disk, against the Media File saved at its path, if any, and returns what to save: its video read when it\'s new, changed or the scope is All, and matched when it\'s new.'
           visibility 'private'
         }
       }
@@ -77,14 +83,14 @@ diff import-tracks 'Import the Video and Audio Tracks of Media Files' {
         delete = function 'delete' {
           metadata {
             signature '(source_id, paths) -> RemovedCounts'
-            doc 'Deletes the Source\'s Media Files at the paths, with their Subtitle Files, and returns how many of each went.'
+            doc 'Deletes the Source\'s Media Files at the paths, with their tracks and Subtitle Files, and returns how many Media Files and Subtitle Files went.'
             visibility 'pub(super)'
           }
         }
         save = function 'save' {
           metadata {
             signature '(source_id, files) -> SavedCounts'
-            doc 'Saves a batch of the Source\'s Media Files with their tracks and Subtitle Files, and links the new ones to their Media\'s first Part, in one transaction.'
+            doc 'Saves a batch of the Source\'s files as Media Files, as each one\'s `VideoUpdate` says, with their Subtitle Files, in one transaction.'
             visibility 'pub(super)'
           }
         }
@@ -92,13 +98,13 @@ diff import-tracks 'Import the Video and Audio Tracks of Media Files' {
 
       media_files_disk = module 'library::media_files::disk' {
         metadata {
-          doc 'What the disk says of a Source\'s files: their size and times, and their Subtitle Files.'
+          doc 'What the disk says of a Source\'s files: a video\'s size and times, and the subtitle files next to it, which tell whether it changed since its last import.'
           visibility 'private'
         }
         check_video = function 'check_video' {
           metadata {
-            signature '(folder, path) -> io::Result<VideoFiles>'
-            doc 'Returns the `FileStamp` of the video at the path, relative to the folder, and the subtitle files next to it, or the error that keeps WatchClub from seeing them.'
+            signature '(folder, path) -> VideoFiles'
+            doc 'Returns the `FileStamp` of the video at the path, relative to the folder, and its subtitle files: those next to it whose name is the video\'s, or starts with it and a dot, whatever the case, such as `Amélie (2001).en.srt`.'
             visibility 'pub(super)'
           }
         }
@@ -138,6 +144,76 @@ diff import-tracks 'Import the Video and Audio Tracks of Media Files' {
             signature '(path) -> VideoContents'
             doc 'Reads the video with ffprobe, within 2 minutes, and returns what it holds, with its tracks corrected.'
             visibility 'pub(in crate::domain::library)'
+          }
+        }
+      }
+
+      tracks_ffprobe = module 'library::tracks::ffprobe' {
+        metadata {
+          doc 'ffprobe, which reads what a video holds: its format and streams, in JSON whose numbers come as text, and whose details hide in tags and side data, which this module reads.'
+          visibility 'private'
+        }
+        probe = function 'probe' {
+          metadata {
+            signature '(path) -> Probe'
+            doc 'Runs ffprobe on the file, and returns what it says of its format and streams.'
+            visibility 'pub(super)'
+          }
+        }
+      }
+
+      tracks_titles = module 'library::tracks::titles' {
+        metadata {
+          doc 'What the title of a track says of it, such as "French VFQ" or "Director\'s Commentary": its language and region, and whether it\'s a commentary or an audio description.'
+          visibility 'private'
+        }
+        parse = function 'Title::parse' {
+          metadata {
+            signature '(title) -> Title'
+            doc 'Reads the title\'s words, none for a track without a title.'
+            visibility 'pub(super)'
+          }
+        }
+        language = function 'Title::language' {
+          metadata {
+            signature '(tag) -> Option<String>'
+            doc 'Returns the language of a track with this title and the language tag its file gives it: the tag, else the language the title names, else a code in the title.'
+            visibility 'pub(super)'
+          }
+        }
+        says_commentary = function 'Title::says_commentary' {
+          metadata {
+            signature '() -> bool'
+            doc 'Returns whether the title says the track is a commentary.'
+            visibility 'pub(super)'
+          }
+        }
+        says_audio_description = function 'Title::says_audio_description' {
+          metadata {
+            signature '() -> bool'
+            doc 'Returns whether the title says the track is an audio description, for blind and partially sighted viewers.'
+            visibility 'pub(super)'
+          }
+        }
+      }
+
+      tracks_languages = module 'library::tracks::languages' {
+        metadata {
+          doc 'Language tags, such as `fr-CA`, made canonical with Unicode\'s CLDR data from however files write them, such as `fre`, `fra` or `pt-br`, so that one language has one code.'
+          visibility 'private'
+        }
+        canonical_tag = function 'canonical_tag' {
+          metadata {
+            signature '(text) -> Option<String>'
+            doc 'Returns the canonical tag of a language however a file writes it, with its script and region when it has them: `fre` → `fr`, `pt-br` → `pt-BR`, `chi-Hant` → `zh-Hant`.'
+            visibility 'pub(super)'
+          }
+        }
+        language_of = function 'language_of' {
+          metadata {
+            signature '(tag) -> &str'
+            doc 'Returns the language of a canonical tag, without its script and region: `fr-CA` → `fr`.'
+            visibility 'pub(super)'
           }
         }
       }
