@@ -23,8 +23,8 @@ WHERE completed_at IS NULL;
 CREATE TABLE request_subscribers (
     content_id uuid NOT NULL REFERENCES content_requests ON DELETE CASCADE,
     user_id uuid NOT NULL REFERENCES users ON DELETE CASCADE,
-    -- When the User last opened My Requests while following it. The Content Request is Unseen until
-    -- they do, and again once it's completed after
+    -- When the User last saw it in My Requests. The Content Request is Unseen until they do, and
+    -- again once it's completed after
     last_seen_at timestamptz,
     inserted_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (content_id, user_id)

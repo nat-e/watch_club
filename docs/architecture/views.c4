@@ -618,7 +618,8 @@ views {
       Content has Media Files, from any Source, and saves what Radarr shows of the others\'
       downloads. Once Radarr downloaded a Movie, the import of its Source every 15 minutes brings
       its file in, as in [[view:import-movies]], and the next run completes its Content Request.
-      The Request Subscribers see how many are Unseen beside My Requests\' link, and follow
+      The Request Subscribers see how many are Unseen beside My Requests\' link, which the apps ask
+      for again every minute, so that it shows a completed one on any screen, and follow
       them there: opening it saves that they saw them. While one of their Content Requests is
       Searching, Downloading or Importing, My Requests asks for them again every 10 seconds, as does
       the page of its Content. The mobile app works the same way.
@@ -642,10 +643,12 @@ views {
       }
     }
     user -> watchclub.web 'opens WatchClub'
-    watchclub.web -> watchclub.server.api 'GET /api/me/requests/unseen-count'
-    watchclub.server.api -> watchclub.server.domains.requests 'requests::count_unseen(user_id)'
-    watchclub.server.domains.requests -> watchclub.database 'counts the User\'s Unseen Content Requests: those they followed, or that completed, since they last opened My Requests'
-    watchclub.web <- watchclub.server.api 'the count, beside My Requests\' link'
+    loop 'once it opens, then every minute' {
+      watchclub.web -> watchclub.server.api 'GET /api/me/requests/unseen-count'
+      watchclub.server.api -> watchclub.server.domains.requests 'requests::count_unseen(user_id)'
+      watchclub.server.domains.requests -> watchclub.database 'counts the User\'s Unseen Content Requests: those they followed, or that completed, since they last saw them in My Requests'
+      watchclub.web <- watchclub.server.api 'the count, beside My Requests\' link'
+    }
     user -> watchclub.web 'opens My Requests'
     watchclub.web -> watchclub.server.api 'GET /api/me/requests'
     watchclub.server.api -> watchclub.server.domains.requests 'requests::list_for_user(user_id, locale)' {

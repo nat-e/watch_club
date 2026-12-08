@@ -297,7 +297,7 @@ model {
       content_id = column 'content_id' { metadata { type 'uuid, primary key, foreign key' } }
       user_id = column 'user_id' { metadata { type 'uuid, primary key, foreign key' } }
       last_seen_at = column 'last_seen_at' {
-        metadata { type 'timestamptz' doc 'when the User last opened My Requests while following it' }
+        metadata { type 'timestamptz' doc 'when the User last saw it in My Requests' }
       }
     }
     source_requests = table 'source_requests' {
