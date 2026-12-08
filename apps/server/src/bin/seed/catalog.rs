@@ -1,14 +1,32 @@
 //! The dev catalog in `dev/catalog/media`, which the seed saves: the External ID of each Content
-//! no Source imports yet, and the Sources of the Radarr, Sonarr and Sportarr that `pnpm catalog`
-//! runs. Its Movies come in through its Sources' imports, so they aren't listed here.
+//! no Source imports yet, and the Sources of its folders and of the Radarr, Sonarr and Sportarr
+//! that `pnpm catalog` runs. Its Movies and TV Shows come in through its Sources' imports, so they
+//! aren't listed here.
 
 use watch_club::domain::{
-    contents::{
-        ExternalContentId,
-        metadata::{SportarrId, TmdbId},
-    },
+    contents::{ExternalContentId, MediaType, metadata::SportarrId},
     sources::servarr::ServarrApp,
 };
+
+/// A folder of the catalog, which a Filesystem Source brings in, with the Media Type of its files.
+pub struct CatalogFolder {
+    /// In the primary worktree
+    pub path: &'static str,
+    pub media_type: MediaType,
+}
+
+/// The folders of the catalog that Filesystem Sources bring in. The TV Shows' has files numbered
+/// like TVDB, which splits an episode that TMDB keeps whole, and files that hold two episodes
+pub const FOLDERS: [CatalogFolder; 2] = [
+    CatalogFolder {
+        path: "tmp/catalog/movies",
+        media_type: MediaType::Movie,
+    },
+    CatalogFolder {
+        path: "tmp/catalog/tv",
+        media_type: MediaType::TvShowEpisode,
+    },
+];
 
 /// A Source of one of the catalog's apps, with the Source Configuration of the catalog's snapshot.
 pub struct CatalogSource {
@@ -49,12 +67,6 @@ pub const SOURCES: [CatalogSource; 3] = [
     },
 ];
 
-/// The catalog's TV Shows, by TMDB ID
-const TV_SHOWS: [u32; 2] = [
-    84836, // BBS: The Documentary (2005)
-    1018,  // Bonanza (1959), which Sonarr knows by its TVDB ID, 73378
-];
-
 /// The catalog's Sports Events, by sportarr.net ID
 const SPORTS_EVENTS: [&str; 5] = [
     "ev-2621992", // DTM 2019, Norisring
@@ -64,10 +76,9 @@ const SPORTS_EVENTS: [&str; 5] = [
     "ev-369605",  // WRC 2024, Croatia Rally
 ];
 
-/// Returns the External IDs of the catalog's Contents that no import brings in: its TV Shows and
-/// Sports Events.
+/// Returns the External IDs of the catalog's Contents that no import brings in: its Sports Events.
 pub fn external_content_ids() -> Vec<ExternalContentId> {
-    let tv_shows = TV_SHOWS.map(|id| ExternalContentId::TvShow(TmdbId::new(id)));
-    let sports_events = SPORTS_EVENTS.map(|id| ExternalContentId::SportsEvent(SportarrId::new(id)));
-    tv_shows.into_iter().chain(sports_events).collect()
+    SPORTS_EVENTS
+        .map(|id| ExternalContentId::SportsEvent(SportarrId::new(id)))
+        .into()
 }
