@@ -1324,8 +1324,8 @@ views {
     watchclub.server.api -> watchclub.server.domains.sources.media_imports 'queue(source_id, scope)'
     try 'transaction' {
       watchclub.server.domains.sources.media_imports -> watchclub.server.domains.sources.media_imports_store 'lock_source_for_import(source_id)'
-      watchclub.server.domains.sources.media_imports_store -> watchclub.database 'reads the Source and whether an import for it waits or runs, and locks its row'
-      watchclub.server.domains.sources.media_imports <- watchclub.server.domains.sources.media_imports_store 'the Source, with whether an import waits or runs, or none when there\'s no such Source'
+      watchclub.server.domains.sources.media_imports_store -> watchclub.database 'reads whether an import for the Source waits or runs, and locks its row'
+      watchclub.server.domains.sources.media_imports <- watchclub.server.domains.sources.media_imports_store 'whether an import waits or runs, or none when there\'s no such Source'
       alt {
         when 'no such Source' {
           watchclub.server.api <- watchclub.server.domains.sources.media_imports 'NotFound'

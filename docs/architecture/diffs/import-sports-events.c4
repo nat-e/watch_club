@@ -95,6 +95,13 @@ diff import-sports-events 'Import Sports Events from Sportarr and Filesystem Sou
         doc 'Returns every Source, oldest first, with its `ImportStatus`.'
       }
     }
+    // Queueing an import no longer needs the Source, only whether one for it waits or runs
+    extend watchclub.server.domains.sources.media_imports_store.lock_source_for_import {
+      metadata {
+        signature '(source_id) -> Option<bool>'
+        doc 'Returns whether an import for the Source with this ID waits or runs, or None when there\'s no such Source.'
+      }
+    }
     extend watchclub.server.domains.sources.media_imports.list_import_candidates {
       metadata {
         doc 'Returns the import candidates the Source lists, from Radarr, Sonarr, Sportarr or its folder.'
