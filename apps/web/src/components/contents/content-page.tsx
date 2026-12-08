@@ -17,7 +17,6 @@ import {
   ArrowLeftIcon,
   CircleIcon,
   CirclePlayIcon,
-  DownloadIcon,
   ExternalLinkIcon,
   LoaderCircleIcon,
   StarIcon,
@@ -29,6 +28,7 @@ import {Poster} from '@/components/contents/poster';
 import {RoundAction} from '@/components/contents/round-action';
 import {SizedImage} from '@/components/contents/sized-image';
 import {Page} from '@/components/layouts/page';
+import {PlayOrRequestButton} from '@/components/requests/play-or-request-button';
 import {ScrollRow} from '@/components/scroll-row';
 import {Badge} from '@/components/ui/badge';
 import {Button, buttonVariants} from '@/components/ui/button';
@@ -364,8 +364,8 @@ function Overview({
 }
 
 /**
- * Request first, then the quieter Episodes of a TV Show, Watch trailer, and Mark as watched, or
- * Mark as read for a Book. Request and Mark as watched wait for their features.
+ * Play or Request first, then the quieter Episodes of a TV Show, Watch trailer, and Mark as watched,
+ * or Mark as read for a Book. Play and Mark as watched wait for their features.
  */
 function Actions({content}: {content: Content}) {
   const {t} = useTranslation('core');
@@ -375,10 +375,7 @@ function Actions({content}: {content: Content}) {
       {/* On a solid background, so the backdrop doesn't show through it while it's disabled. Its
           fill runs under its transparent border, which would show the background as a dark ring */}
       <span className="flex w-full rounded-md bg-background @max-3xl:mx-auto @max-3xl:max-w-sm @3xl:w-auto @3xl:min-w-64">
-        <Button size="lg" disabled className="h-12 w-full gap-2 bg-clip-border px-6 text-base">
-          <DownloadIcon className="size-5" />
-          {t($ => $.core.contents.request)}
-        </Button>
+        <PlayOrRequestButton content={content} />
       </span>
       <div className="flex justify-center gap-4 @3xl:justify-start">
         {content.content_type === 'tv_show' && content.media_group_count > 0 && (
