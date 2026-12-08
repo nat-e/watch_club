@@ -177,7 +177,7 @@ All the **Content** that is available on the **Instance** and has **Media Files*
 A file that brings **Media** to the **Instance**, such as a video, which WatchClub imports from a **Source**. It holds one or more **Parts**, or none when it's **Unmatched**.
 
 **Part**:
-A piece of a **Media**, in watching order, that a **Media File** holds. Most **Media** have one, the whole of it, such as a **Movie**'s.
+A piece of a **Media**, in watching order, that a **Media File** holds. Most **Media** have one, the whole of it, such as a **Movie**'s. A **Sports Event** can have several, such as a UFC event's Prelims and Main Card, which Sportarr names.
 
 **Unmatched**:
 A **Media File** whose **Media** WatchClub didn't find: it holds no **Part**.
@@ -231,8 +231,7 @@ One run that brings a **Source**'s files into WatchClub: it lists them, saves th
 - Only the **Instance Administrator** manages **Sources**
 - A **Source** has exactly one **Source Type** and one **Media Type**, which never change. A Filesystem **Source**'s **Media Type** is the one it was created with; Radarr brings **Movies**, Sonarr **TV Show Episodes** and Sportarr **Sports Events**
 - Deleting a **Source** removes its **Media Files** from WatchClub, but leaves them on disk
-- Radarr and Sonarr **Sources**, and Filesystem **Sources** of **Movies** or **TV Show Episodes**, import their files; the others can't yet
-- The **Instance Administrator** runs a **Media Import** for a **Source**, of its new and changed files or of all its files. Every 15 minutes, WatchClub runs one for every **Source** that imports, of its new and changed files
+- The **Instance Administrator** runs a **Media Import** for a **Source**, of its new and changed files or of all its files. Every 15 minutes, WatchClub runs one for every **Source**, of its new and changed files
 - A **Source** has one **Media Import** at a time: a new one can't start while another waits or runs
 - A file changed when its size, modification time or change time did. A new video is read and matched; a changed one is read again and keeps its **Parts**, as its path didn't change. Importing all its files reads every video and **Subtitle File** again. A new or changed **Subtitle File** is read without reading its video again
 - A video that ffprobe can't read, or that has no video stream, no duration or no bit rate, fails like a video whose matching fails
@@ -241,5 +240,7 @@ One run that brings a **Source**'s files into WatchClub: it lists them, saves th
 - A **Media Import** finds a new video's **TV Show** at TMDB by its TMDB ID, else its TVDB ID, else its IMDb ID, else its title and year, and saves the **TV Show** again when it was saved over 15 minutes ago. The **Media File** then holds a **Part** of each **TV Show Episode** the video has
 - Sonarr and file names number **TV Show Episodes** like TVDB, which splits some that TMDB keeps whole, so their numbers can drift apart from TMDB's. Each episode a video has is the **TV Show Episode** with its season and number when their titles match, else the one with its title that aired within a day of it, or in its season when the video gives no air date, else the one with its number. When its title ends with a part number, such as "Fun Run (2)", and the **TV Show Episode**'s doesn't, the video holds that **Part** of it; otherwise, its first
 - A video is **Unmatched** when one of its episodes is none of its **TV Show**'s, such as a special, or when its name gives no season and episode
+- A **Media Import** finds a new video's **Sports Event** at sportarr.net by its sportarr.net ID, else its title and year: the only **Sports Event** of that year whose title has the most of the video's first words, two at least. It saves the **Sports Event** again when it was saved over 15 minutes ago. The **Media File** then holds the **Part** whose number Sportarr or the video's name gives, such as `pt3`, else the first. A **Part** gets the first name Sportarr gives it, such as Main Card
+- A **Media Import** leaves out the videos Sportarr parks, such as a UFC event's **Parts** once it keeps the whole event
 - A **Media Import** removes the **Media Files** that its **Source** no longer lists and that are gone from disk, with their **Subtitle Files**, and none when the **Source** lists no file. Their **Parts** stay
-- A **Media Import** goes on when one **Movie** or **TV Show** fails, and stops without removing any file when it can't list its **Source**'s files
+- A **Media Import** goes on when one **Content** fails, and stops without removing any file when it can't list its **Source**'s files
