@@ -31,7 +31,7 @@ model {
 
   watchclub.server.domains.sources -> automationApps 'lists the files of their Content, and will request Content' {
     technology 'JSON over HTTP'
-    description 'For now, lists the Movies of Radarr'
+    description 'For now, lists the Movies of Radarr and the TV Show Episodes of Sonarr'
   }
 
   watchclub.server.domains.sources -> filesystem 'reads the Sources\' folders' {
