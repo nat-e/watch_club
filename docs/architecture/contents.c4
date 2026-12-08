@@ -10,5 +10,6 @@ model {
 
   watchclub.server.domains.contents -> metadataProviders 'searches and fetches Content metadata' {
     technology 'JSON and GraphQL over HTTPS'
+    description 'Waits and calls again when a Metadata Provider limits its calls, a minute at most, as sportarr.net does past 20 lookups a minute'
   }
 }

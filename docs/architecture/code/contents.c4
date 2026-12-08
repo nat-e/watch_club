@@ -245,6 +245,12 @@ model {
             doc 'Returns the Sports Event with this ID, with its one Media, or None when sportarr.net doesn\'t know it. sportarr.net doesn\'t say which language its texts are in, so they\'re its original ones.'
           }
         }
+        find_sports_event_by_title = function 'find_sports_event_by_title' {
+          metadata {
+            signature '(title, year) -> Option<SportarrId>'
+            doc 'Returns the ID of the only Sports Event, of that year when there is one, whose title has the most of the title\'s first words, two at least, or None when there\'s none or several.'
+          }
+        }
       }
       Hardcover = struct 'struct Hardcover' {
         metadata {
@@ -340,10 +346,10 @@ model {
           visibility 'pub(super)'
         }
       }
-      find_movie_media_id = function 'find_movie_media_id' {
+      find_one_media_id = function 'find_one_media_id' {
         metadata {
           signature '(content_id) -> Option<MediaId>'
-          doc 'Returns the ID of the saved Movie\'s one Media, or None when there\'s no such Movie.'
+          doc 'Returns the ID of the one Media of the saved Movie or Sports Event, or None when there\'s no such Content.'
           visibility 'pub(super)'
         }
       }
@@ -367,7 +373,7 @@ model {
       }
       MediaIdentity = enum 'enum MediaIdentity' {
         metadata {
-          type ' { Movie(MovieIdentity), TvShowEpisodes(TvShowEpisodesIdentity) }'
+          type ' { Movie(MovieIdentity), TvShowEpisodes(TvShowEpisodesIdentity), SportsEvent(SportsEventIdentity) }'
           doc 'What a file says of the Media it holds, which finds them at the Metadata Provider of their Content Type.'
         }
       }
@@ -409,15 +415,46 @@ model {
           metadata { type 'Option<Date>' doc 'The day it aired, which Sonarr gives and file names don\'t' }
         }
       }
+      SportsEventIdentity = struct 'struct SportsEventIdentity' {
+        metadata {
+          doc 'What a file says of the Sports Event it holds, which finds it at sportarr.net, and of the Part of it the file holds.'
+        }
+        sportarr_id = field 'sportarr_id' {
+          metadata { type 'Option<SportarrId>' doc 'Such as `ev-369605`' }
+        }
+        title_ = field 'title' { metadata { type 'Option<String>' } }
+        year = field 'year' { metadata { type 'Option<i16>' doc 'The year it took place' } }
+        part = field 'part' {
+          metadata {
+            type 'Option<PartIdentity>'
+            doc 'The Part of it the file holds, such as a UFC event\'s Main Card, or None when it holds the whole Sports Event'
+          }
+        }
+      }
+      PartIdentity = struct 'struct PartIdentity' {
+        metadata { doc 'What a file says of the Part of a Sports Event it holds.' }
+        number = field 'number' {
+          metadata { type 'i32' doc 'From 1, in watching order, such as 3 for a UFC event\'s Main Card' }
+        }
+        name = field 'name' {
+          metadata { type 'Option<String>' doc 'Such as Main Card, which Sportarr gives' }
+        }
+      }
       MatchedPart = struct 'struct MatchedPart' {
         metadata { doc 'A Part of a Media that a file holds.' }
         media_id = field 'media_id' { metadata { type 'MediaId' } }
         number = field 'number' { metadata { type 'i32' doc 'From 1, in watching order' } }
+        name = field 'name' {
+          metadata {
+            type 'Option<String>'
+            doc 'Its name from the file\'s Source, such as Sportarr\'s Main Card'
+          }
+        }
       }
       match_media = function 'match_media' {
         metadata {
           signature '(identity) -> Vec<MatchedPart>'
-          doc 'Finds the Media that the identity describes at TMDB, and returns the Parts of them the file holds, in watching order, or none when it\'s Unmatched.'
+          doc 'Finds the Media that the identity describes at the Metadata Provider of their Content Type, and returns the Parts of them the file holds, in watching order, or none when it\'s Unmatched.'
         }
       }
       match_movie = function 'match_movie' {
@@ -431,6 +468,13 @@ model {
         metadata {
           signature '(identity) -> Vec<MatchedPart>'
           doc 'Finds the TV Show that the identity describes at TMDB, by its TMDB ID, else its TVDB ID, else its IMDb ID, else its title and year, saves it unless it was saved in the last 15 minutes, and returns the Parts of its TV Show Episodes the file holds, or none when it\'s Unmatched.'
+          visibility 'private'
+        }
+      }
+      match_sports_event = function 'match_sports_event' {
+        metadata {
+          signature '(identity) -> Option<MediaId>'
+          doc 'Finds the Sports Event that the identity describes at sportarr.net, by its sportarr.net ID, else its title and year, saves it unless it was saved in the last 15 minutes, and returns its Media, or None when no step finds it.'
           visibility 'private'
         }
       }
