@@ -2,6 +2,7 @@
 //! the API key they keep encrypted. `connection` tests the connection to the apps, which calls them.
 
 mod connection;
+mod downloads;
 
 use secrecy::ExposeSecret;
 use watch_club::{

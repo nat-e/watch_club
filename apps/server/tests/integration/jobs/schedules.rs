@@ -8,9 +8,10 @@ use watch_club_test_macros::database_test;
 
 use crate::support;
 
-/// Returns the kinds of the jobs in the queue, finished or not.
+/// Returns the kinds of the jobs in the queue, finished or not, but the refresh of the Content
+/// Requests: it runs every 10 seconds, so a test can catch one of its runs.
 async fn job_kinds(db: &Pool) -> Vec<String> {
-    sqlx::query_scalar!("SELECT kind FROM jobs")
+    sqlx::query_scalar!("SELECT kind FROM jobs WHERE kind <> 'refresh_content_requests'")
         .fetch_all(db)
         .await
         .unwrap()
@@ -149,7 +150,79 @@ mod run_available {
             .fetch_all(&db)
             .await
             .unwrap();
-        assert_eq!(names, ["delete_expired_sessions", "queue_media_imports"]);
+        assert_eq!(
+            names,
+            [
+                "delete_expired_sessions",
+                "queue_media_imports",
+                "refresh_content_requests"
+            ]
+        );
         assert_eq!(job_kinds(&db).await, Vec::<String>::new());
+    }
+
+    #[database_test]
+    async fn skips_a_run_while_the_last_one_waits(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        jobs::run_available(&support::job_context(&db))
+            .await
+            .unwrap();
+        // The last run waits for a retry
+        sqlx::query!(
+            r#"
+            INSERT INTO jobs (queue, kind, max_attempts, run_at)
+            VALUES ('default', 'delete_expired_sessions', 3, now() + interval '1 hour')
+            "#
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        set_next_run_from_now(&db, "-1 minute").await;
+
+        jobs::run_available(&support::job_context(&db))
+            .await
+            .unwrap();
+
+        assert_eq!(job_kinds(&db).await, ["delete_expired_sessions"]);
+        assert!(runs_next_on_the_coming_sunday(&db).await);
+    }
+
+    #[database_test]
+    async fn runs_a_schedule_with_seconds_on_its_seconds(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        jobs::run_available(&support::job_context(&db))
+            .await
+            .unwrap();
+        sqlx::query!(
+            r#"
+            UPDATE job_schedules SET next_run_at = now() - interval '1 second'
+            WHERE name = 'refresh_content_requests'
+            "#
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+
+        jobs::run_available(&support::job_context(&db))
+            .await
+            .unwrap();
+
+        let run = sqlx::query!(
+            r#"
+            SELECT
+                (SELECT count(*) FROM jobs WHERE kind = 'refresh_content_requests') AS "runs!",
+                extract(second FROM next_run_at)::integer % 10 = 0
+                    AND next_run_at > now()
+                    AND next_run_at <= now() + interval '10 seconds'
+                    AS "is_on_the_next_10_seconds!"
+            FROM job_schedules
+            WHERE name = 'refresh_content_requests'
+            "#
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        assert!(run.runs >= 1);
+        assert!(run.is_on_the_next_10_seconds);
     }
 }

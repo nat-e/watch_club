@@ -29,6 +29,7 @@ use crate::{
     domain::{
         accounts::jobs::DeleteExpiredSessions,
         contents::{jobs::RefreshContent, metadata::MetadataProviders},
+        requests::jobs::{RefreshContentRequests, SubmitContentRequest},
         sources::jobs::{ImportMediaFiles, QueueMediaImports},
     },
     utils::encryption::EncryptionKey,
@@ -53,7 +54,11 @@ pub trait Job: Serialize + DeserializeOwned {
     /// blocking work, such as `spawn_blocking` or a child process, needs its own limit.
     const TIMEOUT: Duration = Duration::from_mins(10);
     /// The cron expression, in UTC, on which the server queues this job by itself with its default
-    /// arguments, such as `0 3 * * SUN`. None for a job that only runs when something queues it.
+    /// arguments, such as `0 3 * * SUN`, or `*/10 * * * * *` with seconds first. None for a job that
+    /// only runs when something queues it.
+    ///
+    /// A run is skipped while a job of this kind waits, for its first attempt or a retry, or runs:
+    /// the schedule then moves on to its next time.
     const SCHEDULE: Option<&'static str> = None;
 
     /// Does the job's work.
@@ -136,6 +141,8 @@ enum AnyJob {
     RefreshContent(RefreshContent),
     ImportMediaFiles(ImportMediaFiles),
     QueueMediaImports(QueueMediaImports),
+    SubmitContentRequest(SubmitContentRequest),
+    RefreshContentRequests(RefreshContentRequests),
 }
 
 impl AnyJob {
@@ -148,6 +155,10 @@ impl AnyJob {
             RefreshContent::KIND => Self::RefreshContent(serde_json::from_value(args)?),
             ImportMediaFiles::KIND => Self::ImportMediaFiles(serde_json::from_value(args)?),
             QueueMediaImports::KIND => Self::QueueMediaImports(serde_json::from_value(args)?),
+            SubmitContentRequest::KIND => Self::SubmitContentRequest(serde_json::from_value(args)?),
+            RefreshContentRequests::KIND => {
+                Self::RefreshContentRequests(serde_json::from_value(args)?)
+            }
             _ => bail!("unknown kind of job: {kind}"),
         })
     }
@@ -158,6 +169,8 @@ impl AnyJob {
             Self::RefreshContent(_) => RefreshContent::TIMEOUT,
             Self::ImportMediaFiles(_) => ImportMediaFiles::TIMEOUT,
             Self::QueueMediaImports(_) => QueueMediaImports::TIMEOUT,
+            Self::SubmitContentRequest(_) => SubmitContentRequest::TIMEOUT,
+            Self::RefreshContentRequests(_) => RefreshContentRequests::TIMEOUT,
         }
     }
 
@@ -169,6 +182,8 @@ impl AnyJob {
             Self::RefreshContent(job) => Box::pin(job.run(context)).await,
             Self::ImportMediaFiles(job) => Box::pin(job.run(context)).await,
             Self::QueueMediaImports(job) => Box::pin(job.run(context)).await,
+            Self::SubmitContentRequest(job) => Box::pin(job.run(context)).await,
+            Self::RefreshContentRequests(job) => Box::pin(job.run(context)).await,
         }
     }
 }
@@ -179,6 +194,7 @@ fn schedules() -> serde_json::Result<BTreeMap<&'static str, (&'static str, NewJo
     [
         scheduled::<DeleteExpiredSessions>(),
         scheduled::<QueueMediaImports>(),
+        scheduled::<RefreshContentRequests>(),
     ]
     .into_iter()
     .flatten()

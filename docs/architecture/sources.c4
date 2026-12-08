@@ -2,7 +2,7 @@
 model {
   extend watchclub.server.domains {
     sources = component 'Sources' {
-      description 'Source setup and Media Imports'
+      description 'Source setup, Media Imports, and the downloads Content Requests ask for'
       link ../../apps/server/src/domain/sources.rs 'Server code'
       link ../../packages/core/src/sources 'Apps code'
     }
@@ -29,9 +29,10 @@ model {
     }
   }
 
-  watchclub.server.domains.sources -> automationApps 'lists the files of their Content, and will request Content' {
+
+  watchclub.server.domains.sources -> automationApps 'requests Content, follows its downloads, and lists its files' {
     technology 'JSON over HTTP'
-    description 'For now, lists the Movies of Radarr and the TV Show Episodes of Sonarr'
+    description 'For now, adds the requested Movies to Radarr, and lists the Movies of Radarr and the TV Show Episodes of Sonarr'
   }
 
   watchclub.server.domains.sources -> filesystem 'reads the Sources\' folders' {

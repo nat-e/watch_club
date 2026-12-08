@@ -23,6 +23,12 @@ global {
         title 'Library Domain'
       }
   }
+  dynamicPredicateGroup requests-domain {
+    include
+      watchclub.server.domains.requests with {
+        title 'Requests Domain'
+      }
+  }
   dynamicPredicateGroup sources-domain {
     include
       watchclub.server.domains.sources with {
@@ -64,6 +70,9 @@ views {
     }
     group 'Sources' {
       include watchclub.database.* where metadata.domain is 'sources'
+    }
+    group 'Requests' {
+      include watchclub.database.* where metadata.domain is 'requests'
     }
     group 'Jobs' {
       include watchclub.database.* where metadata.domain is 'jobs'
@@ -170,6 +179,16 @@ views {
       and return their errors in a `Result`: a row shows what a function returns when it succeeds.
     '''
     include watchclub.server.domains.library.**
+  }
+
+  view requests-code of watchclub.server.domains.requests {
+    title '4. Server - Requests Code Interfaces'
+    description '''
+      Its modules, with the structs that help understand them and their functions, each with the
+      first sentence of its doc comment. The functions leave out the database pool, the HTTP client or the encryption key they take,
+      and return their errors in a `Result`: a row shows what a function returns when it succeeds.
+    '''
+    include watchclub.server.domains.requests.**
   }
 
   view sources-code of watchclub.server.domains.sources {
@@ -549,6 +568,111 @@ views {
     watchclub.web -> watchclub.server.api 'GET /api/sources'
     watchclub.server.api -> watchclub.server.domains.sources 'sources::list_with_import_statuses()'
     watchclub.server.domains.sources -> watchclub.database 'reads the Sources, whether an import for each waits or runs, and their numbers of files and Unmatched files'
+  }
+
+  dynamic view request-content {
+    title '5. Use Case: Request a Movie'
+    description '''
+      A User requests a Movie that isn\'t in the Library from its page: they become a Request
+      Subscriber of its Content Request, which the first User to request it creates. A new Content
+      Request queues a job that asks every Radarr Source to download the Movie, and tries again when
+      one fails. The Content Request is Unseen for the User until they open My Requests, whose link
+      counts it at once, as in [[view:follow-content-request]]. The mobile app works the same way.
+    '''
+    variant sequence
+
+    include user, watchclub.web, watchclub.server.api, watchclub.server.jobs
+    global predicate requests-domain
+    global predicate sources-domain
+    include watchclub.database, automationApps.radarr
+
+    user -> watchclub.web 'opens the page of a Movie that isn\'t in the Library'
+    watchclub.web -> watchclub.server.api 'GET /api/contents/{content_id}/availability' {
+      technology 'content_id'
+    }
+    watchclub.server.api -> watchclub.server.domains.requests 'requests::availability(user_id, content_id)' {
+      navigateTo requests-availability
+    }
+    watchclub.server.domains.requests -> watchclub.database 'reads whether the Content has Media Files, and the Content Request the User follows'
+    watchclub.web <- watchclub.server.api 'Requestable, so the page shows Request'
+    user -> watchclub.web 'requests the Movie'
+    watchclub.web -> watchclub.server.api 'PUT /api/me/requests/{content_id}' {
+      technology 'content_id'
+    }
+    watchclub.server.api -> watchclub.server.domains.requests 'requests::request_content(user_id, content_id)' {
+      navigateTo requests-request-content
+    }
+    watchclub.server.domains.requests -> watchclub.database 'creates the Content Request unless there\'s one, and makes the User a Request Subscriber'
+    watchclub.server.domains.requests -> watchclub.server.jobs 'queues SubmitContentRequest, for a new Content Request'
+    watchclub.web <- watchclub.server.api 'done, or the Content can\'t be requested, then the page shows the Content Request Status'
+    watchclub.server.jobs -> watchclub.server.domains.requests 'source_requests::submit(content_id)' {
+      navigateTo requests-source-requests-submit
+    }
+    loop 'each Radarr Source without a Source Request for the Movie' {
+      watchclub.server.domains.requests -> watchclub.server.domains.sources 'servarr::request_movie(source_id, tmdb_id, title)'
+      watchclub.server.domains.sources -> automationApps.radarr 'adds the Movie and searches for it, unless Radarr has it'
+      watchclub.server.domains.requests -> watchclub.database 'saves the Source Request'
+    }
+  }
+
+  dynamic view follow-content-request {
+    title '5. Use Case: Follow a Content Request'
+    description '''
+      Every 10 seconds, a job brings the Content Requests up to date: it completes those whose
+      Content has Media Files, from any Source, and saves what Radarr shows of the others\'
+      downloads. Once Radarr downloaded a Movie, the import of its Source every 15 minutes brings
+      its file in, as in [[view:import-movies]], and the next run completes its Content Request.
+      The Request Subscribers see how many are Unseen beside My Requests\' link, which the apps ask
+      for again every minute, so that it shows a completed one on any screen, and follow
+      them there, where the Unseen ones show as new: leaving it saves that they saw them, so that
+      the count and the New badges clear together. While one of their Content Requests is
+      Searching, Downloading or Importing, My Requests asks for them again every 10 seconds, as does
+      the page of its Content. The mobile app works the same way.
+    '''
+    variant sequence
+
+    include user, watchclub.web, watchclub.server.api, watchclub.server.jobs
+    global predicate requests-domain
+    global predicate sources-domain
+    include watchclub.database, automationApps.radarr
+
+    loop 'every 10 seconds' {
+      watchclub.server.jobs -> watchclub.server.domains.requests 'requests::refresh()' {
+        navigateTo requests-refresh
+      }
+      watchclub.server.domains.requests -> watchclub.database 'completes the Content Requests whose Content has Media Files, which become Unseen again'
+      loop 'each Source Request that isn\'t Downloaded, of an incomplete Content Request' {
+        watchclub.server.domains.requests -> watchclub.server.domains.sources 'servarr::check_download(source_id, item_id)'
+        watchclub.server.domains.sources -> automationApps.radarr 'reads the Movie, and its entries in the download queue, which it asks Radarr to refresh while downloading'
+        watchclub.server.domains.requests -> watchclub.database 'saves its Download State, when Radarr shows one'
+      }
+    }
+    user -> watchclub.web 'opens WatchClub'
+    loop 'once it opens, then every minute' {
+      watchclub.web -> watchclub.server.api 'GET /api/me/requests/unseen-count'
+      watchclub.server.api -> watchclub.server.domains.requests 'requests::count_unseen(user_id)'
+      watchclub.server.domains.requests -> watchclub.database 'counts the User\'s Unseen Content Requests: those they followed, or that completed, since they last saw them in My Requests'
+      watchclub.web <- watchclub.server.api 'the count, beside My Requests\' link'
+    }
+    user -> watchclub.web 'opens My Requests'
+    watchclub.web -> watchclub.server.api 'GET /api/me/requests'
+    watchclub.server.api -> watchclub.server.domains.requests 'requests::list_for_user(user_id, locale)' {
+      navigateTo requests-list-for-user
+    }
+    watchclub.server.domains.requests -> watchclub.database 'reads the Content Requests the User follows, with their Content and Source Requests'
+    watchclub.web <- watchclub.server.api 'those ready to watch, and those on the way with their Content Request Status, the Unseen first'
+    user -> watchclub.web 'stops getting notified about one'
+    watchclub.web -> watchclub.server.api 'DELETE /api/me/requests/{content_id}' {
+      technology 'content_id'
+    }
+    watchclub.server.api -> watchclub.server.domains.requests 'requests::stop_getting_notified(user_id, content_id)'
+    watchclub.server.domains.requests -> watchclub.database 'removes the User from its Request Subscribers'
+    user -> watchclub.web 'leaves My Requests'
+    opt 'some were Unseen' {
+      watchclub.web -> watchclub.server.api 'POST /api/me/requests/seen'
+      watchclub.server.api -> watchclub.server.domains.requests 'requests::mark_seen(user_id)'
+      watchclub.server.domains.requests -> watchclub.database 'saves when the User saw their Unseen Content Requests'
+    }
   }
 
   // 6. The calls of the domains that the use cases open
@@ -1397,5 +1521,172 @@ views {
       watchclub.server.domains.library.media_files_store -> watchclub.database 'replaces the Text Tracks of the Subtitle Files read'
     }
     watchclub.server.domains.library.media_files <- watchclub.server.domains.library.media_files_store 'how many Subtitle Files it removed'
+  }
+
+  dynamic view requests-request-content {
+    title '6. requests::request_content'
+    description '''
+      The API calls it when a User requests a Content, in the use case Request a Movie: it does
+      Request Content when the Content has no Content Request, and Get Notified when it has one. The
+      frame is one database transaction: of two Users who request a Content at once, one creates its
+      Content Request, and both become Request Subscribers. Only the one who created it queues the
+      job that has the Sources download the Content. The Content Request is Unseen for the User until
+      they open My Requests.
+    '''
+    variant sequence
+
+    include
+      watchclub.server.api,
+      watchclub.server.domains.requests,
+      watchclub.server.domains.requests.requests,
+      watchclub.server.jobs,
+      watchclub.database
+    global style domain-call
+
+    watchclub.server.api -> watchclub.server.domains.requests.requests 'request_content(user_id, content_id)'
+    watchclub.server.domains.requests.requests -> watchclub.server.domains.requests.requests 'ContentFacts::read(user_id, content_id)'
+    watchclub.server.domains.requests.requests -> watchclub.database 'reads the Content\'s type, and whether it has Media Files'
+    alt {
+      when 'no such Content' {
+        watchclub.server.api <- watchclub.server.domains.requests.requests 'NotFound'
+      }
+      when 'not a Movie, or in the Library' {
+        watchclub.server.api <- watchclub.server.domains.requests.requests 'NotRequestable'
+      }
+      else {
+        try 'transaction' {
+          watchclub.server.domains.requests.requests -> watchclub.database 'inserts its Content Request, unless there\'s one'
+          watchclub.server.domains.requests.requests -> watchclub.database 'inserts the User among its Request Subscribers, unless they are one'
+          opt 'it inserted the Content Request' {
+            watchclub.server.domains.requests.requests -> watchclub.server.jobs 'enqueue(SubmitContentRequest { content_id })'
+          }
+        }
+      }
+    }
+  }
+
+  dynamic view requests-availability {
+    title '6. requests::availability'
+    description '''
+      The API calls it when a Content\'s page opens, in the use case Request a Movie: Play once the
+      Content is in the Library, the Content Request Status of the one the User follows, which comes
+      from the download that got furthest, else Request, or a disabled Request for a Content Type
+      that can\'t be requested yet.
+    '''
+    variant sequence
+
+    include
+      watchclub.server.api,
+      watchclub.server.domains.requests,
+      watchclub.server.domains.requests.requests,
+      watchclub.server.domains.requests.source_requests,
+      watchclub.database
+    global style domain-call
+
+    watchclub.server.api -> watchclub.server.domains.requests.requests 'availability(user_id, content_id)'
+    watchclub.server.domains.requests.requests -> watchclub.server.domains.requests.requests 'ContentFacts::read(user_id, content_id)'
+    watchclub.server.domains.requests.requests -> watchclub.database 'reads the Content\'s type and release date, whether it has Media Files, and the Content Request the User follows'
+    opt 'the User follows its Content Request, and it isn\'t in the Library' {
+      watchclub.server.domains.requests.requests -> watchclub.server.domains.requests.source_requests 'furthest_downloads([content_id])'
+      watchclub.server.domains.requests.source_requests -> watchclub.database 'reads the Download States of its Source Requests'
+      watchclub.server.domains.requests.requests <- watchclub.server.domains.requests.source_requests 'the download that got furthest, if a Source shows one'
+    }
+    watchclub.server.api <- watchclub.server.domains.requests.requests 'InLibrary, Requested { status }, Requestable or Unrequestable, or none when there\'s no such Content'
+  }
+
+  dynamic view requests-list-for-user {
+    title '6. requests::list_for_user'
+    description '''
+      The API calls it when My Requests opens, in the use case Follow a Content Request: the Content
+      Requests the User follows, the Completed ones first, then the others with their Content Request
+      Status, which comes from the download that got furthest.
+    '''
+    variant sequence
+
+    include
+      watchclub.server.api,
+      watchclub.server.domains.requests,
+      watchclub.server.domains.requests.requests,
+      watchclub.server.domains.requests.source_requests,
+      watchclub.database
+    global style domain-call
+
+    watchclub.server.api -> watchclub.server.domains.requests.requests 'list_for_user(user_id, locale)'
+    watchclub.server.domains.requests.requests -> watchclub.database 'reads the Content Requests the User follows, with their Content\'s title and poster in the Locale, and whether each is Unseen, then the last completed, then the last followed'
+    watchclub.server.domains.requests.requests -> watchclub.server.domains.requests.source_requests 'furthest_downloads(content_ids), of the incomplete ones'
+    watchclub.server.domains.requests.source_requests -> watchclub.database 'reads the Download States of their Source Requests'
+    watchclub.server.domains.requests.requests <- watchclub.server.domains.requests.source_requests 'the download that got furthest of each'
+    watchclub.server.api <- watchclub.server.domains.requests.requests 'MyRequests: those ready, and those on the way with their Content Request Status'
+  }
+
+  dynamic view requests-source-requests-submit {
+    title '6. requests::source_requests::submit'
+    description '''
+      The job SubmitContentRequest calls it for a new Content Request, in the use case Request a
+      Movie. Each Radarr Source adds the Movie in its quality profile and root folder, and searches
+      for it, or keeps the one it has. When a Source fails, such as a Radarr that doesn\'t answer,
+      the others go on, and the job runs again later for the Sources that have no Source Request
+      yet, up to 5 times.
+    '''
+    variant sequence
+
+    include
+      watchclub.server.jobs,
+      watchclub.server.domains.requests,
+      watchclub.server.domains.requests.source_requests,
+      watchclub.server.domains.sources,
+      watchclub.database,
+      automationApps.radarr
+    global style domain-call
+
+    watchclub.server.jobs -> watchclub.server.domains.requests.source_requests 'submit(content_id)'
+    watchclub.server.domains.requests.source_requests -> watchclub.database 'reads the Movie\'s TMDB ID and original title, and the Radarr Sources without a Source Request for it'
+    loop 'each of these Sources' {
+      watchclub.server.domains.requests.source_requests -> watchclub.server.domains.sources 'servarr::request_movie(source_id, tmdb_id, title)'
+      watchclub.server.domains.sources -> watchclub.database 'reads the Source\'s configuration and encrypted API key'
+      watchclub.server.domains.sources -> automationApps.radarr 'GET /api/v3/movie?tmdbId=…, then POST /api/v3/movie, which searches for it, when Radarr doesn\'t have it'
+      watchclub.server.domains.requests.source_requests <- watchclub.server.domains.sources 'Radarr\'s ID of the Movie'
+      watchclub.server.domains.requests.source_requests -> watchclub.database 'inserts the Source Request'
+    }
+  }
+
+  dynamic view requests-refresh {
+    title '6. requests::refresh'
+    description '''
+      The job RefreshContentRequests calls it every 10 seconds, in the use case Follow a Content
+      Request, unless its last run still waits or runs. It completes the Content Requests whose
+      Content has Media Files first, which become Unseen again for their Request Subscribers, so that
+      it follows only the others\' Source Requests. A Source Request keeps its Download State when Radarr shows nothing of its Movie, such as when Radarr
+      briefly loses its download client, or deleted it. Radarr only reads its download client\'s
+      progress every minute or two, so while a Movie downloads, WatchClub asks it to read it again,
+      for the next run. A Source that fails is logged, and the others go on.
+    '''
+    variant sequence
+
+    include
+      watchclub.server.jobs,
+      watchclub.server.domains.requests,
+      watchclub.server.domains.requests.requests,
+      watchclub.server.domains.requests.source_requests,
+      watchclub.server.domains.sources,
+      watchclub.database,
+      automationApps.radarr
+    global style domain-call
+
+    watchclub.server.jobs -> watchclub.server.domains.requests.requests 'refresh()'
+    watchclub.server.domains.requests.requests -> watchclub.server.domains.requests.requests 'complete_fulfilled()'
+    watchclub.server.domains.requests.requests -> watchclub.database 'sets when the incomplete Content Requests whose Content has Media Files were completed'
+    watchclub.server.domains.requests.requests -> watchclub.server.domains.requests.source_requests 'refresh()'
+    watchclub.server.domains.requests.source_requests -> watchclub.database 'reads the Source Requests that aren\'t Downloaded, of incomplete Content Requests'
+    loop 'each of these Source Requests' {
+      watchclub.server.domains.requests.source_requests -> watchclub.server.domains.sources 'servarr::check_download(source_id, item_id)'
+      watchclub.server.domains.sources -> watchclub.database 'reads the Source\'s configuration and encrypted API key'
+      watchclub.server.domains.sources -> automationApps.radarr 'GET /api/v3/movie/{id}, then GET /api/v3/queue/details?movieId={id} when it has no file'
+      opt 'downloading' {
+        watchclub.server.domains.sources -> automationApps.radarr 'POST /api/v3/command RefreshMonitoredDownloads'
+      }
+      watchclub.server.domains.requests.source_requests <- watchclub.server.domains.sources 'Downloaded when it has its file, Downloading or Needs Attention from its queue entries, or none'
+      watchclub.server.domains.requests.source_requests -> watchclub.database 'saves the Download State when Radarr shows one'
+    }
   }
 }

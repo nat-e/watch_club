@@ -27,7 +27,11 @@ export default {
     notFound_sportsEvent: "We couldn't find this sports event.",
     notFound_tvShow: "We couldn't find this TV show.",
     originalLanguage: 'Original language: {{language}}',
+    play: 'Play',
     request: 'Request',
+    requestFailed: "Couldn't send the request. Try again in a moment.",
+    requestSent: "Request sent. We'll let you know when you can watch {{title}}.",
+    requestStatus: '{{title}}: {{status}}',
     runtime: '{{hours}} hr {{minutes}} min',
     runtime_hours: '{{hours}} hr',
     runtime_minutes: '{{minutes}} min',
@@ -92,8 +96,20 @@ export default {
     title: 'Inbox',
   },
   myRequests: {
+    browse: 'Browse',
+    emptyDescription:
+      "Request the movies you'd like to watch. You can follow them here until they're ready.",
+    emptyTitle: 'No requests yet',
     navigationLabel: 'Requests',
+    new: 'New',
+    newRequestLabel: 'New, {{title}}',
+    onTheWay: 'On the way',
+    readyToWatch: 'Ready to watch',
+    stopGettingNotified: 'Stop getting notified',
+    stopGettingNotifiedAbout: 'Stop getting notified about {{title}}',
     title: 'My Requests',
+    unseenCount_one: '{{count}} new',
+    unseenCount_other: '{{count}} new',
   },
   notFound: {
     description: "We couldn't find this page. It may not exist, or you may not have access to it.",
@@ -113,6 +129,15 @@ export default {
   },
   playlists: {
     title: 'Playlists',
+  },
+  requestStatuses: {
+    completed: 'Completed',
+    downloading: '{{percent}}% downloaded',
+    failed: 'Download stuck',
+    importing: 'Almost ready',
+    notFound: 'Not found, still looking',
+    notReleased: 'Out on {{date}}',
+    searching: 'Searching',
   },
   search: {
     failed: "The search didn't work.",

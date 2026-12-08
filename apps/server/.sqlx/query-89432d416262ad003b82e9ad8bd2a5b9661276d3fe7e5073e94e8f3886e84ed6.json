@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE source_requests\n        SET download_state = $3, downloaded_percent = $4\n        WHERE content_id = $1 AND source_id = $2\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        {
+          "Custom": {
+            "name": "download_state",
+            "kind": {
+              "Enum": [
+                "downloading",
+                "downloaded",
+                "needs_attention"
+              ]
+            }
+          }
+        },
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "89432d416262ad003b82e9ad8bd2a5b9661276d3fe7e5073e94e8f3886e84ed6"
+}

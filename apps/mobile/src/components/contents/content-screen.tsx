@@ -1,12 +1,5 @@
-import {Button} from '@expo/ui';
-import {clip, background as composeBackground, height} from '@expo/ui/jetpack-compose/modifiers';
-import {
-  buttonBorderShape,
-  shapes,
-  background as swiftUiBackground,
-} from '@expo/ui/swift-ui/modifiers';
 import {useQuery} from '@tanstack/react-query';
-import {type Content, type ContentType, hasCode} from '@watchclub/api';
+import {type Content, type ContentType, type ExternalContentId, hasCode} from '@watchclub/api';
 import {
   contentQuery,
   creditedPeople,
@@ -26,9 +19,28 @@ import {ActivityIndicator, Linking, Pressable, ScrollView, Text, View} from 'rea
 import {useCSSVariable} from 'uniwind';
 import {Poster} from '@/components/contents/poster';
 import {SizedImage} from '@/components/contents/sized-image';
-import {Host} from '@/components/host';
 import {StatusScreen} from '@/components/layouts/status-screen';
+import {PlayOrRequestButton} from '@/components/requests/play-or-request-button';
 import {ScrollRow} from '@/components/scroll-row';
+
+/** Opens the Content's screen, in the Browse tab, which holds the Content screens. */
+export function openContentScreen({content_type, external_id}: ExternalContentId): void {
+  const params = {id: external_id};
+  switch (content_type) {
+    case 'movie':
+      router.push({pathname: '/movies/[id]', params});
+      break;
+    case 'tv_show':
+      router.push({pathname: '/shows/[id]', params});
+      break;
+    case 'sports_event':
+      router.push({pathname: '/sports/[id]', params});
+      break;
+    case 'book':
+      router.push({pathname: '/books/[id]', params});
+      break;
+  }
+}
 
 /** The screen of the Content whose External ID is the route's `id`, with its title in the header. */
 export function ContentScreen({contentType}: {contentType: ContentType}) {
@@ -199,34 +211,16 @@ function Overview({text}: {text: string}) {
 }
 
 /**
- * Request first, then the quieter Episodes of a TV Show, Watch trailer, and Mark as watched, or
- * Mark as read for a Book. Request and Mark as watched wait for their features.
+ * Play or Request first, then the quieter Episodes of a TV Show, Watch trailer, and Mark as watched,
+ * or Mark as read for a Book. Play and Mark as watched wait for their features.
  */
 function Actions({content}: {content: Content}) {
   const {t} = useTranslation('core');
   const markAsWatchedLabel = useMarkAsWatchedLabel(content.content_type);
-  const background = String(useCSSVariable('--color-background'));
   const trailerUrl = content.trailer_url;
   return (
     <View className="w-full items-center gap-4">
-      <Host matchContents={{vertical: true}} style={{width: '100%', maxWidth: 384}}>
-        <Button
-          variant="filled"
-          label={t($ => $.core.contents.request)}
-          disabled
-          onPress={() => undefined}
-          // On the page's background, in the button's pill shape, so the backdrop doesn't show
-          // through its see-through disabled fill: Android's, then iOS's. On Android, it's as tall
-          // as its touch area, which the background would otherwise show around it as a dark ring
-          modifiers={[
-            height(48),
-            clip({type: 'circle'}),
-            composeBackground(background),
-            buttonBorderShape('capsule'),
-            swiftUiBackground(background, shapes.capsule()),
-          ]}
-        />
-      </Host>
+      <PlayOrRequestButton content={content} />
       <View className="flex-row justify-center gap-4">
         {content.content_type === 'tv_show' && content.media_group_count > 0 && (
           <RoundAction

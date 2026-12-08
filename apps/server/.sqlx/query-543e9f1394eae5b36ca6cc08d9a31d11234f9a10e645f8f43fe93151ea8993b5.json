@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE content_requests r\n        SET completed_at = now()\n        WHERE r.completed_at IS NULL\n            AND EXISTS (\n                SELECT FROM media m\n                JOIN media_parts p ON p.media_id = m.id\n                JOIN media_file_parts f ON f.media_part_id = p.id\n                WHERE m.content_id = r.content_id\n            )\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "543e9f1394eae5b36ca6cc08d9a31d11234f9a10e645f8f43fe93151ea8993b5"
+}

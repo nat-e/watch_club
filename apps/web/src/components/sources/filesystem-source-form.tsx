@@ -119,7 +119,7 @@ export function FilesystemSourceForm({
           </form.Field>
           <form.FormError />
           <DialogFooter>
-            <DialogClose render={<Button variant="outline" />}>
+            <DialogClose render={<Button variant="secondary" />}>
               {t($ => $.core.controls.cancel)}
             </DialogClose>
             <form.SubmitButton>

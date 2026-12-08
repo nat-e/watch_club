@@ -121,7 +121,7 @@ export function RunImportDialog({
           ))}
         </RadioGroup>
         <DialogFooter>
-          <DialogClose render={<Button variant="outline" />} disabled={runImport.isPending}>
+          <DialogClose render={<Button variant="secondary" />} disabled={runImport.isPending}>
             {t($ => $.core.controls.cancel)}
           </DialogClose>
           <Button disabled={runImport.isPending} onClick={start}>

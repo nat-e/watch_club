@@ -243,3 +243,56 @@ One run that brings a **Source**'s files into WatchClub: it lists them, saves th
 - A video is **Unmatched** when one of its episodes is none of its **TV Show**'s, such as a special, or when its name gives no season and episode
 - A **Media Import** removes the **Media Files** that its **Source** no longer lists and that are gone from disk, with their **Subtitle Files**, and none when the **Source** lists no file. Their **Parts** stay
 - A **Media Import** goes on when one **Movie** or **TV Show** fails, and stops without removing any file when it can't list its **Source**'s files
+
+## Requests
+
+### Terms
+
+**Content Request**:
+A **User**'s request for WatchClub to bring a **Content** to the **Library**, for everybody.
+
+**Request Content**:
+A **User** makes the **Content Request** for a **Content**, which the **Sources** that can download it then download.
+
+**Request Subscriber**:
+A **User** who follows a **Content Request** in **My Requests**: the **User** who made it, and those who chose to **Get Notified**.
+
+**Get Notified**:
+A **User** becomes a **Request Subscriber** of a **Content Request** someone else made.
+
+**Stop Getting Notified**:
+A **Request Subscriber** stops being one, so the **Content Request** leaves their **My Requests**.
+
+**Source Request**:
+WatchClub's record of asking one **Source** to download the **Content** of a **Content Request**, with the last **Download State** the **Source** showed.
+
+**Download State**:
+What a **Source** shows of a **Source Request**'s download: Downloading, with how much is done, Downloaded, or Needs Attention, such as when the download is stuck. None until it shows one.
+
+**Completed Content Request**:
+A **Content Request** whose **Content** has had **Media Files**.
+
+**Content Request Status**:
+How far a **Content Request** got: Searching, Not Found, Not Released, Downloading, Importing, Failed or Completed. Importing means that a **Source** downloaded the file, which WatchClub hasn't imported yet.
+
+**Unseen**:
+A **Content Request** that its **Request Subscriber** hasn't seen in **My Requests** since they followed it, or since it completed.
+
+**My Requests**:
+The WatchClub interface where a **User** follows the **Content Requests** they're a **Request Subscriber** of: the Completed ones, ready to watch, and the others, on the way.
+
+### Rules
+
+- Only a **Movie** that isn't in the **Library** can be requested, for now
+- A **Content** has at most one **Content Request**, made by the first **User** who requests it
+- Request does **Request Content** while the **Content** has no **Content Request**, and **Get Notified** once it has one
+- The **User** who makes a **Content Request** becomes its first **Request Subscriber**. Any **Request Subscriber** can **Stop Getting Notified**
+- Only **Request Subscribers** see a **Content Request**'s **Content Request Status**: other **Users** see its **Content** like any other **Content** that isn't in the **Library**
+- Nobody can cancel or delete a **Content Request**
+- **Request Content** asks every Radarr **Source** to download the **Movie** in its quality profile and root folder, or to keep the one it has. Each **Source** that accepts gets a **Source Request**, and those that fail are asked again a few times. A **Source** added after that gets none for the existing **Content Requests**
+- Every 10 seconds, WatchClub saves the **Download State** that each **Source** shows of its **Source Requests** that aren't Downloaded, of incomplete **Content Requests**. A **Source** that shows nothing, such as when it briefly loses its download client, changes nothing
+- A **Content Request** is Completed once its **Content** has **Media Files**, from any **Source**, and stays Completed
+- A **Content Request** is **Unseen** for a **Request Subscriber** from when they follow it until they open **My Requests**, and again once it's completed, until they open it again. The link to **My Requests** counts the **Unseen** ones. Its other changes of **Content Request Status** don't make it **Unseen**
+- A **Completed Content Request**'s **Content Request Status** is Completed. Another's comes from its **Source Request** that got furthest: Importing when it's Downloaded, Downloading, or Failed when it Needs Attention. Without one, it's Not Released before the **Content**'s release date, else Searching for the first 5 minutes of the request, and Not Found after
+- Deleting a **User** keeps their **Content Requests**, and ends their place among the **Request Subscribers**
+- Deleting a **Source** deletes its **Source Requests**

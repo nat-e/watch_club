@@ -1,5 +1,5 @@
 //! A fake Radarr, Sonarr or Sportarr app, which answers the calls that setting up a Source makes,
-//! and the libraries that imports list.
+//! the libraries that imports list, and the calls that Content Requests make to Radarr when told.
 
 use secrecy::SecretString;
 use serde_json::{Value, json};
@@ -123,6 +123,81 @@ impl FakeServarr {
             .await;
     }
 
+    /// Answers `GET /movie?tmdbId=…` for this TMDB ID with the Movie of this Radarr ID, or with
+    /// none when Radarr doesn't have it.
+    pub async fn answer_movie_lookup(&self, tmdb_id: u32, movie_id: Option<i32>) {
+        let movies: Vec<Value> = movie_id
+            .map(|id| json!({ "id": id, "tmdbId": tmdb_id }))
+            .into_iter()
+            .collect();
+        Mock::given(method("GET"))
+            .and(path("/api/v3/movie"))
+            .and(query_param("tmdbId", tmdb_id.to_string()))
+            .and(header("x-api-key", self.api_key))
+            .respond_with(ResponseTemplate::new(200).set_body_json(movies))
+            .mount(&self.server)
+            .await;
+    }
+
+    /// Answers `POST /movie` with the new Movie, which gets this Radarr ID.
+    pub async fn accept_new_movies(&self, movie_id: i32) {
+        Mock::given(method("POST"))
+            .and(path("/api/v3/movie"))
+            .and(header("x-api-key", self.api_key))
+            .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "id": movie_id })))
+            .mount(&self.server)
+            .await;
+    }
+
+    /// Answers `GET /movie/{id}` for the Movie of this Radarr ID, with whether Radarr has its file.
+    pub async fn answer_movie(&self, movie_id: i32, has_file: bool) {
+        Mock::given(method("GET"))
+            .and(path(format!("/api/v3/movie/{movie_id}")))
+            .and(header("x-api-key", self.api_key))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(json!({ "id": movie_id, "hasFile": has_file })),
+            )
+            .mount(&self.server)
+            .await;
+    }
+
+    /// Answers `GET /queue/details?movieId=…` for the Movie of this Radarr ID with these entries,
+    /// such as `queue_entry`'s.
+    pub async fn answer_queue(&self, movie_id: i32, entries: Vec<Value>) {
+        Mock::given(method("GET"))
+            .and(path("/api/v3/queue/details"))
+            .and(query_param("movieId", movie_id.to_string()))
+            .and(header("x-api-key", self.api_key))
+            .respond_with(ResponseTemplate::new(200).set_body_json(entries))
+            .mount(&self.server)
+            .await;
+    }
+
+    /// Answers `POST /command` as Radarr does when it queues a command, such as a refresh of its
+    /// downloads.
+    pub async fn accept_commands(&self) {
+        Mock::given(method("POST"))
+            .and(path("/api/v3/command"))
+            .and(header("x-api-key", self.api_key))
+            .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "id": 1 })))
+            .mount(&self.server)
+            .await;
+    }
+
+    /// Returns the JSON bodies of the requests it received with this method at this path, such as
+    /// `/api/v3/movie`, in order.
+    pub async fn received_bodies(&self, method: &str, path: &str) -> Vec<Value> {
+        self.server
+            .received_requests()
+            .await
+            .unwrap()
+            .into_iter()
+            .filter(|request| request.method.as_str() == method && request.url.path() == path)
+            .map(|request| request.body_json().unwrap())
+            .collect()
+    }
+
     /// Answers `GET /series` with these series, as Sonarr lists its whole library at once.
     pub async fn answer_series(&self, series: Vec<Value>) {
         Mock::given(method("GET"))
@@ -212,6 +287,12 @@ pub fn movie(tmdb_id: u32, title: &str, year: i16, file: &str) -> Value {
         "rootFolderPath": ROOT_FOLDER,
         "movieFile": {"path": format!("{ROOT_FOLDER}/{file}")},
     })
+}
+
+/// Returns an entry of Radarr's download queue, in this status, such as `downloading` or `warning`,
+/// with this many bytes left of 1000.
+pub fn queue_entry(status: &str, size_left: u32) -> Value {
+    json!({ "status": status, "size": 1000, "sizeleft": size_left })
 }
 
 /// Returns a series of a Sonarr library with this Sonarr ID and TMDB ID, downloaded under

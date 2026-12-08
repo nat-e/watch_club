@@ -21,10 +21,10 @@ export function RoundAction({
     props: mergeProps<'button'>(
       {
         className:
-          'group/action flex w-20 flex-col items-center gap-1 rounded-md text-xs text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:text-disabled-foreground',
+          'group/action flex w-20 flex-col items-center gap-tight rounded-control text-xs text-muted-foreground disabled:pointer-events-none disabled:text-disabled-foreground',
         children: (
           <>
-            <span className="grid size-12 place-items-center rounded-full border bg-secondary text-foreground transition-colors group-disabled/action:text-disabled-foreground group-hover/action:bg-accent group-active/action:bg-pressed [&_svg]:size-5">
+            <span className="grid size-control-lg place-items-center rounded-full border border-border bg-secondary text-foreground transition-colors group-disabled/action:text-disabled-foreground group-hover/action:bg-accent group-active/action:bg-pressed [&_svg]:size-icon">
               {icon}
             </span>
             {label}

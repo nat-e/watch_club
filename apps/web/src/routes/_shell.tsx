@@ -1,4 +1,4 @@
-import {useMutation, useQueryClient, useSuspenseQuery} from '@tanstack/react-query';
+import {useMutation, useQuery, useQueryClient, useSuspenseQuery} from '@tanstack/react-query';
 import {
   createFileRoute,
   Link,
@@ -10,11 +10,13 @@ import {
 import {type CurrentUser, logoutMutation} from '@watchclub/api';
 import {currentUserQuery, forgetCurrentUser} from '@watchclub/core/accounts/current-user';
 import {useInstanceName} from '@watchclub/core/instance';
+import {unseenCountQuery} from '@watchclub/core/requests/requests';
 import * as icons from 'lucide-react';
 import {useEffect} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
 import {Avatar, AvatarFallback} from '@/components/ui/avatar';
+import {Badge} from '@/components/ui/badge';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -91,6 +93,7 @@ function AppSidebar({user}: {user: CurrentUser}) {
   const router = useRouter();
   const {setOpenMobile} = useSidebar();
   const instanceName = useInstanceName();
+  const {data: unseen} = useQuery(unseenCountQuery);
   useEffect(
     () =>
       router.subscribe('onResolved', () => {
@@ -136,6 +139,8 @@ function AppSidebar({user}: {user: CurrentUser}) {
                   to="/my-requests"
                   icon={icons.DownloadIcon}
                   label={t($ => $.core.myRequests.navigationLabel)}
+                  count={unseen?.count}
+                  countLabel={t($ => $.core.myRequests.unseenCount, {count: unseen?.count ?? 0})}
                 />
               </SidebarMenu>
             </nav>
@@ -153,15 +158,22 @@ function AppSidebar({user}: {user: CurrentUser}) {
   );
 }
 
-/** The link to one of the app's sections, highlighted on its page and the pages under it. */
+/**
+ * The link to one of the app's sections, highlighted on its page and the pages under it, with the
+ * number of new things there, which `countLabel` tells screen readers, unless there are none.
+ */
 function SectionLink({
   to,
   icon: Icon,
   label,
+  count = 0,
+  countLabel,
 }: {
   to: LinkProps['to'];
   icon: icons.LucideIcon;
   label: string;
+  count?: number;
+  countLabel?: string;
 }) {
   return (
     <SidebarMenuItem>
@@ -179,7 +191,15 @@ function SectionLink({
         }
       >
         <Icon />
-        <span>{label}</span>
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        {count > 0 && (
+          <>
+            <Badge variant="highlight" size="sm" aria-hidden="true">
+              {count}
+            </Badge>
+            <span className="sr-only">{countLabel}</span>
+          </>
+        )}
       </SidebarMenuButton>
     </SidebarMenuItem>
   );
@@ -209,8 +229,8 @@ function UserMenu({user}: {user: CurrentUser}) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<SidebarMenuButton size="lg" />}>
-        <Avatar size="sm">
-          <AvatarFallback>{initial}</AvatarFallback>
+        <Avatar>
+          <AvatarFallback userId={user.id}>{initial}</AvatarFallback>
         </Avatar>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate font-medium">{user.username}</span>

@@ -50,18 +50,18 @@ export function SourceCard({source}: {source: Source}) {
           <Badge variant="secondary">{mediaTypeNames[source.media_type]}</Badge>
           {isServarrSource(source) && (
             <>
-              <Badge variant="outline">
+              <Badge variant="muted">
                 <icons.SparklesIcon />
                 {source.quality_profile.name}
               </Badge>
-              <Badge variant="outline" className="font-mono">
+              <Badge variant="muted" className="font-mono">
                 <icons.FolderIcon />
                 {source.root_folder_path}
               </Badge>
             </>
           )}
           {importStatus?.is_importing === true && (
-            <Badge variant="outline">
+            <Badge variant="muted">
               <icons.RefreshCwIcon />
               {t($ => $.web.sources.importing)}
             </Badge>

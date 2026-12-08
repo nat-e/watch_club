@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE request_subscribers s\n        SET last_seen_at = now()\n        FROM content_requests r\n        WHERE s.user_id = $1\n            AND r.content_id = s.content_id\n            AND (s.last_seen_at IS NULL OR r.completed_at > s.last_seen_at)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c6f3fb68f3f64105120ef91d749f2d95537ff0ac2d77db204a10db41d59100e0"
+}

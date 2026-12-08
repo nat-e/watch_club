@@ -22,7 +22,11 @@ use watch_club::{
             preferences::{AudioLanguage, Locale, TrackLanguage, UserPreferences},
             users::{self, CurrentUser, UserId},
         },
-        contents::metadata::MetadataProviders,
+        contents::{
+            ContentId, ContentType,
+            metadata::{MetadataProvider, MetadataProviders},
+        },
+        sources::SourceId,
     },
     jobs::JobContext,
     utils::encryption::{EncryptedSecret, EncryptionKey},
@@ -210,4 +214,101 @@ pub async fn expire_password_reset_link(db: &Pool, user_id: UserId) {
     .execute(db)
     .await
     .unwrap();
+}
+
+/// Saves a Content of the type, with this External ID and title in every Locale, released on this
+/// day, such as `2001-04-25`, and returns its ID. A Movie or a Sports Event gets its one Media.
+pub async fn create_content(
+    db: &Pool,
+    content_type: ContentType,
+    external_id: &str,
+    title: &str,
+    release_date: Option<&str>,
+) -> ContentId {
+    let metadata_provider = content_type.metadata_provider();
+    let catalog = match metadata_provider {
+        MetadataProvider::Tmdb => "tmdb",
+        MetadataProvider::Sportarr => "sportarr",
+        MetadataProvider::Hardcover => "hardcover",
+    };
+    sqlx::query_scalar!(
+        r#"
+        WITH content AS (
+            INSERT INTO contents (
+                content_type, metadata_provider, external_ids, original_title, release_date,
+                genres, metadata_refreshed_at
+            )
+            VALUES ($1, $2, jsonb_build_object($3::text, $4::text), $5, $6::text::date, '{}', now())
+            RETURNING id, content_type
+        ),
+        localizations AS (
+            INSERT INTO content_localizations (content_id, locale, title)
+            SELECT content.id, locale, $5
+            FROM content, unnest(enum_range(NULL::locale)) AS locale
+        ),
+        media AS (
+            INSERT INTO media (content_id, media_type)
+            SELECT id, content_type::text::media_type
+            FROM content
+            WHERE content_type IN ('movie', 'sports_event')
+        )
+        SELECT id FROM content
+        "#,
+        content_type as ContentType,
+        metadata_provider as MetadataProvider,
+        catalog,
+        external_id,
+        title,
+        release_date,
+    )
+    .fetch_one(db)
+    .await
+    .unwrap()
+}
+
+/// Brings the Movie into the Library: a Media File of a Filesystem Source holds its Media.
+pub async fn add_movie_to_library(db: &Pool, content_id: ContentId) {
+    sqlx::query!(
+        r#"
+        WITH source AS (
+            INSERT INTO sources (source_type, media_type, path)
+            VALUES ('filesystem', 'movie', '/movies')
+            RETURNING id
+        ),
+        part AS (
+            INSERT INTO media_parts (media_id, number)
+            SELECT id, 1 FROM media WHERE content_id = $1
+            RETURNING id
+        ),
+        file AS (
+            INSERT INTO media_files (
+                source_id, path, size, modified_at, changed_at, format, duration, bit_rate
+            )
+            SELECT source.id, 'movie.mkv', 1, now(), now(), 'matroska,webm', interval '2 hours',
+                1000
+            FROM source
+            RETURNING id
+        )
+        INSERT INTO media_file_parts (media_file_id, media_part_id)
+        SELECT file.id, part.id FROM file, part
+        "#,
+        content_id as ContentId,
+    )
+    .execute(db)
+    .await
+    .unwrap();
+}
+
+/// Creates a Radarr Source of the fake app, and returns its ID.
+pub async fn create_radarr_source(db: &Pool, radarr: &FakeServarr) -> SourceId {
+    watch_club::domain::sources::servarr::create(
+        db,
+        &encryption_key(),
+        radarr.app(),
+        radarr.source_configuration(),
+        &radarr.api_key(),
+    )
+    .await
+    .unwrap()
+    .id()
 }

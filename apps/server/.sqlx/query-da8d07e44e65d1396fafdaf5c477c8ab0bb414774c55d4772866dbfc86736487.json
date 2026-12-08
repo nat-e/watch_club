@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT source_id, item_id AS \"item_id: i32\"\n        FROM source_requests\n        WHERE content_id = $1\n        ORDER BY source_id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "source_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "source_requests",
+            "name": "source_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "item_id: i32",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "source_requests",
+            "name": "item_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "da8d07e44e65d1396fafdaf5c477c8ab0bb414774c55d4772866dbfc86736487"
+}
