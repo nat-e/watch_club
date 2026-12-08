@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id FROM media WHERE content_id = $1 AND media_type = 'movie'",
+  "query": "\n        SELECT m.id\n        FROM media m\n        JOIN contents c ON c.id = m.content_id\n        WHERE c.content_type = 'sports_event' AND c.main_external_id = $1\n        ",
   "describe": {
     "columns": [
       {
@@ -17,12 +17,12 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Text"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "a4b1da436a85f77117ab2610cdedbdd4166f91b5e3edc6221da9a97ac52a5e9f"
+  "hash": "6b90cb275abee12056e1b0eaee33c3d770591831915ec6641d7289e4c495c379"
 }

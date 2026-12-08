@@ -85,17 +85,43 @@ impl Sportarr {
             return Ok(SearchResults::default());
         }
 
-        let found: SearchEventsAnswer = self
-            .api
-            .get_required("/search/event/{pattern}", &[&title_pattern(query)], &[])
-            .await
-            .context("failed to search sportarr.net")?;
-
-        let results = found.data.search.into_iter().map(search_result).collect();
+        let events = self.search_events(query).await?;
         Ok(SearchResults {
-            results,
+            results: events.into_iter().map(search_result).collect(),
             next_page: None,
         })
+    }
+
+    /// Returns the ID of the only Sports Event, of that year when there is one, whose title has the
+    /// most of the title's first words, two at least, or None when there's none or several.
+    ///
+    /// A search finds the events whose title has each of its words, but file names add words, such
+    /// as Prelims: the search drops the title's last word until events of the year match. Shorter
+    /// titles, such as Formula 1, match other events, so only a single event counts, and two words
+    /// are the fewest, so that UFC alone matches no UFC event.
+    pub async fn find_sports_event_by_title(
+        &self,
+        title: &str,
+        year: Option<i16>,
+    ) -> anyhow::Result<Option<SportarrId>> {
+        // Separators, such as `-`, aren't words
+        let words: Vec<&str> = title
+            .split_whitespace()
+            .filter(|word| word.chars().any(char::is_alphanumeric))
+            .collect();
+
+        for word_count in (2..=words.len()).rev() {
+            let events = self.search_events(&words[..word_count].join(" ")).await?;
+            let mut events_of_year = events.into_iter().filter(|event| {
+                year.is_none_or(|year| event.date.is_some_and(|date| date.year() == year))
+            });
+            match (events_of_year.next(), events_of_year.next()) {
+                (None, _) => {}
+                (Some(event), None) => return Ok(Some(event.id)),
+                (Some(_), Some(_)) => return Ok(None),
+            }
+        }
+        Ok(None)
     }
 
     /// Returns the Sports Event with this ID, with its one Media, or None when sportarr.net doesn't
@@ -149,6 +175,19 @@ impl Sportarr {
             credits: credits.into_iter().collect(),
             media: vec![media],
         }))
+    }
+}
+
+impl Sportarr {
+    /// Returns the Sports Events whose title has the query's words in order, the latest first, 25
+    /// at most.
+    async fn search_events(&self, query: &str) -> anyhow::Result<Vec<Event>> {
+        let found: SearchEventsAnswer = self
+            .api
+            .get_required("/search/event/{pattern}", &[&title_pattern(query)], &[])
+            .await
+            .context("failed to search sportarr.net")?;
+        Ok(found.data.search)
     }
 }
 
