@@ -151,11 +151,15 @@ async fn read_riff_header(file: &mut FileReader) -> anyhow::Result<Chunk> {
         "the file isn't an AVI",
     );
 
-    let length = u64::from(read_u32(&header[4..8]));
-    Ok(Chunk {
-        start: 12,
-        length: length.saturating_sub(LIST_TYPE_LENGTH),
-    })
+    // A file written to a pipe, or cut short, states a length it doesn't hold: the file's own ends
+    // the walk then
+    let stated_length = u64::from(read_u32(&header[4..8])).saturating_sub(LIST_TYPE_LENGTH);
+    let length = if stated_length == 0 {
+        file.size
+    } else {
+        stated_length
+    };
+    Ok(Chunk { start: 12, length })
 }
 
 /// Reads the header of each track the `hdrl` list holds, in the order it lists them.
@@ -265,8 +269,8 @@ async fn read_open_dml_indexes(
     Ok(frames)
 }
 
-/// Returns the entries of an `OpenDML` index, or None when it holds another kind than this one, such
-/// as an index of the fields of each frame.
+/// Returns the entries of an `OpenDML` index, or None when it holds another kind than this one,
+/// such as an index of the fields of each frame.
 async fn read_index_entries(
     file: &mut FileReader,
     chunk: Chunk,

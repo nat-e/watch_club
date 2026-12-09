@@ -29,9 +29,9 @@ pub(super) struct VideoTrackPlace {
 /// The bit rates a file states, which say how much of a Matroska file's bytes is its video: its
 /// Cues give places in the file, where every track's frames sit together.
 ///
-/// `mkvmerge` and `MakeMKV` write each track's bit rate in the file, which ffprobe gives as the track's
-/// bit rate or in a BPS tag. They're worth trusting only as a whole, which `matroska` checks
-/// against the bytes the Cues count.
+/// `mkvmerge` and `MakeMKV` write each track's bit rate in the file, which ffprobe gives as the
+/// track's bit rate or in a BPS tag. They're worth trusting only as a whole, which `matroska`
+/// checks against the bytes the Cues count.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct StatedBitRates {
     /// Where the file's times end: its start plus how long it plays, which the last Keyframe runs
