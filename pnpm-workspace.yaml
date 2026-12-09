@@ -47,3 +47,10 @@ allowBuilds:
   "@sentry/cli": false
   # i18next-cli's parser: its install script only checks that the binary for this platform loads
   "@swc/core": false
+
+patchedDependencies:
+  # Finds react-native's version on pod install when react-native is an alias, as of
+  # react-native-tvos.
+  # TODO: drop once react-native-svg resolves aliases, as react-native-gesture-handler does since
+  # https://github.com/software-mansion/react-native-gesture-handler/pull/4232
+  react-native-svg@15.16.0: patches/react-native-svg@15.16.0.patch
