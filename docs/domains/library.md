@@ -56,3 +56,29 @@ sequenceDiagram
   App->>Server: GET /api/library/filter-choices
   Server->>Database: reads the genres, decades and original languages of the type's Content in the Library
 ```
+
+## Fix a Media File
+
+The Instance Administrator looks through every Media File in the Media Browser, 20 at a time, and matches an Unmatched or wrongly matched file by hand. The web app finds the Content with the search and opens it, which saves it, then sends the Media the file holds. The server replaces the file's Parts with the first Part of each, in one transaction that takes its turn with the Source's import batches. Imports only match new files, so they keep it. Removing a file deletes its Media File, and the next import brings it back, matched again.
+
+```mermaid
+sequenceDiagram
+  actor Admin as Instance Administrator
+  participant Web as Web app
+  participant Server
+  participant Database
+  participant TMDB
+
+  Admin->>Web: opens the Media Browser, and shows only the Unmatched files
+  Web->>Server: GET /api/media-files?unmatched=true
+  Server->>Database: counts the files that match, then reads 20 of them, with their tracks and Parts
+  Admin->>Web: matches a file, and searches for its TV Show
+  Web->>Server: GET /api/search
+  Server->>TMDB: searches
+  Admin->>Web: picks the TV Show
+  Web->>Server: GET /api/contents/tv_show/{external_id}, then GET /api/contents/{id}/media
+  Server->>TMDB: fetches the TV Show and its Episodes, unless they're saved
+  Admin->>Web: ticks two Episodes, and matches
+  Web->>Server: PUT /api/media-files/{id}/media
+  Server->>Database: replaces the file's Parts with the first Part of each Episode, at once
+```

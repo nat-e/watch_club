@@ -23,9 +23,10 @@ use watch_club::{
             users::{self, CurrentUser, UserId},
         },
         contents::{
-            ContentId, ContentType,
+            ContentId, ContentType, MediaId, MediaType,
             metadata::{MetadataProvider, MetadataProviders},
         },
+        library::media_files::MediaFileId,
         sources::SourceId,
     },
     jobs::JobContext,
@@ -326,4 +327,109 @@ pub async fn create_radarr_source(db: &Pool, radarr: &FakeServarr) -> SourceId {
     .await
     .unwrap()
     .id()
+}
+
+/// Creates a Filesystem Source of the Media Type, of the folder `/media`, and returns its ID.
+pub async fn create_filesystem_source(db: &Pool, media_type: MediaType) -> SourceId {
+    sqlx::query_scalar!(
+        r#"
+        INSERT INTO sources (source_type, media_type, path)
+        VALUES ('filesystem', $1, '/media')
+        RETURNING id
+        "#,
+        media_type as MediaType,
+    )
+    .fetch_one(db)
+    .await
+    .unwrap()
+}
+
+/// Saves an Unmatched Media File of the Source at the path, a video of 2 hours, as an import does,
+/// and returns its ID.
+pub async fn create_media_file(db: &Pool, source_id: SourceId, path: &str) -> MediaFileId {
+    sqlx::query_scalar!(
+        r#"
+        INSERT INTO media_files (
+            source_id, path, size, modified_at, changed_at, format, duration, bit_rate
+        )
+        VALUES ($1, $2, 4000000000, now(), now(), 'matroska,webm', interval '2 hours', 4444444)
+        RETURNING id AS "id: MediaFileId"
+        "#,
+        source_id as SourceId,
+        path,
+    )
+    .fetch_one(db)
+    .await
+    .unwrap()
+}
+
+/// Makes the Media File hold the Part with this number of the Media, which it creates unless it
+/// exists.
+pub async fn hold_part(db: &Pool, media_file_id: MediaFileId, media_id: MediaId, number: i32) {
+    sqlx::query!(
+        r#"
+        WITH part AS (
+            INSERT INTO media_parts (media_id, number)
+            VALUES ($2, $3)
+            ON CONFLICT (media_id, number) DO UPDATE SET number = excluded.number
+            RETURNING id
+        )
+        INSERT INTO media_file_parts (media_file_id, media_part_id)
+        SELECT $1, id FROM part
+        "#,
+        media_file_id as MediaFileId,
+        media_id as MediaId,
+        number,
+    )
+    .execute(db)
+    .await
+    .unwrap();
+}
+
+/// Returns the IDs of the Content's Media, in order, such as a TV Show's Episodes by season and
+/// number.
+pub async fn media_ids(db: &Pool, content_id: ContentId) -> Vec<MediaId> {
+    sqlx::query_scalar!(
+        "SELECT id FROM media WHERE content_id = $1 ORDER BY group_number, number_in_group",
+        content_id as ContentId,
+    )
+    .fetch_all(db)
+    .await
+    .unwrap()
+}
+
+/// Adds TV Show Episodes to the TV Show, each in its season with its number, titled in every
+/// Locale, and returns their IDs, in the same order.
+pub async fn add_episodes(
+    db: &Pool,
+    tv_show_id: ContentId,
+    episodes: &[(i32, i32, &str)],
+) -> Vec<MediaId> {
+    let mut media_ids = Vec::new();
+    for (season, number, title) in episodes {
+        let media_id = sqlx::query_scalar!(
+            r#"
+            WITH episode AS (
+                INSERT INTO media (content_id, media_type, group_number, number_in_group)
+                VALUES ($1, 'tv_show_episode', $2, $3)
+                RETURNING id
+            ),
+            localizations AS (
+                INSERT INTO media_localizations (media_id, locale, title)
+                SELECT episode.id, locale, $4
+                FROM episode, unnest(enum_range(NULL::locale)) AS locale
+            )
+            SELECT id FROM episode
+            "#,
+            tv_show_id as ContentId,
+            season,
+            number,
+            title,
+        )
+        .fetch_one(db)
+        .await
+        .unwrap();
+        media_ids.push(media_id);
+    }
+    media_ids
 }

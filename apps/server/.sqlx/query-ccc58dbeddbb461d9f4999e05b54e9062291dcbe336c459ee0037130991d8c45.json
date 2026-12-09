@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT f.path, p.media_id\n        FROM media_files f\n        JOIN media_file_parts fp ON fp.media_file_id = f.id\n        JOIN media_parts p ON p.id = fp.media_part_id\n        WHERE f.source_id = $1\n        ORDER BY f.path\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "media_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media_parts",
+            "name": "media_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "ccc58dbeddbb461d9f4999e05b54e9062291dcbe336c459ee0037130991d8c45"
+}

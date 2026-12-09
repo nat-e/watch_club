@@ -12,17 +12,30 @@
 //! Imports of one Source can run at once, such as a Media Import and a requested Movie's. Their
 //! saves take turns and go by path, so they keep one Media File per path: at worst, both read the
 //! same file.
+//!
+//! The Instance Administrator looks through the Media Files in the Media Browser, and fixes them:
+//! see `browser`.
 
+mod browser;
 mod disk;
 mod store;
 
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
+    fmt::{self, Display, Formatter},
     path::Path,
 };
 
+use serde::{Deserialize, Serialize};
 use tracing::Level;
+use utoipa::ToSchema;
+use uuid::Uuid;
 
+pub use self::browser::{
+    HeldPart, MatchByHandError, MediaFile, MediaFileContent, MediaFilePage, MediaFileQuery,
+    MediaFileSort, MediaFileTextTrack, RemoveMediaFileError, SortDirection, list, match_by_hand,
+    remove,
+};
 use self::store::{
     FileContents, FileUpdate, MediaFileToSave, RemovedCounts, SavedMediaFile, SubtitleFileToSave,
 };
@@ -43,6 +56,17 @@ use crate::{
 /// The number of files an import reads and matches before it saves them, in one transaction: an
 /// import that stops, such as when its job's hour runs out, loses at most this many reads
 const BATCH_SIZE: usize = 20;
+
+/// The unique ID of a Media File. An import keeps it while the file stays at its path.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[sqlx(transparent)]
+pub struct MediaFileId(Uuid);
+
+impl Display for MediaFileId {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        self.0.fmt(formatter)
+    }
+}
 
 /// A file that a Source lists, which an import saves as a Media File, with what the Source says of
 /// its Media.

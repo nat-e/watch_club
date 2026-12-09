@@ -115,7 +115,7 @@ model {
 
   user -> watchclub.web 'browses, searches, opens and requests Content'
   user -> watchclub.mobile 'browses, searches, opens and requests Content, on a phone'
-  administrator -> watchclub.web 'manages Users, Invitations and Sources'
+  administrator -> watchclub.web 'manages Users, Invitations, Sources and Media Files'
 
   watchclub.web -> watchclub.server.api 'makes API calls to' {
     technology 'JSON over HTTP, client generated from OpenAPI'

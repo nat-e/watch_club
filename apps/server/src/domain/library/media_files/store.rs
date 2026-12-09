@@ -287,7 +287,11 @@ pub(super) async fn save(
         .iter()
         .filter_map(|file| Some((*file_ids.get(&file.path)?, file)))
         .collect();
-    save_parts(&mut transaction, &saved).await?;
+    let new_parts: Vec<FilePart> = saved
+        .iter()
+        .flat_map(|(file_id, file)| file.update.new_parts().iter().map(|part| (*file_id, part)))
+        .collect();
+    save_parts(&mut transaction, &new_parts).await?;
     save_tracks(&mut transaction, &saved).await?;
     let subtitle_files_removed = save_subtitle_files(&mut transaction, &saved).await?;
 
@@ -301,12 +305,23 @@ pub(super) async fn save(
 /// A file of the batch, with the ID of its Media File.
 type SavedFile<'a> = (Uuid, &'a MediaFileToSave);
 
+/// A Part that a Media File holds, with the ID of the Media File.
+pub(super) type FilePart<'a> = (Uuid, &'a MatchedPart);
+
 impl FileUpdate {
     /// Returns what the file holds, or None when it wasn't read.
     fn contents(&self) -> Option<&FileContents> {
         match self {
             Self::Unchanged => None,
             Self::Changed(contents) | Self::New { contents, .. } => Some(contents),
+        }
+    }
+
+    /// Returns the Parts a new file holds, or none for a file saved before, which keeps its own.
+    fn new_parts(&self) -> &[MatchedPart] {
+        match self {
+            Self::New { parts, .. } => parts,
+            Self::Unchanged | Self::Changed(_) => &[],
         }
     }
 }
@@ -409,26 +424,25 @@ async fn save_files(
     Ok(saved.into_iter().map(|row| (row.path, row.id)).collect())
 }
 
-/// Links the new files that matched to the Parts they hold, which it inserts unless they exist. The
-/// other files keep theirs, or stay Unmatched. A Part without a name gets one that a file gives,
-/// and keeps it. The Contents that join the Library get their date.
-async fn save_parts(transaction: &mut Transaction, files: &[SavedFile<'_>]) -> anyhow::Result<()> {
-    let mut file_ids = Vec::new();
-    let mut media_ids = Vec::new();
-    let mut part_numbers = Vec::new();
-    let mut part_names = Vec::new();
-    for (file_id, file) in files {
-        if let FileUpdate::New { parts, .. } = &file.update {
-            for part in parts {
-                file_ids.push(*file_id);
-                media_ids.push(part.media_id);
-                part_numbers.push(part.number);
-                part_names.push(part.name.as_deref());
-            }
-        }
-    }
-    if file_ids.is_empty() {
+/// Links the Media Files to the Parts they hold, which it inserts unless they exist, besides the
+/// Parts they already hold. A Part without a name gets one that a file gives, and keeps it. The
+/// Contents that join the Library get their date.
+pub(super) async fn save_parts(
+    transaction: &mut Transaction,
+    parts: &[FilePart<'_>],
+) -> anyhow::Result<()> {
+    if parts.is_empty() {
         return Ok(());
+    }
+    let mut file_ids = Vec::with_capacity(parts.len());
+    let mut media_ids = Vec::with_capacity(parts.len());
+    let mut part_numbers = Vec::with_capacity(parts.len());
+    let mut part_names = Vec::with_capacity(parts.len());
+    for (file_id, part) in parts {
+        file_ids.push(*file_id);
+        media_ids.push(part.media_id);
+        part_numbers.push(part.number);
+        part_names.push(part.name.as_deref());
     }
 
     // The Media the files matched, each named once however many files hold it

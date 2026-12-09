@@ -3918,6 +3918,565 @@
         ]
       }
     },
+    "/api/media-files": {
+      "get": {
+        "summary": "Returns a page of 20 Media Files of every Source, Unmatched ones included, that match every\nfilter, in the sort's order, with their texts in the Instance Administrator's Locale.",
+        "operationId": "list_media_files",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Keeps the files whose path has every word, in any order and any case",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source_id",
+            "in": "query",
+            "description": "Keeps the Source's files",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SourceId"
+            }
+          },
+          {
+            "name": "unmatched",
+            "in": "query",
+            "description": "Keeps the Unmatched files",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Added by default",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/MediaFileSort"
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "description": "The newest first for Added, and A to Z for Title, by default",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SortDirection"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "From 1, the default. Past the last page, the last page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaFilePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Instance Administrator can do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "forbidden"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "instance_administrator"
+            ]
+          },
+          {
+            "session_token": [
+              "instance_administrator"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/media-files/{id}": {
+      "delete": {
+        "summary": "Removes the Media File from WatchClub, with its tracks and Subtitle Files. Its file stays on\ndisk, and the next Media Import of its Source brings it back, and matches it again.",
+        "operationId": "remove_media_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The Media File's ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MediaFileId"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Instance Administrator can do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "forbidden"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There's no such Media File",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_RemoveMediaFileRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "instance_administrator"
+            ]
+          },
+          {
+            "session_token": [
+              "instance_administrator"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/media-files/{id}/media": {
+      "put": {
+        "summary": "Matches the Media File by hand: it holds the first Part of each Media in place of its Parts,\nand no Media leaves it Unmatched. Later imports keep them.",
+        "operationId": "match_media_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The Media File's ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MediaFileId"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaFileMedia"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Matched"
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Instance Administrator can do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "forbidden"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There's no such Media File",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_MatchMediaFileRequestError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "payload_too_large"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body isn't JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unsupported_media_type"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A Media doesn't exist, isn't of the Media Type of the file's Source, or is another Content's than the others",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_MatchMediaFileRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "instance_administrator"
+            ]
+          },
+          {
+            "session_token": [
+              "instance_administrator"
+            ]
+          }
+        ]
+      }
+    },
     "/api/password-reset": {
       "get": {
         "summary": "Returns whose password a Password Reset Link resets, for the page that opens it.",
@@ -6052,6 +6611,61 @@
           "fr"
         ]
       },
+      "AudioTrack": {
+        "type": "object",
+        "description": "A sound stream of a video, such as the dialogue in one language, a commentary or an audio\ndescription.",
+        "required": [
+          "stream_index",
+          "codec",
+          "language",
+          "title",
+          "channels",
+          "is_default",
+          "is_commentary",
+          "is_audio_description"
+        ],
+        "properties": {
+          "channels": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "codec": {
+            "type": "string",
+            "description": "Such as `eac3`"
+          },
+          "is_audio_description": {
+            "type": "boolean"
+          },
+          "is_commentary": {
+            "type": "boolean"
+          },
+          "is_default": {
+            "type": "boolean"
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its language as a canonical BCP 47 tag, with its region or script, such as `fr-CA`"
+          },
+          "stream_index": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its place among the video's streams"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "As the file names it"
+          }
+        }
+      },
       "Availability": {
         "oneOf": [
           {
@@ -7425,6 +8039,56 @@
         ],
         "description": "The body of every error response: the error's `code` and details, and a message."
       },
+      "ErrorBody_MatchMediaFileRequestError": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "not_found"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "unsuitable_media"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "The failures of a request to match a Media File by hand."
+          },
+          {
+            "type": "object",
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "The failure in English, for developers rather than users"
+              }
+            }
+          }
+        ],
+        "description": "The body of every error response: the error's `code` and details, and a message."
+      },
       "ErrorBody_PostMessageRequestError": {
         "allOf": [
           {
@@ -7701,6 +8365,42 @@
               }
             ],
             "description": "The failures of a request to redeem an Invitation."
+          },
+          {
+            "type": "object",
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "The failure in English, for developers rather than users"
+              }
+            }
+          }
+        ],
+        "description": "The body of every error response: the error's `code` and details, and a message."
+      },
+      "ErrorBody_RemoveMediaFileRequestError": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "not_found"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "The failures of a request to remove a Media File."
           },
           {
             "type": "object",
@@ -8148,6 +8848,70 @@
         ],
         "description": "The failures of a request for a Content."
       },
+      "HdrFormat": {
+        "type": "string",
+        "description": "The HDR format of a Video Track, with what a Dolby Vision one shows on a screen without Dolby\nVision: HDR10, HLG, SDR, or nothing right.",
+        "enum": [
+          "hdr10",
+          "hlg",
+          "dolby_vision",
+          "dolby_vision_hdr10",
+          "dolby_vision_hlg",
+          "dolby_vision_sdr"
+        ]
+      },
+      "HeldPart": {
+        "type": "object",
+        "description": "A Part of a Media that a Media File holds, with its Media's numbers and title.",
+        "required": [
+          "media_id",
+          "group_number",
+          "number_in_group",
+          "title",
+          "number",
+          "name"
+        ],
+        "properties": {
+          "group_number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The group its Media is in, such as a TV Show Episode's season"
+          },
+          "media_id": {
+            "$ref": "#/components/schemas/MediaId"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its name from its file's Source, such as Sportarr's Main Card"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "From 1, in watching order: 1 for the whole of most Media"
+          },
+          "number_in_group": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Its Media's number in its group, such as a TV Show Episode's"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its Media's title in the Locale, such as a TV Show Episode's"
+          }
+        }
+      },
       "Image": {
         "type": "array",
         "items": {
@@ -8485,6 +9249,39 @@
         ],
         "description": "The failures of a request to sign in."
       },
+      "MatchMediaFileRequestError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_found"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "unsuitable_media"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The failures of a request to match a Media File by hand."
+      },
       "Media": {
         "type": "object",
         "description": "A Media of a Content, such as a TV Show Episode, with its texts in one Locale.",
@@ -8556,6 +9353,246 @@
             ]
           }
         }
+      },
+      "MediaFile": {
+        "type": "object",
+        "description": "A Media File, with what it holds and its tracks.",
+        "required": [
+          "id",
+          "source_id",
+          "media_type",
+          "path",
+          "size",
+          "format",
+          "duration_seconds",
+          "bit_rate",
+          "added_at",
+          "content",
+          "parts",
+          "video_tracks",
+          "audio_tracks",
+          "text_tracks"
+        ],
+        "properties": {
+          "added_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When an import first brought it in"
+          },
+          "audio_tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AudioTrack"
+            }
+          },
+          "bit_rate": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Its video's, in bits per second, or null for an ebook"
+          },
+          "content": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MediaFileContent",
+                "description": "The Content of the Media it holds Parts of, in the Locale, or null when it's Unmatched"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "duration_seconds": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "How long its video plays, or null for an ebook"
+          },
+          "format": {
+            "type": "string",
+            "description": "ffprobe's name of a video's container, such as `matroska,webm`, or an ebook's extension"
+          },
+          "id": {
+            "$ref": "#/components/schemas/MediaFileId"
+          },
+          "media_type": {
+            "$ref": "#/components/schemas/MediaType",
+            "description": "Its Source's"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeldPart"
+            },
+            "description": "In watching order, such as two TV Show Episodes"
+          },
+          "path": {
+            "type": "string",
+            "description": "Relative to its Source's folder"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "In bytes"
+          },
+          "source_id": {
+            "$ref": "#/components/schemas/SourceId"
+          },
+          "text_tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaFileTextTrack"
+            },
+            "description": "The video's, then each Subtitle File's"
+          },
+          "video_tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VideoTrack"
+            }
+          }
+        }
+      },
+      "MediaFileContent": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ExternalContentId"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "poster",
+              "release_date"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/ContentId"
+              },
+              "poster": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Image"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "release_date": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date",
+                "description": "The day it came out, first aired or takes place"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "The Content a Media File holds Parts of, with its texts in one Locale."
+      },
+      "MediaFileId": {
+        "type": "string",
+        "format": "uuid",
+        "description": "The unique ID of a Media File. An import keeps it while the file stays at its path."
+      },
+      "MediaFileMedia": {
+        "type": "object",
+        "description": "The Media a Media File holds the first Part of.",
+        "required": [
+          "media_ids"
+        ],
+        "properties": {
+          "media_ids": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaId"
+            },
+            "description": "Of one Content, whose Media are of the Media Type of the file's Source, such as two TV Show\nEpisodes. None leaves the file Unmatched",
+            "uniqueItems": true
+          }
+        }
+      },
+      "MediaFilePage": {
+        "type": "object",
+        "description": "A page of the Media Browser: 20 Media Files at most.",
+        "required": [
+          "media_files",
+          "page",
+          "page_size",
+          "total_count",
+          "unmatched_count"
+        ],
+        "properties": {
+          "media_files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaFile"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "description": "From 1: the last page when the one asked for is past it",
+            "minimum": 0
+          },
+          "page_size": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The most Media Files a page holds",
+            "minimum": 0
+          },
+          "total_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The Media Files that match the query"
+          },
+          "unmatched_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The Unmatched ones among the files that match the other filters"
+          }
+        }
+      },
+      "MediaFileSort": {
+        "type": "string",
+        "description": "The orders the Media Browser lists Media Files in.",
+        "enum": [
+          "added",
+          "title"
+        ]
+      },
+      "MediaFileTextTrack": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/TextTrack"
+          },
+          {
+            "type": "object",
+            "required": [
+              "subtitle_file_path"
+            ],
+            "properties": {
+              "subtitle_file_path": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The path of its Subtitle File, relative to its Source's folder, or null when it's in the\nvideo"
+              }
+            }
+          }
+        ],
+        "description": "A Text Track of a Media File, with the Subtitle File it's in."
       },
       "MediaId": {
         "type": "string",
@@ -9164,6 +10201,25 @@
         ],
         "description": "The failures of a request to redeem an Invitation."
       },
+      "RemoveMediaFileRequestError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_found"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The failures of a request to remove a Media File."
+      },
       "RequestContentRequestError": {
         "oneOf": [
           {
@@ -9592,6 +10648,14 @@
           }
         }
       },
+      "SortDirection": {
+        "type": "string",
+        "description": "Which way a sort goes: from the earliest or A, or from the latest or Z.",
+        "enum": [
+          "ascending",
+          "descending"
+        ]
+      },
       "Source": {
         "oneOf": [
           {
@@ -9813,6 +10877,55 @@
           }
         ],
         "description": "The failures of a request to test the connection to a Radarr, Sonarr or Sportarr Source's app."
+      },
+      "TextTrack": {
+        "type": "object",
+        "description": "A stream of subtitles, as text or pictures, in a video or in one of its Subtitle Files.",
+        "required": [
+          "stream_index",
+          "codec",
+          "language",
+          "title",
+          "is_default",
+          "is_forced",
+          "is_sdh"
+        ],
+        "properties": {
+          "codec": {
+            "type": "string",
+            "description": "Such as `subrip`, or `hdmv_pgs_subtitle` for pictures"
+          },
+          "is_default": {
+            "type": "boolean"
+          },
+          "is_forced": {
+            "type": "boolean",
+            "description": "Whether it only translates what the audio's language doesn't cover: a Forced Text Track"
+          },
+          "is_sdh": {
+            "type": "boolean",
+            "description": "Whether it also describes sounds, for deaf and hard of hearing viewers: an SDH Text Track"
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its language as a canonical BCP 47 tag, with its region or script, such as `pt-BR`"
+          },
+          "stream_index": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its place among the streams of its file: the video, or its Subtitle File"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "As the video names it, or what its Subtitle File's name adds to its video's, in lowercase,\nsuch as `fr.forced`"
+          }
+        }
       },
       "TrackLanguage": {
         "type": "string",
@@ -10108,6 +11221,92 @@
           }
         ],
         "description": "The reasons a username breaks the rules."
+      },
+      "VideoTrack": {
+        "type": "object",
+        "description": "A picture stream of a video, which cover art isn't.",
+        "required": [
+          "stream_index",
+          "codec",
+          "profile",
+          "level",
+          "width",
+          "height",
+          "frame_rate",
+          "bit_rate",
+          "bit_depth",
+          "hdr_format",
+          "is_default"
+        ],
+        "properties": {
+          "bit_depth": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "bit_rate": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "In bits per second"
+          },
+          "codec": {
+            "type": "string",
+            "description": "Such as `hevc`"
+          },
+          "frame_rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "hdr_format": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HdrFormat",
+                "description": "None for SDR"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "is_default": {
+            "type": "boolean"
+          },
+          "level": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "profile": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Such as `Main 10`"
+          },
+          "stream_index": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its place among the video's streams"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       }
     },
     "securitySchemes": {
