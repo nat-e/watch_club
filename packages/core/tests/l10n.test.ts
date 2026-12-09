@@ -59,6 +59,7 @@ describe('languageFacts', () => {
 
   it("flags a region that's no country with the language's likeliest country", () => {
     expect(languageFacts('es-419', 'en-US')?.flag).toBe('🇪🇸');
+    expect(languageFacts('eo', 'en-US')?.flag).toBe('🌐');
   });
 
   it("has nothing for a tag that isn't a language", () => {

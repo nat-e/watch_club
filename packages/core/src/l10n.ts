@@ -103,7 +103,7 @@ export function formatRelativeTime(time: string, language: string, now = Date.no
 export interface LanguageFacts {
   /** Its name in the app's language, such as "French" or "Canadian French" */
   name: string;
-  /** The emoji flag of its country, or of the country that speaks it most, such as 🇫🇷 */
+  /** The emoji flag of its country, or of the country that speaks it most, such as 🇫🇷, or a globe */
   flag: string;
 }
 
@@ -114,18 +114,17 @@ export interface LanguageFacts {
 export function languageFacts(tag: string, appLanguage: string): LanguageFacts | null {
   try {
     const name = new Intl.DisplayNames([appLanguage], {type: 'language'}).of(tag);
-    // Adds the likeliest script and country, as `fr-Latn-FR` for `fr`. A region that's no
-    // country, such as 419 for Latin America, has no flag: the language's likeliest country's
-    // stands for it
-    const locale = new Intl.Locale(tag);
-    let country = locale.maximize().region;
-    if (country !== undefined && !/^[A-Z]{2}$/i.test(country)) {
-      country = new Intl.Locale(locale.language).maximize().region;
-    }
-    if (name === undefined || country === undefined) {
+    if (name === undefined) {
       return null;
     }
-    return {name, flag: flagEmoji(country)};
+    // Adds the likeliest script and region, as `fr-Latn-FR` for `fr`. A region that's no country,
+    // such as 419 for Latin America, has no flag: the language's likeliest country's stands for
+    // it, else a globe, as for Esperanto's 001, the world
+    const locale = new Intl.Locale(tag);
+    const country = [locale.maximize().region, new Intl.Locale(locale.language).maximize().region]
+      .filter(region => region !== undefined)
+      .find(region => /^[A-Z]{2}$/i.test(region));
+    return {name, flag: country === undefined ? '🌐' : flagEmoji(country)};
   } catch (error) {
     // A tag that isn't a language
     if (error instanceof RangeError) {

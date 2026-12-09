@@ -248,14 +248,16 @@ export function filterChoicesQuery(contentType: ContentType) {
 export async function reloadLibrary(queryClient: QueryClient): Promise<void> {
   // A key of only the Content Type matches its queries of every filter and sort
   await Promise.all(
-    LIBRARY_CONTENT_TYPES.flatMap(contentType => {
-      // biome-ignore lint/style/useNamingConvention: the API's parameters are snake_case
-      const options = {query: {content_type: contentType}};
-      return [
-        queryClient.invalidateQueries({queryKey: browseInfiniteQueryKey(options)}),
-        queryClient.invalidateQueries({queryKey: listFilterChoicesQueryKey(options)}),
-      ];
-    }),
+    LIBRARY_CONTENT_TYPES.flatMap(contentType => [
+      queryClient.invalidateQueries({
+        // biome-ignore lint/style/useNamingConvention: the API's parameters are snake_case
+        queryKey: browseInfiniteQueryKey({query: {content_type: contentType}}),
+      }),
+      queryClient.invalidateQueries({
+        // biome-ignore lint/style/useNamingConvention: the API's parameters are snake_case
+        queryKey: listFilterChoicesQueryKey({query: {content_type: contentType}}),
+      }),
+    ]),
   );
 }
 

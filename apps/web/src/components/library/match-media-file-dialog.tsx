@@ -173,7 +173,7 @@ function ContentSearch({
   );
 }
 
-/** The texts of a match search for each Media Type: the field's placeholder, and its hint. */
+/** Returns the placeholder and hint of a match search for each Media Type. */
 function useMatchSearchTexts(): Record<
   MediaFile['media_type'],
   {placeholder: string; hint: string}
