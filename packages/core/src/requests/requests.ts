@@ -1,6 +1,6 @@
 /**
- * Content Requests: Users request a Movie that isn't in the Library, and follow it in My Requests
- * until it's ready, as both apps show them.
+ * Content Requests: Users request a Movie or a Book that isn't in the Library, and follow it in My
+ * Requests until it's ready, as both apps show them.
  */
 import {mutationOptions, type QueryClient, queryOptions, useQuery} from '@tanstack/react-query';
 import * as api from '@watchclub/api';
@@ -179,6 +179,17 @@ export async function markRequestsSeen(queryClient: QueryClient): Promise<void> 
  */
 export function downloadedPercent(status: api.ContentRequestStatus): number | null {
   return status.kind === 'downloading' ? status.percent : null;
+}
+
+/**
+ * Returns the message that confirms the request of a Content with this title and type, which Users
+ * watch, or read for a Book.
+ */
+export function useRequestSentMessage(title: string, contentType: api.ContentType): string {
+  const {t} = useTranslation('core');
+  return contentType === 'book'
+    ? t($ => $.core.contents.requestSent, {title, context: 'book'})
+    : t($ => $.core.contents.requestSent, {title});
 }
 
 /** Returns the words of a Content Request Status, such as "52% downloaded". */

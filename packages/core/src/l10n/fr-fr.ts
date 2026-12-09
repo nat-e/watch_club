@@ -14,7 +14,8 @@ export default {
     empty_movie: "Aucun film pour l'instant",
     empty_sportsEvent: "Aucun événement sportif pour l'instant",
     empty_tvShow: "Aucune série pour l'instant",
-    emptyDescription_book: "Les livres qu'on ajoute apparaissent ici, pour tout le monde.",
+    emptyDescription_book:
+      'Demande les livres que tu aimerais lire. On les cherche et on les ajoute ici pour tout le monde.',
     emptyDescription_movie:
       'Demande les films que tu aimerais regarder. On les cherche et on les ajoute ici pour tout le monde.',
     emptyDescription_sportsEvent:
@@ -76,6 +77,7 @@ export default {
     request: 'Demander',
     requestFailed: "La demande n'a pas pu être envoyée. Réessaie dans un instant.",
     requestSent: 'Demande envoyée. On te prévient dès que tu pourras regarder {{title}}.',
+    requestSent_book: 'Demande envoyée. On te prévient dès que {{title}} arrive.',
     requestStatus: '{{title}} : {{status}}',
     runtime: '{{hours}} h {{minutes}} min',
     runtime_hours: '{{hours}} h',
@@ -182,13 +184,13 @@ export default {
   myRequests: {
     browse: 'Parcourir',
     emptyDescription:
-      "Demande les films que tu aimerais regarder. Tu peux suivre leur avancement ici jusqu'à ce qu'ils soient prêts.",
+      "Demande les films et les livres que tu aimerais. Tu peux suivre leur avancement ici jusqu'à ce qu'ils soient prêts.",
     emptyTitle: 'Aucune demande pour le moment',
     navigationLabel: 'Demandes',
     new: 'Nouveau',
     newRequestLabel: 'Nouveau, {{title}}',
     onTheWay: 'En route',
-    readyToWatch: 'Prêts à regarder',
+    ready: 'Prêts',
     stopGettingNotified: 'Ne plus me prévenir',
     stopGettingNotifiedAbout: 'Ne plus me prévenir pour {{title}}',
     title: 'Mes demandes',

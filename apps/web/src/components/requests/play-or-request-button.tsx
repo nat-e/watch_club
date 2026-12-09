@@ -5,6 +5,7 @@ import {
   availabilityQuery,
   contentRequestMutation,
   downloadedPercent,
+  useRequestSentMessage,
   useRequestStatusWords,
 } from '@watchclub/core/requests/requests';
 import {cn} from 'cn';
@@ -35,6 +36,7 @@ export function PlayOrRequestButton({
   const {data: availability} = useQuery(availabilityQuery(content.id));
   const request = useMutation(contentRequestMutation);
   const playLabel = usePlayLabel(content.content_type);
+  const requestSentMessage = useRequestSentMessage(content.title, content.content_type);
   const requestLabel = t($ => $.core.contents.request);
   const buttonProps = BUTTON_PROPS[size];
   // A circle has only its icon: its label goes to screen readers and the tooltip
@@ -60,7 +62,7 @@ export function PlayOrRequestButton({
           onClick={() => {
             request.mutate(content.id, {
               onSuccess: () => {
-                toast.success(t($ => $.core.contents.requestSent, {title: content.title}));
+                toast.success(requestSentMessage);
               },
               onError: () => {
                 toast.error(t($ => $.core.contents.requestFailed));
