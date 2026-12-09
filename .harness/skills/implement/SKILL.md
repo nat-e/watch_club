@@ -22,15 +22,15 @@ Use the host’s subagent completion notifications. For background commands, ret
 ## 1. Start
 
 1. If the current branch is `rust`, stop and ask the user to create a worktree with `wt switch --create <branch>` and invoke the `implement` skill there.
-2. If the ticket isn't Planned, or the feature has no approved plan, plan it first with the `plan` skill.
+2. If the ticket isn't in Plan Validated, or the feature has no approved plan, plan it first with the `plan` skill.
 3. If you were given a Linear ticket, assign it to the user and move it to In Progress.
-4. Unless the plan is already in `dev/plans`, copy it there from its `Plan: <change>` document in Linear. Open the prototype it names.
+4. Copy the plan from its `Plan: <change>` document in Linear to `dev/plans/<change>.md`, which Git ignores, for the reviewers. Open the prototype it names.
 
 ## 2. Build
 
 Build what the plan describes: the user approved its decisions. Ask the user about any decision it leaves open.
 
-In the draft pull request's first commit, put each doc draft at its path. Get drafts from their `Draft: <doc's path>` documents in Linear, or from `dev/plans` if they're there. Make the glossary changes in section 12 of the plan. Link the pull request description to the ticket, never to the plan's content. Update `docs/architecture` and `docs/domains` with the code, as `architecture.md` says. If the design changes during the build, update the plan as `../plan/plan.md` says and tell the user.
+In the draft pull request's first commit, put each doc draft at its path. Get each from its `Draft: <doc's path>` document in Linear. Make the glossary changes in section 12 of the plan. Link the pull request description to the ticket, never to the plan's content. Update `docs/architecture` and `docs/domains` with the code, as `architecture.md` says. If the design changes during the build, update the plan as `../plan/plan.md` says and tell the user.
 
 ## 3. Review
 

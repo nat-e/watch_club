@@ -22,9 +22,9 @@
 ## Tickets and Plans
 
 - Tickets live in Linear, in the Watch Club team. They're short, as the `tickets` skill says: a bug, or an idea in a few sentences. New tickets go in Backlog: they're not planned yet.
-- The `plan` skill settles a ticket's design with the user, saves the plan as a document attached to the ticket, and moves the ticket to Planned. The `implement` skill builds a Planned ticket.
+- The `plan` skill settles a ticket's design with the user, in documents attached to the ticket, while the ticket is in Planning. The user validates the plan by moving the ticket to Plan Validated, and the `implement` skill builds it.
 - Read `.harness/skills/plan/plan.md` before writing a plan, and `.harness/skills/implement/architecture.md` before changing `docs/architecture` or `docs/domains`.
-- Plans never go in the repository, which is public: they live in `dev/plans`, which Git ignores, then in Linear.
+- Plans never go in the repository, which is public: they live in Linear.
 
 ## Rules
 

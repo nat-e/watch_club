@@ -6,10 +6,10 @@ A plan explains what changes beyond the ticket's few lines, how WatchClub will d
 
 Give each change a plan as long as it needs:
 
-- **Full plan**: use when the change touches the data model, an endpoint, a domain module's or `packages/core`'s public interface, a flow between containers, or a doc; or adds a container or an outside system. Write a short arc42 document at `dev/plans/<change>/plan.md` and draft the docs it adds or rewrites. The user reviews them in Plannotator.
+- **Full plan**: use when the change touches the data model, an endpoint, a domain module's or `packages/core`'s public interface, a flow between containers, or a doc; or adds a container or an outside system. Write a short arc42 document, and draft the docs it adds or rewrites, as documents of the ticket in Linear, where the user reviews them. If there's no ticket, create one with the `tickets` skill.
 - **Short plan**: use for other changes, such as a UI change or a clear bug fix. Write a few lines on what changes, the decisions, and any prototype. The user reviews it in the chat.
 
-Keep plans out of the public repository. They live in `dev/plans`, which Git ignores, then in Linear. `example-plan.md` shows a full plan's tone and level of detail.
+Keep plans out of the public repository: they live in Linear. `example-plan.md` shows a full plan's tone and level of detail.
 
 ## arc42
 
@@ -32,7 +32,7 @@ Leave out private helpers, SQL and the UI.
 
 ## Doc drafts
 
-Draft each doc the change adds or rewrites in full under `dev/plans/<change>/docs/`, followed by the doc's path. For example: `dev/plans/import-ebooks/docs/sources/import-books.md`. The user reviews each doc as they'll read it; `implement` puts it at its path.
+Draft each doc the change adds or rewrites in full, as a document of the ticket titled `Draft: <doc's path>`, such as `Draft: docs/sources/import-books.md`. The user reviews each doc as they'll read it; `implement` puts it at its path.
 
 User docs at `docs/<area>/<topic>.md` explain how a part of the product works and why, for Instance Administrators and contributors. An area is a part of the product, such as `sources`, not a server domain. Keep them as short and simple as `docs/observability.md`: what to do and what to expect, not every rule.
 
@@ -67,7 +67,7 @@ In a sequence diagram, frame new messages in an existing flow with a `rect`.
 ## Diagrams
 
 - Draw links between tables, who talks to whom, or branches when a picture helps. Otherwise, use a list, table, or code.
-- Use Mermaid blocks so Plannotator and Linear can draw them and the user can comment on a box or arrow.
+- Use Mermaid blocks: Linear draws them.
 - Show one idea per diagram, with at most about 10 boxes or 12 messages. Split larger diagrams.
 - Use glossary terms. Label arrows with present-tense verbs from their source: "saves the Message".
 
@@ -83,7 +83,7 @@ Draw an `erDiagram` of new and changed tables. Show existing tables they referen
 
 ### Flows inside the server
 
-Show a flow inside the server when it crosses several modules, uses a transaction, or has several errors. Use one of these, never a sequence diagram.
+Show a flow inside the server when it crosses several modules, uses a transaction, or has several errors. Use one of these, never a sequence diagram or Graphviz, which Linear shows as code.
 
 **Call outline**, by default: a `text` block with each call under its caller. Include checks, database steps, and the error each can return after a `→`.
 
@@ -98,8 +98,6 @@ conversations::recommend(sender, content_id, recipients, text)
 
 **Railway**, when several steps can fail: a Mermaid `flowchart LR` with a straight main path to the result. Draw dashed branches from failing steps to their errors. Frame a transaction with a `subgraph`.
 
-**Swimlanes**, when the flow goes back and forth between modules: a Graphviz `dot` block with a `cluster` per module and `newrank=true` to keep the order. Linear shows Graphviz as code.
-
 ## Observability
 
 In section 8, give each item one line: what's new, or "nothing new" and why:
@@ -112,12 +110,12 @@ Never log or trace PII, secrets or what Users write.
 
 ## Review
 
-1. Write the plan in `dev/plans/<change>/plan.md`, and the doc drafts under `dev/plans/<change>/docs/`.
-2. Show a short plan in the chat. Open a full plan and its drafts together for approval in Plannotator: `plannotator annotate dev/plans/<change>/plan.md <each draft> --gate --json`. The command blocks until the user decides. Run it as a background task that notifies you when it ends, so the user can keep talking to you, never as a detached process: in Pi, a background `general-purpose` subagent, `openai/gpt-6-luna` at low thinking, that runs it and returns its output. Give the user the URL, and act on the decision as soon as it arrives: the user shouldn't have to tell you.
-3. Address comments in the files and reopen them until the user approves.
-4. Attach the approved plan and drafts to the Linear ticket as separate documents. Use `save_document` with the ticket as parent and `Plan: <change>` or `Draft: <doc's path>` as title. Without a ticket, keep them in `dev/plans`.
+1. Show a short plan in the chat. Once the user approves it, save it as the ticket's `Plan: <change>` document, and move the ticket to Plan Validated.
+2. Save a full plan and its drafts as documents of the ticket, with `save_document`, the ticket as parent, and `Plan: <change>` or `Draft: <doc's path>` as title. Give the user their links.
+3. The user comments on passages of the documents, then tells you to check. Read each document's open threads with `list_comments`: those not resolved, whose last reply isn't yours. Change the document with `save_document`'s `patch`, which keeps the other comments on their passages. Then reply in each thread with what changed, or the question it raises, starting with your assistant's name (`Claude:` or `Pi:`).
+4. The user approves a full plan by moving the ticket to Plan Validated.
 
-If the design changes during the build, update the files and their Linear documents with `save_document`'s `patch`, then tell the user.
+If the design changes during the build, patch the Linear documents and tell the user.
 
 ## After the merge
 
