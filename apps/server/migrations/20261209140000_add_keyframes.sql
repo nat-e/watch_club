@@ -3,12 +3,12 @@
 DELETE FROM media_files WHERE duration IS NOT NULL;
 
 -- Where a video can be cut: the Keyframes of its Default Video Track, in order, which an import
--- reads from its Matroska index, else from all its packets
+-- reads from the index its file keeps of them
 ALTER TABLE media_files
     -- When each Keyframe shows, in seconds
     ADD COLUMN keyframe_times double precision[],
-    -- The bytes of the file each Keyframe starts, up to the next one, which say how fast a stretch
-    -- of the video plays
+    -- The bytes of video each Keyframe starts, up to the next one, which say how fast a stretch of
+    -- the video plays
     ADD COLUMN keyframe_bytes bigint[],
     -- Every video has at least one Keyframe, as it has a duration, and an ebook neither. Each
     -- Keyframe's time comes with its bytes, so both arrays are as long as each other

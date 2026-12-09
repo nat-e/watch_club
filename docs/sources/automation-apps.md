@@ -17,6 +17,8 @@ Each import asks the app for its files, with what it knows of them:
 - **Sonarr** gives each TV Show's TMDB, TVDB and IMDb IDs, and each episode's season, number, title and air date.
 - **Sportarr** gives each Sports Event's sportarr.net ID, and the Part each file holds, such as the Main Card. WatchClub leaves out the files that Sportarr hides from media servers, such as a UFC event's Parts once Sportarr has the whole event.
 
+An app downloads whatever format it finds, so WatchClub imports its `.mkv`, `.mp4` and `.avi` files, and leaves out its other videos.
+
 WatchClub then finds the Content at its Metadata Provider, as [Matching](matching.md) describes.
 
 ## Requests
