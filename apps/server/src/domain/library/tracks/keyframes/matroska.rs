@@ -50,9 +50,8 @@ const VIDEO_TRACK_TYPE: u64 = 1;
 /// `without_the_other_tracks` checks against the bytes the Cues count.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct StatedBitRates {
-    /// Where the file's times end: its start plus how long it plays, which the last Keyframe runs
-    /// until
-    tracks_end: Duration,
+    /// Where the file's times end, which the last Keyframe runs until
+    times_end: Duration,
     /// Bits per second of every track that holds frames
     total: f64,
     /// Bits per second of the Default Video Track
@@ -261,7 +260,7 @@ fn without_the_other_tracks(
     bit_rates: StatedBitRates,
 ) -> Option<Vec<Keyframe>> {
     let first = keyframes.first()?;
-    let played = bit_rates.tracks_end.checked_sub(first.time)?.as_secs_f64();
+    let played = bit_rates.times_end.checked_sub(first.time)?.as_secs_f64();
     let file_bytes: u64 = keyframes.iter().map(|keyframe| keyframe.file_bytes).sum();
     let file_bit_rate = as_f64(file_bytes) * 8.0 / played;
     if !file_bit_rate.is_normal()
@@ -275,7 +274,7 @@ fn without_the_other_tracks(
     for (place, keyframe) in keyframes.iter().enumerate() {
         let ends = keyframes
             .get(place + 1)
-            .map_or(bit_rates.tracks_end, |next| next.time);
+            .map_or(bit_rates.times_end, |next| next.time);
         let shows_for = ends.saturating_sub(keyframe.time).as_secs_f64();
         let video_bytes = as_f64(keyframe.file_bytes) - other_bytes_per_second * shows_for;
         // The other tracks can't hold more than the file does: the bit rates say nothing then
@@ -292,10 +291,13 @@ fn without_the_other_tracks(
 }
 
 impl StatedBitRates {
-    /// Returns what the file states, or None when it leaves out how long it plays or the bit rate
-    /// of a track that holds frames: nothing can be taken out of a Keyframe's bytes then.
+    /// Returns what the file states, or None when it leaves out where its times end or the bit
+    /// rate of a track that holds frames: nothing can be taken out of a Keyframe's bytes then.
     pub(super) fn of(probe: &Probe, track: &VideoTrack) -> Option<Self> {
-        let tracks_end = probe.format.start_time()? + probe.format.duration()?;
+        // A Matroska file states how far its times run, which ffprobe gives as its duration, so a
+        // file whose times start late, such as one cut out of a recording with `-copyts`, ends
+        // there rather than that much further
+        let times_end = probe.format.duration()?;
 
         let mut total = 0.0;
         for stream in probe.streams.iter().filter(|stream| stream.holds_frames()) {
@@ -308,7 +310,7 @@ impl StatedBitRates {
             .and_then(super::super::ffprobe::Stream::bit_rate)?;
 
         Some(Self {
-            tracks_end,
+            times_end,
             total,
             video: as_f64(video),
         })
@@ -361,7 +363,16 @@ mod tests {
     use tempfile::{NamedTempFile, TempDir};
 
     use super::{super::test_videos, *};
-    use crate::domain::library::tracks::{default_video_track, video_tracks};
+    use crate::domain::library::tracks::{default_video_track, ffprobe, video_tracks};
+
+    /// The bit rates a file states, as ffmpeg writes them when it's told to: the files WatchClub
+    /// reads them from are `mkvmerge`'s and `MakeMKV`'s
+    const STATED_BIT_RATES: &[&str] = &[
+        "-metadata:s:v:0",
+        "BPS=100000",
+        "-metadata:s:a:0",
+        "BPS=65000",
+    ];
 
     /// The ID of the Cues, as a `SeekHead` writes it, marker bits included
     const CUES_ID: u32 = 0x1C53_BB6B;
@@ -696,9 +707,10 @@ mod tests {
 
     #[test]
     fn states_the_bit_rates_only_when_every_track_that_holds_frames_has_one() {
+        // A file cut out of a recording, whose times start at 8.8 seconds and run to 20
         let probe: Probe = serde_json::from_value(serde_json::json!({
-            "format": {"format_name": "matroska,webm", "start_time": "0.000000",
-                       "duration": "60.000000"},
+            "format": {"format_name": "matroska,webm", "start_time": "8.823000",
+                       "duration": "20.023000"},
             "streams": [
                 {"index": 0, "codec_type": "video", "codec_name": "hevc", "width": 1920,
                  "height": 1080, "tags": {"BPS-eng": "4000000"}},
@@ -714,7 +726,8 @@ mod tests {
 
         let rates = StatedBitRates::of(&probe, track).unwrap();
 
-        assert_eq!(rates.tracks_end, Duration::from_secs(60));
+        // The duration of a Matroska file is where its times end, not how long it plays
+        assert_eq!(rates.times_end, Duration::from_secs_f64(20.023));
         assert_eq!(rates.total, 4_640_000.0);
         assert_eq!(rates.video, 4_000_000.0);
     }
@@ -737,13 +750,38 @@ mod tests {
         assert_eq!(StatedBitRates::of(&probe, track), None);
     }
 
+    #[tokio::test]
+    async fn ends_the_times_of_a_file_cut_out_of_a_recording_at_its_last_frame() {
+        let folder = TempDir::new().unwrap();
+        let whole = test_videos::write(folder.path(), "whole.mkv", 10, STATED_BIT_RATES);
+        // A copy of its second half that keeps its times, as one cut out of a recording does:
+        // they start where the cut did, and end where the whole file's end
+        let cut = folder.path().join("cut.mkv");
+        test_videos::copy_from_keeping_the_times(&whole, &cut, "5");
+        let probe = ffprobe::probe(&cut).await.unwrap();
+        let video_tracks = video_tracks(&probe);
+        let track = default_video_track(&video_tracks).unwrap();
+
+        let rates = StatedBitRates::of(&probe, track).unwrap();
+
+        // Its times end at its last frame, rather than its duration after they start: that
+        // duration is already their end
+        let starts_at = probe.format.start_time().unwrap();
+        let duration = probe.format.duration().unwrap();
+        assert!(starts_at > Duration::from_secs(3), "{starts_at:?}");
+        let (keyframe_times, _) = test_videos::packets(&cut);
+        let last_keyframe = *keyframe_times.last().unwrap();
+        assert!(rates.times_end > last_keyframe, "{:?}", rates.times_end);
+        assert!(rates.times_end < starts_at + duration);
+    }
+
     #[test]
     fn takes_the_other_tracks_out_of_each_keyframes_bytes() {
         // 10 seconds of a file at 800 kbit/s, whose video is 640 kbit/s: a tenth of a second of
         // the rest takes 2000 bytes
         let keyframes = [file_keyframe(0.0, 500_000), file_keyframe(5.0, 500_000)];
         let bit_rates = StatedBitRates {
-            tracks_end: Duration::from_secs(10),
+            times_end: Duration::from_secs(10),
             total: 800_000.0,
             video: 640_000.0,
         };
@@ -758,7 +796,7 @@ mod tests {
         let keyframes = [file_keyframe(0.0, 500_000), file_keyframe(5.0, 500_000)];
         // A file that states far less than its 800 kbit/s, such as one whose audio was re-encoded
         let stale = StatedBitRates {
-            tracks_end: Duration::from_secs(10),
+            times_end: Duration::from_secs(10),
             total: 500_000.0,
             video: 400_000.0,
         };
@@ -773,7 +811,7 @@ mod tests {
         // A stretch with no video in it: its bytes are the other tracks' alone
         let keyframes = [file_keyframe(0.0, 999_000), file_keyframe(5.0, 1_000)];
         let bit_rates = StatedBitRates {
-            tracks_end: Duration::from_secs(10),
+            times_end: Duration::from_secs(10),
             total: 800_000.0,
             video: 640_000.0,
         };

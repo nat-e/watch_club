@@ -275,8 +275,21 @@ pub(super) mod test_videos {
     /// Copies the video from this second of it, without re-encoding, as a release cut out of a
     /// recording is: the file then starts between two frames, which its edit list says.
     pub(super) fn copy_from(video: &Path, path: &Path, seconds: &str) {
+        copy(video, path, seconds, &[]);
+    }
+
+    /// Copies it the same way, keeping the times it was written with, as `-copyts` does: the copy
+    /// holds the times of the stretch it was cut from, which start late.
+    pub(super) fn copy_from_keeping_the_times(video: &Path, path: &Path, seconds: &str) {
+        copy(video, path, seconds, &["-copyts"]);
+    }
+
+    /// Copies the video from this second of it, without re-encoding, with these arguments before
+    /// the cut.
+    fn copy(video: &Path, path: &Path, seconds: &str, extra_args: &[&str]) {
         let output = Command::new("ffmpeg")
             .args(["-hide_banner", "-loglevel", "error", "-y"])
+            .args(extra_args)
             .args(["-ss", seconds, "-i"])
             .arg(video)
             .args(["-c", "copy"])
