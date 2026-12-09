@@ -8,12 +8,13 @@ use axum::{
     Json,
     extract::{
         Request,
-        rejection::{JsonRejection, PathRejection, QueryRejection},
+        rejection::{JsonRejection, PathRejection},
     },
     http::{HeaderValue, StatusCode, header::WWW_AUTHENTICATE},
     middleware::Next,
     response::{IntoResponse, Response},
 };
+use axum_extra::extract::QueryRejection;
 use serde::Serialize;
 use serde_json::json;
 use tracing::Level;

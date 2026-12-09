@@ -291,16 +291,12 @@ pub async fn list_for_user(
     let now = Timestamp::now();
     let mut my_requests = MyRequests::default();
     for row in rows {
-        let external_content_id = ExternalContentId::parse(row.content_type, &row.main_external_id)
-            .with_context(|| {
-                format!(
-                    "a saved Content has the invalid External ID {}",
-                    row.main_external_id
-                )
-            })?;
         let content = RequestedContent {
             id: row.content_id,
-            external_content_id,
+            external_content_id: ExternalContentId::from_saved(
+                row.content_type,
+                &row.main_external_id,
+            )?,
             title: row.title,
             poster: row.poster.map(|poster| poster.0),
         };

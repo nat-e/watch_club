@@ -167,7 +167,7 @@ mod availability {
         let user = support::create_user(&db, "remy").await;
         let content_id = create_amelie(&db).await;
         request(&db, &user, content_id).await;
-        support::add_movie_to_library(&db, content_id).await;
+        support::add_to_library(&db, content_id).await;
 
         assert_eq!(
             availability(&db, &user, content_id).await,
@@ -251,7 +251,7 @@ mod request_content {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "remy").await;
         let movie_id = create_amelie(&db).await;
-        support::add_movie_to_library(&db, movie_id).await;
+        support::add_to_library(&db, movie_id).await;
         let tv_show_id =
             support::create_content(&db, ContentType::TvShow, "87108", "Chernobyl", None).await;
 
@@ -379,7 +379,7 @@ mod refresh {
         for user in [&requester, &subscriber] {
             requests::mark_seen(&db, user.id).await.unwrap();
         }
-        support::add_movie_to_library(&db, content_id).await;
+        support::add_to_library(&db, content_id).await;
 
         refresh(&db).await;
 
@@ -431,7 +431,7 @@ mod my_requests {
             request(&db, &user, content_id).await;
             content_ids.push(content_id);
         }
-        support::add_movie_to_library(&db, content_ids[0]).await;
+        support::add_to_library(&db, content_ids[0]).await;
         refresh(&db).await;
 
         let my_requests = list(&db, &user).await;
@@ -468,7 +468,7 @@ mod my_requests {
         let user = support::create_user(&db, "remy").await;
         let content_id = create_amelie(&db).await;
         request(&db, &user, content_id).await;
-        support::add_movie_to_library(&db, content_id).await;
+        support::add_to_library(&db, content_id).await;
         refresh(&db).await;
 
         requests::mark_seen(&db, user.id).await.unwrap();

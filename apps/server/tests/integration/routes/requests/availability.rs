@@ -35,7 +35,7 @@ async fn shows_a_movie_in_the_library(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
     let content_id = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
-    support::add_movie_to_library(&db, content_id).await;
+    support::add_to_library(&db, content_id).await;
     let mut browser = Client::new(&db);
     browser.sign_in(&user).await;
 

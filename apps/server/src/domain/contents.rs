@@ -94,7 +94,7 @@ pub enum MediaType {
 }
 
 /// A kind of story a Movie or a TV Show tells.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, sqlx::Type, ToSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "genre", rename_all = "snake_case")]
 pub enum Genre {
@@ -173,6 +173,14 @@ impl ExternalContentId {
             ContentType::SportsEvent => Some(Self::SportsEvent(SportarrId::new(external_id))),
             ContentType::Book => external_id.parse().ok().map(Self::Book),
         }
+    }
+
+    /// Returns the External Content ID of a saved Content, from its `content_type` and
+    /// `main_external_id` columns, which saving it checked.
+    pub fn from_saved(content_type: ContentType, main_external_id: &str) -> anyhow::Result<Self> {
+        Self::parse(content_type, main_external_id).with_context(|| {
+            format!("a saved Content has the invalid External ID {main_external_id}")
+        })
     }
 
     pub const fn content_type(&self) -> ContentType {

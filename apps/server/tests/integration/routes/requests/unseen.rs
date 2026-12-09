@@ -23,7 +23,7 @@ async fn counts_the_requests_until_the_user_sees_them_then_once_they_complete(db
     let requested = browser.get("/api/me/requests/unseen-count").await;
     let seen = browser.post_without_body("/api/me/requests/seen").await;
     let after_seen = browser.get("/api/me/requests/unseen-count").await;
-    support::add_movie_to_library(&db, content_id).await;
+    support::add_to_library(&db, content_id).await;
     requests::refresh(&db, &support::encryption_key(), &support::http_client())
         .await
         .unwrap();
