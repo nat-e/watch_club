@@ -40,7 +40,7 @@ required-features = ["dev-seed"]
 aes-gcm = "0.11.1"
 anyhow = "1.0.104"
 axum = { version = "0.8.9", features = ["macros"] }
-axum-extra = { version = "0.12.6", features = ["cookie", "typed-header"] }
+axum-extra = { version = "0.12.6", features = ["cookie", "query", "typed-header"] }
 base64 = "0.23.1"
 croner = { version = "4.0.3", default-features = false, features = ["jiff"] }
 # Jellyfin's naming rules, which read a file's title, year and IDs with lookarounds that the regex

@@ -1,0 +1,283 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT p.conversation_id, c.id AS content_id, c.content_type, c.main_external_id, l.title,\n            l.poster, c.backdrop, c.release_date, media.runtime_seconds,\n            media.group_count AS \"media_group_count!\",\n            people.list AS \"participants!: Json<Vec<UserSummary>>\",\n            recommendation.id AS \"recommendation_id!: MessageId\",\n            recommendation.author_id AS \"recommendation_author_id?: UserId\",\n            recommendation_author.username AS \"recommendation_author_username?\",\n            recommendation.text AS \"recommendation_text?\",\n            recommendation.inserted_at AS \"recommendation_posted_at!\",\n            latest.id AS \"latest_id!: MessageId\",\n            latest.author_id AS \"latest_author_id?: UserId\",\n            latest_author.username AS \"latest_author_username?\",\n            latest.text AS \"latest_text?\",\n            latest.inserted_at AS \"latest_posted_at!\",\n            unread.count AS \"unread_message_count!\"\n        FROM participants p\n        JOIN conversations cv ON cv.id = p.conversation_id\n        JOIN contents c ON c.id = cv.content_id\n        JOIN content_localizations l ON l.content_id = c.id AND l.locale = $2\n        CROSS JOIN LATERAL (\n            SELECT count(DISTINCT group_number)::integer AS group_count,\n                -- A runtime only makes sense for the Content as a whole when it has one Media\n                CASE WHEN count(*) = 1 THEN max(runtime_seconds) END AS runtime_seconds\n            FROM media\n            WHERE content_id = c.id\n        ) media\n        CROSS JOIN LATERAL (\n            SELECT json_agg(json_build_object('id', u.id, 'username', u.username)\n                ORDER BY u.username) AS list\n            FROM participants everyone\n            JOIN users u ON u.id = everyone.user_id\n            WHERE everyone.conversation_id = p.conversation_id\n        ) people\n        CROSS JOIN LATERAL (\n            SELECT id, author_id, text, inserted_at\n            FROM messages\n            WHERE conversation_id = p.conversation_id\n            ORDER BY id\n            LIMIT 1\n        ) recommendation\n        LEFT JOIN users recommendation_author ON recommendation_author.id = recommendation.author_id\n        CROSS JOIN LATERAL (\n            SELECT id, author_id, text, inserted_at\n            FROM messages\n            WHERE conversation_id = p.conversation_id\n            ORDER BY id DESC\n            LIMIT 1\n        ) latest\n        LEFT JOIN users latest_author ON latest_author.id = latest.author_id\n        CROSS JOIN LATERAL (\n            SELECT count(*) AS count\n            FROM messages m\n            WHERE m.conversation_id = p.conversation_id\n                -- The nil UUID, before every Message, rather than an OR, so the index ranges on\n                -- the ID\n                AND m.id > coalesce(p.last_read_message_id, '00000000-0000-0000-0000-000000000000')\n                AND m.author_id IS DISTINCT FROM p.user_id\n        ) unread\n        WHERE p.user_id = $1\n        ORDER BY latest.id DESC\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "conversation_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "participants",
+            "name": "conversation_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "content_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "content_type",
+        "type_info": {
+          "Custom": {
+            "name": "content_type",
+            "kind": {
+              "Enum": [
+                "movie",
+                "tv_show",
+                "sports_event",
+                "book"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "content_type"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "main_external_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "main_external_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "content_localizations",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "poster",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "content_localizations",
+            "name": "poster"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "backdrop",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "backdrop"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "release_date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "release_date"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "runtime_seconds",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "media_group_count!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "participants!: Json<Vec<UserSummary>>",
+        "type_info": "Json",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "recommendation_id!: MessageId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "recommendation_author_id?: UserId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "author_id"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "recommendation_author_username?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "recommendation_text?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "recommendation_posted_at!",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "inserted_at"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "latest_id!: MessageId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "latest_author_id?: UserId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "author_id"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "latest_author_username?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "latest_text?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "latest_posted_at!",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "inserted_at"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "unread_message_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "locale",
+            "kind": {
+              "Enum": [
+                "en-US",
+                "fr-FR"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      null,
+      null,
+      null,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      null
+    ]
+  },
+  "hash": "27cabee96667a118c7c84badf12b8f65413e3fd1cdb7ef5bd44e062fee8dd3a1"
+}

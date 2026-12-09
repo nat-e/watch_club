@@ -217,7 +217,8 @@ pub async fn expire_password_reset_link(db: &Pool, user_id: UserId) {
 }
 
 /// Saves a Content of the type, with this External ID and title in every Locale, released on this
-/// day, such as `2001-04-25`, and returns its ID. A Movie or a Sports Event gets its one Media.
+/// day, such as `2001-04-25`, and returns its ID. A Movie, a Sports Event or a Book gets its one
+/// Media, and a TV Show none.
 pub async fn create_content(
     db: &Pool,
     content_type: ContentType,
@@ -248,9 +249,9 @@ pub async fn create_content(
         ),
         media AS (
             INSERT INTO media (content_id, media_type)
-            SELECT id, content_type::text::media_type
+            SELECT id, CASE content_type WHEN 'book' THEN 'ebook' ELSE content_type::text END::media_type
             FROM content
-            WHERE content_type IN ('movie', 'sports_event')
+            WHERE content_type <> 'tv_show'
         )
         SELECT id FROM content
         "#,
@@ -266,19 +267,33 @@ pub async fn create_content(
     .unwrap()
 }
 
-/// Brings the Movie into the Library: a Media File of a Filesystem Source holds its Media.
-pub async fn add_movie_to_library(db: &Pool, content_id: ContentId) {
+/// Brings the Content into the Library, as an import does: a Media File of a Filesystem Source
+/// holds a Part of its first Media, and the Content joins the Library now, unless it already had.
+pub async fn add_to_library(db: &Pool, content_id: ContentId) {
     sqlx::query!(
         r#"
         WITH source AS (
             INSERT INTO sources (source_type, media_type, path)
-            VALUES ('filesystem', 'movie', '/movies')
+            SELECT 'filesystem', media_type, '/library'
+            FROM media
+            WHERE content_id = $1
+            ORDER BY group_number, number_in_group
+            LIMIT 1
             RETURNING id
         ),
         part AS (
             INSERT INTO media_parts (media_id, number)
-            SELECT id, 1 FROM media WHERE content_id = $1
+            SELECT id, 1
+            FROM media
+            WHERE content_id = $1
+            ORDER BY group_number, number_in_group
+            LIMIT 1
             RETURNING id
+        ),
+        joined AS (
+            UPDATE contents
+            SET added_to_library_at = coalesce(added_to_library_at, now())
+            WHERE id = $1
         ),
         file AS (
             INSERT INTO media_files (

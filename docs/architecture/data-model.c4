@@ -69,13 +69,16 @@ model {
         metadata { type 'text' doc 'its External ID at its Metadata Provider' }
       }
       original_title = column 'original_title' { metadata { type 'text' } }
-      original_language = column 'original_language' { metadata { type 'text' doc 'ISO 639-1' } }
+      original_language = column 'original_language' { metadata { type 'text' doc 'ISO 639-1, null when it has none' } }
       origin_country = column 'origin_country' { metadata { type 'text' doc 'ISO 3166-1' } }
       release_date = column 'release_date' { metadata { type 'date' } }
       genres = column 'genres' { metadata { type 'genre[]' } }
       rating = column 'rating' { metadata { type 'real' doc 'out of 10' } }
       backdrop = column 'backdrop' { metadata { type 'jsonb' } }
       metadata_refreshed_at = column 'metadata_refreshed_at' { metadata { type 'timestamptz' } }
+      added_to_library_at = column 'added_to_library_at' {
+        metadata { type 'timestamptz' doc 'when its first Media File arrived, null before' }
+      }
     }
 
     content_localizations = table 'content_localizations' {
@@ -297,6 +300,37 @@ model {
       last_import_finished_at = column 'last_import_finished_at' { metadata { type 'timestamptz' } }
     }
 
+    // Conversations
+    conversations = table 'conversations' {
+      metadata { domain 'conversations' doc 'The Messages about one Content, which a recommendation starts' }
+      id = column 'id' { metadata { type 'uuid, primary key' } }
+      content_id = column 'content_id' { metadata { type 'uuid, foreign key' } }
+    }
+    participants = table 'participants' {
+      metadata { domain 'conversations' doc 'The Users in a Conversation, set when it starts' }
+      conversation_id = column 'conversation_id' {
+        metadata { type 'uuid, primary key, foreign key' }
+      }
+      user_id = column 'user_id' { metadata { type 'uuid, primary key, foreign key' } }
+      last_read_message_id = column 'last_read_message_id' {
+        metadata {
+          type 'uuid, foreign key'
+          doc 'the last Message the User has read, of the same Conversation; null until they read any'
+        }
+      }
+    }
+    messages = table 'messages' {
+      metadata { domain 'conversations' doc 'The first Message of a Conversation is its recommendation' }
+      id = column 'id' { metadata { type 'uuid, primary key' doc 'UUIDv7, in posting order' } }
+      conversation_id = column 'conversation_id' { metadata { type 'uuid, foreign key' } }
+      author_id = column 'author_id' {
+        metadata { type 'uuid, foreign key' doc 'the User who posted it, null once deleted' }
+      }
+      text_ = column 'text' {
+        metadata { type 'text' doc 'null only for a recommendation without text' }
+      }
+    }
+
     // Requests
     content_requests = table 'content_requests' {
       metadata { domain 'requests' doc 'A Content has at most one Content Request' }
@@ -374,6 +408,12 @@ model {
   watchclub.database.subtitle_files.media_file_id -> watchclub.database.media_files.id
   watchclub.database.video_tracks.media_file_id -> watchclub.database.media_files.id
   watchclub.database.audio_tracks.media_file_id -> watchclub.database.media_files.id
+  watchclub.database.conversations.content_id -> watchclub.database.contents.id
+  watchclub.database.participants.conversation_id -> watchclub.database.conversations.id
+  watchclub.database.participants.user_id -> watchclub.database.users.id
+  watchclub.database.participants.last_read_message_id -> watchclub.database.messages.id
+  watchclub.database.messages.conversation_id -> watchclub.database.conversations.id
+  watchclub.database.messages.author_id -> watchclub.database.users.id
   watchclub.database.content_requests.content_id -> watchclub.database.contents.id
   watchclub.database.content_requests.requested_by_id -> watchclub.database.users.id
   watchclub.database.request_subscribers.content_id -> watchclub.database.content_requests.content_id

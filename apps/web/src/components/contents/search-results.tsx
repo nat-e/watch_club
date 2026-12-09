@@ -1,6 +1,6 @@
 import {Radio} from '@base-ui/react/radio';
 import {RadioGroup} from '@base-ui/react/radio-group';
-import type {ContentType, SearchResult, SearchScope} from '@watchclub/api';
+import type {SearchResult, SearchScope} from '@watchclub/api';
 import {useContentTypeNames} from '@watchclub/core/contents/content';
 import {
   SEARCH_SCOPES,
@@ -14,30 +14,20 @@ import {cn} from 'cn';
 import {
   BookIcon,
   ClapperboardIcon,
-  FilmIcon,
   LibraryIcon,
   type LucideIcon,
   SearchXIcon,
   TriangleAlertIcon,
   TrophyIcon,
-  TvIcon,
 } from 'lucide-react';
 import {Fragment} from 'react';
 import {useTranslation} from 'react-i18next';
+import {CONTENT_TYPE_ICONS} from '@/components/contents/content-type-icons';
 import {Poster} from '@/components/contents/poster';
 import {Button} from '@/components/ui/button';
 import {Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle} from '@/components/ui/empty';
 import {Skeleton} from '@/components/ui/skeleton';
 import {Toggle, toggleVariants} from '@/components/ui/toggle';
-
-const CONTENT_TYPE_ICONS: Record<ContentType, LucideIcon> = {
-  movie: FilmIcon,
-  // biome-ignore lint/style/useNamingConvention: the API's Content Types are snake_case
-  tv_show: TvIcon,
-  // biome-ignore lint/style/useNamingConvention: the API's Content Types are snake_case
-  sports_event: TrophyIcon,
-  book: BookIcon,
-};
 
 const SEARCH_SCOPE_ICONS: Record<SearchScope, LucideIcon> = {
   // biome-ignore lint/style/useNamingConvention: the API's search scopes are snake_case

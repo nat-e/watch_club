@@ -3,7 +3,13 @@
 //! This domain keeps the Media Files, their tracks, the Parts of Media they hold and their Subtitle
 //! Files. A Media Import, in `sources`, lists its Source's files and hands them to
 //! `media_files::import`, which reads the new and changed videos, matches the new ones to the Media
-//! they hold, such as a Movie or TV Show Episodes, and saves them.
+//! they hold, such as a Movie or TV Show Episodes, and saves them. A Content is in the Library while
+//! a Media File holds a Part of one of its Media, and Users look through it in Browse.
 
+mod browse;
 pub mod media_files;
 pub mod tracks;
+
+pub use self::browse::{
+    BrowseQuery, FilterChoices, LibraryContent, LibraryPage, LibrarySort, browse, filter_choices,
+};

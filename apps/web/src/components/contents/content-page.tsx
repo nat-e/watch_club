@@ -27,6 +27,7 @@ import {EpisodesDialog} from '@/components/contents/episodes-dialog';
 import {Poster} from '@/components/contents/poster';
 import {RoundAction} from '@/components/contents/round-action';
 import {SizedImage} from '@/components/contents/sized-image';
+import {ConversationsSection} from '@/components/conversations/conversations-section';
 import {Page} from '@/components/layouts/page';
 import {PlayOrRequestButton} from '@/components/requests/play-or-request-button';
 import {ScrollRow} from '@/components/scroll-row';
@@ -84,7 +85,10 @@ export function ContentPagePending() {
   );
 }
 
-/** A Content's page: its header on its backdrop, under the bar, then its cast or authors. */
+/**
+ * A Content's page: its header on its backdrop, under the bar, then the User's Conversations about
+ * it, with Recommend, and its cast or authors.
+ */
 export function ContentPage({externalContentId}: {externalContentId: ExternalContentId}) {
   const {data: content} = useSuspenseQuery(contentQuery(externalContentId));
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -96,6 +100,7 @@ export function ContentPage({externalContentId}: {externalContentId: ExternalCon
       <ContentHeader content={content} titleRef={titleRef} />
       {/* One column, so a long line of text can't widen the page past the screen */}
       <div className="grid grid-cols-1 content-start gap-12 px-page pt-6 pb-page-y">
+        <ConversationsSection content={content} />
         <CreditedPeople content={content} />
       </div>
     </div>

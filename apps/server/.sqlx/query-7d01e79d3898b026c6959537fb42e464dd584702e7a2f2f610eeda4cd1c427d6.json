@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH marked AS (\n            UPDATE participants\n            SET last_read_message_id = $3\n            WHERE conversation_id = $1 AND user_id = $2\n                AND (last_read_message_id IS NULL OR last_read_message_id < $3)\n                AND EXISTS (SELECT FROM messages WHERE conversation_id = $1 AND id = $3)\n        )\n        SELECT EXISTS (\n            SELECT FROM participants WHERE conversation_id = $1 AND user_id = $2\n        ) AS \"is_participant!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "is_participant!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "7d01e79d3898b026c6959537fb42e464dd584702e7a2f2f610eeda4cd1c427d6"
+}

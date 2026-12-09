@@ -3,9 +3,11 @@
 
 mod auth;
 mod contents;
+mod conversations;
 mod health;
 mod instance;
 mod invitations;
+mod library;
 mod me;
 mod password_reset;
 mod requests;
@@ -40,6 +42,8 @@ pub(crate) fn routes() -> OpenApiRouter<ApiContext> {
         .merge(password_reset::routes())
         .merge(search::routes())
         .merge(contents::routes())
+        .merge(conversations::routes())
+        .merge(library::routes())
         .merge(requests::routes())
         .merge(sources::routes())
         // Unknown API paths aren't found, rather than showing the web app
@@ -91,9 +95,10 @@ struct Json<T>(T);
 struct Path<T>(T);
 
 /// Like axum's `Query`, but a query string that isn't what the endpoint takes fails with the API's
-/// 400.
+/// 400, and a list repeats its parameter, such as `genres=drama&genres=comedy`, as the apps' client
+/// sends it.
 #[derive(FromRequestParts)]
-#[from_request(via(axum::extract::Query), rejection(ApiError))]
+#[from_request(via(axum_extra::extract::Query), rejection(ApiError))]
 struct Query<T>(T);
 
 impl<T: Serialize> IntoResponse for Json<T> {

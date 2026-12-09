@@ -24,6 +24,8 @@ import { Route as SignedOutResetPasswordRouteImport } from './routes/_signed-out
 import { Route as SignedOutSetupRouteImport } from './routes/_signed-out/setup'
 import { Route as SignedOutSignInRouteImport } from './routes/_signed-out/sign-in'
 import { Route as ShellBooksIdRouteImport } from './routes/_shell/books/$id'
+import { Route as ShellInboxIndexRouteImport } from './routes/_shell/inbox/index'
+import { Route as ShellInboxIdRouteImport } from './routes/_shell/inbox/$id'
 import { Route as ShellMoviesIdRouteImport } from './routes/_shell/movies/$id'
 import { Route as ShellShowsIdRouteImport } from './routes/_shell/shows/$id'
 import { Route as ShellSportsIdRouteImport } from './routes/_shell/sports/$id'
@@ -104,6 +106,16 @@ const ShellBooksIdRoute = ShellBooksIdRouteImport.update({
   path: '/books/$id',
   getParentRoute: () => ShellRoute,
 } as any)
+const ShellInboxIndexRoute = ShellInboxIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => ShellInboxRoute,
+} as any)
+const ShellInboxIdRoute = ShellInboxIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => ShellInboxRoute,
+} as any)
 const ShellMoviesIdRoute = ShellMoviesIdRouteImport.update({
   id: '/movies/$id',
   path: '/movies/$id',
@@ -145,7 +157,7 @@ const ShellAdminAdminMediaIndexRoute =
 export interface FileRoutesByFullPath {
   '/': typeof ShellIndexRoute
   '/browse': typeof ShellBrowseRoute
-  '/inbox': typeof ShellInboxRoute
+  '/inbox': typeof ShellInboxRouteWithChildren
   '/my-requests': typeof ShellMyRequestsRoute
   '/playlists': typeof ShellPlaylistsRoute
   '/search': typeof ShellSearchRoute
@@ -155,9 +167,11 @@ export interface FileRoutesByFullPath {
   '/setup': typeof SignedOutSetupRoute
   '/sign-in': typeof SignedOutSignInRoute
   '/books/$id': typeof ShellBooksIdRoute
+  '/inbox/$id': typeof ShellInboxIdRoute
   '/movies/$id': typeof ShellMoviesIdRoute
   '/shows/$id': typeof ShellShowsIdRoute
   '/sports/$id': typeof ShellSportsIdRoute
+  '/inbox/': typeof ShellInboxIndexRoute
   '/admin/problem-reports': typeof ShellAdminAdminProblemReportsRoute
   '/admin/sources': typeof ShellAdminAdminSourcesRoute
   '/admin/users': typeof ShellAdminAdminUsersRoute
@@ -166,7 +180,6 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof ShellIndexRoute
   '/browse': typeof ShellBrowseRoute
-  '/inbox': typeof ShellInboxRoute
   '/my-requests': typeof ShellMyRequestsRoute
   '/playlists': typeof ShellPlaylistsRoute
   '/search': typeof ShellSearchRoute
@@ -176,9 +189,11 @@ export interface FileRoutesByTo {
   '/setup': typeof SignedOutSetupRoute
   '/sign-in': typeof SignedOutSignInRoute
   '/books/$id': typeof ShellBooksIdRoute
+  '/inbox/$id': typeof ShellInboxIdRoute
   '/movies/$id': typeof ShellMoviesIdRoute
   '/shows/$id': typeof ShellShowsIdRoute
   '/sports/$id': typeof ShellSportsIdRoute
+  '/inbox': typeof ShellInboxIndexRoute
   '/admin/problem-reports': typeof ShellAdminAdminProblemReportsRoute
   '/admin/sources': typeof ShellAdminAdminSourcesRoute
   '/admin/users': typeof ShellAdminAdminUsersRoute
@@ -190,7 +205,7 @@ export interface FileRoutesById {
   '/_signed-out': typeof SignedOutRouteWithChildren
   '/_shell/_admin': typeof ShellAdminRouteWithChildren
   '/_shell/browse': typeof ShellBrowseRoute
-  '/_shell/inbox': typeof ShellInboxRoute
+  '/_shell/inbox': typeof ShellInboxRouteWithChildren
   '/_shell/my-requests': typeof ShellMyRequestsRoute
   '/_shell/playlists': typeof ShellPlaylistsRoute
   '/_shell/search': typeof ShellSearchRoute
@@ -201,9 +216,11 @@ export interface FileRoutesById {
   '/_signed-out/sign-in': typeof SignedOutSignInRoute
   '/_shell/': typeof ShellIndexRoute
   '/_shell/books/$id': typeof ShellBooksIdRoute
+  '/_shell/inbox/$id': typeof ShellInboxIdRoute
   '/_shell/movies/$id': typeof ShellMoviesIdRoute
   '/_shell/shows/$id': typeof ShellShowsIdRoute
   '/_shell/sports/$id': typeof ShellSportsIdRoute
+  '/_shell/inbox/': typeof ShellInboxIndexRoute
   '/_shell/_admin/admin/problem-reports': typeof ShellAdminAdminProblemReportsRoute
   '/_shell/_admin/admin/sources': typeof ShellAdminAdminSourcesRoute
   '/_shell/_admin/admin/users': typeof ShellAdminAdminUsersRoute
@@ -224,9 +241,11 @@ export interface FileRouteTypes {
     | '/setup'
     | '/sign-in'
     | '/books/$id'
+    | '/inbox/$id'
     | '/movies/$id'
     | '/shows/$id'
     | '/sports/$id'
+    | '/inbox/'
     | '/admin/problem-reports'
     | '/admin/sources'
     | '/admin/users'
@@ -235,7 +254,6 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/browse'
-    | '/inbox'
     | '/my-requests'
     | '/playlists'
     | '/search'
@@ -245,9 +263,11 @@ export interface FileRouteTypes {
     | '/setup'
     | '/sign-in'
     | '/books/$id'
+    | '/inbox/$id'
     | '/movies/$id'
     | '/shows/$id'
     | '/sports/$id'
+    | '/inbox'
     | '/admin/problem-reports'
     | '/admin/sources'
     | '/admin/users'
@@ -269,9 +289,11 @@ export interface FileRouteTypes {
     | '/_signed-out/sign-in'
     | '/_shell/'
     | '/_shell/books/$id'
+    | '/_shell/inbox/$id'
     | '/_shell/movies/$id'
     | '/_shell/shows/$id'
     | '/_shell/sports/$id'
+    | '/_shell/inbox/'
     | '/_shell/_admin/admin/problem-reports'
     | '/_shell/_admin/admin/sources'
     | '/_shell/_admin/admin/users'
@@ -390,6 +412,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShellBooksIdRouteImport
       parentRoute: typeof ShellRoute
     }
+    '/_shell/inbox/': {
+      id: '/_shell/inbox/'
+      path: '/'
+      fullPath: '/inbox/'
+      preLoaderRoute: typeof ShellInboxIndexRouteImport
+      parentRoute: typeof ShellInboxRoute
+    }
+    '/_shell/inbox/$id': {
+      id: '/_shell/inbox/$id'
+      path: '/$id'
+      fullPath: '/inbox/$id'
+      preLoaderRoute: typeof ShellInboxIdRouteImport
+      parentRoute: typeof ShellInboxRoute
+    }
     '/_shell/movies/$id': {
       id: '/_shell/movies/$id'
       path: '/movies/$id'
@@ -460,10 +496,24 @@ const ShellAdminRouteWithChildren = ShellAdminRoute._addFileChildren(
   ShellAdminRouteChildren,
 )
 
+interface ShellInboxRouteChildren {
+  ShellInboxIdRoute: typeof ShellInboxIdRoute
+  ShellInboxIndexRoute: typeof ShellInboxIndexRoute
+}
+
+const ShellInboxRouteChildren: ShellInboxRouteChildren = {
+  ShellInboxIdRoute: ShellInboxIdRoute,
+  ShellInboxIndexRoute: ShellInboxIndexRoute,
+}
+
+const ShellInboxRouteWithChildren = ShellInboxRoute._addFileChildren(
+  ShellInboxRouteChildren,
+)
+
 interface ShellRouteChildren {
   ShellAdminRoute: typeof ShellAdminRouteWithChildren
   ShellBrowseRoute: typeof ShellBrowseRoute
-  ShellInboxRoute: typeof ShellInboxRoute
+  ShellInboxRoute: typeof ShellInboxRouteWithChildren
   ShellMyRequestsRoute: typeof ShellMyRequestsRoute
   ShellPlaylistsRoute: typeof ShellPlaylistsRoute
   ShellSearchRoute: typeof ShellSearchRoute
@@ -478,7 +528,7 @@ interface ShellRouteChildren {
 const ShellRouteChildren: ShellRouteChildren = {
   ShellAdminRoute: ShellAdminRouteWithChildren,
   ShellBrowseRoute: ShellBrowseRoute,
-  ShellInboxRoute: ShellInboxRoute,
+  ShellInboxRoute: ShellInboxRouteWithChildren,
   ShellMyRequestsRoute: ShellMyRequestsRoute,
   ShellPlaylistsRoute: ShellPlaylistsRoute,
   ShellSearchRoute: ShellSearchRoute,

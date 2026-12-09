@@ -34,3 +34,25 @@ sequenceDiagram
     Server->>Database: saves the batch as Media Files, with their tracks and Keyframes, the Parts they hold and their Subtitle Files
   end
 ```
+
+## Browse the Library
+
+A User looks through the Library's Content of one Content Type, filtered and sorted. Each page starts after the last Content of the page before, whose place in the order the server reads itself. The web app's URL holds the filters, the sort and the number of pages loaded, which it loads again on Back and reload, so the User lands on the same poster.
+
+```mermaid
+sequenceDiagram
+  actor User
+  participant App as Web or mobile app
+  participant Server
+  participant Database
+
+  User->>App: opens Browse, picks a Content Type, filters and a sort
+  App->>Server: GET /api/library
+  Server->>Database: reads the first 60 Contents of the type in the Library that match, in the sort's order
+  Server-->>App: the page, and the Content the next page starts after
+  User->>App: scrolls to the end
+  App->>Server: GET /api/library?after={last Content}
+  User->>App: opens the filters
+  App->>Server: GET /api/library/filter-choices
+  Server->>Database: reads the genres, decades and original languages of the type's Content in the Library
+```

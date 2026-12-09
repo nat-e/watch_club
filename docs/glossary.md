@@ -97,15 +97,16 @@ The WatchClub interface where a **User** sees their **Conversations**.
 - A **User** can **Recommend Content** to any other **Users**
 - **Recommend Content** starts a new **Conversation** whose **Participants** are the recommending **User** and every **User** they recommended it to
 - A **Conversation**'s **Participants** are set when it starts: nobody can join or leave it later
-- A **Conversation** is about exactly one **Content**: a **Movie**, a **TV Show**, or a **Book**, never a **TV Show Episode**
+- A **Conversation** is about exactly one **Content**: a **Movie**, a **TV Show**, a **Sports Event** or a **Book**, never a **TV Show Episode**
 - Recommending a **Content** again, even to the same **Users**, starts another **Conversation**
 - A **Conversation** always starts with the recommendation itself as its first **Message**, which can include text
+- A **Message** has up to 2,000 characters of text; only the recommendation can have none
 - Each **Participant** has read a **Conversation** up to one **Message**; the **Messages** after it are unread for them
-- Every **Participant** sees how far the other **Participants** have read
+- Opening a **Conversation** reads it up to its last **Message**, and posting a **Message** reads it up to that **Message**
 - Any **Participant** can post **Messages** in the **Conversation**
 - Only **Participants** can see a **Conversation**
-- A **Conversation** shows in the **Inbox** of each of its **Participants**
-- Deleting a **User** keeps their **Messages** and their place among the **Participants**, shown as a deleted **User**; their **Conversations** go on for the others
+- A **Conversation** shows in the **Inbox** of each of its **Participants**, and on its **Content**'s page; the link to the **Inbox** counts the **Conversations** with unread **Messages**
+- Deleting a **User** keeps their **Messages**, shown as a deleted **User**'s, and removes them from the **Participants**; their **Conversations** go on for the others
 
 ## Contents
 
@@ -155,9 +156,6 @@ What **Users** play or read inside a **Content**: a **Movie**'s one Media, each 
 
 **Media Type**:
 The kind of **Media**: Movie, TV Show Episode, Sports Event or Ebook. It decides the **Content Type** that the **Media** belongs to.
-
-**Browse**:
-The WatchClub interface where a **User** looks through the **Library**.
 
 ### Rules
 
@@ -209,8 +207,13 @@ A **Text Track** that only translates what the audio's language doesn't cover, s
 **SDH Text Track**:
 A **Text Track** that also describes sounds and names who speaks, for deaf and hard of hearing viewers.
 
+**Browse**:
+The WatchClub interface where a **User** looks through the **Library**, one **Content Type** at a time.
+
 ### Rules
 
+- Every **User** sees the whole **Library** in **Browse**, one **Content Type** at a time, **Movies** first
+- A **Content** joins the **Library** when a **Media File** first holds a **Part** of one of its **Media**. Its later **Media Files**, such as new **TV Show Episodes** or a better file, don't make it new again
 - A **Media** can exist without a **Media File**, such as a **TV Show Episode** that isn't out yet
 - A **Media File** can hold **Parts** of several **Media**, such as a video of two **TV Show Episodes**
 - Reading a video with ffprobe gives its **Video**, **Audio** and **Text Tracks**, and reading a **Subtitle File** its **Text Tracks**: they replace those the file had. Files often mark their tracks wrongly, so titles and names correct them, unless a title is a release's name
