@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Runs the dev catalog, which the worktrees share: the Radarr, Sonarr and Sportarr of the `catalog`
-# profile of docker-compose.dev.yml, filled with the clips of dev/catalog/media from a snapshot the
-# first time.
+# Runs the dev catalog, which the worktrees share: the Radarr, Sonarr, Sportarr and Chaptarr of the
+# `catalog` profile of docker-compose.dev.yml, filled with the clips and ebooks of dev/catalog/media
+# from a snapshot the first time.
 # --reset restores the clips and the snapshot again, which undoes every change to them.
 # Usage: catalog.sh [--reset]
 set -euo pipefail
@@ -12,7 +12,7 @@ cd "$(dirname "$(git -C "$(dirname "$0")" rev-parse --path-format=absolute --git
 media=$PWD/tmp/catalog
 # Written once a restore succeeds, so that the next run tries again after a failure
 restored=$media/.restored
-apps=(radarr sonarr sportarr)
+apps=(radarr sonarr sportarr chaptarr)
 
 compose() {
   docker compose --file docker-compose.dev.yml --profile catalog "$@"
@@ -24,7 +24,8 @@ restore() {
   for app in "${apps[@]}"; do
     if ! docker volume inspect "watch_club_rs_${app}_snapshot" >/dev/null 2>&1; then
       echo "The catalog's snapshot volume watch_club_rs_${app}_snapshot is missing: copy it from" \
-        "the snapshot of the Elixir app's mix dev.catalog.seed" >&2
+        "the snapshot of the Elixir app's mix dev.catalog.seed, or for Chaptarr make it as" \
+        "docs/dev.md says" >&2
       exit 1
     fi
   done
