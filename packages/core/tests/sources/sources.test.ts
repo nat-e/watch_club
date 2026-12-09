@@ -32,29 +32,29 @@ function radarr(id: string, url: string): Source {
 }
 
 describe('sourceLabels', () => {
-  it('names folders by their last folder and apps by their name, by Media Type', () => {
+  it('names folders by the end of their path and apps by their name, by Media Type', () => {
     const labels = sourceLabels(
       [
         folder('books', '/media/books', 'ebook'),
         radarr('radarr', 'http://radarr:7878/'),
-        folder('tv', '/media/tv', 'tv_show_episode'),
+        folder('tv', '/tv', 'tv_show_episode'),
         folder('movies', '/media/movies/', 'movie'),
       ],
       APP_NAMES,
     );
 
     expect(labels.map(label => [label.source.id, label.name, label.place])).toEqual([
-      ['movies', 'movies', '/media/movies/'],
+      ['movies', '…/movies', '/media/movies/'],
       ['radarr', 'Radarr', 'http://radarr:7878/'],
-      ['tv', 'tv', '/media/tv'],
-      ['books', 'books', '/media/books'],
+      ['tv', '/tv', '/tv'],
+      ['books', '…/books', '/media/books'],
     ]);
   });
 
   it('tells apart the Sources that would have the same name', () => {
     const labels = sourceLabels(
       [
-        folder('nas', '/nas/movies', 'movie'),
+        folder('nas', '/mnt/nas/movies', 'movie'),
         folder('usb', '/usb/movies', 'movie'),
         radarr('4k', 'http://radarr-4k:7878/'),
         radarr('hd', 'http://radarr:7878/'),
@@ -63,8 +63,8 @@ describe('sourceLabels', () => {
     );
 
     expect(labels.map(label => label.name)).toEqual([
-      'nas/movies',
-      'usb/movies',
+      '…/nas/movies',
+      '/usb/movies',
       'Radarr · radarr-4k:7878',
       'Radarr · radarr:7878',
     ]);

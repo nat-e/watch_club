@@ -37,8 +37,8 @@ export const sourcesQuery = queryOptions(api.listSourcesOptions());
 export interface SourceLabel {
   source: api.Source;
   /**
-   * Its folder's name, such as `movies`, or its app's, such as Radarr, with its parent folder or
-   * its host when another Source would have the same name
+   * The end of its folder's path, such as `…/movies`, or its app's name, such as Radarr, with its
+   * parent folder or its host when another Source would have the same name
    */
   name: string;
   /** Its folder's path or its app's URL */
@@ -73,15 +73,16 @@ export function sourceLabels(
   });
 }
 
-/** Returns the last folders of a path, such as `catalog/movies` for 2. */
+/**
+ * Returns the end of a path, its last folders, such as `…/catalog/movies` for 2, or the whole path
+ * when it has no more.
+ */
 function lastFolders(path: string, count: number): string {
-  return (
-    path
-      .split('/')
-      .filter(folder => folder !== '')
-      .slice(-count)
-      .join('/') || path
-  );
+  const folders = path.split('/').filter(folder => folder !== '');
+  if (folders.length <= count) {
+    return path;
+  }
+  return `…/${folders.slice(-count).join('/')}`;
 }
 
 /** Returns a URL's host and port, such as `localhost:7878`, or the URL when it isn't one. */
