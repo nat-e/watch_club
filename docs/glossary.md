@@ -191,6 +191,12 @@ A subtitle file next to a **Media File**'s video, whose name starts with the vid
 **Video Track**:
 A picture stream in a **Media File**'s video, such as the film itself. Cover art isn't one.
 
+**Default Video Track**:
+The **Video Track** a **Media File** plays: the one its file marks default, else its first.
+
+**Keyframe**:
+A frame of a **Media File**'s video that shows on its own, without the frames before it: where its video can be cut.
+
 **Audio Track**:
 A sound stream in a **Media File**'s video, such as the dialogue in one language, a commentary or an audio description.
 
@@ -208,7 +214,8 @@ A **Text Track** that also describes sounds and names who speaks, for deaf and h
 - A **Media** can exist without a **Media File**, such as a **TV Show Episode** that isn't out yet
 - A **Media File** can hold **Parts** of several **Media**, such as a video of two **TV Show Episodes**
 - Reading a video with ffprobe gives its **Video**, **Audio** and **Text Tracks**, and reading a **Subtitle File** its **Text Tracks**: they replace those the file had. Files often mark their tracks wrongly, so titles and names correct them, unless a title is a release's name
-- An ebook isn't read: it has no tracks, duration or **Subtitle Files**
+- Reading a video also reads the **Keyframes** of its **Default Video Track**: from its Matroska index when it has one, else from all its packets, which reads the whole file
+- An ebook isn't read: it has no tracks, duration, **Keyframes** or **Subtitle Files**
 - An **Audio Track**'s language is its file's, else the one its title names, else a code in its title. Its region is its file's, else one a code in its title gives, such as pt-BR, else one a word gives, such as VFQ or Latin American. Words such as Commentary say it's a commentary or an audio description
 - A **Text Track** gets its language and region as an **Audio Track** does, from its **Subtitle File**'s name when it's in one, such as `fr` in `Amélie (2001).fr.srt`. It's an **SDH Text Track** when its file flags it, or its title or name says SDH, CC or HI, unless HI is its language, Hindi
 - A **Text Track** in a video is forced when its title says Forced or Signs, and full when it says Full or Complet. Otherwise, one its file flags forced is forced when it has fewer than 5 lines per minute of the video, a count mkvmerge writes in the file, and without a count, when an **Audio Track** is in its language

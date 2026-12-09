@@ -1,10 +1,10 @@
 # Library
 
-The Library holds the Media Files that Sources bring, with their Video, Audio and Text Tracks, their Subtitle Files, and the Parts of Media they hold. The [glossary](../glossary.md#library) has its terms and rules.
+The Library holds the Media Files that Sources bring, with their Video, Audio and Text Tracks, the Keyframes of their video, their Subtitle Files, and the Parts of Media they hold. The [glossary](../glossary.md#library) has its terms and rules.
 
 ## Import Media Files
 
-A [Media Import](sources.md#run-a-media-import) hands the Library the files its Source lists, with what the Source says of their Movie, TV Show Episodes, Sports Event or Book. The Library removes the Media Files that are gone, reads the new and changed videos with ffprobe, or all of them, finds the Media of each new file, and saves them as Media Files, with their tracks and Subtitle Files. A new video holds its Movie's Part, a Part of each TV Show Episode it has, or a Part of its Sports Event, such as a UFC event's Main Card. An ebook isn't read, and holds its Book's Ebook. A changed file keeps its Parts. The refresh of [Content Requests](requests.md#follow-a-content-request) hands it the file of a Movie Radarr just downloaded, which it brings in the same way, without removing any Media File.
+A [Media Import](sources.md#run-a-media-import) hands the Library the files its Source lists, with what the Source says of their Movie, TV Show Episodes, Sports Event or Book. The Library removes the Media Files that are gone, reads the new and changed videos with ffprobe, or all of them, finds the Media of each new file, and saves them as Media Files, with their tracks, Keyframes and Subtitle Files. Reading a video reads the Keyframes the Player cuts it on: a Matroska file indexes them, and another one gives them only in its packets, which ffprobe lists by reading the whole file. A new video holds its Movie's Part, a Part of each TV Show Episode it has, or a Part of its Sports Event, such as a UFC event's Main Card. An ebook isn't read, and holds its Book's Ebook. A changed file keeps its Parts. The refresh of [Content Requests](requests.md#follow-a-content-request) hands it the file of a Movie Radarr just downloaded, which it brings in the same way, without removing any Media File.
 
 ```mermaid
 sequenceDiagram
@@ -31,6 +31,6 @@ sequenceDiagram
     opt a video
       Server->>Filesystem: reads its new and changed Subtitle Files, or all of them, with ffprobe
     end
-    Server->>Database: saves the batch as Media Files, with their tracks, the Parts they hold and their Subtitle Files
+    Server->>Database: saves the batch as Media Files, with their tracks and Keyframes, the Parts they hold and their Subtitle Files
   end
 ```
