@@ -74,7 +74,7 @@ function Browse() {
   };
 
   return (
-    <Page title={t($ => $.core.browse.title)} actions={<SearchField />}>
+    <Page title={t($ => $.core.browse.title)} actions={<SearchField />} width="full">
       <BrowseBar
         query={query}
         onQueryChange={showQuery}
