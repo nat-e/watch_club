@@ -1,12 +1,13 @@
 # Automation Apps
 
-Automation Apps, often called \*arr apps, download and organize one kind of Content each: Radarr for Movies, Sonarr for TV Shows and Sportarr for Sports Events. WatchClub imports the files they download, and has Radarr download the Movies that Users request. The app says what each file holds, so the files' names don't matter.
+Automation Apps, often called \*arr apps, download and organize one kind of Content each: Radarr for Movies, Sonarr for TV Shows, Sportarr for Sports Events and Chaptarr for Books. WatchClub imports the files they download, and has Radarr and Chaptarr download the Movies and Books that Users request. The app says what each file holds, so the files' names don't matter.
 
 ## Set up
 
-Add a Source with the app's address and API key. WatchClub checks them, and checks that the app is recent enough: Radarr 5.3, Sonarr 4.0.10, Sportarr 4.1.12 or later. Then choose:
+Add a Source with the app's address and API key. WatchClub checks them, and checks that the app is recent enough: Radarr 5.3, Sonarr 4.0.10, Sportarr 4.1.12, Chaptarr 0.9.1000 or later. Chaptarr is beta and its API can change, so WatchClub only accepts the versions it was tested with. Then choose:
 
 - **A quality profile and a root folder.** The Source holds the app's Content in that root folder and quality profile, and requested Content downloads there. To import a second root folder, such as one for 4K Movies, add a second Source.
+- **A metadata profile**, for Chaptarr: which of an author's Books Chaptarr keeps when it adds the author for a request.
 - **Where WatchClub sees the root folder**, when its path differs from the app's, such as when one of them runs in Docker.
 
 ## Imports
@@ -16,16 +17,25 @@ Each import asks the app for its files, with what it knows of them:
 - **Radarr** gives each Movie's TMDB and IMDb IDs, title and year.
 - **Sonarr** gives each TV Show's TMDB, TVDB and IMDb IDs, and each episode's season, number, title and air date.
 - **Sportarr** gives each Sports Event's sportarr.net ID, and the Part each file holds, such as the Main Card. WatchClub leaves out the files that Sportarr hides from media servers, such as a UFC event's Parts once Sportarr has the whole event.
+- **Chaptarr** gives each Book's title, author and Hardcover ID. WatchClub calls the Readarr-compatible API Chaptarr serves for ebooks, at `/ebook/api/v1`, so it only imports ebooks: EPUB, MOBI, AZW, AZW3 and PDF files. It leaves out the files Chaptarr didn't match to a Book.
 
 WatchClub then finds the Content at its Metadata Provider, as [Matching](matching.md) describes.
 
 ## Requests
 
-A User requests a Movie from its page, when the Movie isn't in the Library. Every Radarr Source adds the Movie and searches for it, in its quality profile and root folder. The Users who want the Movie follow it in My Requests, which shows whether Radarr is searching for it, downloading it or failed, until the Movie is in the Library.
+A User requests a Movie or a Book from its page, when it isn't in the Library. Every Radarr Source adds the Movie, and every Chaptarr Source the Book's ebook, and searches for it, in its quality profile and root folder. The Users who want it follow it in My Requests, which shows whether the app is searching for it, downloading it or failed, until it's in the Library.
 
-Every 30 seconds, WatchClub asks Radarr how the downloads are going. Once Radarr has downloaded a Movie, WatchClub imports it at once, without waiting for the next import.
+Every 30 seconds, WatchClub asks Radarr and Chaptarr how the downloads are going. Once one has downloaded a Movie or a Book, WatchClub imports it at once, without waiting for the next import.
+
+Chaptarr has its own rules:
+
+- **WatchClub finds the Book in Chaptarr by its Hardcover ID**, and adds the Book's ebook when Chaptarr doesn't have it, even beside an audiobook of it.
+- **A new author gets the Source's settings**: its quality profile, root folder and metadata profile. An author Chaptarr already has keeps its own, as Radarr keeps a Movie it has: the Book then comes in only through the Source of its root folder, if there's one.
+- **A new author can take Chaptarr hours to prepare.** WatchClub asks again for a few minutes, then leaves it to Chaptarr. The request shows "Not found, still looking", which is true, rather than "Download stuck", which would ask the Instance Administrator to act. The next import after the download brings the Book in.
+- **Its files come in as the Book requested.** Chaptarr merges Hardcover's duplicate entries of a Book, and can name it by another of their IDs than the one WatchClub asked for. WatchClub keeps Chaptarr's own ID of the Book with the request, so its files hold the Book requested, whichever import brings them in.
 
 ## Not supported yet
 
 - Requesting TV Shows and Sports Events
-- Readarr: the app is archived, so Ebooks come from Filesystem Sources
+- Chaptarr's audiobooks
+- Readarr, which Chaptarr forks, and Bookshelf: Readarr is archived, so their libraries come in through Filesystem Sources
