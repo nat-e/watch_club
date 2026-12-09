@@ -230,6 +230,7 @@ One run that brings a **Source**'s files into WatchClub: it lists them, saves th
 
 - Only the **Instance Administrator** manages **Sources**
 - A **Source** has exactly one **Source Type** and one **Media Type**, which never change. A Filesystem **Source**'s **Media Type** is the one it was created with; Radarr brings **Movies**, Sonarr **TV Show Episodes** and Sportarr **Sports Events**
+- A Radarr, Sonarr or Sportarr **Source** needs its app at a version WatchClub works with: Radarr 5.3, Sonarr 4.0.10, Sportarr 4.1.12, or later. Setting one up with an older app fails
 - Deleting a **Source** removes its **Media Files** from WatchClub, but leaves them on disk
 - The **Instance Administrator** runs a **Media Import** for a **Source**, of its new and changed files or of all its files. Every 15 minutes, WatchClub runs one for every **Source**, of its new and changed files
 - A **Source** has one **Media Import** at a time: a new one can't start while another waits or runs

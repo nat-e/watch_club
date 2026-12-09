@@ -76,6 +76,12 @@ export function useErrorMessages() {
           return t($ => $.web.sources.connectionErrors.invalidServarrUrl, {app: name});
         case 'invalid_api_key':
           return t($ => $.web.sources.connectionErrors.invalidApiKey, {app: name});
+        case 'unsupported_servarr_version':
+          return t($ => $.web.sources.connectionErrors.unsupportedServarrVersion, {
+            app: name,
+            version: error.version,
+            minimumVersion: error.minimum_version,
+          });
       }
     },
 

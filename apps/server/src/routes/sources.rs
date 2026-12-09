@@ -489,8 +489,9 @@ struct TestSavedSourceServarrConnectionRequest {
 }
 
 /// The reason WatchClub can't use a Source's app: which of its URL and API key the Instance
-/// Administrator has to change. The logs say why.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema, thiserror::Error)]
+/// Administrator has to change, or that the app has to be updated. The logs say why the URL or API
+/// key is wrong.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema, thiserror::Error)]
 #[serde(tag = "code", rename_all = "snake_case")]
 #[schema(as = ConnectionError)]
 enum ApiConnectionError {
@@ -501,6 +502,14 @@ enum ApiConnectionError {
     /// There's none, WatchClub can't decrypt the saved one, or the app rejects it
     #[error("there's no API key the app takes")]
     InvalidApiKey,
+    /// The app is older than the oldest version WatchClub works with
+    #[error("the app is version {version}, older than {minimum_version}")]
+    UnsupportedServarrVersion {
+        /// The app's version, as it gives it, such as `5.2.6.8376`
+        version: String,
+        /// The oldest version of the app that WatchClub works with, such as `5.3`
+        minimum_version: String,
+    },
 }
 
 impl From<TestConnectionError> for ApiConnectionError {
@@ -508,6 +517,13 @@ impl From<TestConnectionError> for ApiConnectionError {
         match error {
             TestConnectionError::InvalidUrl => Self::InvalidServarrUrl,
             TestConnectionError::InvalidApiKey => Self::InvalidApiKey,
+            TestConnectionError::UnsupportedVersion {
+                version,
+                minimum_version,
+            } => Self::UnsupportedServarrVersion {
+                version,
+                minimum_version: minimum_version.to_string(),
+            },
         }
     }
 }
@@ -580,7 +596,7 @@ impl IntoResponse for TestSavedSourceServarrConnectionRequestError {
 
 /// The first error WatchClub found in the Source Configuration the Instance Administrator entered
 /// for a Radarr, Sonarr or Sportarr Source: the part to change, and why.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema, thiserror::Error)]
 #[serde(tag = "part", rename_all = "snake_case")]
 #[schema(as = ServarrConfigurationError)]
 enum ApiServarrConfigurationError {

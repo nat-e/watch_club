@@ -4950,6 +4950,7 @@
         "oneOf": [
           {
             "type": "object",
+            "description": "It isn't an http or https URL, nothing answers there, or what answers isn't the app the\nSource expects, or answers with an error",
             "required": [
               "code"
             ],
@@ -4964,6 +4965,7 @@
           },
           {
             "type": "object",
+            "description": "There's none, WatchClub can't decrypt the saved one, or the app rejects it",
             "required": [
               "code"
             ],
@@ -4975,9 +4977,34 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "The app is older than the oldest version WatchClub works with",
+            "required": [
+              "version",
+              "minimum_version",
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "unsupported_servarr_version"
+                ]
+              },
+              "minimum_version": {
+                "type": "string",
+                "description": "The oldest version of the app that WatchClub works with, such as `5.3`"
+              },
+              "version": {
+                "type": "string",
+                "description": "The app's version, as it gives it, such as `5.2.6.8376`"
+              }
+            }
           }
         ],
-        "description": "The reason WatchClub can't use a Source's app: which of its URL and API key the Instance\nAdministrator has to change. The logs say why."
+        "description": "The reason WatchClub can't use a Source's app: which of its URL and API key the Instance\nAdministrator has to change, or that the app has to be updated. The logs say why the URL or API\nkey is wrong."
       },
       "Content": {
         "allOf": [
@@ -5572,6 +5599,7 @@
             "oneOf": [
               {
                 "type": "object",
+                "description": "It isn't an http or https URL, nothing answers there, or what answers isn't the app the\nSource expects, or answers with an error",
                 "required": [
                   "code"
                 ],
@@ -5586,6 +5614,7 @@
               },
               {
                 "type": "object",
+                "description": "There's none, WatchClub can't decrypt the saved one, or the app rejects it",
                 "required": [
                   "code"
                 ],
@@ -5597,9 +5626,34 @@
                     ]
                   }
                 }
+              },
+              {
+                "type": "object",
+                "description": "The app is older than the oldest version WatchClub works with",
+                "required": [
+                  "version",
+                  "minimum_version",
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "unsupported_servarr_version"
+                    ]
+                  },
+                  "minimum_version": {
+                    "type": "string",
+                    "description": "The oldest version of the app that WatchClub works with, such as `5.3`"
+                  },
+                  "version": {
+                    "type": "string",
+                    "description": "The app's version, as it gives it, such as `5.2.6.8376`"
+                  }
+                }
               }
             ],
-            "description": "The reason WatchClub can't use a Source's app: which of its URL and API key the Instance\nAdministrator has to change. The logs say why."
+            "description": "The reason WatchClub can't use a Source's app: which of its URL and API key the Instance\nAdministrator has to change, or that the app has to be updated. The logs say why the URL or API\nkey is wrong."
           },
           {
             "type": "object",

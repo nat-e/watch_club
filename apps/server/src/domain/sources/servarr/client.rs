@@ -29,10 +29,9 @@ impl ServarrClient {
         })
     }
 
-    /// Returns the name the app gives itself, such as `Radarr`.
-    pub(super) async fn fetch_app_name(&self) -> Result<String, reqwest::Error> {
-        let status: SystemStatus = self.api.get_required("/system/status", &[], &[]).await?;
-        Ok(status.app_name)
+    /// Returns the app's name and version, as it gives them.
+    pub(super) async fn fetch_status(&self) -> Result<SystemStatus, reqwest::Error> {
+        self.api.get_required("/system/status", &[], &[]).await
     }
 
     /// Returns the app's quality profiles.
@@ -52,9 +51,11 @@ impl ServarrClient {
 /// An app's description of itself, from `GET /system/status`.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct SystemStatus {
+pub(super) struct SystemStatus {
     /// Such as `Radarr`
-    app_name: String,
+    pub app_name: String,
+    /// Such as `6.2.1.10461`
+    pub version: String,
 }
 
 /// A folder an app downloads Content to, from `GET /rootfolder`.

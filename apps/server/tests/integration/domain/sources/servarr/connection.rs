@@ -87,7 +87,10 @@ async fn calls_the_app_at_a_url_with_a_trailing_slash() {
 async fn calls_the_app_behind_a_reverse_proxy_at_a_path() {
     let proxy = MockServer::start().await;
     for (route, body) in [
-        ("system/status", json!({ "appName": "Radarr" })),
+        (
+            "system/status",
+            json!({ "appName": "Radarr", "version": "6.2.1.10461" }),
+        ),
         ("qualityprofile", json!([])),
         ("rootfolder", json!([])),
     ] {
@@ -111,6 +114,44 @@ async fn refuses_a_url_where_another_app_answers() {
     let result = test_connection(ServarrApp::Radarr, &sonarr.url(), API_KEY).await;
 
     assert_eq!(result.err(), Some(TestConnectionError::InvalidUrl));
+}
+
+#[tokio::test]
+async fn refuses_an_app_older_than_the_oldest_version_watchclub_works_with() {
+    for (app, version, minimum_version) in [
+        (ServarrApp::Radarr, "5.2.6.8376", "5.3"),
+        (ServarrApp::Sonarr, "4.0.9.2244", "4.0.10"),
+        (ServarrApp::Sportarr, "4.1.11.1121", "4.1.12"),
+    ] {
+        let fake = FakeServarr::at_version(app, version).await;
+
+        let result = test_connection(app, &fake.url(), API_KEY).await;
+
+        assert_eq!(
+            result.err(),
+            Some(TestConnectionError::UnsupportedVersion {
+                version: version.to_owned(),
+                minimum_version: app.minimum_version(),
+            }),
+            "{app:?}"
+        );
+        assert_eq!(app.minimum_version().to_string(), minimum_version);
+    }
+}
+
+#[tokio::test]
+async fn takes_an_app_at_the_oldest_version_watchclub_works_with() {
+    for (app, version) in [
+        (ServarrApp::Radarr, "5.3.6.8612"),
+        (ServarrApp::Sonarr, "4.0.10.2544"),
+        (ServarrApp::Sportarr, "4.1.12.1122"),
+    ] {
+        let fake = FakeServarr::at_version(app, version).await;
+
+        let result = test_connection(app, &fake.url(), API_KEY).await;
+
+        assert!(result.is_ok(), "{app:?}: {result:?}");
+    }
 }
 
 #[tokio::test]

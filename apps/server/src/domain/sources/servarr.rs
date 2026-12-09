@@ -75,6 +75,61 @@ impl ServarrApp {
             Self::Sportarr => &["api"],
         }
     }
+
+    /// Returns its oldest version that WatchClub works with: Radarr lists the files of several
+    /// Movies in one call from 5.3, Sonarr lists episodes with their files from 4.0.10, and Sportarr
+    /// 4.1.12 is the oldest WatchClub was tested with.
+    pub const fn minimum_version(self) -> AppVersion {
+        match self {
+            Self::Radarr => AppVersion::new(5, 3, 0),
+            Self::Sonarr => AppVersion::new(4, 0, 10),
+            Self::Sportarr => AppVersion::new(4, 1, 12),
+        }
+    }
+}
+
+/// A version of an app, its first three numbers, such as 4.0.10 for Sonarr `4.0.10.2544`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct AppVersion {
+    major: u32,
+    minor: u32,
+    patch: u32,
+}
+
+impl AppVersion {
+    const fn new(major: u32, minor: u32, patch: u32) -> Self {
+        Self {
+            major,
+            minor,
+            patch,
+        }
+    }
+
+    /// Reads a version as the apps write it, such as `6.2.1.10461`, from its first numbers, or
+    /// returns None when it doesn't start with two.
+    fn parse(text: &str) -> Option<Self> {
+        let mut numbers = text.split('.').map(str::parse::<u32>);
+        let major = numbers.next()?.ok()?;
+        let minor = numbers.next()?.ok()?;
+        let patch = numbers.next().unwrap_or(Ok(0)).ok()?;
+        Some(Self::new(major, minor, patch))
+    }
+}
+
+/// Writes it as people do, without a last 0, such as `5.3` or `4.0.10`.
+impl Display for AppVersion {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        let Self {
+            major,
+            minor,
+            patch,
+        } = self;
+        if *patch == 0 {
+            write!(formatter, "{major}.{minor}")
+        } else {
+            write!(formatter, "{major}.{minor}.{patch}")
+        }
+    }
 }
 
 /// A quality profile of an app: the quality it downloads requested Content in.
@@ -159,8 +214,9 @@ pub enum DownloadState {
 }
 
 /// The reason WatchClub can't use a Source's app: which of its URL and API key the Instance
-/// Administrator has to change. The logs say why.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+/// Administrator has to change, or that the app has to be updated. The logs say why the URL or API
+/// key is wrong.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum TestConnectionError {
     /// It isn't an http or https URL, nothing answers there, or what answers isn't the app the
     /// Source expects, or answers with an error
@@ -169,6 +225,13 @@ pub enum TestConnectionError {
     /// It can't go in a request, WatchClub can't decrypt the saved one, or the app rejects it
     #[error("there's no API key the app takes")]
     InvalidApiKey,
+    /// The app is older than its `ServarrApp::minimum_version`
+    #[error("the app is version {version}, older than {minimum_version}")]
+    UnsupportedVersion {
+        /// As the app gives it, such as `5.2.6.8376`
+        version: String,
+        minimum_version: AppVersion,
+    },
 }
 
 /// The reason the connection to a Radarr, Sonarr or Sportarr Source's app wasn't tested.
@@ -274,7 +337,8 @@ pub async fn update(
 }
 
 /// Checks that `app` answers at `url` and takes the API key, then returns the app's quality
-/// profiles and root folders. Refuses another app, such as Sonarr at a Radarr Source's URL.
+/// profiles and root folders. Refuses another app, such as Sonarr at a Radarr Source's URL, and a
+/// version older than WatchClub works with.
 #[tracing::instrument(skip_all, fields(servarr.app = app.name()))]
 pub async fn test_connection(
     http_client: &HttpClient,
@@ -285,16 +349,24 @@ pub async fn test_connection(
     let url: ApiUrl = url.parse()?;
     let client = ServarrClient::new(http_client, app, &url, api_key)?;
 
-    let app_name = client.fetch_app_name().await.map_err(report_failed_call)?;
-    if app_name != app.name() {
+    let status = client.fetch_status().await.map_err(report_failed_call)?;
+    if status.app_name != app.name() {
         tracing::event!(
             name: "servarr.app.unexpected",
             Level::WARN,
             servarr.app = app.name(),
-            exception.message = %format_args!("{app_name} answered, rather than {}", app.name()),
+            exception.message = %format_args!("{} answered, rather than {}", status.app_name, app.name()),
             "another app answered at a Source's URL",
         );
         return Err(TestConnectionError::InvalidUrl);
+    }
+    let minimum_version = app.minimum_version();
+    // A version WatchClub can't read doesn't show that the app is recent enough
+    if AppVersion::parse(&status.version).is_none_or(|version| version < minimum_version) {
+        return Err(TestConnectionError::UnsupportedVersion {
+            version: status.version,
+            minimum_version,
+        });
     }
 
     let (quality_profiles, root_folders) =
@@ -460,5 +532,36 @@ impl From<ApiUrlError> for TestConnectionError {
 impl From<ApiCredentialsError> for TestConnectionError {
     fn from(_: ApiCredentialsError) -> Self {
         Self::InvalidApiKey
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_first_three_numbers_of_an_apps_version() {
+        assert_eq!(
+            AppVersion::parse("6.2.1.10461"),
+            Some(AppVersion::new(6, 2, 1))
+        );
+        assert_eq!(AppVersion::parse("5.3"), Some(AppVersion::new(5, 3, 0)));
+        assert_eq!(AppVersion::parse("5"), None);
+        assert_eq!(AppVersion::parse("develop"), None);
+    }
+
+    #[test]
+    fn compares_versions_number_by_number() {
+        let sonarr_minimum = ServarrApp::Sonarr.minimum_version();
+
+        assert!(AppVersion::parse("4.0.9.2244").unwrap() < sonarr_minimum);
+        assert!(AppVersion::parse("4.0.10.2544").unwrap() >= sonarr_minimum);
+        assert!(AppVersion::parse("4.1.0").unwrap() > sonarr_minimum);
+    }
+
+    #[test]
+    fn writes_a_version_without_a_last_0() {
+        assert_eq!(ServarrApp::Radarr.minimum_version().to_string(), "5.3");
+        assert_eq!(ServarrApp::Sonarr.minimum_version().to_string(), "4.0.10");
     }
 }
