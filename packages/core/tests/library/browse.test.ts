@@ -91,17 +91,35 @@ describe('parseBrowseQuery', () => {
     expect(parseBrowseQuery({...FILTERED})).toEqual(FILTERED);
   });
 
+  it("reads a URL's text, where a list may be a single value", () => {
+    expect(
+      parseBrowseQuery({
+        contentType: 'book',
+        genres: ['drama', 'comedy'],
+        decades: '1990',
+        originalLanguages: 'fr',
+        minRating: '7',
+        sort: 'title',
+      }),
+    ).toEqual(FILTERED);
+  });
+
   it('leaves out the values that can’t be part of a query', () => {
     expect(
       parseBrowseQuery({
         contentType: 'podcast',
         genres: ['drama', 'nouvelle_vague', 3],
-        decades: [1990, 1995, '2000'],
-        originalLanguages: 'fr',
-        minRating: 9,
+        decades: ['1990', '1995', '', 'later'],
+        originalLanguages: ['fr', ''],
+        minRating: '9',
         sort: 'popular',
       }),
-    ).toEqual({...DEFAULT_BROWSE_QUERY, genres: ['drama'], decades: [1990]});
+    ).toEqual({
+      ...DEFAULT_BROWSE_QUERY,
+      genres: ['drama'],
+      decades: [1990],
+      originalLanguages: ['fr'],
+    });
   });
 });
 

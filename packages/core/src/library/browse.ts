@@ -107,21 +107,27 @@ function isGenre(value: unknown): value is Genre {
 }
 
 /**
- * Returns the query that loosely typed values describe, such as a URL's, without the values that
- * can't be part of one. What they leave out is as in `DEFAULT_BROWSE_QUERY`.
+ * Returns the query that loosely typed values describe, such as a URL's text, without the values
+ * that can't be part of one. A list may be a single value. What they leave out is as in
+ * `DEFAULT_BROWSE_QUERY`.
  */
 export function parseBrowseQuery(values: Record<string, unknown>): BrowseQuery {
-  const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+  const list = (value: unknown): unknown[] => {
+    if (Array.isArray(value)) {
+      return value;
+    }
+    return value === undefined ? [] : [value];
+  };
   return {
     contentType: LIBRARY_CONTENT_TYPES.find(type => type === values.contentType) ?? 'movie',
     genres: list(values.genres).filter(genre => isGenre(genre)),
-    decades: list(values.decades).filter(
-      (decade): decade is number => Number.isInteger(decade) && Number(decade) % 10 === 0,
-    ),
+    decades: list(values.decades)
+      .map(decade => Number(decade))
+      .filter(decade => Number.isInteger(decade) && decade > 0 && decade % 10 === 0),
     originalLanguages: list(values.originalLanguages).filter(
-      (language): language is string => typeof language === 'string',
+      (language): language is string => typeof language === 'string' && language !== '',
     ),
-    minRating: MIN_RATINGS.find(rating => rating === values.minRating) ?? null,
+    minRating: MIN_RATINGS.find(rating => rating === Number(values.minRating)) ?? null,
     sort: LIBRARY_SORTS.find(sort => sort === values.sort) ?? DEFAULT_BROWSE_QUERY.sort,
   };
 }

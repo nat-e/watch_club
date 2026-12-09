@@ -5,6 +5,7 @@ import {createQueryClient} from '@watchclub/core/query-client';
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import {SomethingWentWrong} from '@/components/something-went-wrong';
+import {parseSearch, stringifySearch} from '@/lib/search-params';
 import {routeTree} from '@/routeTree.gen';
 import {reportReactError, startSentry} from '@/sentry';
 
@@ -21,6 +22,8 @@ const router = createRouter({
   defaultPreloadStaleTime: 0,
   defaultErrorComponent: SomethingWentWrong,
   scrollRestoration: true,
+  parseSearch,
+  stringifySearch,
 });
 
 declare module '@tanstack/react-router' {

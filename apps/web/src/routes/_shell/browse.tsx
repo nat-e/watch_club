@@ -29,7 +29,7 @@ export const Route = createFileRoute('/_shell/browse')({
   // Links may leave out any of it
   validateSearch: (search: Partial<BrowseSearch> & SearchSchemaInput): BrowseSearch => ({
     ...parseBrowseQuery(search),
-    pages: typeof search.pages === 'number' && Number.isInteger(search.pages) ? search.pages : 1,
+    pages: pagesLoaded(search.pages),
   }),
   search: {middlewares: [stripSearchParams({...DEFAULT_BROWSE_QUERY, pages: 1})]},
   loaderDeps: ({search}) => search,
@@ -38,12 +38,18 @@ export const Route = createFileRoute('/_shell/browse')({
     const {pages, ...query} = deps;
     return context.queryClient.infiniteQuery({
       ...libraryQuery(query),
-      pages: Math.max(pages, 1),
+      pages,
       staleTime: 'static',
     });
   },
   component: Browse,
 });
+
+/** Returns the number of pages a URL asks for, from its text: 1 unless it's a whole number above. */
+function pagesLoaded(value: unknown): number {
+  const pages = Number(value);
+  return Number.isInteger(pages) && pages > 1 ? pages : 1;
+}
 
 function Browse() {
   const {t} = useTranslation('core');
