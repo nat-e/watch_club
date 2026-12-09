@@ -30,9 +30,9 @@ process-compose project is-ready --wait
 pnpm --silent catalog
 process-compose process stop e2e-server >/dev/null 2>&1 || true
 
-# The template's comment keeps a hash of the seed and the migrations that filled it: a migration
-# edited since would stop the server on a copy
-seed_hash=$(cat apps/server/src/bin/seed/*.rs apps/server/migrations/*.sql | shasum | cut -c1-40)
+# The template's comment keeps a hash of the seed and the migrations that filled it, with their names:
+# a migration edited or renamed since would stop the server on a copy
+seed_hash=$(shasum apps/server/src/bin/seed/*.rs apps/server/migrations/*.sql | shasum | cut -c1-40)
 template_hash=$(sql <<<"SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = :'template'")
 
 if [[ $template_hash != "$seed_hash" ]]; then

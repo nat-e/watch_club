@@ -15,11 +15,17 @@ export function worktreeDevice(platform: 'ios' | 'android'): DeviceProvider {
   return {
     name: WORKTREE.device,
     async acquire(request) {
-      await runScript(
-        'scripts/e2e/devices.sh',
-        ['start', WORKTREE.device, platform, developmentBuild(platform)],
-        request.signal,
-      );
+      try {
+        await runScript(
+          'scripts/e2e/devices.sh',
+          ['start', WORKTREE.device, platform, developmentBuild(platform)],
+          request.signal,
+        );
+      } catch (error) {
+        // e2e only releases the leases it got, and the device may have booted
+        await runScript('scripts/e2e/devices.sh', ['stop', WORKTREE.device, platform]);
+        throw error;
+      }
       // No daemon nor lease scope: the engine's own agent-device drives the local device, by name,
       // which stays when the worktree's device is deleted and created again
       return {id: WORKTREE.device, device: WORKTREE.device, client: {}};

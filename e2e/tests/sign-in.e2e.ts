@@ -8,10 +8,8 @@ test('signing in opens Home', async ({signedOut: _, signIn, screenTitle}) => {
   await expect(screenTitle('Home')).toBeVisible();
 });
 
-test('a wrong password shows an error', async ({signedOut: _, button, fill, screen}) => {
-  await fill('Username', ADMIN.username);
-  await fill('Password', 'wrong password');
-  await button('Sign in').tap();
+test('a wrong password shows an error', async ({signedOut: _, signIn, screen}) => {
+  await signIn({...ADMIN, password: 'wrong password'});
 
   await expect(screen.getByText('Wrong username or password')).toBeVisible();
 });

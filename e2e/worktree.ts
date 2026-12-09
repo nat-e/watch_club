@@ -6,7 +6,7 @@ import {execFile, execFileSync} from 'node:child_process';
 import path from 'node:path';
 import {promisify} from 'node:util';
 
-/** The repository's root, which the scripts run from. */
+/** This worktree's root, which the scripts run from. */
 const ROOT = path.resolve(import.meta.dirname, '..');
 
 /** The environment of the worktree's tools, with the settings of its `.env` and `mise.toml`. */
@@ -25,14 +25,6 @@ export const WORKTREE = {
   metroUrl: `http://localhost:${setting('E2E_METRO_PORT')}`,
   /** The name of the worktree's iOS Simulator and Android Emulator */
   device: setting('E2E_DEVICE'),
-  /** The repository's root, where the primary worktree's development builds are */
-  primaryRoot: path.dirname(
-    execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], {
-      cwd: ROOT,
-      encoding: 'utf8',
-    }).trim(),
-  ),
-  root: ROOT,
 };
 
 /**

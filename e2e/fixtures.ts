@@ -14,17 +14,16 @@ const APP_LOAD_TIMEOUT = 30_000;
 interface AppFixtures {
   /**
    * Opens the app: the web app's root, or the development build on the test stack's Expo dev server.
+   * Web starts each test in a new browser, signed out. Android clears the app first, which signs it
+   * out, and iOS opens it as the last test left it.
    */
   openApp: () => Promise<void>;
   /**
-   * Returns the button with the label. On Android, a Compose button is unnamed, and its label is a
-   * text of its own, which the locator taps instead.
+   * Returns the button that shows the label as its text, on every target. A button named only for
+   * accessibility, such as an icon, is `screen.getByRole('button', name)` instead.
    */
   button: (label: string | RegExp) => Locator;
-  /**
-   * Fills the text field with the label. On Android, a Compose field is unnamed: this taps its label,
-   * which focuses it, then fills the focused field.
-   */
+  /** Fills the text field that shows the label, on every target. */
   fill: (label: string, value: string) => Promise<void>;
   /** Signs in on the sign-in screen with the credentials. */
   signIn: (credentials: {username: string; password: string}) => Promise<void>;
@@ -46,18 +45,18 @@ interface AppFixtures {
   signedOut: undefined;
 }
 
-/** e2e's `test`, with the fixtures that open WatchClub and reach its controls on every target. */
 /** The fixtures of a worker, which drives one device. */
 interface WorkerFixtures {
   /**
    * Ends agent-device's session on the device when the worker ends: a session that outlives its
    * device, which the worktree's removal deletes, would stop the next one of the same name.
    */
-  deviceSession: undefined;
+  closeDeviceSession: undefined;
 }
 
+/** e2e's `test`, with the fixtures that open WatchClub and reach its controls on every target. */
 export const test = base.extend<AppFixtures, WorkerFixtures, typeof config>({
-  deviceSession: [
+  closeDeviceSession: [
     async ({device, platform}, use) => {
       await use(undefined);
       if (platform === 'ios' || platform === 'android') {
@@ -91,6 +90,8 @@ export const test = base.extend<AppFixtures, WorkerFixtures, typeof config>({
     });
   },
 
+  // On Android, UI Automator sees a Compose button or field unnamed, beside the text of its label: the
+  // button is reached through its label's text, and the field focused by a tap on its label
   button: async ({platform, screen}, use) => {
     await use(label =>
       platform === 'android' ? screen.getByText(label) : screen.getByRole('button', label),

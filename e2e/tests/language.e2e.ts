@@ -21,7 +21,7 @@ test('choosing French shows the app in French', async ({
   if (platform === 'web') {
     await screen.getByRole('combobox', 'Language').tap();
     await screen.getByRole('option', 'French').tap();
-    await screen.getByRole('button', 'Save').first().tap();
+    await button('Save').first().tap();
   } else {
     await button(/^Language\b/).tap();
     await button('French').tap();

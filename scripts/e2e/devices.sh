@@ -12,13 +12,11 @@ action=${1:-}
 name=${2:-}
 platform=${3:-}
 build=${4:-}
-if [[ -z $name ]] ||
-  ! { [[ $action == start && $platform =~ ^(ios|android)$ && -n $build ]] ||
-    [[ $action == stop && $platform =~ ^(ios|android)$ ]] ||
-    [[ $action == delete ]]; }; then
+
+usage() {
   echo "Usage: $0 start <name> ios|android <build>, $0 stop <name> ios|android, or $0 delete <name>" >&2
   exit 1
-fi
+}
 
 # avdmanager and the emulator look for Emulators in different folders when XDG_CONFIG_HOME is set
 export ANDROID_AVD_HOME=${ANDROID_AVD_HOME:-$HOME/.android/avd}
@@ -26,14 +24,17 @@ android_sdk=${ANDROID_HOME:-$HOME/Library/Android/sdk}
 avdmanager=$android_sdk/cmdline-tools/latest/bin/avdmanager
 adb=$android_sdk/platform-tools/adb
 
-# Prints the UDID of the Simulator, or nothing when there's none
+# Prints the UDID of the Simulator, or nothing when there's none. With `available`, only prints it
+# when its iOS runtime is still installed
 simulator_udid() {
   xcrun simctl list devices --json | node --input-type=module -e "
     import {text} from 'node:stream/consumers';
     const {devices} = JSON.parse(await text(process.stdin));
-    const simulator = Object.values(devices).flat().find(device => device.name === process.argv[1]);
+    const simulator = Object.values(devices)
+      .flat()
+      .find(device => device.name === process.argv[1] && (process.argv[2] !== 'available' || device.isAvailable));
     console.log(simulator?.udid ?? '');
-  " "$name"
+  " "$name" "${1:-}"
 }
 
 # Prints the serial of the running Emulator, such as `emulator-5554`, or nothing when it doesn't run
@@ -101,11 +102,18 @@ create_emulator() {
 }
 
 start_simulator() {
-  if [[ -z $(simulator_udid) ]]; then
-    create_simulator
-  fi
   local udid
-  udid=$(simulator_udid)
+  udid=$(simulator_udid available)
+  if [[ -z $udid ]]; then
+    # A Simulator whose iOS runtime was removed can't boot: it's created again on the newest one
+    local stale
+    stale=$(simulator_udid)
+    if [[ -n $stale ]]; then
+      xcrun simctl delete "$stale"
+    fi
+    create_simulator
+    udid=$(simulator_udid)
+  fi
   # Boots it unless it runs, without opening the Simulator app
   xcrun simctl bootstatus "$udid" -b >/dev/null
   xcrun simctl install "$udid" "$build"
@@ -167,25 +175,36 @@ stop_emulator() {
   fi
 }
 
+# Deletes both devices, skipping the platforms whose tools aren't installed
+delete_devices() {
+  if xcrun simctl help >/dev/null 2>&1; then
+    stop_simulator
+    local udid
+    udid=$(simulator_udid)
+    if [[ -n $udid ]]; then
+      xcrun simctl delete "$udid"
+    fi
+  fi
+  if [[ -x $adb ]]; then
+    stop_emulator
+  fi
+  rm -rf "$ANDROID_AVD_HOME/$name.avd" "$ANDROID_AVD_HOME/$name.ini"
+}
+
+if [[ -z $name ]]; then
+  usage
+fi
 case $action/$platform in
-  start/ios) start_simulator ;;
-  start/android) start_emulator ;;
+  start/ios)
+    [[ -n $build ]] || usage
+    start_simulator
+    ;;
+  start/android)
+    [[ -n $build ]] || usage
+    start_emulator
+    ;;
   stop/ios) stop_simulator ;;
   stop/android) stop_emulator ;;
-  # Skips the platforms whose tools aren't installed
-  delete/*)
-    if xcrun simctl help >/dev/null 2>&1; then
-      stop_simulator
-      udid=$(simulator_udid)
-      if [[ -n $udid ]]; then
-        xcrun simctl delete "$udid"
-      fi
-    fi
-    if [[ -x $adb ]]; then
-      stop_emulator
-    fi
-    if [[ -e $ANDROID_AVD_HOME/$name.ini ]]; then
-      rm -rf "$ANDROID_AVD_HOME/$name.avd" "$ANDROID_AVD_HOME/$name.ini"
-    fi
-    ;;
+  delete/) delete_devices ;;
+  *) usage ;;
 esac

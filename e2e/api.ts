@@ -17,7 +17,11 @@ export async function setAdminLocale(locale: Locale): Promise<void> {
     throw new Error('the API answered the sign-in without a session token');
   }
   const user = await (await call('GET', '/api/me', undefined, session.token)).json();
-  if (!hasProperty(user, 'preferences') || typeof user.preferences !== 'object') {
+  if (
+    !hasProperty(user, 'preferences') ||
+    typeof user.preferences !== 'object' ||
+    user.preferences === null
+  ) {
     throw new Error("the API answered without the User's preferences");
   }
   await call('PUT', '/api/me/preferences', {...user.preferences, locale}, session.token);
