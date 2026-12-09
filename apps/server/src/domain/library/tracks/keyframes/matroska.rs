@@ -30,8 +30,8 @@ use mkv_element::{
 
 use super::{Keyframe, Probe, VideoTrack, VideoTrackPlace, as_f64};
 
-/// The jumps through a file that reading its index may take: one per element of its Segment, and
-/// one over its Clusters, where a thousand is already a file WatchClub would rather skip
+/// The jumps through a file that reading its index may take: one over its Clusters, and one per
+/// element its reader steps over, where a thousand is already a file WatchClub would rather skip
 const MAX_JUMPS: u32 = 1_000;
 
 /// How far the bit rates a file states may be from the one its Cues count, as a share of it, for
@@ -324,6 +324,12 @@ impl StatedBitRates {
 /// and takes the first place it gives after the first Cluster. A file that points one at a later
 /// Cluster sends it back there for ever, with no error and no end, so the jumps are counted: such
 /// a file fails like any other whose index can't be read.
+///
+// TODO: drop this reader once `mkv-element` stops going round such a file. In 0.4.0,
+// `view::SegmentView::new` reads the Segment's elements in a loop, and on each Cluster it seeks to
+// the first `SeekHead` entry past the first Cluster it saw. When that entry points at another
+// Cluster, the next turn of the loop reads that Cluster, seeks to the same place again, and never
+// ends. Nothing is filed upstream about it.
 struct JumpingReader {
     file: File,
     jumps_left: u32,
@@ -337,11 +343,19 @@ impl Read for JumpingReader {
 
 impl Seek for JumpingReader {
     fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
-        self.jumps_left = self
-            .jumps_left
-            .checked_sub(1)
-            .ok_or_else(|| io::Error::other("the file sends its reader round its own elements"))?;
+        self.jumps_left = self.jumps_left.checked_sub(1).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                "the file sends its reader round its own elements",
+            )
+        })?;
         self.file.seek(to)
+    }
+
+    /// Returns where the file is being read, without counting a jump: `mkv-element` asks for it
+    /// once per element it reads, where only a jump can send it round the file.
+    fn stream_position(&mut self) -> io::Result<u64> {
+        self.file.stream_position()
     }
 }
 
