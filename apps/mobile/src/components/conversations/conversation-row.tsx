@@ -37,13 +37,13 @@ export function ConversationRow({conversation}: {conversation: ConversationSumma
         <Poster image={conversation.content.poster} width={48} />
         {/* Over the poster's corner, so it doesn't push the text */}
         <View className="absolute -right-1 -bottom-2 flex-row items-center">
-          <UserAvatar user={correspondent.user} size="sm" />
+          <UserAvatar user={correspondent.user} />
           {isGroup(conversation) && correspondent.othersCount > 0 && (
             <Text
               accessibilityLabel={t($ => $.core.conversations.andOthers, {
                 count: correspondent.othersCount,
               })}
-              className="-ml-1 overflow-hidden rounded-full border border-background bg-muted px-1 text-xs font-semibold text-foreground"
+              className="-ml-1 overflow-hidden rounded-full border border-border bg-secondary px-1 text-xs font-semibold text-foreground"
             >
               {`+${correspondent.othersCount}`}
             </Text>
@@ -56,7 +56,7 @@ export function ConversationRow({conversation}: {conversation: ConversationSumma
             {conversation.content.title}
           </Text>
           <Text
-            className={`text-xs ${unreadCount > 0 ? 'font-semibold text-primary' : 'text-subtle-foreground'}`}
+            className={`text-xs ${unreadCount > 0 ? 'font-semibold text-highlight' : 'text-subtle-foreground'}`}
           >
             {formatClockOrDay(conversation.last_message.posted_at, i18n.language)}
           </Text>
@@ -68,7 +68,7 @@ export function ConversationRow({conversation}: {conversation: ConversationSumma
           {unreadCount > 0 && (
             <Text
               accessibilityLabel={t($ => $.core.conversations.unreadMessages, {count: unreadCount})}
-              className="overflow-hidden rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground"
+              className="overflow-hidden rounded-full border border-highlight-border bg-highlight-subtle px-2 py-0.5 text-xs font-semibold text-highlight"
             >
               {unreadCount}
             </Text>

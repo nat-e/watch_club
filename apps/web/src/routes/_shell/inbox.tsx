@@ -8,9 +8,10 @@ import {SomethingWentWrong} from '@/components/something-went-wrong';
 import {Button} from '@/components/ui/button';
 
 /**
- * The Inbox, where Users see their Conversations, as in the Phoenix app: on wide screens, the list
- * beside the open Conversation, the latest until the User picks another, each scrolling on its own.
- * Narrower screens show the list, or the open Conversation in its place.
+ * The Inbox, where Users see their Conversations, as in the Phoenix app: where the page is wide
+ * enough, the list beside the open Conversation, the latest until the User picks another, each
+ * scrolling on its own under the bar. Narrower pages show the list, or the open Conversation in
+ * its place, which fills the screen on phones.
  */
 export const Route = createFileRoute('/_shell/inbox')({
   loader: ({context}) => context.queryClient.prefetchQuery(inboxQuery),
@@ -44,25 +45,19 @@ function Inbox() {
   }
 
   return (
-    <div className="flex h-svh flex-col">
-      {/* The open Conversation has its own bar where it takes the list's place */}
-      <InboxBar className={cn(isOpen && 'max-xl:hidden')} />
+    <div className="@container/inbox flex h-svh flex-col">
+      <InboxBar className={cn(isOpen && 'max-md:hidden')} />
       <div className="flex min-h-0 flex-1">
         <nav
           aria-label={t($ => $.core.conversations.title)}
           className={cn(
-            'w-full flex-col overflow-y-auto p-2 xl:flex xl:w-96 xl:shrink-0 xl:border-r',
+            'w-full flex-col overflow-y-auto pb-group [scrollbar-color:var(--color-accent)_transparent] [scrollbar-width:thin] md:pt-group @4xl/inbox:flex @4xl/inbox:w-96 @4xl/inbox:shrink-0 @4xl/inbox:border-r @4xl/inbox:border-border-subtle',
             isOpen ? 'hidden' : 'flex',
           )}
         >
           <ConversationList conversations={inbox.conversations} openId={openId} />
         </nav>
-        <div
-          className={cn(
-            'min-w-0 flex-1 flex-col overflow-y-auto xl:flex',
-            isOpen ? 'flex' : 'hidden',
-          )}
-        >
+        <div className={cn('min-w-0 flex-1 flex-col @4xl/inbox:flex', isOpen ? 'flex' : 'hidden')}>
           <Outlet />
         </div>
       </div>

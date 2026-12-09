@@ -10,7 +10,7 @@ import {MessagesSquareIcon, SendIcon} from 'lucide-react';
 import {useId} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
-import {UserAvatar} from '@/components/conversations/user-avatar';
+import {UserAvatar} from '@/components/conversations/people';
 import {useAppForm} from '@/components/forms/form';
 import {Button} from '@/components/ui/button';
 import {Checkbox} from '@/components/ui/checkbox';
@@ -94,8 +94,9 @@ function RecommendForm({
           {field => (
             <FieldSet data-invalid={field.errors.length > 0}>
               <FieldLegend className="sr-only">{t($ => $.core.recommend.people)}</FieldLegend>
-              {/* Scrolls on its own, so the text stays in view */}
-              <ul className="-mx-2 flex max-h-[45svh] flex-col overflow-y-auto">
+              {/* Scrolls on its own, so the text stays in view. Only down: the checkboxes' wider
+                  hit area would scroll it sideways */}
+              <ul className="-mx-2 flex max-h-[45svh] flex-col overflow-x-hidden overflow-y-auto">
                 {recipients.map(recipient => (
                   <li key={recipient.id}>
                     <label

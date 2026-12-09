@@ -1,25 +1,19 @@
 import {Link} from '@tanstack/react-router';
 import type {Content, ConversationSummary} from '@watchclub/api';
-import {useCurrentUser} from '@watchclub/core/accounts/current-user';
 import {useConversationsAbout} from '@watchclub/core/conversations/conversations';
-import {formatClockOrDay} from '@watchclub/core/conversations/thread';
-import {
-  recipientsOf,
-  useRecipientNames,
-  useRecommenderWords,
-  useRecommendHint,
-} from '@watchclub/core/conversations/words';
+import {useRecommendHint} from '@watchclub/core/conversations/words';
+import {formatRelativeTime} from '@watchclub/core/l10n';
 import {SendIcon} from 'lucide-react';
 import {useId, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {RecommendationText} from '@/components/conversations/conversation';
+import {RecommenderWords, ToRecipients, UserAvatar} from '@/components/conversations/people';
 import {RecommendDialog} from '@/components/conversations/recommend-dialog';
-import {UserAvatar, UserAvatars} from '@/components/conversations/user-avatar';
 import {ScrollRow} from '@/components/scroll-row';
 
 /**
- * The User's Conversations about the Content, on its page, as cards in a row that scrolls
- * sideways, then the card that opens Recommend, which starts another.
+ * The User's Conversations about the Content, on its page, as in the Phoenix app: cards in a row
+ * that scrolls sideways, then the card that opens Recommend, which starts another.
  */
 export function ConversationsSection({content}: {content: Content}) {
   const {t} = useTranslation('core');
@@ -46,13 +40,13 @@ export function ConversationsSection({content}: {content: Content}) {
             onClick={() => {
               setIsRecommending(true);
             }}
-            className="flex w-full items-center gap-4 rounded-lg border border-primary-border bg-primary/5 p-4 text-left shadow-card transition-colors hover:border-primary"
+            className="flex w-full items-center gap-group rounded-card border border-highlight-border bg-highlight-subtle p-group text-left shadow-card transition-colors hover:border-highlight"
           >
-            <span className="grid size-10 shrink-0 place-items-center rounded-full border border-primary-border text-primary">
-              <SendIcon className="size-4" />
+            <span className="grid size-control-lg shrink-0 place-items-center rounded-full border border-highlight-border text-highlight">
+              <SendIcon className="size-icon" />
             </span>
-            <span className="flex min-w-0 flex-col gap-1">
-              <span className="font-semibold text-primary">
+            <span className="flex min-w-0 flex-col gap-tight">
+              <span className="font-semibold text-highlight">
                 {t($ => $.core.recommend.recommend)}
               </span>
               <span className="text-sm text-muted-foreground">{recommendHint}</span>
@@ -75,40 +69,34 @@ export function ConversationsSection({content}: {content: Content}) {
  * to. It opens the Conversation in the Inbox.
  */
 function ConversationCard({conversation}: {conversation: ConversationSummary}) {
-  const {t, i18n} = useTranslation('core');
-  const user = useCurrentUser();
-  const recommenderWords = useRecommenderWords();
-  const recipientNames = useRecipientNames();
+  const {i18n} = useTranslation();
   const {recommendation} = conversation;
-  const recipients = recipientsOf(conversation.participants, recommendation.author, user.id);
 
   return (
     <Link
       to="/inbox/$id"
       params={{id: conversation.id}}
-      className="flex w-full flex-col gap-4 rounded-lg border bg-card p-4 text-left shadow-card transition-colors hover:bg-accent"
+      className="flex w-full flex-col gap-group rounded-card border border-border-subtle bg-card p-group text-left shadow-card transition-colors hover:bg-accent"
     >
-      <span className="flex flex-col gap-2">
-        <span className="flex items-center gap-2 text-sm">
-          <UserAvatar user={recommendation.author} size="sm" />
+      <span className="flex flex-col gap-related">
+        <span className="flex items-center gap-related text-sm">
+          <UserAvatar user={recommendation.author} />
           <span className="min-w-0 flex-1 truncate text-muted-foreground">
-            {recommenderWords(recommendation.author, user.id)}
+            <RecommenderWords recommender={recommendation.author} />
           </span>
           <span className="shrink-0 text-xs text-subtle-foreground">
-            {formatClockOrDay(recommendation.posted_at, i18n.language)}
+            {formatRelativeTime(recommendation.posted_at, i18n.language)}
           </span>
         </span>
         {recommendation.text !== null && (
-          <RecommendationText text={recommendation.text} className="line-clamp-3 text-lg" />
+          <RecommendationText text={recommendation.text} className="text-lg" />
         )}
       </span>
-      <span className="mt-auto flex items-center gap-2 text-xs text-muted-foreground">
-        <UserAvatars users={recipients} />
-        <span className="line-clamp-2">
-          {t($ => $.core.recommend.toRecipients, {
-            recipients: recipientNames(recipients, user.id),
-          })}
-        </span>
+      <span className="mt-auto line-clamp-2 text-xs text-muted-foreground">
+        <ToRecipients
+          participants={conversation.participants}
+          recommender={recommendation.author}
+        />
       </span>
     </Link>
   );

@@ -1,4 +1,4 @@
-import type {Conversation} from '@watchclub/api';
+import type {Conversation, UserSummary} from '@watchclub/api';
 import {useCurrentUser} from '@watchclub/core/accounts/current-user';
 import {
   MESSAGE_MAX_LENGTH,
@@ -14,15 +14,16 @@ import {
 } from '@watchclub/core/conversations/thread';
 import {
   isGroup,
+  recipientsOf,
+  useRecipientNames,
   useRecommendedContentFacts,
-  useRecommendedIt,
   useUserName,
 } from '@watchclub/core/conversations/words';
 import {Stack} from 'expo-router';
 import {useHeaderHeight} from 'expo-router/react-navigation';
 import {SymbolView} from 'expo-symbols';
 import {Fragment, useRef} from 'react';
-import {useTranslation} from 'react-i18next';
+import {Trans, useTranslation} from 'react-i18next';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -91,6 +92,8 @@ export function ConversationScreen({conversationId}: {conversationId: string}) {
           ref={scroll.ref}
           contentInsetAdjustmentBehavior="automatic"
           keyboardDismissMode="interactive"
+          onScrollBeginDrag={scroll.onScrollBeginDrag}
+          onLayout={scroll.onLayout}
           onContentSizeChange={scroll.onContentSizeChange}
         >
           <RecommendationHeader conversation={conversation} thread={thread} />
@@ -108,48 +111,69 @@ export function ConversationScreen({conversationId}: {conversationId: string}) {
 }
 
 /**
- * Returns what scrolls the Conversation: to the first unread reply, or to the latest, once it shows,
- * and to the latest when one comes, such as the User's own.
+ * Returns what scrolls the Conversation: to the line above the first unread reply, or else to the
+ * end, as it opens, and again while its parts load and lay out, until the User scrolls. Then to the
+ * end when a reply comes, such as the User's own.
  */
 function useScrollToNewReplies(thread?: Thread) {
   const ref = useRef<ScrollViewInstance>(null);
   const repliesY = useRef(0);
+  const unreadLineY = useRef<number | undefined>(undefined);
+  // Until the User scrolls, the screen keeps its opening position as its parts lay out
+  const isOpening = useRef(true);
   const shownReplyCount = useRef<number | undefined>(undefined);
-  const hasUnreadLine = thread?.replies.some(reply => reply.startsUnread) ?? false;
+  const replyCount = thread?.replies.length;
+
+  const scrollToOpeningPosition = () => {
+    if (unreadLineY.current === undefined) {
+      ref.current?.scrollToEnd({animated: false});
+    } else {
+      ref.current?.scrollTo({
+        y: repliesY.current + unreadLineY.current - UNREAD_LINE_MARGIN,
+        animated: false,
+      });
+    }
+  };
 
   return {
     ref,
+    onScrollBeginDrag: () => {
+      isOpening.current = false;
+    },
     onRepliesLayout: (y: number) => {
       repliesY.current = y;
     },
     onUnreadLineLayout: (y: number) => {
-      // Once, as it opens, rather than each time the line moves
-      if (shownReplyCount.current === undefined) {
-        ref.current?.scrollTo({y: repliesY.current + y - UNREAD_LINE_MARGIN, animated: false});
+      unreadLineY.current = y;
+      if (isOpening.current) {
+        scrollToOpeningPosition();
+      }
+    },
+    onLayout: () => {
+      if (isOpening.current && replyCount !== undefined) {
+        scrollToOpeningPosition();
       }
     },
     onContentSizeChange: () => {
-      const replyCount = thread?.replies.length;
       if (replyCount === undefined) {
         return;
       }
       const previousCount = shownReplyCount.current;
       shownReplyCount.current = replyCount;
-      if (previousCount === undefined) {
-        if (!hasUnreadLine && replyCount > 0) {
-          ref.current?.scrollToEnd({animated: false});
-        }
-      } else if (replyCount > previousCount) {
+      if (previousCount !== undefined && replyCount > previousCount) {
+        isOpening.current = false;
         ref.current?.scrollToEnd({animated: true});
+      } else if (isOpening.current) {
+        scrollToOpeningPosition();
       }
     },
   };
 }
 
 /**
- * On the Content's dimmed backdrop, centered: who recommended it to whom and when, New until the
- * User has read it, the Content's title, which opens its screen, its facts, Play or Request, then
- * the recommendation's text.
+ * On the Content's dimmed backdrop, centered, as in the Phoenix app: who recommended it to whom and
+ * when, New until the User has read it, the Content's title, which opens its screen, its facts, the
+ * recommendation's text as a big quote, then Play, or Request while it's missing from the Library.
  */
 function RecommendationHeader({
   conversation,
@@ -159,14 +183,12 @@ function RecommendationHeader({
   thread: Thread;
 }) {
   const {t, i18n} = useTranslation('core');
-  const user = useCurrentUser();
-  const recommendedIt = useRecommendedIt();
   const contentFacts = useRecommendedContentFacts();
   const {content} = conversation;
   const {recommendation} = thread;
 
   return (
-    <View className="items-center gap-4 px-4 py-6">
+    <View className="items-center gap-4 px-4 pt-2 pb-4">
       {content.backdrop && (
         <View
           className="absolute inset-0"
@@ -180,7 +202,10 @@ function RecommendationHeader({
       <View className="flex-row flex-wrap items-center justify-center gap-2">
         <UserAvatar user={recommendation.author} size="sm" />
         <Text className="text-center text-sm text-muted-foreground">
-          {recommendedIt(conversation.participants, recommendation.author, user.id)}
+          <RecommendedIt
+            participants={conversation.participants}
+            recommender={recommendation.author}
+          />
         </Text>
         <Text className="text-xs text-subtle-foreground">
           {formatClockOrDay(recommendation.posted_at, i18n.language)}
@@ -191,7 +216,7 @@ function RecommendationHeader({
           </Text>
         )}
       </View>
-      <View className="items-center gap-1">
+      <View className="items-center">
         <Pressable
           accessibilityRole="link"
           onPress={() => {
@@ -201,7 +226,7 @@ function RecommendationHeader({
         >
           <Text
             accessibilityRole="header"
-            className="text-center font-heading text-3xl text-foreground"
+            className="text-center font-heading text-2xl text-foreground"
           >
             {content.title}
           </Text>
@@ -210,15 +235,55 @@ function RecommendationHeader({
           {contentFacts(content).join(' · ')}
         </Text>
       </View>
-      <View className="w-full items-center">
-        <PlayOrRequestButton content={content} />
-      </View>
       {recommendation.text !== null && (
         <Text className="text-center text-lg text-foreground">
           {t($ => $.core.conversations.quote, {text: recommendation.text})}
         </Text>
       )}
+      <View className="w-full items-center">
+        <PlayOrRequestButton content={content} />
+      </View>
     </View>
+  );
+}
+
+/**
+ * "remy recommended it to you and lea", or "You recommended it to lea", with the recommender's name
+ * in bold.
+ */
+function RecommendedIt({
+  participants,
+  recommender,
+}: {
+  participants: readonly UserSummary[];
+  recommender: UserSummary | null;
+}) {
+  const {t} = useTranslation('core');
+  const user = useCurrentUser();
+  const userName = useUserName();
+  const recipientNames = useRecipientNames();
+  const values = {
+    recommender: userName(recommender),
+    recipients: recipientNames(recipientsOf(participants, recommender, user.id), user.id),
+  };
+  const components = {
+    recommender: <Text className="font-semibold text-foreground" />,
+    recipients: <Text />,
+  };
+  return recommender?.id === user.id ? (
+    <Trans
+      t={t}
+      i18nKey={$ => $.core.conversations.youRecommendedItTo}
+      values={values}
+      components={components}
+    />
+  ) : (
+    <Trans
+      t={t}
+      i18nKey={$ => $.core.conversations.recommendedItTo}
+      values={values}
+      components={components}
+    />
   );
 }
 
@@ -253,23 +318,19 @@ function Replies({
       {thread.replies.map(reply => (
         <Fragment key={reply.message.id}>
           {reply.startsDay && (
-            <Text className="mt-6 mb-2 self-center overflow-hidden rounded-full border border-border bg-secondary px-2 py-0.5 text-xs font-semibold text-secondary-foreground">
+            <Text className="my-2 self-center overflow-hidden rounded-full border border-border bg-secondary px-2 py-0.5 text-xs font-semibold text-foreground">
               {dayLabel(reply.message.posted_at)}
             </Text>
           )}
           {reply.startsUnread && (
-            <View
+            <Text
               onLayout={event => {
                 onUnreadLineLayout(event.nativeEvent.layout.y);
               }}
-              className="mt-6 mb-2 flex-row items-center gap-3"
+              className="-mx-4 my-2 bg-secondary py-1 text-center text-xs font-semibold text-muted-foreground"
             >
-              <View className="h-px flex-1 bg-primary-border" />
-              <Text className="text-xs font-semibold text-primary">
-                {t($ => $.core.conversations.unreadMessages, {count: thread.unreadReplyCount})}
-              </Text>
-              <View className="h-px flex-1 bg-primary-border" />
-            </View>
+              {t($ => $.core.conversations.unreadMessages, {count: thread.unreadReplyCount})}
+            </Text>
           )}
           <MessageBubble reply={reply} inGroup={inGroup} />
         </Fragment>
@@ -290,15 +351,15 @@ function MessageBubble({reply, inGroup}: {reply: ThreadReply; inGroup: boolean})
 
   return (
     <View
-      className={`flex-row items-start gap-2 ${isMine ? 'justify-end pl-12' : 'pr-12'} ${startsRun ? 'mt-3' : 'mt-1'}`}
+      className={`flex-row items-start gap-2 ${isMine ? 'justify-end pl-12' : 'pr-12'} ${startsRun ? 'mt-4' : 'mt-1'}`}
     >
       {showsAuthor && (
-        <View className="w-5">{startsRun && <UserAvatar user={message.author} size="sm" />}</View>
+        <View className="w-7">{startsRun && <UserAvatar user={message.author} />}</View>
       )}
       {/* Screen readers read the author, the text and the time together */}
       <View
         accessible
-        className={`shrink rounded-xl px-3 py-2 ${isMine ? 'bg-selected' : 'bg-secondary'}`}
+        className={`shrink rounded-lg px-2 py-1 ${isMine ? 'bg-selected' : 'bg-secondary'}`}
       >
         {showsAuthor && startsRun && (
           <Text className="text-xs font-semibold text-muted-foreground">
