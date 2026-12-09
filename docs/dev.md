@@ -37,8 +37,8 @@ The mobile app runs in a development build made with `expo-dev-client`, not in E
 
 ## Dev catalog
 
-The repo comes with an optional catalog of free-licensed clips to try the app with: movies, TV shows and sports events in many codecs and formats. `pnpm catalog` downloads them from Git LFS (about 800 MB), and runs Radarr, Sonarr and Sportarr with them, at `localhost:4103`, `4104` and `4105`.
+The repo comes with an optional catalog of free-licensed clips to try the app with: movies, TV shows and sports events in many codecs and formats, and a few public-domain ebooks. `pnpm catalog` downloads them from Git LFS (about 800 MB), and runs Radarr, Sonarr and Sportarr with them, at `localhost:4103`, `4104` and `4105`.
 
 The worktrees share the catalog, so a change made in one worktree shows in all of them. `pnpm catalog:reset` undoes every change.
 
-The three apps start from a snapshot, which for now comes from the Phoenix app's `mix dev.catalog.seed`. WatchClub's seed, `pnpm --filter server seed`, adds the three apps and the catalog's folders of movies, TV shows and sports events as Sources, and imports their files.
+The three apps start from a snapshot, which for now comes from the Phoenix app's `mix dev.catalog.seed`. WatchClub's seed, `pnpm --filter server seed`, adds the three apps and the catalog's folders of movies, TV shows, sports events and ebooks as Sources, and imports their files.

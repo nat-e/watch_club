@@ -135,3 +135,13 @@ contributors, under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.
 | [Symphony No. 40 in G minor, K. 550: I. Molto allegro](https://commons.wikimedia.org/wiki/File:Mozart_-_Symphony_No._40_in_G_minor,_K550_-_I._Molto_allegro_(Musopen_Symphony).flac) | Wolfgang Amadeus Mozart; performed by the Musopen Symphony | [Public domain](https://commons.wikimedia.org/wiki/Template:PD-author) |
 | [Symphony No. 4 in A major, Op. 90 "Italian": I. Allegro vivace](https://commons.wikimedia.org/wiki/File:Mendelssohn_-_Symphony_No._4_in_A_major,_Op._90_'Italian'_-_I._Allegro_vivace_(Musopen_Symphony).flac) | Felix Mendelssohn; performed by the Musopen Symphony | [Public domain](https://commons.wikimedia.org/wiki/Template:PD-author) |
 | [Peer Gynt Suite No. 1, Op. 46: Morning Mood](https://commons.wikimedia.org/wiki/File:Musopen_-_Morning.ogg) | Edvard Grieg; performed by the Musopen Symphony Orchestra | [Public domain](https://commons.wikimedia.org/wiki/Template:PD-author) |
+
+## Ebooks
+
+The ebooks in `media/books/` are Standard Ebooks' editions, copied as they are rather than generated, and some renamed to stay Unmatched.
+
+| Work | Author | License | Files |
+| --- | --- | --- | --- |
+| [Frankenstein](https://standardebooks.org/ebooks/mary-shelley/frankenstein) | Mary Shelley; edition by Standard Ebooks | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `books/Mary Shelley/Frankenstein (12)/Frankenstein - Mary Shelley.epub`<br>`books/Frankenstein.epub` |
+| [Moby Dick](https://standardebooks.org/ebooks/herman-melville/moby-dick) | Herman Melville; edition by Standard Ebooks | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `books/Herman Melville - Moby Dick.epub` |
+| [Pride and Prejudice](https://standardebooks.org/ebooks/jane-austen/pride-and-prejudice) | Jane Austen; edition by Standard Ebooks | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `books/Jane Austen/Pride and Prejudice/Jane Austen - Pride and Prejudice.epub`<br>`books/Jane Austen/Pride and Prejudice/Jane Austen - Pride and Prejudice.azw3` |
