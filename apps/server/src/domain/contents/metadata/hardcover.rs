@@ -114,7 +114,8 @@ impl Hardcover {
     /// Returns the ID of the first Book, among the 20 that Hardcover's search finds for the title
     /// and the author, whose title or one of its editions' is the title or one of its parts between
     /// ` - `, and one of whose authors' last name is in the title or the author. None when there's
-    /// none.
+    /// none. The search leaves out the parts that are only a number, such as a series' `01`, unless
+    /// the title has only those, such as `1984`.
     ///
     /// Hardcover's search always answers with popular Books that share a word with the query, such
     /// as summaries of the Book or other Books by its author. Comparing whole titles leaves them
@@ -125,7 +126,25 @@ impl Hardcover {
         title: &str,
         author: Option<&str>,
     ) -> anyhow::Result<Option<HardcoverId>> {
-        let query = author.map_or_else(|| title.to_owned(), |author| format!("{title} {author}"));
+        // Words Hardcover can't find, such as a series' number, make its search miss the Book
+        let is_number = |part: &&str| {
+            part.trim()
+                .chars()
+                .all(|character| character.is_ascii_digit())
+        };
+        let words: Vec<&str> = title
+            .split(TITLE_PART_SEPARATOR)
+            .filter(|part| !is_number(part))
+            .collect();
+        let searched_title = if words.is_empty() {
+            title.to_owned()
+        } else {
+            words.join(" ")
+        };
+        let query = author.map_or_else(
+            || searched_title.clone(),
+            |author| format!("{searched_title} {author}"),
+        );
         let found = self.search_books(&query, NonZeroU32::MIN).await?;
 
         // The file's title, whole and cut at each separator, such as `Frank Herbert - Dune`, and
@@ -134,8 +153,10 @@ impl Hardcover {
             .chain(title.split(TITLE_PART_SEPARATOR))
             .map(comparable)
             .collect();
-        let file_words: HashSet<String> =
-            comparable(&query).split(' ').map(str::to_owned).collect();
+        let file_words: HashSet<String> = comparable(&format!("{title} {}", author.unwrap_or("")))
+            .split(' ')
+            .map(str::to_owned)
+            .collect();
 
         let book = found.hits.into_iter().map(|hit| hit.document).find(|book| {
             let has_title = std::iter::once(&book.title)

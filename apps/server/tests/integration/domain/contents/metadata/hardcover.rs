@@ -336,6 +336,54 @@ async fn find_book_by_title_finds_the_title_and_the_author_in_the_parts_of_a_nam
 }
 
 #[tokio::test]
+async fn find_book_by_title_searches_without_a_series_number_unless_the_title_is_a_number() {
+    let hardcover = FakeHardcover::start().await;
+    let answer = search_page(
+        2,
+        &[
+            book_by(
+                1,
+                "Mistborn: The Final Empire",
+                &["Brandon Sanderson"],
+                &["The Final Empire"],
+            ),
+            book_by(2, "1984", &["George Orwell"], &[]),
+        ],
+    );
+    for query in [
+        "The Final Empire Brandon Sanderson",
+        "George Orwell",
+        "1984 George Orwell",
+    ] {
+        Mock::given(method("POST"))
+            .and(path("/graphql"))
+            .and(body_partial_json(json!({"variables": {"query": query}})))
+            .respond_with(ResponseTemplate::new(200).set_body_json(answer.clone()))
+            .expect(1)
+            .mount(&hardcover.server)
+            .await;
+    }
+    let client = hardcover.client();
+
+    let final_empire = client
+        .find_book_by_title("01 - The Final Empire", Some("Brandon Sanderson"))
+        .await
+        .unwrap();
+    let flat_1984 = client
+        .find_book_by_title("George Orwell - 1984", None)
+        .await
+        .unwrap();
+    let foldered_1984 = client
+        .find_book_by_title("1984", Some("George Orwell"))
+        .await
+        .unwrap();
+
+    assert_eq!(final_empire, Some(HardcoverId::new(1)));
+    assert_eq!(flat_1984, Some(HardcoverId::new(2)));
+    assert_eq!(foldered_1984, Some(HardcoverId::new(2)));
+}
+
+#[tokio::test]
 async fn find_book_by_title_takes_an_author_not_an_illustrator() {
     let hardcover = FakeHardcover::start().await;
     let mut alice = book_by(
