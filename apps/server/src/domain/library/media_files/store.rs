@@ -35,6 +35,25 @@ pub(super) struct SavedMediaFile {
     pub subtitle_files: BTreeMap<String, FileStamp>,
 }
 
+/// A Media File's row, as `list_saved` reads it.
+struct SavedFileRow {
+    id: Uuid,
+    path: String,
+    size: i64,
+    modified_at: jiff_sqlx::Timestamp,
+    changed_at: jiff_sqlx::Timestamp,
+    duration_seconds: f64,
+}
+
+/// A Subtitle File's row, as `list_saved` reads it.
+struct SavedSubtitleFileRow {
+    media_file_id: Uuid,
+    path: String,
+    size: i64,
+    modified_at: jiff_sqlx::Timestamp,
+    changed_at: jiff_sqlx::Timestamp,
+}
+
 /// A file to save as a Media File, with what the disk says of it and what it holds.
 #[derive(Debug)]
 pub(super) struct MediaFileToSave {
@@ -83,35 +102,74 @@ pub(super) async fn list_saved(
     source_id: SourceId,
     paths: Option<&[String]>,
 ) -> anyhow::Result<HashMap<String, SavedMediaFile>> {
-    let files = sqlx::query!(
-        r#"
-        SELECT id, path, size, modified_at, changed_at,
-            extract(epoch FROM duration)::float8 AS "duration_seconds!"
-        FROM media_files
-        WHERE source_id = $1 AND ($2::text[] IS NULL OR path = ANY($2))
-        "#,
-        source_id as SourceId,
-        paths,
-    )
-    .with_operation("SELECT", "media_files")
-    .fetch_all(db)
-    .await
-    .context("failed to list the Source's Media Files")?;
-
-    let subtitle_files = sqlx::query!(
-        r#"
-        SELECT s.media_file_id, s.path, s.size, s.modified_at, s.changed_at
-        FROM subtitle_files s
-        JOIN media_files f ON f.id = s.media_file_id
-        WHERE f.source_id = $1 AND ($2::text[] IS NULL OR f.path = ANY($2))
-        "#,
-        source_id as SourceId,
-        paths,
-    )
-    .with_operation("SELECT", "subtitle_files")
-    .fetch_all(db)
-    .await
-    .context("failed to list the Source's Subtitle Files")?;
+    // A query for each case, rather than one whose filter takes a null, which Postgres's generic
+    // plan for SQLx's prepared statement would read through every Media File of the Source
+    let (files, subtitle_files) = match paths {
+        None => {
+            let files = sqlx::query_as!(
+                SavedFileRow,
+                r#"
+                SELECT id, path, size, modified_at, changed_at,
+                    extract(epoch FROM duration)::float8 AS "duration_seconds!"
+                FROM media_files
+                WHERE source_id = $1
+                "#,
+                source_id as SourceId,
+            )
+            .with_operation("SELECT", "media_files")
+            .fetch_all(db)
+            .await
+            .context("failed to list the Source's Media Files")?;
+            let subtitle_files = sqlx::query_as!(
+                SavedSubtitleFileRow,
+                r#"
+                SELECT s.media_file_id, s.path, s.size, s.modified_at, s.changed_at
+                FROM subtitle_files s
+                JOIN media_files f ON f.id = s.media_file_id
+                WHERE f.source_id = $1
+                "#,
+                source_id as SourceId,
+            )
+            .with_operation("SELECT", "subtitle_files")
+            .fetch_all(db)
+            .await
+            .context("failed to list the Source's Subtitle Files")?;
+            (files, subtitle_files)
+        }
+        Some(paths) => {
+            let files = sqlx::query_as!(
+                SavedFileRow,
+                r#"
+                SELECT id, path, size, modified_at, changed_at,
+                    extract(epoch FROM duration)::float8 AS "duration_seconds!"
+                FROM media_files
+                WHERE source_id = $1 AND path = ANY($2)
+                "#,
+                source_id as SourceId,
+                paths,
+            )
+            .with_operation("SELECT", "media_files")
+            .fetch_all(db)
+            .await
+            .context("failed to list the Source's Media Files")?;
+            let subtitle_files = sqlx::query_as!(
+                SavedSubtitleFileRow,
+                r#"
+                SELECT s.media_file_id, s.path, s.size, s.modified_at, s.changed_at
+                FROM subtitle_files s
+                JOIN media_files f ON f.id = s.media_file_id
+                WHERE f.source_id = $1 AND f.path = ANY($2)
+                "#,
+                source_id as SourceId,
+                paths,
+            )
+            .with_operation("SELECT", "subtitle_files")
+            .fetch_all(db)
+            .await
+            .context("failed to list the Source's Subtitle Files")?;
+            (files, subtitle_files)
+        }
+    };
 
     let mut subtitle_files_by_file: HashMap<Uuid, BTreeMap<String, FileStamp>> = HashMap::new();
     for subtitle_file in subtitle_files {
