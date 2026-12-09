@@ -26,10 +26,6 @@ use crate::{
     utils::filesystem::{extension, stem},
 };
 
-/// The extensions of the video files an import brings in: the three formats WatchClub plays, whose
-/// files index their Keyframes
-const VIDEO_EXTENSIONS: &[&str] = &["avi", "mkv", "mp4"];
-
 /// The extensions of the ebook files an import brings in
 const EBOOK_EXTENSIONS: &[&str] = &["azw", "azw3", "djvu", "epub", "fb2", "mobi", "pdf"];
 
@@ -597,11 +593,6 @@ fn imdb_id_in(text: &str) -> Option<String> {
     Some(found.as_str().to_lowercase())
 }
 
-/// Returns whether the file is a video an import brings in, from its name.
-pub(in crate::domain::sources) fn is_video(file_name: &str) -> bool {
-    extension(file_name).is_some_and(|extension| VIDEO_EXTENSIONS.contains(&extension.as_str()))
-}
-
 /// Returns whether the file is an ebook an import brings in, from its name.
 pub(super) fn is_ebook(file_name: &str) -> bool {
     extension(file_name).is_some_and(|extension| EBOOK_EXTENSIONS.contains(&extension.as_str()))
@@ -1163,20 +1154,6 @@ mod tests {
 
         assert_eq!(ids.tvdb, Some(73_378));
         assert_eq!(PathIds::read("Bonanza [tvdbid=73378]").tvdb, Some(73_378));
-    }
-
-    #[test]
-    fn brings_in_videos_but_not_other_files() {
-        assert!(is_video("The Matrix.mkv"));
-        assert!(is_video("The Matrix.MP4"));
-        assert!(is_video("The Matrix.avi"));
-        // Formats WatchClub doesn't play
-        assert!(!is_video("The Matrix.mov"));
-        assert!(!is_video("The Matrix.webm"));
-        assert!(!is_video("The Matrix.ts"));
-        assert!(!is_video("The Matrix.nfo"));
-        assert!(!is_video("The Matrix.en.srt"));
-        assert!(!is_video("The Matrix"));
     }
 
     #[test]

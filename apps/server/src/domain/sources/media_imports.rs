@@ -17,7 +17,7 @@ use tracing::Level;
 
 use super::{
     Source, SourceId, filesystem,
-    servarr::{ServarrApp, ServarrItemId, radarr, sonarr, sportarr},
+    servarr::{ServarrApp, ServarrItemId, radarr},
 };
 use crate::{
     api_client::HttpClient,
@@ -228,45 +228,17 @@ async fn list_import_candidates(
             app,
             configuration,
         } => {
-            let candidates = match app {
-                ServarrApp::Radarr => {
-                    radarr::list_import_candidates(
-                        db,
-                        encryption_key,
-                        http_client,
-                        *id,
-                        configuration,
-                    )
-                    .await
-                }
-                ServarrApp::Sonarr => {
-                    sonarr::list_import_candidates(
-                        db,
-                        encryption_key,
-                        http_client,
-                        *id,
-                        configuration,
-                    )
-                    .await
-                }
-                ServarrApp::Sportarr => {
-                    sportarr::list_import_candidates(
-                        db,
-                        encryption_key,
-                        http_client,
-                        *id,
-                        configuration,
-                    )
-                    .await
-                }
-            }?;
+            let candidates = app
+                .list_import_candidates(db, encryption_key, http_client, *id, configuration)
+                .await?;
             Ok(videos_watch_club_imports(candidates))
         }
     }
 }
 
-/// Returns the candidates whose file WatchClub imports, by the rule a Filesystem Source's folder
-/// follows: an Automation App downloads whatever format it finds, and lists it all the same.
+/// Returns the candidates whose file WatchClub imports, among the videos an Automation App has:
+/// each one downloads videos only, in whatever format it finds, and lists them all the same, where
+/// a Filesystem Source's folder is read by the same rule.
 fn videos_watch_club_imports(candidates: Vec<ImportCandidate>) -> Vec<ImportCandidate> {
     candidates
         .into_iter()
@@ -274,7 +246,7 @@ fn videos_watch_club_imports(candidates: Vec<ImportCandidate>) -> Vec<ImportCand
             Path::new(&candidate.path)
                 .file_name()
                 .and_then(|name| name.to_str())
-                .is_some_and(filesystem::naming::is_video)
+                .is_some_and(sources::is_video)
         })
         .collect()
 }

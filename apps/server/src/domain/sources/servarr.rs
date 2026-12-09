@@ -28,7 +28,10 @@ use super::{Source, SourceId, SourceType, UpdateSourceError};
 use crate::{
     api_client::{ApiClient, ApiCredentials, ApiCredentialsError, ApiUrl, ApiUrlError, HttpClient},
     db::Pool,
-    domain::contents::{MediaType, metadata::TmdbId},
+    domain::{
+        contents::{MediaType, metadata::TmdbId},
+        library::media_files::ImportCandidate,
+    },
     utils::{
         encryption::{EncryptedSecret, EncryptionKey},
         filesystem::AbsoluteFolder,
@@ -64,6 +67,50 @@ impl ServarrApp {
             Self::Radarr => MediaType::Movie,
             Self::Sonarr => MediaType::TvShowEpisode,
             Self::Sportarr => MediaType::SportsEvent,
+        }
+    }
+
+    /// Returns the files the app has for its Source, which an import brings in: the Movies,
+    /// TV Show Episodes or Sports Events it downloaded, each with what it says they hold.
+    pub(super) async fn list_import_candidates(
+        self,
+        db: &Pool,
+        encryption_key: &EncryptionKey,
+        http_client: &HttpClient,
+        source_id: SourceId,
+        configuration: &ServarrConfiguration,
+    ) -> anyhow::Result<Vec<ImportCandidate>> {
+        match self {
+            Self::Radarr => {
+                radarr::list_import_candidates(
+                    db,
+                    encryption_key,
+                    http_client,
+                    source_id,
+                    configuration,
+                )
+                .await
+            }
+            Self::Sonarr => {
+                sonarr::list_import_candidates(
+                    db,
+                    encryption_key,
+                    http_client,
+                    source_id,
+                    configuration,
+                )
+                .await
+            }
+            Self::Sportarr => {
+                sportarr::list_import_candidates(
+                    db,
+                    encryption_key,
+                    http_client,
+                    source_id,
+                    configuration,
+                )
+                .await
+            }
         }
     }
 
