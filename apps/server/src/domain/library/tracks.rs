@@ -12,6 +12,8 @@ mod titles;
 
 use std::{path::Path, time::Duration};
 
+use anyhow::Context;
+
 use self::{ffprobe::Probe, keyframes::TrackToRead, languages::language_of, titles::Title};
 
 /// The fewest lines per minute of its video a full Text Track has, as a forced one only translates
@@ -126,16 +128,16 @@ pub enum HdrFormat {
 /// no Keyframe: no Player could play it.
 pub(in crate::domain::library) async fn read_video(path: &Path) -> anyhow::Result<VideoContents> {
     let probe = ffprobe::probe(path).await?;
-    let video_tracks = video_tracks(&probe);
+    // What a Player needs comes first: reading the Keyframes of a file no Player could play is a
+    // waste, as it can read the whole file
+    let mut contents = video_contents(&probe)?;
 
     // The Player cuts the video where the track it plays has a Keyframe
-    let keyframes = match default_video_track(&video_tracks) {
-        Some(track) => keyframes::read(path, &probe.format.name, track).await?,
-        // `video_contents` reports that no Player could play the file
-        None => Vec::new(),
-    };
+    let track = default_video_track(&contents.video_tracks)
+        .context("the file has no Video Track to read the Keyframes of")?;
+    contents.keyframes = keyframes::read(path, &contents.format, track).await?;
 
-    video_contents(&probe, video_tracks, keyframes)
+    Ok(contents)
 }
 
 /// Reads the Subtitle File with ffprobe, within 2 minutes, and returns its Text Tracks, corrected
@@ -154,23 +156,25 @@ pub(in crate::domain::library) async fn read_subtitle_file(
     subtitle_file_tracks(&probe, label, video_duration)
 }
 
-/// Returns what ffprobe says the video holds, with its tracks corrected, its Video Tracks and the
-/// Keyframes read from it.
-fn video_contents(
-    probe: &Probe,
-    video_tracks: Vec<VideoTrack>,
-    keyframes: Vec<Keyframe>,
-) -> anyhow::Result<VideoContents> {
+/// Returns what ffprobe says the video holds, with its tracks corrected, and without its
+/// Keyframes, which only reading the file itself gives.
+fn video_contents(probe: &Probe) -> anyhow::Result<VideoContents> {
     let Some(duration) = probe.format.duration() else {
         anyhow::bail!("ffprobe found no duration in the file");
     };
     let Some(bit_rate) = probe.format.bit_rate() else {
         anyhow::bail!("ffprobe found no bit rate in the file");
     };
+
+    let video_tracks: Vec<VideoTrack> = probe
+        .streams
+        .iter()
+        .filter(|stream| stream.is_video())
+        .filter_map(video_track)
+        .collect();
     if video_tracks.is_empty() {
         anyhow::bail!("the file has no video stream");
     }
-
     let audio_tracks: Vec<AudioTrack> = probe
         .streams
         .iter()
@@ -191,18 +195,9 @@ fn video_contents(
         video_tracks,
         audio_tracks,
         text_tracks,
-        keyframes,
+        // Read next: reading them needs the Default Video Track, which these tracks give
+        keyframes: Vec::new(),
     })
-}
-
-/// Returns the Video Tracks of the video's picture streams, in the order the file holds them.
-fn video_tracks(probe: &Probe) -> Vec<VideoTrack> {
-    probe
-        .streams
-        .iter()
-        .filter(|stream| stream.is_video())
-        .filter_map(video_track)
-        .collect()
 }
 
 /// Returns where the video's Default Video Track is, the one the Player plays and the Keyframes
@@ -357,9 +352,7 @@ mod tests {
             "format": {"format_name": "matroska,webm", "duration": "5400.000000", "size": "4050000000"},
         });
         probe["streams"] = streams;
-        let probe: Probe = serde_json::from_value(probe).unwrap();
-        let video_tracks = video_tracks(&probe);
-        video_contents(&probe, video_tracks, Vec::new())
+        video_contents(&serde_json::from_value(probe).unwrap())
     }
 
     /// Returns what ffprobe says of a 4K HEVC stream, with the extra fields.
@@ -736,9 +729,8 @@ mod tests {
             "streams": [video(0, json!({}))],
         }))
         .unwrap();
-        let video_tracks = video_tracks(&probe);
         assert!(
-            video_contents(&probe, video_tracks, Vec::new())
+            video_contents(&probe)
                 .unwrap_err()
                 .to_string()
                 .contains("no duration")

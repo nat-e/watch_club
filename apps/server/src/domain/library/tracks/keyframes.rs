@@ -71,7 +71,7 @@ async fn from_the_matroska_index(
     }
 }
 
-/// Returns whether the file is a Matroska one, which a `WebM` one also is: both write the same index.
+/// Returns whether the file is a Matroska one, as a `WebM` one is: both write the same index.
 fn is_matroska(format: &str) -> bool {
     format
         .split(',')
