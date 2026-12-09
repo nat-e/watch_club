@@ -40,7 +40,7 @@ pub(super) struct Frame {
 
 /// The formats WatchClub imports, each of which indexes its Keyframes its own way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Container {
+pub(super) enum Container {
     /// Matroska and `WebM`, which write the same index
     Matroska,
     /// MP4 and the other ISO base media files, such as MOV
@@ -127,11 +127,25 @@ pub(super) fn as_f64(number: impl Into<i128>) -> f64 {
 }
 
 impl Container {
+    /// Returns the container a file's extension names, such as `mkv`, or None for a video
+    /// WatchClub doesn't import.
+    ///
+    /// An import brings in one extension per container: the formats releases come in, which index
+    /// their Keyframes.
+    pub(super) fn of_extension(extension: &str) -> Option<Self> {
+        match extension {
+            "mkv" => Some(Self::Matroska),
+            "mp4" => Some(Self::Mp4),
+            "avi" => Some(Self::Avi),
+            _ => None,
+        }
+    }
+
     /// Returns the container of a file, from the format names ffprobe gives it, such as
     /// `matroska,webm`, or None for a format WatchClub doesn't read.
     ///
-    /// It reads the formats that `sources` brings in, and nothing else: the two lists change
-    /// together.
+    /// ffprobe names every format of a container's family, of which an import brings in the one
+    /// extension `of_extension` takes: a file named `.mkv` holding `WebM` is read all the same.
     fn of(format: &str) -> Option<Self> {
         format.split(',').find_map(|name| match name {
             "matroska" | "webm" => Some(Self::Matroska),
@@ -588,5 +602,16 @@ mod tests {
         );
         assert_eq!(Container::of("avi"), Some(Container::Avi));
         assert_eq!(Container::of("mpegts"), None);
+    }
+
+    #[test]
+    fn names_the_container_of_the_extensions_watchclub_imports() {
+        assert_eq!(Container::of_extension("mkv"), Some(Container::Matroska));
+        assert_eq!(Container::of_extension("mp4"), Some(Container::Mp4));
+        assert_eq!(Container::of_extension("avi"), Some(Container::Avi));
+        // Formats of the same families, which an import leaves out
+        assert_eq!(Container::of_extension("webm"), None);
+        assert_eq!(Container::of_extension("mov"), None);
+        assert_eq!(Container::of_extension("ts"), None);
     }
 }

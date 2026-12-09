@@ -13,6 +13,7 @@ mod titles;
 use std::{path::Path, time::Duration};
 
 use self::{ffprobe::Probe, languages::language_of, titles::Title};
+use crate::utils::filesystem::extension;
 
 /// The fewest lines per minute of its video a full Text Track has, as a forced one only translates
 /// a few lines. Some full ones have fewer, such as EO's at 2.3, so this count only checks a track
@@ -138,6 +139,14 @@ pub(in crate::domain::library) async fn read_video(path: &Path) -> anyhow::Resul
     let keyframes = keyframes::read(path, &video.probe, video.default_video_track()).await?;
 
     Ok(video.contents(keyframes))
+}
+
+/// Returns whether the file is a video WatchClub imports, from its name: the three formats whose
+/// index gives the Keyframes a Player cuts at, which `keyframes` reads.
+pub(in crate::domain) fn is_video_watch_club_imports(file_name: &str) -> bool {
+    extension(file_name)
+        .and_then(|extension| keyframes::Container::of_extension(&extension))
+        .is_some()
 }
 
 /// Reads the Subtitle File with ffprobe, within 2 minutes, and returns its Text Tracks, corrected
