@@ -1,32 +1,24 @@
-//! The Media Browser: the Instance Administrator looks through every Media File, Unmatched ones
-//! included, 20 at a time, and matches one by hand or removes one.
+//! The Media Browser's list: every Media File, Unmatched ones included, 20 at a time, with what
+//! each one holds and its tracks.
 //!
 //! A page takes a few queries, whatever its size: one counts the files that match, one reads the
-//! page, and one per kind reads its files' Parts and tracks. A match by hand only replaces the
-//! file's Parts, which imports keep, as they only match new files. Removing a Media File leaves its
-//! file on disk: the next import of its Source brings it back as a new file, and matches it again.
+//! page, and one per kind reads its files' Parts and tracks, all in one snapshot.
 
-use std::{
-    collections::{BTreeSet, HashMap},
-    num::NonZeroU32,
-};
+use std::{collections::HashMap, num::NonZeroU32};
 
 use anyhow::Context;
 use jiff::{Timestamp, civil::Date};
 use serde::{Deserialize, Serialize};
 use sqlx::types::Json;
 use sqlx_otel::QueryAnnotateExt;
-use tracing::Level;
 use utoipa::ToSchema;
 
-use super::{MediaFileId, store};
+use super::MediaFileId;
 use crate::{
-    db::Pool,
+    db::{Pool, Transaction},
     domain::{
         accounts::preferences::Locale,
-        contents::{
-            ContentId, ExternalContentId, Image, MediaId, MediaType, matching::MatchedPart,
-        },
+        contents::{ContentId, ExternalContentId, Image, MediaId, MediaType},
         library::tracks::{AudioTrack, TextTrack, VideoTrack},
         sources::SourceId,
     },
@@ -171,28 +163,6 @@ pub struct MediaFileTextTrack {
     pub subtitle_file_path: Option<String>,
 }
 
-/// The reason a match by hand failed.
-#[derive(Debug, thiserror::Error)]
-pub enum MatchByHandError {
-    #[error("no such Media File")]
-    MediaFileNotFound,
-    /// A Media doesn't exist, isn't of the Source's Media Type, or is another Content's than the
-    /// others
-    #[error("a Media doesn't suit the Media File")]
-    UnsuitableMedia,
-    #[error(transparent)]
-    Internal(#[from] anyhow::Error),
-}
-
-/// The reason removing a Media File failed.
-#[derive(Debug, thiserror::Error)]
-pub enum RemoveMediaFileError {
-    #[error("no such Media File")]
-    MediaFileNotFound,
-    #[error(transparent)]
-    Internal(#[from] anyhow::Error),
-}
-
 /// Returns a page of the Media Files that match the query, with their texts in the Locale: the last
 /// page when this one is past it.
 #[tracing::instrument(skip_all, fields(media_files.page = page))]
@@ -203,6 +173,22 @@ pub async fn list(
     locale: Locale,
 ) -> anyhow::Result<MediaFilePage> {
     let words: Vec<&str> = query.search.split_whitespace().collect();
+    let mut transaction = db.begin().await.context("failed to start a transaction")?;
+
+    // One snapshot for the counts, the page and its Parts and tracks, which a match by hand or an
+    // import could otherwise change in between
+    sqlx::query!("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        .with_operation("SET", "transaction")
+        .execute(&mut transaction)
+        .await
+        .context("failed to take a snapshot of the Media Files")?;
+    // Plans for the filters and sort at hand: a plan for any of them, which Postgres keeps for a
+    // statement it prepared often, can't use the indexes that some of them can
+    sqlx::query!("SET LOCAL plan_cache_mode = force_custom_plan")
+        .with_operation("SET", "plan_cache_mode")
+        .execute(&mut transaction)
+        .await
+        .context("failed to plan the Media Files' queries")?;
 
     // Both counts at once, as the Unmatched filter is the only one they don't share
     let counts = sqlx::query!(
@@ -222,7 +208,7 @@ pub async fn list(
         &words as &[&str],
     )
     .with_operation("SELECT", "media_files")
-    .fetch_one(db)
+    .fetch_one(&mut transaction)
     .await
     .context("failed to count the Media Files")?;
     let total_count = if query.only_unmatched {
@@ -235,7 +221,11 @@ pub async fn list(
     let page_count = u32::try_from(total_count.cast_unsigned().div_ceil(u64::from(PAGE_SIZE)))
         .context("the Media Files' pages don't fit in a u32")?;
     let page = page.get().min(page_count.max(1));
-    let media_files = read_page(db, query, &words, page, locale).await?;
+    let media_files = read_page(&mut transaction, query, &words, page, locale).await?;
+    transaction
+        .commit()
+        .await
+        .context("failed to end the snapshot of the Media Files")?;
 
     Ok(MediaFilePage {
         media_files,
@@ -246,131 +236,16 @@ pub async fn list(
     })
 }
 
-/// Matches the Media File by hand: it holds the first Part of each Media in place of its Parts, and
-/// no Media leaves it Unmatched. A Part that doesn't exist yet, such as a Sports Event's, is
-/// created, and a Content that joins the Library gets its date.
-#[tracing::instrument(
-    skip_all,
-    fields(media_file.id = %media_file_id, media.count = media_ids.len()),
-)]
-pub async fn match_by_hand(
-    db: &Pool,
-    media_file_id: MediaFileId,
-    media_ids: &BTreeSet<MediaId>,
-) -> Result<(), MatchByHandError> {
-    let media_ids: Vec<MediaId> = media_ids.iter().copied().collect();
-    let mut transaction = db.begin().await.context("failed to start a transaction")?;
-
-    // Locks the file's Source, as an import's batch does, so that the match takes its turn with the
-    // Source's batches and takes its locks in their order. The file's key share keeps an import
-    // from deleting it meanwhile
-    let media_type = sqlx::query_scalar!(
-        r#"
-        SELECT s.media_type
-        FROM media_files f
-        JOIN sources s ON s.id = f.source_id
-        WHERE f.id = $1
-        FOR NO KEY UPDATE OF s
-        FOR KEY SHARE OF f
-        "#,
-        media_file_id as MediaFileId,
-    )
-    .with_operation("SELECT", "media_files")
-    .fetch_optional(&mut transaction)
-    .await
-    .context("failed to lock the Media File's Source")?
-    .ok_or(MatchByHandError::MediaFileNotFound)?;
-
-    let is_suitable = sqlx::query_scalar!(
-        r#"
-        SELECT count(*) = cardinality($1::uuid[]) AND count(DISTINCT content_id) <= 1
-            AS "is_suitable!"
-        FROM media
-        WHERE id = ANY($1) AND media_type = $2
-        "#,
-        &media_ids as &[MediaId],
-        media_type as MediaType,
-    )
-    .with_operation("SELECT", "media")
-    .fetch_one(&mut transaction)
-    .await
-    .context("failed to check the Media to match")?;
-    if !is_suitable {
-        return Err(MatchByHandError::UnsuitableMedia);
-    }
-
-    sqlx::query!(
-        "DELETE FROM media_file_parts WHERE media_file_id = $1",
-        media_file_id as MediaFileId,
-    )
-    .with_operation("DELETE", "media_file_parts")
-    .execute(&mut transaction)
-    .await
-    .context("failed to unlink the Media File from its Parts")?;
-    let first_parts: Vec<MatchedPart> = media_ids
-        .iter()
-        .map(|media_id| MatchedPart {
-            media_id: *media_id,
-            number: 1,
-            name: None,
-        })
-        .collect();
-    let held_parts: Vec<store::FilePart> = first_parts
-        .iter()
-        .map(|part| (media_file_id.0, part))
-        .collect();
-    store::save_parts(&mut transaction, &held_parts).await?;
-
-    transaction
-        .commit()
-        .await
-        .context("failed to match the Media File by hand")?;
-    // So that a wrong match can be traced back
-    tracing::event!(
-        name: "library.media_file.matched_by_hand",
-        Level::INFO,
-        media_file.id = %media_file_id,
-        media.ids = ?media_ids,
-        "matched a Media File by hand",
-    );
-    Ok(())
-}
-
-/// Deletes the Media File, with its tracks and Subtitle Files. Its file stays on disk, and the next
-/// Media Import of its Source brings it back.
-#[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
-pub async fn remove(db: &Pool, media_file_id: MediaFileId) -> Result<(), RemoveMediaFileError> {
-    let deleted = sqlx::query!(
-        "DELETE FROM media_files WHERE id = $1",
-        media_file_id as MediaFileId,
-    )
-    .with_operation("DELETE", "media_files")
-    .execute(db)
-    .await
-    .context("failed to delete the Media File")?;
-    if deleted.rows_affected() == 0 {
-        return Err(RemoveMediaFileError::MediaFileNotFound);
-    }
-
-    tracing::event!(
-        name: "library.media_file.removed",
-        Level::INFO,
-        media_file.id = %media_file_id,
-        "removed a Media File, whose file stays on disk",
-    );
-    Ok(())
-}
-
 /// Returns the page of the Media Files that match the query, whose paths have every word, with
 /// their Parts and tracks.
 async fn read_page(
-    db: &Pool,
+    transaction: &mut Transaction,
     query: &MediaFileQuery,
     words: &[&str],
     page: u32,
     locale: Locale,
 ) -> anyhow::Result<Vec<MediaFile>> {
-    let offset = i64::from((page - 1) * PAGE_SIZE);
+    let offset = i64::from(page - 1) * i64::from(PAGE_SIZE);
 
     // A file's Content is that of any Part it holds, as they're all of one Content. Its sort key is
     // that Content's title, or its file's name when it's Unmatched, in Unicode's root collation, as
@@ -379,29 +254,26 @@ async fn read_page(
         r#"
         WITH listed AS (
             SELECT f.id, f.source_id, f.path, f.size, f.format, f.duration, f.bit_rate,
-                (
-                    SELECT m.content_id
-                    FROM media_file_parts fp
-                    JOIN media_parts p ON p.id = fp.media_part_id
-                    JOIN media m ON m.id = p.media_id
-                    WHERE fp.media_file_id = f.id
-                    LIMIT 1
-                ) AS content_id
+                held.content_id, l.title, l.poster,
+                coalesce(l.title, substring(f.path FROM '[^/]*$')) COLLATE "und-x-icu"
+                    AS title_key
             FROM media_files f
+            LEFT JOIN LATERAL (
+                SELECT m.content_id
+                FROM media_file_parts fp
+                JOIN media_parts p ON p.id = fp.media_part_id
+                JOIN media m ON m.id = p.media_id
+                WHERE fp.media_file_id = f.id
+                LIMIT 1
+            ) held ON true
+            LEFT JOIN content_localizations l
+                ON l.content_id = held.content_id AND l.locale = $4
             WHERE ($1::uuid IS NULL OR f.source_id = $1)
                 AND NOT EXISTS (
                     SELECT FROM unnest($2::text[]) AS word
                     WHERE strpos(lower(f.path), lower(word)) = 0
                 )
-        ),
-        titled AS (
-            SELECT listed.*, l.title, l.poster,
-                coalesce(l.title, substring(listed.path FROM '[^/]*$')) COLLATE "und-x-icu"
-                    AS title_key
-            FROM listed
-            LEFT JOIN content_localizations l
-                ON l.content_id = listed.content_id AND l.locale = $4
-            WHERE NOT $3 OR listed.content_id IS NULL
+                AND (NOT $3 OR held.content_id IS NULL)
         )
         SELECT f.id AS "id!: MediaFileId", f.source_id AS "source_id!: SourceId",
             s.media_type AS "media_type!", f.path AS "path!", f.size AS "size!",
@@ -410,7 +282,7 @@ async fn read_page(
             c.id AS "content_id?", c.content_type AS "content_type?",
             c.main_external_id AS "main_external_id?", f.title AS "title?",
             f.poster AS "poster?: Json<Image>", c.release_date AS "release_date?"
-        FROM titled f
+        FROM listed f
         JOIN sources s ON s.id = f.source_id
         LEFT JOIN contents c ON c.id = f.content_id
         ORDER BY
@@ -432,13 +304,13 @@ async fn read_page(
         offset,
     )
     .with_operation("SELECT", "media_files")
-    .fetch_all(db)
+    .fetch_all(&mut *transaction)
     .await
     .context("failed to read a page of the Media Files")?;
 
     let file_ids: Vec<MediaFileId> = rows.iter().map(|row| row.id).collect();
-    let mut parts = read_parts(db, &file_ids, locale).await?;
-    let mut tracks = read_tracks(db, &file_ids).await?;
+    let mut parts = read_parts(transaction, &file_ids, locale).await?;
+    let mut tracks = read_tracks(transaction, &file_ids).await?;
 
     rows.into_iter()
         .map(|row| {
@@ -479,7 +351,7 @@ async fn read_page(
 /// Returns the Parts each of the Media Files holds, in watching order, with their Media's titles in
 /// the Locale.
 async fn read_parts(
-    db: &Pool,
+    transaction: &mut Transaction,
     file_ids: &[MediaFileId],
     locale: Locale,
 ) -> anyhow::Result<HashMap<MediaFileId, Vec<HeldPart>>> {
@@ -498,7 +370,7 @@ async fn read_parts(
         locale as Locale,
     )
     .with_operation("SELECT", "media_file_parts")
-    .fetch_all(db)
+    .fetch_all(&mut *transaction)
     .await
     .context("failed to read the Parts the Media Files hold")?;
 
@@ -527,7 +399,7 @@ struct FileTracks {
 /// Returns the Video, Audio and Text Tracks of each of the Media Files, in their order in their
 /// files, with the video's Text Tracks before its Subtitle Files'.
 async fn read_tracks(
-    db: &Pool,
+    transaction: &mut Transaction,
     file_ids: &[MediaFileId],
 ) -> anyhow::Result<HashMap<MediaFileId, FileTracks>> {
     let mut tracks: HashMap<MediaFileId, FileTracks> = HashMap::new();
@@ -543,7 +415,7 @@ async fn read_tracks(
         file_ids as &[MediaFileId],
     )
     .with_operation("SELECT", "video_tracks")
-    .fetch_all(db)
+    .fetch_all(&mut *transaction)
     .await
     .context("failed to read the Video Tracks")?;
     for row in video_tracks {
@@ -577,7 +449,7 @@ async fn read_tracks(
         file_ids as &[MediaFileId],
     )
     .with_operation("SELECT", "audio_tracks")
-    .fetch_all(db)
+    .fetch_all(&mut *transaction)
     .await
     .context("failed to read the Audio Tracks")?;
     for row in audio_tracks {
@@ -610,7 +482,7 @@ async fn read_tracks(
         file_ids as &[MediaFileId],
     )
     .with_operation("SELECT", "text_tracks")
-    .fetch_all(db)
+    .fetch_all(&mut *transaction)
     .await
     .context("failed to read the Text Tracks")?;
     for row in text_tracks {

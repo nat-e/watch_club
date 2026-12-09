@@ -99,6 +99,52 @@ export function formatRelativeTime(time: string, language: string, now = Date.no
   return format.format(Math.round(seconds / length), unit);
 }
 
+/** A language, as the apps show it: its name and a flag. */
+export interface LanguageFacts {
+  /** Its name in the app's language, such as "French" or "Canadian French" */
+  name: string;
+  /** The emoji flag of its country, or of the country that speaks it most, such as 🇫🇷 */
+  flag: string;
+}
+
+/**
+ * Returns the name in `appLanguage` and the flag of a language, from its BCP 47 tag, such as `fr`
+ * or `pt-BR`, or null for a tag the platform doesn't know.
+ */
+export function languageFacts(tag: string, appLanguage: string): LanguageFacts | null {
+  try {
+    const name = new Intl.DisplayNames([appLanguage], {type: 'language'}).of(tag);
+    // Adds the likeliest script and country, as `fr-Latn-FR` for `fr`. A region that's no
+    // country, such as 419 for Latin America, has no flag: the language's likeliest country's
+    // stands for it
+    const locale = new Intl.Locale(tag);
+    let country = locale.maximize().region;
+    if (country !== undefined && !/^[A-Z]{2}$/i.test(country)) {
+      country = new Intl.Locale(locale.language).maximize().region;
+    }
+    if (name === undefined || country === undefined) {
+      return null;
+    }
+    return {name, flag: flagEmoji(country)};
+  } catch (error) {
+    // A tag that isn't a language
+    if (error instanceof RangeError) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+/** Returns a country's flag emoji, from its ISO 3166-1 code: the regional indicators of its letters. */
+function flagEmoji(country: string): string {
+  const regionalIndicatorA = 0x1f1e6;
+  return String.fromCodePoint(
+    ...[...country.toUpperCase()].map(
+      letter => regionalIndicatorA + letter.charCodeAt(0) - 'A'.charCodeAt(0),
+    ),
+  );
+}
+
 /** Returns the name of each Locale in the app's language, for Users to pick theirs. */
 export function useLocaleNames(): Record<Locale, string> {
   const {t} = useTranslation('core');

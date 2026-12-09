@@ -15,6 +15,7 @@ import {useId, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
 import {SearchResultSummary, SearchStatus} from '@/components/contents/search-results';
+import {LoadMore} from '@/components/load-more';
 import {ScrollRow} from '@/components/scroll-row';
 import {Button} from '@/components/ui/button';
 import {Checkbox} from '@/components/ui/checkbox';
@@ -80,6 +81,8 @@ function MatchSteps({mediaFile, onMatched}: {mediaFile: MediaFile; onMatched: ()
   if (picked) {
     return (
       <PickedContent
+        // Each Content starts with its own selection
+        key={`${picked.content_type}/${picked.external_id}`}
         mediaFile={mediaFile}
         picked={picked}
         onBack={() => {
@@ -106,14 +109,7 @@ function ContentSearch({
 }) {
   const {t} = useTranslation(['web', 'core']);
   const {text, setText, query, scope, search} = matchSearch;
-  const placeholders: Record<MediaFile['media_type'], string> = {
-    movie: t($ => $.web.mediaBrowser.searchTitle, {context: 'movie'}),
-    // biome-ignore-start lint/style/useNamingConvention: the API's Media Types are snake_case
-    tv_show_episode: t($ => $.web.mediaBrowser.searchTitle, {context: 'tvShowEpisode'}),
-    sports_event: t($ => $.web.mediaBrowser.searchTitle, {context: 'sportsEvent'}),
-    // biome-ignore-end lint/style/useNamingConvention: the API's Media Types are snake_case
-    ebook: t($ => $.web.mediaBrowser.searchTitle, {context: 'ebook'}),
-  };
+  const texts = useMatchSearchTexts();
   return (
     <>
       <InputGroup>
@@ -126,20 +122,26 @@ function ContentSearch({
           onChange={event => {
             setText(event.target.value);
           }}
-          placeholder={placeholders[mediaType]}
+          placeholder={texts[mediaType].placeholder}
           aria-label={t($ => $.core.search.search)}
           autoComplete="off"
           autoFocus
         />
       </InputGroup>
       <div className="-mx-2 min-h-0 flex-1 overflow-y-auto px-2">
-        <SearchStatus
-          status={search.status}
-          scope={scope}
-          query={query}
-          count={search.results.length}
-          retry={search.retry}
-        />
+        {search.status === 'idle' ? (
+          <p className="p-6 text-center text-sm text-balance text-muted-foreground">
+            {texts[mediaType].hint}
+          </p>
+        ) : (
+          <SearchStatus
+            status={search.status}
+            scope={scope}
+            query={query}
+            count={search.results.length}
+            retry={search.retry}
+          />
+        )}
         {search.results.length > 0 && (
           <ul className="flex flex-col">
             {search.results.map(result => (
@@ -158,6 +160,9 @@ function ContentSearch({
             ))}
           </ul>
         )}
+        {/* Also when the first pages have none of the file's Content Type, as a search for Movies
+            also finds TV Shows */}
+        {search.hasMore && <LoadMore loadMore={search.loadMore} loadedPages={search.loadedPages} />}
       </div>
       <DialogFooter>
         <DialogClose render={<Button variant="secondary" />}>
@@ -166,6 +171,34 @@ function ContentSearch({
       </DialogFooter>
     </>
   );
+}
+
+/** The texts of a match search for each Media Type: the field's placeholder, and its hint. */
+function useMatchSearchTexts(): Record<
+  MediaFile['media_type'],
+  {placeholder: string; hint: string}
+> {
+  const {t} = useTranslation('web');
+  return {
+    movie: {
+      placeholder: t($ => $.web.mediaBrowser.searchTitle, {context: 'movie'}),
+      hint: t($ => $.web.mediaBrowser.searchHint, {context: 'movie'}),
+    },
+    // biome-ignore-start lint/style/useNamingConvention: the API's Media Types are snake_case
+    tv_show_episode: {
+      placeholder: t($ => $.web.mediaBrowser.searchTitle, {context: 'tvShowEpisode'}),
+      hint: t($ => $.web.mediaBrowser.searchHint, {context: 'tvShowEpisode'}),
+    },
+    sports_event: {
+      placeholder: t($ => $.web.mediaBrowser.searchTitle, {context: 'sportsEvent'}),
+      hint: t($ => $.web.mediaBrowser.searchHint, {context: 'sportsEvent'}),
+    },
+    // biome-ignore-end lint/style/useNamingConvention: the API's Media Types are snake_case
+    ebook: {
+      placeholder: t($ => $.web.mediaBrowser.searchTitle, {context: 'ebook'}),
+      hint: t($ => $.web.mediaBrowser.searchHint, {context: 'ebook'}),
+    },
+  };
 }
 
 /**
@@ -203,7 +236,7 @@ function PickedContent({
         <SearchResultSummary result={picked} />
       </div>
       <div className="-mx-2 min-h-0 flex-1 overflow-y-auto px-2">
-        <PickedMedia matching={matching} />
+        <PickedMedia matching={matching} contentType={picked.content_type} />
       </div>
       <DialogFooter>
         <Button variant="secondary" onClick={onBack} className="sm:mr-auto">
@@ -226,9 +259,26 @@ function PickedContent({
   );
 }
 
-/** What there is to pick of the Content: its TV Show Episodes, or why there's none to show yet. */
-function PickedMedia({matching}: {matching: MatchToContent}) {
+/**
+ * The Content's TV Show Episodes to tick, or the rows that show while they load, or the failure to
+ * load them.
+ */
+function PickedMedia({
+  matching,
+  contentType,
+}: {
+  matching: MatchToContent;
+  contentType: SearchResult['content_type'];
+}) {
   const {t} = useTranslation(['web', 'core']);
+  const loadFailures: Record<SearchResult['content_type'], string> = {
+    movie: t($ => $.core.contents.loadFailed, {context: 'movie'}),
+    // biome-ignore lint/style/useNamingConvention: the API's Content Types are snake_case
+    tv_show: t($ => $.web.mediaBrowser.episodesFailed),
+    // biome-ignore lint/style/useNamingConvention: the API's Content Types are snake_case
+    sports_event: t($ => $.core.contents.loadFailed, {context: 'sportsEvent'}),
+    book: t($ => $.core.contents.loadFailed, {context: 'book'}),
+  };
   switch (matching.status) {
     case 'loading':
       return (
@@ -248,7 +298,7 @@ function PickedMedia({matching}: {matching: MatchToContent}) {
             <EmptyMedia variant="icon">
               <TriangleAlertIcon />
             </EmptyMedia>
-            <EmptyDescription>{t($ => $.core.errors.somethingWentWrong)}</EmptyDescription>
+            <EmptyDescription>{loadFailures[contentType]}</EmptyDescription>
           </EmptyHeader>
           <Button variant="secondary" size="sm" onClick={matching.retry}>
             {t($ => $.core.controls.tryAgain)}
@@ -273,7 +323,7 @@ function PickedMedia({matching}: {matching: MatchToContent}) {
 
 /** A TV Show's seasons, then the Episodes of the one shown, which the file holds when ticked. */
 function EpisodePicker({matching}: {matching: MatchToContent}) {
-  const {t} = useTranslation('core');
+  const {t} = useTranslation(['web', 'core']);
   const checkboxIdPrefix = useId();
   const {seasons, season, pickSeason, selectedMediaIds, toggleMedia} = matching;
   if (!season) {
@@ -284,7 +334,7 @@ function EpisodePicker({matching}: {matching: MatchToContent}) {
     <div className="flex flex-col gap-3">
       {seasons.length > 1 ? (
         <RadioGroup
-          aria-label={t($ => $.core.contents.episodes)}
+          aria-label={t($ => $.web.mediaBrowser.seasons)}
           value={season.number}
           onValueChange={number => {
             pickSeason(number);

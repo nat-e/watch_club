@@ -1,7 +1,8 @@
 import {FieldGroup} from '@expo/ui';
 import {useQuery} from '@tanstack/react-query';
 import type {LibrarySort} from '@watchclub/api';
-import {originalLanguage, useGenreNames} from '@watchclub/core/contents/content';
+import {useGenreNames} from '@watchclub/core/contents/content';
+import {languageFacts} from '@watchclub/core/l10n';
 import {
   clearFilters,
   filterChoicesQuery,
@@ -100,7 +101,7 @@ export default function BrowseFilters() {
         <FieldGroup.Section title={t($ => $.core.browse.originalLanguage)}>
           {checkRows({
             options: choices.original_languages.map(code => {
-              const language = originalLanguage(code, i18n.language);
+              const language = languageFacts(code, i18n.language);
               return {
                 value: code,
                 label: language ? `${language.flag} ${language.name}` : code.toUpperCase(),

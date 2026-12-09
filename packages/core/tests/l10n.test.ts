@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {createI18n, formatRelativeTime, negotiateLocale} from '../src/l10n';
+import {createI18n, formatRelativeTime, languageFacts, negotiateLocale} from '../src/l10n';
 
 declare module 'i18next' {
   interface ResourceNamespaceMap {
@@ -48,5 +48,20 @@ describe('formatRelativeTime', () => {
   it('names the nearest days', () => {
     expect(formatRelativeTime('2026-11-19T12:00:00Z', 'en-US', now)).toBe('yesterday');
     expect(formatRelativeTime('2026-11-20T12:00:00Z', 'en-US', now)).toBe('now');
+  });
+});
+
+describe('languageFacts', () => {
+  it('names a language and flags its country, or the one that speaks it most', () => {
+    expect(languageFacts('fr', 'en-US')).toEqual({name: 'French', flag: '🇫🇷'});
+    expect(languageFacts('pt-BR', 'fr-FR')?.flag).toBe('🇧🇷');
+  });
+
+  it("flags a region that's no country with the language's likeliest country", () => {
+    expect(languageFacts('es-419', 'en-US')?.flag).toBe('🇪🇸');
+  });
+
+  it("has nothing for a tag that isn't a language", () => {
+    expect(languageFacts('not a language', 'en-US')).toBeNull();
   });
 });

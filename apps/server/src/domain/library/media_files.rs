@@ -14,7 +14,9 @@
 //! same file.
 //!
 //! The Instance Administrator looks through the Media Files in the Media Browser, and fixes them:
-//! see `browser`.
+//! a match by hand only replaces a file's Parts, which imports keep, as they only match new files.
+//! Removing a Media File leaves its file on disk: the next import of its Source brings it back as a
+//! new file, and matches it again.
 
 mod browser;
 mod disk;
@@ -31,13 +33,15 @@ use tracing::Level;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-pub use self::browser::{
-    HeldPart, MatchByHandError, MediaFile, MediaFileContent, MediaFilePage, MediaFileQuery,
-    MediaFileSort, MediaFileTextTrack, RemoveMediaFileError, SortDirection, list, match_by_hand,
-    remove,
-};
 use self::store::{
     FileContents, FileUpdate, MediaFileToSave, RemovedCounts, SavedMediaFile, SubtitleFileToSave,
+};
+pub use self::{
+    browser::{
+        HeldPart, MediaFile, MediaFileContent, MediaFilePage, MediaFileQuery, MediaFileSort,
+        MediaFileTextTrack, SortDirection, list,
+    },
+    store::{MatchByHandError, RemoveMediaFileError, match_by_hand, remove},
 };
 use super::tracks;
 use crate::{

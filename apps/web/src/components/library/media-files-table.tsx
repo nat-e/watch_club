@@ -1,5 +1,5 @@
 import type {MediaFile, MediaFilePage, MediaFileSort} from '@watchclub/api';
-import type {OriginalLanguage} from '@watchclub/core/contents/content';
+import type {LanguageFacts} from '@watchclub/core/l10n';
 import {
   type MediaBrowserQuery,
   mediaFileFacts,
@@ -231,7 +231,7 @@ function MediaFileRow({
 }
 
 /** The flags of the first languages, named on hover, then the number of the others. */
-function LanguageFlags({languages}: {languages: readonly OriginalLanguage[]}) {
+function LanguageFlags({languages}: {languages: readonly LanguageFacts[]}) {
   if (languages.length === 0) {
     // i18next-instrument-ignore: a dash for none, the same in every language
     return <span className="text-xs text-subtle-foreground">—</span>;
@@ -257,7 +257,7 @@ function LanguageFlags({languages}: {languages: readonly OriginalLanguage[]}) {
 }
 
 /**
- * Where the page is among the others, and buttons to the first and last pages and those next to
+ * The page's place among the others, and the buttons to the first and last pages and those next to
  * this one. Narrow tables show this page's number in place of the buttons.
  */
 function Pagination({

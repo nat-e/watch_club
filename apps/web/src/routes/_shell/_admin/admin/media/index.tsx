@@ -186,7 +186,7 @@ function MediaFilesList({
   );
 }
 
-/** What the Media Browser shows before any import brought a file in: a link to the Sources. */
+/** The Media Browser before any import brought a file in, with a link to the Sources. */
 function NoMediaFiles() {
   const {t} = useTranslation('web');
   return (

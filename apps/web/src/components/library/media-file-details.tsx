@@ -1,6 +1,6 @@
 import {useMutation} from '@tanstack/react-query';
 import type {MediaFile} from '@watchclub/api';
-import type {OriginalLanguage} from '@watchclub/core/contents/content';
+import type {LanguageFacts} from '@watchclub/core/l10n';
 import {
   type MediaFileFacts,
   mediaFileFacts,
@@ -127,6 +127,7 @@ export function MediaFileDetails({
       <MatchMediaFileDialog mediaFile={mediaFile} open={isMatching} onOpenChange={setIsMatching} />
       <DeleteDialog
         title={t($ => $.web.mediaBrowser.removeDialog.title)}
+        confirmLabel={t($ => $.web.mediaBrowser.remove)}
         description={t($ => $.web.mediaBrowser.removeDialog.description)}
         deletedMessage={t($ => $.web.mediaBrowser.removeDialog.removed)}
         onDelete={async () => {
@@ -266,7 +267,7 @@ function TrackRow({
   children,
 }: {
   /** Null when the file doesn't say */
-  language: OriginalLanguage | null;
+  language: LanguageFacts | null;
   children: ReactNode;
 }) {
   const {t} = useTranslation('web');

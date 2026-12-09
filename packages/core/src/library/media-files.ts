@@ -12,29 +12,24 @@ import {
 } from '@tanstack/react-query';
 import * as api from '@watchclub/api';
 import {useState} from 'react';
-import {
-  contentQuery,
-  type OriginalLanguage,
-  originalLanguage,
-  releaseText,
-} from '../contents/content';
+import {contentQuery, releaseText} from '../contents/content';
 import {episodeCode, groupMedia, type MediaGroup, mediaQuery} from '../contents/media';
 import {type Search, useSearch, useTypedQuery} from '../contents/search';
-import {formatRelativeTime} from '../l10n';
+import {formatRelativeTime, type LanguageFacts, languageFacts} from '../l10n';
 import {sourcesQuery} from '../sources/sources';
 import {reloadLibrary} from './browse';
 
 /** The Media Browser's search and filters. An empty one keeps every file. */
 export interface MediaFileFilters {
-  /** Keeps the files whose path has every word, in any order and any case */
+  /** The words that the kept files' paths all have, in any order and any case */
   search: string;
-  /** Keeps the files of the Source with this ID */
+  /** The ID of the Source whose files it keeps */
   sourceId: string | null;
-  /** Keeps the Unmatched files */
+  /** Whether it keeps only the Unmatched files */
   unmatched: boolean;
 }
 
-/** What the Media Browser shows, as its URL holds it. */
+/** The Media Browser's search, filters, sort, page and selected file, as its URL holds them. */
 export interface MediaBrowserQuery extends MediaFileFilters {
   sort: api.MediaFileSort;
   /** Whether the sort goes the other way than it starts: the oldest first for Added, Z to A for Title */
@@ -114,23 +109,22 @@ export function clearFilters(query: MediaBrowserQuery): MediaBrowserQuery {
 
 /** Returns the query of the page of Media Files, which keeps the last page while the next loads. */
 export function mediaFilesQuery(query: MediaBrowserQuery) {
-  // biome-ignore-start lint/style/useNamingConvention: the API's parameters are snake_case
-  const options = {
+  const options = api.listMediaFilesOptions({
     query: {
       search: query.search,
+      // biome-ignore lint/style/useNamingConvention: the API's parameters are snake_case
       source_id: query.sourceId ?? undefined,
       unmatched: query.unmatched,
       sort: query.sort,
       direction: sortDirection(query),
       page: query.page,
     },
-  };
-  // biome-ignore-end lint/style/useNamingConvention: the API's parameters are snake_case
-  return queryOptions({...api.listMediaFilesOptions(options), placeholderData: keepPreviousData});
+  });
+  return queryOptions({...options, placeholderData: keepPreviousData});
 }
 
-/** Where a page of the Media Browser is among the others, as its footer shows it. */
-export interface MediaFilesPagination {
+/** A page's place among the Media Browser's others, as its footer shows it. */
+interface MediaFilesPagination {
   /** The positions of the page's first and last files among all of them, from 1, such as 21 and 40 */
   firstPosition: number;
   lastPosition: number;
@@ -143,7 +137,7 @@ export interface MediaFilesPagination {
   pages: Array<number | null>;
 }
 
-/** Returns where the page is among the others. */
+/** Returns the page's place among the others. */
 export function mediaFilesPagination(page: api.MediaFilePage): MediaFilesPagination {
   const pageCount = Math.max(1, Math.ceil(page.total_count / page.page_size));
   const firstPosition = (page.page - 1) * page.page_size + 1;
@@ -189,31 +183,33 @@ export interface MediaFileFacts {
   audioTracks: AudioTrackFacts[];
   subtitleTracks: SubtitleTrackFacts[];
   /** The languages of its Audio Tracks, each once */
-  audioLanguages: OriginalLanguage[];
+  audioLanguages: LanguageFacts[];
   /** The languages of its Text Tracks, each once */
-  subtitleLanguages: OriginalLanguage[];
+  subtitleLanguages: LanguageFacts[];
   /** Such as "4.2 GB" */
   size: string;
   /** When an import first brought it in, such as "3 days ago" */
   added: string;
 }
 
-/** What the Media Browser shows of an Audio Track. */
-export interface AudioTrackFacts {
+/** The facts the Media Browser shows of an Audio Track. */
+interface AudioTrackFacts {
   /** Null when the file doesn't say */
-  language: OriginalLanguage | null;
+  language: LanguageFacts | null;
   /** Such as `eac3` */
   codec: string;
   /** Such as "5.1" */
   channels: string | null;
 }
 
-/** What the Media Browser shows of a Text Track. */
-export interface SubtitleTrackFacts {
+/** The facts the Media Browser shows of a Text Track. */
+interface SubtitleTrackFacts {
   /** Null when the file doesn't say */
-  language: OriginalLanguage | null;
+  language: LanguageFacts | null;
   isDefault: boolean;
+  /** Whether it only translates what the audio's language doesn't cover */
   isForced: boolean;
+  /** Whether it also describes sounds, for deaf and hard of hearing viewers */
   isSdh: boolean;
 }
 
@@ -223,13 +219,13 @@ export function mediaFileFacts(mediaFile: api.MediaFile, language: string): Medi
   const mainVideoTrack =
     mediaFile.video_tracks.find(track => track.is_default) ?? mediaFile.video_tracks[0];
   const trackLanguage = (code: string | null) =>
-    code === null ? null : originalLanguage(code, language);
-  const audioTracks = mediaFile.audio_tracks.map(track => ({
+    code === null ? null : languageFacts(code, language);
+  const audioTracks = mediaFile.audio_tracks.map<AudioTrackFacts>(track => ({
     language: trackLanguage(track.language),
     codec: track.codec,
     channels: track.channels === null ? null : channelsName(track.channels),
   }));
-  const subtitleTracks = mediaFile.text_tracks.map(track => ({
+  const subtitleTracks = mediaFile.text_tracks.map<SubtitleTrackFacts>(track => ({
     language: trackLanguage(track.language),
     isDefault: track.is_default,
     isForced: track.is_forced,
@@ -298,9 +294,9 @@ function channelsName(channels: number): string {
 }
 
 /** Returns the languages each once, in order, without the unknown ones. */
-function uniqueLanguages(languages: ReadonlyArray<OriginalLanguage | null>): OriginalLanguage[] {
+function uniqueLanguages(languages: ReadonlyArray<LanguageFacts | null>): LanguageFacts[] {
   const names = new Set<string>();
-  return languages.filter((language): language is OriginalLanguage => {
+  return languages.filter((language): language is LanguageFacts => {
     if (language === null || names.has(language.name)) {
       return false;
     }
@@ -387,7 +383,7 @@ export interface MatchToContent {
   content?: api.Content;
   /** A TV Show's seasons and their Episodes; none for other Content, which has one Media */
   seasons: MediaGroup[];
-  /** The season shown: the one the User picked, else the file's, else the first */
+  /** The season shown: the one the User picked, else the one of the Media selected at first, else the first */
   season?: MediaGroup;
   /** Shows the season with this number */
   pickSeason: (number: number) => void;
@@ -410,7 +406,10 @@ export interface MatchToContent {
   retry: () => void;
 }
 
-/** Returns a match by hand of the Media File to the Media of the Content. */
+/**
+ * Returns a match by hand of the Media File to the Media of the Content. What the User ticks lasts
+ * as long as the component that calls it: key that component by the picked Content.
+ */
 export function useMatchToContent(
   mediaFile: api.MediaFile,
   picked: api.ExternalContentId,
@@ -429,15 +428,17 @@ export function useMatchToContent(
   const holdsPickedContent =
     mediaFile.content?.content_type === picked.content_type &&
     mediaFile.content.external_id === picked.external_id;
-  let fileMediaIds: ReadonlySet<string> = new Set();
+  let defaultMediaIds: ReadonlySet<string> = new Set();
   if (holdsPickedContent) {
-    fileMediaIds = new Set(mediaFile.parts.map(part => part.media_id));
+    defaultMediaIds = new Set(mediaFile.parts.map(part => part.media_id));
   } else if (allMedia.length === 1 && allMedia[0]) {
-    fileMediaIds = new Set([allMedia[0].id]);
+    defaultMediaIds = new Set([allMedia[0].id]);
   }
-  const selectedMediaIds = ticked ?? fileMediaIds;
+  const selectedMediaIds = ticked ?? defaultMediaIds;
   const seasons = groupMedia(allMedia);
-  const fileSeason = seasons.find(season => season.media.some(each => fileMediaIds.has(each.id)));
+  const defaultSeason = seasons.find(season =>
+    season.media.some(each => defaultMediaIds.has(each.id)),
+  );
 
   let status: MatchToContent['status'] = 'loading';
   if (content.isError || media.isError) {
@@ -450,7 +451,7 @@ export function useMatchToContent(
     status,
     content: content.data,
     seasons,
-    season: seasons.find(season => season.number === pickedSeason) ?? fileSeason ?? seasons[0],
+    season: seasons.find(season => season.number === pickedSeason) ?? defaultSeason ?? seasons[0],
     pickSeason: setPickedSeason,
     selectedMediaIds,
     toggleMedia: mediaId => {

@@ -19,14 +19,17 @@ import {Button} from '@/components/ui/button';
  */
 export function DeleteDialog({
   title,
+  confirmLabel = title,
   description,
   deletedMessage,
   onDelete,
   open,
   onOpenChange,
 }: {
-  /** The dialog's title, which its button repeats, such as "Delete user" */
+  /** The dialog's title, such as "Delete user" */
   title: string;
+  /** The button that deletes, the title by default */
+  confirmLabel?: string;
   /** The consequences of deleting, which the User reads before confirming */
   description: string;
   /** The toast once deleted, such as "User deleted" */
@@ -70,7 +73,7 @@ export function DeleteDialog({
               void confirmDeletion();
             }}
           >
-            {title}
+            {confirmLabel}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

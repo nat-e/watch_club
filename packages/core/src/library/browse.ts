@@ -17,6 +17,7 @@ import {
   type LibraryContent,
   type LibrarySort,
   listFilterChoicesOptions,
+  listFilterChoicesQueryKey,
 } from '@watchclub/api';
 import {useCallback} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -245,12 +246,17 @@ export function filterChoicesQuery(contentType: ContentType) {
  * Media File was matched by hand.
  */
 export async function reloadLibrary(queryClient: QueryClient): Promise<void> {
-  // The API client's query keys start with the name of their operation, as `_id`, so these match
-  // Browse's queries of every Content Type, filters and sort
-  await Promise.all([
-    queryClient.invalidateQueries({queryKey: [{_id: 'browse'}]}),
-    queryClient.invalidateQueries({queryKey: [{_id: 'listFilterChoices'}]}),
-  ]);
+  // A key of only the Content Type matches its queries of every filter and sort
+  await Promise.all(
+    LIBRARY_CONTENT_TYPES.flatMap(contentType => {
+      // biome-ignore lint/style/useNamingConvention: the API's parameters are snake_case
+      const options = {query: {content_type: contentType}};
+      return [
+        queryClient.invalidateQueries({queryKey: browseInfiniteQueryKey(options)}),
+        queryClient.invalidateQueries({queryKey: listFilterChoicesQueryKey(options)}),
+      ];
+    }),
+  );
 }
 
 /**

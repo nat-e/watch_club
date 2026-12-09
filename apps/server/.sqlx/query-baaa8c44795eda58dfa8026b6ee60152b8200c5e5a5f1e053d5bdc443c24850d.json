@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT media_file_id AS \"media_file_id!\" FROM media_file_parts WHERE media_file_id = ANY($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "media_file_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media_file_parts",
+            "name": "media_file_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "baaa8c44795eda58dfa8026b6ee60152b8200c5e5a5f1e053d5bdc443c24850d"
+}

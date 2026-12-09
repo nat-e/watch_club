@@ -7,7 +7,7 @@ import {
 } from '@watchclub/core/library/media-files';
 import {isServarrSource, sourcesQuery} from '@watchclub/core/sources/sources';
 import {FileQuestionIcon, SearchIcon} from 'lucide-react';
-import {useEffect, useState} from 'react';
+import {useEffect, useEffectEvent, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useMediaTypeNames} from '@/components/sources/texts';
 import {InputGroup, InputGroupAddon, InputGroupInput} from '@/components/ui/input-group';
@@ -98,9 +98,9 @@ function SearchInput({search, onSearch}: {search: string; onSearch: (search: str
   }
 
   // Only once the typed text changes, as the search it was can change elsewhere meanwhile
-  // biome-ignore lint/correctness/useExhaustiveDependencies: onSearch changes with each search
+  const searchTyped = useEffectEvent(onSearch);
   useEffect(() => {
-    onSearch(typed);
+    searchTyped(typed);
   }, [typed]);
 
   return (
