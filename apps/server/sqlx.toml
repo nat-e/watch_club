@@ -80,6 +80,20 @@
 'content_id' = "::watch_club::domain::contents::ContentId"
 'user_id' = "::watch_club::domain::accounts::users::UserId"
 
+[macros.table-overrides.'conversations']
+'id' = "::watch_club::domain::conversations::ConversationId"
+'content_id' = "::watch_club::domain::contents::ContentId"
+
+[macros.table-overrides.'messages']
+'id' = "::watch_club::domain::conversations::MessageId"
+'conversation_id' = "::watch_club::domain::conversations::ConversationId"
+'author_id' = "::watch_club::domain::accounts::users::UserId"
+
+[macros.table-overrides.'participants']
+'conversation_id' = "::watch_club::domain::conversations::ConversationId"
+'user_id' = "::watch_club::domain::accounts::users::UserId"
+'last_read_message_id' = "::watch_club::domain::conversations::MessageId"
+
 [macros.table-overrides.'source_requests']
 'content_id' = "::watch_club::domain::contents::ContentId"
 'source_id' = "::watch_club::domain::sources::SourceId"

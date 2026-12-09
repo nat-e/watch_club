@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO participants (conversation_id, user_id, last_read_message_id)\n        SELECT $1, user_id, CASE WHEN user_id = $2 THEN $3::uuid END\n        FROM unnest($4::uuid[]) AS user_id\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5eb167582f8a66917de88ce4c98b76f588ab074fe29e67dd7acc6364ecbd8380"
+}
