@@ -1,5 +1,5 @@
-//! What the disk says of a Source's files: a video's size and times, and the subtitle files next to
-//! it, which tell whether it changed since its last import.
+//! What the disk says of a Source's files: a file's size and times, and the subtitle files next to a
+//! video, which tell whether it changed since its last import.
 
 use std::{
     collections::BTreeMap,
@@ -30,9 +30,9 @@ pub(super) struct FileStamp {
     pub changed_at: Timestamp,
 }
 
-/// A video as the disk has it, with the subtitle files next to it.
+/// A file as the disk has it, with the subtitle files next to it when it's a video.
 #[derive(Debug)]
-pub(super) struct VideoFiles {
+pub(super) struct CheckedFile {
     pub stamp: FileStamp,
     /// The `FileStamp` of each subtitle file, by its path, relative to the Source's folder like
     /// the video's
@@ -46,13 +46,26 @@ pub(super) struct VideoFiles {
 ///
 /// It follows the folders on the way when they're symlinks, a common way to keep some Movies on
 /// another disk, but takes only a regular file as a video or a subtitle file.
-pub(super) async fn check_video(folder: &Path, path: &str) -> io::Result<VideoFiles> {
+pub(super) async fn check_video(folder: &Path, path: &str) -> io::Result<CheckedFile> {
     let folder = folder.to_owned();
     let path = path.to_owned();
     // Reading the disk blocks
     tokio::task::spawn_blocking(move || check_video_blocking(&folder, &path))
         .await
         .map_err(io::Error::other)?
+}
+
+/// Returns the `FileStamp` of the file at the path, relative to the folder, such as an ebook, which
+/// has no subtitle files. It fails as `check_video` does, and takes only a regular file.
+pub(super) async fn check_file(folder: &Path, path: &str) -> io::Result<CheckedFile> {
+    let metadata = tokio::fs::symlink_metadata(folder.join(path)).await?;
+    if !metadata.is_file() {
+        return Err(io::Error::other("not a regular file"));
+    }
+    Ok(CheckedFile {
+        stamp: FileStamp::from_metadata(&metadata),
+        subtitle_files: BTreeMap::new(),
+    })
 }
 
 /// Returns what a Subtitle File's name adds to its video's, in lowercase, such as `fr.forced` for
@@ -108,7 +121,7 @@ impl FileStamp {
 }
 
 /// Returns what the disk says of the video at the path and its subtitle files, which blocks.
-fn check_video_blocking(folder: &Path, path: &str) -> io::Result<VideoFiles> {
+fn check_video_blocking(folder: &Path, path: &str) -> io::Result<CheckedFile> {
     let video = folder.join(path);
     let metadata = fs::symlink_metadata(&video)?;
     if !metadata.is_file() {
@@ -136,7 +149,7 @@ fn check_video_blocking(folder: &Path, path: &str) -> io::Result<VideoFiles> {
         }
     }
 
-    Ok(VideoFiles {
+    Ok(CheckedFile {
         stamp: FileStamp::from_metadata(&metadata),
         subtitle_files,
     })

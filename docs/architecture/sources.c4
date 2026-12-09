@@ -36,6 +36,6 @@ model {
 
   watchclub.server.domains.sources -> filesystem 'reads the Sources\' folders' {
     technology 'file system'
-    description 'Lists the videos of Filesystem Sources, and checks that every Source\'s folder can be read'
+    description 'Lists the videos or ebooks of Filesystem Sources, and checks that every Source\'s folder can be read'
   }
 }

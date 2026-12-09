@@ -119,7 +119,7 @@ export default {
       title: 'Supprimer la source',
     },
     description:
-      "Les sources sont l'endroit où WatchClub trouve ses vidéos, et où il envoie les demandes de tes amis.",
+      "Les sources sont l'endroit où WatchClub trouve ses vidéos et ses livres numériques, et où il envoie les demandes de tes amis.",
     edit: 'Modifier',
     fileCount_one: '{{count, number}} fichier média',
     fileCount_many: '{{count, number}} fichiers médias',
@@ -154,6 +154,7 @@ export default {
     importing: 'Import en cours',
     importStarted: 'Import lancé',
     mediaTypes: {
+      ebook: 'Livre numérique',
       movie: 'Film',
       sportsEvent: 'Événement sportif',
       tvShowEpisode: 'Épisode de série',

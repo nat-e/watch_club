@@ -28,6 +28,7 @@ export default {
     notFound_tvShow: "On n'a pas trouvé cette série.",
     originalLanguage: 'Langue originale : {{language}}',
     play: 'Lire',
+    read: 'Lire',
     request: 'Demander',
     requestFailed: "La demande n'a pas pu être envoyée. Réessaie dans un instant.",
     requestSent: 'Demande envoyée. On te prévient dès que tu pourras regarder {{title}}.',

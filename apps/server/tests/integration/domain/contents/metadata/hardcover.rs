@@ -4,7 +4,7 @@ use jiff::civil::date;
 use secrecy::SecretString;
 use serde_json::{Value, json};
 use watch_club::domain::contents::{
-    CreditKind, ExternalContentId, Image, ImageSource, SearchResult,
+    CreditKind, ExternalContentId, Image, ImageSource, MediaType, SearchResult,
     metadata::{Hardcover, HardcoverId},
 };
 use wiremock::{
@@ -225,8 +225,197 @@ async fn search_fails_with_the_status_hardcover_answers() {
     );
 }
 
+/// Returns a Book in Hardcover's search results with this ID, title, authors and editions' titles.
+fn book_by(id: u32, title: &str, authors: &[&str], alternative_titles: &[&str]) -> Value {
+    let contributions: Vec<_> = authors
+        .iter()
+        .map(|name| json!({"contribution": "Author", "author": {"id": 1, "name": name}}))
+        .collect();
+    let mut book = book(id, title);
+    book["contributions"] = json!(contributions);
+    book["alternative_titles"] = json!(alternative_titles);
+    book
+}
+
 #[tokio::test]
-async fn fetch_book_returns_it_with_its_authors_and_no_media() {
+async fn find_book_by_title_takes_the_first_book_with_the_title_by_one_of_the_authors() {
+    let hardcover = FakeHardcover::start().await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_partial_json(json!({
+            "variables": {"query": "The Hobbit Tolkien, J.R.R.", "page": 1, "perPage": 20},
+        })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(search_page(
+            4,
+            &[
+                book_by(1, "Summary: The Hobbit", &["Book Smart Publishing"], &[]),
+                book_by(
+                    2,
+                    "The Hobbit & The Lord of the Rings",
+                    &["J.R.R. Tolkien"],
+                    &[],
+                ),
+                book_by(
+                    3,
+                    "The Hobbit, or There and Back Again",
+                    &["J.R.R. Tolkien"],
+                    &["Le Hobbit", "The Hobbit"],
+                ),
+                book_by(4, "The Hobbit", &["Someone Else"], &[]),
+            ],
+        )))
+        .expect(1)
+        .mount(&hardcover.server)
+        .await;
+
+    let found = hardcover
+        .client()
+        .find_book_by_title("The Hobbit", Some("Tolkien, J.R.R."))
+        .await
+        .unwrap();
+
+    assert_eq!(found, Some(HardcoverId::new(3)));
+}
+
+#[tokio::test]
+async fn find_book_by_title_ignores_case_accents_and_punctuation() {
+    let hardcover = FakeHardcover::start().await;
+    hardcover
+        .answer(
+            "SearchBooks",
+            search_page(
+                2,
+                &[
+                    book_by(1, "Emma", &["Jane Austen"], &[]),
+                    book_by(2, "Emma", &["Charlotte Brontë"], &[]),
+                    book_by(3, "Mistborn: The Final Empire", &["Brandon Sanderson"], &[]),
+                ],
+            ),
+        )
+        .await;
+    let client = hardcover.client();
+
+    let emma = client
+        .find_book_by_title("emma", Some("Charlotte Bronte"))
+        .await
+        .unwrap();
+    let final_empire = client
+        .find_book_by_title("Mistborn - The Final Empire", Some("Brandon Sanderson"))
+        .await
+        .unwrap();
+
+    assert_eq!(emma, Some(HardcoverId::new(2)));
+    assert_eq!(final_empire, Some(HardcoverId::new(3)));
+}
+
+#[tokio::test]
+async fn find_book_by_title_finds_the_title_and_the_author_in_the_parts_of_a_name() {
+    let hardcover = FakeHardcover::start().await;
+    hardcover
+        .answer(
+            "SearchBooks",
+            search_page(
+                2,
+                &[
+                    book_by(1, "Dune Messiah", &["Frank Herbert"], &[]),
+                    book_by(2, "Dune", &["Frank Herbert"], &[]),
+                ],
+            ),
+        )
+        .await;
+    let client = hardcover.client();
+
+    let dune = client
+        .find_book_by_title("Frank Herbert - Dune", None)
+        .await
+        .unwrap();
+    let without_author = client.find_book_by_title("Dune", None).await.unwrap();
+
+    assert_eq!(dune, Some(HardcoverId::new(2)));
+    assert_eq!(without_author, None);
+}
+
+#[tokio::test]
+async fn find_book_by_title_searches_without_a_series_number_unless_the_title_is_a_number() {
+    let hardcover = FakeHardcover::start().await;
+    let answer = search_page(
+        2,
+        &[
+            book_by(
+                1,
+                "Mistborn: The Final Empire",
+                &["Brandon Sanderson"],
+                &["The Final Empire"],
+            ),
+            book_by(2, "1984", &["George Orwell"], &[]),
+        ],
+    );
+    for query in [
+        "The Final Empire Brandon Sanderson",
+        "George Orwell",
+        "1984 George Orwell",
+    ] {
+        Mock::given(method("POST"))
+            .and(path("/graphql"))
+            .and(body_partial_json(json!({"variables": {"query": query}})))
+            .respond_with(ResponseTemplate::new(200).set_body_json(answer.clone()))
+            .expect(1)
+            .mount(&hardcover.server)
+            .await;
+    }
+    let client = hardcover.client();
+
+    let final_empire = client
+        .find_book_by_title("01 - The Final Empire", Some("Brandon Sanderson"))
+        .await
+        .unwrap();
+    let flat_1984 = client
+        .find_book_by_title("George Orwell - 1984", None)
+        .await
+        .unwrap();
+    let foldered_1984 = client
+        .find_book_by_title("1984", Some("George Orwell"))
+        .await
+        .unwrap();
+
+    assert_eq!(final_empire, Some(HardcoverId::new(1)));
+    assert_eq!(flat_1984, Some(HardcoverId::new(2)));
+    assert_eq!(foldered_1984, Some(HardcoverId::new(2)));
+}
+
+#[tokio::test]
+async fn find_book_by_title_takes_an_author_not_an_illustrator() {
+    let hardcover = FakeHardcover::start().await;
+    let mut alice = book_by(
+        1,
+        "Alice's Adventures in Wonderland",
+        &["Lewis Carroll"],
+        &[],
+    );
+    alice["contributions"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"contribution": "Illustrator", "author": {"id": 2, "name": "John Tenniel"}}));
+    hardcover
+        .answer("SearchBooks", search_page(1, &[alice]))
+        .await;
+    let client = hardcover.client();
+
+    let in_illustrators_folder = client
+        .find_book_by_title("Alice's Adventures in Wonderland", Some("John Tenniel"))
+        .await
+        .unwrap();
+    let in_authors_folder = client
+        .find_book_by_title("Alice's Adventures in Wonderland", Some("Lewis Carroll"))
+        .await
+        .unwrap();
+
+    assert_eq!(in_illustrators_folder, None);
+    assert_eq!(in_authors_folder, Some(HardcoverId::new(1)));
+}
+
+#[tokio::test]
+async fn fetch_book_returns_it_with_its_authors_and_its_ebook() {
     let hardcover = FakeHardcover::start().await;
     Mock::given(method("POST"))
         .and(path("/graphql"))
@@ -267,7 +456,12 @@ async fn fetch_book_returns_it_with_its_authors_and_no_media() {
             (CreditKind::Author, "Albert Uderzo", false),
         ]
     );
-    assert_eq!(book.media, []);
+    let media: Vec<_> = book
+        .media
+        .iter()
+        .map(|media| (media.media_type, media.release_date))
+        .collect();
+    assert_eq!(media, [(MediaType::Ebook, Some(date(1961, 9, 1)))]);
 }
 
 #[tokio::test]

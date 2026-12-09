@@ -6637,7 +6637,7 @@
       },
       "ImportScope": {
         "type": "string",
-        "description": "Which videos of its Source a Media Import reads: those not imported yet and those that changed\nsince, or all of them. Either way, only the new ones are matched to their Media.",
+        "description": "Which files of its Source a Media Import reads: those not imported yet and those that changed\nsince, or all of them. Either way, only the new ones are matched to their Media.",
         "enum": [
           "new_and_changed",
           "all"
@@ -6936,7 +6936,8 @@
         "enum": [
           "movie",
           "tv_show_episode",
-          "sports_event"
+          "sports_event",
+          "ebook"
         ]
       },
       "MyRequests": {

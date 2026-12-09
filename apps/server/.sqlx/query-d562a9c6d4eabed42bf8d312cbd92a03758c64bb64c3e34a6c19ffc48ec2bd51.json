@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT format, extract(epoch FROM duration)::float8 AS \"seconds!\", bit_rate\n        FROM media_files\n        WHERE source_id = $1 AND path = $2\n        ",
+  "query": "\n        SELECT format, extract(epoch FROM duration)::float8 AS \"seconds!\", bit_rate AS \"bit_rate!\"\n        FROM media_files\n        WHERE source_id = $1 AND path = $2\n        ",
   "describe": {
     "columns": [
       {
@@ -22,7 +22,7 @@
       },
       {
         "ordinal": 2,
-        "name": "bit_rate",
+        "name": "bit_rate!",
         "type_info": "Int8",
         "origin": {
           "Table": {
@@ -41,8 +41,8 @@
     "nullable": [
       false,
       null,
-      false
+      true
     ]
   },
-  "hash": "413b05f4d87d1346beb66103bfdfbb5786aa14f5c1fdb9973de33b6d9b4844e7"
+  "hash": "d562a9c6d4eabed42bf8d312cbd92a03758c64bb64c3e34a6c19ffc48ec2bd51"
 }
