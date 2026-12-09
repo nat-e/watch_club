@@ -10,9 +10,11 @@ ALTER TABLE media_files
     -- The bytes of the file each Keyframe starts, up to the next one, which say how fast a stretch
     -- of the video plays
     ADD COLUMN keyframe_bytes bigint[],
-    -- Every video has Keyframes, as it has a duration, and an ebook neither
+    -- Every video has at least one Keyframe, as it has a duration, and an ebook neither. Each
+    -- Keyframe's time comes with its bytes, so both arrays are as long as each other
     ADD CONSTRAINT media_files_keyframes_with_duration CHECK (
         (keyframe_times IS NULL) = (duration IS NULL)
         AND (keyframe_bytes IS NULL) = (duration IS NULL)
-        AND array_length(keyframe_times, 1) = array_length(keyframe_bytes, 1)
+        AND cardinality(keyframe_times) = cardinality(keyframe_bytes)
+        AND cardinality(keyframe_times) > 0
     );
