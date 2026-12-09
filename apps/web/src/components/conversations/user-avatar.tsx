@@ -1,5 +1,5 @@
 import type {UserSummary} from '@watchclub/api';
-import {useUserName} from '@watchclub/core/conversations/conversations';
+import {useUserName} from '@watchclub/core/conversations/words';
 import {cn} from 'cn';
 import {UserRoundIcon} from 'lucide-react';
 import {Avatar, AvatarFallback} from '@/components/ui/avatar';

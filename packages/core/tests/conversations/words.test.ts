@@ -1,6 +1,6 @@
 import type {ConversationSummary, Message, UserSummary} from '@watchclub/api';
 import {describe, expect, it} from 'vitest';
-import {correspondentOf, isGroup, recipientsOf} from '../../src/conversations/conversations';
+import {correspondentOf, isGroup, recipientsOf} from '../../src/conversations/words';
 
 const ADA: UserSummary = {id: 'ada', username: 'ada'};
 const LEA: UserSummary = {id: 'lea', username: 'lea'};

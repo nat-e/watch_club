@@ -1,14 +1,14 @@
 import {Link} from '@tanstack/react-router';
 import type {Content, ConversationSummary} from '@watchclub/api';
 import {useCurrentUser} from '@watchclub/core/accounts/current-user';
+import {useConversationsAbout} from '@watchclub/core/conversations/conversations';
+import {formatClockOrDay} from '@watchclub/core/conversations/thread';
 import {
   recipientsOf,
-  useConversationsAbout,
   useRecipientNames,
   useRecommenderWords,
   useRecommendHint,
-} from '@watchclub/core/conversations/conversations';
-import {formatClockOrDay} from '@watchclub/core/conversations/thread';
+} from '@watchclub/core/conversations/words';
 import {SendIcon} from 'lucide-react';
 import {useId, useState} from 'react';
 import {useTranslation} from 'react-i18next';

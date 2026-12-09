@@ -3,10 +3,9 @@ import type {Content} from '@watchclub/api';
 import {
   MESSAGE_MAX_LENGTH,
   recipientsQuery,
-  useRecommendedItToYou,
   useRecommendFormOptions,
-  useRecommendSummary,
 } from '@watchclub/core/conversations/conversations';
+import {useRecommendedItToYou, useRecommendSummary} from '@watchclub/core/conversations/words';
 import {MessagesSquareIcon, SendIcon} from 'lucide-react';
 import {useId} from 'react';
 import {useTranslation} from 'react-i18next';

@@ -2,13 +2,9 @@ import {Link} from '@tanstack/react-router';
 import type {Conversation} from '@watchclub/api';
 import {useCurrentUser} from '@watchclub/core/accounts/current-user';
 import {
-  isGroup,
   MESSAGE_MAX_LENGTH,
   useConversation,
   useMessageFormOptions,
-  useRecommendedContentFacts,
-  useRecommendedIt,
-  useUserName,
 } from '@watchclub/core/conversations/conversations';
 import {
   formatClock,
@@ -17,6 +13,12 @@ import {
   type ThreadReply,
   useDayLabel,
 } from '@watchclub/core/conversations/thread';
+import {
+  isGroup,
+  useRecommendedContentFacts,
+  useRecommendedIt,
+  useUserName,
+} from '@watchclub/core/conversations/words';
 import {cn} from 'cn';
 import {ArrowLeftIcon, SendHorizontalIcon} from 'lucide-react';
 import {Fragment, type RefObject, useEffect, useRef, useState} from 'react';

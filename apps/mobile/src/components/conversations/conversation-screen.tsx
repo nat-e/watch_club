@@ -1,13 +1,9 @@
 import type {Conversation} from '@watchclub/api';
 import {useCurrentUser} from '@watchclub/core/accounts/current-user';
 import {
-  isGroup,
   MESSAGE_MAX_LENGTH,
   useConversation,
   useMessageFormOptions,
-  useRecommendedContentFacts,
-  useRecommendedIt,
-  useUserName,
 } from '@watchclub/core/conversations/conversations';
 import {
   formatClock,
@@ -16,6 +12,12 @@ import {
   type ThreadReply,
   useDayLabel,
 } from '@watchclub/core/conversations/thread';
+import {
+  isGroup,
+  useRecommendedContentFacts,
+  useRecommendedIt,
+  useUserName,
+} from '@watchclub/core/conversations/words';
 import {Stack} from 'expo-router';
 import {useHeaderHeight} from 'expo-router/react-navigation';
 import {SymbolView} from 'expo-symbols';

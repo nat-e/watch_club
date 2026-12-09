@@ -5,10 +5,9 @@ import {
   MESSAGE_MAX_LENGTH,
   recipientsQuery,
   useConversationsAbout,
-  useRecommendedItToYou,
   useRecommendFormOptions,
-  useRecommendSummary,
 } from '@watchclub/core/conversations/conversations';
+import {useRecommendedItToYou, useRecommendSummary} from '@watchclub/core/conversations/words';
 import {Stack, useLocalSearchParams} from 'expo-router';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner-native';

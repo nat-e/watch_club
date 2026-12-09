@@ -341,7 +341,9 @@ pub async fn list_for_user(
             SELECT count(*) AS count
             FROM messages m
             WHERE m.conversation_id = p.conversation_id
-                AND (p.last_read_message_id IS NULL OR m.id > p.last_read_message_id)
+                -- The nil UUID, before every Message, rather than an OR, so the index ranges on
+                -- the ID
+                AND m.id > coalesce(p.last_read_message_id, '00000000-0000-0000-0000-000000000000')
                 AND m.author_id IS DISTINCT FROM p.user_id
         ) unread
         WHERE p.user_id = $1
@@ -405,7 +407,8 @@ pub async fn count_unread(db: &Pool, user_id: UserId) -> anyhow::Result<i64> {
             AND EXISTS (
                 SELECT FROM messages m
                 WHERE m.conversation_id = p.conversation_id
-                    AND (p.last_read_message_id IS NULL OR m.id > p.last_read_message_id)
+                    -- As in `list_for_user`
+                    AND m.id > coalesce(p.last_read_message_id, '00000000-0000-0000-0000-000000000000')
                     AND m.author_id IS DISTINCT FROM p.user_id
             )
         "#,

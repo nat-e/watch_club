@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./accounts/avatars": "./src/accounts/avatars.ts",
     "./accounts/preferences": "./src/accounts/preferences.ts",
     "./accounts/current-user": "./src/accounts/current-user.ts",
     "./accounts/invitations": "./src/accounts/invitations.ts",
@@ -15,6 +16,7 @@
     "./contents/tmdb": "./src/contents/tmdb.ts",
     "./conversations/conversations": "./src/conversations/conversations.ts",
     "./conversations/thread": "./src/conversations/thread.ts",
+    "./conversations/words": "./src/conversations/words.ts",
     "./instance": "./src/instance.ts",
     "./l10n": "./src/l10n.ts",
     "./library/browse": "./src/library/browse.ts",

@@ -1,12 +1,8 @@
 import {Link} from '@tanstack/react-router';
 import type {ConversationSummary} from '@watchclub/api';
 import {useCurrentUser} from '@watchclub/core/accounts/current-user';
-import {
-  correspondentOf,
-  isGroup,
-  useLastMessagePreview,
-} from '@watchclub/core/conversations/conversations';
 import {formatClockOrDay} from '@watchclub/core/conversations/thread';
+import {correspondentOf, isGroup, useLastMessagePreview} from '@watchclub/core/conversations/words';
 import {cn} from 'cn';
 import {InboxIcon} from 'lucide-react';
 import type {ReactNode} from 'react';
