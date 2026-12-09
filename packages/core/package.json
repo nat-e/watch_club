@@ -13,6 +13,8 @@
     "./contents/media": "./src/contents/media.ts",
     "./contents/search": "./src/contents/search.ts",
     "./contents/tmdb": "./src/contents/tmdb.ts",
+    "./conversations/conversations": "./src/conversations/conversations.ts",
+    "./conversations/thread": "./src/conversations/thread.ts",
     "./instance": "./src/instance.ts",
     "./l10n": "./src/l10n.ts",
     "./library/browse": "./src/library/browse.ts",
