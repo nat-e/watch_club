@@ -345,15 +345,17 @@ pub async fn create_filesystem_source(db: &Pool, media_type: MediaType) -> Sourc
     .unwrap()
 }
 
-/// Saves an Unmatched Media File of the Source at the path, a video of 2 hours, as an import does,
-/// and returns its ID.
+/// Saves an Unmatched Media File of the Source at the path, a video of 2 hours with two Keyframes,
+/// as an import does, and returns its ID.
 pub async fn create_media_file(db: &Pool, source_id: SourceId, path: &str) -> MediaFileId {
     sqlx::query_scalar!(
         r#"
         INSERT INTO media_files (
-            source_id, path, size, modified_at, changed_at, format, duration, bit_rate
+            source_id, path, size, modified_at, changed_at, format, duration, bit_rate,
+            keyframe_times, keyframe_bytes
         )
-        VALUES ($1, $2, 4000000000, now(), now(), 'matroska,webm', interval '2 hours', 4444444)
+        VALUES ($1, $2, 4000000000, now(), now(), 'matroska,webm', interval '2 hours', 4444444,
+            ARRAY[0, 6], ARRAY[500, 500])
         RETURNING id AS "id: MediaFileId"
         "#,
         source_id as SourceId,
