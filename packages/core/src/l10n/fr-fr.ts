@@ -113,6 +113,7 @@ export default {
     notFound: "On n'a pas trouvé cette conversation.",
     previewOfAuthor: '{{name}} : {{text}}',
     previewOfYours: 'Toi : {{text}}',
+    quote: '« {{text}} »',
     recommendedIt: 'Recommandation',
     recommendedItTo: 'Recommandation de {{recommender}} à {{recipients}}',
     send: 'Envoyer',

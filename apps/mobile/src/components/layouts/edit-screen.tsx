@@ -9,6 +9,8 @@ export interface EditScreenProps {
   save: () => Promise<unknown>;
   /** Whether a save is running, which disables saving again */
   isSaving: boolean;
+  /** The label of the button that saves, when it does more than save, such as Recommend */
+  saveLabel?: string;
   /** The `FieldGroup.Section`s that edit the draft */
   children: ReactNode;
 }
@@ -18,7 +20,7 @@ export interface EditScreenProps {
  * Done. Done saves the draft and closes the sheet; Cancel, or swiping the sheet down, drops it. Its
  * route opens it with `presentation: 'modal'`.
  */
-export function EditScreen({save, isSaving, children}: EditScreenProps) {
+export function EditScreen({save, isSaving, saveLabel, children}: EditScreenProps) {
   const {t} = useTranslation('mobile');
   const navigation = useNavigation();
   // Unless the User already left, such as by swiping the sheet down while it saved
@@ -45,7 +47,7 @@ export function EditScreen({save, isSaving, children}: EditScreenProps) {
             });
           }}
         >
-          {t($ => $.mobile.editScreen.done)}
+          {saveLabel ?? t($ => $.mobile.editScreen.done)}
         </Stack.Toolbar.Button>
       </Stack.Toolbar>
       <ListScreen>{children}</ListScreen>

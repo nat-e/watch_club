@@ -15,6 +15,7 @@ export function checkRows<T>({options, value, onChange, disabled = false}: Check
     return (
       <ListItem
         key={option.label}
+        supportingText={option.description}
         leading={<Checkbox value={isPicked} enabled={!disabled} />}
         // The whole row toggles the option, and screen readers announce it as a checkbox
         modifiers={[

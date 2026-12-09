@@ -19,6 +19,7 @@ import {ActivityIndicator, Linking, Pressable, ScrollView, Text, View} from 'rea
 import {useCSSVariable} from 'uniwind';
 import {Poster} from '@/components/contents/poster';
 import {SizedImage} from '@/components/contents/sized-image';
+import {ConversationsSection} from '@/components/conversations/conversations-section';
 import {StatusScreen} from '@/components/layouts/status-screen';
 import {PlayOrRequestButton} from '@/components/requests/play-or-request-button';
 import {ScrollRow} from '@/components/scroll-row';
@@ -81,7 +82,10 @@ export function ContentScreen({contentType}: {contentType: ContentType}) {
   );
 }
 
-/** A Content's header on its dimmed backdrop, then its cast or authors. */
+/**
+ * A Content's header on its dimmed backdrop, then the User's Conversations about it, with
+ * Recommend, and its cast or authors.
+ */
 function ContentDetails({content}: {content: Content}) {
   const genreNames = useGenreNames();
   return (
@@ -122,6 +126,7 @@ function ContentDetails({content}: {content: Content}) {
         {content.overview && <Overview text={content.overview} />}
         <Actions content={content} />
       </View>
+      <ConversationsSection content={content} />
       <CreditedPeople content={content} />
     </ScrollView>
   );
