@@ -42,12 +42,7 @@ pub(super) fn read_keyframes(
         .collect();
     let track = video_track.among(&video_tracks)?;
 
-    let keyframes = keyframes_of(frames_of(track, &movie)?);
-    anyhow::ensure!(
-        !keyframes.is_empty(),
-        "the file's sample tables hold none of its video"
-    );
-    Ok(keyframes)
+    Ok(keyframes_of(frames_of(track, &movie)?))
 }
 
 /// Returns the file's `moov` box, header included, which holds the sample tables of its tracks.
@@ -324,9 +319,10 @@ mod tests {
     }
 
     #[test]
-    fn fails_for_a_file_in_fragments() {
+    fn reads_no_keyframe_of_a_file_in_fragments() {
         let folder = TempDir::new().unwrap();
-        // A fragmented MP4 keeps its frames' places in its fragments, and indexes nothing
+        // A fragmented MP4 keeps its frames' places in its fragments, and indexes nothing: its
+        // sample tables are empty, so reading the Keyframes of such a file skips it
         let fragmented = test_videos::write(
             folder.path(),
             "fragmented.mp4",
@@ -334,6 +330,8 @@ mod tests {
             &["-movflags", "+frag_keyframe+empty_moov"],
         );
 
-        assert!(read_keyframes(&fragmented, ONLY_VIDEO_TRACK).is_err());
+        let keyframes = read_keyframes(&fragmented, ONLY_VIDEO_TRACK).unwrap();
+
+        assert_eq!(keyframes, []);
     }
 }

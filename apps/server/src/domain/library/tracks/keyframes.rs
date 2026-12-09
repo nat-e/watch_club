@@ -91,10 +91,9 @@ pub(super) async fn read(
 /// Returns the Keyframes the frames make: each one shows at its own time, and holds the bytes of
 /// the frames up to the next one.
 ///
-/// The frames come in the order the file holds them, which a video whose frames are held in
-/// another order than they show isn't cut in, so each one counts toward the Keyframe shown at or
-/// before it. Those before the first Keyframe belong to none: the Player can't cut there, so their
-/// bytes count for nothing.
+/// The frames are put in the order they show, which a file can hold them out of, and each one
+/// counts toward the Keyframe shown at or before it. Those before the first Keyframe belong to
+/// none: the Player can't cut there, so their bytes count for nothing.
 pub(super) fn keyframes_of(frames: impl IntoIterator<Item = Frame>) -> Vec<Keyframe> {
     let mut frames: Vec<Frame> = frames.into_iter().collect();
     frames.sort_by_key(|frame| frame.time);

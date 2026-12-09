@@ -158,7 +158,10 @@ impl Index {
             .iter()
             .filter(|cue| cue.track_number == track_number)
             .collect();
-        // A file can list its Cues in any order, and list two for one moment of the video
+        // A file can list its Cues in any order, and list two for one moment of the video. The
+        // bytes of a Keyframe run to the next Cue's place in the file, so two Cues of one moment
+        // would leave the first of them with next to nothing, which the stated bit rates would
+        // then take more than everything out of: the file's whole estimate would go
         cues.sort_by_key(|cue| (cue.time, cue.position));
         cues.dedup_by_key(|cue| cue.time);
         anyhow::ensure!(!cues.is_empty(), "the file's Cues hold none of its video");
