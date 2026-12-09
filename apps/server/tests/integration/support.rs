@@ -282,10 +282,11 @@ pub async fn add_movie_to_library(db: &Pool, content_id: ContentId) {
         ),
         file AS (
             INSERT INTO media_files (
-                source_id, path, size, modified_at, changed_at, format, duration, bit_rate
+                source_id, path, size, modified_at, changed_at, format, duration, bit_rate,
+                keyframe_times, keyframe_bytes
             )
             SELECT source.id, 'movie.mkv', 1, now(), now(), 'matroska,webm', interval '2 hours',
-                1000
+                1000, ARRAY[0, 6], ARRAY[500, 500]
             FROM source
             RETURNING id
         )
