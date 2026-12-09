@@ -1,12 +1,15 @@
 //! Media Imports: the runs that bring the files of a Source into the Library, one at a time per
 //! Source.
 //!
-//! An import is queued, then a job runs it. It lists what the Source has, from Radarr, Sonarr,
-//! Sportarr or its folder, and has the Library bring the files in: `library::media_files::import` reads the new and
-//! changed ones, matches the new ones to the Media they hold, and saves them.
+//! An import is queued, then a job runs it. It lists what the Source has, from its Servarr App or
+//! its folder, and has the Library bring the files in: `library::media_files::import` reads the new
+//! and changed ones, matches the new ones to the Media they hold, and saves them.
 //!
-//! `import_content` brings in the files of one Content, such as a requested Movie that Radarr just
-//! downloaded, at once: it doesn't wait for the Source's import, nor stop one from running.
+//! `import_downloaded_contents` brings in the files of some Contents, such as requested Books that
+//! Chaptarr just downloaded, at once: it doesn't wait for the Source's import, nor stop one from
+//! running. Both give a file of the Content a Source Request names that Content's External ID,
+//! which matching tries first: Chaptarr can name a requested Book by another Hardcover ID than the
+//! one WatchClub asked with.
 
 mod store;
 
@@ -17,7 +20,7 @@ use tracing::Level;
 
 use super::{
     Source, SourceId, filesystem,
-    servarr::{ServarrApp, ServarrItemId, radarr, sonarr, sportarr},
+    servarr::{ServarrApp, ServarrImportCandidate, ServarrItemId},
 };
 use crate::{
     api_client::HttpClient,
@@ -25,6 +28,7 @@ use crate::{
     domain::{
         contents::metadata::MetadataProviders,
         library::media_files::{self, ImportCandidate, ImportScope},
+        requests,
         sources::{self, jobs::ImportMediaFiles},
     },
     jobs,
@@ -76,7 +80,8 @@ pub async fn queue(
     Ok(())
 }
 
-/// Imports the Source's files: lists them, and has the Library bring them in.
+/// Imports the Source's files: lists them, and has the Library bring them in. A file of the Content
+/// a Source Request names gets that Content's External ID.
 ///
 /// It ends by saving that the import finished, even when listing the Source's files failed, so
 /// that a Radarr that doesn't answer doesn't leave the Source importing for an hour.
@@ -103,7 +108,17 @@ pub async fn run(
             anyhow::bail!("the Source's folder isn't a folder WatchClub can read");
         }
 
-        let candidates = list_import_candidates(db, encryption_key, http_client, &source).await?;
+        let candidates = match &source {
+            Source::Filesystem {
+                path, media_type, ..
+            } => filesystem::list_import_candidates(Path::new(path.as_str()), *media_type).await?,
+            Source::Servarr { .. } => {
+                let servarr_app =
+                    ServarrApp::connect(db, encryption_key, http_client, source_id).await?;
+                let candidates = servarr_app.list_import_candidates().await?;
+                identify_requested(db, source_id, candidates).await?
+            }
+        };
         let listed_count = candidates.len();
         let counts =
             media_files::import(db, metadata_providers, folder, source_id, scope, candidates)
@@ -133,46 +148,26 @@ pub async fn run(
     imported
 }
 
-/// Brings in the files that the Source's app has for the Content with this ID, such as a requested
-/// Movie it just downloaded, without waiting for a Media Import of the Source. Radarr's Movies, for
-/// now.
+/// Brings in the files that the Source's app has for the Content with these IDs, such as requested
+/// Content it just downloaded, without waiting for a Media Import of the Source: Radarr's Movies and
+/// Chaptarr's Books.
 ///
 /// It leaves the Source's other Media Files alone, so it can run beside a Media Import of the
 /// Source, whose saves take turns with its own.
-#[tracing::instrument(skip_all, fields(source.id = %source_id, servarr.item_id = %item_id))]
-pub async fn import_content(
+#[tracing::instrument(skip_all, fields(import.contents = item_ids.len()))]
+pub async fn import_downloaded_contents(
     db: &Pool,
     metadata_providers: &MetadataProviders,
-    encryption_key: &EncryptionKey,
-    http_client: &HttpClient,
-    source_id: SourceId,
-    item_id: ServarrItemId,
+    servarr_app: &ServarrApp,
+    item_ids: &[ServarrItemId],
 ) -> anyhow::Result<()> {
-    // Nothing to import: the Source was deleted meanwhile
-    let Some(source) = sources::get(db, source_id).await? else {
-        return Ok(());
-    };
-    let Source::Servarr {
-        app: ServarrApp::Radarr,
-        configuration,
-        ..
-    } = &source
-    else {
-        anyhow::bail!("only Radarr Sources download requested Content, for now");
-    };
-
-    let candidate = radarr::movie_candidate(
-        db,
-        encryption_key,
-        http_client,
-        source_id,
-        configuration,
-        item_id,
-    )
-    .await?;
-    let candidates: Vec<_> = candidate.into_iter().collect();
+    let source_id = servarr_app.source_id();
+    let candidates = servarr_app
+        .list_downloaded_content_candidates(item_ids)
+        .await?;
+    let candidates = identify_requested(db, source_id, candidates).await?;
     let listed_count = candidates.len();
-    let folder = Path::new(import_folder(&source));
+    let folder = Path::new(servarr_app.configuration().common().local_root_folder());
     let counts =
         media_files::import_some(db, metadata_providers, folder, source_id, candidates).await?;
 
@@ -187,9 +182,33 @@ pub async fn import_content(
         import.subtitle_files_read = counts.subtitle_files_read,
         import.subtitle_files_skipped = counts.subtitle_files_skipped,
         import.subtitle_files_removed = counts.subtitle_files_removed,
-        "imported the files of a Content of the Source",
+        "imported the files of some Contents of the Source",
     );
     Ok(())
+}
+
+/// Returns the app's candidates as the Library imports them, with the External ID of the Content
+/// that the Source's Source Request for its item names, when there's one.
+async fn identify_requested(
+    db: &Pool,
+    source_id: SourceId,
+    candidates: Vec<ServarrImportCandidate>,
+) -> anyhow::Result<Vec<ImportCandidate>> {
+    let requested = requests::requested_contents(db, source_id).await?;
+    Ok(candidates
+        .into_iter()
+        .map(
+            |ServarrImportCandidate {
+                 item_id,
+                 mut candidate,
+             }| {
+                if let Some(content) = requested.get(&item_id) {
+                    candidate.identity.set_external_id(content.clone());
+                }
+                candidate
+            },
+        )
+        .collect())
 }
 
 /// Returns whether the Source's folder is a folder WatchClub can read, which an import needs before
@@ -199,53 +218,10 @@ async fn can_read_folder(folder: &Path) -> bool {
 }
 
 /// Returns the folder the Source's paths are relative to: a Filesystem Source's folder, or the
-/// root folder of a Radarr, Sonarr or Sportarr Source's app, as WatchClub sees it.
+/// root folder of a Servarr App Source's app, as WatchClub sees it.
 fn import_folder(source: &Source) -> &str {
     match source {
         Source::Filesystem { path, .. } => path.as_str(),
-        Source::Servarr { configuration, .. } => configuration
-            .local_root_folder_path
-            .as_ref()
-            .map_or(configuration.root_folder_path.as_str(), |folder| {
-                folder.as_str()
-            }),
-    }
-}
-
-/// Returns the import candidates the Source lists, from Radarr, Sonarr, Sportarr or its folder.
-async fn list_import_candidates(
-    db: &Pool,
-    encryption_key: &EncryptionKey,
-    http_client: &HttpClient,
-    source: &Source,
-) -> anyhow::Result<Vec<ImportCandidate>> {
-    match source {
-        Source::Filesystem {
-            path, media_type, ..
-        } => filesystem::list_import_candidates(Path::new(path.as_str()), *media_type).await,
-        Source::Servarr {
-            id,
-            app: ServarrApp::Radarr,
-            configuration,
-        } => {
-            radarr::list_import_candidates(db, encryption_key, http_client, *id, configuration)
-                .await
-        }
-        Source::Servarr {
-            id,
-            app: ServarrApp::Sonarr,
-            configuration,
-        } => {
-            sonarr::list_import_candidates(db, encryption_key, http_client, *id, configuration)
-                .await
-        }
-        Source::Servarr {
-            id,
-            app: ServarrApp::Sportarr,
-            configuration,
-        } => {
-            sportarr::list_import_candidates(db, encryption_key, http_client, *id, configuration)
-                .await
-        }
+        Source::Servarr { configuration, .. } => configuration.common().local_root_folder(),
     }
 }

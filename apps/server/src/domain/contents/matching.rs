@@ -2,8 +2,9 @@
 //! Metadata Provider of its Content Type.
 //!
 //! Movies and TV Show Episodes, at TMDB, Sports Events, at sportarr.net, and Books, at Hardcover. A
-//! file says what it can of its Content: Radarr, Sonarr and Sportarr give its IDs and title, and a
-//! file's path gives its title and year, or its author, and sometimes an ID. Each step below runs when the file says what it needs
+//! file says what it can of its Content: the Servarr Apps give its IDs and title, or its author, a
+//! file's path gives its title and year, or its author, and sometimes an ID, and a Source Request
+//! gives the ID of the Content it asked for. Each step below runs when the file says what it needs
 //! and the step before found no Content, as TMDB sometimes no longer knows an ID, such as a
 //! duplicate it deleted. Then `episodes` finds a file's TV Show Episodes among its TV Show's.
 
@@ -16,7 +17,7 @@ use crate::{
     db::Pool,
     domain::{
         accounts::preferences::Locale,
-        contents::metadata::{SportarrId, TmdbId},
+        contents::metadata::{HardcoverId, SportarrId, TmdbId},
     },
 };
 
@@ -42,6 +43,27 @@ impl MediaIdentity {
             Self::TvShowEpisodes(_) => MediaType::TvShowEpisode,
             Self::SportsEvent(_) => MediaType::SportsEvent,
             Self::Ebook(_) => MediaType::Ebook,
+        }
+    }
+
+    /// Names the file's Content by this External ID, such as a requested Content's, which matching
+    /// tries first. A Content of another type than the file's Media can't be the file's, so its ID
+    /// changes nothing.
+    pub fn set_external_id(&mut self, external_content_id: ExternalContentId) {
+        match (self, external_content_id) {
+            (Self::Movie(movie), ExternalContentId::Movie(tmdb_id)) => {
+                movie.tmdb_id = Some(tmdb_id);
+            }
+            (Self::TvShowEpisodes(episodes), ExternalContentId::TvShow(tmdb_id)) => {
+                episodes.tv_show.tmdb_id = Some(tmdb_id);
+            }
+            (Self::SportsEvent(sports_event), ExternalContentId::SportsEvent(sportarr_id)) => {
+                sports_event.sportarr_id = Some(sportarr_id);
+            }
+            (Self::Ebook(book), ExternalContentId::Book(hardcover_id)) => {
+                book.hardcover_id = Some(hardcover_id);
+            }
+            _ => {}
         }
     }
 }
@@ -114,9 +136,13 @@ pub struct PartIdentity {
 /// What a file says of the Book it holds the Ebook of, which finds the Book at Hardcover.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BookIdentity {
-    /// Such as `Dune`, or `Frank Herbert - Dune` when the path gives no author apart
+    /// The ID of its Source Request's Book, else the one Chaptarr gives the Book. A folder's ebooks
+    /// have none
+    pub hardcover_id: Option<HardcoverId>,
+    /// Such as `Dune`, or `Frank Herbert - Dune` when a path gives no author apart
     pub title: Option<String>,
-    /// The name of the file's folder right under the Source's folder, such as `Frank Herbert`
+    /// Such as `Frank Herbert`: Chaptarr's name of the author, or the file's folder right under the
+    /// Source's folder
     pub author: Option<String>,
 }
 
@@ -356,37 +382,57 @@ async fn find_sports_event(
     Ok(None)
 }
 
-/// Finds the Book that the identity describes at Hardcover, by its title and author, saves it
-/// unless it was saved in the last 15 minutes, and returns its Ebook, or None when Hardcover has no
-/// Book with that title by that author.
+/// Finds the Book that the identity describes at Hardcover, by its Hardcover ID, else its title and
+/// author, saves it unless it was saved in the last 15 minutes, and returns its Ebook, or None when
+/// no step finds it.
 async fn match_ebook(
     db: &Pool,
     metadata_providers: &MetadataProviders,
     identity: &BookIdentity,
 ) -> anyhow::Result<Option<MediaId>> {
-    // A file whose path gives no title has nothing to search for
-    let Some(title) = &identity.title else {
-        return Ok(None);
-    };
-    let Some(hardcover_id) = metadata_providers
-        .hardcover
-        .find_book_by_title(title, identity.author.as_deref())
-        .await?
-    else {
-        return Ok(None);
-    };
-    let Some(book_id) = save(
-        db,
-        metadata_providers,
-        ExternalContentId::Book(hardcover_id),
-    )
-    .await?
-    else {
+    let Some(book_id) = find_book(db, metadata_providers, identity).await? else {
         return Ok(None);
     };
 
     // The Book's one Media, which saving the Book created
     store::find_one_media_id(db, book_id).await
+}
+
+/// Finds the Book that the identity describes at Hardcover, saves it unless it was saved in the
+/// last 15 minutes, and returns its ID, or None when no step finds it.
+async fn find_book(
+    db: &Pool,
+    metadata_providers: &MetadataProviders,
+    identity: &BookIdentity,
+) -> anyhow::Result<Option<ContentId>> {
+    // 1. The Hardcover ID its Source Request or Chaptarr gives, which saves a search
+    if let Some(hardcover_id) = identity.hardcover_id
+        && let Some(book_id) = save(
+            db,
+            metadata_providers,
+            ExternalContentId::Book(hardcover_id),
+        )
+        .await?
+    {
+        return Ok(Some(book_id));
+    }
+
+    // 2. Else its title and author, which a file whose path gives no title doesn't have
+    if let Some(title) = &identity.title
+        && let Some(hardcover_id) = metadata_providers
+            .hardcover
+            .find_book_by_title(title, identity.author.as_deref())
+            .await?
+    {
+        return save(
+            db,
+            metadata_providers,
+            ExternalContentId::Book(hardcover_id),
+        )
+        .await;
+    }
+
+    Ok(None)
 }
 
 /// Saves the Content unless it was saved in the last 15 minutes, with its Media, such as a TV

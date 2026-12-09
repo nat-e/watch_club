@@ -315,14 +315,13 @@ pub async fn add_to_library(db: &Pool, content_id: ContentId) {
     .unwrap();
 }
 
-/// Creates a Radarr Source of the fake app, and returns its ID.
-pub async fn create_radarr_source(db: &Pool, radarr: &FakeServarr) -> SourceId {
+/// Creates a Source of the fake app, and returns its ID.
+pub async fn create_app_source(db: &Pool, app: &FakeServarr) -> SourceId {
     watch_club::domain::sources::servarr::create(
         db,
         &encryption_key(),
-        radarr.app(),
-        radarr.source_configuration(),
-        &radarr.api_key(),
+        app.source_configuration(),
+        &app.api_key(),
     )
     .await
     .unwrap()

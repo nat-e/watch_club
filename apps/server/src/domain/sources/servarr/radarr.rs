@@ -3,55 +3,34 @@
 
 use std::collections::HashMap;
 
-use anyhow::{Context, bail};
-use serde::{Deserialize, Serialize, de::IgnoredAny};
-use serde_json::json;
+use anyhow::Context;
+use serde::{Deserialize, Serialize};
 use tracing::Level;
 
 use super::{
-    DownloadState, LIBRARY_TIMEOUT, ServarrApp, ServarrConfiguration, ServarrItemId, SourceId,
+    CommonServarrConfiguration, DownloadState, ITEMS_PER_CALL, LIBRARY_TIMEOUT, ServarrAppKind,
+    ServarrImportCandidate, ServarrItemId, download_queue,
 };
 use crate::{
-    api_client::{ApiClient, HttpClient},
-    db::Pool,
+    api_client::ApiClient,
     domain::{
         contents::{
             matching::{MediaIdentity, MovieIdentity},
             metadata::TmdbId,
         },
         library::media_files::ImportCandidate,
-        sources::{self, Source},
     },
-    utils::encryption::EncryptionKey,
 };
-
-/// The most Movies whose files one call asks Radarr for. Their IDs go in the URL, whose first line
-/// Radarr limits to 8 KB: 100 IDs take about 1.5 KB
-const MOVIE_FILES_BATCH_SIZE: usize = 100;
 
 /// Returns the import candidates of the Radarr Source: the files of its Movies in its root folder
 /// and on its quality profile, with their paths relative to it.
 ///
 /// Radarr lists the Movies it knows, downloaded or not, with no paging, so the whole library comes
 /// in one call, without the images.
-#[tracing::instrument(skip_all, fields(source.id = %id))]
-pub(in crate::domain::sources) async fn list_import_candidates(
-    db: &Pool,
-    encryption_key: &EncryptionKey,
-    http_client: &HttpClient,
-    id: SourceId,
-    configuration: &ServarrConfiguration,
-) -> anyhow::Result<Vec<ImportCandidate>> {
-    let api = super::saved_app_api(
-        db,
-        encryption_key,
-        http_client,
-        id,
-        ServarrApp::Radarr,
-        &configuration.url,
-    )
-    .await?;
-
+pub(super) async fn list_import_candidates(
+    api: &ApiClient,
+    configuration: &CommonServarrConfiguration,
+) -> anyhow::Result<Vec<ServarrImportCandidate>> {
     let movies: Vec<RadarrMovie> = api
         .get_required_within(
             "/movie",
@@ -76,60 +55,25 @@ pub(in crate::domain::sources) async fn list_import_candidates(
     Ok(candidates)
 }
 
-/// Returns the file of the Movie with this Radarr ID as an import candidate of the Radarr Source,
-/// as `list_import_candidates` lists it, or None when Radarr doesn't have the Movie, or its file
-/// isn't the Source's.
-#[tracing::instrument(skip_all, fields(source.id = %id, servarr.item_id = %movie_id))]
-pub(in crate::domain::sources) async fn movie_candidate(
-    db: &Pool,
-    encryption_key: &EncryptionKey,
-    http_client: &HttpClient,
-    id: SourceId,
-    configuration: &ServarrConfiguration,
-    movie_id: ServarrItemId,
-) -> anyhow::Result<Option<ImportCandidate>> {
-    let api = super::saved_app_api(
-        db,
-        encryption_key,
-        http_client,
-        id,
-        ServarrApp::Radarr,
-        &configuration.url,
-    )
-    .await?;
-
-    let movie: Option<RadarrMovie> = api
-        .get("/movie/{id}", &[&movie_id.to_string()], &[])
-        .await
-        .context("failed to read the Movie in Radarr")?;
-    Ok(movie.and_then(|movie| movie.into_candidate(configuration)))
-}
-
-/// Returns a client of the Radarr Source's API, with the Source's configuration, as they're saved.
-pub(super) async fn connect(
-    db: &Pool,
-    encryption_key: &EncryptionKey,
-    http_client: &HttpClient,
-    id: SourceId,
-) -> anyhow::Result<(ApiClient, ServarrConfiguration)> {
-    let Some(Source::Servarr {
-        app: ServarrApp::Radarr,
-        configuration,
-        ..
-    }) = sources::get(db, id).await?
-    else {
-        bail!("there's no Radarr Source with this ID");
-    };
-    let api = super::saved_app_api(
-        db,
-        encryption_key,
-        http_client,
-        id,
-        ServarrApp::Radarr,
-        &configuration.url,
-    )
-    .await?;
-    Ok((api, configuration))
+/// Returns the files of the Movies with these Radarr IDs as import candidates of the Radarr
+/// Source, as `list_import_candidates` lists them. Leaves out the Movies Radarr doesn't have, and
+/// the files that aren't the Source's.
+///
+/// Radarr has no call that reads several Movies by ID, so it reads one per call.
+pub(super) async fn list_movie_candidates(
+    api: &ApiClient,
+    configuration: &CommonServarrConfiguration,
+    movie_ids: &[ServarrItemId],
+) -> anyhow::Result<Vec<ServarrImportCandidate>> {
+    let mut candidates = Vec::with_capacity(movie_ids.len());
+    for movie_id in movie_ids {
+        let movie: Option<RadarrMovie> = api
+            .get("/movie/{id}", &[&movie_id.to_string()], &[])
+            .await
+            .context("failed to read a Movie in Radarr")?;
+        candidates.extend(movie.and_then(|movie| movie.into_candidate(configuration)));
+    }
+    Ok(candidates)
 }
 
 /// Returns Radarr's ID of the Movie, after adding it in the Source's quality profile and root
@@ -139,7 +83,7 @@ pub(super) async fn connect(
 /// Administrator set them.
 pub(super) async fn find_or_add_movie(
     api: &ApiClient,
-    configuration: &ServarrConfiguration,
+    configuration: &CommonServarrConfiguration,
     tmdb_id: TmdbId,
     title: &str,
 ) -> anyhow::Result<ServarrItemId> {
@@ -179,18 +123,17 @@ pub(super) async fn find_or_add_movie(
 }
 
 /// Returns the Download State of each of these Movies that Radarr shows one of: Downloaded once it
-/// has its file, or else what its entries in Radarr's download queue show, which it asks Radarr to
-/// refresh while one downloads. Leaves out the Movies it shows nothing of: no file and no entry, or
-/// no such Movie.
+/// has its file, or else what its download queue shows. Leaves out the Movies it shows nothing of:
+/// no file and no entry, or no such Movie.
 ///
-/// Its calls don't grow with the Movies: Radarr lists the files of many Movies at once, and its
-/// whole download queue, which only holds what it downloads.
-pub(super) async fn download_states(
+/// Its calls don't grow with the Movies: Radarr lists the files of 100 Movies at once, and its
+/// whole download queue.
+pub(super) async fn read_download_states(
     api: &ApiClient,
     movie_ids: &[ServarrItemId],
 ) -> anyhow::Result<HashMap<ServarrItemId, DownloadState>> {
     let mut states = HashMap::with_capacity(movie_ids.len());
-    for batch in movie_ids.chunks(MOVIE_FILES_BATCH_SIZE) {
+    for batch in movie_ids.chunks(ITEMS_PER_CALL) {
         let movie_id_texts: Vec<String> = batch.iter().map(ToString::to_string).collect();
         let files_query: Vec<(&str, &str)> = movie_id_texts
             .iter()
@@ -211,68 +154,18 @@ pub(super) async fn download_states(
         .copied()
         .filter(|movie_id| !states.contains_key(movie_id))
         .collect();
-    if without_file.is_empty() {
-        return Ok(states);
-    }
-
-    let entries: Vec<QueueEntry> = api
-        .get_required("/queue/details", &[], &[])
-        .await
-        .context("failed to read Radarr's download queue")?;
-    let mut entries_by_movie: HashMap<ServarrItemId, Vec<QueueEntry>> =
-        HashMap::with_capacity(entries.len());
-    for entry in entries {
-        if let Some(movie_id) = entry.movie_id {
-            entries_by_movie.entry(movie_id).or_default().push(entry);
-        }
-    }
-
-    let mut is_downloading = false;
-    for movie_id in without_file {
-        let Some(entries) = entries_by_movie.get(&movie_id) else {
-            continue;
-        };
-        let Some(first_entry) = entries.first() else {
-            continue;
-        };
-        let state = if entries.iter().any(QueueEntry::is_stuck) {
-            DownloadState::NeedsAttention
-        } else {
-            is_downloading = true;
-            DownloadState::Downloading {
-                percent: first_entry.downloaded_percent(),
-            }
-        };
-        states.insert(movie_id, state);
-    }
-
-    if is_downloading {
-        refresh_downloads(api).await;
-    }
+    let queued =
+        download_queue::read_queue_download_states(api, ServarrAppKind::Radarr, &without_file)
+            .await?;
+    states.extend(queued);
     Ok(states)
-}
-
-/// Asks Radarr to read its download client's progress now, which it does every minute or two
-/// otherwise, so that the next check is current. It answers at once, and runs the command later. A
-/// failure is only logged: the check goes on with the progress Radarr has.
-async fn refresh_downloads(api: &ApiClient) {
-    let refreshed = api
-        .post::<IgnoredAny>("/command", &json!({ "name": "RefreshMonitoredDownloads" }))
-        .await;
-    if let Err(error) = refreshed {
-        tracing::event!(
-            name: "sources.radarr.refresh_failed",
-            Level::WARN,
-            exception.message = %format_args!("{:#}", anyhow::Error::from(error)),
-            "failed to ask Radarr to refresh its downloads",
-        );
-    }
 }
 
 /// A Movie of a Radarr library, from `GET /movie`.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RadarrMovie {
+    id: ServarrItemId,
     tmdb_id: Option<u32>,
     imdb_id: Option<String>,
     title: Option<String>,
@@ -297,7 +190,10 @@ impl RadarrMovie {
     /// Returns the Movie's file as an import candidate of the Source, or None when it has none, or
     /// when it isn't the Source's: Radarr downloads the Movie to another root folder or on another
     /// quality profile, or keeps its file outside the root folder, where WatchClub doesn't look.
-    fn into_candidate(self, configuration: &ServarrConfiguration) -> Option<ImportCandidate> {
+    fn into_candidate(
+        self,
+        configuration: &CommonServarrConfiguration,
+    ) -> Option<ServarrImportCandidate> {
         if !self.has_file
             || !configuration.holds(self.root_folder_path.as_deref(), self.quality_profile_id)
         {
@@ -306,14 +202,17 @@ impl RadarrMovie {
         let path = self.movie_file.as_ref()?.path.as_deref()?;
         let path = configuration.relative_path(path)?;
 
-        Some(ImportCandidate {
-            path: path.to_owned(),
-            identity: MediaIdentity::Movie(MovieIdentity {
-                tmdb_id: self.tmdb_id.map(TmdbId::new),
-                imdb_id: self.imdb_id.filter(|imdb_id| !imdb_id.is_empty()),
-                title: self.title,
-                year: self.year.filter(|&year| year > 0),
-            }),
+        Some(ServarrImportCandidate {
+            item_id: self.id,
+            candidate: ImportCandidate {
+                path: path.to_owned(),
+                identity: MediaIdentity::Movie(MovieIdentity {
+                    tmdb_id: self.tmdb_id.map(TmdbId::new),
+                    imdb_id: self.imdb_id.filter(|imdb_id| !imdb_id.is_empty()),
+                    title: self.title,
+                    year: self.year.filter(|&year| year > 0),
+                }),
+            },
         })
     }
 }
@@ -354,50 +253,4 @@ struct AddOptions {
 struct MovieFileOfMovie {
     /// Radarr's ID of its Movie
     movie_id: ServarrItemId,
-}
-
-/// An entry of Radarr's download queue, from `GET /queue/details`: a download.
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct QueueEntry {
-    /// Radarr's ID of the Movie it downloads, or None for a download Radarr doesn't tie to one
-    movie_id: Option<ServarrItemId>,
-    /// Such as `downloading`, `warning` or `failed`
-    status: String,
-    /// What Radarr makes of the download, `ok`, `warning` or `error`, such as a warning when it
-    /// can't import a file it downloaded
-    tracked_download_status: Option<String>,
-    /// In bytes
-    size: f64,
-    /// In bytes. Radarr is renaming it from `sizeleft`
-    #[serde(alias = "sizeleft")]
-    size_left: f64,
-}
-
-impl QueueEntry {
-    /// Returns whether the download needs the Instance Administrator, as when it failed, the
-    /// download client can't be reached, or Radarr can't import its file.
-    fn is_stuck(&self) -> bool {
-        let is_status_stuck = matches!(
-            self.status.as_str(),
-            "warning" | "failed" | "downloadClientUnavailable"
-        );
-        let is_tracking_stuck = matches!(
-            self.tracked_download_status.as_deref(),
-            Some("warning" | "error")
-        );
-        is_status_stuck || is_tracking_stuck
-    }
-
-    /// Returns how much of the download is done, in percent.
-    fn downloaded_percent(&self) -> u8 {
-        if self.size <= 0.0 {
-            return 0;
-        }
-        let percent = ((self.size - self.size_left) / self.size * 100.0).clamp(0.0, 100.0);
-        // Between 0 and 100, so it fits
-        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let percent = percent.floor() as u8;
-        percent
-    }
 }

@@ -132,7 +132,7 @@ impl ApiCredentials {
         Self::secret_header(AUTHORIZATION, &value)
     }
 
-    /// Returns a key in the `X-Api-Key` header, as Radarr, Sonarr and Sportarr take.
+    /// Returns a key in the `X-Api-Key` header, as the Servarr Apps take.
     pub(crate) fn api_key(key: &SecretString) -> Result<Self, ApiCredentialsError> {
         Self::secret_header(HeaderName::from_static("x-api-key"), key.expose_secret())
     }

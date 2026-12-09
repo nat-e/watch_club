@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        INSERT INTO sources (\n            source_type, media_type, url, api_key_encrypted, quality_profile_id,\n            quality_profile_name, root_folder_path, local_root_folder_path\n        )\n        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)\n        RETURNING id\n        ",
+  "query": "\n        INSERT INTO sources (\n            source_type, media_type, url, api_key_encrypted, quality_profile_id,\n            quality_profile_name, root_folder_path, local_root_folder_path, metadata_profile_id,\n            metadata_profile_name\n        )\n        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)\n        RETURNING id\n        ",
   "describe": {
     "columns": [
       {
@@ -25,7 +25,8 @@
                 "filesystem",
                 "radarr",
                 "sonarr",
-                "sportarr"
+                "sportarr",
+                "chaptarr"
               ]
             }
           }
@@ -48,6 +49,8 @@
         "Int4",
         "Text",
         "Text",
+        "Text",
+        "Int4",
         "Text"
       ]
     },
@@ -55,5 +58,5 @@
       false
     ]
   },
-  "hash": "8fe4741536ede601b3cd92cddaa13d268c992ecbeabfeaba8a68b446e89ccf58"
+  "hash": "4d55e18fda0bf02a01d9a1b1eaadde233add4c1e28d9e3c99cc406033ecb62f0"
 }

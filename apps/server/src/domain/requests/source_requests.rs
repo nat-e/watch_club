@@ -1,10 +1,11 @@
 //! Source Requests: the downloads of requested Content that WatchClub asks the Sources for, and
-//! follows. Radarr downloads the Movies, for now.
+//! follows. Radarr downloads the Movies, and Chaptarr the Books.
 //!
-//! A Source Request keeps the Download State its Source last showed. A Source that shows nothing of
-//! a download, such as a Radarr that briefly loses its download client, changes nothing, as it
-//! can't tell a lost download apart from a hiccup. Once a Source shows a download Downloaded, its
-//! file comes in at once, rather than with the Source's next Media Import.
+//! A Source Request keeps the app's ID of the Content, and the Download State its Source last
+//! showed. A Source that shows nothing of a download, such as a Radarr that briefly loses its
+//! download client, changes nothing, as it can't tell a lost download apart from a hiccup. Once a
+//! Source shows downloads Downloaded, their files come in at once, rather than with the Source's
+//! next Media Import.
 
 use std::collections::HashMap;
 
@@ -18,8 +19,8 @@ use crate::{
     domain::{
         contents::{ContentId, ExternalContentId, metadata::MetadataProviders},
         sources::{
-            SourceId, media_imports,
-            servarr::{self, DownloadState, ServarrItemId},
+            SourceId, SourceType, media_imports,
+            servarr::{DownloadState, ServarrApp, ServarrAppKind, ServarrItemId},
         },
     },
     utils::encryption::EncryptionKey,
@@ -34,11 +35,13 @@ pub enum DownloadStateKind {
     NeedsAttention,
 }
 
-/// Asks each Radarr Source without a Source Request for the Content to download it, and saves a
-/// Source Request for each that accepts.
+/// Asks each Source of the app that downloads the Content's type, and has no Source Request for it,
+/// to download it, and saves a Source Request for each that accepts: Radarr's Sources for a Movie,
+/// and Chaptarr's for a Book.
 ///
-/// When a Source fails, such as a Radarr that doesn't answer, the others go on, and it fails, so
-/// that its job tries the Sources without a Source Request again later.
+/// When a Source fails, such as a Radarr that doesn't answer, or a Chaptarr that prepares the
+/// Book's author, the others go on, and it fails, so that its job tries the Sources without a
+/// Source Request again later.
 #[tracing::instrument(skip_all, fields(content.id = %content_id))]
 pub(super) async fn submit(
     db: &Pool,
@@ -63,23 +66,24 @@ pub(super) async fn submit(
     let Some(content) = content else {
         return Ok(());
     };
-    let Some(ExternalContentId::Movie(tmdb_id)) =
-        ExternalContentId::parse(content.content_type, &content.main_external_id)
-    else {
-        bail!("only Movies can be requested, for now");
+    let Some(app) = ServarrAppKind::downloader_of_requested(content.content_type) else {
+        bail!("no app downloads requested Content of this type");
     };
+    let external_content_id =
+        ExternalContentId::from_saved(content.content_type, &content.main_external_id)?;
 
     let source_ids = sqlx::query_scalar!(
         r#"
         SELECT s.id
         FROM sources s
-        WHERE s.source_type = 'radarr'
+        WHERE s.source_type = $2
             AND NOT EXISTS (
                 SELECT FROM source_requests r WHERE r.content_id = $1 AND r.source_id = s.id
             )
         ORDER BY s.inserted_at, s.id
         "#,
         content_id as ContentId,
+        SourceType::from(app) as SourceType,
     )
     .with_operation("SELECT", "sources")
     .fetch_all(db)
@@ -88,14 +92,13 @@ pub(super) async fn submit(
 
     let mut failed_count = 0;
     for source_id in source_ids {
-        let requested = servarr::request_movie(
-            db,
-            encryption_key,
-            http_client,
-            source_id,
-            tmdb_id,
-            &content.original_title,
-        )
+        let requested = async {
+            let servarr_app =
+                ServarrApp::connect(db, encryption_key, http_client, source_id).await?;
+            servarr_app
+                .request_download(&external_content_id, &content.original_title)
+                .await
+        }
         .await;
         match requested {
             Ok(item_id) => insert(db, content_id, source_id, item_id).await?,
@@ -118,13 +121,13 @@ pub(super) async fn submit(
 }
 
 /// Saves the Download State that each Source shows of the Source Requests to follow: those that
-/// aren't Downloaded, of incomplete Content Requests. Brings in the files of those it shows
-/// Downloaded for the first time.
+/// aren't Downloaded, of incomplete Content Requests. Then brings in the files of those it shows
+/// Downloaded for the first time, all the Source's at once.
 ///
 /// It asks each Source about all its Source Requests at once, one Source after the other, and asks
 /// none when there's nothing to follow. A Source that fails is logged, and the others go on: the
-/// next refresh asks it again. A file that fails to come in is logged too, and left to the
-/// Source's next Media Import: a Downloaded Source Request isn't followed anymore.
+/// next refresh asks it again. Files that fail to come in are logged too, and left to the Source's
+/// next Media Import: a Downloaded Source Request isn't followed anymore.
 #[tracing::instrument(skip_all)]
 pub(super) async fn follow(
     db: &Pool,
@@ -152,9 +155,14 @@ pub(super) async fn follow(
             .iter()
             .map(|source_request| source_request.item_id)
             .collect();
-        let shown =
-            servarr::check_downloads(db, encryption_key, http_client, source_id, &item_ids).await;
-        let shown = match shown {
+        let shown = async {
+            let servarr_app =
+                ServarrApp::connect(db, encryption_key, http_client, source_id).await?;
+            let shown = servarr_app.read_download_states(&item_ids).await?;
+            anyhow::Ok((servarr_app, shown))
+        }
+        .await;
+        let (servarr_app, shown) = match shown {
             Ok(shown) => shown,
             Err(error) => {
                 tracing::event!(
@@ -168,6 +176,7 @@ pub(super) async fn follow(
             }
         };
 
+        let mut downloaded = Vec::new();
         for source_request in source_requests {
             let saved = saved_download_state(
                 source_request.download_state,
@@ -185,26 +194,28 @@ pub(super) async fn follow(
             // tried again: a Downloaded Source Request isn't followed anymore
             save(db, source_request.content_id, source_id, shown).await?;
             if shown == DownloadState::Downloaded {
-                let imported = media_imports::import_content(
-                    db,
-                    metadata_providers,
-                    encryption_key,
-                    http_client,
-                    source_id,
-                    source_request.item_id,
-                )
-                .await;
-                if let Err(error) = imported {
-                    tracing::event!(
-                        name: "requests.import_failed",
-                        Level::WARN,
-                        source.id = %source_id,
-                        content.id = %source_request.content_id,
-                        exception.message = %format_args!("{error:#}"),
-                        "failed to bring in the file of a requested Content, which the next Media Import tries again",
-                    );
-                }
+                downloaded.push(source_request.item_id);
             }
+        }
+        if downloaded.is_empty() {
+            continue;
+        }
+
+        let imported = media_imports::import_downloaded_contents(
+            db,
+            metadata_providers,
+            &servarr_app,
+            &downloaded,
+        )
+        .await;
+        if let Err(error) = imported {
+            tracing::event!(
+                name: "requests.import_failed",
+                Level::WARN,
+                source.id = %source_id,
+                exception.message = %format_args!("{error:#}"),
+                "failed to bring in the files of requested Content, which the next Media Import tries again",
+            );
         }
     }
     Ok(())

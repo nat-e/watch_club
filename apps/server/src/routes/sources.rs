@@ -25,8 +25,9 @@ use crate::{
             filesystem,
             media_imports::{self, QueueImportError},
             servarr::{
-                self, QualityProfile, ServarrApp, ServarrChoices, ServarrConfiguration,
-                TestConnectionError, TestSavedConnectionError,
+                self, CommonServarrConfiguration, MetadataProfile, QualityProfile, ServarrAppKind,
+                ServarrChoices, ServarrConfiguration, TestConnectionError,
+                TestSavedConnectionError,
             },
         },
     },
@@ -117,33 +118,46 @@ async fn create_source(
             filesystem::create(&db, media_type, path).await?
         }
         SourceConfigurationBody::Radarr(body) => {
-            create_servarr_source(&db, &key, ServarrApp::Radarr, body).await?
+            create_servarr_source(&db, &key, body.parse(ServarrConfiguration::Radarr).await?)
+                .await?
         }
         SourceConfigurationBody::Sonarr(body) => {
-            create_servarr_source(&db, &key, ServarrApp::Sonarr, body).await?
+            create_servarr_source(&db, &key, body.parse(ServarrConfiguration::Sonarr).await?)
+                .await?
         }
         SourceConfigurationBody::Sportarr(body) => {
-            create_servarr_source(&db, &key, ServarrApp::Sportarr, body).await?
+            create_servarr_source(&db, &key, body.parse(ServarrConfiguration::Sportarr).await?)
+                .await?
+        }
+        SourceConfigurationBody::Chaptarr(ChaptarrConfigurationBody {
+            servarr,
+            metadata_profile,
+        }) => {
+            let parsed = servarr
+                .parse(|common| ServarrConfiguration::Chaptarr {
+                    common,
+                    metadata_profile,
+                })
+                .await?;
+            create_servarr_source(&db, &key, parsed).await?
         }
     };
 
     Ok((StatusCode::CREATED, Json(source.into())))
 }
 
-/// Creates a Source of `app` with the configuration the Instance Administrator entered, which needs
-/// an API key.
+/// Creates a Source of the configuration's app, with the API key the Instance Administrator
+/// entered, which a new Source needs.
 async fn create_servarr_source(
     db: &Pool,
     key: &EncryptionKey,
-    app: ServarrApp,
-    body: ServarrConfigurationBody,
+    (configuration, api_key): (ServarrConfiguration, Option<SecretString>),
 ) -> Result<Source, CreateSourceRequestError> {
-    let (configuration, api_key) = body.parse().await?;
     let api_key = api_key.ok_or(ApiServarrConfigurationError::Connection(
         ApiConnectionError::InvalidApiKey,
     ))?;
 
-    Ok(servarr::create(db, key, app, configuration, &api_key).await?)
+    Ok(servarr::create(db, key, configuration, &api_key).await?)
 }
 
 /// Validates the configuration, then gives it to the Source, which keeps its type and Media Type,
@@ -182,10 +196,28 @@ async fn update_source(
                 .map_err(ApiFolderError::from)?;
             filesystem::update(&db, id, path).await?
         }
-        SourceConfigurationBody::Radarr(body)
-        | SourceConfigurationBody::Sonarr(body)
-        | SourceConfigurationBody::Sportarr(body) => {
-            let (configuration, api_key) = body.parse().await?;
+        SourceConfigurationBody::Radarr(body) => {
+            let (configuration, api_key) = body.parse(ServarrConfiguration::Radarr).await?;
+            servarr::update(&db, &key, id, configuration, api_key.as_ref()).await?
+        }
+        SourceConfigurationBody::Sonarr(body) => {
+            let (configuration, api_key) = body.parse(ServarrConfiguration::Sonarr).await?;
+            servarr::update(&db, &key, id, configuration, api_key.as_ref()).await?
+        }
+        SourceConfigurationBody::Sportarr(body) => {
+            let (configuration, api_key) = body.parse(ServarrConfiguration::Sportarr).await?;
+            servarr::update(&db, &key, id, configuration, api_key.as_ref()).await?
+        }
+        SourceConfigurationBody::Chaptarr(ChaptarrConfigurationBody {
+            servarr,
+            metadata_profile,
+        }) => {
+            let (configuration, api_key) = servarr
+                .parse(|common| ServarrConfiguration::Chaptarr {
+                    common,
+                    metadata_profile,
+                })
+                .await?;
             servarr::update(&db, &key, id, configuration, api_key.as_ref()).await?
         }
     };
@@ -212,9 +244,9 @@ async fn delete_source(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Tests the connection to a Radarr, Sonarr or Sportarr app, for a new Source: checks that the app
-/// answers at the URL, takes the API key and is a version WatchClub works with, then returns its
-/// quality profiles and root folders.
+/// Tests the connection to a Servarr App, for a new Source: checks that the app answers at the URL,
+/// takes the API key and is a version WatchClub works with, then returns its quality profiles and
+/// root folders, and Chaptarr's metadata profiles.
 #[utoipa::path(
     post,
     path = "/sources/test-servarr-connection",
@@ -235,9 +267,9 @@ async fn test_new_source_servarr_connection(
     Ok(Json(choices))
 }
 
-/// Tests the connection to the app of a Radarr, Sonarr or Sportarr Source, at the URL and with the
-/// API key in the request, or else the Source's saved one, as for a new Source, then returns the
-/// app's quality profiles and root folders.
+/// Tests the connection to the app of a Servarr App Source, at the URL and with the API key in the
+/// request, or else the Source's saved one, as for a new Source, then returns what a new Source's
+/// test returns.
 #[utoipa::path(
     post,
     path = "/sources/{id}/test-servarr-connection",
@@ -245,7 +277,7 @@ async fn test_new_source_servarr_connection(
     request_body = TestSavedSourceServarrConnectionRequest,
     responses(
         (status = OK, body = ServarrChoices),
-        (status = NOT_FOUND, body = ErrorBody<TestSavedSourceServarrConnectionRequestError>, description = "There's no such Radarr, Sonarr or Sportarr Source"),
+        (status = NOT_FOUND, body = ErrorBody<TestSavedSourceServarrConnectionRequestError>, description = "There's no such Servarr App Source"),
         (status = UNPROCESSABLE_ENTITY, body = ErrorBody<ApiConnectionError>, description = "WatchClub can't call the app with this URL and API key, or the app is older than WatchClub works with"),
     ),
     security(("session_cookie" = ["instance_administrator"]), ("session_token" = ["instance_administrator"])),
@@ -282,6 +314,7 @@ enum SourceResponse {
     Radarr(ServarrSourceResponse),
     Sonarr(ServarrSourceResponse),
     Sportarr(ServarrSourceResponse),
+    Chaptarr(ChaptarrSourceResponse),
 }
 
 /// What a Source's card shows of its imports.
@@ -306,7 +339,7 @@ impl From<ImportStatus> for ImportStatusResponse {
     }
 }
 
-/// A Radarr, Sonarr or Sportarr Source, with its Source Configuration.
+/// A Servarr App Source, with its Source Configuration.
 #[derive(Serialize, ToSchema)]
 #[schema(as = ServarrSource)]
 struct ServarrSourceResponse {
@@ -325,6 +358,17 @@ struct ServarrSourceResponse {
     /// What its imports brought in, null in the answer to a save, which only `GET /sources` fills
     #[schema(required = true)]
     import_status: Option<ImportStatusResponse>,
+}
+
+/// A Chaptarr Source, with its Source Configuration: a Servarr App Source's, and its metadata
+/// profile.
+#[derive(Serialize, ToSchema)]
+#[schema(as = ChaptarrSource)]
+struct ChaptarrSourceResponse {
+    #[serde(flatten)]
+    servarr: ServarrSourceResponse,
+    /// The metadata profile of the authors Chaptarr adds for requested Books
+    metadata_profile: MetadataProfile,
 }
 
 /// A Source the apps see without its imports, as the answer to a save does: the apps read the
@@ -349,26 +393,30 @@ impl From<(Source, Option<ImportStatus>)> for SourceResponse {
                 path: path.as_str().to_owned(),
                 import_status,
             },
-            Source::Servarr {
-                id,
-                app,
-                configuration,
-            } => {
-                let response = ServarrSourceResponse {
+            Source::Servarr { id, configuration } => {
+                let media_type = configuration.app_kind().media_type();
+                let response = |common: CommonServarrConfiguration| ServarrSourceResponse {
                     id,
-                    media_type: app.media_type(),
-                    url: configuration.url.to_string(),
-                    quality_profile: configuration.quality_profile,
-                    root_folder_path: configuration.root_folder_path,
-                    local_root_folder_path: configuration
+                    media_type,
+                    url: common.url.to_string(),
+                    quality_profile: common.quality_profile,
+                    root_folder_path: common.root_folder_path,
+                    local_root_folder_path: common
                         .local_root_folder_path
                         .map(|folder| folder.as_str().to_owned()),
                     import_status,
                 };
-                match app {
-                    ServarrApp::Radarr => Self::Radarr(response),
-                    ServarrApp::Sonarr => Self::Sonarr(response),
-                    ServarrApp::Sportarr => Self::Sportarr(response),
+                match configuration {
+                    ServarrConfiguration::Radarr(common) => Self::Radarr(response(common)),
+                    ServarrConfiguration::Sonarr(common) => Self::Sonarr(response(common)),
+                    ServarrConfiguration::Sportarr(common) => Self::Sportarr(response(common)),
+                    ServarrConfiguration::Chaptarr {
+                        common,
+                        metadata_profile,
+                    } => Self::Chaptarr(ChaptarrSourceResponse {
+                        servarr: response(common),
+                        metadata_profile,
+                    }),
                 }
             }
         }
@@ -388,10 +436,10 @@ enum SourceConfigurationBody {
     Radarr(ServarrConfigurationBody),
     Sonarr(ServarrConfigurationBody),
     Sportarr(ServarrConfigurationBody),
+    Chaptarr(ChaptarrConfigurationBody),
 }
 
-/// The Source Configuration the Instance Administrator enters for a Radarr, Sonarr or Sportarr
-/// Source.
+/// The Source Configuration the Instance Administrator enters for a Servarr App Source.
 #[derive(Deserialize, ToSchema)]
 #[schema(as = ServarrConfiguration)]
 struct ServarrConfigurationBody {
@@ -411,6 +459,18 @@ struct ServarrConfigurationBody {
     local_root_folder_path: Option<String>,
 }
 
+/// The Source Configuration the Instance Administrator enters for a Chaptarr Source: a Servarr App
+/// Source's, and a metadata profile.
+#[derive(Deserialize, ToSchema)]
+#[schema(as = ChaptarrConfiguration)]
+struct ChaptarrConfigurationBody {
+    #[serde(flatten)]
+    servarr: ServarrConfigurationBody,
+    /// One of Chaptarr's ebook metadata profiles, which `POST /sources/test-servarr-connection`
+    /// lists
+    metadata_profile: MetadataProfile,
+}
+
 impl SourceConfigurationBody {
     /// Returns the Source Type the body is for.
     const fn source_type(&self) -> SourceType {
@@ -419,6 +479,7 @@ impl SourceConfigurationBody {
             Self::Radarr(_) => SourceType::Radarr,
             Self::Sonarr(_) => SourceType::Sonarr,
             Self::Sportarr(_) => SourceType::Sportarr,
+            Self::Chaptarr(_) => SourceType::Chaptarr,
         }
     }
 
@@ -427,19 +488,22 @@ impl SourceConfigurationBody {
     const fn media_type(&self) -> MediaType {
         match self {
             Self::Filesystem { media_type, .. } => *media_type,
-            Self::Radarr(_) => ServarrApp::Radarr.media_type(),
-            Self::Sonarr(_) => ServarrApp::Sonarr.media_type(),
-            Self::Sportarr(_) => ServarrApp::Sportarr.media_type(),
+            Self::Radarr(_) => ServarrAppKind::Radarr.media_type(),
+            Self::Sonarr(_) => ServarrAppKind::Sonarr.media_type(),
+            Self::Sportarr(_) => ServarrAppKind::Sportarr.media_type(),
+            Self::Chaptarr(_) => ServarrAppKind::Chaptarr.media_type(),
         }
     }
 }
 
 impl ServarrConfigurationBody {
-    /// Returns the app's configuration and the API key, if any, once WatchClub found the local root
-    /// folder and parsed the URL. Doesn't call the app: the Instance Administrator chose the quality
-    /// profile and root folder among those `servarr::test_connection` listed.
+    /// Returns the app's configuration, which `configuration` makes of what every app's has, and the
+    /// API key, if any, once WatchClub found the local root folder and parsed the URL. Doesn't call
+    /// the app: the Instance Administrator chose the profiles and root folder among those
+    /// `servarr::test_connection` listed.
     async fn parse(
         self,
+        configuration: impl FnOnce(CommonServarrConfiguration) -> ServarrConfiguration,
     ) -> Result<(ServarrConfiguration, Option<SecretString>), ApiServarrConfigurationError> {
         // None or blank when WatchClub sees the root folder at the app's path
         let local_root_folder_path = match self.local_root_folder_path.as_deref().map(str::trim) {
@@ -455,22 +519,22 @@ impl ServarrConfigurationBody {
             .parse()
             .map_err(|_| ApiConnectionError::InvalidServarrUrl)?;
 
-        let configuration = ServarrConfiguration {
+        let common = CommonServarrConfiguration {
             url,
             quality_profile: self.quality_profile,
             root_folder_path: self.root_folder_path,
             local_root_folder_path,
         };
-        Ok((configuration, self.api_key))
+        Ok((configuration(common), self.api_key))
     }
 }
 
-/// A Radarr, Sonarr or Sportarr app to test the connection to, for a new Source.
+/// A Servarr App to test the connection to, for a new Source.
 #[derive(Deserialize, ToSchema)]
 #[schema(as = ServarrConnection)]
 struct TestNewSourceServarrConnectionRequest {
     #[serde(rename = "type")]
-    app: ServarrApp,
+    app: ServarrAppKind,
     /// The address WatchClub calls the app at
     url: String,
     #[schema(value_type = String)]
@@ -559,11 +623,11 @@ impl From<FolderError> for ApiFolderError {
     }
 }
 
-/// The failures of a request to test the connection to a Radarr, Sonarr or Sportarr Source's app.
+/// The failures of a request to test the connection to a Servarr App Source's app.
 #[derive(Debug, Serialize, ToSchema, thiserror::Error)]
 #[serde(tag = "code", rename_all = "snake_case")]
 enum TestSavedSourceServarrConnectionRequestError {
-    #[error("no such Radarr, Sonarr or Sportarr Source")]
+    #[error("no such Servarr App Source")]
     NotFound,
     /// Answers as its `ApiConnectionError`
     #[error(transparent)]
@@ -596,7 +660,7 @@ impl IntoResponse for TestSavedSourceServarrConnectionRequestError {
 }
 
 /// The first error WatchClub found in the Source Configuration the Instance Administrator entered
-/// for a Radarr, Sonarr or Sportarr Source: the part to change, and why.
+/// for a Servarr App Source: the part to change, and why.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema, thiserror::Error)]
 #[serde(tag = "part", rename_all = "snake_case")]
 #[schema(as = ServarrConfigurationError)]

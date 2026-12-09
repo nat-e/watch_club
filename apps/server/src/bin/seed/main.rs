@@ -26,7 +26,7 @@ use watch_club::{
         sources::{
             self, Source, SourceType,
             jobs::QueueMediaImports,
-            servarr::{self, ServarrConfiguration},
+            servarr::{self, CommonServarrConfiguration, ServarrAppKind, ServarrConfiguration},
         },
     },
     jobs,
@@ -114,8 +114,9 @@ async fn seed_catalog_sources(
         };
         let quality_profile = choices
             .quality_profiles
-            .into_iter()
+            .iter()
             .find(|profile| profile.id == source.quality_profile_id)
+            .cloned()
             .with_context(|| {
                 format!(
                     "the dev catalog's {name} has no quality profile {}",
@@ -135,7 +136,7 @@ async fn seed_catalog_sources(
                 continue;
             }
         };
-        let configuration = ServarrConfiguration {
+        let common = CommonServarrConfiguration {
             url: source
                 .url
                 .parse()
@@ -144,14 +145,29 @@ async fn seed_catalog_sources(
             root_folder_path: source.root_folder_path.to_owned(),
             local_root_folder_path: Some(local_root_folder),
         };
-        servarr::create(
-            db,
-            &config.encryption_key,
-            source.app,
-            configuration,
-            &api_key,
-        )
-        .await?;
+        let configuration = match source.app {
+            ServarrAppKind::Radarr => ServarrConfiguration::Radarr(common),
+            ServarrAppKind::Sonarr => ServarrConfiguration::Sonarr(common),
+            ServarrAppKind::Sportarr => ServarrConfiguration::Sportarr(common),
+            ServarrAppKind::Chaptarr => {
+                let metadata_profile = choices
+                    .metadata_profiles
+                    .unwrap_or_default()
+                    .into_iter()
+                    .find(|profile| Some(profile.id) == source.metadata_profile_id)
+                    .with_context(|| {
+                        format!(
+                            "the dev catalog's {name} has no metadata profile {:?}",
+                            source.metadata_profile_id
+                        )
+                    })?;
+                ServarrConfiguration::Chaptarr {
+                    common,
+                    metadata_profile,
+                }
+            }
+        };
+        servarr::create(db, &config.encryption_key, configuration, &api_key).await?;
         println!("Added the dev catalog's {name} as a Source");
     }
     Ok(())

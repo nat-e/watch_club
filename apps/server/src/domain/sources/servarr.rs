@@ -1,16 +1,22 @@
-//! Radarr, Sonarr and Sportarr Sources: their app, their Source Configuration, creating and updating
-//! them, and the connection test that checks the app at a URL takes an API key and lists the
-//! quality profiles and root folders the Instance Administrator chooses from. `client` calls the
-//! app to set up a Source, and `radarr`, `sonarr` and `sportarr` list the files of a Source's
-//! Content. They also download the Content that Content Requests ask for: Radarr's Movies, for now.
+//! Servarr Apps: Radarr, Sonarr, Sportarr and Chaptarr, which a Source can be. This module has their
+//! kinds and their Source Configuration, creates and updates their Sources, and tests the connection
+//! to an app: that it answers at a URL and takes an API key, with the quality profiles, root folders
+//! and metadata profiles the Instance Administrator chooses from.
+//!
+//! `ServarrApp` runs every call WatchClub makes to a Source's app, through the app's own module:
+//! `radarr`, `sonarr`, `sportarr` or `chaptarr`. Radarr and Chaptarr also download the Content that
+//! Content Requests ask for, and `download_queue` reads their downloads. `client` calls an app to
+//! set up a Source.
 
+mod app;
+mod chaptarr;
 mod client;
-pub(super) mod radarr;
-pub(super) mod sonarr;
-pub(super) mod sportarr;
+mod download_queue;
+mod radarr;
+mod sonarr;
+mod sportarr;
 
 use std::{
-    collections::HashMap,
     fmt::{self, Display, Formatter},
     time::Duration,
 };
@@ -23,38 +29,45 @@ use sqlx_otel::QueryAnnotateExt;
 use tracing::Level;
 use utoipa::ToSchema;
 
+pub use self::app::{ServarrApp, ServarrImportCandidate};
 use self::client::ServarrClient;
 use super::{Source, SourceId, SourceType, UpdateSourceError};
 use crate::{
-    api_client::{ApiClient, ApiCredentials, ApiCredentialsError, ApiUrl, ApiUrlError, HttpClient},
+    api_client::{ApiCredentialsError, ApiUrl, ApiUrlError, HttpClient},
     db::Pool,
-    domain::contents::{MediaType, metadata::TmdbId},
+    domain::contents::{ContentType, MediaType},
     utils::{
         encryption::{EncryptedSecret, EncryptionKey},
         filesystem::AbsoluteFolder,
     },
 };
 
-/// The time an app has to answer with a list as large as its whole library, which Radarr, Sonarr and
-/// Sportarr don't page: a large one takes over 10 s, the time other calls get
+/// The time an app has to answer with a list as large as its whole library, which the apps don't
+/// page: a large one takes over 10 s, the time other calls get
 const LIBRARY_TIMEOUT: Duration = Duration::from_secs(60);
 
-/// One of the apps that a Source can be.
+/// The most items one call names in its URL, such as the Movies whose files Radarr lists. The URL's
+/// first line is limited to 8 KB: 100 IDs take about 1.5 KB
+const ITEMS_PER_CALL: usize = 100;
+
+/// One of the Servarr Apps that a Source can be.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-pub enum ServarrApp {
+pub enum ServarrAppKind {
     Radarr,
     Sonarr,
     Sportarr,
+    Chaptarr,
 }
 
-impl ServarrApp {
+impl ServarrAppKind {
     /// Returns its name, as it calls itself.
     pub const fn name(self) -> &'static str {
         match self {
             Self::Radarr => "Radarr",
             Self::Sonarr => "Sonarr",
             Self::Sportarr => "Sportarr",
+            Self::Chaptarr => "Chaptarr",
         }
     }
 
@@ -64,26 +77,41 @@ impl ServarrApp {
             Self::Radarr => MediaType::Movie,
             Self::Sonarr => MediaType::TvShowEpisode,
             Self::Sportarr => MediaType::SportsEvent,
+            Self::Chaptarr => MediaType::Ebook,
         }
     }
 
     /// Returns the segments of its API's path under its URL, such as `api/v3`. Sportarr's own API,
-    /// rather than the copy of Sonarr's it also has, which says it's Sonarr.
+    /// rather than the copy of Sonarr's it also has, which says it's Sonarr. Chaptarr's
+    /// Readarr-compatible API for ebooks, which only answers with ebooks, named by their Hardcover
+    /// IDs, and gives the authors it adds their ebook settings.
     const fn api_path(self) -> &'static [&'static str] {
         match self {
             Self::Radarr | Self::Sonarr => &["api", "v3"],
             Self::Sportarr => &["api"],
+            Self::Chaptarr => &["ebook", "api", "v1"],
         }
     }
 
     /// Returns its oldest version that WatchClub works with: Radarr lists the files of several
     /// Movies in one call from 5.3, Sonarr lists episodes with their files from 4.0.10, and Sportarr
-    /// 4.1.12 is the oldest WatchClub was tested with.
+    /// 4.1.12 and Chaptarr 0.9.1000 are the oldest WatchClub was tested with.
     pub const fn minimum_version(self) -> AppVersion {
         match self {
             Self::Radarr => AppVersion::new(5, 3, 0),
             Self::Sonarr => AppVersion::new(4, 0, 10),
             Self::Sportarr => AppVersion::new(4, 1, 12),
+            Self::Chaptarr => AppVersion::new(0, 9, 1000),
+        }
+    }
+
+    /// Returns the app that downloads requested Content of this type, Radarr for Movies and
+    /// Chaptarr for Books, or None when Users can't request it.
+    pub const fn downloader_of_requested(content_type: ContentType) -> Option<Self> {
+        match content_type {
+            ContentType::Movie => Some(Self::Radarr),
+            ContentType::Book => Some(Self::Chaptarr),
+            ContentType::TvShow | ContentType::SportsEvent => None,
         }
     }
 }
@@ -140,10 +168,18 @@ pub struct QualityProfile {
     pub name: String,
 }
 
-/// The Source Configuration of a Radarr, Sonarr or Sportarr Source, without its API key: WatchClub
-/// keeps it encrypted, and only decrypts it to call the app.
+/// A metadata profile of Chaptarr: which of an author's Books it keeps, such as by language.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct MetadataProfile {
+    /// Chaptarr's ID of the profile
+    pub id: i32,
+    pub name: String,
+}
+
+/// What every app's Source Configuration has, without its API key: WatchClub keeps it encrypted,
+/// and only decrypts it to call the app.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ServarrConfiguration {
+pub struct CommonServarrConfiguration {
     /// The address WatchClub calls the app at, with its API under it
     pub url: ApiUrl,
     /// The quality the app downloads requested Content in
@@ -154,7 +190,15 @@ pub struct ServarrConfiguration {
     pub local_root_folder_path: Option<AbsoluteFolder>,
 }
 
-impl ServarrConfiguration {
+impl CommonServarrConfiguration {
+    /// Returns the root folder, as WatchClub sees it, which the Source's files' paths are relative
+    /// to.
+    pub fn local_root_folder(&self) -> &str {
+        self.local_root_folder_path
+            .as_ref()
+            .map_or(self.root_folder_path.as_str(), AbsoluteFolder::as_str)
+    }
+
     /// Returns whether Content that the app downloads to this root folder, in this quality profile,
     /// belongs to the Source. The app's other Content belongs to other Sources.
     fn holds(&self, root_folder_path: Option<&str>, quality_profile_id: Option<i32>) -> bool {
@@ -175,16 +219,65 @@ impl ServarrConfiguration {
     }
 }
 
-/// The quality profiles and root folders of a Radarr, Sonarr or Sportarr app, which the Instance
+/// The Source Configuration of an app's Source, which says its app.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ServarrConfiguration {
+    Radarr(CommonServarrConfiguration),
+    Sonarr(CommonServarrConfiguration),
+    Sportarr(CommonServarrConfiguration),
+    Chaptarr {
+        common: CommonServarrConfiguration,
+        /// The metadata profile of the authors Chaptarr adds for requested Books
+        metadata_profile: MetadataProfile,
+    },
+}
+
+impl ServarrConfiguration {
+    /// Returns which Servarr App the configuration is for.
+    pub const fn app_kind(&self) -> ServarrAppKind {
+        match self {
+            Self::Radarr(_) => ServarrAppKind::Radarr,
+            Self::Sonarr(_) => ServarrAppKind::Sonarr,
+            Self::Sportarr(_) => ServarrAppKind::Sportarr,
+            Self::Chaptarr { .. } => ServarrAppKind::Chaptarr,
+        }
+    }
+
+    /// Returns what every app's configuration has.
+    pub const fn common(&self) -> &CommonServarrConfiguration {
+        match self {
+            Self::Radarr(common)
+            | Self::Sonarr(common)
+            | Self::Sportarr(common)
+            | Self::Chaptarr { common, .. } => common,
+        }
+    }
+
+    /// Returns Chaptarr's metadata profile, or None for the apps without.
+    const fn metadata_profile(&self) -> Option<&MetadataProfile> {
+        match self {
+            Self::Chaptarr {
+                metadata_profile, ..
+            } => Some(metadata_profile),
+            Self::Radarr(_) | Self::Sonarr(_) | Self::Sportarr(_) => None,
+        }
+    }
+}
+
+/// The quality profiles, root folders and metadata profiles of an app, which the Instance
 /// Administrator chooses a Source's from.
 #[derive(Debug, PartialEq, Eq, Serialize, ToSchema)]
 pub struct ServarrChoices {
     pub quality_profiles: Vec<QualityProfile>,
     /// The paths of its root folders, as it sees them, such as `/movies`
     pub root_folders: Vec<String>,
+    /// Chaptarr's ebook metadata profiles, or null for the apps without
+    #[schema(required = true)]
+    pub metadata_profiles: Option<Vec<MetadataProfile>>,
 }
 
-/// The ID an app gives a Content it downloads, such as Radarr's ID of a Movie.
+/// The ID an app gives a Content it downloads, such as Radarr's ID of a Movie or Chaptarr's of a
+/// Book.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type)]
 #[sqlx(transparent)]
 pub struct ServarrItemId(i32);
@@ -225,8 +318,8 @@ pub enum TestConnectionError {
     /// It can't go in a request, WatchClub can't decrypt the saved one, or the app rejects it
     #[error("there's no API key the app takes")]
     InvalidApiKey,
-    /// The app's version is older than its `ServarrApp::minimum_version`, or WatchClub can't read
-    /// it
+    /// The app's version is older than its `ServarrAppKind::minimum_version`, or WatchClub can't
+    /// read it
     #[error("the app is version {version}, older than {minimum_version}")]
     UnsupportedVersion {
         /// As the app gives it, such as `5.2.6.8376`
@@ -235,11 +328,11 @@ pub enum TestConnectionError {
     },
 }
 
-/// The reason the connection to a Radarr, Sonarr or Sportarr Source's app wasn't tested.
+/// The reason the connection to a Servarr App Source's app wasn't tested.
 #[derive(Debug, thiserror::Error)]
 pub enum TestSavedConnectionError {
-    /// There's no Radarr, Sonarr or Sportarr Source with the ID
-    #[error("no such Radarr, Sonarr or Sportarr Source")]
+    /// There's no Servarr App Source with the ID
+    #[error("no such Servarr App Source")]
     NotFound,
     #[error(transparent)]
     Connection(#[from] TestConnectionError),
@@ -247,50 +340,50 @@ pub enum TestSavedConnectionError {
     Internal(#[from] anyhow::Error),
 }
 
-/// Creates a Source of the app with the configuration, which keeps the API key encrypted with
+/// Creates a Source of the configuration's app, which keeps the API key encrypted with
 /// `encryption_key`, and returns it.
-#[tracing::instrument(skip_all, fields(servarr.app = app.name()))]
+#[tracing::instrument(skip_all, fields(servarr.app = configuration.app_kind().name()))]
 pub async fn create(
     db: &Pool,
     encryption_key: &EncryptionKey,
-    app: ServarrApp,
     configuration: ServarrConfiguration,
     api_key: &SecretString,
 ) -> anyhow::Result<Source> {
+    let app = configuration.app_kind();
+    let common = configuration.common();
+    let metadata_profile = configuration.metadata_profile();
     let api_key = encryption_key.encrypt(api_key);
     let id = sqlx::query_scalar!(
         r#"
         INSERT INTO sources (
             source_type, media_type, url, api_key_encrypted, quality_profile_id,
-            quality_profile_name, root_folder_path, local_root_folder_path
+            quality_profile_name, root_folder_path, local_root_folder_path, metadata_profile_id,
+            metadata_profile_name
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
         RETURNING id
         "#,
-        SourceType::from(app),
+        SourceType::from(app) as SourceType,
         app.media_type(),
-        configuration.url.as_str(),
+        common.url.as_str(),
         &api_key as &EncryptedSecret,
-        configuration.quality_profile.id,
-        configuration.quality_profile.name,
-        configuration.root_folder_path,
-        configuration.local_root_folder_path.as_ref() as Option<&AbsoluteFolder>,
+        common.quality_profile.id,
+        common.quality_profile.name,
+        common.root_folder_path,
+        common.local_root_folder_path.as_ref() as Option<&AbsoluteFolder>,
+        metadata_profile.map(|profile| profile.id),
+        metadata_profile.map(|profile| profile.name.as_str()),
     )
     .with_operation("INSERT", "sources")
     .fetch_one(db)
     .await
     .context("failed to create the app's Source")?;
 
-    Ok(Source::Servarr {
-        id,
-        app,
-        configuration,
-    })
+    Ok(Source::Servarr { id, configuration })
 }
 
-/// Gives the Radarr, Sonarr or Sportarr Source with this ID the configuration, and the API key
-/// encrypted with `encryption_key`, or keeps its saved one without, and returns it. The Source keeps
-/// its app.
+/// Gives the Source of the configuration's app with this ID the configuration, and the API key
+/// encrypted with `encryption_key`, or keeps its saved one without, and returns it.
 #[tracing::instrument(skip_all, fields(source.id = %id))]
 pub async fn update(
     db: &Pool,
@@ -299,51 +392,53 @@ pub async fn update(
     configuration: ServarrConfiguration,
     api_key: Option<&SecretString>,
 ) -> Result<Source, UpdateSourceError> {
+    let common = configuration.common();
+    let metadata_profile = configuration.metadata_profile();
     let api_key = api_key.map(|api_key| encryption_key.encrypt(api_key));
     // Without a new API key, `COALESCE` keeps the one in the row as it is when Postgres writes it,
     // rather than the one the caller read before: a key that another request saved meanwhile stays
-    let source_type = sqlx::query_scalar!(
+    let updated = sqlx::query!(
         r#"
         UPDATE sources
-        SET url = $2,
-            api_key_encrypted = COALESCE($3, api_key_encrypted),
-            quality_profile_id = $4,
-            quality_profile_name = $5,
-            root_folder_path = $6,
-            local_root_folder_path = $7
-        WHERE id = $1 AND source_type IN ('radarr', 'sonarr', 'sportarr')
-        RETURNING source_type
+        SET url = $3,
+            api_key_encrypted = COALESCE($4, api_key_encrypted),
+            quality_profile_id = $5,
+            quality_profile_name = $6,
+            root_folder_path = $7,
+            local_root_folder_path = $8,
+            metadata_profile_id = $9,
+            metadata_profile_name = $10
+        WHERE id = $1 AND source_type = $2
         "#,
         id as SourceId,
-        configuration.url.as_str(),
+        SourceType::from(configuration.app_kind()) as SourceType,
+        common.url.as_str(),
         api_key.as_ref() as Option<&EncryptedSecret>,
-        configuration.quality_profile.id,
-        configuration.quality_profile.name,
-        configuration.root_folder_path,
-        configuration.local_root_folder_path.as_ref() as Option<&AbsoluteFolder>,
+        common.quality_profile.id,
+        common.quality_profile.name,
+        common.root_folder_path,
+        common.local_root_folder_path.as_ref() as Option<&AbsoluteFolder>,
+        metadata_profile.map(|profile| profile.id),
+        metadata_profile.map(|profile| profile.name.as_str()),
     )
     .with_operation("UPDATE", "sources")
-    .fetch_optional(db)
+    .execute(db)
     .await
-    .context("failed to update the app's Source")?
-    .ok_or(UpdateSourceError::NotFound)?;
+    .context("failed to update the app's Source")?;
 
-    Ok(Source::Servarr {
-        id,
-        app: source_type
-            .app()
-            .expect("the update only finds apps' Sources"),
-        configuration,
-    })
+    if updated.rows_affected() == 0 {
+        return Err(UpdateSourceError::NotFound);
+    }
+    Ok(Source::Servarr { id, configuration })
 }
 
 /// Checks that `app` answers at `url` and takes the API key, then returns the app's quality
-/// profiles and root folders. Refuses another app, such as Sonarr at a Radarr Source's URL, and a
-/// version older than WatchClub works with.
+/// profiles and root folders, and Chaptarr's metadata profiles. Refuses another app, such as Sonarr
+/// at a Radarr Source's URL, and a version older than WatchClub works with.
 #[tracing::instrument(skip_all, fields(servarr.app = app.name()))]
 pub async fn test_connection(
     http_client: &HttpClient,
-    app: ServarrApp,
+    app: ServarrAppKind,
     url: &str,
     api_key: &SecretString,
 ) -> Result<ServarrChoices, TestConnectionError> {
@@ -370,17 +465,27 @@ pub async fn test_connection(
         });
     }
 
-    let (quality_profiles, root_folders) =
-        tokio::try_join!(client.list_quality_profiles(), client.list_root_folders())
-            .map_err(report_failed_call)?;
+    let metadata_profiles = async {
+        match app {
+            ServarrAppKind::Chaptarr => client.list_metadata_profiles().await.map(Some),
+            ServarrAppKind::Radarr | ServarrAppKind::Sonarr | ServarrAppKind::Sportarr => Ok(None),
+        }
+    };
+    let (quality_profiles, root_folders, metadata_profiles) = tokio::try_join!(
+        client.list_quality_profiles(),
+        client.list_root_folders(),
+        metadata_profiles,
+    )
+    .map_err(report_failed_call)?;
     Ok(ServarrChoices {
         quality_profiles,
         root_folders,
+        metadata_profiles,
     })
 }
 
-/// Tests the connection to the app of the Radarr, Sonarr or Sportarr Source with this ID, at `url`
-/// and with `api_key`, or else with the Source's saved API key, as `test_connection` does.
+/// Tests the connection to the app of the Servarr App Source with this ID, at `url` and with
+/// `api_key`, or else with the Source's saved API key, as `test_connection` does.
 #[tracing::instrument(skip_all, fields(source.id = %id))]
 pub async fn test_saved_connection(
     db: &Pool,
@@ -394,7 +499,7 @@ pub async fn test_saved_connection(
         r#"
         SELECT source_type, api_key_encrypted AS "api_key_encrypted!: EncryptedSecret"
         FROM sources
-        WHERE id = $1 AND source_type IN ('radarr', 'sonarr', 'sportarr')
+        WHERE id = $1 AND source_type <> 'filesystem'
         "#,
         id as SourceId,
     )
@@ -405,7 +510,7 @@ pub async fn test_saved_connection(
     .ok_or(TestSavedConnectionError::NotFound)?;
     let app = saved
         .source_type
-        .app()
+        .app_kind()
         .expect("the query only finds apps' Sources");
 
     let api_key = match api_key {
@@ -413,72 +518,6 @@ pub async fn test_saved_connection(
         None => decrypt_api_key(encryption_key, &saved.api_key_encrypted)?,
     };
     Ok(test_connection(http_client, app, url, &api_key).await?)
-}
-
-/// Has the Radarr Source download the Movie in its quality profile and root folder, or keep the one
-/// it has, and returns Radarr's ID of it.
-#[tracing::instrument(skip_all, fields(source.id = %source_id, content.external_id = %tmdb_id))]
-pub async fn request_movie(
-    db: &Pool,
-    encryption_key: &EncryptionKey,
-    http_client: &HttpClient,
-    source_id: SourceId,
-    tmdb_id: TmdbId,
-    title: &str,
-) -> anyhow::Result<ServarrItemId> {
-    let (api, configuration) = radarr::connect(db, encryption_key, http_client, source_id).await?;
-    radarr::find_or_add_movie(&api, &configuration, tmdb_id, title).await
-}
-
-/// Returns what the Source's app shows of the downloads of the Content with these IDs, leaving out
-/// those it shows nothing of, and has the app refresh their progress for the next check while one
-/// downloads. Radarr's Movies, for now.
-#[tracing::instrument(skip_all, fields(source.id = %source_id))]
-pub async fn check_downloads(
-    db: &Pool,
-    encryption_key: &EncryptionKey,
-    http_client: &HttpClient,
-    source_id: SourceId,
-    item_ids: &[ServarrItemId],
-) -> anyhow::Result<HashMap<ServarrItemId, DownloadState>> {
-    let (api, _) = radarr::connect(db, encryption_key, http_client, source_id).await?;
-    radarr::download_states(&api, item_ids).await
-}
-
-/// Returns the client of the API of the Source's app, with the Source's API key, decrypted.
-async fn saved_app_api(
-    db: &Pool,
-    encryption_key: &EncryptionKey,
-    http_client: &HttpClient,
-    id: SourceId,
-    app: ServarrApp,
-    url: &ApiUrl,
-) -> anyhow::Result<ApiClient> {
-    let encrypted = sqlx::query_scalar!(
-        r#"
-        SELECT api_key_encrypted AS "api_key!: EncryptedSecret"
-        FROM sources
-        WHERE id = $1 AND source_type = $2
-        "#,
-        id as SourceId,
-        SourceType::from(app) as SourceType,
-    )
-    .with_operation("SELECT", "sources")
-    .fetch_optional(db)
-    .await
-    .context("failed to find the Source's API key")?
-    .context("the Source is gone")?;
-
-    let api_key = encryption_key
-        .decrypt(&encrypted)
-        .context("failed to decrypt the Source's API key, which has to be entered again")?;
-    let credentials =
-        ApiCredentials::api_key(&api_key).context("the Source's API key is invalid")?;
-    Ok(ApiClient::new(
-        http_client,
-        url.join(app.api_path()),
-        credentials,
-    ))
 }
 
 /// Returns the saved API key, decrypted to call the app. Refuses it when another key encrypted it,
@@ -547,13 +586,17 @@ mod tests {
             Some(AppVersion::new(6, 2, 1))
         );
         assert_eq!(AppVersion::parse("5.3"), Some(AppVersion::new(5, 3, 0)));
+        assert_eq!(
+            AppVersion::parse("0.9.1000.0"),
+            Some(AppVersion::new(0, 9, 1000))
+        );
         assert_eq!(AppVersion::parse("5"), None);
         assert_eq!(AppVersion::parse("develop"), None);
     }
 
     #[test]
     fn compares_versions_number_by_number() {
-        let sonarr_minimum = ServarrApp::Sonarr.minimum_version();
+        let sonarr_minimum = ServarrAppKind::Sonarr.minimum_version();
 
         assert!(AppVersion::parse("4.0.9.2244").unwrap() < sonarr_minimum);
         assert!(AppVersion::parse("4.0.10.2544").unwrap() >= sonarr_minimum);
@@ -562,7 +605,10 @@ mod tests {
 
     #[test]
     fn writes_a_version_without_a_last_0() {
-        assert_eq!(ServarrApp::Radarr.minimum_version().to_string(), "5.3");
-        assert_eq!(ServarrApp::Sonarr.minimum_version().to_string(), "4.0.10");
+        assert_eq!(ServarrAppKind::Radarr.minimum_version().to_string(), "5.3");
+        assert_eq!(
+            ServarrAppKind::Sonarr.minimum_version().to_string(),
+            "4.0.10"
+        );
     }
 }
