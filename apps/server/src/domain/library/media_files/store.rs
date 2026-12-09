@@ -351,12 +351,16 @@ async fn save_files(
     let mut keyframe_files = Vec::new();
     let mut keyframe_times = Vec::new();
     let mut keyframe_bytes = Vec::new();
-    let mut unchanged_paths = Vec::new();
-    for file in files {
-        let Some(contents) = file.update.contents() else {
-            unchanged_paths.push(file.path.as_str());
-            continue;
-        };
+
+    let unchanged_paths: Vec<&str> = files
+        .iter()
+        .filter(|file| file.update.contents().is_none())
+        .map(|file| file.path.as_str())
+        .collect();
+    let read_files = files
+        .iter()
+        .filter_map(|file| Some((file, file.update.contents()?)));
+    for (place, (file, contents)) in read_files.enumerate() {
         paths.push(file.path.as_str());
         sizes.push(file.stamp.size);
         modified_at.push(file.stamp.modified_at.to_sqlx());
@@ -375,11 +379,16 @@ async fn save_files(
         bit_rates.push(video.map(|video| video.bit_rate));
 
         // Each Keyframe says which file of the batch it belongs to, which Postgres counts from 1
-        let file_number = i32::try_from(paths.len()).context("a batch holds too many files")?;
+        let file_number = i32::try_from(place + 1).context("a batch holds too many files")?;
         for keyframe in video.into_iter().flat_map(|video| &video.keyframes) {
             keyframe_files.push(file_number);
             keyframe_times.push(keyframe.time.as_secs_f64());
-            keyframe_bytes.push(i64::try_from(keyframe.bytes).unwrap_or(i64::MAX));
+            keyframe_bytes.push(i64::try_from(keyframe.bytes).with_context(|| {
+                format!(
+                    "a Keyframe of {} holds more bytes than Postgres stores",
+                    file.path
+                )
+            })?);
         }
     }
 

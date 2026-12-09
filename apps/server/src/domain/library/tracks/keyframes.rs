@@ -99,9 +99,14 @@ pub(super) async fn read(
 /// Returns the Keyframes the frames make: each one shows at its own time, and holds the bytes of
 /// the frames up to the next one.
 ///
-/// The frames before the first Keyframe belong to no Keyframe: the Player can't cut there, so
-/// their bytes count for none.
+/// The frames come in the order the file holds them, which a video whose frames are held in
+/// another order than they show isn't cut in, so each one counts toward the Keyframe shown at or
+/// before it. Those before the first Keyframe belong to none: the Player can't cut there, so their
+/// bytes count for nothing.
 pub(super) fn keyframes_of(frames: impl IntoIterator<Item = Frame>) -> Vec<Keyframe> {
+    let mut frames: Vec<Frame> = frames.into_iter().collect();
+    frames.sort_by_key(|frame| frame.time);
+
     let mut keyframes: Vec<Keyframe> = Vec::new();
     for frame in frames {
         if frame.is_keyframe {
@@ -423,35 +428,42 @@ mod tests {
         }
     }
 
+    /// A frame of a video, which shows at this second and takes these bytes.
+    fn frame(is_keyframe: bool, seconds: f64, bytes: u64) -> Frame {
+        Frame {
+            is_keyframe,
+            time: Duration::from_secs_f64(seconds),
+            bytes,
+        }
+    }
+
     #[test]
     fn gives_each_keyframe_the_bytes_of_the_frames_it_starts() {
         let frames = [
             // Before the first Keyframe: no Keyframe holds them
-            Frame {
-                is_keyframe: false,
-                time: Duration::ZERO,
-                bytes: 10,
-            },
-            Frame {
-                is_keyframe: true,
-                time: Duration::from_secs(1),
-                bytes: 100,
-            },
-            Frame {
-                is_keyframe: false,
-                time: Duration::from_secs(2),
-                bytes: 20,
-            },
-            Frame {
-                is_keyframe: true,
-                time: Duration::from_secs(3),
-                bytes: 200,
-            },
+            frame(false, 0.0, 10),
+            frame(true, 1.0, 100),
+            frame(false, 2.0, 20),
+            frame(true, 3.0, 200),
         ];
 
         let keyframes = keyframes_of(frames);
 
         assert_eq!(keyframes, [keyframe(1.0, 120), keyframe(3.0, 200)]);
+    }
+
+    #[test]
+    fn counts_a_frame_held_out_of_order_toward_the_keyframe_it_shows_after() {
+        // A video with B-frames holds a frame before the Keyframe it shows after
+        let frames = [
+            frame(true, 0.0, 100),
+            frame(false, 2.0, 20),
+            frame(true, 1.0, 200),
+        ];
+
+        let keyframes = keyframes_of(frames);
+
+        assert_eq!(keyframes, [keyframe(0.0, 100), keyframe(1.0, 220)]);
     }
 
     #[test]
