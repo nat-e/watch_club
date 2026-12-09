@@ -213,14 +213,15 @@ async fn delete_source(
 }
 
 /// Tests the connection to a Radarr, Sonarr or Sportarr app, for a new Source: checks that the app
-/// answers at the URL and takes the API key, then returns its quality profiles and root folders.
+/// answers at the URL, takes the API key and is a version WatchClub works with, then returns its
+/// quality profiles and root folders.
 #[utoipa::path(
     post,
     path = "/sources/test-servarr-connection",
     request_body = TestNewSourceServarrConnectionRequest,
     responses(
         (status = OK, body = ServarrChoices),
-        (status = UNPROCESSABLE_ENTITY, body = ErrorBody<ApiConnectionError>, description = "WatchClub can't call the app with this URL and API key"),
+        (status = UNPROCESSABLE_ENTITY, body = ErrorBody<ApiConnectionError>, description = "WatchClub can't call the app with this URL and API key, or the app is older than WatchClub works with"),
     ),
     security(("session_cookie" = ["instance_administrator"]), ("session_token" = ["instance_administrator"])),
 )]
@@ -235,8 +236,8 @@ async fn test_new_source_servarr_connection(
 }
 
 /// Tests the connection to the app of a Radarr, Sonarr or Sportarr Source, at the URL and with the
-/// API key in the request, or else the Source's saved one, then returns the app's quality profiles
-/// and root folders.
+/// API key in the request, or else the Source's saved one, as for a new Source, then returns the
+/// app's quality profiles and root folders.
 #[utoipa::path(
     post,
     path = "/sources/{id}/test-servarr-connection",
@@ -245,7 +246,7 @@ async fn test_new_source_servarr_connection(
     responses(
         (status = OK, body = ServarrChoices),
         (status = NOT_FOUND, body = ErrorBody<TestSavedSourceServarrConnectionRequestError>, description = "There's no such Radarr, Sonarr or Sportarr Source"),
-        (status = UNPROCESSABLE_ENTITY, body = ErrorBody<ApiConnectionError>, description = "WatchClub can't call the app with this URL and API key"),
+        (status = UNPROCESSABLE_ENTITY, body = ErrorBody<ApiConnectionError>, description = "WatchClub can't call the app with this URL and API key, or the app is older than WatchClub works with"),
     ),
     security(("session_cookie" = ["instance_administrator"]), ("session_token" = ["instance_administrator"])),
 )]
@@ -489,8 +490,9 @@ struct TestSavedSourceServarrConnectionRequest {
 }
 
 /// The reason WatchClub can't use a Source's app: which of its URL and API key the Instance
-/// Administrator has to change. The logs say why.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema, thiserror::Error)]
+/// Administrator has to change, or that the app has to be updated. The logs say why the URL or API
+/// key is wrong.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema, thiserror::Error)]
 #[serde(tag = "code", rename_all = "snake_case")]
 #[schema(as = ConnectionError)]
 enum ApiConnectionError {
@@ -501,6 +503,14 @@ enum ApiConnectionError {
     /// There's none, WatchClub can't decrypt the saved one, or the app rejects it
     #[error("there's no API key the app takes")]
     InvalidApiKey,
+    /// The app's version is older than the oldest WatchClub works with, or WatchClub can't read it
+    #[error("the app is version {version}, older than {minimum_version}")]
+    UnsupportedServarrVersion {
+        /// The app's version, as it gives it, such as `5.2.6.8376`
+        version: String,
+        /// The oldest version of the app that WatchClub works with, such as `5.3`
+        minimum_version: String,
+    },
 }
 
 impl From<TestConnectionError> for ApiConnectionError {
@@ -508,6 +518,13 @@ impl From<TestConnectionError> for ApiConnectionError {
         match error {
             TestConnectionError::InvalidUrl => Self::InvalidServarrUrl,
             TestConnectionError::InvalidApiKey => Self::InvalidApiKey,
+            TestConnectionError::UnsupportedVersion {
+                version,
+                minimum_version,
+            } => Self::UnsupportedServarrVersion {
+                version,
+                minimum_version: minimum_version.to_string(),
+            },
         }
     }
 }
@@ -580,7 +597,7 @@ impl IntoResponse for TestSavedSourceServarrConnectionRequestError {
 
 /// The first error WatchClub found in the Source Configuration the Instance Administrator entered
 /// for a Radarr, Sonarr or Sportarr Source: the part to change, and why.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema, thiserror::Error)]
 #[serde(tag = "part", rename_all = "snake_case")]
 #[schema(as = ServarrConfigurationError)]
 enum ApiServarrConfigurationError {

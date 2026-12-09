@@ -42,7 +42,10 @@ export class AlreadyImportingError extends Error {
   }
 }
 
-/** The failure of a connection to an app that isn't at the URL, or that rejected the API key. */
+/**
+ * The failure of a connection to an app that isn't at the URL, that rejected the API key, or that
+ * is older than WatchClub works with.
+ */
 export class ConnectionRefusedError extends Error {
   override readonly name = 'ConnectionRefusedError';
 
@@ -74,10 +77,10 @@ export class InvalidServarrConfigurationError extends Error {
 
 /**
  * Tests the connection to a Radarr, Sonarr or Sportarr app, for a new Source: returns its quality
- * profiles and root folders once the server checked that the app is at the URL and takes the API
- * key. Throws a `ConnectionRefusedError` when it isn't or doesn't, and the API's error for other
- * failures. Named apart from the API client's `testNewSourceServarrConnection`, which doesn't turn its
- * errors into these.
+ * profiles and root folders once the server checked that the app is at the URL, takes the API key
+ * and is recent enough. Throws a `ConnectionRefusedError` when it isn't or doesn't, and the API's
+ * error for other failures. Named apart from the API client's `testNewSourceServarrConnection`,
+ * which doesn't turn its errors into these.
  */
 export async function testAppConnection(
   connection: api.ServarrConnection,
@@ -121,6 +124,7 @@ function throwConnectionError(
   switch (error.code) {
     case 'invalid_servarr_url':
     case 'invalid_api_key':
+    case 'unsupported_servarr_version':
       throw new ConnectionRefusedError(error);
     case 'not_found':
     case 'invalid_request':

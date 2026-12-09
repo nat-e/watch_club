@@ -1,20 +1,27 @@
 //! Content Requests, through `domain::requests`: requesting a Content and what its page offers, My
 //! Requests, and the jobs that submit Content Requests to Radarr and bring them up to date.
 
+use std::fs;
+
 use sqlx::PgPool;
+use tempfile::TempDir;
 use watch_club::{
     db::Pool,
     domain::{
         accounts::{preferences::Locale, users::CurrentUser},
-        contents::{ContentId, ContentType},
+        contents::{ContentId, ContentType, metadata::MetadataProviders},
         requests::{self, Availability, ContentRequestStatus, MyRequests, RequestContentError},
-        sources::SourceId,
+        sources::{self, SourceId},
     },
     jobs,
 };
 use watch_club_test_macros::database_test;
 
-use crate::support::{self, FakeServarr, fake_servarr::queue_entry};
+use crate::support::{
+    self, FakeServarr, FakeTmdb,
+    fake_servarr::{self, queue_entry},
+    videos,
+};
 
 /// Amélie's TMDB ID
 const TMDB_ID: u32 = 194;
@@ -63,9 +70,20 @@ async fn run_jobs(db: &Pool) {
 }
 
 async fn refresh(db: &Pool) {
-    requests::refresh(db, &support::encryption_key(), &support::http_client())
-        .await
-        .unwrap();
+    refresh_with(db, &support::unreachable_metadata_providers()).await;
+}
+
+/// Brings the Content Requests up to date, finding the Content of the files it brings in at these
+/// Metadata Providers.
+async fn refresh_with(db: &Pool, metadata_providers: &MetadataProviders) {
+    requests::refresh(
+        db,
+        metadata_providers,
+        &support::encryption_key(),
+        &support::http_client(),
+    )
+    .await
+    .unwrap();
 }
 
 /// Returns the states and attempts of the jobs that submit Content Requests.
@@ -325,14 +343,67 @@ mod submit {
 mod refresh {
     use super::*;
 
+    /// The path of Amélie's file, relative to the Radarr Source's root folder
+    const AMELIE_FILE: &str = "Amélie (2001)/Amélie (2001).mkv";
+
+    /// Requests Amélie for the User from a Radarr Source whose root folder WatchClub sees in
+    /// `folder`, and returns the Content and the Radarr.
+    async fn request_amelie_from_radarr_in(
+        db: &Pool,
+        user: &CurrentUser,
+        folder: &TempDir,
+    ) -> (ContentId, FakeServarr) {
+        let radarr = FakeServarr::radarr().await;
+        let configuration = radarr
+            .source_configuration_in(folder.path().to_str().unwrap())
+            .await;
+        sources::servarr::create(
+            db,
+            &support::encryption_key(),
+            radarr.app(),
+            configuration,
+            &radarr.api_key(),
+        )
+        .await
+        .unwrap();
+        radarr.answer_movie_lookup(TMDB_ID, None).await;
+        radarr.accept_new_movies(MOVIE_ID).await;
+        let content_id = create_amelie(db).await;
+        request(db, user, content_id).await;
+        run_jobs(db).await;
+        (content_id, radarr)
+    }
+
+    /// Has the Radarr show that it downloaded Amélie, to `AMELIE_FILE`.
+    async fn finish_downloading_amelie(radarr: &FakeServarr) {
+        radarr.answer_movie_files(&[MOVIE_ID]).await;
+        radarr
+            .answer_movie(fake_servarr::movie(
+                MOVIE_ID,
+                TMDB_ID,
+                "Amélie",
+                2001,
+                AMELIE_FILE,
+            ))
+            .await;
+    }
+
+    /// Returns the number of times the Radarr was asked for Amélie.
+    async fn movie_reads(radarr: &FakeServarr) -> usize {
+        radarr
+            .received_queries("GET", &format!("/api/v3/movie/{MOVIE_ID}"))
+            .await
+            .len()
+    }
+
     #[database_test]
     async fn saves_what_radarr_shows_of_the_download(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "remy").await;
         let (content_id, radarr) = request_amelie_from_radarr(&db, &user).await;
-        radarr.answer_movie(MOVIE_ID, false).await;
+        radarr.answer_movie_files(&[]).await;
         radarr
-            .answer_queue(MOVIE_ID, vec![queue_entry("downloading", 480)])
+            .answer_queue(vec![queue_entry(MOVIE_ID, "downloading", 480)])
             .await;
 
         refresh(&db).await;
@@ -348,15 +419,15 @@ mod refresh {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "remy").await;
         let (content_id, radarr) = request_amelie_from_radarr(&db, &user).await;
-        radarr.answer_movie(MOVIE_ID, false).await;
+        radarr.answer_movie_files(&[]).await;
         radarr
-            .answer_queue(MOVIE_ID, vec![queue_entry("downloading", 480)])
+            .answer_queue(vec![queue_entry(MOVIE_ID, "downloading", 480)])
             .await;
         refresh(&db).await;
         // Radarr lost its download client for a moment
         radarr.server.reset().await;
-        radarr.answer_movie(MOVIE_ID, false).await;
-        radarr.answer_queue(MOVIE_ID, vec![]).await;
+        radarr.answer_movie_files(&[]).await;
+        radarr.answer_queue(vec![]).await;
 
         refresh(&db).await;
 
@@ -364,6 +435,63 @@ mod refresh {
             status(&db, &user, content_id).await,
             ContentRequestStatus::Downloading { percent: 52 }
         );
+    }
+
+    #[database_test]
+    async fn asks_radarr_nothing_without_a_request_to_follow(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let radarr = FakeServarr::radarr().await;
+        support::create_radarr_source(&db, &radarr).await;
+
+        refresh(&db).await;
+
+        let calls = radarr.server.received_requests().await.unwrap();
+        assert!(calls.is_empty(), "{calls:?}");
+    }
+
+    #[database_test]
+    async fn brings_in_the_file_radarr_downloaded_and_completes_the_request(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let tmdb = FakeTmdb::start().await;
+        tmdb.answer_fixtures().await;
+        let user = support::create_user(&db, "remy").await;
+        let folder = TempDir::new().unwrap();
+        let (content_id, radarr) = request_amelie_from_radarr_in(&db, &user, &folder).await;
+        let file = folder.path().join(AMELIE_FILE);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::copy(videos::short(), file).unwrap();
+        finish_downloading_amelie(&radarr).await;
+
+        refresh_with(&db, &tmdb.metadata_providers()).await;
+
+        assert_eq!(
+            availability(&db, &user, content_id).await,
+            Availability::InLibrary
+        );
+        let my_requests = requests::list_for_user(&db, user.id, Locale::EnUs)
+            .await
+            .unwrap();
+        assert_eq!(my_requests.ready.len(), 1);
+        assert!(my_requests.ready[0].is_unseen);
+    }
+
+    #[database_test]
+    async fn leaves_a_file_it_couldnt_bring_in_to_the_next_media_import(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let user = support::create_user(&db, "remy").await;
+        // Radarr shows a file that WatchClub doesn't see
+        let folder = TempDir::new().unwrap();
+        let (content_id, radarr) = request_amelie_from_radarr_in(&db, &user, &folder).await;
+        finish_downloading_amelie(&radarr).await;
+
+        refresh(&db).await;
+        refresh(&db).await;
+
+        assert_eq!(
+            status(&db, &user, content_id).await,
+            ContentRequestStatus::Importing
+        );
+        assert_eq!(movie_reads(&radarr).await, 1);
     }
 
     #[database_test]

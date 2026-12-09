@@ -4,6 +4,9 @@
 //! An import is queued, then a job runs it. It lists what the Source has, from Radarr, Sonarr,
 //! Sportarr or its folder, and has the Library bring the files in: `library::media_files::import` reads the new and
 //! changed ones, matches the new ones to the Media they hold, and saves them.
+//!
+//! `import_content` brings in the files of one Content, such as a requested Movie that Radarr just
+//! downloaded, at once: it doesn't wait for the Source's import, nor stop one from running.
 
 mod store;
 
@@ -14,7 +17,7 @@ use tracing::Level;
 
 use super::{
     Source, SourceId, filesystem,
-    servarr::{ServarrApp, radarr, sonarr, sportarr},
+    servarr::{ServarrApp, ServarrItemId, radarr, sonarr, sportarr},
 };
 use crate::{
     api_client::HttpClient,
@@ -128,6 +131,65 @@ pub async fn run(
     // leave the Source importing for an hour
     store::set_import_finished(db, source_id).await?;
     imported
+}
+
+/// Brings in the files that the Source's app has for the Content with this ID, such as a requested
+/// Movie it just downloaded, without waiting for a Media Import of the Source. Radarr's Movies, for
+/// now.
+///
+/// It leaves the Source's other Media Files alone, so it can run beside a Media Import of the
+/// Source, whose saves take turns with its own.
+#[tracing::instrument(skip_all, fields(source.id = %source_id, servarr.item_id = %item_id))]
+pub async fn import_content(
+    db: &Pool,
+    metadata_providers: &MetadataProviders,
+    encryption_key: &EncryptionKey,
+    http_client: &HttpClient,
+    source_id: SourceId,
+    item_id: ServarrItemId,
+) -> anyhow::Result<()> {
+    // Nothing to import: the Source was deleted meanwhile
+    let Some(source) = sources::get(db, source_id).await? else {
+        return Ok(());
+    };
+    let Source::Servarr {
+        app: ServarrApp::Radarr,
+        configuration,
+        ..
+    } = &source
+    else {
+        anyhow::bail!("only Radarr Sources download requested Content, for now");
+    };
+
+    let candidate = radarr::movie_candidate(
+        db,
+        encryption_key,
+        http_client,
+        source_id,
+        configuration,
+        item_id,
+    )
+    .await?;
+    let candidates: Vec<_> = candidate.into_iter().collect();
+    let listed_count = candidates.len();
+    let folder = Path::new(import_folder(&source));
+    let counts =
+        media_files::import_some(db, metadata_providers, folder, source_id, candidates).await?;
+
+    tracing::event!(
+        name: "sources.content_import.finished",
+        Level::INFO,
+        import.listed = listed_count,
+        import.saved = counts.saved,
+        import.matched = counts.matched,
+        import.unmatched = counts.unmatched,
+        import.skipped = counts.skipped,
+        import.subtitle_files_read = counts.subtitle_files_read,
+        import.subtitle_files_skipped = counts.subtitle_files_skipped,
+        import.subtitle_files_removed = counts.subtitle_files_removed,
+        "imported the files of a Content of the Source",
+    );
+    Ok(())
 }
 
 /// Returns whether the Source's folder is a folder WatchClub can read, which an import needs before

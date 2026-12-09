@@ -19,9 +19,14 @@ async fn lists_the_users_requests_ready_and_on_the_way(db: PgPool) {
             .unwrap();
     }
     support::add_movie_to_library(&db, ready_id).await;
-    requests::refresh(&db, &support::encryption_key(), &support::http_client())
-        .await
-        .unwrap();
+    requests::refresh(
+        &db,
+        &support::unreachable_metadata_providers(),
+        &support::encryption_key(),
+        &support::http_client(),
+    )
+    .await
+    .unwrap();
     let mut browser = Client::new(&db);
     browser.sign_in(&user).await;
 

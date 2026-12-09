@@ -234,6 +234,7 @@ One run that brings a **Source**'s files into WatchClub: it lists them, saves th
 
 - Only the **Instance Administrator** manages **Sources**
 - A **Source** has exactly one **Source Type** and one **Media Type**, which never change. A Filesystem **Source**'s **Media Type** is the one it was created with; Radarr brings **Movies**, Sonarr **TV Show Episodes** and Sportarr **Sports Events**
+- A Radarr, Sonarr or Sportarr **Source** needs its app at a version WatchClub works with: Radarr 5.3, Sonarr 4.0.10, Sportarr 4.1.12, or later. Setting one up with an older app fails
 - A Filesystem **Source** of **Ebooks** brings in its EPUB, MOBI, AZW, AZW3, FB2, DjVu and PDF files. Unlike videos, it doesn't skip the files whose names end like a sample or an extra
 - Deleting a **Source** removes its **Media Files** from WatchClub, but leaves them on disk
 - The **Instance Administrator** runs a **Media Import** for a **Source**, of its new and changed files or of all its files. Every 15 minutes, WatchClub runs one for every **Source**, of its new and changed files
@@ -297,7 +298,7 @@ The WatchClub interface where a **User** follows the **Content Requests** they'r
 - Only **Request Subscribers** see a **Content Request**'s **Content Request Status**: other **Users** see its **Content** like any other **Content** that isn't in the **Library**
 - Nobody can cancel or delete a **Content Request**
 - **Request Content** asks every Radarr **Source** to download the **Movie** in its quality profile and root folder, or to keep the one it has. Each **Source** that accepts gets a **Source Request**, and those that fail are asked again a few times. A **Source** added after that gets none for the existing **Content Requests**
-- Every 10 seconds, WatchClub saves the **Download State** that each **Source** shows of its **Source Requests** that aren't Downloaded, of incomplete **Content Requests**. A **Source** that shows nothing, such as when it briefly loses its download client, changes nothing
+- Every 30 seconds, WatchClub saves the **Download State** that each **Source** shows of its **Source Requests** that aren't Downloaded, of incomplete **Content Requests**. A **Source** that shows nothing, such as when it briefly loses its download client, changes nothing. Once a **Source** shows a **Source Request** Downloaded, WatchClub brings in its **Content**'s files from that **Source** at once, and the next **Media Import** tries again when that fails
 - A **Content Request** is Completed once its **Content** has **Media Files**, from any **Source**, and stays Completed
 - A **Content Request** is **Unseen** for a **Request Subscriber** from when they follow it until they open **My Requests**, and again once it's completed, until they open it again. The link to **My Requests** counts the **Unseen** ones. Its other changes of **Content Request Status** don't make it **Unseen**
 - A **Completed Content Request**'s **Content Request Status** is Completed. Another's comes from its **Source Request** that got furthest: Importing when it's Downloaded, Downloading, or Failed when it Needs Attention. Without one, it's Not Released before the **Content**'s release date, else Searching for the first 5 minutes of the request, and Not Found after

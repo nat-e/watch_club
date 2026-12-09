@@ -9,7 +9,7 @@ use watch_club_test_macros::database_test;
 use crate::support;
 
 /// Returns the kinds of the jobs in the queue, finished or not, but the refresh of the Content
-/// Requests: it runs every 10 seconds, so a test can catch one of its runs.
+/// Requests: it runs every 30 seconds, so a test can catch one of its runs.
 async fn job_kinds(db: &Pool) -> Vec<String> {
     sqlx::query_scalar!("SELECT kind FROM jobs WHERE kind <> 'refresh_content_requests'")
         .fetch_all(db)
@@ -211,10 +211,10 @@ mod run_available {
             r#"
             SELECT
                 (SELECT count(*) FROM jobs WHERE kind = 'refresh_content_requests') AS "runs!",
-                extract(second FROM next_run_at)::integer % 10 = 0
+                extract(second FROM next_run_at)::integer % 30 = 0
                     AND next_run_at > now()
-                    AND next_run_at <= now() + interval '10 seconds'
-                    AS "is_on_the_next_10_seconds!"
+                    AND next_run_at <= now() + interval '30 seconds'
+                    AS "is_on_the_next_30_seconds!"
             FROM job_schedules
             WHERE name = 'refresh_content_requests'
             "#
@@ -223,6 +223,6 @@ mod run_available {
         .await
         .unwrap();
         assert!(run.runs >= 1);
-        assert!(run.is_on_the_next_10_seconds);
+        assert!(run.is_on_the_next_30_seconds);
     }
 }
