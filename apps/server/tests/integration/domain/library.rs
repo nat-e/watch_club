@@ -1,6 +1,8 @@
 //! Browse, through `domain::library`: the Content it lists, in which order, how its filters narrow
 //! it, its pages, and the choices of its filters.
 
+mod media_files;
+
 use sqlx::PgPool;
 use watch_club::{
     db::Pool,

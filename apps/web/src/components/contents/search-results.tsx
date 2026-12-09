@@ -94,6 +94,7 @@ export function SearchStatus({
   query,
   count,
   retry,
+  hint,
 }: {
   status: Status;
   scope: SearchScope;
@@ -101,6 +102,8 @@ export function SearchStatus({
   /** The number of results shown */
   count: number;
   retry: () => void;
+  /** The hint before typing, the scope's by default */
+  hint?: string;
 }) {
   const {t} = useTranslation('core');
   return (
@@ -110,7 +113,14 @@ export function SearchStatus({
         {status === 'failed' && t($ => $.core.search.failed)}
         {status === 'done' && t($ => $.core.search.resultCount, {count})}
       </p>
-      <StatusBody status={status} scope={scope} query={query} count={count} retry={retry} />
+      <StatusBody
+        status={status}
+        scope={scope}
+        query={query}
+        count={count}
+        retry={retry}
+        hint={hint}
+      />
     </>
   );
 }
@@ -122,18 +132,24 @@ function StatusBody({
   query,
   count,
   retry,
+  hint,
 }: {
   status: Status;
   scope: SearchScope;
   query: string;
   count: number;
   retry: () => void;
+  hint?: string;
 }) {
   const {t} = useTranslation('core');
-  const hint = useSearchHint(scope);
+  const scopeHint = useSearchHint(scope);
   switch (status) {
     case 'idle':
-      return <p className="p-6 text-center text-sm text-balance text-muted-foreground">{hint}</p>;
+      return (
+        <p className="p-6 text-center text-sm text-balance text-muted-foreground">
+          {hint ?? scopeHint}
+        </p>
+      );
     case 'loading':
       return (
         <div className="flex flex-col" aria-hidden="true">

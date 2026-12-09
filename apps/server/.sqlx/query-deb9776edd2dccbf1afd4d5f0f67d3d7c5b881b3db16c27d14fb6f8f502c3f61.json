@@ -1,0 +1,124 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT t.media_file_id AS \"media_file_id: MediaFileId\", t.stream_index, t.codec,\n            t.language, t.title, t.is_default, t.is_forced, t.is_sdh,\n            s.path AS \"subtitle_file_path?\"\n        FROM text_tracks t\n        LEFT JOIN subtitle_files s ON s.id = t.subtitle_file_id\n        WHERE t.media_file_id = ANY($1)\n        ORDER BY s.path NULLS FIRST, t.stream_index\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "media_file_id: MediaFileId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "media_file_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "stream_index",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "stream_index"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "codec",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "codec"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "language",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "language"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "is_default",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "is_default"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "is_forced",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "is_forced"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "is_sdh",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "is_sdh"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "subtitle_file_path?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "subtitle_files",
+            "name": "path"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "deb9776edd2dccbf1afd4d5f0f67d3d7c5b881b3db16c27d14fb6f8f502c3f61"
+}

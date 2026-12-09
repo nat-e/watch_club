@@ -29,6 +29,8 @@ RUN npm install --global pnpm@11.12.0
 WORKDIR /app
 # The manifests first, so code changes don't reinstall the dependencies
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+# pnpm checks every patch of pnpm-workspace.yaml, even those of packages the web app doesn't use
+COPY patches patches
 COPY apps/web/package.json apps/web/
 COPY packages/api/package.json packages/api/
 COPY packages/core/package.json packages/core/

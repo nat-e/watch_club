@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Sets up a new worktree, once .env and the build cache are copied into it: its own database in the
-# Postgres that the worktrees share, a copy of the primary worktree's, which its seed filled.
+# Postgres that the worktrees share, a copy of the primary worktree's, which its seed filled, and the
+# ports, database and devices of its end-to-end tests' stack.
 # Usage: setup.sh <slug> <port> <database>
 set -euo pipefail
 
@@ -12,16 +13,25 @@ web_port=$((port + 1))
 expo_port=$((port + 2))
 c4_port=$((port + 3))
 
-# .env files from before the web app's, Expo's and LikeC4's dev servers lack their ports
-grep -q '^WEB_PORT=' .env || echo 'WEB_PORT=' >>.env
-grep -q '^RCT_METRO_PORT=' .env || echo 'RCT_METRO_PORT=' >>.env
-grep -q '^C4_PORT=' .env || echo 'C4_PORT=' >>.env
+# .env files from before the web app's, Expo's and LikeC4's dev servers, or the end-to-end tests, lack
+# their settings
+for name in WEB_PORT RCT_METRO_PORT C4_PORT E2E_PORT E2E_WEB_PORT E2E_METRO_PORT E2E_DATABASE_URL \
+  E2E_DEVICE; do
+  grep -q "^$name=" .env || echo "$name=" >>.env
+done
+# The Postgres server's URL, without the database
+postgres_url=$(sed -nE 's|^DATABASE_URL=(.*)/[^/]*$|\1|p' .env)
 sed -E \
   -e "s|^(DATABASE_URL=.*/).*|\1$database|" \
   -e "s|^PORT=.*|PORT=$port|" \
   -e "s|^WEB_PORT=.*|WEB_PORT=$web_port|" \
   -e "s|^RCT_METRO_PORT=.*|RCT_METRO_PORT=$expo_port|" \
   -e "s|^C4_PORT=.*|C4_PORT=$c4_port|" \
+  -e "s|^E2E_PORT=.*|E2E_PORT=$((port + 4))|" \
+  -e "s|^E2E_WEB_PORT=.*|E2E_WEB_PORT=$((port + 5))|" \
+  -e "s|^E2E_METRO_PORT=.*|E2E_METRO_PORT=$((port + 6))|" \
+  -e "s|^E2E_DATABASE_URL=.*|E2E_DATABASE_URL=$postgres_url/$database-test-e2e|" \
+  -e "s|^E2E_DEVICE=.*|E2E_DEVICE=watchclub-$slug|" \
   -e "s|^APP_URL=.*|APP_URL=http://$slug.localhost:$web_port|" \
   .env >.env.worktree
 mv .env.worktree .env

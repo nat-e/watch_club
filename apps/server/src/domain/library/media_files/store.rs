@@ -1,11 +1,12 @@
 //! How the database stores Media Files, their tracks, the Parts they hold and their Subtitle Files,
-//! with the Text Tracks in them.
+//! with the Text Tracks in them, and how the Media Browser changes them.
 //!
 //! An import saves them in batches: each statement takes a whole batch with `UNNEST`, so a batch
-//! costs a few statements rather than a few per file.
+//! costs a few statements rather than a few per file. A match by hand and a removal take their turn
+//! with the Source's batches, and take their locks in the same order.
 
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     time::Duration,
 };
 
@@ -13,17 +14,40 @@ use anyhow::Context;
 use jiff_sqlx::ToSqlx;
 use sqlx::postgres::types::PgInterval;
 use sqlx_otel::QueryAnnotateExt;
+use tracing::Level;
 use uuid::Uuid;
 
-use super::disk::FileStamp;
+use super::{MediaFileId, disk::FileStamp};
 use crate::{
     db::{Pool, Transaction},
     domain::{
-        contents::{MediaId, matching::MatchedPart},
+        contents::{MediaId, MediaType, matching::MatchedPart},
         library::tracks::{HdrFormat, TextTrack, VideoContents},
         sources::SourceId,
     },
 };
+
+/// The reason a match by hand failed.
+#[derive(Debug, thiserror::Error)]
+pub enum MatchByHandError {
+    #[error("no such Media File")]
+    MediaFileNotFound,
+    /// A Media doesn't exist, isn't of the Source's Media Type, or is another Content's than the
+    /// others
+    #[error("a Media doesn't suit the Media File")]
+    UnsuitableMedia,
+    #[error(transparent)]
+    Internal(#[from] anyhow::Error),
+}
+
+/// The reason removing a Media File failed.
+#[derive(Debug, thiserror::Error)]
+pub enum RemoveMediaFileError {
+    #[error("no such Media File")]
+    MediaFileNotFound,
+    #[error(transparent)]
+    Internal(#[from] anyhow::Error),
+}
 
 /// A Media File as the last import saved it, with what the disk said of it then.
 #[derive(Debug)]
@@ -287,7 +311,26 @@ pub(super) async fn save(
         .iter()
         .filter_map(|file| Some((*file_ids.get(&file.path)?, file)))
         .collect();
-    save_parts(&mut transaction, &saved).await?;
+    // A new file that another import of the Source saved meanwhile keeps the Parts it holds, which
+    // the Instance Administrator may have matched by hand since
+    let matched_file_ids: Vec<Uuid> = saved
+        .iter()
+        .filter(|(_, file)| !file.update.new_parts().is_empty())
+        .map(|(file_id, _)| *file_id)
+        .collect();
+    let files_with_parts = files_holding_parts(&mut transaction, &matched_file_ids).await?;
+    let new_parts: Vec<FilePart> = saved
+        .iter()
+        .filter(|(file_id, _)| !files_with_parts.contains(file_id))
+        .flat_map(|(file_id, file)| {
+            let file_id = MediaFileId(*file_id);
+            file.update
+                .new_parts()
+                .iter()
+                .map(move |part| (file_id, part))
+        })
+        .collect();
+    save_parts(&mut transaction, &new_parts).await?;
     save_tracks(&mut transaction, &saved).await?;
     let subtitle_files_removed = save_subtitle_files(&mut transaction, &saved).await?;
 
@@ -301,12 +344,189 @@ pub(super) async fn save(
 /// A file of the batch, with the ID of its Media File.
 type SavedFile<'a> = (Uuid, &'a MediaFileToSave);
 
+/// A Part that a Media File holds, with the ID of the Media File.
+type FilePart<'a> = (MediaFileId, &'a MatchedPart);
+
+/// The number of a Media's first Part, which is the whole of most Media, and which a file matched
+/// by hand holds
+const FIRST_PART_NUMBER: i32 = 1;
+
+/// Matches the Media File by hand: it holds the first Part of each Media in place of its Parts, and
+/// no Media leaves it Unmatched. A Part that doesn't exist yet, such as a Sports Event's, is
+/// created, and a Content that joins the Library gets its date.
+#[tracing::instrument(
+    skip_all,
+    fields(media_file.id = %media_file_id, media.count = media_ids.len()),
+)]
+pub async fn match_by_hand(
+    db: &Pool,
+    media_file_id: MediaFileId,
+    media_ids: &BTreeSet<MediaId>,
+) -> Result<(), MatchByHandError> {
+    let media_ids: Vec<MediaId> = media_ids.iter().copied().collect();
+    let mut transaction = db.begin().await.context("failed to start a transaction")?;
+    let media_type = lock_source_of(&mut transaction, media_file_id)
+        .await?
+        .ok_or(MatchByHandError::MediaFileNotFound)?;
+
+    let is_suitable = sqlx::query_scalar!(
+        r#"
+        SELECT count(*) = cardinality($1::uuid[]) AND count(DISTINCT content_id) <= 1
+            AS "is_suitable!"
+        FROM media
+        WHERE id = ANY($1) AND media_type = $2
+        "#,
+        &media_ids as &[MediaId],
+        media_type as MediaType,
+    )
+    .with_operation("SELECT", "media")
+    .fetch_one(&mut transaction)
+    .await
+    .context("failed to check the Media to match")?;
+    if !is_suitable {
+        return Err(MatchByHandError::UnsuitableMedia);
+    }
+
+    // Links the new Parts before unlinking the others, so that the Contents and Media are locked
+    // before the links, which deleting a Media cascades to, as a Content's refresh locks them
+    let first_parts: Vec<MatchedPart> = media_ids
+        .iter()
+        .map(|media_id| MatchedPart {
+            media_id: *media_id,
+            number: FIRST_PART_NUMBER,
+            name: None,
+        })
+        .collect();
+    let file_parts: Vec<FilePart> = first_parts
+        .iter()
+        .map(|part| (media_file_id, part))
+        .collect();
+    let found = save_parts(&mut transaction, &file_parts).await?;
+    // A Media deleted since the check, which the file can't hold
+    if media_ids.iter().any(|media_id| !found.contains(media_id)) {
+        return Err(MatchByHandError::UnsuitableMedia);
+    }
+    sqlx::query!(
+        r#"
+        DELETE FROM media_file_parts
+        WHERE media_file_id = $1
+            AND media_part_id NOT IN (
+                SELECT id FROM media_parts WHERE media_id = ANY($2) AND number = $3
+            )
+        "#,
+        media_file_id as MediaFileId,
+        &media_ids as &[MediaId],
+        FIRST_PART_NUMBER,
+    )
+    .with_operation("DELETE", "media_file_parts")
+    .execute(&mut transaction)
+    .await
+    .context("failed to unlink the Media File from its former Parts")?;
+
+    transaction
+        .commit()
+        .await
+        .context("failed to match the Media File by hand")?;
+    // So that a wrong match can be traced back
+    tracing::event!(
+        name: "library.media_file.matched_by_hand",
+        Level::INFO,
+        media_file.id = %media_file_id,
+        media.ids = ?media_ids,
+        "matched a Media File by hand",
+    );
+    Ok(())
+}
+
+/// Deletes the Media File, with its tracks and Subtitle Files. Its file stays on disk, and the next
+/// Media Import of its Source brings it back.
+#[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
+pub async fn remove(db: &Pool, media_file_id: MediaFileId) -> Result<(), RemoveMediaFileError> {
+    let mut transaction = db.begin().await.context("failed to start a transaction")?;
+    lock_source_of(&mut transaction, media_file_id)
+        .await?
+        .ok_or(RemoveMediaFileError::MediaFileNotFound)?;
+
+    sqlx::query!(
+        "DELETE FROM media_files WHERE id = $1",
+        media_file_id as MediaFileId,
+    )
+    .with_operation("DELETE", "media_files")
+    .execute(&mut transaction)
+    .await
+    .context("failed to delete the Media File")?;
+
+    transaction
+        .commit()
+        .await
+        .context("failed to remove the Media File")?;
+    tracing::event!(
+        name: "library.media_file.removed",
+        Level::INFO,
+        media_file.id = %media_file_id,
+        "removed a Media File, whose file stays on disk",
+    );
+    Ok(())
+}
+
+/// Locks the Media File's Source, as an import's batch does, until the transaction ends, so that a
+/// change to the file takes its turn with the Source's batches, and returns the Source's Media
+/// Type, or None when there's no such Media File. It also keeps an import from deleting the file
+/// meanwhile.
+async fn lock_source_of(
+    transaction: &mut Transaction,
+    media_file_id: MediaFileId,
+) -> anyhow::Result<Option<MediaType>> {
+    sqlx::query_scalar!(
+        r#"
+        SELECT s.media_type
+        FROM media_files f
+        JOIN sources s ON s.id = f.source_id
+        WHERE f.id = $1
+        FOR NO KEY UPDATE OF s
+        FOR KEY SHARE OF f
+        "#,
+        media_file_id as MediaFileId,
+    )
+    .with_operation("SELECT", "sources")
+    .fetch_optional(&mut *transaction)
+    .await
+    .context("failed to lock the Media File's Source")
+}
+
+/// Returns those of the Media Files that hold Parts.
+async fn files_holding_parts(
+    transaction: &mut Transaction,
+    file_ids: &[Uuid],
+) -> anyhow::Result<HashSet<Uuid>> {
+    if file_ids.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let holding = sqlx::query_scalar!(
+        "SELECT DISTINCT media_file_id FROM media_file_parts WHERE media_file_id = ANY($1)",
+        file_ids,
+    )
+    .with_operation("SELECT", "media_file_parts")
+    .fetch_all(&mut *transaction)
+    .await
+    .context("failed to find the Media Files that hold Parts")?;
+    Ok(holding.into_iter().collect())
+}
+
 impl FileUpdate {
     /// Returns what the file holds, or None when it wasn't read.
     fn contents(&self) -> Option<&FileContents> {
         match self {
             Self::Unchanged => None,
             Self::Changed(contents) | Self::New { contents, .. } => Some(contents),
+        }
+    }
+
+    /// Returns the Parts a new file holds, or none for a file saved before, which keeps its own.
+    fn new_parts(&self) -> &[MatchedPart] {
+        match self {
+            Self::New { parts, .. } => parts,
+            Self::Unchanged | Self::Changed(_) => &[],
         }
     }
 }
@@ -452,26 +672,26 @@ async fn save_files(
     Ok(saved.into_iter().map(|row| (row.path, row.id)).collect())
 }
 
-/// Links the new files that matched to the Parts they hold, which it inserts unless they exist. The
-/// other files keep theirs, or stay Unmatched. A Part without a name gets one that a file gives,
-/// and keeps it. The Contents that join the Library get their date.
-async fn save_parts(transaction: &mut Transaction, files: &[SavedFile<'_>]) -> anyhow::Result<()> {
-    let mut file_ids = Vec::new();
-    let mut media_ids = Vec::new();
-    let mut part_numbers = Vec::new();
-    let mut part_names = Vec::new();
-    for (file_id, file) in files {
-        if let FileUpdate::New { parts, .. } = &file.update {
-            for part in parts {
-                file_ids.push(*file_id);
-                media_ids.push(part.media_id);
-                part_numbers.push(part.number);
-                part_names.push(part.name.as_deref());
-            }
-        }
+/// Links the Media Files to the Parts they hold, which it inserts unless they exist, besides the
+/// Parts they already hold. A Part without a name gets one that a file gives, and keeps it. The
+/// Contents that join the Library get their date. Returns the Media it found, which leave out
+/// those deleted meanwhile.
+async fn save_parts(
+    transaction: &mut Transaction,
+    parts: &[FilePart<'_>],
+) -> anyhow::Result<HashSet<MediaId>> {
+    if parts.is_empty() {
+        return Ok(HashSet::new());
     }
-    if file_ids.is_empty() {
-        return Ok(());
+    let mut file_ids = Vec::with_capacity(parts.len());
+    let mut media_ids = Vec::with_capacity(parts.len());
+    let mut part_numbers = Vec::with_capacity(parts.len());
+    let mut part_names = Vec::with_capacity(parts.len());
+    for (file_id, part) in parts {
+        file_ids.push(*file_id);
+        media_ids.push(part.media_id);
+        part_numbers.push(part.number);
+        part_names.push(part.name.as_deref());
     }
 
     // The Media the files matched, each named once however many files hold it
@@ -510,7 +730,7 @@ async fn save_parts(transaction: &mut Transaction, files: &[SavedFile<'_>]) -> a
     // Two Sources can bring the same Media, so their imports must take it in one order, here by
     // ID, or they deadlock. The lock holds them until the transaction ends, so a Media deleted
     // meanwhile is left out of everything below, and the files don't get its Parts
-    sqlx::query_scalar!(
+    let found = sqlx::query_scalar!(
         "SELECT id FROM media WHERE id = ANY($1) ORDER BY id FOR KEY SHARE",
         &matched_media_ids as &[MediaId],
     )
@@ -554,8 +774,8 @@ async fn save_parts(transaction: &mut Transaction, files: &[SavedFile<'_>]) -> a
     .await
     .context("failed to save the Parts the files hold")?;
 
-    // A Media gone before the lock has no Part, which its files don't get. A link that exists stays:
-    // another import of the Source, which runs at the same time, can save the same new file
+    // A Media gone before the lock has no Part, which its files don't get. A link that exists stays,
+    // such as one a file matched by hand to the Part it held
     sqlx::query!(
         r#"
         INSERT INTO media_file_parts (media_file_id, media_part_id)
@@ -565,7 +785,7 @@ async fn save_parts(transaction: &mut Transaction, files: &[SavedFile<'_>]) -> a
         JOIN media_parts part ON part.media_id = matched.media_id AND part.number = matched.number
         ON CONFLICT (media_file_id, media_part_id) DO NOTHING
         "#,
-        &file_ids,
+        &file_ids as &[MediaFileId],
         &media_ids as &[MediaId],
         &part_numbers,
     )
@@ -574,7 +794,7 @@ async fn save_parts(transaction: &mut Transaction, files: &[SavedFile<'_>]) -> a
     .await
     .context("failed to save the Parts the Media Files hold")?;
 
-    Ok(())
+    Ok(found.into_iter().collect())
 }
 
 /// Replaces the Video and Audio Tracks of the files whose video was read, and the Text Tracks in

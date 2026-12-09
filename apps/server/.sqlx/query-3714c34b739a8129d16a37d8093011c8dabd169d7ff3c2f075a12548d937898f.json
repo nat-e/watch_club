@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH part AS (\n            INSERT INTO media_parts (media_id, number)\n            VALUES ($2, $3)\n            ON CONFLICT (media_id, number) DO UPDATE SET number = excluded.number\n            RETURNING id\n        )\n        INSERT INTO media_file_parts (media_file_id, media_part_id)\n        SELECT $1, id FROM part\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3714c34b739a8129d16a37d8093011c8dabd169d7ff3c2f075a12548d937898f"
+}

@@ -1,6 +1,7 @@
 packages:
   - apps/*
   - packages/*
+  - e2e
 
 # Runs the root's postinstall, which generates the harness files, even when the dependencies haven't
 # changed, as after a merge
@@ -47,3 +48,14 @@ allowBuilds:
   "@sentry/cli": false
   # i18next-cli's parser: its install script only checks that the binary for this platform loads
   "@swc/core": false
+
+patchedDependencies:
+  # Builds the iOS app with Xcode 26.2 and newer, whose Swift rejected a pointer it sends to the
+  # JavaScript thread.
+  # TODO: drop once Expo releases https://github.com/expo/expo/pull/54073
+  expo-modules-jsi@58.0.23: patches/expo-modules-jsi@58.0.23.patch
+  # Finds react-native's version on pod install when react-native is an alias, as of
+  # react-native-tvos.
+  # TODO: drop once react-native-svg resolves aliases, as react-native-gesture-handler does since
+  # https://github.com/software-mansion/react-native-gesture-handler/pull/4232
+  react-native-svg@15.16.0: patches/react-native-svg@15.16.0.patch

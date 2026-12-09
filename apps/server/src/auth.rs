@@ -93,11 +93,11 @@ where
     }
 }
 
-/// Proof that the Instance Administrator signed the request: endpoints only they can call take it
-/// as an argument. Requests without a valid session fail with a 401, and other Users' with a 403.
-/// Their `security` names the `instance_administrator` role, so that their description lists the
-/// 403.
-pub(crate) struct InstanceAdministrator;
+/// Proof that the Instance Administrator signed the request, with their User: endpoints only they
+/// can call take it as an argument. Requests without a valid session fail with a 401, and other
+/// Users' with a 403. Their `security` names the `instance_administrator` role, so that their
+/// description lists the 403.
+pub(crate) struct InstanceAdministrator(pub(crate) CurrentUser);
 
 impl<S: Send + Sync> FromRequestParts<S> for InstanceAdministrator
 where
@@ -110,7 +110,7 @@ where
         if !current_user.is_instance_administrator {
             return Err(ApiError::Forbidden.into_response());
         }
-        Ok(Self)
+        Ok(Self(current_user))
     }
 }
 

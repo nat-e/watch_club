@@ -4,6 +4,7 @@ import {unseenCountQuery} from '@watchclub/core/requests/requests';
 import {NativeTabs} from 'expo-router/native-tabs';
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
+import {Platform} from 'react-native';
 import {useCSSVariable} from 'uniwind';
 import {TabBarContext} from '@/tab-bar';
 
@@ -25,6 +26,13 @@ export default function SignedInLayout() {
   const [isTabBarHidden, setTabBarHidden] = useState(false);
   const unseenCount = useQuery(unseenCountQuery).data?.count ?? 0;
   const unreadCount = useQuery(unreadCountQuery).data?.count ?? 0;
+  const labels = {
+    home: t($ => $.core.home.title),
+    browse: t($ => $.core.browse.title),
+    playlists: t($ => $.core.playlists.title),
+    inbox: t($ => $.core.inbox.title),
+    you: t($ => $.mobile.you.title),
+  };
 
   return (
     <TabBarContext value={setTabBarHidden}>
@@ -37,35 +45,41 @@ export default function SignedInLayout() {
         indicatorColor={selected}
         labelVisibilityMode="labeled"
       >
-        <NativeTabs.Trigger name="(home)">
+        <NativeTabs.Trigger name="(home)" accessibilityLabel={iosAccessibilityLabel(labels.home)}>
           <NativeTabs.Trigger.Icon sf={{default: 'house', selected: 'house.fill'}} md="home" />
-          <NativeTabs.Trigger.Label>{t($ => $.core.home.title)}</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Label>{labels.home}</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
-        <NativeTabs.Trigger name="(browse)">
+        <NativeTabs.Trigger
+          name="(browse)"
+          accessibilityLabel={iosAccessibilityLabel(labels.browse)}
+        >
           <NativeTabs.Trigger.Icon
             sf={{default: 'movieclapper', selected: 'movieclapper.fill'}}
             md="movie"
           />
-          <NativeTabs.Trigger.Label>{t($ => $.core.browse.title)}</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Label>{labels.browse}</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
-        <NativeTabs.Trigger name="(playlists)">
+        <NativeTabs.Trigger
+          name="(playlists)"
+          accessibilityLabel={iosAccessibilityLabel(labels.playlists)}
+        >
           <NativeTabs.Trigger.Icon sf="list.bullet" md="list" />
-          <NativeTabs.Trigger.Label>{t($ => $.core.playlists.title)}</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Label>{labels.playlists}</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
-        <NativeTabs.Trigger name="(inbox)">
+        <NativeTabs.Trigger name="(inbox)" accessibilityLabel={iosAccessibilityLabel(labels.inbox)}>
           <NativeTabs.Trigger.Icon sf={{default: 'tray', selected: 'tray.fill'}} md="inbox" />
-          <NativeTabs.Trigger.Label>{t($ => $.core.inbox.title)}</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Label>{labels.inbox}</NativeTabs.Trigger.Label>
           {/* Rendered only with a count, as Android shows a badge that's `hidden` */}
           {unreadCount > 0 && (
             <NativeTabs.Trigger.Badge>{String(unreadCount)}</NativeTabs.Trigger.Badge>
           )}
         </NativeTabs.Trigger>
-        <NativeTabs.Trigger name="(you)">
+        <NativeTabs.Trigger name="(you)" accessibilityLabel={iosAccessibilityLabel(labels.you)}>
           <NativeTabs.Trigger.Icon
             sf={{default: 'person.crop.circle', selected: 'person.crop.circle.fill'}}
             md="account_circle"
           />
-          <NativeTabs.Trigger.Label>{t($ => $.mobile.you.title)}</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Label>{labels.you}</NativeTabs.Trigger.Label>
           {unseenCount > 0 && (
             <NativeTabs.Trigger.Badge>{String(unseenCount)}</NativeTabs.Trigger.Badge>
           )}
@@ -73,4 +87,12 @@ export default function SignedInLayout() {
       </NativeTabs>
     </TabBarContext>
   );
+}
+
+/**
+ * Returns the label that VoiceOver reads for a tab on iOS, where a tab keeps reading the label of the
+ * language the app started in. Android reads the tab's label itself, with its badge's count.
+ */
+function iosAccessibilityLabel(label: string): string | undefined {
+  return Platform.OS === 'ios' ? label : undefined;
 }

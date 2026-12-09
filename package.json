@@ -5,6 +5,7 @@
     "dev": "process-compose project state >/dev/null 2>&1 || process-compose up --use-uds --detached",
     "build": "turbo run build",
     "test": "turbo run test",
+    "test:e2e": "pnpm --filter @watchclub/e2e exec e2e run",
     "postinstall": ".harness/internal/generate_harness.py",
     "check": "pnpm check:harness && biome check --error-on-warnings . && pnpm check:l10n && scripts/architecture.sh --check && turbo run check",
     "check:harness": ".harness/internal/generate_harness.py && ruff check .harness && ruff format --check .harness",
