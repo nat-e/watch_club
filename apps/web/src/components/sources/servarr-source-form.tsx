@@ -351,7 +351,9 @@ function ProfilesAndRootFolderStep({
       <DialogHeader>
         <DialogTitle>{t($ => $.web.sources.servarrForm.configureTitle)}</DialogTitle>
         <DialogDescription>
-          {t($ => $.web.sources.servarrForm.configureDescription)}
+          {app === 'chaptarr'
+            ? t($ => $.web.sources.servarrForm.configureDescription, {context: 'chaptarr'})
+            : t($ => $.web.sources.servarrForm.configureDescription)}
         </DialogDescription>
       </DialogHeader>
       <form.AppForm>

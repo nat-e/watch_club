@@ -244,6 +244,8 @@ export default {
         "Leave this empty to keep the current key, or enter a new one from {{app}}'s Settings > General.",
       configureDescription:
         "Choose the quality profile and root folder WatchClub uses for your friends' requests.",
+      configureDescription_chaptarr:
+        "Choose the quality profile, root folder and metadata profile WatchClub uses for your friends' requests.",
       configureTitle: 'Configure source',
       connect: 'Connect',
       connectDescription: 'Enter the credentials to connect to your {{app}} server.',

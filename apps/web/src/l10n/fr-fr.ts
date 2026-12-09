@@ -255,6 +255,8 @@ export default {
         'Laisse ce champ vide pour garder la clé actuelle, ou saisis-en une nouvelle depuis Paramètres > Général dans {{app}}.',
       configureDescription:
         'Choisis le profil de qualité et le dossier racine que WatchClub utilise pour les demandes de tes amis.',
+      configureDescription_chaptarr:
+        'Choisis le profil de qualité, le dossier racine et le profil de métadonnées que WatchClub utilise pour les demandes de tes amis.',
       configureTitle: 'Configurer la source',
       connect: 'Connecter',
       connectDescription: 'Saisis les identifiants de connexion à ton serveur {{app}}.',

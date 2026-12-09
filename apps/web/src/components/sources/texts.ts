@@ -101,7 +101,7 @@ export function useErrorMessages() {
       return t($ => $.web.sources.rootFolderErrors.noneInApp, {app: typeTexts[app].name});
     },
 
-    /** Returns the message that Chaptarr has no metadata profile to choose. */
+    /** Returns the message that the app has no metadata profile to choose. */
     noMetadataProfiles(app: ServarrAppKind): string {
       return t($ => $.web.sources.metadataProfileErrors.noneInApp, {app: typeTexts[app].name});
     },
