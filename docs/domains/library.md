@@ -4,7 +4,7 @@ The Library holds the Media Files that Sources bring, with their Video, Audio an
 
 ## Import Media Files
 
-A [Media Import](sources.md#run-a-media-import) hands the Library the videos its Source lists, with what the Source says of their Movie, TV Show Episodes or Sports Event. The Library removes the Media Files that are gone, reads the new and changed videos with ffprobe, or all of them, finds the Media of each new one, and saves them as Media Files, with their tracks and Subtitle Files. A new video holds its Movie's Part, a Part of each TV Show Episode it has, or a Part of its Sports Event, such as a UFC event's Main Card. A changed video keeps its Parts.
+A [Media Import](sources.md#run-a-media-import) hands the Library the videos its Source lists, with what the Source says of their Movie, TV Show Episodes or Sports Event. The Library removes the Media Files that are gone, reads the new and changed videos with ffprobe, or all of them, finds the Media of each new one, and saves them as Media Files, with their tracks and Subtitle Files. A new video holds its Movie's Part, a Part of each TV Show Episode it has, or a Part of its Sports Event, such as a UFC event's Main Card. A changed video keeps its Parts. The refresh of [Content Requests](requests.md#follow-a-content-request) hands it the file of a Movie Radarr just downloaded, which it brings in the same way, without removing any Media File.
 
 ```mermaid
 sequenceDiagram

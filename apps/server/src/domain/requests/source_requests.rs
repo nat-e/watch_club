@@ -3,7 +3,8 @@
 //!
 //! A Source Request keeps the Download State its Source last showed. A Source that shows nothing of
 //! a download, such as a Radarr that briefly loses its download client, changes nothing, as it
-//! can't tell a lost download apart from a hiccup.
+//! can't tell a lost download apart from a hiccup. Once a Source shows a download Downloaded, its
+//! file comes in at once, rather than with the Source's next Media Import.
 
 use std::collections::HashMap;
 
@@ -15,9 +16,9 @@ use crate::{
     api_client::HttpClient,
     db::Pool,
     domain::{
-        contents::{ContentId, ExternalContentId},
+        contents::{ContentId, ExternalContentId, metadata::MetadataProviders},
         sources::{
-            SourceId,
+            SourceId, media_imports,
             servarr::{self, DownloadState, ServarrItemId},
         },
     },
@@ -117,12 +118,17 @@ pub(super) async fn submit(
 }
 
 /// Saves the Download State that each Source shows of the Source Requests to follow: those that
-/// aren't Downloaded, of incomplete Content Requests.
+/// aren't Downloaded, of incomplete Content Requests. Brings in the files of those it shows
+/// Downloaded for the first time.
 ///
-/// A Source that fails is logged, and the others go on: the next refresh asks it again.
+/// It asks each Source about all its Source Requests at once, one Source after the other, and asks
+/// none when there's nothing to follow. A Source that fails is logged, and the others go on: the
+/// next refresh asks it again. A file that fails to come in is logged too, and left to the
+/// Source's next Media Import: a Downloaded Source Request isn't followed anymore.
 #[tracing::instrument(skip_all)]
-pub(super) async fn refresh(
+pub(super) async fn follow(
     db: &Pool,
+    metadata_providers: &MetadataProviders,
     encryption_key: &EncryptionKey,
     http_client: &HttpClient,
 ) -> anyhow::Result<()> {
@@ -132,6 +138,7 @@ pub(super) async fn refresh(
         FROM source_requests s
         JOIN content_requests r ON r.content_id = s.content_id
         WHERE r.completed_at IS NULL AND s.download_state IS DISTINCT FROM 'downloaded'
+        ORDER BY s.source_id
         "#
     )
     .with_operation("SELECT", "source_requests")
@@ -139,40 +146,63 @@ pub(super) async fn refresh(
     .await
     .context("failed to list the Source Requests to follow")?;
 
-    for source_request in to_follow {
-        let saved = saved_download_state(
-            source_request.download_state,
-            source_request.downloaded_percent,
-        )?;
-        let shown = servarr::check_download(
-            db,
-            encryption_key,
-            http_client,
-            source_request.source_id,
-            source_request.item_id,
-        )
-        .await;
-        match shown {
-            Ok(Some(shown)) if Some(shown) != saved => {
-                save(
-                    db,
-                    source_request.content_id,
-                    source_request.source_id,
-                    shown,
-                )
-                .await?;
-            }
-            // Nothing new, or nothing shown
-            Ok(_) => {}
+    for source_requests in to_follow.chunk_by(|one, other| one.source_id == other.source_id) {
+        let source_id = source_requests[0].source_id;
+        let item_ids: Vec<ServarrItemId> = source_requests
+            .iter()
+            .map(|source_request| source_request.item_id)
+            .collect();
+        let shown =
+            servarr::check_downloads(db, encryption_key, http_client, source_id, &item_ids).await;
+        let shown = match shown {
+            Ok(shown) => shown,
             Err(error) => {
                 tracing::event!(
                     name: "requests.refresh_failed",
                     Level::WARN,
-                    source.id = %source_request.source_id,
+                    source.id = %source_id,
                     exception.message = %format_args!("{error:#}"),
-                    "failed to read a Source's download of a requested Content",
+                    "failed to read a Source's downloads of requested Content",
                 );
+                continue;
             }
+        };
+
+        for source_request in source_requests {
+            let saved = saved_download_state(
+                source_request.download_state,
+                source_request.downloaded_percent,
+            )?;
+            // Nothing shown, or nothing new
+            let Some(&shown) = shown.get(&source_request.item_id) else {
+                continue;
+            };
+            if Some(shown) == saved {
+                continue;
+            }
+
+            if shown == DownloadState::Downloaded {
+                let imported = media_imports::import_content(
+                    db,
+                    metadata_providers,
+                    encryption_key,
+                    http_client,
+                    source_id,
+                    source_request.item_id,
+                )
+                .await;
+                if let Err(error) = imported {
+                    tracing::event!(
+                        name: "requests.import_failed",
+                        Level::WARN,
+                        source.id = %source_id,
+                        content.id = %source_request.content_id,
+                        exception.message = %format_args!("{error:#}"),
+                        "failed to bring in the file of a requested Content, which the next Media Import tries again",
+                    );
+                }
+            }
+            save(db, source_request.content_id, source_id, shown).await?;
         }
     }
     Ok(())

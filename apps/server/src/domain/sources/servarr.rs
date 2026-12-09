@@ -10,6 +10,7 @@ pub(super) mod sonarr;
 pub(super) mod sportarr;
 
 use std::{
+    collections::HashMap,
     fmt::{self, Display, Formatter},
     time::Duration,
 };
@@ -356,19 +357,19 @@ pub async fn request_movie(
     radarr::find_or_add_movie(&api, &configuration, tmdb_id, title).await
 }
 
-/// Returns what the Source's app shows of the download of the Content with this ID, or None when it
-/// shows nothing, and has the app refresh the download's progress for the next check while it
-/// downloads.
-#[tracing::instrument(skip_all, fields(source.id = %source_id, servarr.item_id = %item_id))]
-pub async fn check_download(
+/// Returns what the Source's app shows of the downloads of the Content with these IDs, leaving out
+/// those it shows nothing of, and has the app refresh their progress for the next check while one
+/// downloads. Radarr's Movies, for now.
+#[tracing::instrument(skip_all, fields(source.id = %source_id))]
+pub async fn check_downloads(
     db: &Pool,
     encryption_key: &EncryptionKey,
     http_client: &HttpClient,
     source_id: SourceId,
-    item_id: ServarrItemId,
-) -> anyhow::Result<Option<DownloadState>> {
+    item_ids: &[ServarrItemId],
+) -> anyhow::Result<HashMap<ServarrItemId, DownloadState>> {
     let (api, _) = radarr::connect(db, encryption_key, http_client, source_id).await?;
-    radarr::download_state(&api, item_id).await
+    radarr::download_states(&api, item_ids).await
 }
 
 /// Returns the client of the API of the Source's app, with the Source's API key, decrypted.

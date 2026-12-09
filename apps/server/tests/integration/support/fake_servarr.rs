@@ -149,29 +149,53 @@ impl FakeServarr {
             .await;
     }
 
-    /// Answers `GET /movie/{id}` for the Movie of this Radarr ID, with whether Radarr has its file.
-    pub async fn answer_movie(&self, movie_id: i32, has_file: bool) {
+    /// Answers `GET /movie/{id}` with this Movie, such as `movie`'s, by its `id`.
+    pub async fn answer_movie(&self, movie: Value) {
         Mock::given(method("GET"))
-            .and(path(format!("/api/v3/movie/{movie_id}")))
+            .and(path(format!("/api/v3/movie/{}", movie["id"])))
             .and(header("x-api-key", self.api_key))
-            .respond_with(
-                ResponseTemplate::new(200)
-                    .set_body_json(json!({ "id": movie_id, "hasFile": has_file })),
-            )
+            .respond_with(ResponseTemplate::new(200).set_body_json(movie))
             .mount(&self.server)
             .await;
     }
 
-    /// Answers `GET /queue/details?movieId=…` for the Movie of this Radarr ID with these entries,
-    /// such as `queue_entry`'s.
-    pub async fn answer_queue(&self, movie_id: i32, entries: Vec<Value>) {
+    /// Answers `GET /moviefile` with a file for each of the Movies of these Radarr IDs, whichever
+    /// Movies it asks for.
+    pub async fn answer_movie_files(&self, movie_ids: &[i32]) {
+        let files: Vec<Value> = movie_ids
+            .iter()
+            .map(|movie_id| json!({ "id": movie_id * 10, "movieId": movie_id }))
+            .collect();
+        Mock::given(method("GET"))
+            .and(path("/api/v3/moviefile"))
+            .and(header("x-api-key", self.api_key))
+            .respond_with(ResponseTemplate::new(200).set_body_json(files))
+            .mount(&self.server)
+            .await;
+    }
+
+    /// Answers `GET /queue/details` with these entries of Radarr's whole download queue, such as
+    /// `queue_entry`'s.
+    pub async fn answer_queue(&self, entries: Vec<Value>) {
         Mock::given(method("GET"))
             .and(path("/api/v3/queue/details"))
-            .and(query_param("movieId", movie_id.to_string()))
             .and(header("x-api-key", self.api_key))
             .respond_with(ResponseTemplate::new(200).set_body_json(entries))
             .mount(&self.server)
             .await;
+    }
+
+    /// Returns the query strings of the requests it received with this method at this path, such as
+    /// `/api/v3/moviefile`, in order.
+    pub async fn received_queries(&self, method: &str, path: &str) -> Vec<String> {
+        self.server
+            .received_requests()
+            .await
+            .unwrap()
+            .into_iter()
+            .filter(|request| request.method.as_str() == method && request.url.path() == path)
+            .map(|request| request.url.query().unwrap_or_default().to_owned())
+            .collect()
     }
 
     /// Answers `POST /command` as Radarr does when it queues a command, such as a refresh of its
@@ -300,10 +324,10 @@ pub fn movie(tmdb_id: u32, title: &str, year: i16, file: &str) -> Value {
     })
 }
 
-/// Returns an entry of Radarr's download queue, in this status, such as `downloading` or `warning`,
-/// with this many bytes left of 1000.
-pub fn queue_entry(status: &str, size_left: u32) -> Value {
-    json!({ "status": status, "size": 1000, "sizeleft": size_left })
+/// Returns an entry of Radarr's download queue, which downloads the Movie of this Radarr ID, in
+/// this status, such as `downloading` or `warning`, with this many bytes left of 1000.
+pub fn queue_entry(movie_id: i32, status: &str, size_left: u32) -> Value {
+    json!({ "movieId": movie_id, "status": status, "size": 1000, "sizeleft": size_left })
 }
 
 /// Returns a series of a Sonarr library with this Sonarr ID and TMDB ID, downloaded under
