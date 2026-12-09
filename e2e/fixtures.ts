@@ -1,8 +1,8 @@
 /**
- * The end-to-end tests' `test`: e2e's, with fixtures that start each test signed in or signed out, on
- * every target.
+ * The end-to-end tests' `test`: e2e's, with fixtures that start each test signed in or signed out,
+ * and that reach the same controls on every target, however each platform shows them.
  */
-import {test as base, expect, type Locator} from 'e2e';
+import {test as base, expect, type Locator, type Screen} from 'e2e';
 import {developmentBuild} from './development-builds.ts';
 import type config from './e2e.config.ts';
 import {worktree} from './worktree.ts';
@@ -10,12 +10,25 @@ import {worktree} from './worktree.ts';
 /** The Instance Administrator, whom the dev seed creates. */
 export const ADMIN = {username: 'admin', password: 'passw0rd'};
 
+/** The time the development build takes at most to load the app from the Expo dev server */
+const APP_LOAD_TIMEOUT = 30_000;
+
 /** The fixtures of a test that opens the app. */
 interface AppFixtures {
   /**
    * Opens the app: the web app's root, or the development build on the test stack's Expo dev server.
    */
   openApp: () => Promise<void>;
+  /**
+   * Returns the button with the label. On Android, a Compose button is unnamed, and its label is a
+   * text of its own, which the locator taps instead.
+   */
+  button: (label: string | RegExp) => Locator;
+  /**
+   * Fills the text field with the label. On Android, a Compose field is unnamed: this taps its label,
+   * which focuses it, then fills the focused field.
+   */
+  fill: (label: string, value: string) => Promise<void>;
   /**
    * Signs in on the sign-in screen with the credentials, and waits for the screen that follows, after
    * turning down the offer to save the password that iOS makes.
@@ -66,52 +79,42 @@ export const test = base.extend<AppFixtures, DeviceFixtures, typeof config>({
         case 'ios':
           await app.open();
           return;
-        // Its launcher doesn't read launch arguments
+        // Its launcher doesn't read launch arguments, but opens the link that `expo run` opens. A
+        // link to a running app reloads it after the test went on, and opens the dev menu: the link
+        // goes to a cleared app instead, which also signs it out
         case 'android':
-          await app.open();
+          await app.clearState();
           await device.openLink(
-            `exp+watchclub://expo-development-client/?url=${encodeURIComponent(androidMetroUrl())}`,
+            `exp+watchclub://?__expo_url=${encodeURIComponent(androidMetroUrl())}` +
+              '&__expo_disable_onboarding=1&__expo_disable_auto_launch=1&__expo_disable_fab=1',
           );
           return;
       }
     });
   },
 
-  openSection: async ({platform, screen}, use) => {
-    await use(async name => {
-      if (platform === 'web') {
-        await screen.getByRole('navigation').getByRole('link', name).tap();
-      } else {
-        await screen.getByRole('tab', name).tap();
-      }
-    });
-  },
-
-  openAccountItem: async ({platform, screen}, use) => {
-    await use(async name => {
-      if (platform === 'web') {
-        await screen.getByRole('button', new RegExp(ADMIN.username)).tap();
-        await screen.getByRole('menuitem', name).tap();
-      } else {
-        await screen.getByRole('tab', 'You').tap();
-        await screen.getByRole('button', name).tap();
-      }
-    });
-  },
-
-  screenTitle: async ({platform, screen}, use) => {
-    await use(title =>
-      platform === 'web'
-        ? screen.getByRole('heading', title)
-        : screen.getByRole('navigation').getByText(title),
+  button: async ({platform, screen}, use) => {
+    await use(label =>
+      platform === 'android' ? screen.getByText(label) : screen.getByRole('button', label),
     );
   },
 
-  signIn: async ({screen}, use) => {
+  fill: async ({device, platform, screen}, use) => {
+    await use(async (label, value) => {
+      if (platform === 'android') {
+        await screen.getByText(label).tap();
+        await device.locator('role=text-field focused').fill(value);
+      } else {
+        await screen.getByRole('textbox', label).fill(value);
+      }
+    });
+  },
+
+  signIn: async ({button, fill, screen}, use) => {
     await use(async ({username, password}) => {
-      const signInButton = screen.getByRole('button', 'Sign in');
-      await screen.getByRole('textbox', 'Username').fill(username);
-      await screen.getByRole('textbox', 'Password').fill(password);
+      const signInButton = button('Sign in');
+      await fill('Username', username);
+      await fill('Password', password);
       await signInButton.tap();
 
       const notNow = screen.getByRole('button', 'Not Now');
@@ -122,11 +125,47 @@ export const test = base.extend<AppFixtures, DeviceFixtures, typeof config>({
     });
   },
 
-  signedIn: async ({openApp, signIn, screen, screenTitle}, use) => {
+  openSection: async ({platform, screen}, use) => {
+    await use(async name => {
+      if (platform === 'web') {
+        await screen.getByRole('navigation').getByRole('link', name).tap();
+      } else {
+        await tab(screen, name).tap();
+      }
+    });
+  },
+
+  openAccountItem: async ({button, platform, screen}, use) => {
+    await use(async name => {
+      if (platform === 'web') {
+        await screen.getByRole('button', new RegExp(ADMIN.username)).tap();
+        await screen.getByRole('menuitem', name).tap();
+      } else {
+        await tab(screen, 'You').tap();
+        await button(name).tap();
+      }
+    });
+  },
+
+  screenTitle: async ({platform, screen}, use) => {
+    await use(title => {
+      switch (platform) {
+        case 'web':
+          return screen.getByRole('heading', title);
+        case 'ios':
+          return screen.getByRole('navigation').getByText(title);
+        // Android's toolbar has no role, but comes before the tab bar, whose labels can be the same
+        case 'android':
+          return screen.getByText(title).first();
+      }
+    });
+  },
+
+  signedIn: async ({button, openApp, signIn, screenTitle}, use) => {
     await openApp();
-    const signInButton = screen.getByRole('button', 'Sign in');
+    const signInButton = button('Sign in');
     const home = screenTitle('Home');
-    await expect(signInButton.or(home)).toBeVisible();
+    await expect(signInButton.or(home)).toBeVisible({timeout: APP_LOAD_TIMEOUT});
     if (await signInButton.isVisible()) {
       await signIn(ADMIN);
     }
@@ -134,19 +173,26 @@ export const test = base.extend<AppFixtures, DeviceFixtures, typeof config>({
     await use(undefined);
   },
 
-  signedOut: async ({app, device, platform, openApp, screen}, use) => {
-    // The app keeps its session token in secure storage, which is the keychain on iOS
+  signedOut: async ({app, button, device, platform, openApp}, use) => {
+    // The app keeps its session token in secure storage, which is the keychain on iOS. Android's
+    // `openApp` clears the app
     if (platform === 'ios') {
       await device.clearKeychain();
-    }
-    if (platform === 'ios' || platform === 'android') {
       await app.clearState();
     }
     await openApp();
-    await expect(screen.getByRole('button', 'Sign in')).toBeVisible();
+    await expect(button('Sign in')).toBeVisible({timeout: APP_LOAD_TIMEOUT});
     await use(undefined);
   },
 });
+
+/**
+ * Returns the tab of the mobile app's tab bar with the label. Android adds the count of new
+ * notifications to a tab's name, such as "You, 0 new notifications".
+ */
+function tab(screen: Screen, label: string): Locator {
+  return screen.getByRole('tab', new RegExp(`^${label}\\b`));
+}
 
 /** Returns the test stack's Expo dev server as the Android Emulator reaches it, through its host. */
 function androidMetroUrl(): string {

@@ -37,7 +37,9 @@ export default defineConfig({
     {
       name: 'android',
       engine: mobile({platform: 'android', device: worktree.device}),
-      app: {bundleId: BUNDLE_ID},
+      // Grants the development build's access to the local network, which reaches the Expo dev
+      // server, without asking
+      app: {bundleId: BUNDLE_ID, permissions: 'all'},
     },
   ],
   // The tests of every target share the test stack's database, and some change the data they read,

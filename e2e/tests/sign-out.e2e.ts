@@ -3,10 +3,10 @@ import {test} from '../fixtures.ts';
 
 test('signing out returns to the sign-in screen', async ({
   signedIn: _,
+  button,
   openAccountItem,
-  screen,
 }) => {
   await openAccountItem('Sign out');
 
-  await expect(screen.getByRole('button', 'Sign in')).toBeVisible();
+  await expect(button('Sign in')).toBeVisible();
 });

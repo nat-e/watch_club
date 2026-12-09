@@ -7,10 +7,10 @@ test('signing in opens Home', async ({signedOut: _, signIn, screenTitle}) => {
   await expect(screenTitle('Home')).toBeVisible();
 });
 
-test('a wrong password shows an error', async ({signedOut: _, screen}) => {
-  await screen.getByRole('textbox', 'Username').fill(ADMIN.username);
-  await screen.getByRole('textbox', 'Password').fill('wrong password');
-  await screen.getByRole('button', 'Sign in').tap();
+test('a wrong password shows an error', async ({signedOut: _, button, fill, screen}) => {
+  await fill('Username', ADMIN.username);
+  await fill('Password', 'wrong password');
+  await button('Sign in').tap();
 
   await expect(screen.getByText('Wrong username or password')).toBeVisible();
 });

@@ -9,6 +9,7 @@ afterEach(async () => {
 
 test('choosing French shows the app in French', async ({
   signedIn: _,
+  button,
   openAccountItem,
   openSection,
   platform,
@@ -22,8 +23,8 @@ test('choosing French shows the app in French', async ({
     await screen.getByRole('option', 'French').tap();
     await screen.getByRole('button', 'Save').first().tap();
   } else {
-    await screen.getByRole('button', /^Language,/).tap();
-    await screen.getByRole('button', 'French').tap();
+    await button(/^Language\b/).tap();
+    await button('French').tap();
   }
   await openSection('Accueil');
 

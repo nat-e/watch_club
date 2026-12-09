@@ -85,6 +85,15 @@ create_emulator() {
     echo "$output" >&2
     exit 1
   fi
+
+  # avdmanager can't read a minor API level, such as android-37.2, and writes android-0, with which
+  # the emulator doesn't use the Mac's hypervisor and never starts Android
+  local api
+  api=$(echo "$image" | cut -d/ -f2)
+  local ini=$ANDROID_AVD_HOME/$name.ini
+  sed "s/^target=.*/target=$api/" "$ini" >"$ini.new"
+  mv "$ini.new" "$ini"
+  echo "target=$api" >>"$ANDROID_AVD_HOME/$name.avd/config.ini"
 }
 
 android_abi() {
@@ -115,6 +124,11 @@ shutdown_devices() {
     serial=$(emulator_serial)
     if [[ -n $serial ]]; then
       "$adb" -s "$serial" emu kill >/dev/null
+      # The emulator takes a few seconds to stop
+      for _ in {1..30}; do
+        "$adb" devices | grep -q "^$serial[[:space:]]" || break
+        sleep 1
+      done
     fi
   fi
 }
