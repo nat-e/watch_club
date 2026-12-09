@@ -7,6 +7,7 @@ import {
   browse,
   browseInfiniteQueryKey,
   type ContentType,
+  type FilterChoices,
   type Genre,
   type LibraryContent,
   type LibrarySort,
@@ -271,6 +272,19 @@ export function toggleChoice<T>(choices: readonly T[], choice: T): T[] {
 /** Returns whether Browse offers to filter the Content Type by rating: only Movies and TV Shows have one. */
 export function hasRatings(contentType: ContentType): boolean {
   return contentType === 'movie' || contentType === 'tv_show';
+}
+
+/**
+ * Returns whether Browse has filters to offer for the Content Type: a rating, or the choices its
+ * Content in the Library has, which a Content Type the Library has none of lacks.
+ */
+export function hasFilters(contentType: ContentType, choices: FilterChoices): boolean {
+  return (
+    hasRatings(contentType) ||
+    choices.genres.length > 0 ||
+    choices.decades.length > 0 ||
+    choices.original_languages.length > 0
+  );
 }
 
 /** Returns the name of each Content Type of Browse's chips in the app's language, such as "TV shows". */

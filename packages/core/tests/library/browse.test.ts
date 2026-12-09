@@ -7,6 +7,7 @@ import {
   clearFilters,
   countFilters,
   DEFAULT_BROWSE_QUERY,
+  hasFilters,
   libraryQuery,
   parseBrowseQuery,
   toggleChoice,
@@ -140,6 +141,14 @@ describe('the filters', () => {
     expect(countFilters(FILTERED)).toBe(4);
     expect(countFilters({...DEFAULT_BROWSE_QUERY, genres: ['drama', 'comedy']})).toBe(1);
     expect(countFilters(DEFAULT_BROWSE_QUERY)).toBe(0);
+  });
+
+  it('are none for a Content Type without a rating, whose Library has no choices', () => {
+    // biome-ignore lint/style/useNamingConvention: the API uses snake_case field names
+    const noChoices = {genres: [], decades: [], original_languages: []};
+    expect(hasFilters('book', noChoices)).toBe(false);
+    expect(hasFilters('book', {...noChoices, decades: [1960]})).toBe(true);
+    expect(hasFilters('movie', noChoices)).toBe(true);
   });
 
   it('turn a choice on, then off', () => {

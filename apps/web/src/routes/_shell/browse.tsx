@@ -3,6 +3,7 @@ import {
   type BrowseQuery,
   clearFilters,
   DEFAULT_BROWSE_QUERY,
+  filterChoicesQuery,
   isFiltered,
   libraryQuery,
   parseBrowseQuery,
@@ -33,14 +34,14 @@ export const Route = createFileRoute('/_shell/browse')({
   }),
   search: {middlewares: [stripSearchParams({...DEFAULT_BROWSE_QUERY, pages: 1})]},
   loaderDeps: ({search}) => search,
-  // The pages in the cache as they are, which Browse then reloads, or all of them
+  // The pages in the cache as they are, which Browse then reloads, or all of them. The choices of
+  // its filters too, which tell whether it offers More, though Browse shows without them
   loader: ({context, deps}) => {
     const {pages, ...query} = deps;
-    return context.queryClient.infiniteQuery({
-      ...libraryQuery(query),
-      pages,
-      staleTime: 'static',
-    });
+    return Promise.all([
+      context.queryClient.infiniteQuery({...libraryQuery(query), pages, staleTime: 'static'}),
+      context.queryClient.prefetchQuery(filterChoicesQuery(query.contentType)),
+    ]);
   },
   component: Browse,
 });

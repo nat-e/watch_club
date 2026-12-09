@@ -8,6 +8,7 @@ import {
   changeContentType,
   countFilters,
   filterChoicesQuery,
+  hasFilters,
   hasRatings,
   isFiltered,
   LIBRARY_CONTENT_TYPES,
@@ -38,8 +39,9 @@ import {Toggle, toggleVariants} from '@/components/ui/toggle';
 
 /**
  * Browse's row of filters, as in the Phoenix app: the Content Types, the × that clears the filters
- * while one is on, and More, which opens the other filters. The sort menu ends it. The row scrolls
- * sideways when it doesn't fit.
+ * while one is on, and More, which opens the other filters, unless the Content Type has none, such
+ * as Books without any in the Library. The sort menu ends it. The row scrolls sideways when it
+ * doesn't fit.
  */
 export function BrowseBar({
   query,
@@ -57,6 +59,9 @@ export function BrowseBar({
   const contentTypeNames = useLibraryContentTypeNames();
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const filterCount = countFilters(query);
+  const choices = useQuery(filterChoicesQuery(query.contentType));
+  // Until its choices load, or when they fail, which its dialog says
+  const hasMore = choices.data === undefined || hasFilters(query.contentType, choices.data);
 
   return (
     <div className="flex min-w-0 items-center gap-2">
@@ -84,9 +89,9 @@ export function BrowseBar({
             );
           })}
         </RadioGroup>
-        <Divider />
         {isFiltered(query) && (
           <>
+            <Divider />
             <Button
               variant="secondary"
               size="icon-sm"
@@ -96,11 +101,12 @@ export function BrowseBar({
             >
               <XIcon />
             </Button>
-            <Divider />
           </>
         )}
+        {hasMore && <Divider />}
         <Button
           ref={moreButton}
+          hidden={!hasMore}
           variant="secondary"
           size="sm"
           aria-haspopup="dialog"
@@ -127,6 +133,8 @@ export function BrowseBar({
       />
       <MoreFilters
         query={query}
+        choices={choices.data}
+        hasFailed={choices.isError}
         onQueryChange={onQueryChange}
         open={isMoreOpen}
         onOpenChange={setIsMoreOpen}
@@ -185,32 +193,37 @@ function SortMenu({
 
 /**
  * The dialog of the filters besides the Content Type: the genres, decades and original languages
- * the Library's Content of that type has, which load when it opens, and the rating of Movies and
- * TV Shows. Each choice applies at once.
+ * the Library's Content of that type has, and the rating of Movies and TV Shows. Each choice applies
+ * at once.
  */
 function MoreFilters({
   query,
+  choices,
+  hasFailed,
   onQueryChange,
   open,
   onOpenChange,
 }: {
   query: BrowseQuery;
+  /** The choices of the filters, once they load */
+  choices?: FilterChoices;
+  /** Whether the choices failed to load, which it says */
+  hasFailed: boolean;
   onQueryChange: (query: BrowseQuery) => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const {t} = useTranslation('core');
-  const choices = useQuery({...filterChoicesQuery(query.contentType), enabled: open});
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[calc(100dvh-4rem)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="text-lg">{t($ => $.core.browse.filters)}</DialogTitle>
         </DialogHeader>
-        {choices.data && (
-          <FilterChoiceGroups query={query} choices={choices.data} onQueryChange={onQueryChange} />
+        {choices && (
+          <FilterChoiceGroups query={query} choices={choices} onQueryChange={onQueryChange} />
         )}
-        {choices.isError && (
+        {hasFailed && (
           <p className="text-sm text-muted-foreground">
             {t($ => $.core.errors.somethingWentWrong)}
           </p>
