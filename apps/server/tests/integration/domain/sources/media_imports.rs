@@ -10,8 +10,8 @@ use tempfile::TempDir;
 use watch_club::{
     db::Pool,
     domain::{
-        contents::{MediaType, metadata::MetadataProviders},
-        library::media_files::ImportScope,
+        contents::{ContentType, MediaId, MediaType, metadata::MetadataProviders},
+        library::media_files::{self, ImportScope, MediaFileId},
         sources::{
             self, SourceId,
             media_imports::{self, QueueImportError},
@@ -961,6 +961,120 @@ async fn reads_a_changed_video_again_and_keeps_its_movie(db: PgPool) {
     );
     let saved = saved_video(&db, source_id, &video).await;
     assert!((saved.seconds - 2.0).abs() < 0.1, "{}", saved.seconds);
+}
+
+#[database_test]
+async fn keeps_the_parts_of_a_video_matched_by_hand_through_later_imports(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    tmdb.answer_fixtures().await;
+    let folder = SourceFolder::new();
+    let video = amelie("Amélie (2001)");
+    folder.write_video(&video, videos::short());
+    let source_id = create_folder_source(&db, &folder).await;
+    let metadata_providers = tmdb.metadata_providers();
+    import(
+        &db,
+        &metadata_providers,
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
+    let brazil = support::create_content(&db, ContentType::Movie, "68", "Brazil", None).await;
+    let brazil_media = support::media_ids(&db, brazil).await;
+    match_by_hand(&db, source_id, &video, &brazil_media).await;
+
+    // Another release at the same path, then every file again
+    folder.write_video(&video, videos::long());
+    import(
+        &db,
+        &metadata_providers,
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
+    import(&db, &metadata_providers, source_id, ImportScope::All)
+        .await
+        .unwrap();
+
+    assert_eq!(held_media(&db, source_id).await, [(video, brazil_media[0])]);
+}
+
+#[database_test]
+async fn brings_back_a_removed_video_as_a_new_media_file_matched_again(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    tmdb.answer_fixtures().await;
+    let folder = SourceFolder::new();
+    let video = amelie("Amélie (2001)");
+    folder.write_video(&video, videos::short());
+    let source_id = create_folder_source(&db, &folder).await;
+    let metadata_providers = tmdb.metadata_providers();
+    import(
+        &db,
+        &metadata_providers,
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
+    let removed_id = media_file_id(&db, source_id, &video).await;
+    media_files::remove(&db, removed_id).await.unwrap();
+
+    import(
+        &db,
+        &metadata_providers,
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(media_files(&db, source_id).await, [(video.clone(), true)]);
+    assert_ne!(media_file_id(&db, source_id, &video).await, removed_id);
+}
+
+/// Returns the ID of the Source's Media File at the path.
+async fn media_file_id(db: &Pool, source_id: SourceId, path: &str) -> MediaFileId {
+    sqlx::query_scalar!(
+        r#"SELECT id AS "id: MediaFileId" FROM media_files WHERE source_id = $1 AND path = $2"#,
+        source_id as SourceId,
+        path,
+    )
+    .fetch_one(db)
+    .await
+    .unwrap()
+}
+
+/// Matches the Source's Media File at the path by hand to the Media, as the Media Browser does.
+async fn match_by_hand(db: &Pool, source_id: SourceId, path: &str, media_ids: &[MediaId]) {
+    let media_file_id = media_file_id(db, source_id, path).await;
+    media_files::match_by_hand(db, media_file_id, &media_ids.iter().copied().collect())
+        .await
+        .unwrap();
+}
+
+/// Returns the Media whose Parts the Source's Media Files hold, by path, in path order.
+async fn held_media(db: &Pool, source_id: SourceId) -> Vec<(String, MediaId)> {
+    sqlx::query!(
+        r#"
+        SELECT f.path, p.media_id
+        FROM media_files f
+        JOIN media_file_parts fp ON fp.media_file_id = f.id
+        JOIN media_parts p ON p.id = fp.media_part_id
+        WHERE f.source_id = $1
+        ORDER BY f.path
+        "#,
+        source_id as SourceId,
+    )
+    .fetch_all(db)
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|row| (row.path, row.media_id))
+    .collect()
 }
 
 #[database_test]

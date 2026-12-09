@@ -1,27 +1,15 @@
-import type {ServarrApp, Source} from '@watchclub/api';
+import type {Source} from '@watchclub/api';
 import type {SourceType} from '@watchclub/core/sources/sources';
-import {HardDriveIcon, PlusIcon} from 'lucide-react';
+import {PlusIcon} from 'lucide-react';
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import radarrLogo from '@/components/sources/logos/radarr.svg';
-import sonarrLogo from '@/components/sources/logos/sonarr.svg';
-import sportarrLogo from '@/components/sources/logos/sportarr.webp';
 import {SourceCard} from '@/components/sources/source-card';
 import {SourceDialog} from '@/components/sources/source-dialog';
+import {SourceTypeIcon} from '@/components/sources/source-type-icon';
 import {useSourceTypeTexts} from '@/components/sources/texts';
 import {Button} from '@/components/ui/button';
 import {Card, CardContent, CardDescription, CardHeader} from '@/components/ui/card';
 import {Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle} from '@/components/ui/empty';
-
-/**
- * The logo of each app, from its repository. Radarr's is the one its dark theme shows, as the
- * other one is dark too.
- */
-const LOGOS: Record<ServarrApp, string> = {
-  radarr: radarrLogo,
-  sonarr: sonarrLogo,
-  sportarr: sportarrLogo,
-};
 
 /** The Sources of a type, with what they do and a button to add one. */
 export function SourceTypeSection({type, sources}: {type: SourceType; sources: Source[]}) {
@@ -74,14 +62,4 @@ export function SourceTypeSection({type, sources}: {type: SourceType; sources: S
       <SourceDialog type={type} open={isAdding} onOpenChange={setIsAdding} />
     </section>
   );
-}
-
-/** The icon of a Source Type: a hard drive for the Filesystem, or the app's logo. */
-function SourceTypeIcon({type, className}: {type: SourceType; className: string}) {
-  if (type === 'filesystem') {
-    return <HardDriveIcon className={className} />;
-  }
-
-  // Screen readers skip it, as the Source Type's name is beside it
-  return <img src={LOGOS[type]} alt="" className={className} />;
 }

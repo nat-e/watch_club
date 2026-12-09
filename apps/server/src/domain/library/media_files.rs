@@ -12,19 +12,36 @@
 //! Imports of one Source can run at once, such as a Media Import and a requested Movie's. Their
 //! saves take turns and go by path, so they keep one Media File per path: at worst, both read the
 //! same file.
+//!
+//! The Instance Administrator looks through the Media Files in the Media Browser, and fixes them:
+//! a match by hand only replaces a file's Parts, which imports keep, as they only match new files.
+//! Removing a Media File leaves its file on disk: the next import of its Source brings it back as a
+//! new file, and matches it again.
 
 mod disk;
+mod listing;
 mod store;
 
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
+    fmt::{self, Display, Formatter},
     path::Path,
 };
 
+use serde::{Deserialize, Serialize};
 use tracing::Level;
+use utoipa::ToSchema;
+use uuid::Uuid;
 
 use self::store::{
     FileContents, FileUpdate, MediaFileToSave, RemovedCounts, SavedMediaFile, SubtitleFileToSave,
+};
+pub use self::{
+    listing::{
+        HeldPart, MediaFile, MediaFileContent, MediaFilePage, MediaFileQuery, MediaFileSort,
+        MediaFileTextTrack, SortDirection, list,
+    },
+    store::{MatchByHandError, RemoveMediaFileError, match_by_hand, remove},
 };
 use super::tracks;
 use crate::{
@@ -43,6 +60,17 @@ use crate::{
 /// The number of files an import reads and matches before it saves them, in one transaction: an
 /// import that stops, such as when its job's hour runs out, loses at most this many reads
 const BATCH_SIZE: usize = 20;
+
+/// The unique ID of a Media File. An import keeps it while the file stays at its path.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[sqlx(transparent)]
+pub struct MediaFileId(Uuid);
+
+impl Display for MediaFileId {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        self.0.fmt(formatter)
+    }
+}
 
 /// A file that a Source lists, which an import saves as a Media File, with what the Source says of
 /// its Media.

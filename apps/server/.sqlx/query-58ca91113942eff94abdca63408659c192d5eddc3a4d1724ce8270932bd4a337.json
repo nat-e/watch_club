@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH video AS (\n                INSERT INTO video_tracks (\n                    media_file_id, stream_index, codec, width, height, hdr_format, is_default\n                )\n                VALUES ($1, 0, 'hevc', 3840, 2160, 'hdr10', true)\n            ),\n            audio AS (\n                INSERT INTO audio_tracks (\n                    media_file_id, stream_index, codec, language, channels, is_default,\n                    is_commentary, is_audio_description\n                )\n                VALUES ($1, 1, 'eac3', 'en', 6, true, false, false)\n            ),\n            subtitle_file AS (\n                INSERT INTO subtitle_files (media_file_id, path, size, modified_at, changed_at)\n                VALUES ($1, 'Chernobyl/Season 1/Chernobyl S01E01-E02.fr.srt', 1, now(), now())\n                RETURNING id\n            )\n            INSERT INTO text_tracks (\n                media_file_id, subtitle_file_id, stream_index, codec, language, title,\n                is_default, is_forced, is_sdh\n            )\n            SELECT $1, subtitle_file.id, 0, 'subrip', 'fr', 'fr', false, false, false\n            FROM subtitle_file\n            UNION ALL\n            SELECT $1, NULL, 2, 'subrip', 'en', 'SDH', false, false, true\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "58ca91113942eff94abdca63408659c192d5eddc3a4d1724ce8270932bd4a337"
+}

@@ -2,7 +2,12 @@
  * Browse: Users look through the Library's Content of one Content Type, filtered and sorted, as both
  * apps show it.
  */
-import {infiniteQueryOptions, queryOptions, useInfiniteQuery} from '@tanstack/react-query';
+import {
+  infiniteQueryOptions,
+  type QueryClient,
+  queryOptions,
+  useInfiniteQuery,
+} from '@tanstack/react-query';
 import {
   browse,
   browseInfiniteQueryKey,
@@ -12,6 +17,7 @@ import {
   type LibraryContent,
   type LibrarySort,
   listFilterChoicesOptions,
+  listFilterChoicesQueryKey,
 } from '@watchclub/api';
 import {useCallback} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -233,6 +239,26 @@ export function useLibrary(query: BrowseQuery): Library {
 export function filterChoicesQuery(contentType: ContentType) {
   // biome-ignore lint/style/useNamingConvention: the API's parameters are snake_case
   return queryOptions(listFilterChoicesOptions({query: {content_type: contentType}}));
+}
+
+/**
+ * Reloads Browse's pages and the choices of its filters, after the Library changed, such as when a
+ * Media File was matched by hand.
+ */
+export async function reloadLibrary(queryClient: QueryClient): Promise<void> {
+  // A key of only the Content Type matches its queries of every filter and sort
+  await Promise.all(
+    LIBRARY_CONTENT_TYPES.flatMap(contentType => [
+      queryClient.invalidateQueries({
+        // biome-ignore lint/style/useNamingConvention: the API's parameters are snake_case
+        queryKey: browseInfiniteQueryKey({query: {content_type: contentType}}),
+      }),
+      queryClient.invalidateQueries({
+        // biome-ignore lint/style/useNamingConvention: the API's parameters are snake_case
+        queryKey: listFilterChoicesQueryKey({query: {content_type: contentType}}),
+      }),
+    ]),
+  );
 }
 
 /**

@@ -3,13 +3,17 @@
 //!
 //! Files often tag their tracks wrongly, or not at all: a French release can carry both VFF and VFQ
 //! audio, told apart only by their titles, and full subtitles flagged forced. Reading a file
-//! corrects them once, and the Library saves the corrected tracks, which the Player will read.
+//! corrects them once, and the Library saves the corrected tracks, which the Media Browser shows
+//! and the Player will read.
 
 mod ffprobe;
 mod languages;
 mod titles;
 
 use std::{path::Path, time::Duration};
+
+use serde::Serialize;
+use utoipa::ToSchema;
 
 use self::{ffprobe::Probe, languages::language_of, titles::Title};
 
@@ -33,38 +37,47 @@ pub struct VideoContents {
 }
 
 /// A picture stream of a video, which cover art isn't.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
 pub struct VideoTrack {
     /// Its place among the video's streams
     pub stream_index: i32,
     /// Such as `hevc`
     pub codec: String,
     /// Such as `Main 10`
+    #[schema(required = true)]
     pub profile: Option<String>,
+    #[schema(required = true)]
     pub level: Option<i32>,
     pub width: i32,
     pub height: i32,
+    #[schema(required = true)]
     pub frame_rate: Option<f64>,
     /// In bits per second
+    #[schema(required = true)]
     pub bit_rate: Option<i64>,
+    #[schema(required = true)]
     pub bit_depth: Option<i32>,
     /// None for SDR
+    #[schema(required = true)]
     pub hdr_format: Option<HdrFormat>,
     pub is_default: bool,
 }
 
 /// A sound stream of a video, such as the dialogue in one language, a commentary or an audio
 /// description.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 pub struct AudioTrack {
     /// Its place among the video's streams
     pub stream_index: i32,
     /// Such as `eac3`
     pub codec: String,
     /// Its language as a canonical BCP 47 tag, with its region or script, such as `fr-CA`
+    #[schema(required = true)]
     pub language: Option<String>,
     /// As the file names it
+    #[schema(required = true)]
     pub title: Option<String>,
+    #[schema(required = true)]
     pub channels: Option<i32>,
     pub is_default: bool,
     pub is_commentary: bool,
@@ -72,16 +85,18 @@ pub struct AudioTrack {
 }
 
 /// A stream of subtitles, as text or pictures, in a video or in one of its Subtitle Files.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 pub struct TextTrack {
     /// Its place among the streams of its file: the video, or its Subtitle File
     pub stream_index: i32,
     /// Such as `subrip`, or `hdmv_pgs_subtitle` for pictures
     pub codec: String,
     /// Its language as a canonical BCP 47 tag, with its region or script, such as `pt-BR`
+    #[schema(required = true)]
     pub language: Option<String>,
     /// As the video names it, or what its Subtitle File's name adds to its video's, in lowercase,
     /// such as `fr.forced`
+    #[schema(required = true)]
     pub title: Option<String>,
     pub is_default: bool,
     /// Whether it only translates what the audio's language doesn't cover: a Forced Text Track
@@ -92,7 +107,8 @@ pub struct TextTrack {
 
 /// The HDR format of a Video Track, with what a Dolby Vision one shows on a screen without Dolby
 /// Vision: HDR10, HLG, SDR, or nothing right.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, sqlx::Type)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "hdr_format", rename_all = "snake_case")]
 pub enum HdrFormat {
     Hdr10,

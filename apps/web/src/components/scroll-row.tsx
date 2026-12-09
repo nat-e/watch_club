@@ -47,6 +47,7 @@ export function ScrollRow({
       {/* Its vertical padding keeps the items' focus rings from being cut */}
       <Track
         ref={setTrack}
+        data-slot="scroll-row-track"
         className={cn(
           'no-scrollbar -my-2 flex snap-x snap-mandatory scroll-px-page overflow-x-auto py-2 *:shrink-0 *:snap-start',
           '[mask-image:linear-gradient(to_right,transparent,black_var(--fade-start),black_calc(100%_-_var(--fade-end)),transparent)]',

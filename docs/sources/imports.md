@@ -30,4 +30,4 @@ A Source runs one import at a time. When a file fails, the import goes on with t
 
 ## Unmatched files
 
-WatchClub leaves a file Unmatched, out of the Library, rather than show the wrong Content. The Sources page counts each Source's Unmatched files. To match one, rename or move it as [Folders](folders.md) describes, or fix it in its app: the next import matches it.
+WatchClub leaves a file Unmatched, out of the Library, rather than show the wrong Content. The Sources page counts each Source's Unmatched files, and the Media Browser lists them. To match one, rename or move it as [Folders](folders.md) describes, or fix it in its app: the next import matches the renamed file. Or match it by hand in the Media Browser: later imports keep it.

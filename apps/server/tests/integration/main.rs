@@ -61,6 +61,11 @@ mod routes {
         mod get;
         mod update_preferences;
     }
+    mod media_files {
+        mod list;
+        mod match_media;
+        mod remove;
+    }
     mod password_reset {
         mod check;
         mod reset;

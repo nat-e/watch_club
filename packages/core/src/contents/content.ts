@@ -12,6 +12,7 @@ import {
   getContentByExternalIdOptions,
 } from '@watchclub/api';
 import {useTranslation} from 'react-i18next';
+import {type LanguageFacts, languageFacts} from '../l10n';
 
 /** The number of characters past which a Content's page shortens its overview, with More */
 export const LONG_OVERVIEW_LENGTH = 300;
@@ -44,7 +45,7 @@ export function useContentTypeNames(): Record<ContentType, string> {
  */
 export interface PosterFacts {
   /** Its original language's name, and the flag of the country that speaks it most */
-  originalLanguage: OriginalLanguage | null;
+  originalLanguage: LanguageFacts | null;
   /** The year it came out, or the day a Sports Event takes place */
   date: string | null;
   /** Its rating out of 10, to one decimal, such as "7.9" */
@@ -79,21 +80,13 @@ export function posterFacts(content: PosterFactsContent, language: string): Post
     originalLanguage:
       content.original_language === null
         ? null
-        : originalLanguage(content.original_language, language),
+        : languageFacts(content.original_language, language),
     date:
       content.release_date === null
         ? null
         : releaseText(content.content_type, content.release_date, language),
     rating: content.rating === null ? null : formatRating(content.rating, language),
   };
-}
-
-/** A Content's original language. */
-export interface OriginalLanguage {
-  /** Its name in the app's language, such as "French" */
-  name: string;
-  /** The emoji flag of the country that speaks it most, such as 🇫🇷 */
-  flag: string;
 }
 
 /** Returns the facts a Content's page shows under its title. */
@@ -267,43 +260,15 @@ export function tmdbUrl({content_type, external_id}: ExternalContentId): string 
 }
 
 /** Returns when a Content came out: the day of a Sports Event, or the year of the others. */
-function releaseText(contentType: ContentType, releaseDate: string, language: string): string {
+export function releaseText(
+  contentType: ContentType,
+  releaseDate: string,
+  language: string,
+): string {
   // Only Sports Events need their day to tell them apart
   return contentType === 'sports_event'
     ? longDate(releaseDate, language)
     : String(midnight(releaseDate).getFullYear());
-}
-
-/**
- * Returns a language's name in `appLanguage` and the flag of the country that speaks it most, or
- * null for a code the platform doesn't know.
- */
-export function originalLanguage(code: string, appLanguage: string): OriginalLanguage | null {
-  try {
-    const name = new Intl.DisplayNames([appLanguage], {type: 'language'}).of(code);
-    // Adds the likeliest script and country, as `fr-Latn-FR` for `fr`
-    const country = new Intl.Locale(code).maximize().region;
-    if (name === undefined || country === undefined) {
-      return null;
-    }
-    return {name, flag: flagEmoji(country)};
-  } catch (error) {
-    // A code that isn't a language
-    if (error instanceof RangeError) {
-      return null;
-    }
-    throw error;
-  }
-}
-
-/** Returns a country's flag emoji, from its ISO 3166-1 code: the regional indicators of its letters. */
-function flagEmoji(country: string): string {
-  const regionalIndicatorA = 0x1f1e6;
-  return String.fromCodePoint(
-    ...[...country.toUpperCase()].map(
-      letter => regionalIndicatorA + letter.charCodeAt(0) - 'A'.charCodeAt(0),
-    ),
-  );
 }
 
 /** Returns midnight of a day, such as `2001-04-25`, in the device's time zone, so the day stays. */
