@@ -113,7 +113,7 @@ Never log or trace PII, secrets or what Users write.
 ## Review
 
 1. Write the plan in `dev/plans/<change>/plan.md`, and the doc drafts under `dev/plans/<change>/docs/`.
-2. Show a short plan in the chat. Open a full plan and its drafts together for approval in Plannotator. Run it in the background so the user can keep talking: `plannotator annotate dev/plans/<change>/plan.md <each draft> --gate --json > dev/plans/<change>.review.json &`. Give the user the URL and read the decision when they're done.
+2. Show a short plan in the chat. Open a full plan and its drafts together for approval in Plannotator: `plannotator annotate dev/plans/<change>/plan.md <each draft> --gate --json`. The command blocks until the user decides. Run it as a background task that notifies you when it ends, so the user can keep talking to you, never as a detached process: in Pi, a background `general-purpose` subagent, `openai/gpt-6-luna` at low thinking, that runs it and returns its output. Give the user the URL, and act on the decision as soon as it arrives: the user shouldn't have to tell you.
 3. Address comments in the files and reopen them until the user approves.
 4. Attach the approved plan and drafts to the Linear ticket as separate documents. Use `save_document` with the ticket as parent and `Plan: <change>` or `Draft: <doc's path>` as title. Without a ticket, keep them in `dev/plans`.
 
