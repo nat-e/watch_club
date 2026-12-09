@@ -3660,7 +3660,7 @@
     },
     "/api/sources/test-servarr-connection": {
       "post": {
-        "summary": "Tests the connection to a Radarr, Sonarr or Sportarr app, for a new Source: checks that the app\nanswers at the URL and takes the API key, then returns its quality profiles and root folders.",
+        "summary": "Tests the connection to a Radarr, Sonarr or Sportarr app, for a new Source: checks that the app\nanswers at the URL, takes the API key and is a version WatchClub works with, then returns its\nquality profiles and root folders.",
         "operationId": "test_new_source_servarr_connection",
         "requestBody": {
           "content": {
@@ -3813,7 +3813,7 @@
             }
           },
           "422": {
-            "description": "WatchClub can't call the app with this URL and API key",
+            "description": "WatchClub can't call the app with this URL and API key, or the app is older than WatchClub works with",
             "content": {
               "application/json": {
                 "schema": {
@@ -4457,7 +4457,7 @@
     },
     "/api/sources/{id}/test-servarr-connection": {
       "post": {
-        "summary": "Tests the connection to the app of a Radarr, Sonarr or Sportarr Source, at the URL and with the\nAPI key in the request, or else the Source's saved one, then returns the app's quality profiles\nand root folders.",
+        "summary": "Tests the connection to the app of a Radarr, Sonarr or Sportarr Source, at the URL and with the\nAPI key in the request, or else the Source's saved one, as for a new Source, then returns the\napp's quality profiles and root folders.",
         "operationId": "test_saved_source_servarr_connection",
         "parameters": [
           {
@@ -4631,7 +4631,7 @@
             }
           },
           "422": {
-            "description": "WatchClub can't call the app with this URL and API key",
+            "description": "WatchClub can't call the app with this URL and API key, or the app is older than WatchClub works with",
             "content": {
               "application/json": {
                 "schema": {
@@ -5243,6 +5243,7 @@
         "oneOf": [
           {
             "type": "object",
+            "description": "It isn't an http or https URL, nothing answers there, or what answers isn't the app the\nSource expects, or answers with an error",
             "required": [
               "code"
             ],
@@ -5257,6 +5258,7 @@
           },
           {
             "type": "object",
+            "description": "There's none, WatchClub can't decrypt the saved one, or the app rejects it",
             "required": [
               "code"
             ],
@@ -5268,9 +5270,34 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "The app's version is older than the oldest WatchClub works with, or WatchClub can't read it",
+            "required": [
+              "version",
+              "minimum_version",
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "unsupported_servarr_version"
+                ]
+              },
+              "minimum_version": {
+                "type": "string",
+                "description": "The oldest version of the app that WatchClub works with, such as `5.3`"
+              },
+              "version": {
+                "type": "string",
+                "description": "The app's version, as it gives it, such as `5.2.6.8376`"
+              }
+            }
           }
         ],
-        "description": "The reason WatchClub can't use a Source's app: which of its URL and API key the Instance\nAdministrator has to change. The logs say why."
+        "description": "The reason WatchClub can't use a Source's app: which of its URL and API key the Instance\nAdministrator has to change, or that the app has to be updated. The logs say why the URL or API\nkey is wrong."
       },
       "Content": {
         "allOf": [
@@ -5865,6 +5892,7 @@
             "oneOf": [
               {
                 "type": "object",
+                "description": "It isn't an http or https URL, nothing answers there, or what answers isn't the app the\nSource expects, or answers with an error",
                 "required": [
                   "code"
                 ],
@@ -5879,6 +5907,7 @@
               },
               {
                 "type": "object",
+                "description": "There's none, WatchClub can't decrypt the saved one, or the app rejects it",
                 "required": [
                   "code"
                 ],
@@ -5890,9 +5919,34 @@
                     ]
                   }
                 }
+              },
+              {
+                "type": "object",
+                "description": "The app's version is older than the oldest WatchClub works with, or WatchClub can't read it",
+                "required": [
+                  "version",
+                  "minimum_version",
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "unsupported_servarr_version"
+                    ]
+                  },
+                  "minimum_version": {
+                    "type": "string",
+                    "description": "The oldest version of the app that WatchClub works with, such as `5.3`"
+                  },
+                  "version": {
+                    "type": "string",
+                    "description": "The app's version, as it gives it, such as `5.2.6.8376`"
+                  }
+                }
               }
             ],
-            "description": "The reason WatchClub can't use a Source's app: which of its URL and API key the Instance\nAdministrator has to change. The logs say why."
+            "description": "The reason WatchClub can't use a Source's app: which of its URL and API key the Instance\nAdministrator has to change, or that the app has to be updated. The logs say why the URL or API\nkey is wrong."
           },
           {
             "type": "object",

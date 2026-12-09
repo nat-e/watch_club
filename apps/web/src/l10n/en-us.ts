@@ -104,6 +104,8 @@ export default {
       invalidApiKey:
         "This API key doesn't work with {{app}}. Find yours in {{app}} under Settings > General.",
       invalidServarrUrl: 'Could not connect to {{app}} at this URL.',
+      unsupportedServarrVersion:
+        '{{app}} {{version}} is too old for WatchClub. Update it to version {{minimumVersion}} or later, then try again.',
     },
     delete: 'Delete',
     deleted: 'Source deleted',

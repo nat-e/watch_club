@@ -31,7 +31,7 @@ sequenceDiagram
 
 ## Follow a Content Request
 
-Every 10 seconds, a job brings the Content Requests up to date: it completes those whose Movie has Media Files, from any Source, and saves what Radarr shows of the others' downloads. Once Radarr has downloaded a Movie, the next [Media Import](sources.md#run-a-media-import) of its Source brings the file in, and the job completes the Content Request. The link to My Requests counts the Unseen ones, and My Requests asks for them again every 10 seconds while one is Searching, Downloading or Importing. The mobile app works the same way.
+Every 30 seconds, a job brings the Content Requests up to date. It asks each Radarr Source about all its requested Movies at once, and saves what it shows of their downloads. Once Radarr has downloaded a Movie, the job brings its file in at once, then completes the Content Requests whose Movie has Media Files, from any Source. When the file fails to come in, the next [Media Import](sources.md#run-a-media-import) of its Source tries again. The link to My Requests counts the Unseen ones, and My Requests asks for them again every 10 seconds while one is Searching, Downloading or Importing. The mobile app works the same way.
 
 ```mermaid
 sequenceDiagram
@@ -40,13 +40,20 @@ sequenceDiagram
   participant Server
   participant Database
   participant Radarr
+  participant Filesystem
 
-  loop every 10 seconds, a job
-    Server->>Database: completes the Content Requests whose Content has Media Files, which become Unseen again
-    loop each Source Request that isn't Downloaded, of an incomplete Content Request
-      Server->>Radarr: reads the Movie and its downloads, which it asks Radarr to refresh while downloading
-      Server->>Database: saves its Download State, when Radarr shows one
+  loop every 30 seconds, a job
+    Server->>Database: lists the Source Requests that aren't Downloaded, of incomplete Content Requests, by Source
+    loop each Radarr Source that has some, one after the other
+      Server->>Radarr: lists the files of their Movies, then its downloads when some have no file, which it asks Radarr to refresh while downloading
+      Server->>Database: saves the Download States that changed
+      loop each Movie just downloaded
+        Server->>Radarr: reads the Movie, with its file
+        Server->>Filesystem: reads the file with ffprobe
+        Server->>Database: saves it as a Media File, as a Media Import does
+      end
     end
+    Server->>Database: completes the Content Requests whose Content has Media Files, which become Unseen again
   end
   loop once WatchClub opens, then every minute
     Web->>Server: GET /api/me/requests/unseen-count

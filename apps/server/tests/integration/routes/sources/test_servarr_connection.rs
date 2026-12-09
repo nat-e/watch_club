@@ -3,6 +3,8 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use watch_club_test_macros::database_test;
 
+use watch_club::domain::sources::servarr::ServarrApp;
+
 use crate::support::{self, Client, FakeServarr, fake_servarr::API_KEY};
 
 /// A folder that exists wherever the tests run
@@ -121,6 +123,30 @@ async fn answers_why_watchclub_cant_call_the_app(db: PgPool) {
             })
         );
     }
+}
+
+#[database_test]
+async fn answers_that_the_app_is_too_old_with_its_version_and_the_oldest_watchclub_works_with(
+    db: PgPool,
+) {
+    let db = watch_club::db::instrument(db);
+    let old_radarr = FakeServarr::at_version(ServarrApp::Radarr, "5.2.6.8376").await;
+    let mut browser = support::admin_browser(&db).await;
+
+    let response = browser
+        .post(URI, connection("radarr", &old_radarr.url(), API_KEY))
+        .await;
+
+    assert_eq!(response.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        response.body,
+        json!({
+            "code": "unsupported_servarr_version",
+            "version": "5.2.6.8376",
+            "minimum_version": "5.3",
+            "message": "the app is version 5.2.6.8376, older than 5.3",
+        })
+    );
 }
 
 #[database_test]

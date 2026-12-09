@@ -1,5 +1,7 @@
 //! The downloads that Content Requests ask Radarr Sources for: `servarr::request_movie`, which adds
-//! a Movie to Radarr, and `servarr::check_download`, which reads how far its download got.
+//! a Movie to Radarr, and `servarr::check_downloads`, which reads how far their downloads got.
+
+use std::collections::HashMap;
 
 use serde_json::json;
 use sqlx::PgPool;
@@ -26,6 +28,9 @@ const TMDB_ID: u32 = 194;
 /// Radarr's ID of the Movie
 const MOVIE_ID: i32 = 7;
 
+/// Radarr's ID of another Movie
+const OTHER_MOVIE_ID: i32 = 8;
+
 async fn request_movie(db: &Pool, source_id: SourceId) -> anyhow::Result<ServarrItemId> {
     servarr::request_movie(
         db,
@@ -38,16 +43,32 @@ async fn request_movie(db: &Pool, source_id: SourceId) -> anyhow::Result<Servarr
     .await
 }
 
-async fn check_download(db: &Pool, source_id: SourceId) -> Option<DownloadState> {
-    servarr::check_download(
+/// Returns what the Source's Radarr shows of the downloads of the Movies of these Radarr IDs.
+async fn check_downloads(
+    db: &Pool,
+    source_id: SourceId,
+    movie_ids: &[i32],
+) -> HashMap<ServarrItemId, DownloadState> {
+    let item_ids: Vec<ServarrItemId> = movie_ids.iter().copied().map(ServarrItemId::new).collect();
+    servarr::check_downloads(
         db,
         &support::encryption_key(),
         &support::http_client(),
         source_id,
-        ServarrItemId::new(MOVIE_ID),
+        &item_ids,
     )
     .await
     .unwrap()
+}
+
+/// Returns the Download States, by Radarr ID of their Movie.
+fn states<const N: usize>(
+    states: [(i32, DownloadState); N],
+) -> HashMap<ServarrItemId, DownloadState> {
+    states
+        .into_iter()
+        .map(|(movie_id, state)| (ServarrItemId::new(movie_id), state))
+        .collect()
 }
 
 mod request_movie {
@@ -107,35 +128,106 @@ mod request_movie {
     }
 }
 
-mod check_download {
+mod check_downloads {
     use super::*;
 
     #[database_test]
-    async fn is_downloaded_once_radarr_has_the_file(db: PgPool) {
+    async fn is_downloaded_once_radarr_has_the_file_without_reading_the_queue(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let radarr = FakeServarr::radarr().await;
         let source_id = support::create_radarr_source(&db, &radarr).await;
-        radarr.answer_movie(MOVIE_ID, true).await;
+        radarr.answer_movie_files(&[MOVIE_ID]).await;
 
-        let download = check_download(&db, source_id).await;
+        let downloads = check_downloads(&db, source_id, &[MOVIE_ID]).await;
 
-        assert_eq!(download, Some(DownloadState::Downloaded));
+        assert_eq!(downloads, states([(MOVIE_ID, DownloadState::Downloaded)]));
+        assert_eq!(
+            radarr
+                .received_queries("GET", "/api/v3/queue/details")
+                .await,
+            Vec::<String>::new()
+        );
     }
 
     #[database_test]
-    async fn is_downloading_with_how_much_is_done_and_refreshes_radarrs_downloads(db: PgPool) {
+    async fn asks_radarr_about_every_movie_at_once(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let radarr = FakeServarr::radarr().await;
         let source_id = support::create_radarr_source(&db, &radarr).await;
-        radarr.answer_movie(MOVIE_ID, false).await;
+        radarr.answer_movie_files(&[MOVIE_ID]).await;
         radarr
-            .answer_queue(MOVIE_ID, vec![queue_entry("downloading", 480)])
+            .answer_queue(vec![
+                queue_entry(OTHER_MOVIE_ID, "downloading", 480),
+                // Another Movie's download, which nobody asked about
+                queue_entry(9, "downloading", 100),
+            ])
             .await;
         radarr.accept_commands().await;
 
-        let download = check_download(&db, source_id).await;
+        let downloads = check_downloads(&db, source_id, &[MOVIE_ID, OTHER_MOVIE_ID]).await;
 
-        assert_eq!(download, Some(DownloadState::Downloading { percent: 52 }));
+        assert_eq!(
+            downloads,
+            states([
+                (MOVIE_ID, DownloadState::Downloaded),
+                (OTHER_MOVIE_ID, DownloadState::Downloading { percent: 52 }),
+            ])
+        );
+        assert_eq!(
+            radarr.received_queries("GET", "/api/v3/moviefile").await,
+            [format!("movieId={MOVIE_ID}&movieId={OTHER_MOVIE_ID}")]
+        );
+        assert_eq!(
+            radarr
+                .received_queries("GET", "/api/v3/queue/details")
+                .await,
+            [String::new()]
+        );
+    }
+
+    #[database_test]
+    async fn asks_for_the_files_of_100_movies_at_most_per_call(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let radarr = FakeServarr::radarr().await;
+        let source_id = support::create_radarr_source(&db, &radarr).await;
+        let movie_ids: Vec<i32> = (1..=150).collect();
+        radarr.answer_movie_files(&movie_ids).await;
+
+        let downloads = check_downloads(&db, source_id, &movie_ids).await;
+
+        assert_eq!(downloads.len(), 150);
+        let asked: Vec<usize> = radarr
+            .received_queries("GET", "/api/v3/moviefile")
+            .await
+            .iter()
+            .map(|query| query.split('&').count())
+            .collect();
+        assert_eq!(asked, [100, 50]);
+    }
+
+    #[database_test]
+    async fn is_downloading_with_how_much_is_done_and_refreshes_radarrs_downloads_once(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let radarr = FakeServarr::radarr().await;
+        let source_id = support::create_radarr_source(&db, &radarr).await;
+        radarr.answer_movie_files(&[]).await;
+        radarr
+            .answer_queue(vec![
+                queue_entry(MOVIE_ID, "downloading", 480),
+                queue_entry(OTHER_MOVIE_ID, "downloading", 0),
+            ])
+            .await;
+        radarr.accept_commands().await;
+
+        let downloads = check_downloads(&db, source_id, &[MOVIE_ID, OTHER_MOVIE_ID]).await;
+
+        assert_eq!(
+            downloads,
+            states([
+                (MOVIE_ID, DownloadState::Downloading { percent: 52 }),
+                (OTHER_MOVIE_ID, DownloadState::Downloading { percent: 100 }),
+            ])
+        );
         assert_eq!(
             radarr.received_bodies("POST", "/api/v3/command").await,
             [json!({ "name": "RefreshMonitoredDownloads" })]
@@ -147,20 +239,24 @@ mod check_download {
         let db = watch_club::db::instrument(db);
         let radarr = FakeServarr::radarr().await;
         let source_id = support::create_radarr_source(&db, &radarr).await;
-        radarr.answer_movie(MOVIE_ID, false).await;
+        radarr.answer_movie_files(&[]).await;
         radarr
-            .answer_queue(
-                MOVIE_ID,
-                vec![
-                    queue_entry("downloading", 100),
-                    queue_entry("warning", 1000),
-                ],
-            )
+            .answer_queue(vec![
+                queue_entry(MOVIE_ID, "downloading", 100),
+                queue_entry(MOVIE_ID, "warning", 1000),
+            ])
             .await;
 
-        let download = check_download(&db, source_id).await;
+        let downloads = check_downloads(&db, source_id, &[MOVIE_ID]).await;
 
-        assert_eq!(download, Some(DownloadState::NeedsAttention));
+        assert_eq!(
+            downloads,
+            states([(MOVIE_ID, DownloadState::NeedsAttention)])
+        );
+        assert_eq!(
+            radarr.received_bodies("POST", "/api/v3/command").await,
+            Vec::<serde_json::Value>::new()
+        );
     }
 
     #[database_test]
@@ -168,22 +264,23 @@ mod check_download {
         let db = watch_club::db::instrument(db);
         let radarr = FakeServarr::radarr().await;
         let source_id = support::create_radarr_source(&db, &radarr).await;
-        radarr.answer_movie(MOVIE_ID, false).await;
+        radarr.answer_movie_files(&[]).await;
         radarr
-            .answer_queue(
-                MOVIE_ID,
-                vec![json!({
-                    "status": "completed",
-                    "trackedDownloadStatus": "warning",
-                    "size": 1000,
-                    "sizeleft": 0,
-                })],
-            )
+            .answer_queue(vec![json!({
+                "movieId": MOVIE_ID,
+                "status": "completed",
+                "trackedDownloadStatus": "warning",
+                "size": 1000,
+                "sizeleft": 0,
+            })])
             .await;
 
-        let download = check_download(&db, source_id).await;
+        let downloads = check_downloads(&db, source_id, &[MOVIE_ID]).await;
 
-        assert_eq!(download, Some(DownloadState::NeedsAttention));
+        assert_eq!(
+            downloads,
+            states([(MOVIE_ID, DownloadState::NeedsAttention)])
+        );
     }
 
     #[database_test]
@@ -191,22 +288,33 @@ mod check_download {
         let db = watch_club::db::instrument(db);
         let radarr = FakeServarr::radarr().await;
         let source_id = support::create_radarr_source(&db, &radarr).await;
-        radarr.answer_movie(MOVIE_ID, false).await;
-        radarr.answer_queue(MOVIE_ID, vec![]).await;
+        radarr.answer_movie_files(&[]).await;
+        radarr
+            .answer_queue(vec![json!({
+                "status": "downloading", "size": 1000, "sizeleft": 0,
+            })])
+            .await;
 
-        let download = check_download(&db, source_id).await;
+        let downloads = check_downloads(&db, source_id, &[MOVIE_ID]).await;
 
-        assert_eq!(download, None);
+        assert_eq!(downloads, states([]));
     }
 
     #[database_test]
-    async fn shows_nothing_of_a_movie_radarr_deleted(db: PgPool) {
+    async fn fails_when_radarr_fails_to_list_the_files(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let radarr = FakeServarr::radarr().await;
         let source_id = support::create_radarr_source(&db, &radarr).await;
 
-        let download = check_download(&db, source_id).await;
+        let result = servarr::check_downloads(
+            &db,
+            &support::encryption_key(),
+            &support::http_client(),
+            source_id,
+            &[ServarrItemId::new(MOVIE_ID)],
+        )
+        .await;
 
-        assert_eq!(download, None);
+        assert!(result.is_err(), "{result:?}");
     }
 }

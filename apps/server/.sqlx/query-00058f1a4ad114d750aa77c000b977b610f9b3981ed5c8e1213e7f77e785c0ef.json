@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT s.content_id, s.source_id, s.item_id, s.download_state, s.downloaded_percent\n        FROM source_requests s\n        JOIN content_requests r ON r.content_id = s.content_id\n        WHERE r.completed_at IS NULL AND s.download_state IS DISTINCT FROM 'downloaded'\n        ",
+  "query": "\n        SELECT s.content_id, s.source_id, s.item_id, s.download_state, s.downloaded_percent\n        FROM source_requests s\n        JOIN content_requests r ON r.content_id = s.content_id\n        WHERE r.completed_at IS NULL AND s.download_state IS DISTINCT FROM 'downloaded'\n        ORDER BY s.source_id\n        ",
   "describe": {
     "columns": [
       {
@@ -81,5 +81,5 @@
       true
     ]
   },
-  "hash": "cb4ab81c3156b3a9d2caeed4a072aef785a54e264a6cea04fab3fda5541b0053"
+  "hash": "00058f1a4ad114d750aa77c000b977b610f9b3981ed5c8e1213e7f77e785c0ef"
 }

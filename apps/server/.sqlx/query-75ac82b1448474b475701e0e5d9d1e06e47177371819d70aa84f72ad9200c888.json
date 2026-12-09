@@ -1,16 +1,16 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT id, path, size, modified_at, changed_at,\n            extract(epoch FROM duration)::float8 AS duration_seconds\n        FROM media_files\n        WHERE source_id = $1\n        ",
+  "query": "\n                SELECT s.media_file_id, s.path, s.size, s.modified_at, s.changed_at\n                FROM subtitle_files s\n                JOIN media_files f ON f.id = s.media_file_id\n                WHERE f.source_id = $1\n                ",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "id",
+        "name": "media_file_id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "media_files",
-            "name": "id"
+            "table": "subtitle_files",
+            "name": "media_file_id"
           }
         }
       },
@@ -20,7 +20,7 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "media_files",
+            "table": "subtitle_files",
             "name": "path"
           }
         }
@@ -31,7 +31,7 @@
         "type_info": "Int8",
         "origin": {
           "Table": {
-            "table": "media_files",
+            "table": "subtitle_files",
             "name": "size"
           }
         }
@@ -42,7 +42,7 @@
         "type_info": "Timestamptz",
         "origin": {
           "Table": {
-            "table": "media_files",
+            "table": "subtitle_files",
             "name": "modified_at"
           }
         }
@@ -53,16 +53,10 @@
         "type_info": "Timestamptz",
         "origin": {
           "Table": {
-            "table": "media_files",
+            "table": "subtitle_files",
             "name": "changed_at"
           }
         }
-      },
-      {
-        "ordinal": 5,
-        "name": "duration_seconds",
-        "type_info": "Float8",
-        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -75,9 +69,8 @@
       false,
       false,
       false,
-      false,
-      null
+      false
     ]
   },
-  "hash": "ebd2c4ded1f30dc543fca7284bd8dab27f34c19df79613af6536302ed664d23c"
+  "hash": "75ac82b1448474b475701e0e5d9d1e06e47177371819d70aa84f72ad9200c888"
 }

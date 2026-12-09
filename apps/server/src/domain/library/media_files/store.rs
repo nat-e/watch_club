@@ -36,6 +36,26 @@ pub(super) struct SavedMediaFile {
     pub subtitle_files: BTreeMap<String, FileStamp>,
 }
 
+/// A Media File's row, as `list_saved` reads it.
+struct SavedFileRow {
+    id: Uuid,
+    path: String,
+    size: i64,
+    modified_at: jiff_sqlx::Timestamp,
+    changed_at: jiff_sqlx::Timestamp,
+    /// None for an ebook
+    duration_seconds: Option<f64>,
+}
+
+/// A Subtitle File's row, as `list_saved` reads it.
+struct SavedSubtitleFileRow {
+    media_file_id: Uuid,
+    path: String,
+    size: i64,
+    modified_at: jiff_sqlx::Timestamp,
+    changed_at: jiff_sqlx::Timestamp,
+}
+
 /// A file to save as a Media File, with what the disk says of it and what it holds.
 #[derive(Debug)]
 pub(super) struct MediaFileToSave {
@@ -89,39 +109,81 @@ pub(super) struct RemovedCounts {
     pub subtitle_files: u64,
 }
 
-/// Returns the Source's Media Files by path, with their `FileStamp` and duration, and their
-/// Subtitle Files' `FileStamp`.
+/// Returns the Source's Media Files by path, those at these paths or all of them, with their
+/// `FileStamp` and duration, and their Subtitle Files' `FileStamp`.
 pub(super) async fn list_saved(
     db: &Pool,
     source_id: SourceId,
+    paths: Option<&[String]>,
 ) -> anyhow::Result<HashMap<String, SavedMediaFile>> {
-    let files = sqlx::query!(
-        r#"
-        SELECT id, path, size, modified_at, changed_at,
-            extract(epoch FROM duration)::float8 AS duration_seconds
-        FROM media_files
-        WHERE source_id = $1
-        "#,
-        source_id as SourceId,
-    )
-    .with_operation("SELECT", "media_files")
-    .fetch_all(db)
-    .await
-    .context("failed to list the Source's Media Files")?;
-
-    let subtitle_files = sqlx::query!(
-        r#"
-        SELECT s.media_file_id, s.path, s.size, s.modified_at, s.changed_at
-        FROM subtitle_files s
-        JOIN media_files f ON f.id = s.media_file_id
-        WHERE f.source_id = $1
-        "#,
-        source_id as SourceId,
-    )
-    .with_operation("SELECT", "subtitle_files")
-    .fetch_all(db)
-    .await
-    .context("failed to list the Source's Subtitle Files")?;
+    // A query for each case, rather than one whose filter takes a null, which Postgres's generic
+    // plan for SQLx's prepared statement would read through every Media File of the Source
+    let (files, subtitle_files) = match paths {
+        None => {
+            let files = sqlx::query_as!(
+                SavedFileRow,
+                r#"
+                SELECT id, path, size, modified_at, changed_at,
+                    extract(epoch FROM duration)::float8 AS duration_seconds
+                FROM media_files
+                WHERE source_id = $1
+                "#,
+                source_id as SourceId,
+            )
+            .with_operation("SELECT", "media_files")
+            .fetch_all(db)
+            .await
+            .context("failed to list the Source's Media Files")?;
+            let subtitle_files = sqlx::query_as!(
+                SavedSubtitleFileRow,
+                r#"
+                SELECT s.media_file_id, s.path, s.size, s.modified_at, s.changed_at
+                FROM subtitle_files s
+                JOIN media_files f ON f.id = s.media_file_id
+                WHERE f.source_id = $1
+                "#,
+                source_id as SourceId,
+            )
+            .with_operation("SELECT", "subtitle_files")
+            .fetch_all(db)
+            .await
+            .context("failed to list the Source's Subtitle Files")?;
+            (files, subtitle_files)
+        }
+        Some(paths) => {
+            let files = sqlx::query_as!(
+                SavedFileRow,
+                r#"
+                SELECT id, path, size, modified_at, changed_at,
+                    extract(epoch FROM duration)::float8 AS duration_seconds
+                FROM media_files
+                WHERE source_id = $1 AND path = ANY($2)
+                "#,
+                source_id as SourceId,
+                paths,
+            )
+            .with_operation("SELECT", "media_files")
+            .fetch_all(db)
+            .await
+            .context("failed to list the Source's Media Files")?;
+            let subtitle_files = sqlx::query_as!(
+                SavedSubtitleFileRow,
+                r#"
+                SELECT s.media_file_id, s.path, s.size, s.modified_at, s.changed_at
+                FROM subtitle_files s
+                JOIN media_files f ON f.id = s.media_file_id
+                WHERE f.source_id = $1 AND f.path = ANY($2)
+                "#,
+                source_id as SourceId,
+                paths,
+            )
+            .with_operation("SELECT", "subtitle_files")
+            .fetch_all(db)
+            .await
+            .context("failed to list the Source's Subtitle Files")?;
+            (files, subtitle_files)
+        }
+    };
 
     let mut subtitle_files_by_file: HashMap<Uuid, BTreeMap<String, FileStamp>> = HashMap::new();
     for subtitle_file in subtitle_files {
@@ -198,14 +260,26 @@ pub(super) async fn delete(
 /// their Subtitle Files and the Text Tracks read, in one transaction, and returns how many Subtitle
 /// Files it removed.
 ///
-/// The files come in path order, so that two imports of the same Source lock rows in the same
-/// order and never deadlock.
+/// Two imports of the Source can run at once, and save the same files: their batches take turns,
+/// as they could otherwise change the same rows in different orders, and deadlock.
 pub(super) async fn save(
     db: &Pool,
     source_id: SourceId,
     files: &[MediaFileToSave],
 ) -> anyhow::Result<u64> {
     let mut transaction = db.begin().await.context("failed to start a transaction")?;
+
+    // Held until the batch commits, so another batch of the Source waits for it. Unlike FOR UPDATE,
+    // it doesn't hold up new rows that reference the Source, such as a Source Request, whose
+    // foreign key only takes a key share
+    sqlx::query!(
+        "SELECT FROM sources WHERE id = $1 FOR NO KEY UPDATE",
+        source_id as SourceId,
+    )
+    .with_operation("SELECT", "sources")
+    .execute(&mut transaction)
+    .await
+    .context("failed to lock the Source to save its Media Files")?;
 
     let file_ids = save_files(&mut transaction, source_id, files).await?;
     // A file whose row is gone, as when its Source was deleted meanwhile, has nothing left to save
@@ -437,7 +511,8 @@ async fn save_parts(transaction: &mut Transaction, files: &[SavedFile<'_>]) -> a
     .await
     .context("failed to save the Parts the files hold")?;
 
-    // A Media gone before the lock has no Part, which its files don't get
+    // A Media gone before the lock has no Part, which its files don't get. A link that exists stays:
+    // another import of the Source, which runs at the same time, can save the same new file
     sqlx::query!(
         r#"
         INSERT INTO media_file_parts (media_file_id, media_part_id)
@@ -445,6 +520,7 @@ async fn save_parts(transaction: &mut Transaction, files: &[SavedFile<'_>]) -> a
         FROM UNNEST($1::uuid[], $2::uuid[], $3::integer[])
             AS matched (media_file_id, media_id, number)
         JOIN media_parts part ON part.media_id = matched.media_id AND part.number = matched.number
+        ON CONFLICT (media_file_id, media_part_id) DO NOTHING
         "#,
         &file_ids,
         &media_ids as &[MediaId],

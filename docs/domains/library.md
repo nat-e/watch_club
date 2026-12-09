@@ -4,7 +4,7 @@ The Library holds the Media Files that Sources bring, with their Video, Audio an
 
 ## Import Media Files
 
-A [Media Import](sources.md#run-a-media-import) hands the Library the files its Source lists, with what the Source says of their Movie, TV Show Episodes, Sports Event or Book. The Library removes the Media Files that are gone, reads the new and changed videos with ffprobe, or all of them, finds the Media of each new file, and saves them as Media Files, with their tracks and Subtitle Files. A new video holds its Movie's Part, a Part of each TV Show Episode it has, or a Part of its Sports Event, such as a UFC event's Main Card. An ebook isn't read, and holds its Book's Ebook. A changed file keeps its Parts.
+A [Media Import](sources.md#run-a-media-import) hands the Library the files its Source lists, with what the Source says of their Movie, TV Show Episodes, Sports Event or Book. The Library removes the Media Files that are gone, reads the new and changed videos with ffprobe, or all of them, finds the Media of each new file, and saves them as Media Files, with their tracks and Subtitle Files. A new video holds its Movie's Part, a Part of each TV Show Episode it has, or a Part of its Sports Event, such as a UFC event's Main Card. An ebook isn't read, and holds its Book's Ebook. A changed file keeps its Parts. The refresh of [Content Requests](requests.md#follow-a-content-request) hands it the file of a Movie Radarr just downloaded, which it brings in the same way, without removing any Media File.
 
 ```mermaid
 sequenceDiagram
@@ -15,7 +15,9 @@ sequenceDiagram
   participant Sportarr as sportarr.net
   participant Hardcover
 
-  Server->>Database: deletes the Media Files the Source no longer lists, which are gone from disk
+  opt a Media Import
+    Server->>Database: deletes the Media Files the Source no longer lists, which are gone from disk
+  end
   loop each batch of 20 files
     Server->>Filesystem: checks each file, and reads the new and changed videos, or all of them, with ffprobe
     alt a Movie or TV Show Episodes

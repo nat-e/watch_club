@@ -4,7 +4,7 @@ Sources sets up where WatchClub imports Media Files from, a folder on the server
 
 ## Add a Radarr, Sonarr or Sportarr Source
 
-The Instance Administrator adds a Radarr Source: WatchClub checks the app's address and API key, and lists its quality profiles and root folders, which the Instance Administrator chooses the Source's from. Sonarr and Sportarr Sources work the same way.
+The Instance Administrator adds a Radarr Source: WatchClub checks the app's address and API key, and that it's a version WatchClub works with, then lists its quality profiles and root folders, which the Instance Administrator chooses the Source's from. Sonarr and Sportarr Sources work the same way.
 
 ```mermaid
 sequenceDiagram
@@ -16,8 +16,8 @@ sequenceDiagram
 
   Administrator->>Web: enters Radarr's address and API key
   Web->>Server: POST /api/sources/test-servarr-connection
-  Server->>Radarr: checks it's Radarr, and gets its quality profiles and root folders
-  Server-->>Web: the quality profiles and root folders, or whether the address or the API key is wrong
+  Server->>Radarr: checks it's Radarr, at a version WatchClub works with, and gets its quality profiles and root folders
+  Server-->>Web: the quality profiles and root folders, or whether the address or the API key is wrong, or Radarr too old
   Administrator->>Web: chooses a quality profile and a root folder
   Web->>Server: POST /api/sources
   Server->>Database: saves the Source, with its API key encrypted
@@ -38,8 +38,8 @@ sequenceDiagram
   Administrator->>Web: changes the app's URL, and enters a new API key, or none to keep the saved one
   Web->>Server: POST /api/sources/{id}/test-servarr-connection
   Server->>Database: finds the Source and its saved API key
-  Server->>Radarr: checks that it answers and takes the API key, and lists its quality profiles and root folders
-  Server-->>Web: the app's quality profiles and root folders, or whether its URL or API key is wrong
+  Server->>Radarr: checks that it answers, takes the API key and is a version WatchClub works with, and lists its quality profiles and root folders
+  Server-->>Web: the app's quality profiles and root folders, or whether its URL or API key is wrong, or the app too old
   Administrator->>Web: chooses a quality profile, a root folder, and where WatchClub sees that folder
   Web->>Server: PUT /api/sources/{id}
   Server->>Database: finds the Source, whose Source Type and Media Type the change must keep

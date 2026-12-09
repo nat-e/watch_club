@@ -3,10 +3,10 @@
 //!
 //! Requesting a Content makes the User a Request Subscriber of its Content Request, which the first
 //! request creates, with a job that has the Sources download the Content: see `source_requests`.
-//! Every 10 seconds, `refresh` completes the Content Requests whose Content has Media Files, and
-//! saves what the Sources show of the others' downloads. A Content Request Status, and whether a
-//! Content Request is Unseen, are worked out when they're read, from what's saved. Only Movies can
-//! be requested, for now.
+//! Every 30 seconds, `refresh` saves what the Sources show of the downloads, brings in the files of
+//! those just downloaded, and completes the Content Requests whose Content has Media Files. A
+//! Content Request Status, and whether a Content Request is Unseen, are worked out when they're
+//! read, from what's saved. Only Movies can be requested, for now.
 
 pub mod jobs;
 mod source_requests;
@@ -25,7 +25,7 @@ use crate::{
     db::Pool,
     domain::{
         accounts::{preferences::Locale, users::UserId},
-        contents::{ContentId, ContentType, ExternalContentId, Image},
+        contents::{ContentId, ContentType, ExternalContentId, Image, metadata::MetadataProviders},
         sources::servarr::DownloadState,
     },
     utils::encryption::EncryptionKey,
@@ -364,16 +364,18 @@ pub async fn count_unseen(db: &Pool, user_id: UserId) -> anyhow::Result<i64> {
     Ok(count)
 }
 
-/// Brings the Content Requests up to date: completes those whose Content has Media Files, then
-/// saves what the Sources show of the others' downloads.
+/// Brings the Content Requests up to date: saves what the Sources show of their downloads, brings
+/// in the files of those just downloaded, then completes the Content Requests whose Content has
+/// Media Files, which a file brought in completes at once.
 #[tracing::instrument(skip_all)]
 pub async fn refresh(
     db: &Pool,
+    metadata_providers: &MetadataProviders,
     encryption_key: &EncryptionKey,
     http_client: &HttpClient,
 ) -> anyhow::Result<()> {
-    complete_fulfilled(db).await?;
-    source_requests::refresh(db, encryption_key, http_client).await
+    source_requests::follow(db, metadata_providers, encryption_key, http_client).await?;
+    complete_fulfilled(db).await
 }
 
 /// Completes the Content Requests whose Content has Media Files, which become Unseen for their

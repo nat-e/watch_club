@@ -70,7 +70,7 @@ pub(super) async fn sync_schedules(db: &Pool) -> anyhow::Result<()> {
 /// runs, and moves the schedule to its next run after now. The next run comes from the stored cron
 /// expression, which a server with newer code may have changed.
 ///
-/// A job that takes longer than its schedule's interval, such as one that runs every 10 seconds
+/// A job that takes longer than its schedule's interval, such as one that runs every 30 seconds
 /// and waits for a slow app, then runs again once it's done, rather than piling up.
 pub(super) async fn enqueue_due(db: &Pool) -> anyhow::Result<()> {
     let mut schedules = super::schedules().context("failed to serialize a scheduled job")?;
