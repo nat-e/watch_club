@@ -466,7 +466,8 @@ mod tests {
             .unwrap()
     }
 
-    /// Returns a Segment holding a Cluster of this length, one video track and these Cues.
+    /// Returns a Segment whose times are in milliseconds, holding these Track Entries, a Cluster
+    /// of this length, and these Cue Points.
     fn segment_with(cluster_length: usize, tracks: Vec<u8>, cues: Vec<u8>) -> Vec<u8> {
         let mut segment = element(
             element::INFO,
