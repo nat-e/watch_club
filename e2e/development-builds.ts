@@ -6,7 +6,7 @@ import {execFileSync} from 'node:child_process';
 import {globSync, statSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {worktree} from './worktree.ts';
+import {WORKTREE} from './worktree.ts';
 
 /** Where Xcode builds the projects, in a folder per project with an `info.plist` that names it */
 const XCODE_DERIVED_DATA = path.join(os.homedir(), 'Library/Developer/Xcode/DerivedData');
@@ -19,7 +19,7 @@ const ANDROID_BUILD = 'apps/mobile/android/app/build/outputs/apk/debug/app-debug
  * branch that changed native code, or else the primary worktree's. Throws when neither has one.
  */
 export function developmentBuild(platform: 'ios' | 'android'): string {
-  for (const root of new Set([worktree.root, worktree.primaryRoot])) {
+  for (const root of new Set([WORKTREE.root, WORKTREE.primaryRoot])) {
     const build = platform === 'ios' ? iosBuild(root) : androidBuild(root);
     if (build !== undefined) {
       return build;

@@ -16,7 +16,7 @@ const ENVIRONMENT: NodeJS.ProcessEnv = {
 };
 
 /** The worktree's end-to-end test stack: where its apps run, and the devices they run on. */
-export const worktree = {
+export const WORKTREE = {
   /** The test stack's server, whose API tests use to arrange what they don't test */
   apiUrl: `http://localhost:${setting('E2E_PORT')}`,
   /** The test stack's web app */
@@ -59,6 +59,15 @@ export async function runScript(
         : '';
     throw new Error(`${script} ${args.join(' ')} failed:\n${output}`, {cause: error});
   }
+}
+
+/** Runs the repository's script with the worktree's settings, and shows its warnings. */
+export function runScriptSync(script: string, args: string[]): void {
+  execFileSync(path.join(ROOT, script), args, {
+    cwd: ROOT,
+    env: ENVIRONMENT,
+    stdio: ['ignore', 'ignore', 'inherit'],
+  });
 }
 
 /** Returns the worktree's setting, or throws with the line to add to `.env` when it has none. */

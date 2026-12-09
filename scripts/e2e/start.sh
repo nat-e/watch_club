@@ -1,18 +1,16 @@
 #!/usr/bin/env bash
 # Starts this worktree's end-to-end test stack, from the same data each time: its database is a fresh
 # copy of a template, which the seed fills with the dev catalog. Then starts the stack's server, web
-# app and Expo dev server in process-compose, unless they run, and creates the worktree's iOS
-# Simulator and Android Emulator, unless they exist. The tests run it before they start, see
-# e2e/stack.ts.
+# app and Expo dev server in process-compose, unless they run. The tests run it before they start,
+# see e2e/stack.ts.
 # Usage: start.sh
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
 primary=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
 
-# The settings that `.env.example` shows, which the setup of new worktrees sets
+# The setting that `.env.example` shows, which the setup of new worktrees sets
 : "${E2E_DATABASE_URL:?Add E2E_DATABASE_URL to .env, as .env.example shows}"
-: "${E2E_DEVICE:?Add E2E_DEVICE to .env, as .env.example shows}"
 
 database=${E2E_DATABASE_URL##*/}
 template=$database-template
@@ -56,6 +54,12 @@ SQL
     sleep 2
   done
   process-compose process stop e2e-server >/dev/null
+  failed_jobs=$(sql --dbname "$database" <<<"SELECT string_agg(DISTINCT kind, ', ') FROM jobs WHERE state = 'failed'")
+  if [[ -n $failed_jobs ]]; then
+    echo "The import of the dev catalog failed, in the jobs $failed_jobs: see" \
+      "process-compose process logs e2e-server" >&2
+    exit 1
+  fi
 
   sql -v hash="$seed_hash" <<'SQL'
 CREATE DATABASE :"template" TEMPLATE :"database";
@@ -69,6 +73,9 @@ SET client_min_messages = warning;
 DROP DATABASE IF EXISTS :"database" WITH (FORCE);
 CREATE DATABASE :"database" TEMPLATE :"template";
 SQL
+# The schedules' next runs, which the template keeps, have passed, and would import the catalog again
+# during the tests: the server schedules them again from now when it starts
+sql --dbname "$database" <<<"DELETE FROM job_schedules"
 
 for process in e2e-server e2e-web e2e-expo; do
   if ! process-compose process get "$process" --output json | grep -q '"is_running": true'; then
@@ -76,5 +83,3 @@ for process in e2e-server e2e-web e2e-expo; do
   fi
 done
 process-compose project is-ready --wait
-
-scripts/e2e/devices.sh create "$E2E_DEVICE"

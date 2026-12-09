@@ -1,5 +1,6 @@
 import {expect} from 'e2e';
-import {ADMIN, test} from '../fixtures.ts';
+import {ADMIN} from '../api.ts';
+import {test} from '../fixtures.ts';
 
 test('signing in opens Home', async ({signedOut: _, signIn, screenTitle}) => {
   await signIn(ADMIN);

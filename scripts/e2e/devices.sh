@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # Creates, shuts down or deletes a worktree's iOS Simulator and Android Emulator, which its end-to-end
-# tests run on, both named after it, such as `watchclub-main`, or installs a build on the one that
-# runs it. Skips the platforms whose tools aren't installed: Xcode for iOS, and the Android SDK, in
-# ANDROID_HOME, for Android.
+# tests run on, both named after it, such as `watchclub-main`, or prepares the one that runs for the
+# tests. Skips the platforms whose tools aren't installed: Xcode with an iOS runtime for iOS, and the
+# Android SDK, in ANDROID_HOME, with a system image for Android.
 # Usage: devices.sh create|shutdown|delete <name>
-#        devices.sh install <name> <.app or .apk>
+#        devices.sh prepare <name> <.app or .apk>
 set -euo pipefail
 
 action=${1:-}
 name=${2:-}
 build=${3:-}
-if [[ ! $action =~ ^(create|shutdown|delete|install)$ || -z $name ||
-  ($action == install && -z $build) ]]; then
-  echo "Usage: $0 create|shutdown|delete <name>, or $0 install <name> <.app or .apk>" >&2
+if [[ ! $action =~ ^(create|shutdown|delete|prepare)$ || -z $name ||
+  ($action == prepare && -z $build) ]]; then
+  echo "Usage: $0 create|shutdown|delete <name>, or $0 prepare <name> <.app or .apk>" >&2
   exit 1
 fi
 
@@ -54,20 +54,11 @@ create_simulator() {
     console.log(runtime?.identifier ?? '', iphone?.identifier ?? '');
   ")
   if [[ -z $device_type ]]; then
-    echo "Xcode has no iOS Simulator runtime: install one in Xcode's settings, under Components" >&2
-    exit 1
+    echo "No iOS Simulator for the end-to-end tests: Xcode has no iOS runtime, which its settings" \
+      "install under Components" >&2
+    return
   fi
-  local udid
-  udid=$(xcrun simctl create "$name" "$device_type" "$runtime")
-
-  # Turns off the offer to save the password after signing in, which covers the app, in settings
-  # that the Simulator only writes while it runs
-  xcrun simctl boot "$udid"
-  xcrun simctl bootstatus "$udid" >/dev/null
-  xcrun simctl spawn "$udid" defaults write com.apple.WebUI SavePasswords -bool false
-  xcrun simctl spawn "$udid" defaults write com.apple.WebUI AutoFillPasswords -bool false
-  xcrun simctl spawn "$udid" defaults write com.apple.Passwords AutoFillPromptDisabled -bool true
-  xcrun simctl shutdown "$udid"
+  xcrun simctl create "$name" "$device_type" "$runtime" >/dev/null
 }
 
 create_emulator() {
@@ -79,8 +70,9 @@ create_emulator() {
   image=$(find "$android_sdk/system-images" -mindepth 3 -maxdepth 3 -type d -name "$(android_abi)" |
     sort -V | tail -1)
   if [[ -z $image ]]; then
-    echo "The Android SDK has no system image: install one in Android Studio's SDK Manager" >&2
-    exit 1
+    echo "No Android Emulator for the end-to-end tests: the Android SDK has no system image, which" \
+      "Android Studio's SDK Manager installs" >&2
+    return
   fi
   image=${image#"$android_sdk/"}
   local output
@@ -98,6 +90,19 @@ create_emulator() {
   sed "s/^target=.*/target=$api/" "$ini" >"$ini.new"
   mv "$ini.new" "$ini"
   echo "target=$api" >>"$ANDROID_AVD_HOME/$name.avd/config.ini"
+}
+
+# Installs the build on the Simulator, which runs, and turns off the offer to save the password after
+# signing in, which covers the app
+prepare_simulator() {
+  local udid
+  udid=$(simulator_udid)
+  xcrun simctl install "$udid" "$build"
+  xcrun simctl spawn "$udid" defaults write com.apple.WebUI SavePasswords -bool false
+  xcrun simctl spawn "$udid" defaults write com.apple.WebUI AutoFillPasswords -bool false
+  xcrun simctl spawn "$udid" defaults write com.apple.Passwords AutoFillPromptDisabled -bool true
+  # Settings apply once the process that caches them starts again
+  xcrun simctl spawn "$udid" killall cfprefsd 2>/dev/null || true
 }
 
 android_abi() {
@@ -145,10 +150,11 @@ case $action in
   shutdown)
     shutdown_devices
     ;;
-  # Without the time limit of the tests' own install, which an Emulator that just booted can exceed
-  install)
+  # Installs the build without the time limit of e2e's own install, which an Emulator that just
+  # booted can exceed
+  prepare)
     case $build in
-      *.app) xcrun simctl install "$(simulator_udid)" "$build" ;;
+      *.app) prepare_simulator ;;
       *.apk) "$adb" -s "$(emulator_serial)" install -r "$build" >/dev/null ;;
     esac
     ;;

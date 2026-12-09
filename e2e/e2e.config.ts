@@ -5,26 +5,28 @@
 import {mobile} from '@e2e-dev/mobile';
 import {web} from '@e2e-dev/web';
 import {defineConfig} from 'e2e';
-import {testStack} from './stack.ts';
-import {worktree} from './worktree.ts';
+import {createDevices, TEST_STACK} from './stack.ts';
+import {WORKTREE} from './worktree.ts';
 
 /** The mobile app's bundle ID on iOS and package on Android, in `apps/mobile/app.json` */
 const BUNDLE_ID = 'club.watch.app';
 
+createDevices();
+
 export default defineConfig({
-  services: {testStack},
+  services: {testStack: TEST_STACK},
   targets: [
-    {name: 'web', engine: web(), app: {url: worktree.webUrl}},
+    {name: 'web', engine: web(), app: {url: WORKTREE.webUrl}},
     {
       name: 'ios',
-      engine: mobile({platform: 'ios', device: worktree.device}),
+      engine: mobile({platform: 'ios', device: WORKTREE.device}),
       app: {
         bundleId: BUNDLE_ID,
         // The development build opens the test stack's Expo dev server, without the dev menu's
         // onboarding and floating button
         launchArguments: [
           '--initialUrl',
-          worktree.metroUrl,
+          WORKTREE.metroUrl,
           '-EXDevMenuShowsAtLaunch',
           'NO',
           '-EXDevMenuIsOnboardingFinished',
@@ -36,7 +38,7 @@ export default defineConfig({
     },
     {
       name: 'android',
-      engine: mobile({platform: 'android', device: worktree.device}),
+      engine: mobile({platform: 'android', device: WORKTREE.device}),
       // Grants the development build's access to the local network, which reaches the Expo dev
       // server, without asking
       app: {bundleId: BUNDLE_ID, permissions: 'all'},

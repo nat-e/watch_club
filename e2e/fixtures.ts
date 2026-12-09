@@ -3,12 +3,10 @@
  * and that reach the same controls on every target, however each platform shows them.
  */
 import {test as base, expect, type Locator, type Screen} from 'e2e';
+import {ADMIN} from './api.ts';
 import {developmentBuild} from './development-builds.ts';
 import type config from './e2e.config.ts';
-import {runScript, worktree} from './worktree.ts';
-
-/** The Instance Administrator, whom the dev seed creates. */
-export const ADMIN = {username: 'admin', password: 'passw0rd'};
+import {runScript, WORKTREE} from './worktree.ts';
 
 /** The time the development build takes at most to load the app from the Expo dev server */
 const APP_LOAD_TIMEOUT = 30_000;
@@ -29,10 +27,7 @@ interface AppFixtures {
    * which focuses it, then fills the focused field.
    */
   fill: (label: string, value: string) => Promise<void>;
-  /**
-   * Signs in on the sign-in screen with the credentials, and waits for the screen that follows, after
-   * turning down the offer to save the password that iOS makes.
-   */
+  /** Signs in on the sign-in screen with the credentials. */
   signIn: (credentials: {username: string; password: string}) => Promise<void>;
   /** Opens a section of the app, such as Browse: a link of the main navigation on web, a tab on mobile. */
   openSection: (name: string) => Promise<void>;
@@ -54,18 +49,22 @@ interface AppFixtures {
 
 /** The fixtures that prepare a worker's device. */
 interface DeviceFixtures {
-  /** Installs the development build on the device, once per run: a no-op on web. */
+  /**
+   * Installs the development build on the device, and turns off what covers the app, once per run: a
+   * no-op on web.
+   */
   developmentBuild: undefined;
 }
 
+/** e2e's `test`, with the fixtures that open WatchClub and reach its controls on every target. */
 export const test = base.extend<AppFixtures, DeviceFixtures, typeof config>({
   developmentBuild: [
     // The device has booted when the fixture runs
     async ({platform}, use) => {
       if (platform === 'ios' || platform === 'android') {
         await runScript('scripts/e2e/devices.sh', [
-          'install',
-          worktree.device,
+          'prepare',
+          WORKTREE.device,
           developmentBuild(platform),
         ]);
       }
@@ -115,18 +114,11 @@ export const test = base.extend<AppFixtures, DeviceFixtures, typeof config>({
     });
   },
 
-  signIn: async ({button, fill, screen}, use) => {
+  signIn: async ({button, fill}, use) => {
     await use(async ({username, password}) => {
-      const signInButton = button('Sign in');
       await fill('Username', username);
       await fill('Password', password);
-      await signInButton.tap();
-
-      const notNow = screen.getByRole('button', 'Not Now');
-      await expect(signInButton).toBeHidden();
-      if (await notNow.isVisible()) {
-        await notNow.tap();
-      }
+      await button('Sign in').tap();
     });
   },
 
@@ -201,7 +193,7 @@ function tab(screen: Screen, label: string): Locator {
 
 /** Returns the test stack's Expo dev server as the Android Emulator reaches it, through its host. */
 function androidMetroUrl(): string {
-  const url = new URL(worktree.metroUrl);
+  const url = new URL(WORKTREE.metroUrl);
   url.hostname = '10.0.2.2';
   return url.toString();
 }
