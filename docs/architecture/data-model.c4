@@ -104,7 +104,7 @@ model {
       id = column 'id' { metadata { type 'uuid, primary key' } }
       content_id = column 'content_id' { metadata { type 'uuid, foreign key' } }
       media_type = column 'media_type' {
-        metadata { type 'media_type' doc 'movie, tv_show_episode or sports_event' }
+        metadata { type 'media_type' doc 'movie, tv_show_episode, sports_event or ebook' }
       }
       group_number = column 'group_number' { metadata { type 'integer' doc 'season' } }
       number_in_group = column 'number_in_group' { metadata { type 'integer' doc 'episode' } }
@@ -152,9 +152,13 @@ model {
           doc 'ctime: when its content or details last changed, which apps can\'t set'
         }
       }
-      format = column 'format' { metadata { type 'text' doc 'such as matroska,webm' } }
-      duration = column 'duration' { metadata { type 'interval' } }
-      bit_rate = column 'bit_rate' { metadata { type 'bigint' doc 'bits per second' } }
+      format = column 'format' {
+        metadata { type 'text' doc 'such as matroska,webm, or an ebook\'s extension, such as epub' }
+      }
+      duration = column 'duration' { metadata { type 'interval' doc 'null for an ebook' } }
+      bit_rate = column 'bit_rate' {
+        metadata { type 'bigint' doc 'bits per second, null for an ebook' }
+      }
     }
 
     media_file_parts = table 'media_file_parts' {
