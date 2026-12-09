@@ -26,7 +26,8 @@ const MOOV_MAX_LENGTH: u64 = 128 * 1024 * 1024;
 /// Returns the Keyframes of the video track at this place among the file's video tracks, with the
 /// bytes of its own frames each one holds, up to the next.
 ///
-/// It fails when the file holds no sample table of the track, as a fragmented MP4 doesn't.
+/// It gives none for a file whose sample tables hold no frame of the track, as a fragmented MP4's
+/// don't, and fails when the file keeps no sample table of it at all.
 pub(super) fn read_keyframes(
     path: &Path,
     video_track: VideoTrackPlace,
