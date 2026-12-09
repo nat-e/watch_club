@@ -16,6 +16,7 @@
 - `process-compose process logs server -n 200` reads a process's logs, `process-compose process restart server` restarts it, and `process-compose process start expo` starts Expo's dev server
 - After changing `.env` or `process-compose.yaml`, run `process-compose down && pnpm dev`
 - The mobile app runs in a development build, which only has the native code it was built with. When a change adds or upgrades a package with native code, which has an `android` or `ios` folder, or changes the plugins in `app.json`, rebuild it with `turbo run android --filter=mobile` and tell the user. Say it in the pull request too: every developer must rebuild after merging it
+- Check a change in the apps themselves with the `e2e` MCP server: it opens a live session on the web app, the iOS Simulator or the Android Emulator, on the worktree's end-to-end test stack, without a test file. Close the session before `pnpm test:e2e`: they share the devices and the test database. See the end-to-end tests in `docs/dev.md`
 - Never run the server or the web app another way, such as with `cargo run`, `vite` or `nohup`. Never stop a process by name, such as with `pkill` or `killall`: it stops other worktrees' processes too. `process-compose` only reaches this worktree's
 - Never stop or restart the Docker containers, such as Postgres: all the worktrees share them
 

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "e2e": {
+      "command": "pnpm",
+      "args": ["--silent", "--filter", "@watchclub/e2e", "exec", "e2e", "mcp"]
+    }
+  }
+}
