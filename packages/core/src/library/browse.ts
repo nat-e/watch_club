@@ -2,7 +2,12 @@
  * Browse: Users look through the Library's Content of one Content Type, filtered and sorted, as both
  * apps show it.
  */
-import {infiniteQueryOptions, queryOptions, useInfiniteQuery} from '@tanstack/react-query';
+import {
+  infiniteQueryOptions,
+  type QueryClient,
+  queryOptions,
+  useInfiniteQuery,
+} from '@tanstack/react-query';
 import {
   browse,
   browseInfiniteQueryKey,
@@ -233,6 +238,19 @@ export function useLibrary(query: BrowseQuery): Library {
 export function filterChoicesQuery(contentType: ContentType) {
   // biome-ignore lint/style/useNamingConvention: the API's parameters are snake_case
   return queryOptions(listFilterChoicesOptions({query: {content_type: contentType}}));
+}
+
+/**
+ * Reloads Browse's pages and the choices of its filters, after the Library changed, such as when a
+ * Media File was matched by hand.
+ */
+export async function reloadLibrary(queryClient: QueryClient): Promise<void> {
+  // The API client's query keys start with the name of their operation, as `_id`, so these match
+  // Browse's queries of every Content Type, filters and sort
+  await Promise.all([
+    queryClient.invalidateQueries({queryKey: [{_id: 'browse'}]}),
+    queryClient.invalidateQueries({queryKey: [{_id: 'listFilterChoices'}]}),
+  ]);
 }
 
 /**

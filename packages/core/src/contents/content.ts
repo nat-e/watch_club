@@ -267,7 +267,11 @@ export function tmdbUrl({content_type, external_id}: ExternalContentId): string 
 }
 
 /** Returns when a Content came out: the day of a Sports Event, or the year of the others. */
-function releaseText(contentType: ContentType, releaseDate: string, language: string): string {
+export function releaseText(
+  contentType: ContentType,
+  releaseDate: string,
+  language: string,
+): string {
   // Only Sports Events need their day to tell them apart
   return contentType === 'sports_event'
     ? longDate(releaseDate, language)
