@@ -170,7 +170,10 @@ export interface MediaFileFacts {
   title: string;
   /** Its file's name, without its folders */
   fileName: string;
-  /** The TV Show Episodes it holds, such as "S01E02", or the names of its Parts, such as "Main Card" */
+  /**
+   * The TV Show Episodes it holds, such as "S01E02", or the names of its Parts, such as "Main Card",
+   * each once
+   */
   partNames: string[];
   /** The year its Content came out, or the day a Sports Event takes place */
   date: string | null;
@@ -236,7 +239,9 @@ export function mediaFileFacts(mediaFile: api.MediaFile, language: string): Medi
   return {
     title: content?.title ?? fileName,
     fileName,
-    partNames: mediaFile.parts.flatMap(part => partName(part) ?? []),
+    // Each once, as a file can hold several Parts of one TV Show Episode, such as a video of both
+    // halves of an episode that TVDB splits in two and TMDB keeps whole
+    partNames: [...new Set(mediaFile.parts.flatMap(part => partName(part) ?? []))],
     date:
       content?.release_date == null
         ? null

@@ -211,7 +211,7 @@ describe('mediaFileFacts', () => {
     expect(facts.size).toBe('4.2 GB');
   });
 
-  it('names a file by its Content, with its TV Show Episodes and Parts', () => {
+  it('names a file by its Content, with its TV Show Episodes and Parts, each once', () => {
     const file: MediaFile = {
       ...mediaFile('Sherlock Jr/S01E01-E02.mkv'),
       content: {
@@ -225,6 +225,7 @@ describe('mediaFileFacts', () => {
       },
       parts: [
         {media_id: 'm1', group_number: 1, number_in_group: 1, title: null, number: 1, name: null},
+        {media_id: 'm1', group_number: 1, number_in_group: 1, title: null, number: 2, name: null},
         {media_id: 'm2', group_number: 1, number_in_group: 2, title: null, number: 1, name: null},
         {
           media_id: 'm3',
