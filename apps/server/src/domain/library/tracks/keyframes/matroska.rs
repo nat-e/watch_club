@@ -6,6 +6,10 @@
 //! This module walks that tree down to the few elements that say where the Keyframes are, and
 //! seeks over the rest, the video's own data above all. A file written as it was recorded has no
 //! index, and gives none.
+//!
+//! The Cues give places in the file, where the frames of every track sit together, so a Keyframe's
+//! bytes hold the other tracks too. The bit rates the file states take them out, when they're
+//! worth trusting.
 
 use std::{io::SeekFrom, path::Path, time::Duration};
 
@@ -15,7 +19,12 @@ use tokio::{
     io::{AsyncReadExt, AsyncSeekExt, BufReader},
 };
 
-use super::{Keyframe, VideoTrackPlace};
+use super::{Keyframe, StatedBitRates, VideoTrackPlace};
+
+/// How far the bit rates a file states may be from the one its Cues count, as a share of it, for
+/// them to say what each track takes up: ffmpeg keeps the tags of a track it re-encodes, which then
+/// state a bit rate the file no longer holds
+const STATED_BIT_RATES_TOLERANCE: f64 = 0.03;
 
 /// The IDs of the EBML elements this module reads, as files write them, marker bits included
 mod element {
@@ -33,6 +42,7 @@ mod element {
     pub(super) const CUE_TRACK_POSITIONS: u32 = 0x0000_00B7;
     pub(super) const CUE_TRACK: u32 = 0x0000_00F7;
     pub(super) const CUE_CLUSTER_POSITION: u32 = 0x0000_00F1;
+    pub(super) const CUE_RELATIVE_POSITION: u32 = 0x0000_00F0;
 }
 
 /// What Matroska calls a video track
@@ -41,13 +51,16 @@ const VIDEO_TRACK_TYPE: u64 = 1;
 /// The nanoseconds one unit of a file's times lasts, unless its Info says another scale
 const DEFAULT_TIMESTAMP_SCALE: u64 = 1_000_000;
 
-/// Returns the Keyframes that the file's index lists for the video track at this place among its
-/// video tracks, or None when the file has no index of them, such as one written as it was
-/// recorded.
+/// Returns the Keyframes that the file's Cues list for the video track at this place among its
+/// video tracks, with the bytes of the video each one holds, which the bit rates the file states
+/// take the other tracks out of.
+///
+/// It fails when the file indexes no Keyframe of the track, such as one written as it was recorded.
 pub(super) async fn read_keyframes(
     path: &Path,
     video_track: VideoTrackPlace,
-) -> anyhow::Result<Option<Vec<Keyframe>>> {
+    bit_rates: Option<&StatedBitRates>,
+) -> anyhow::Result<Vec<Keyframe>> {
     let mut file = Reader::open(path).await?;
 
     let file_end = file.size;
@@ -59,12 +72,11 @@ pub(super) async fn read_keyframes(
         }
         file.seek_to(element.end).await?;
     }
-    let Some(segment) = segment else {
-        return Ok(None);
-    };
+    let segment = segment.context("the file holds no Matroska Segment")?;
 
     let index = read_index(&mut file, &segment).await?;
-    Ok(index.keyframes(video_track))
+    let keyframes = index.keyframes(video_track)?;
+    Ok(video_bytes_of(&keyframes, bit_rates))
 }
 
 /// What the file says of its Keyframes, with everything the Cues need to be read.
@@ -79,50 +91,139 @@ struct Index {
 }
 
 /// What the index says of one Keyframe of one track: when it shows, in the file's time units, and
-/// where the Cluster holding it starts in the file.
+/// where it starts in the file.
 struct Cue {
     track_number: u64,
     time: u64,
     position: u64,
 }
 
+/// A Keyframe as the Cues give it: when it shows, and the bytes of the file it starts, up to the
+/// next one, which hold every track.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct FileKeyframe {
+    time: Duration,
+    file_bytes: u64,
+}
+
 impl Index {
-    /// Returns the Keyframes of the video track at this place among the file's video tracks, or
-    /// None when the index lists none for it.
-    fn keyframes(&self, video_track: VideoTrackPlace) -> Option<Vec<Keyframe>> {
-        // A place only names a track while the file lists the video tracks ffprobe found, as each
-        // of its tracks gives a stream. Another count means they can't be matched
-        if self.video_track_numbers.len() != video_track.count {
-            return None;
-        }
-        let track_number = *self.video_track_numbers.get(video_track.position)?;
-        let cues: Vec<&Cue> = self
+    /// Returns the Keyframes of the video track at this place among the file's video tracks, with
+    /// the bytes of the file each one starts.
+    ///
+    /// It fails when the index lists no Keyframe of the track.
+    fn keyframes(&self, video_track: VideoTrackPlace) -> anyhow::Result<Vec<FileKeyframe>> {
+        let track_number = *video_track
+            .among(&self.video_track_numbers)
+            .context("the file lists other video tracks than ffprobe found")?;
+        let mut cues: Vec<&Cue> = self
             .cues
             .iter()
             .filter(|cue| cue.track_number == track_number)
             .collect();
-        if cues.is_empty() {
-            return None;
-        }
+        // A file can list its Cues in any order, and list two for one moment of the video
+        cues.sort_by_key(|cue| (cue.time, cue.position));
+        cues.dedup_by_key(|cue| cue.time);
+        anyhow::ensure!(!cues.is_empty(), "the file's Cues hold none of its video");
 
         let keyframes = cues
             .iter()
             .enumerate()
             .map(|(place, cue)| {
-                // The index says where each Keyframe's Cluster starts, so a Keyframe's bytes are
-                // those of the file up to the next one, the other tracks' included: a Matroska
-                // file interleaves them, and says nowhere how many bytes each of them takes
+                // The index says where each Keyframe starts in the file, so its bytes are those up
+                // to the next one, the other tracks' included: a Matroska file interleaves them,
+                // and says nowhere how many bytes each of them takes
                 let next_position = cues
                     .get(place + 1)
                     .map_or(self.clusters_end, |next| next.position);
-                Keyframe {
+                FileKeyframe {
                     time: Duration::from_nanos(cue.time.saturating_mul(self.timestamp_scale)),
-                    bytes: next_position.saturating_sub(cue.position),
+                    file_bytes: next_position.saturating_sub(cue.position),
                 }
             })
             .collect();
-        Some(keyframes)
+        Ok(keyframes)
     }
+}
+
+/// Returns the Keyframes with the bytes of the video alone, which the bit rates the file states
+/// take the other tracks out of, or with every byte between two Keyframes when it states none
+/// worth trusting.
+fn video_bytes_of(keyframes: &[FileKeyframe], bit_rates: Option<&StatedBitRates>) -> Vec<Keyframe> {
+    bit_rates
+        .and_then(|bit_rates| without_the_other_tracks(keyframes, bit_rates))
+        .unwrap_or_else(|| {
+            keyframes
+                .iter()
+                .map(|keyframe| Keyframe {
+                    time: keyframe.time,
+                    bytes: keyframe.file_bytes,
+                })
+                .collect()
+        })
+}
+
+/// Returns the Keyframes with everything but the video taken out of their bytes, at its average
+/// bit rate: the file's, which the Cues count, minus the one it states for the video. None when
+/// that leaves a Keyframe without bytes of its own.
+///
+/// The stated bit rates are trusted only when they add up to the file's, as ffmpeg keeps the ones a
+/// file states for a track it re-encodes. Reading what the video alone takes up would mean reading
+/// the whole file, which an import never does.
+fn without_the_other_tracks(
+    keyframes: &[FileKeyframe],
+    bit_rates: &StatedBitRates,
+) -> Option<Vec<Keyframe>> {
+    let first = keyframes.first()?;
+    let played = bit_rates.tracks_end.checked_sub(first.time)?.as_secs_f64();
+    let file_bytes: u64 = keyframes.iter().map(|keyframe| keyframe.file_bytes).sum();
+    let file_bit_rate = bytes_as_bits(file_bytes) / played;
+    if !file_bit_rate.is_normal()
+        || (bit_rates.total - file_bit_rate).abs() > file_bit_rate * STATED_BIT_RATES_TOLERANCE
+    {
+        return None;
+    }
+
+    let other_bytes_per_second = (file_bit_rate - bit_rates.video) / 8.0;
+    let mut video_keyframes = Vec::with_capacity(keyframes.len());
+    for (place, keyframe) in keyframes.iter().enumerate() {
+        let ends = keyframes
+            .get(place + 1)
+            .map_or(bit_rates.tracks_end, |next| next.time);
+        let shows_for = ends.saturating_sub(keyframe.time).as_secs_f64();
+        let video_bytes = bytes_as_f64(keyframe.file_bytes) - other_bytes_per_second * shows_for;
+        // The other tracks can't hold more than the file does: the bit rates say nothing then
+        if video_bytes < 1.0 {
+            return None;
+        }
+
+        video_keyframes.push(Keyframe {
+            time: keyframe.time,
+            bytes: rounded_bytes(video_bytes),
+        });
+    }
+    Some(video_keyframes)
+}
+
+/// Returns the bytes as the bits they hold, to count a bit rate with.
+#[expect(clippy::cast_precision_loss, reason = "a file is far below 2^53 bytes")]
+fn bytes_as_bits(bytes: u64) -> f64 {
+    bytes as f64 * 8.0
+}
+
+/// Returns the bytes as a number to take other bytes out of.
+#[expect(clippy::cast_precision_loss, reason = "a file is far below 2^53 bytes")]
+fn bytes_as_f64(bytes: u64) -> f64 {
+    bytes as f64
+}
+
+/// Returns the bytes left once the other tracks are out, rounded to whole bytes.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the bytes of a Keyframe are at least 1 and far below 2^53"
+)]
+fn rounded_bytes(bytes: f64) -> u64 {
+    bytes.round() as u64
 }
 
 /// Reads what the Segment's elements say of the Keyframes: the file's time scale, its video
@@ -220,6 +321,9 @@ async fn read_cues(
 }
 
 /// Reads a Cue Point: when a Keyframe shows, and where it is in each track that has one then.
+///
+/// A file can write a Cue Point's time after the places it holds, so its places wait until the
+/// whole Cue Point is read.
 async fn read_cue_point(
     file: &mut Reader,
     point: &Element,
@@ -227,46 +331,59 @@ async fn read_cue_point(
     cues: &mut Vec<Cue>,
 ) -> anyhow::Result<()> {
     let mut time = None;
+    let mut places = Vec::new();
     while let Some(element) = file.next_element(point.end).await? {
         match element.id {
             element::CUE_TIME => time = Some(file.read_unsigned(&element).await?),
             element::CUE_TRACK_POSITIONS => {
-                let position = read_cue_track_position(file, &element).await?;
-                // A Cue Point without a time says nothing, as does a track's position without one
-                if let (Some(time), Some((track_number, cluster_position))) = (time, position) {
-                    cues.push(Cue {
-                        track_number,
-                        time,
-                        position: segment_start.saturating_add(cluster_position),
-                    });
-                }
+                places.extend(read_cue_track_position(file, &element).await?);
             }
             _ => {}
         }
         file.seek_to(element.end).await?;
     }
+
+    // A Cue Point without a time says nothing, as does a place without one
+    if let Some(time) = time {
+        cues.extend(places.into_iter().map(|(track_number, position)| Cue {
+            track_number,
+            time,
+            position: segment_start.saturating_add(position),
+        }));
+    }
     Ok(())
 }
 
-/// Returns the track a Cue Point names and where its Cluster starts, from the start of the
-/// Segment's content, or None when the file leaves either out.
+/// Returns the track a Cue Point names and where its Keyframe starts, from the start of the
+/// Segment's content, or None when the file leaves out the track or its Cluster.
+///
+/// One Cluster can hold several Keyframes, which a Cue Point tells apart by their place in it. It
+/// counts from the Cluster's content, a few bytes after the Cluster starts, which is close enough:
+/// a Keyframe's bytes are those between two such places.
 async fn read_cue_track_position(
     file: &mut Reader,
     positions: &Element,
 ) -> anyhow::Result<Option<(u64, u64)>> {
     let mut track_number = None;
     let mut cluster_position = None;
+    let mut place_in_cluster = 0;
     while let Some(element) = file.next_element(positions.end).await? {
         match element.id {
             element::CUE_TRACK => track_number = Some(file.read_unsigned(&element).await?),
             element::CUE_CLUSTER_POSITION => {
                 cluster_position = Some(file.read_unsigned(&element).await?);
             }
+            element::CUE_RELATIVE_POSITION => {
+                place_in_cluster = file.read_unsigned(&element).await?;
+            }
             _ => {}
         }
         file.seek_to(element.end).await?;
     }
-    Ok(track_number.zip(cluster_position))
+
+    Ok(track_number
+        .zip(cluster_position)
+        .map(|(track_number, cluster)| (track_number, cluster.saturating_add(place_in_cluster))))
 }
 
 /// An element of the file: what it is, and where its content starts and ends.
@@ -434,10 +551,42 @@ mod tests {
     /// Segment's content.
     fn cue(track: u8, time: u8, position: u8) -> Vec<u8> {
         let mut point = element(element::CUE_TIME, vec![time]);
-        let mut track_positions = element(element::CUE_TRACK, vec![track]);
-        track_positions.extend(element(element::CUE_CLUSTER_POSITION, vec![position]));
-        point.extend(element(element::CUE_TRACK_POSITIONS, track_positions));
+        point.extend(element(
+            element::CUE_TRACK_POSITIONS,
+            track_positions(track, position, None),
+        ));
         element(element::CUE_POINT, point)
+    }
+
+    /// The same Cue Point, with the Keyframe's place in its Cluster
+    fn cue_in_cluster(track: u8, time: u8, position: u8, place_in_cluster: u8) -> Vec<u8> {
+        let mut point = element(element::CUE_TIME, vec![time]);
+        point.extend(element(
+            element::CUE_TRACK_POSITIONS,
+            track_positions(track, position, Some(place_in_cluster)),
+        ));
+        element(element::CUE_POINT, point)
+    }
+
+    /// The same Cue Point, written with its places before its time, as some files do
+    fn cue_with_the_time_last(track: u8, time: u8, position: u8) -> Vec<u8> {
+        let mut point = element(
+            element::CUE_TRACK_POSITIONS,
+            track_positions(track, position, None),
+        );
+        point.extend(element(element::CUE_TIME, vec![time]));
+        element(element::CUE_POINT, point)
+    }
+
+    /// Where a Keyframe of the track sits: its Cluster's place in the Segment's content, and its
+    /// own place in that Cluster, when the file gives it.
+    fn track_positions(track: u8, position: u8, place_in_cluster: Option<u8>) -> Vec<u8> {
+        let mut content = element(element::CUE_TRACK, vec![track]);
+        content.extend(element(element::CUE_CLUSTER_POSITION, vec![position]));
+        if let Some(place) = place_in_cluster {
+            content.extend(element(element::CUE_RELATIVE_POSITION, vec![place]));
+        }
+        content
     }
 
     /// An element: its ID, how long its content is, and the content.
@@ -465,15 +614,13 @@ mod tests {
     }
 
     /// Returns the Keyframes the file's index lists for the video track at this place, of the
-    /// video tracks ffprobe counted.
+    /// video tracks ffprobe counted, with every byte between two of them counted as video.
     async fn keyframes(
         file: &NamedTempFile,
         position: usize,
         count: usize,
-    ) -> Option<Vec<Keyframe>> {
-        read_keyframes(file.path(), VideoTrackPlace { position, count })
-            .await
-            .unwrap()
+    ) -> anyhow::Result<Vec<Keyframe>> {
+        read_keyframes(file.path(), VideoTrackPlace { position, count }, None).await
     }
 
     /// Returns a Segment whose times are in milliseconds, holding these Track Entries, a Cluster
@@ -487,6 +634,22 @@ mod tests {
         segment.extend(element(element::CLUSTER, vec![0; cluster_length]));
         segment.extend(element(element::CUES, cues));
         segment
+    }
+
+    /// Returns a Keyframe at this second, holding these bytes.
+    fn keyframe(seconds: f64, bytes: u64) -> Keyframe {
+        Keyframe {
+            time: Duration::from_secs_f64(seconds),
+            bytes,
+        }
+    }
+
+    /// Returns a Keyframe as the Cues give it, at this second, with these bytes of the file.
+    fn file_keyframe(seconds: f64, file_bytes: u64) -> FileKeyframe {
+        FileKeyframe {
+            time: Duration::from_secs_f64(seconds),
+            file_bytes,
+        }
     }
 
     #[tokio::test]
@@ -504,6 +667,33 @@ mod tests {
         assert_eq!(keyframes[1].time, Duration::from_millis(10));
         assert_eq!(keyframes[0].bytes, 100);
         assert!(keyframes[1].bytes > 100, "{}", keyframes[1].bytes);
+    }
+
+    #[tokio::test]
+    async fn gives_each_keyframe_of_a_cluster_its_own_bytes() {
+        let tracks = element(element::TRACK_ENTRY, video_track(1));
+        // Two Keyframes of one Cluster, which only their places in it tell apart
+        let mut cues = cue_in_cluster(1, 0, 0, 10);
+        cues.extend(cue_in_cluster(1, 10, 0, 60));
+        let file = file(segment_with(200, tracks, cues));
+
+        let keyframes = keyframes(&file, 0, 1).await.unwrap();
+
+        assert_eq!(keyframes[0].bytes, 50);
+        assert!(keyframes[1].bytes > 0, "{}", keyframes[1].bytes);
+    }
+
+    #[tokio::test]
+    async fn reads_a_cue_point_whose_time_comes_after_its_places() {
+        let tracks = element(element::TRACK_ENTRY, video_track(1));
+        let mut cues = cue_with_the_time_last(1, 0, 0);
+        cues.extend(cue_with_the_time_last(1, 10, 100));
+        let file = file(segment_with(200, tracks, cues));
+
+        let keyframes = keyframes(&file, 0, 1).await.unwrap();
+
+        assert_eq!(keyframes[0].time, Duration::from_millis(0));
+        assert_eq!(keyframes[1].time, Duration::from_millis(10));
     }
 
     #[tokio::test]
@@ -526,7 +716,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn gives_nothing_for_a_file_being_recorded() {
+    async fn fails_for_a_file_being_recorded() {
         // A file written as it is recorded doesn't say how long its Clusters are, so what follows
         // them can't be found
         let mut cluster = vec![0x1F, 0x43, 0xB6, 0x75, 0xFF];
@@ -538,26 +728,81 @@ mod tests {
         segment.extend(cluster);
         segment.extend(element(element::CUES, cue(1, 0, 0)));
 
-        assert!(keyframes(&file(segment), 0, 1).await.is_none());
+        assert!(keyframes(&file(segment), 0, 1).await.is_err());
     }
 
     #[tokio::test]
-    async fn gives_nothing_when_the_file_lists_video_tracks_ffprobe_left_out() {
+    async fn fails_when_the_file_lists_video_tracks_ffprobe_left_out() {
         let mut tracks = element(element::TRACK_ENTRY, video_track(1));
         tracks.extend(element(element::TRACK_ENTRY, video_track(2)));
         let file = file(segment_with(200, tracks, cue(2, 0, 0)));
 
         // ffprobe gave one stream for the file's two video tracks, so no place names a track
-        assert!(keyframes(&file, 0, 1).await.is_none());
+        assert!(keyframes(&file, 0, 1).await.is_err());
     }
 
     #[tokio::test]
-    async fn gives_nothing_for_a_file_without_an_index_of_its_video() {
+    async fn fails_for_a_file_without_an_index_of_its_video() {
         let tracks = element(element::TRACK_ENTRY, video_track(1));
         let without_cues = file(segment_with(200, tracks.clone(), Vec::new()));
         let of_another_track = file(segment_with(200, tracks, cue(9, 0, 0)));
 
-        assert!(keyframes(&without_cues, 0, 1).await.is_none());
-        assert!(keyframes(&of_another_track, 0, 1).await.is_none());
+        assert!(keyframes(&without_cues, 0, 1).await.is_err());
+        assert!(keyframes(&of_another_track, 0, 1).await.is_err());
+    }
+
+    #[test]
+    fn takes_the_other_tracks_out_of_each_keyframes_bytes() {
+        // 10 seconds of a file at 800 kbit/s, whose video is 640 kbit/s: a tenth of a second of
+        // the rest takes 2000 bytes
+        let keyframes = [file_keyframe(0.0, 500_000), file_keyframe(5.0, 500_000)];
+        let bit_rates = StatedBitRates {
+            tracks_end: Duration::from_secs(10),
+            total: 800_000.0,
+            video: 640_000.0,
+        };
+
+        let video = video_bytes_of(&keyframes, Some(&bit_rates));
+
+        assert_eq!(video, [keyframe(0.0, 400_000), keyframe(5.0, 400_000)]);
+    }
+
+    #[test]
+    fn counts_every_byte_as_video_when_the_stated_bit_rates_say_otherwise() {
+        let keyframes = [file_keyframe(0.0, 500_000), file_keyframe(5.0, 500_000)];
+        // A file that states far less than its 800 kbit/s, such as one whose audio was re-encoded
+        let stale = StatedBitRates {
+            tracks_end: Duration::from_secs(10),
+            total: 500_000.0,
+            video: 400_000.0,
+        };
+
+        let video = video_bytes_of(&keyframes, Some(&stale));
+
+        assert_eq!(video, [keyframe(0.0, 500_000), keyframe(5.0, 500_000)]);
+    }
+
+    #[test]
+    fn counts_every_byte_as_video_when_a_keyframe_would_hold_none() {
+        // A stretch with no video in it: its bytes are the other tracks' alone
+        let keyframes = [file_keyframe(0.0, 999_000), file_keyframe(5.0, 1_000)];
+        let bit_rates = StatedBitRates {
+            tracks_end: Duration::from_secs(10),
+            total: 800_000.0,
+            video: 640_000.0,
+        };
+
+        let video = video_bytes_of(&keyframes, Some(&bit_rates));
+
+        assert_eq!(video, [keyframe(0.0, 999_000), keyframe(5.0, 1_000)]);
+    }
+
+    #[test]
+    fn counts_every_byte_as_video_without_stated_bit_rates() {
+        let keyframes = [file_keyframe(0.0, 500_000), file_keyframe(5.0, 500_000)];
+
+        let video = video_bytes_of(&keyframes, None);
+
+        assert_eq!(video, [keyframe(0.0, 500_000), keyframe(5.0, 500_000)]);
     }
 }

@@ -36,8 +36,12 @@ pub struct VideoContents {
     pub keyframes: Vec<Keyframe>,
 }
 
-/// A Keyframe of a video: when it shows, and how many bytes of the file it starts, up to the next
+/// A Keyframe of a video: when it shows, and how many bytes of video it starts, up to the next
 /// one.
+///
+/// An MP4 and an AVI say how many bytes their video's own frames take. A Matroska file says only
+/// how many bytes every track takes together, which the bit rates it states take the other tracks
+/// out of, so its Keyframes' bytes are an estimate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Keyframe {
     pub time: Duration,
@@ -122,12 +126,12 @@ pub enum HdrFormat {
 /// Reads the video with ffprobe, and returns what it holds, with its tracks corrected and the
 /// Keyframes of its Default Video Track.
 ///
-/// It fails when ffprobe can't read the file, or when the file has no video stream, no duration or
-/// no Keyframe: no Player could play it.
+/// It fails when ffprobe can't read the file, when the file has no video stream or no duration, and
+/// when it indexes no Keyframe: no Player could play it.
 pub(in crate::domain::library) async fn read_video(path: &Path) -> anyhow::Result<VideoContents> {
     let probe = ffprobe::probe(path).await?;
-    // What a Player needs comes first: reading the Keyframes of a file no Player could play is a
-    // waste, as it can read the whole file
+    // What a Player needs comes first: a file no Player could play is skipped whatever its index
+    // holds
     let video = PlayableVideo::of(&probe)?;
 
     // The Player cuts the video where the track it plays has a Keyframe
@@ -155,8 +159,7 @@ pub(in crate::domain::library) async fn read_subtitle_file(
 /// A video a Player could play, from what ffprobe says of it: it lasts a while, has a bit rate and
 /// holds at least one Video Track, corrected.
 ///
-/// Its Keyframes are read after it, as reading them can read the whole file, and `contents` then
-/// says what it holds.
+/// Its Keyframes are read after it, from the file's index, and `contents` then says what it holds.
 #[derive(Debug)]
 struct PlayableVideo {
     duration: Duration,

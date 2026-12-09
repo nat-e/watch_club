@@ -23,8 +23,18 @@ static WITH_SUBTITLES: LazyLock<PathBuf> =
 /// which indexes them
 static LONG_MKV: LazyLock<PathBuf> = LazyLock::new(|| make("long-video.mkv", 30, &[]));
 
-/// The same video in an MP4, which indexes nothing of its Keyframes
+/// The same video in an MP4, which indexes its Keyframes in its sample tables
 static LONG_MP4: LazyLock<PathBuf> = LazyLock::new(|| make("long-video.mp4", 30, &[]));
+
+/// The same video in an MP4 in fragments, which indexes none of its Keyframes
+static FRAGMENTED_MP4: LazyLock<PathBuf> = LazyLock::new(|| {
+    make_with(
+        "fragmented.mp4",
+        2,
+        &[],
+        &["-movflags", "+frag_keyframe+empty_moov"],
+    )
+});
 
 /// The metadata and flags of the subtitle streams of `with_subtitles`, as ffmpeg's arguments
 const SUBTITLE_STREAMS: &[&[&str]] = &[
@@ -80,10 +90,16 @@ pub fn long_mkv() -> &'static Path {
     &LONG_MKV
 }
 
-/// Returns the path of the same video, in an MP4, which indexes nothing of its Keyframes: reading
-/// them reads all of its packets.
+/// Returns the path of the same video, in an MP4, which indexes its Keyframes in its sample
+/// tables.
 pub fn long_mp4() -> &'static Path {
     &LONG_MP4
+}
+
+/// Returns the path of a video in an MP4 in fragments, which indexes none of its Keyframes, so no
+/// Player could cut it.
+pub fn fragmented_mp4() -> &'static Path {
+    &FRAGMENTED_MP4
 }
 
 /// Returns an SRT subtitle file's text, with this number of lines, one a second.
@@ -102,6 +118,17 @@ pub fn subtitles(lines: u32) -> String {
 /// line each, and returns its path, in the folder Cargo keeps for the tests' files, which each run
 /// writes again.
 fn make(name: &str, seconds: u32, subtitle_streams: &[&[&str]]) -> PathBuf {
+    make_with(name, seconds, subtitle_streams, &[])
+}
+
+/// Makes the video as `make` does, with these arguments for ffmpeg's output, such as the flags
+/// that write it in fragments.
+fn make_with(
+    name: &str,
+    seconds: u32,
+    subtitle_streams: &[&[&str]],
+    output_args: &[&str],
+) -> PathBuf {
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("videos");
     fs::create_dir_all(&folder).unwrap();
     let path = folder.join(name);
@@ -131,6 +158,7 @@ fn make(name: &str, seconds: u32, subtitle_streams: &[&[&str]]) -> PathBuf {
     }
     let output = command
         .args(["-c:s", "srt"])
+        .args(output_args)
         .arg(&partial)
         .output()
         .expect("ffmpeg runs, as mise installs it");

@@ -659,12 +659,12 @@ async fn saves_the_keyframes_of_the_videos_it_reads(db: PgPool) {
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
     let folder = SourceFolder::new();
-    // The same video twice: a Matroska file, which indexes its Keyframes, and an MP4, whose
-    // packets are the only place its Keyframes are written
-    let indexed = amelie("Amélie (2001)");
-    let without_index = format!("Amélie (2001) {{tmdb-{}}}.mp4", fake_tmdb::MOVIE_ID);
-    folder.write_video(&indexed, videos::long_mkv());
-    folder.write_video(&without_index, videos::long_mp4());
+    // The same video twice, in the two formats that index their Keyframes differently: a Matroska
+    // file in its Cues, and an MP4 in its sample tables
+    let matroska = amelie("Amélie (2001)");
+    let mp4 = format!("Amélie (2001) {{tmdb-{}}}.mp4", fake_tmdb::MOVIE_ID);
+    folder.write_video(&matroska, videos::long_mkv());
+    folder.write_video(&mp4, videos::long_mp4());
     let source_id = create_folder_source(&db, &folder).await;
 
     import(
@@ -676,24 +676,49 @@ async fn saves_the_keyframes_of_the_videos_it_reads(db: PgPool) {
     .await
     .unwrap();
 
-    let from_the_index = keyframes(&db, source_id, &indexed).await;
-    let from_the_packets = keyframes(&db, source_id, &without_index).await;
+    let from_the_cues = keyframes(&db, source_id, &matroska).await;
+    let from_the_sample_tables = keyframes(&db, source_id, &mp4).await;
     // A video of 30 seconds holds a Keyframe every 1.2 seconds
-    assert!(from_the_index.len() > 20, "{}", from_the_index.len());
-    assert_eq!(from_the_index.len(), from_the_packets.len());
-    let times: Vec<f64> = from_the_index.iter().map(|(time, _)| *time).collect();
+    assert!(from_the_cues.len() > 20, "{}", from_the_cues.len());
+    assert_eq!(from_the_cues.len(), from_the_sample_tables.len());
+    let times: Vec<f64> = from_the_cues.iter().map(|(time, _)| *time).collect();
     assert!(
         times.windows(2).all(|pair| pair[1] > pair[0]),
         "the Keyframes come in order: {times:?}"
     );
-    for ((indexed_time, _), (packet_time, _)) in from_the_index.iter().zip(&from_the_packets) {
-        let difference = (indexed_time - packet_time).abs();
-        assert!(difference < 0.001, "{indexed_time} against {packet_time}");
+    for ((cue_time, _), (sample_time, _)) in from_the_cues.iter().zip(&from_the_sample_tables) {
+        let difference = (cue_time - sample_time).abs();
+        assert!(difference < 0.001, "{cue_time} against {sample_time}");
     }
-    // Each Keyframe holds the bytes up to the next one, so together they hold most of the file
-    let bytes: i64 = from_the_index.iter().map(|(_, bytes)| bytes).sum();
+    // Each Keyframe holds the bytes of the video it starts, which are a part of the file
+    let bytes: i64 = from_the_cues.iter().map(|(_, bytes)| bytes).sum();
     let file_size = i64::try_from(fs::metadata(videos::long_mkv()).unwrap().len()).unwrap();
-    assert!(bytes > file_size / 2 && bytes <= file_size, "{bytes}");
+    assert!(bytes > 0 && bytes <= file_size, "{bytes} of {file_size}");
+}
+
+#[database_test]
+async fn skips_a_video_that_indexes_none_of_its_keyframes(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    tmdb.answer_fixtures().await;
+    let folder = SourceFolder::new();
+    let video = amelie("Amélie (2001)");
+    folder.write_video(&video, videos::long_mkv());
+    // A fragmented MP4 keeps its frames' places in its fragments: no Player could cut it
+    let in_fragments = format!("Amélie (2001) {{tmdb-{}}}.mp4", fake_tmdb::MOVIE_ID);
+    folder.write_video(&in_fragments, videos::fragmented_mp4());
+    let source_id = create_folder_source(&db, &folder).await;
+
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(media_files(&db, source_id).await, [(video, true)]);
 }
 
 #[database_test]
