@@ -122,10 +122,7 @@ impl Format {
 
     /// Returns how long the file plays, or None when ffprobe can't tell.
     pub fn duration(&self) -> Option<Duration> {
-        let seconds: f64 = self.duration.as_deref()?.parse().ok()?;
-        (seconds > 0.0)
-            .then(|| Duration::try_from_secs_f64(seconds).ok())
-            .flatten()
+        seconds(self.duration.as_deref()?).filter(|duration| !duration.is_zero())
     }
 
     /// Returns the file's bit rate, in bits per second, from ffprobe, else from its size and

@@ -43,6 +43,14 @@ pub(super) struct StatedBitRates {
     video: f64,
 }
 
+/// One frame of a video track, as its file's index lists it: whether it's a Keyframe, when it
+/// shows, and how many bytes it takes.
+pub(super) struct Frame {
+    pub is_keyframe: bool,
+    pub time: Duration,
+    pub bytes: u64,
+}
+
 /// The formats WatchClub imports, each of which indexes its Keyframes its own way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Container {
@@ -66,26 +74,64 @@ pub(super) async fn read(
     let Some(container) = Container::of(format) else {
         anyhow::bail!("WatchClub reads no index of a {format} file");
     };
-    let video_track = video_track_place(probe, track);
+    let video_track = VideoTrackPlace::of(probe, track);
+    let bit_rates = StatedBitRates::of(probe, track);
+    let file_starts_at = probe.format.start_time().unwrap_or_default();
 
-    let mut keyframes = match container {
-        Container::Matroska => {
-            matroska::read_keyframes(path, video_track, StatedBitRates::of(probe, track).as_ref())
-                .await
-        }
-        Container::Mp4 => mp4::read_keyframes(path, video_track).await,
-        Container::Avi => avi::read_keyframes(path, video_track).await,
-    }
+    // Reading an index seeks through the file and walks its tables, which both belong off the
+    // runtime
+    let file = path.to_owned();
+    let keyframes = tokio::task::spawn_blocking(move || match container {
+        Container::Matroska => matroska::read_keyframes(&file, video_track, bit_rates),
+        Container::Mp4 => mp4::read_keyframes(&file, video_track),
+        Container::Avi => avi::read_keyframes(&file, video_track),
+    })
+    .await
+    .context("the file's index was left unread")?
     .with_context(|| format!("failed to read the Keyframes a {format} file indexes"))?;
 
+    let mut keyframes = from_the_files_start(keyframes, file_starts_at);
     in_time_order(&mut keyframes);
     anyhow::ensure!(!keyframes.is_empty(), "the file indexes no Keyframe");
     Ok(keyframes)
 }
 
+/// Returns the Keyframes the frames make: each one shows at its own time, and holds the bytes of
+/// the frames up to the next one.
+///
+/// The frames before the first Keyframe belong to no Keyframe: the Player can't cut there, so
+/// their bytes count for none.
+pub(super) fn keyframes_of(frames: impl IntoIterator<Item = Frame>) -> Vec<Keyframe> {
+    let mut keyframes: Vec<Keyframe> = Vec::new();
+    for frame in frames {
+        if frame.is_keyframe {
+            keyframes.push(Keyframe {
+                time: frame.time,
+                bytes: 0,
+            });
+        }
+        if let Some(keyframe) = keyframes.last_mut() {
+            keyframe.bytes = keyframe.bytes.saturating_add(frame.bytes);
+        }
+    }
+    keyframes
+}
+
+/// Returns the number as one to count times, bytes and bit rates with.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a file's times, bytes and bit rates are far below 2^53"
+)]
+pub(super) fn as_f64(number: impl Into<i128>) -> f64 {
+    number.into() as f64
+}
+
 impl Container {
     /// Returns the container of a file, from the format names ffprobe gives it, such as
     /// `matroska,webm`, or None for a format WatchClub doesn't read.
+    ///
+    /// It reads the formats that `sources` brings in, and nothing else: the two lists change
+    /// together.
     fn of(format: &str) -> Option<Self> {
         format.split(',').find_map(|name| match name {
             "matroska" | "webm" => Some(Self::Matroska),
@@ -97,10 +143,40 @@ impl Container {
 }
 
 impl VideoTrackPlace {
-    /// Returns the file's video track at this place among them, or None when the file lists
-    /// another number of them than ffprobe found: their places can't be matched then.
-    fn among<T>(self, video_tracks: &[T]) -> Option<&T> {
-        (video_tracks.len() == self.count).then(|| video_tracks.get(self.position))?
+    /// Returns where the Video Track is among the file's video tracks, which an index names it by:
+    /// each format numbers its tracks its own way.
+    ///
+    /// ffprobe gives a stream for each of a file's tracks, in the order the file lists them, so a
+    /// video track's place is its stream's place among the video streams. Every one of them
+    /// counts, even those too damaged to make a Video Track, and the attached pictures of a file's
+    /// attachments count for none: they come after its tracks.
+    fn of(probe: &Probe, track: &VideoTrack) -> Self {
+        let video_streams: Vec<i32> = probe
+            .streams
+            .iter()
+            .filter(|stream| stream.is_video())
+            .map(|stream| stream.index)
+            .collect();
+        let position = video_streams
+            .iter()
+            .position(|index| *index == track.stream_index)
+            .expect("a Video Track comes from one of the file's video streams");
+
+        Self {
+            position,
+            count: video_streams.len(),
+        }
+    }
+
+    /// Returns the file's video track at this place among them.
+    ///
+    /// It fails when the file lists another number of them than ffprobe found: their places can't
+    /// be matched then.
+    fn among<T>(self, video_tracks: &[T]) -> anyhow::Result<&T> {
+        video_tracks
+            .get(self.position)
+            .filter(|_| video_tracks.len() == self.count)
+            .context("the file lists other video tracks than ffprobe found")
     }
 }
 
@@ -112,7 +188,7 @@ impl StatedBitRates {
 
         let mut total = 0.0;
         for stream in probe.streams.iter().filter(|stream| stream.holds_frames()) {
-            total += bits_per_second(stream.bit_rate()?);
+            total += as_f64(stream.bit_rate()?);
         }
         let video = probe
             .streams
@@ -123,40 +199,22 @@ impl StatedBitRates {
         Some(Self {
             tracks_end,
             total,
-            video: bits_per_second(video),
+            video: as_f64(video),
         })
     }
 }
 
-/// Returns where the Video Track is among the file's video tracks, which an index names it by:
-/// each format numbers its tracks its own way.
-///
-/// ffprobe gives a stream for each of a file's tracks, in the order the file lists them, so a video
-/// track's place is its stream's place among the video streams. Every one of them counts, even
-/// those too damaged to make a Video Track, and the attached pictures of a file's attachments count
-/// for none: they come after its tracks.
-fn video_track_place(probe: &Probe, track: &VideoTrack) -> VideoTrackPlace {
-    let video_streams: Vec<i32> = probe
-        .streams
-        .iter()
-        .filter(|stream| stream.is_video())
-        .map(|stream| stream.index)
-        .collect();
-    let position = video_streams
-        .iter()
-        .position(|index| *index == track.stream_index)
-        .expect("a Video Track comes from one of the file's video streams");
-
-    VideoTrackPlace {
-        position,
-        count: video_streams.len(),
-    }
-}
-
-/// Returns the bit rate as a number to count bytes with.
-#[expect(clippy::cast_precision_loss, reason = "a bit rate is far below 2^53")]
-fn bits_per_second(bit_rate: i64) -> f64 {
-    bit_rate as f64
+/// Returns the Keyframes counted from the start of the file, as ffmpeg's `-ss` counts what it
+/// seeks to: a file whose times start late, such as one cut out of a recording, still plays from
+/// its first frame.
+fn from_the_files_start(keyframes: Vec<Keyframe>, file_starts_at: Duration) -> Vec<Keyframe> {
+    keyframes
+        .into_iter()
+        .map(|keyframe| Keyframe {
+            time: keyframe.time.saturating_sub(file_starts_at),
+            bytes: keyframe.bytes,
+        })
+        .collect()
 }
 
 /// Leaves the Keyframes in order, each after the one before.
@@ -174,8 +232,8 @@ fn in_time_order(keyframes: &mut Vec<Keyframe>) {
     });
 }
 
-/// Videos that ffmpeg makes, and what ffprobe reads of their frames, which the readers of the MP4
-/// and AVI indexes are checked against: their indexes must say what the frames themselves do.
+/// Videos that ffmpeg makes, and what ffprobe reads of their frames, which the readers of the
+/// indexes are checked against: an index must say what the frames themselves do.
 #[cfg(test)]
 pub(super) mod test_videos {
     use std::{
@@ -188,14 +246,52 @@ pub(super) mod test_videos {
     /// track, and returns its path.
     pub(super) fn write(folder: &Path, name: &str, seconds: u32, extra_args: &[&str]) -> PathBuf {
         let path = folder.join(name);
+        run_ffmpeg(
+            seconds,
+            extra_args,
+            &["-y".to_owned(), path.display().to_string()],
+        );
+        path
+    }
+
+    /// Writes the same video to a pipe, as a recording is written, and returns its path: a file
+    /// written that way says how long neither its Segment nor its Clusters are, and indexes
+    /// nothing.
+    pub(super) fn write_to_a_pipe(folder: &Path, name: &str, seconds: u32) -> PathBuf {
+        let path = folder.join(name);
+        let format = match path.extension().and_then(|extension| extension.to_str()) {
+            Some("mkv") => "matroska",
+            Some(extension) => extension,
+            None => panic!("a test video is named after its format"),
+        };
+
+        let file = std::fs::File::create(&path).expect("the folder takes a file");
+        let output = ffmpeg(seconds, &[])
+            .args(["-f", format, "-"])
+            .stdout(file)
+            .output()
+            .expect("ffmpeg runs, as mise installs it");
+        assert!(
+            output.status.success(),
+            "ffmpeg failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        path
+    }
+
+    /// Writes a picture with ffmpeg, such as the cover art a file attaches, and returns its path.
+    pub(super) fn write_picture(folder: &Path, name: &str) -> PathBuf {
+        let path = folder.join(name);
         let output = Command::new("ffmpeg")
             .args(["-hide_banner", "-loglevel", "error", "-y"])
-            .args(["-f", "lavfi", "-i"])
-            .arg(format!("testsrc2=size=64x48:rate=10:duration={seconds}"))
-            .args(["-f", "lavfi", "-i"])
-            .arg(format!("sine=frequency=440:duration={seconds}"))
-            .args(["-c:v", "libx264", "-g", "10", "-c:a", "aac"])
-            .args(extra_args)
+            .args([
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=red:size=64x48",
+                "-frames:v",
+                "1",
+            ])
             .arg(&path)
             .output()
             .expect("ffmpeg runs, as mise installs it");
@@ -207,8 +303,37 @@ pub(super) mod test_videos {
         path
     }
 
-    /// Returns when each Keyframe of the video's first video stream shows, and the bytes of all
-    /// its frames, as ffprobe reads them from the packets of the whole file.
+    /// Copies the video from this second of it, without re-encoding, as a release cut out of a
+    /// recording is: the file then starts between two frames, which its edit list says.
+    pub(super) fn copy_from(video: &Path, path: &Path, seconds: &str) {
+        let output = Command::new("ffmpeg")
+            .args([
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-y",
+                "-ss",
+                seconds,
+                "-i",
+            ])
+            .arg(video)
+            .args(["-c", "copy"])
+            .arg(path)
+            .output()
+            .expect("ffmpeg runs, as mise installs it");
+        assert!(
+            output.status.success(),
+            "ffmpeg failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
+    /// Returns when each Keyframe of the video's first video stream shows, in the file's own
+    /// times, and the bytes of all its frames, as ffprobe reads them from the packets of the whole
+    /// file.
+    ///
+    /// A frame that shows before the file's times start, as the frames an edit list cuts out do,
+    /// counts at its start, as a Keyframe WatchClub saves does.
     pub(super) fn packets(path: &Path) -> (Vec<Duration>, u64) {
         let output = Command::new("ffprobe")
             .args(["-hide_banner", "-loglevel", "error"])
@@ -231,18 +356,64 @@ pub(super) mod test_videos {
             if flags.starts_with('K') {
                 // An AVI writes only when each frame decodes, which is when it shows
                 let seconds: f64 = shows_at.parse().or_else(|_| decodes_at.parse()).unwrap();
-                keyframe_times.push(Duration::from_secs_f64(seconds));
+                keyframe_times.push(Duration::try_from_secs_f64(seconds.max(0.0)).unwrap());
             }
         }
 
         keyframe_times.sort_unstable();
         (keyframe_times, bytes)
     }
+
+    /// Returns when the file's times start, in seconds, which ffmpeg's `-ss` counts from.
+    pub(super) fn start_time(path: &Path) -> f64 {
+        let output = Command::new("ffprobe")
+            .args(["-hide_banner", "-loglevel", "error"])
+            .args(["-show_entries", "format=start_time", "-of", "csv=p=0"])
+            .arg(path)
+            .output()
+            .expect("ffprobe runs, as mise installs it");
+        assert!(output.status.success(), "ffprobe failed");
+
+        String::from_utf8_lossy(&output.stdout)
+            .trim()
+            .parse()
+            .unwrap_or(0.0)
+    }
+
+    /// Runs ffmpeg on a video of this many seconds, and fails loudly when it does.
+    fn run_ffmpeg(seconds: u32, extra_args: &[&str], output_args: &[String]) {
+        let output = ffmpeg(seconds, extra_args)
+            .args(output_args)
+            .output()
+            .expect("ffmpeg runs, as mise installs it");
+        assert!(
+            output.status.success(),
+            "ffmpeg failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
+    /// The ffmpeg command that writes a video of this many seconds, with a Keyframe a second and
+    /// an audio track, waiting for its output to be named.
+    fn ffmpeg(seconds: u32, extra_args: &[&str]) -> Command {
+        let mut command = Command::new("ffmpeg");
+        command
+            .args(["-hide_banner", "-loglevel", "error"])
+            .args(["-f", "lavfi", "-i"])
+            .arg(format!("testsrc2=size=64x48:rate=10:duration={seconds}"))
+            .args(["-f", "lavfi", "-i"])
+            .arg(format!("sine=frequency=440:duration={seconds}"))
+            .args(["-c:v", "libx264", "-g", "10", "-c:a", "aac"])
+            .args(extra_args);
+        command
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use tempfile::TempDir;
+
+    use super::{test_videos, *};
 
     /// Returns a Keyframe at this second, holding these bytes.
     fn keyframe(seconds: f64, bytes: u64) -> Keyframe {
@@ -250,6 +421,37 @@ mod tests {
             time: Duration::from_secs_f64(seconds),
             bytes,
         }
+    }
+
+    #[test]
+    fn gives_each_keyframe_the_bytes_of_the_frames_it_starts() {
+        let frames = [
+            // Before the first Keyframe: no Keyframe holds them
+            Frame {
+                is_keyframe: false,
+                time: Duration::ZERO,
+                bytes: 10,
+            },
+            Frame {
+                is_keyframe: true,
+                time: Duration::from_secs(1),
+                bytes: 100,
+            },
+            Frame {
+                is_keyframe: false,
+                time: Duration::from_secs(2),
+                bytes: 20,
+            },
+            Frame {
+                is_keyframe: true,
+                time: Duration::from_secs(3),
+                bytes: 200,
+            },
+        ];
+
+        let keyframes = keyframes_of(frames);
+
+        assert_eq!(keyframes, [keyframe(1.0, 120), keyframe(3.0, 200)]);
     }
 
     #[test]
@@ -270,6 +472,43 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn counts_the_keyframes_of_a_file_whose_times_start_late_from_its_start() {
+        let folder = TempDir::new().unwrap();
+        // A file whose times start at a minute, as one cut out of a recording does
+        let path = test_videos::write(
+            folder.path(),
+            "late.mp4",
+            4,
+            &[
+                "-output_ts_offset",
+                "60",
+                "-muxpreload",
+                "0",
+                "-muxdelay",
+                "0",
+            ],
+        );
+        let probe = super::super::ffprobe::probe(&path).await.unwrap();
+        let video_tracks = super::super::video_tracks(&probe);
+        let track = super::super::default_video_track(&video_tracks).unwrap();
+
+        let keyframes = read(&path, &probe, track).await.unwrap();
+
+        // The file's own times start a minute in, where its Keyframes start at nothing
+        let starts_at = Duration::from_secs_f64(test_videos::start_time(&path));
+        assert!(starts_at > Duration::from_secs(59));
+        let (keyframe_times, _) = test_videos::packets(&path);
+        let from_the_start: Vec<Duration> = keyframe_times
+            .iter()
+            .map(|time| time.saturating_sub(starts_at))
+            .collect();
+        let times: Vec<Duration> = keyframes.iter().map(|keyframe| keyframe.time).collect();
+        assert_eq!(times, from_the_start);
+        // The first Keyframe starts the file, rather than a minute into its times
+        assert!(keyframes[0].time < Duration::from_secs(1));
+    }
+
     #[test]
     fn names_the_track_by_its_place_among_every_video_stream() {
         // A file whose first video stream is too damaged to make a Video Track, and whose second
@@ -287,7 +526,7 @@ mod tests {
         let video_tracks = super::super::video_tracks(&probe);
         let track = super::super::default_video_track(&video_tracks).unwrap();
 
-        let place = video_track_place(&probe, track);
+        let place = VideoTrackPlace::of(&probe, track);
 
         assert_eq!(
             place,
@@ -305,9 +544,9 @@ mod tests {
             count: 2,
         };
 
-        assert_eq!(place.among(&["first", "second"]), Some(&"second"));
+        assert_eq!(place.among(&["first", "second"]).unwrap(), &"second");
         // The file lists video tracks ffprobe didn't give, so no place names one
-        assert_eq!(place.among(&["first", "second", "third"]), None);
+        assert!(place.among(&["first", "second", "third"]).is_err());
     }
 
     #[test]

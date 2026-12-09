@@ -132,12 +132,12 @@ pub(in crate::domain::library) async fn read_video(path: &Path) -> anyhow::Resul
     let probe = ffprobe::probe(path).await?;
     // What a Player needs comes first: a file no Player could play is skipped whatever its index
     // holds
-    let video = PlayableVideo::of(&probe)?;
+    let video = PlayableVideo::of(probe)?;
 
     // The Player cuts the video where the track it plays has a Keyframe
-    let keyframes = keyframes::read(path, &probe, video.default_video_track()).await?;
+    let keyframes = keyframes::read(path, &video.probe, video.default_video_track()).await?;
 
-    Ok(video.contents(&probe, keyframes))
+    Ok(video.contents(keyframes))
 }
 
 /// Reads the Subtitle File with ffprobe, within 2 minutes, and returns its Text Tracks, corrected
@@ -159,9 +159,11 @@ pub(in crate::domain::library) async fn read_subtitle_file(
 /// A video a Player could play, from what ffprobe says of it: it lasts a while, has a bit rate and
 /// holds at least one Video Track, corrected.
 ///
-/// Its Keyframes are read after it, from the file's index, and `contents` then says what it holds.
+/// It keeps what ffprobe said, which its Keyframes are read with, and `contents` then says what the
+/// video holds, with them.
 #[derive(Debug)]
 struct PlayableVideo {
+    probe: Probe,
     duration: Duration,
     /// In bits per second
     bit_rate: i64,
@@ -171,7 +173,7 @@ struct PlayableVideo {
 impl PlayableVideo {
     /// Returns what ffprobe says of the video, or fails when no Player could play the file: one
     /// without a duration, a bit rate or a video stream is no video.
-    fn of(probe: &Probe) -> anyhow::Result<Self> {
+    fn of(probe: Probe) -> anyhow::Result<Self> {
         let Some(duration) = probe.format.duration() else {
             anyhow::bail!("ffprobe found no duration in the file");
         };
@@ -179,12 +181,13 @@ impl PlayableVideo {
             anyhow::bail!("ffprobe found no bit rate in the file");
         };
 
-        let video_tracks = video_tracks(probe);
+        let video_tracks = video_tracks(&probe);
         if video_tracks.is_empty() {
             anyhow::bail!("the file has no video stream");
         }
 
         Ok(Self {
+            probe,
             duration,
             bit_rate,
             video_tracks,
@@ -198,14 +201,16 @@ impl PlayableVideo {
     }
 
     /// Returns what the video holds: its format and tracks, with its Keyframes.
-    fn contents(self, probe: &Probe, keyframes: Vec<Keyframe>) -> VideoContents {
-        let audio_tracks: Vec<AudioTrack> = probe
+    fn contents(self, keyframes: Vec<Keyframe>) -> VideoContents {
+        let audio_tracks: Vec<AudioTrack> = self
+            .probe
             .streams
             .iter()
             .filter(|stream| stream.is_audio())
             .filter_map(audio_track)
             .collect();
-        let text_tracks = probe
+        let text_tracks = self
+            .probe
             .streams
             .iter()
             .filter(|stream| stream.is_subtitle())
@@ -213,7 +218,7 @@ impl PlayableVideo {
             .collect();
 
         VideoContents {
-            format: probe.format.name.clone(),
+            format: self.probe.format.name,
             duration: self.duration,
             bit_rate: self.bit_rate,
             video_tracks: self.video_tracks,
@@ -377,7 +382,7 @@ mod tests {
     /// the Keyframes, which only reading the file itself gives.
     fn contents(streams: serde_json::Value) -> anyhow::Result<VideoContents> {
         let probe = probe_of(streams);
-        Ok(PlayableVideo::of(&probe)?.contents(&probe, Vec::new()))
+        Ok(PlayableVideo::of(probe)?.contents(Vec::new()))
     }
 
     /// Returns what ffprobe says of a video of 90 minutes with these streams.
@@ -762,7 +767,7 @@ mod tests {
         }))
         .unwrap();
         assert!(
-            PlayableVideo::of(&probe)
+            PlayableVideo::of(probe)
                 .unwrap_err()
                 .to_string()
                 .contains("no duration")

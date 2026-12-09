@@ -10,7 +10,7 @@ use std::{path::Path, time::Duration};
 
 use anyhow::Context;
 
-use super::{Keyframe, VideoTrackPlace, file::FileReader};
+use super::{Frame, Keyframe, VideoTrackPlace, file::FileReader, keyframes_of};
 
 /// The header of a chunk: what it is, then how long its content is
 const CHUNK_HEADER_LENGTH: u64 = 8;
@@ -55,32 +55,43 @@ const INDEX_MAX_LENGTH: u64 = 128 * 1024 * 1024;
 /// bytes of its own frames each one holds, up to the next.
 ///
 /// It fails when the file indexes none of its chunks, as one still being written doesn't.
-pub(super) async fn read_keyframes(
+pub(super) fn read_keyframes(
     path: &Path,
     video_track: VideoTrackPlace,
 ) -> anyhow::Result<Vec<Keyframe>> {
-    let mut file = FileReader::open(path).await?;
-    let header = read_header(&mut file).await?;
+    let mut file = FileReader::open(path)?;
+    let header = read_header(&mut file)?;
 
     let video_tracks: Vec<&TrackHeader> = header
         .tracks
         .iter()
         .filter(|track| track.is_video)
         .collect();
-    let track = video_track
-        .among(&video_tracks)
-        .context("the file holds other video tracks than ffprobe found")?;
+    let track = video_track.among(&video_tracks)?;
 
     // A file over 1 GB indexes each track on its own, and the table at its end holds its first
     // gigabyte alone
-    let frames = if track.indexes.is_empty() {
+    let chunks = if track.indexes.is_empty() {
         let idx1 = header.idx1.context("the file indexes none of its chunks")?;
-        read_idx1(&mut file, idx1, track.number).await?
+        read_idx1(&mut file, idx1, track.number)?
     } else {
-        read_open_dml_indexes(&mut file, track).await?
+        read_open_dml_indexes(&mut file, track)?
     };
 
-    Ok(keyframes_of(&frames, track.frame_duration))
+    Ok(keyframes_of(frames_of(chunks, track.frame_duration)))
+}
+
+/// Returns the track's frames, one per chunk of its index: every frame of a track lasts the same
+/// time, so a frame shows at its place among them.
+fn frames_of(chunks: Vec<IndexedChunk>, frame_duration: Duration) -> impl Iterator<Item = Frame> {
+    chunks
+        .into_iter()
+        .enumerate()
+        .map(move |(place, chunk)| Frame {
+            is_keyframe: chunk.is_keyframe,
+            time: frame_duration.saturating_mul(u32::try_from(place).unwrap_or(u32::MAX)),
+            bytes: chunk.bytes,
+        })
 }
 
 /// What the file's header says: its tracks, in the order it lists them, and where its `idx1` table
@@ -109,15 +120,15 @@ struct Chunk {
 }
 
 /// One chunk of a track, as an index lists it: whether it holds a Keyframe, and its bytes.
-struct Frame {
+struct IndexedChunk {
     is_keyframe: bool,
     bytes: u64,
 }
 
 /// Reads the file's header: the `hdrl` list, which holds a header per track, and the `idx1` table
 /// that follows the frames, seeking over the frames themselves.
-async fn read_header(file: &mut FileReader) -> anyhow::Result<AviHeader> {
-    let riff = read_riff_header(file).await?;
+fn read_header(file: &mut FileReader) -> anyhow::Result<AviHeader> {
+    let riff = read_riff_header(file)?;
 
     let mut header = AviHeader {
         tracks: Vec::new(),
@@ -126,9 +137,9 @@ async fn read_header(file: &mut FileReader) -> anyhow::Result<AviHeader> {
     let mut position = riff.start;
     let end = riff.start.saturating_add(riff.length).min(file.size);
     while position < end {
-        let (name, chunk) = read_chunk_header(file, position).await?;
-        if read_list_type(file, chunk, &name).await? == Some(*b"hdrl") {
-            header.tracks = read_track_headers(file, chunk).await?;
+        let (name, chunk) = read_chunk_header(file, position)?;
+        if read_list_type(file, chunk, name)? == Some(*b"hdrl") {
+            header.tracks = read_track_headers(file, chunk)?;
         } else if name == *b"idx1" {
             header.idx1 = Some(chunk);
         }
@@ -141,10 +152,9 @@ async fn read_header(file: &mut FileReader) -> anyhow::Result<AviHeader> {
 /// Returns where the file's first `RIFF` chunk holds its content, which is the file itself: a file
 /// over 1 GB writes the rest of its frames in `RIFF` chunks after it, which its tracks' own
 /// indexes point into.
-async fn read_riff_header(file: &mut FileReader) -> anyhow::Result<Chunk> {
+fn read_riff_header(file: &mut FileReader) -> anyhow::Result<Chunk> {
     let header = file
         .read_at(0, 12)
-        .await
         .context("the file is too short to be an AVI")?;
     anyhow::ensure!(
         &header[..4] == b"RIFF" && &header[8..12] == b"AVI ",
@@ -163,7 +173,7 @@ async fn read_riff_header(file: &mut FileReader) -> anyhow::Result<Chunk> {
 }
 
 /// Reads the header of each track the `hdrl` list holds, in the order it lists them.
-async fn read_track_headers(
+fn read_track_headers(
     file: &mut FileReader,
     header_list: Chunk,
 ) -> anyhow::Result<Vec<TrackHeader>> {
@@ -172,10 +182,10 @@ async fn read_track_headers(
     let mut position = header_list.start + LIST_TYPE_LENGTH;
     let end = header_list.start.saturating_add(header_list.length);
     while position < end {
-        let (name, chunk) = read_chunk_header(file, position).await?;
-        if read_list_type(file, chunk, &name).await? == Some(*b"strl") {
+        let (name, chunk) = read_chunk_header(file, position)?;
+        if read_list_type(file, chunk, name)? == Some(*b"strl") {
             let number = u32::try_from(tracks.len()).unwrap_or(u32::MAX);
-            tracks.push(read_track_header(file, chunk, number).await?);
+            tracks.push(read_track_header(file, chunk, number)?);
         }
         position = next_chunk(chunk);
     }
@@ -185,7 +195,7 @@ async fn read_track_headers(
 
 /// Reads one track's header: its `strh`, which says what it holds and how long its frames last,
 /// and its `indx` super index, when it has one.
-async fn read_track_header(
+fn read_track_header(
     file: &mut FileReader,
     track_list: Chunk,
     number: u32,
@@ -200,17 +210,17 @@ async fn read_track_header(
     let mut position = track_list.start + LIST_TYPE_LENGTH;
     let end = track_list.start.saturating_add(track_list.length);
     while position < end {
-        let (name, chunk) = read_chunk_header(file, position).await?;
+        let (name, chunk) = read_chunk_header(file, position)?;
         match &name {
             b"strh" if chunk.length >= STREAM_HEADER_LENGTH => {
-                let header = file.read_at(chunk.start, STREAM_HEADER_LENGTH).await?;
+                let header = file.read_at(chunk.start, STREAM_HEADER_LENGTH)?;
                 track.is_video = header[..4] == *b"vids";
                 // Its frames last this many units of time, of that many units a second
                 let units = read_u32(&header[20..24]);
                 let units_per_second = read_u32(&header[24..28]);
                 track.frame_duration = frame_duration(units, units_per_second);
             }
-            b"indx" => track.indexes = read_super_index(file, chunk).await?,
+            b"indx" => track.indexes = read_super_index(file, chunk)?,
             _ => {}
         }
         position = next_chunk(chunk);
@@ -221,9 +231,9 @@ async fn read_track_header(
 
 /// Returns where each of the track's `OpenDML` indexes sits in the file, which its super index
 /// points to, or nothing when the chunk holds another kind of index.
-async fn read_super_index(file: &mut FileReader, chunk: Chunk) -> anyhow::Result<Vec<u64>> {
+fn read_super_index(file: &mut FileReader, chunk: Chunk) -> anyhow::Result<Vec<u64>> {
     let Some(entries) =
-        read_index_entries(file, chunk, SUPER_INDEX_TYPE, SUPER_INDEX_ENTRY_LENGTH).await?
+        read_index_entries(file, chunk, SUPER_INDEX_TYPE, SUPER_INDEX_ENTRY_LENGTH)?
     else {
         return Ok(Vec::new());
     };
@@ -238,24 +248,24 @@ async fn read_super_index(file: &mut FileReader, chunk: Chunk) -> anyhow::Result
 }
 
 /// Returns the track's frames, as its `OpenDML` indexes list them, in the order they play.
-async fn read_open_dml_indexes(
+fn read_open_dml_indexes(
     file: &mut FileReader,
     track: &TrackHeader,
-) -> anyhow::Result<Vec<Frame>> {
-    let mut frames = Vec::new();
+) -> anyhow::Result<Vec<IndexedChunk>> {
+    let mut chunks = Vec::new();
     for position in &track.indexes {
-        let (_, chunk) = read_chunk_header(file, *position).await?;
+        let (_, chunk) = read_chunk_header(file, *position)?;
         let Some(entries) =
-            read_index_entries(file, chunk, CHUNK_INDEX_TYPE, OPEN_DML_ENTRY_LENGTH).await?
+            read_index_entries(file, chunk, CHUNK_INDEX_TYPE, OPEN_DML_ENTRY_LENGTH)?
         else {
             continue;
         };
 
         let (entries, _) = entries.as_chunks::<OPEN_DML_ENTRY_LENGTH>();
-        frames.extend(entries.iter().map(|entry| {
+        chunks.extend(entries.iter().map(|entry| {
             // The length of a chunk carries the bit that says it holds no Keyframe
             let length = read_u32(&entry[4..8]);
-            Frame {
+            IndexedChunk {
                 is_keyframe: length & OPEN_DML_NOT_A_KEYFRAME == 0,
                 bytes: u64::from(length & !OPEN_DML_NOT_A_KEYFRAME),
             }
@@ -263,15 +273,15 @@ async fn read_open_dml_indexes(
     }
 
     anyhow::ensure!(
-        !frames.is_empty(),
+        !chunks.is_empty(),
         "the file's indexes hold none of its video"
     );
-    Ok(frames)
+    Ok(chunks)
 }
 
 /// Returns the entries of an `OpenDML` index, or None when it holds another kind than this one,
 /// such as an index of the fields of each frame.
-async fn read_index_entries(
+fn read_index_entries(
     file: &mut FileReader,
     chunk: Chunk,
     index_type: u8,
@@ -281,7 +291,7 @@ async fn read_index_entries(
         return Ok(None);
     }
 
-    let header = file.read_at(chunk.start, OPEN_DML_HEADER_LENGTH).await?;
+    let header = file.read_at(chunk.start, OPEN_DML_HEADER_LENGTH)?;
     let holds_entries_of = usize::from(read_u16(&header[..2])) * size_of::<u32>();
     if header[3] != index_type || holds_entries_of != entry_length {
         return Ok(None);
@@ -294,69 +304,43 @@ async fn read_index_entries(
         .min(chunk.length - OPEN_DML_HEADER_LENGTH);
     anyhow::ensure!(length <= INDEX_MAX_LENGTH, "the file's index is too long");
 
-    let entries = file
-        .read_at(chunk.start + OPEN_DML_HEADER_LENGTH, length)
-        .await?;
+    let entries = file.read_at(chunk.start + OPEN_DML_HEADER_LENGTH, length)?;
     Ok(Some(entries))
 }
 
 /// Returns the track's frames, as the file's `idx1` table lists them, in the order they play.
-async fn read_idx1(
+fn read_idx1(
     file: &mut FileReader,
     idx1: Chunk,
     track_number: u32,
-) -> anyhow::Result<Vec<Frame>> {
+) -> anyhow::Result<Vec<IndexedChunk>> {
     anyhow::ensure!(
         idx1.length <= INDEX_MAX_LENGTH,
         "the file's index is too long"
     );
-    let table = file.read_at(idx1.start, idx1.length).await?;
+    let table = file.read_at(idx1.start, idx1.length)?;
 
     let (entries, _) = table.as_chunks::<IDX1_ENTRY_LENGTH>();
-    let frames: Vec<Frame> = entries
+    let chunks: Vec<IndexedChunk> = entries
         .iter()
         .filter(|entry| chunk_track_number(&entry[..4]) == Some(track_number))
-        .map(|entry| Frame {
+        .map(|entry| IndexedChunk {
             is_keyframe: read_u32(&entry[4..8]) & IDX1_KEYFRAME_FLAG != 0,
             bytes: u64::from(read_u32(&entry[12..16])),
         })
         .collect();
 
     anyhow::ensure!(
-        !frames.is_empty(),
+        !chunks.is_empty(),
         "the file's index holds none of its video"
     );
-    Ok(frames)
-}
-
-/// Returns the Keyframes the frames make: each one shows at its place among them, and holds the
-/// bytes of the frames up to the next.
-fn keyframes_of(frames: &[Frame], frame_duration: Duration) -> Vec<Keyframe> {
-    let mut keyframes: Vec<Keyframe> = Vec::new();
-    for (place, frame) in frames.iter().enumerate() {
-        if frame.is_keyframe {
-            keyframes.push(Keyframe {
-                time: frame_duration.saturating_mul(u32::try_from(place).unwrap_or(u32::MAX)),
-                bytes: 0,
-            });
-        }
-
-        // The frames before the first Keyframe belong to no Keyframe: the Player can't cut there
-        if let Some(keyframe) = keyframes.last_mut() {
-            keyframe.bytes = keyframe.bytes.saturating_add(frame.bytes);
-        }
-    }
-    keyframes
+    Ok(chunks)
 }
 
 /// Returns what a chunk's header says: what it is, such as `idx1`, and where its content sits.
-async fn read_chunk_header(
-    file: &mut FileReader,
-    position: u64,
-) -> anyhow::Result<([u8; 4], Chunk)> {
+fn read_chunk_header(file: &mut FileReader, position: u64) -> anyhow::Result<([u8; 4], Chunk)> {
     let header = file
         .read_at(position, CHUNK_HEADER_LENGTH)
-        .await
         .context("the file ends in the middle of a chunk")?;
 
     let name: [u8; 4] = header[..4].try_into().expect("a header holds 8 bytes");
@@ -369,16 +353,16 @@ async fn read_chunk_header(
 
 /// Returns the kind of list a `LIST` chunk holds, such as `hdrl`, or None for a chunk that isn't
 /// a list.
-async fn read_list_type(
+fn read_list_type(
     file: &mut FileReader,
     chunk: Chunk,
-    name: &[u8; 4],
+    name: [u8; 4],
 ) -> anyhow::Result<Option<[u8; 4]>> {
-    if name != b"LIST" || chunk.length < LIST_TYPE_LENGTH {
+    if &name != b"LIST" || chunk.length < LIST_TYPE_LENGTH {
         return Ok(None);
     }
 
-    let list_type = file.read_at(chunk.start, LIST_TYPE_LENGTH).await?;
+    let list_type = file.read_at(chunk.start, LIST_TYPE_LENGTH)?;
     Ok(Some(list_type[..].try_into().expect("4 bytes were read")))
 }
 
@@ -522,12 +506,12 @@ mod tests {
         file
     }
 
-    #[tokio::test]
-    async fn reads_what_the_frames_of_the_video_say_of_its_keyframes() {
+    #[test]
+    fn reads_what_the_frames_of_the_video_say_of_its_keyframes() {
         let folder = TempDir::new().unwrap();
         let path = test_videos::write(folder.path(), "video.avi", 4, &[]);
 
-        let keyframes = read_keyframes(&path, ONLY_VIDEO_TRACK).await.unwrap();
+        let keyframes = read_keyframes(&path, ONLY_VIDEO_TRACK).unwrap();
 
         // The index says what the frames do: when each Keyframe shows, and the bytes of the
         // video's own frames, which are a part of the file
@@ -539,12 +523,12 @@ mod tests {
         assert!(bytes < std::fs::metadata(&path).unwrap().len());
     }
 
-    #[tokio::test]
-    async fn reads_the_indexes_of_a_file_over_a_gigabyte() {
+    #[test]
+    fn reads_the_indexes_of_a_file_over_a_gigabyte() {
         let frames = [(true, 1000), (false, 100), (false, 50), (true, 800)];
         let file = open_dml_file(&frames);
 
-        let keyframes = read_keyframes(file.path(), ONLY_VIDEO_TRACK).await.unwrap();
+        let keyframes = read_keyframes(file.path(), ONLY_VIDEO_TRACK).unwrap();
 
         assert_eq!(
             keyframes,
@@ -561,8 +545,8 @@ mod tests {
         );
     }
 
-    #[tokio::test]
-    async fn fails_for_a_file_that_indexes_none_of_its_frames() {
+    #[test]
+    fn fails_for_a_file_that_indexes_none_of_its_frames() {
         let header = list(*b"hdrl", &list(*b"strl", &video_track_header()));
         let mut content = b"AVI ".to_vec();
         content.extend(&header);
@@ -573,6 +557,6 @@ mod tests {
         file.write_all(&content).unwrap();
         file.flush().unwrap();
 
-        assert!(read_keyframes(file.path(), ONLY_VIDEO_TRACK).await.is_err());
+        assert!(read_keyframes(file.path(), ONLY_VIDEO_TRACK).is_err());
     }
 }
