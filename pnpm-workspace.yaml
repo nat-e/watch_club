@@ -1,6 +1,7 @@
 packages:
   - apps/*
   - packages/*
+  - e2e
 
 # Runs the root's postinstall, which generates the harness files, even when the dependencies haven't
 # changed, as after a merge

@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+# Creates, shuts down or deletes a worktree's iOS Simulator and Android Emulator, which its end-to-end
+# tests run on, both named after it, such as `watchclub-main`. Skips the platforms whose tools aren't
+# installed: Xcode for iOS, and the Android SDK, in ANDROID_HOME, for Android.
+# Usage: devices.sh create|shutdown|delete <name>
+set -euo pipefail
+
+action=${1:-}
+name=${2:-}
+if [[ ! $action =~ ^(create|shutdown|delete)$ || -z $name ]]; then
+  echo "Usage: $0 create|shutdown|delete <name>" >&2
+  exit 1
+fi
+
+# avdmanager and the emulator look for Emulators in different folders when XDG_CONFIG_HOME is set
+export ANDROID_AVD_HOME=${ANDROID_AVD_HOME:-$HOME/.android/avd}
+android_sdk=${ANDROID_HOME:-$HOME/Library/Android/sdk}
+avdmanager=$android_sdk/cmdline-tools/latest/bin/avdmanager
+adb=$android_sdk/platform-tools/adb
+
+has_ios() {
+  xcrun simctl help >/dev/null 2>&1
+}
+
+has_android() {
+  [[ -x $avdmanager && -x $adb && -n ${JAVA_HOME:-} ]]
+}
+
+# Prints the UDID of the Simulator, or nothing when there's none
+simulator_udid() {
+  xcrun simctl list devices --json | node --input-type=module -e "
+    import {text} from 'node:stream/consumers';
+    const {devices} = JSON.parse(await text(process.stdin));
+    const simulator = Object.values(devices).flat().find(device => device.name === process.argv[1]);
+    console.log(simulator?.udid ?? '');
+  " "$name"
+}
+
+create_simulator() {
+  if [[ -n $(simulator_udid) ]]; then
+    return
+  fi
+  # The newest iOS runtime, and the newest iPhone it runs, which it lists first
+  local runtime device_type
+  read -r runtime device_type < <(xcrun simctl list runtimes --json | node --input-type=module -e "
+    import {text} from 'node:stream/consumers';
+    const {runtimes} = JSON.parse(await text(process.stdin));
+    const runtime = runtimes.filter(runtime => runtime.platform === 'iOS' && runtime.isAvailable).at(-1);
+    const iphone = runtime?.supportedDeviceTypes.find(type => type.productFamily === 'iPhone');
+    console.log(runtime?.identifier ?? '', iphone?.identifier ?? '');
+  ")
+  if [[ -z $device_type ]]; then
+    echo "Xcode has no iOS Simulator runtime: install one in Xcode's settings, under Components" >&2
+    exit 1
+  fi
+  xcrun simctl create "$name" "$device_type" "$runtime" >/dev/null
+}
+
+create_emulator() {
+  if [[ -e $ANDROID_AVD_HOME/$name.ini ]]; then
+    return
+  fi
+  # The newest system image, of the Mac's architecture
+  local image
+  image=$(find "$android_sdk/system-images" -mindepth 3 -maxdepth 3 -type d -name "$(android_abi)" |
+    sort -V | tail -1)
+  if [[ -z $image ]]; then
+    echo "The Android SDK has no system image: install one in Android Studio's SDK Manager" >&2
+    exit 1
+  fi
+  image=${image#"$android_sdk/"}
+  local output
+  if ! output=$(echo no | "$avdmanager" create avd --name "$name" --package "${image//\//;}" \
+    --device pixel_9 2>&1); then
+    echo "$output" >&2
+    exit 1
+  fi
+}
+
+android_abi() {
+  if [[ $(uname -m) == arm64 ]]; then echo arm64-v8a; else echo x86_64; fi
+}
+
+# Prints the serial of the running Emulator, such as `emulator-5554`, or nothing when it doesn't run
+emulator_serial() {
+  local serial
+  for serial in $("$adb" devices | sed -nE 's/^(emulator-[0-9]+)[[:space:]]+device$/\1/p'); do
+    if [[ $("$adb" -s "$serial" emu avd name 2>/dev/null | head -1 | tr -d '\r') == "$name" ]]; then
+      echo "$serial"
+      return
+    fi
+  done
+}
+
+shutdown_devices() {
+  if has_ios; then
+    local udid
+    udid=$(simulator_udid)
+    if [[ -n $udid ]]; then
+      xcrun simctl shutdown "$udid" 2>/dev/null || true
+    fi
+  fi
+  if has_android; then
+    local serial
+    serial=$(emulator_serial)
+    if [[ -n $serial ]]; then
+      "$adb" -s "$serial" emu kill >/dev/null
+    fi
+  fi
+}
+
+case $action in
+  create)
+    if has_ios; then create_simulator; fi
+    if has_android; then create_emulator; fi
+    ;;
+  shutdown)
+    shutdown_devices
+    ;;
+  delete)
+    shutdown_devices
+    if has_ios; then
+      udid=$(simulator_udid)
+      if [[ -n $udid ]]; then
+        xcrun simctl delete "$udid"
+      fi
+    fi
+    if has_android && [[ -e $ANDROID_AVD_HOME/$name.ini ]]; then
+      "$avdmanager" delete avd --name "$name" >/dev/null 2>&1
+    fi
+    ;;
+esac
