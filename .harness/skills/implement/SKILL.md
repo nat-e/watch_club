@@ -30,7 +30,7 @@ Use the host’s subagent completion notifications. For background commands, ret
 
 Build what the plan describes: the user approved its decisions. Ask the user about any decision it leaves open.
 
-In the draft pull request's first commit, make the glossary changes from the plan's Docs section. The pull request's description links to the ticket, never to the plan's content. Update `docs/architecture` and `docs/domains` with the code, as `architecture.md` says. When the design changes as you build, update the plan as `../plan/plan.md` says, and tell the user.
+In the draft pull request's first commit, put each doc draft at its path. Get drafts from their `Draft: <doc's path>` documents in Linear, or from `dev/plans` if they're there. Make the glossary changes in section 12 of the plan. Link the pull request description to the ticket, never to the plan's content. Update `docs/architecture` and `docs/domains` with the code, as `architecture.md` says. If the design changes during the build, update the plan as `../plan/plan.md` says and tell the user.
 
 ## 3. Review
 

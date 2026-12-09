@@ -1,6 +1,6 @@
 ---
 name: plan
-description: "Plan a Linear ticket or feature with the user: settle its decisions, prototype its UI when needed, and write a plan the user approves. Save the plan to the ticket and move it to Planned, ready for the implement skill."
+description: "Plan a Linear ticket or feature with the user: settle its decisions, prototype its UI if needed, and write an arc42 plan and doc drafts for the user to approve. Attach them to the ticket and move it to Planned for the implement skill."
 disable-model-invocation: true
 argument-hint: "[ticket-id or feature]"
 ---
@@ -11,7 +11,7 @@ A ticket only says what's wrong or what we want. Planning settles the rest with 
 
 Minimizing complexity is the priority: prefer deep modules, simple interfaces and fewer corner cases over small diffs or less work. Follow the `software-design` skill.
 
-Planning changes no tracked files, so it can run in any worktree: glossary changes go in the plan, and `implement` makes them.
+Planning changes no tracked files, so it can run in any worktree: put glossary changes and doc drafts in `dev/plans` for `implement` to make.
 
 ## 1. Research
 
@@ -35,4 +35,4 @@ Ask only about decisions that change the design: product or technical choices wi
 
 ## 4. Plan
 
-Write the plan and have the user review it, as `plan.md` says. Once they approve it, save it to the ticket as `plan.md` says, move the ticket to Planned, and tell the user it's ready for the `implement` skill.
+Write the plan and doc drafts for the user to review, as `plan.md` says. After approval, attach them to the ticket, move it to Planned, and tell the user it's ready for the `implement` skill.
