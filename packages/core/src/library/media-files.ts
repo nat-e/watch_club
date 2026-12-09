@@ -377,6 +377,8 @@ function fileTitle(path: string): string {
 
 /** A match by hand of a Media File to the Media of the Content the Instance Administrator picked. */
 export interface MatchToContent {
+  /** The picked Content's type */
+  contentType: api.ContentType;
   /** The progress of loading the Content and its Media, which the first time saves them */
   status: 'loading' | 'failed' | 'done';
   /** The Content, once it loads */
@@ -448,6 +450,7 @@ export function useMatchToContent(
   }
 
   return {
+    contentType: picked.content_type,
     status,
     content: content.data,
     seasons,

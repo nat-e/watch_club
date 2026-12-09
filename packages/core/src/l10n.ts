@@ -121,9 +121,10 @@ export function languageFacts(tag: string, appLanguage: string): LanguageFacts |
     // such as 419 for Latin America, has no flag: the language's likeliest country's stands for
     // it, else a globe, as for Esperanto's 001, the world
     const locale = new Intl.Locale(tag);
-    const country = [locale.maximize().region, new Intl.Locale(locale.language).maximize().region]
-      .filter(region => region !== undefined)
-      .find(region => /^[A-Z]{2}$/i.test(region));
+    const country = [
+      locale.maximize().region,
+      new Intl.Locale(locale.language).maximize().region,
+    ].find(region => region !== undefined && /^[A-Z]{2}$/.test(region));
     return {name, flag: country === undefined ? '🌐' : flagEmoji(country)};
   } catch (error) {
     // A tag that isn't a language

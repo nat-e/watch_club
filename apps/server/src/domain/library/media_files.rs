@@ -18,8 +18,8 @@
 //! Removing a Media File leaves its file on disk: the next import of its Source brings it back as a
 //! new file, and matches it again.
 
-mod browser;
 mod disk;
+mod listing;
 mod store;
 
 use std::{
@@ -37,7 +37,7 @@ use self::store::{
     FileContents, FileUpdate, MediaFileToSave, RemovedCounts, SavedMediaFile, SubtitleFileToSave,
 };
 pub use self::{
-    browser::{
+    listing::{
         HeldPart, MediaFile, MediaFileContent, MediaFilePage, MediaFileQuery, MediaFileSort,
         MediaFileTextTrack, SortDirection, list,
     },

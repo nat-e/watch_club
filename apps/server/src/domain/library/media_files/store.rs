@@ -313,15 +313,15 @@ pub(super) async fn save(
         .collect();
     // A new file that another import of the Source saved meanwhile keeps the Parts it holds, which
     // the Instance Administrator may have matched by hand since
-    let matched_ids: Vec<Uuid> = saved
+    let matched_file_ids: Vec<Uuid> = saved
         .iter()
         .filter(|(_, file)| !file.update.new_parts().is_empty())
         .map(|(file_id, _)| *file_id)
         .collect();
-    let holding_parts = files_holding_parts(&mut transaction, &matched_ids).await?;
+    let files_with_parts = files_holding_parts(&mut transaction, &matched_file_ids).await?;
     let new_parts: Vec<FilePart> = saved
         .iter()
-        .filter(|(file_id, _)| !holding_parts.contains(file_id))
+        .filter(|(file_id, _)| !files_with_parts.contains(file_id))
         .flat_map(|(file_id, file)| {
             let file_id = MediaFileId(*file_id);
             file.update
@@ -346,6 +346,10 @@ type SavedFile<'a> = (Uuid, &'a MediaFileToSave);
 
 /// A Part that a Media File holds, with the ID of the Media File.
 type FilePart<'a> = (MediaFileId, &'a MatchedPart);
+
+/// The number of a Media's first Part, which is the whole of most Media, and which a file matched
+/// by hand holds
+const FIRST_PART_NUMBER: i32 = 1;
 
 /// Matches the Media File by hand: it holds the first Part of each Media in place of its Parts, and
 /// no Media leaves it Unmatched. A Part that doesn't exist yet, such as a Sports Event's, is
@@ -389,7 +393,7 @@ pub async fn match_by_hand(
         .iter()
         .map(|media_id| MatchedPart {
             media_id: *media_id,
-            number: 1,
+            number: FIRST_PART_NUMBER,
             name: None,
         })
         .collect();
@@ -399,7 +403,7 @@ pub async fn match_by_hand(
         .collect();
     let found = save_parts(&mut transaction, &file_parts).await?;
     // A Media deleted since the check, which the file can't hold
-    if found < media_ids.len() {
+    if media_ids.iter().any(|media_id| !found.contains(media_id)) {
         return Err(MatchByHandError::UnsuitableMedia);
     }
     sqlx::query!(
@@ -407,11 +411,12 @@ pub async fn match_by_hand(
         DELETE FROM media_file_parts
         WHERE media_file_id = $1
             AND media_part_id NOT IN (
-                SELECT id FROM media_parts WHERE media_id = ANY($2) AND number = 1
+                SELECT id FROM media_parts WHERE media_id = ANY($2) AND number = $3
             )
         "#,
         media_file_id as MediaFileId,
         &media_ids as &[MediaId],
+        FIRST_PART_NUMBER,
     )
     .with_operation("DELETE", "media_file_parts")
     .execute(&mut transaction)
@@ -494,8 +499,11 @@ async fn files_holding_parts(
     transaction: &mut Transaction,
     file_ids: &[Uuid],
 ) -> anyhow::Result<HashSet<Uuid>> {
+    if file_ids.is_empty() {
+        return Ok(HashSet::new());
+    }
     let holding = sqlx::query_scalar!(
-        r#"SELECT DISTINCT media_file_id AS "media_file_id!" FROM media_file_parts WHERE media_file_id = ANY($1)"#,
+        "SELECT DISTINCT media_file_id FROM media_file_parts WHERE media_file_id = ANY($1)",
         file_ids,
     )
     .with_operation("SELECT", "media_file_parts")
@@ -623,14 +631,14 @@ async fn save_files(
 
 /// Links the Media Files to the Parts they hold, which it inserts unless they exist, besides the
 /// Parts they already hold. A Part without a name gets one that a file gives, and keeps it. The
-/// Contents that join the Library get their date. Returns the number of the Media it found, which
-/// leaves out those deleted meanwhile.
+/// Contents that join the Library get their date. Returns the Media it found, which leave out
+/// those deleted meanwhile.
 async fn save_parts(
     transaction: &mut Transaction,
     parts: &[FilePart<'_>],
-) -> anyhow::Result<usize> {
+) -> anyhow::Result<HashSet<MediaId>> {
     if parts.is_empty() {
-        return Ok(0);
+        return Ok(HashSet::new());
     }
     let mut file_ids = Vec::with_capacity(parts.len());
     let mut media_ids = Vec::with_capacity(parts.len());
@@ -743,7 +751,7 @@ async fn save_parts(
     .await
     .context("failed to save the Parts the Media Files hold")?;
 
-    Ok(found.len())
+    Ok(found.into_iter().collect())
 }
 
 /// Replaces the Video and Audio Tracks of the files whose video was read, and the Text Tracks in

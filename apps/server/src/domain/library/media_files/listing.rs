@@ -308,6 +308,9 @@ async fn read_page(
     .await
     .context("failed to read a page of the Media Files")?;
 
+    if rows.is_empty() {
+        return Ok(Vec::new());
+    }
     let file_ids: Vec<MediaFileId> = rows.iter().map(|row| row.id).collect();
     let mut parts = read_parts(transaction, &file_ids, locale).await?;
     let mut tracks = read_tracks(transaction, &file_ids).await?;

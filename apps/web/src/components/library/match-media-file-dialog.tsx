@@ -1,6 +1,6 @@
 import {Radio} from '@base-ui/react/radio';
 import {RadioGroup} from '@base-ui/react/radio-group';
-import type {MediaFile, SearchResult} from '@watchclub/api';
+import type {ContentType, MediaFile, SearchResult} from '@watchclub/api';
 import {episodeCode} from '@watchclub/core/contents/media';
 import {
   type MatchSearch,
@@ -129,19 +129,14 @@ function ContentSearch({
         />
       </InputGroup>
       <div className="-mx-2 min-h-0 flex-1 overflow-y-auto px-2">
-        {search.status === 'idle' ? (
-          <p className="p-6 text-center text-sm text-balance text-muted-foreground">
-            {texts[mediaType].hint}
-          </p>
-        ) : (
-          <SearchStatus
-            status={search.status}
-            scope={scope}
-            query={query}
-            count={search.results.length}
-            retry={search.retry}
-          />
-        )}
+        <SearchStatus
+          status={search.status}
+          scope={scope}
+          query={query}
+          count={search.results.length}
+          retry={search.retry}
+          hint={texts[mediaType].hint}
+        />
         {search.results.length > 0 && (
           <ul className="flex flex-col">
             {search.results.map(result => (
@@ -236,7 +231,7 @@ function PickedContent({
         <SearchResultSummary result={picked} />
       </div>
       <div className="-mx-2 min-h-0 flex-1 overflow-y-auto px-2">
-        <PickedMedia matching={matching} contentType={picked.content_type} />
+        <PickedMedia matching={matching} />
       </div>
       <DialogFooter>
         <Button variant="secondary" onClick={onBack} className="sm:mr-auto">
@@ -263,22 +258,9 @@ function PickedContent({
  * The Content's TV Show Episodes to tick, or the rows that show while they load, or the failure to
  * load them.
  */
-function PickedMedia({
-  matching,
-  contentType,
-}: {
-  matching: MatchToContent;
-  contentType: SearchResult['content_type'];
-}) {
+function PickedMedia({matching}: {matching: MatchToContent}) {
   const {t} = useTranslation(['web', 'core']);
-  const loadFailures: Record<SearchResult['content_type'], string> = {
-    movie: t($ => $.core.contents.loadFailed, {context: 'movie'}),
-    // biome-ignore lint/style/useNamingConvention: the API's Content Types are snake_case
-    tv_show: t($ => $.web.mediaBrowser.episodesFailed),
-    // biome-ignore lint/style/useNamingConvention: the API's Content Types are snake_case
-    sports_event: t($ => $.core.contents.loadFailed, {context: 'sportsEvent'}),
-    book: t($ => $.core.contents.loadFailed, {context: 'book'}),
-  };
+  const loadFailures = useLoadFailureTexts();
   switch (matching.status) {
     case 'loading':
       return (
@@ -298,7 +280,7 @@ function PickedMedia({
             <EmptyMedia variant="icon">
               <TriangleAlertIcon />
             </EmptyMedia>
-            <EmptyDescription>{loadFailures[contentType]}</EmptyDescription>
+            <EmptyDescription>{loadFailures[matching.contentType]}</EmptyDescription>
           </EmptyHeader>
           <Button variant="secondary" size="sm" onClick={matching.retry}>
             {t($ => $.core.controls.tryAgain)}
@@ -308,7 +290,7 @@ function PickedMedia({
     case 'done':
       break;
   }
-  if (matching.content?.content_type !== 'tv_show') {
+  if (matching.contentType !== 'tv_show') {
     return null;
   }
   if (!matching.season) {
@@ -319,6 +301,19 @@ function PickedMedia({
     );
   }
   return <EpisodePicker matching={matching} />;
+}
+
+/** Returns what the match dialog says when the picked Content of each type fails to load. */
+function useLoadFailureTexts(): Record<ContentType, string> {
+  const {t} = useTranslation(['web', 'core']);
+  return {
+    movie: t($ => $.core.contents.loadFailed, {context: 'movie'}),
+    // biome-ignore lint/style/useNamingConvention: the API's Content Types are snake_case
+    tv_show: t($ => $.web.mediaBrowser.episodesFailed),
+    // biome-ignore lint/style/useNamingConvention: the API's Content Types are snake_case
+    sports_event: t($ => $.core.contents.loadFailed, {context: 'sportsEvent'}),
+    book: t($ => $.core.contents.loadFailed, {context: 'book'}),
+  };
 }
 
 /** A TV Show's seasons, then the Episodes of the one shown, which the file holds when ticked. */
