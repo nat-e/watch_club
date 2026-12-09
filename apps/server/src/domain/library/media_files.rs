@@ -6,19 +6,25 @@
 //! changed ones with ffprobe, matches the new videos to the Media they hold, and saves them, 20 at
 //! a time.
 //! Only what changed is read again, so an import every 15 minutes costs little once a Library is
-//! in.
+//! in. `import_some` brings in a few of a Source's files the same way, such as a requested Movie's
+//! that Radarr just downloaded.
+//!
+//! Imports of one Source can run at once, such as a Media Import and a requested Movie's. Every
+//! save goes by path, so they keep one Media File per path: at worst, both read the same file.
 
 mod disk;
 mod store;
 
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     path::Path,
 };
 
 use tracing::Level;
 
-use self::store::{MediaFileToSave, SavedMediaFile, SubtitleFileToSave, VideoUpdate};
+use self::store::{
+    MediaFileToSave, RemovedCounts, SavedMediaFile, SubtitleFileToSave, VideoUpdate,
+};
 use super::tracks;
 use crate::{
     db::Pool,
@@ -79,8 +85,7 @@ pub struct ImportCounts {
 /// longer lists, then reads, matches and saves the new and changed ones, in batches of 20, by path.
 ///
 /// Paths are relative to the Source's folder. A Media File is deleted only when it's gone from
-/// disk, and none is when the Source lists no file, such as a Radarr that lost its library. Only
-/// one import of a Source runs at a time, so what's saved doesn't change while it runs.
+/// disk, and none is when the Source lists no file, such as a Radarr that lost its library.
 #[tracing::instrument(skip_all, fields(source.id = %source_id, import.scope = ?scope))]
 pub async fn import(
     db: &Pool,
@@ -92,7 +97,7 @@ pub async fn import(
 ) -> anyhow::Result<ImportCounts> {
     let candidates = each_path_once(candidates);
     let saved_files = store::list_saved(db, source_id).await?;
-    let mut counts = ImportCounts::default();
+    let mut removed = RemovedCounts::default();
 
     // Of the Media Files the Source no longer lists, only those gone from disk go: one WatchClub
     // couldn't look at stays
@@ -108,12 +113,62 @@ pub async fn import(
             .collect();
         let gone = disk::find_missing_files(folder, no_longer_listed).await?;
         if !gone.is_empty() {
-            let removed = store::delete(db, source_id, &gone).await?;
-            counts.media_files_removed = removed.media_files;
-            counts.subtitle_files_removed = removed.subtitle_files;
+            removed = store::delete(db, source_id, &gone).await?;
         }
     }
 
+    let mut counts = save_candidates(
+        db,
+        metadata_providers,
+        folder,
+        source_id,
+        scope,
+        &candidates,
+        &saved_files,
+    )
+    .await?;
+    counts.media_files_removed = removed.media_files;
+    counts.subtitle_files_removed += removed.subtitle_files;
+    Ok(counts)
+}
+
+/// Brings some of the Source's files in as Media Files, the candidates, as `import` does, but
+/// removes none: reads the new and changed ones, matches the new ones, and saves them, by path.
+#[tracing::instrument(skip_all, fields(source.id = %source_id))]
+pub async fn import_some(
+    db: &Pool,
+    metadata_providers: &MetadataProviders,
+    folder: &Path,
+    source_id: SourceId,
+    candidates: Vec<ImportCandidate>,
+) -> anyhow::Result<ImportCounts> {
+    let candidates = each_path_once(candidates);
+    let saved_files = store::list_saved(db, source_id).await?;
+
+    save_candidates(
+        db,
+        metadata_providers,
+        folder,
+        source_id,
+        ImportScope::NewAndChanged,
+        &candidates,
+        &saved_files,
+    )
+    .await
+}
+
+/// Reads, matches and saves the candidates in the scope, in batches of 20, against the Media Files
+/// saved at their paths, and returns what it did.
+async fn save_candidates(
+    db: &Pool,
+    metadata_providers: &MetadataProviders,
+    folder: &Path,
+    source_id: SourceId,
+    scope: ImportScope,
+    candidates: &[ImportCandidate],
+    saved_files: &HashMap<String, SavedMediaFile>,
+) -> anyhow::Result<ImportCounts> {
+    let mut counts = ImportCounts::default();
     for batch in candidates.chunks(BATCH_SIZE) {
         let mut files = Vec::with_capacity(batch.len());
         for candidate in batch {
@@ -135,7 +190,6 @@ pub async fn import(
             counts.subtitle_files_removed += store::save(db, source_id, &files).await?;
         }
     }
-
     Ok(counts)
 }
 

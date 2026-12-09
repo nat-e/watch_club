@@ -371,7 +371,8 @@ async fn save_parts(transaction: &mut Transaction, files: &[SavedFile<'_>]) -> a
     .await
     .context("failed to save the Parts the files hold")?;
 
-    // A Media gone before the lock has no Part, which its files don't get
+    // A Media gone before the lock has no Part, which its files don't get. A link that exists stays:
+    // another import of the Source, which runs at the same time, can save the same new file
     sqlx::query!(
         r#"
         INSERT INTO media_file_parts (media_file_id, media_part_id)
@@ -379,6 +380,7 @@ async fn save_parts(transaction: &mut Transaction, files: &[SavedFile<'_>]) -> a
         FROM UNNEST($1::uuid[], $2::uuid[], $3::integer[])
             AS matched (media_file_id, media_id, number)
         JOIN media_parts part ON part.media_id = matched.media_id AND part.number = matched.number
+        ON CONFLICT (media_file_id, media_part_id) DO NOTHING
         "#,
         &file_ids,
         &media_ids as &[MediaId],
