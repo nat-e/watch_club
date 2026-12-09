@@ -15,7 +15,7 @@ use serde::Deserialize;
 use super::{
     Tmdb, TmdbId, backdrop,
     credits::Credits,
-    optional_date, optional_minutes, optional_text, poster,
+    optional_date, optional_minutes, optional_text, original_language, poster,
     tv_show::{AppendedSeasons, SeasonSummary},
 };
 use crate::{
@@ -112,7 +112,7 @@ impl Tmdb {
 pub(super) struct Details {
     #[serde(alias = "original_name")]
     original_title: String,
-    #[serde(default, deserialize_with = "optional_text")]
+    #[serde(default, deserialize_with = "original_language")]
     original_language: Option<String>,
     /// The countries it comes from, the main one first
     #[serde(default)]

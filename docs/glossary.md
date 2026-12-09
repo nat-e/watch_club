@@ -156,9 +156,6 @@ What **Users** play or read inside a **Content**: a **Movie**'s one Media, each 
 **Media Type**:
 The kind of **Media**: Movie, TV Show Episode, Sports Event or Ebook. It decides the **Content Type** that the **Media** belongs to.
 
-**Browse**:
-The WatchClub interface where a **User** looks through the **Library**.
-
 ### Rules
 
 - A **Content** is found at the **Metadata Provider** of its **Content Type** by its **External ID**, which the **Metadata Provider** can change, such as when it deletes a duplicate; different **Content Types** may share the same **External ID**
@@ -203,8 +200,13 @@ A **Text Track** that only translates what the audio's language doesn't cover, s
 **SDH Text Track**:
 A **Text Track** that also describes sounds and names who speaks, for deaf and hard of hearing viewers.
 
+**Browse**:
+The WatchClub interface where a **User** looks through the **Library**, one **Content Type** at a time.
+
 ### Rules
 
+- Every **User** sees the whole **Library** in **Browse**, one **Content Type** at a time, **Movies** first
+- A **Content** joins the **Library** when a **Media File** first holds a **Part** of one of its **Media**. Its later **Media Files**, such as new **TV Show Episodes** or a better file, don't make it new again
 - A **Media** can exist without a **Media File**, such as a **TV Show Episode** that isn't out yet
 - A **Media File** can hold **Parts** of several **Media**, such as a video of two **TV Show Episodes**
 - Reading a video with ffprobe gives its **Video**, **Audio** and **Text Tracks**, and reading a **Subtitle File** its **Text Tracks**: they replace those the file had. Files often mark their tracks wrongly, so titles and names correct them, unless a title is a release's name

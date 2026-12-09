@@ -1,4 +1,4 @@
-import {Button, Column} from '@expo/ui';
+import {Button} from '@expo/ui';
 import type {SearchResult, SearchScope} from '@watchclub/api';
 import {useContentTypeNames} from '@watchclub/core/contents/content';
 import {
@@ -8,14 +8,13 @@ import {
   useSearchHint,
   useSearchScopeNames,
 } from '@watchclub/core/contents/search';
-import type {ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import {ActivityIndicator, FlatList, Pressable, Text, View} from 'react-native';
 import {ChoiceChips} from '@/components/choice-chips';
 import {openContentScreen} from '@/components/contents/content-screen';
 import {Poster} from '@/components/contents/poster';
-import {Host} from '@/components/host';
-import {Description, useAnnouncement} from '@/components/text';
+import {Message} from '@/components/message';
+import {useAnnouncement} from '@/components/text';
 
 /**
  * The scopes a search can look in, then its results, which load more as the User scrolls, or what
@@ -134,18 +133,4 @@ function SearchStatus({search, scope, query}: {search: Search; scope: SearchScop
     case 'done':
       return <Message text={t($ => $.core.search.nothingFound, {query})} />;
   }
-}
-
-/** A message in the middle of the screen, and the button that acts on it, if any. */
-function Message({text, children}: {text: string; children?: ReactNode}) {
-  return (
-    <View className="grow justify-center p-6">
-      <Host matchContents={{vertical: true}}>
-        <Column alignment="center" spacing={16} style={{width: '100%'}}>
-          <Description centered>{text}</Description>
-          {children}
-        </Column>
-      </Host>
-    </View>
-  );
 }

@@ -1835,6 +1835,299 @@
         ]
       }
     },
+    "/api/library": {
+      "get": {
+        "summary": "Returns a page of Browse: the Library's Content of the Content Type that matches every filter, in\nthe sort's order, with their texts in the signed-in User's Locale.",
+        "operationId": "browse",
+        "parameters": [
+          {
+            "name": "content_type",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ContentType"
+            }
+          },
+          {
+            "name": "genres",
+            "in": "query",
+            "description": "Keeps the Content with any of these Genres",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Genre"
+              }
+            }
+          },
+          {
+            "name": "decades",
+            "in": "query",
+            "description": "Keeps the Content released in any of these decades, each its first year, such as 1990",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          },
+          {
+            "name": "original_languages",
+            "in": "query",
+            "description": "Keeps the Content in any of these original languages, as ISO 639-1 codes such as `fr`",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "min_rating",
+            "in": "query",
+            "description": "Keeps the Content rated at least this, out of 10",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 10,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Recently added by default",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/LibrarySort"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The Content the page starts after: the previous page's `next_after`. The first page by\ndefault",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ContentId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
+    "/api/library/filter-choices": {
+      "get": {
+        "summary": "Returns the genres, decades and original languages of the Library's Content of the Content\nType, which Browse offers to filter it by.",
+        "operationId": "list_filter_choices",
+        "parameters": [
+          {
+            "name": "content_type",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ContentType"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilterChoices"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
     "/api/me": {
       "get": {
         "summary": "Returns the signed-in User.",
@@ -6499,6 +6792,39 @@
           }
         }
       },
+      "FilterChoices": {
+        "type": "object",
+        "description": "The choices of Browse's filters for one Content Type: those its Content in the Library has.",
+        "required": [
+          "genres",
+          "decades",
+          "original_languages"
+        ],
+        "properties": {
+          "decades": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "The newest first, each its first year, such as 1990"
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Genre"
+            },
+            "description": "The most common first"
+          },
+          "original_languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The most common first, as ISO 639-1 codes such as `fr`"
+          }
+        }
+      },
       "FolderError": {
         "oneOf": [
           {
@@ -6812,6 +7138,104 @@
             "minimum": 1
           }
         }
+      },
+      "LibraryContent": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ExternalContentId"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "poster",
+              "release_date",
+              "rating",
+              "original_language"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/ContentId"
+              },
+              "original_language": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Its original language, as an ISO 639-1 code such as `fr`"
+              },
+              "poster": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Image"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "rating": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "format": "float",
+                "description": "The average of its votes out of 10, to one decimal, or null when too few people voted"
+              },
+              "release_date": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date",
+                "description": "The day it came out, first aired or takes place"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "A Content in the Library, as Browse's poster shows it, with its texts in one Locale."
+      },
+      "LibraryPage": {
+        "type": "object",
+        "description": "A page of Browse: 60 Contents at most.",
+        "required": [
+          "contents",
+          "next_after"
+        ],
+        "properties": {
+          "contents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryContent"
+            }
+          },
+          "next_after": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ContentId",
+                "description": "The `after` of the next page, which is this page's last Content, or null on the last page"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "LibrarySort": {
+        "type": "string",
+        "description": "The orders Browse shows the Library in.",
+        "enum": [
+          "recently_added",
+          "best_rated",
+          "newest",
+          "oldest",
+          "title"
+        ]
       },
       "Locale": {
         "type": "string",

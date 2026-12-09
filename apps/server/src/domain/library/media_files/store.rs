@@ -411,7 +411,7 @@ async fn save_files(
 
 /// Links the new files that matched to the Parts they hold, which it inserts unless they exist. The
 /// other files keep theirs, or stay Unmatched. A Part without a name gets one that a file gives,
-/// and keeps it.
+/// and keeps it. The Contents that join the Library get their date.
 async fn save_parts(transaction: &mut Transaction, files: &[SavedFile<'_>]) -> anyhow::Result<()> {
     let mut file_ids = Vec::new();
     let mut media_ids = Vec::new();
@@ -438,6 +438,31 @@ async fn save_parts(transaction: &mut Transaction, files: &[SavedFile<'_>]) -> a
         .collect::<HashSet<_>>()
         .into_iter()
         .collect();
+
+    // Dates the Contents that join the Library. Before locking their Media, as saving a Content
+    // locks its row then its Media: taking them in the same order can't deadlock, and nor can two
+    // imports, which lock the rows by ID
+    sqlx::query!(
+        r#"
+        WITH joining AS (
+            SELECT id
+            FROM contents
+            WHERE added_to_library_at IS NULL
+                AND id IN (SELECT content_id FROM media WHERE id = ANY($1))
+            ORDER BY id
+            FOR UPDATE
+        )
+        UPDATE contents c
+        SET added_to_library_at = now()
+        FROM joining
+        WHERE c.id = joining.id
+        "#,
+        &matched_media_ids as &[MediaId],
+    )
+    .with_operation("UPDATE", "contents")
+    .execute(&mut *transaction)
+    .await
+    .context("failed to date the Contents that join the Library")?;
 
     // Two Sources can bring the same Media, so their imports must take it in one order, here by
     // ID, or they deadlock. The lock holds them until the transaction ends, so a Media deleted

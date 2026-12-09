@@ -1913,6 +1913,53 @@ async fn keeps_the_book_of_a_changed_ebook_without_matching_it_again(db: PgPool)
 }
 
 #[database_test]
+async fn dates_a_content_once_when_its_first_file_brings_it_into_the_library(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let hardcover = hardcover_with_dune().await;
+    let folder = SourceFolder::new();
+    let epub = "Frank Herbert/Dune/Frank Herbert - Dune.epub";
+    folder.write(epub, "an ebook");
+    let source_id = create_folder_source_of(&db, &folder, MediaType::Ebook).await;
+    let before = jiff::Timestamp::now();
+    import(
+        &db,
+        &hardcover.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
+    let added_at = added_to_library_at(&db).await.unwrap();
+
+    // A better file replaces it
+    folder.delete(epub);
+    folder.write(
+        "Frank Herbert/Dune/Frank Herbert - Dune.pdf",
+        "a better ebook",
+    );
+    import(
+        &db,
+        &hardcover.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
+
+    assert!(added_at >= before, "{added_at} < {before}");
+    assert_eq!(added_to_library_at(&db).await, Some(added_at));
+}
+
+/// Returns when the one saved Content joined the Library, if it did.
+async fn added_to_library_at(db: &Pool) -> Option<jiff::Timestamp> {
+    sqlx::query_scalar!("SELECT added_to_library_at FROM contents")
+        .fetch_one(db)
+        .await
+        .unwrap()
+        .map(jiff_sqlx::Timestamp::to_jiff)
+}
+
+#[database_test]
 async fn does_nothing_when_the_source_was_deleted(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;

@@ -15,6 +15,7 @@
     "./contents/tmdb": "./src/contents/tmdb.ts",
     "./instance": "./src/instance.ts",
     "./l10n": "./src/l10n.ts",
+    "./library/browse": "./src/library/browse.ts",
     "./query-client": "./src/query-client.ts",
     "./requests/requests": "./src/requests/requests.ts",
     "./sources/sources": "./src/sources/sources.ts",

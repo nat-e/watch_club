@@ -15,6 +15,7 @@ mod domain {
         mod users;
     }
     mod contents;
+    mod library;
     mod requests;
     mod sources;
 }
@@ -45,6 +46,10 @@ mod routes {
         mod list_media;
     }
     mod errors;
+    mod library {
+        mod browse;
+        mod filter_choices;
+    }
     mod me {
         mod change_password;
         mod get;

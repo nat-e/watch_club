@@ -1,3 +1,4 @@
+import {cn} from 'cn';
 import type {ReactNode} from 'react';
 import {SidebarTrigger} from '@/components/ui/sidebar';
 
@@ -8,11 +9,17 @@ import {SidebarTrigger} from '@/components/ui/sidebar';
 export function Page({
   title,
   actions,
+  width = 'panel',
   children,
 }: {
   title: string;
   /** The controls at the end of the bar */
   actions?: ReactNode;
+  /**
+   * `panel`: a centered column, for forms and lists. `full`: the whole width, for a grid of posters,
+   * such as Browse's
+   */
+  width?: 'panel' | 'full';
   children?: ReactNode;
 }) {
   return (
@@ -25,7 +32,12 @@ export function Page({
         {actions}
       </header>
       {/* One column, so a long line of text can't widen the page past the screen */}
-      <div className="mx-auto grid w-full max-w-panel flex-1 grid-cols-1 content-start gap-6 px-page py-page-y">
+      <div
+        className={cn(
+          'mx-auto grid w-full flex-1 grid-cols-1 content-start gap-6 px-page py-page-y',
+          width === 'panel' && 'max-w-panel',
+        )}
+      >
         {children}
       </div>
     </>

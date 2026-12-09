@@ -233,13 +233,8 @@ pub(super) async fn external_content_id(
     let Some(row) = row else {
         return Ok(None);
     };
-    let external_content_id = ExternalContentId::parse(row.content_type, &row.main_external_id)
-        .with_context(|| {
-            format!(
-                "a saved Content has the invalid External ID {}",
-                row.main_external_id
-            )
-        })?;
+    let external_content_id =
+        ExternalContentId::from_saved(row.content_type, &row.main_external_id)?;
     Ok(Some(external_content_id))
 }
 

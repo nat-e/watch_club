@@ -136,6 +136,14 @@ fn optional_text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<St
     Ok(text.filter(|text| !text.is_empty()))
 }
 
+/// Reads an original language, which TMDB sends as `xx` for a Content without one, such as a film
+/// without dialogue, or empty, or null, when it doesn't know it.
+fn original_language<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error> {
+    Ok(optional_text(deserializer)?.filter(|language| language != "xx"))
+}
+
 /// Reads a runtime in minutes that TMDB sends as 0, or null, when it doesn't know it.
 fn optional_minutes<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<i32>, D::Error> {
     let minutes = Option::<i32>::deserialize(deserializer)?;

@@ -1,0 +1,111 @@
+//! Browse, where Users look through the Library, with how the API takes and sends it.
+
+use axum::extract::State;
+use serde::Deserialize;
+use utoipa::{IntoParams, OpenApi};
+use utoipa_axum::{router::OpenApiRouter, routes};
+
+use crate::{
+    ApiContext,
+    db::Pool,
+    domain::{
+        accounts::users::CurrentUser,
+        contents::{ContentId, ContentType, Genre},
+        library::{self, BrowseQuery, FilterChoices, LibraryPage, LibrarySort},
+    },
+    error::ApiError,
+    routes::{Json, Query},
+};
+
+/// Returns Browse's routes, with the schemas their parameters use.
+pub(super) fn routes() -> OpenApiRouter<ApiContext> {
+    OpenApiRouter::with_openapi(LibrarySchemas::openapi())
+        .routes(routes!(browse))
+        .routes(routes!(list_filter_choices))
+}
+
+/// The schemas that only Browse's parameters use, such as `LibrarySort`. Without them, the OpenAPI
+/// document refers to a `LibrarySort` it lacks, and the apps' client has no such type.
+// TODO: remove once utoipa adds the schemas of parameters to the document, as it does those of
+// request bodies and responses: https://github.com/juhaku/utoipa/issues/1165
+#[derive(OpenApi)]
+#[openapi(components(schemas(LibrarySort)))]
+struct LibrarySchemas;
+
+/// Returns a page of Browse: the Library's Content of the Content Type that matches every filter, in
+/// the sort's order, with their texts in the signed-in User's Locale.
+#[utoipa::path(
+    get,
+    path = "/library",
+    params(BrowseParams),
+    responses((status = OK, body = LibraryPage)),
+    security(("session_cookie" = []), ("session_token" = [])),
+)]
+async fn browse(
+    State(db): State<Pool>,
+    current_user: CurrentUser,
+    Query(params): Query<BrowseParams>,
+) -> Result<Json<LibraryPage>, ApiError> {
+    let query = BrowseQuery {
+        content_type: params.content_type,
+        genres: params.genres,
+        decades: params.decades,
+        original_languages: params.original_languages,
+        min_rating: params.min_rating,
+        sort: params.sort,
+    };
+    let locale = current_user.preferences.locale;
+    let page = library::browse(&db, &query, params.after, locale).await?;
+    Ok(Json(page))
+}
+
+/// What Browse shows, and the Content its page starts after. A filter left out keeps everything,
+/// and a list repeats its parameter, such as `genres=drama&genres=comedy`.
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct BrowseParams {
+    content_type: ContentType,
+    /// Keeps the Content with any of these Genres
+    #[serde(default)]
+    genres: Vec<Genre>,
+    /// Keeps the Content released in any of these decades, each its first year, such as 1990
+    #[serde(default)]
+    decades: Vec<i32>,
+    /// Keeps the Content in any of these original languages, as ISO 639-1 codes such as `fr`
+    #[serde(default)]
+    original_languages: Vec<String>,
+    /// Keeps the Content rated at least this, out of 10
+    #[param(maximum = 10)]
+    min_rating: Option<u8>,
+    /// Recently added by default
+    #[serde(default)]
+    sort: LibrarySort,
+    /// The Content the page starts after: the previous page's `next_after`. The first page by
+    /// default
+    after: Option<ContentId>,
+}
+
+/// Returns the genres, decades and original languages of the Library's Content of the Content
+/// Type, which Browse offers to filter it by.
+#[utoipa::path(
+    get,
+    path = "/library/filter-choices",
+    params(FilterChoicesParams),
+    responses((status = OK, body = FilterChoices)),
+    security(("session_cookie" = []), ("session_token" = [])),
+)]
+async fn list_filter_choices(
+    State(db): State<Pool>,
+    _: CurrentUser,
+    Query(params): Query<FilterChoicesParams>,
+) -> Result<Json<FilterChoices>, ApiError> {
+    let choices = library::filter_choices(&db, params.content_type).await?;
+    Ok(Json(choices))
+}
+
+/// The Content Type whose choices to return.
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct FilterChoicesParams {
+    content_type: ContentType,
+}

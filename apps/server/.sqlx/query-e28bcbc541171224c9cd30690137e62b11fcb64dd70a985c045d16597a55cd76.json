@@ -1,0 +1,189 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH library AS (\n            SELECT c.id, c.content_type, c.main_external_id, l.title COLLATE \"und-x-icu\" AS title,\n                l.poster, c.release_date, c.rating, c.original_language, c.added_to_library_at,\n                coalesce(c.rating, -1) AS rating_key,\n                coalesce(c.release_date, '-infinity') AS newest_key,\n                coalesce(c.release_date, 'infinity') AS oldest_key\n            FROM contents c\n            JOIN content_localizations l ON l.content_id = c.id AND l.locale = $2\n            WHERE c.content_type = $1\n                AND EXISTS (\n                    SELECT FROM media m\n                    JOIN media_parts p ON p.media_id = m.id\n                    JOIN media_file_parts f ON f.media_part_id = p.id\n                    WHERE m.content_id = c.id\n                )\n                AND (cardinality($3::genre[]) = 0 OR c.genres && $3)\n                AND (\n                    cardinality($4::integer[]) = 0\n                    OR extract(year FROM c.release_date)::integer / 10 * 10 = ANY($4)\n                )\n                AND (cardinality($5::text[]) = 0 OR c.original_language = ANY($5))\n                AND ($6::real IS NULL OR c.rating >= $6)\n        ),\n        after AS (\n            SELECT c.id, l.title COLLATE \"und-x-icu\" AS title, c.added_to_library_at,\n                coalesce(c.rating, -1) AS rating_key,\n                coalesce(c.release_date, '-infinity') AS newest_key,\n                coalesce(c.release_date, 'infinity') AS oldest_key\n            FROM contents c\n            JOIN content_localizations l ON l.content_id = c.id AND l.locale = $2\n            WHERE c.id = $8\n        )\n        SELECT c.id AS \"id!\", c.content_type AS \"content_type!\",\n            c.main_external_id AS \"main_external_id!\", c.title AS \"title!\", c.poster,\n            c.release_date, c.rating, c.original_language\n        FROM library c\n        WHERE $8::uuid IS NULL OR CASE $7::text\n            WHEN 'recently_added'\n                THEN (c.added_to_library_at, c.id) < (SELECT added_to_library_at, id FROM after)\n            WHEN 'best_rated' THEN (c.rating_key, c.id) < (SELECT rating_key, id FROM after)\n            WHEN 'newest' THEN (c.newest_key, c.id) < (SELECT newest_key, id FROM after)\n            WHEN 'oldest' THEN (c.oldest_key, c.id) > (SELECT oldest_key, id FROM after)\n            WHEN 'title' THEN (c.title, c.id) > (SELECT title, id FROM after)\n        END\n        ORDER BY\n            CASE WHEN $7 = 'recently_added' THEN c.added_to_library_at END DESC,\n            CASE WHEN $7 = 'best_rated' THEN c.rating_key END DESC,\n            CASE WHEN $7 = 'newest' THEN c.newest_key END DESC,\n            CASE WHEN $7 = 'oldest' THEN c.oldest_key END,\n            CASE WHEN $7 = 'title' THEN c.title END,\n            CASE WHEN $7 IN ('oldest', 'title') THEN c.id END,\n            c.id DESC\n        LIMIT $9\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "content_type!",
+        "type_info": {
+          "Custom": {
+            "name": "content_type",
+            "kind": {
+              "Enum": [
+                "movie",
+                "tv_show",
+                "sports_event",
+                "book"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "content_type"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "main_external_id!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "main_external_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "title!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "poster",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "content_localizations",
+            "name": "poster"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "release_date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "release_date"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "rating",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "rating"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "original_language",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "original_language"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        {
+          "Custom": {
+            "name": "content_type",
+            "kind": {
+              "Enum": [
+                "movie",
+                "tv_show",
+                "sports_event",
+                "book"
+              ]
+            }
+          }
+        },
+        {
+          "Custom": {
+            "name": "locale",
+            "kind": {
+              "Enum": [
+                "en-US",
+                "fr-FR"
+              ]
+            }
+          }
+        },
+        {
+          "Custom": {
+            "name": "genre[]",
+            "kind": {
+              "Array": {
+                "Custom": {
+                  "name": "genre",
+                  "kind": {
+                    "Enum": [
+                      "action",
+                      "adventure",
+                      "animation",
+                      "comedy",
+                      "crime",
+                      "documentary",
+                      "drama",
+                      "family",
+                      "fantasy",
+                      "history",
+                      "horror",
+                      "kids",
+                      "music",
+                      "mystery",
+                      "news",
+                      "politics",
+                      "reality",
+                      "romance",
+                      "science_fiction",
+                      "soap",
+                      "talk",
+                      "thriller",
+                      "tv_movie",
+                      "war",
+                      "western"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "Int4Array",
+        "TextArray",
+        "Float4",
+        "Text",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "e28bcbc541171224c9cd30690137e62b11fcb64dd70a985c045d16597a55cd76"
+}

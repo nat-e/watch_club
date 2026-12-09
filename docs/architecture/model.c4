@@ -2,7 +2,7 @@
 // has its own file, such as contents.c4, with its component and the systems it uses.
 model {
   user = person 'User' {
-    description 'Searches for, opens and requests Content'
+    description 'Browses the Library, and searches for, opens and requests Content'
   }
 
   administrator = person 'Instance Administrator' {

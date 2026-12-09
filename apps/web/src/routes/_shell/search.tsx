@@ -1,12 +1,6 @@
 import {createFileRoute, Link, stripSearchParams} from '@tanstack/react-router';
 import type {SearchScope} from '@watchclub/api';
-import {
-  DEFAULT_SEARCH_SCOPE,
-  isSearchScope,
-  type Search,
-  useSearch,
-} from '@watchclub/core/contents/search';
-import {useEffect, useRef, useState} from 'react';
+import {DEFAULT_SEARCH_SCOPE, isSearchScope, useSearch} from '@watchclub/core/contents/search';
 import {useTranslation} from 'react-i18next';
 import {contentLink} from '@/components/contents/content-page';
 import {SearchField} from '@/components/contents/search-field';
@@ -16,6 +10,7 @@ import {
   SearchStatus,
 } from '@/components/contents/search-results';
 import {Page} from '@/components/layouts/page';
+import {LoadMore} from '@/components/load-more';
 
 /**
  * Every result of a search in a scope, which loads more as the User scrolls. The search field opens
@@ -67,45 +62,14 @@ function SearchPage() {
           ))}
         </ul>
         {/* Anew for each search, whose first pages load as the previous one's did */}
-        {search.hasMore && <LoadMore key={`${scope}/${query}`} search={search} />}
+        {search.hasMore && (
+          <LoadMore
+            key={`${scope}/${query}`}
+            loadMore={search.loadMore}
+            loadedPages={search.loadedPages}
+          />
+        )}
       </div>
     </Page>
   );
-}
-
-/**
- * The end of the results, which loads the next page while it's in view. After a failure, it tries
- * again when it scrolls back into view.
- */
-function LoadMore({search}: {search: Search}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [isVisible, setIsVisible] = useState(false);
-  useEffect(() => {
-    const element = ref.current;
-    if (!element) {
-      return;
-    }
-    // A screen ahead, so the next page is there before the User reaches the end
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        setIsVisible(entry?.isIntersecting ?? false);
-      },
-      {rootMargin: '100% 0px'},
-    );
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
-    };
-  }, []);
-
-  const {loadMore, loadedPages} = search;
-  // Again after each page, as the end may still be in view, but not after a failure: the same
-  // number of pages stays loaded until the end scrolls back into view
-  useEffect(() => {
-    if (isVisible && loadedPages > 0) {
-      loadMore();
-    }
-  }, [isVisible, loadMore, loadedPages]);
-
-  return <div ref={ref} />;
 }
