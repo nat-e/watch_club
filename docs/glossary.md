@@ -204,12 +204,19 @@ A **Text Track** that also describes sounds and names who speaks, for deaf and h
 **Browse**:
 The WatchClub interface where a **User** looks through the **Library**, one **Content Type** at a time.
 
+**Media Browser**:
+The WatchClub interface where the **Instance Administrator** looks through every **Media File**, finds the **Unmatched** ones, and matches them by hand or removes them.
+
 ### Rules
 
 - Every **User** sees the whole **Library** in **Browse**, one **Content Type** at a time, **Movies** first
 - A **Content** joins the **Library** when a **Media File** first holds a **Part** of one of its **Media**. Its later **Media Files**, such as new **TV Show Episodes** or a better file, don't make it new again
 - A **Media** can exist without a **Media File**, such as a **TV Show Episode** that isn't out yet
 - A **Media File** can hold **Parts** of several **Media**, such as a video of two **TV Show Episodes**
+- Only the **Instance Administrator** uses the **Media Browser**, which shows the **Media Files** of every **Source**
+- The **Instance Administrator** can match a **Media File** by hand to one or more **Media** of one **Content** of its **Source**'s **Media Type**, such as two **TV Show Episodes**: it then holds the first **Part** of each, in place of its **Parts**
+- A **Media Import** only matches new files: a **Media File** keeps its **Parts**, those matched by hand included, or stays **Unmatched**, until the **Instance Administrator** matches it by hand or removes it
+- Removing a **Media File** in the **Media Browser** leaves its file on disk: the next **Media Import** of its **Source** brings it back, and matches it again
 - Reading a video with ffprobe gives its **Video**, **Audio** and **Text Tracks**, and reading a **Subtitle File** its **Text Tracks**: they replace those the file had. Files often mark their tracks wrongly, so titles and names correct them, unless a title is a release's name
 - An ebook isn't read: it has no tracks, duration or **Subtitle Files**
 - An **Audio Track**'s language is its file's, else the one its title names, else a code in its title. Its region is its file's, else one a code in its title gives, such as pt-BR, else one a word gives, such as VFQ or Latin American. Words such as Commentary say it's a commentary or an audio description
