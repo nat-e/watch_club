@@ -25,7 +25,7 @@ WatchClub then finds the Content at its Metadata Provider, as [Matching](matchin
 
 A User requests a Movie from its page, when the Movie isn't in the Library. Every Radarr Source adds the Movie and searches for it, in its quality profile and root folder. The Users who want the Movie follow it in My Requests, which shows whether Radarr is searching for it, downloading it or failed, until the Movie is in the Library.
 
-Every 30 seconds, WatchClub asks Radarr how the downloads are going. Once Radarr has downloaded a Movie, WatchClub imports it at once, without waiting for the next import.
+Every 30 seconds, WatchClub asks Radarr how the downloads are going. Once Radarr has downloaded a Movie, WatchClub imports it at once, without waiting for the next import. A Movie downloaded in another format never joins the Library, so its request stays open.
 
 ## Not supported yet
 

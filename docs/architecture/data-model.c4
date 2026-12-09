@@ -169,7 +169,10 @@ model {
         }
       }
       keyframe_bytes = column 'keyframe_bytes' {
-        metadata { type 'bigint[]' doc 'the bytes of video each Keyframe starts, up to the next' }
+        metadata {
+          type 'bigint[]'
+          doc 'the bytes of video each Keyframe starts, up to the next, null for an ebook'
+        }
       }
     }
 

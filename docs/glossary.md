@@ -193,7 +193,7 @@ A picture stream in a **Media File**'s video, such as the film itself. Cover art
 The **Video Track** a **Media File** plays: the one its file marks default, else its first.
 
 **Keyframe**:
-A frame of a **Media File**'s video that shows on its own, without the frames before it: where its video can be cut.
+A frame of a **Media File**'s video that shows on its own, without the frames before it: where its video can be cut. WatchClub keeps when each one shows and the bytes of video it holds up to the next, exact in an MP4 and an AVI, and an estimate in an MKV, whose index counts every track together.
 
 **Audio Track**:
 A sound stream in a **Media File**'s video, such as the dialogue in one language, a commentary or an audio description.
@@ -254,7 +254,7 @@ One run that brings a **Source**'s files into WatchClub: it lists them, saves th
 - The **Instance Administrator** runs a **Media Import** for a **Source**, of its new and changed files or of all its files. Every 15 minutes, WatchClub runs one for every **Source**, of its new and changed files
 - A **Source** has one **Media Import** at a time: a new one can't start while another waits or runs
 - A file changed when its size, modification time or change time did. A new video is read and matched; a changed one is read again and keeps its **Parts**, as its path didn't change. Importing all its files reads every video and **Subtitle File** again. A new or changed **Subtitle File** is read without reading its video again. An ebook isn't read: a new one is matched, and a changed one keeps its **Parts**
-- A video that ffprobe can't read, or that has no video stream, no duration, no bit rate or no index of its **Keyframes**, fails like a video whose matching fails
+- A video that ffprobe can't read, or that has no video stream, no duration, no bit rate or no index of its **Keyframes** that WatchClub can read, fails like a video whose matching fails
 - A **Subtitle File** that ffprobe can't read, or that has no subtitle stream, isn't saved, and the next import tries it again
 - A **Media Import** finds a new video's **Movie** at TMDB by its TMDB ID, else its IMDb ID, else its title and year, and saves the **Movie** again when it was saved over 15 minutes ago. The **Media File** then holds the **Movie**'s first **Part**
 - A **Media Import** finds a new video's **TV Show** at TMDB by its TMDB ID, else its TVDB ID, else its IMDb ID, else its title and year, and saves the **TV Show** again when it was saved over 15 minutes ago. The **Media File** then holds a **Part** of each **TV Show Episode** the video has

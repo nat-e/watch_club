@@ -19,7 +19,7 @@ sequenceDiagram
     Server->>Database: deletes the Media Files the Source no longer lists, which are gone from disk
   end
   loop each batch of 20 files
-    Server->>Filesystem: checks each file, and reads the new and changed videos, or all of them, with ffprobe
+    Server->>Filesystem: checks each file, and reads the new and changed videos, or all of them, with ffprobe, then their Keyframes from their index
     alt a Movie or TV Show Episodes
       Server->>TMDB: finds each new video's Movie or TV Show, and fetches it unless it was saved in the last 15 minutes
     else a Sports Event
