@@ -1,0 +1,37 @@
+# Subtitles
+
+The Player offers each User a short list of subtitles, named after their language, and starts with a sensible default. It doesn't list every track a file has.
+
+## The list
+
+The Player lists one subtitle track per language and region among English, French and the Content's original language. It names each in the User's language, such as English or French (Canada), and also lists its forced track, such as English (Forced), when the file has one.
+
+For each language, the Player lists a regular track, else an SDH track, such as English (SDH), which also describes sounds for deaf and hard of hearing viewers. It leaves out picture subtitles, such as PGS and VobSub.
+
+## The default
+
+Each file starts with:
+
+1. The subtitles in the User's Preferred Subtitle Language, unless the audio is in one of their Languages Without Subtitles.
+2. Otherwise, the forced track in their Preferred Subtitle Language, else the one in the audio's language.
+3. Otherwise, none.
+
+A User who wants French subtitles, but none for French audio, watches an English film with French subtitles, and a French film with French forced subtitles when it has them. The User can pick other subtitles, or turn them off, until the file ends.
+
+## Import
+
+WatchClub reads the subtitle tracks in each video, and the Subtitle Files next to it, whose names start with the video's, such as the ones Bazarr downloads: `Night of the Living Dead (1968).fr.srt`. It stores every track, and picks the ones to list when a User plays, so changing languages never needs a new import.
+
+Files often mark their tracks wrongly, so WatchClub also reads each track's title and each file's name:
+
+- **The language and region** come from the file, else from the title or name, such as `fr`, `pt-BR` or VFQ.
+- **An SDH track** is one the file flags, or whose title or name says SDH, CC or HI.
+- **A forced track** is one whose title says Forced or Signs, and a full track one whose title or name says Full or Complet. Otherwise, a track that its file or its name marks forced is forced only when it has fewer than 5 lines per minute of video. When the file doesn't count its lines, such a track is forced only when an Audio Track is in its language.
+
+Within 15 minutes, the next import reads a new or changed Subtitle File without reading the video again.
+
+## Not supported yet
+
+- Picture subtitles, such as PGS and VobSub
+- Subtitle styles: subtitles show as plain text
+- Downloading missing subtitles

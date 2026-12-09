@@ -184,7 +184,7 @@ A piece of a **Media**, in watching order, that a **Media File** holds. Most **M
 A **Media File** whose **Media** WatchClub didn't find: it holds no **Part**.
 
 **Subtitle File**:
-A subtitle file next to a **Media File**'s video, whose name starts with the video's, such as `The Matrix (1999).en.srt`.
+A subtitle file next to a **Media File**'s video, whose name starts with the video's, such as `Night of the Living Dead (1968).en.srt`.
 
 **Video Track**:
 A picture stream in a **Media File**'s video, such as the film itself. Cover art isn't one.
@@ -220,7 +220,7 @@ The WatchClub interface where a **User** looks through the **Library**, one **Co
 - Reading a video also reads the **Keyframes** of its **Default Video Track**: from its Matroska index when it has one, else from all its packets, which reads the whole file
 - An ebook isn't read: it has no tracks, duration, **Keyframes** or **Subtitle Files**
 - An **Audio Track**'s language is its file's, else the one its title names, else a code in its title. Its region is its file's, else one a code in its title gives, such as pt-BR, else one a word gives, such as VFQ or Latin American. Words such as Commentary say it's a commentary or an audio description
-- A **Text Track** gets its language and region as an **Audio Track** does, from its **Subtitle File**'s name when it's in one, such as `fr` in `Amélie (2001).fr.srt`. It's an **SDH Text Track** when its file flags it, or its title or name says SDH, CC or HI, unless HI is its language, Hindi
+- A **Text Track** gets its language and region as an **Audio Track** does, from its **Subtitle File**'s name when it's in one, such as `fr` in `The Kid (1921).fr.srt`. It's an **SDH Text Track** when its file flags it, or its title or name says SDH, CC or HI, unless HI is its language, Hindi
 - A **Text Track** in a video is forced when its title says Forced or Signs, and full when it says Full or Complet. Otherwise, one its file flags forced is forced when it has fewer than 5 lines per minute of the video, a count mkvmerge writes in the file, and without a count, when an **Audio Track** is in its language
 - A **Subtitle File** is full when its name says Full or Complet. When its name says Forced, it's forced if it has fewer than 5 lines per minute of its video, and full otherwise
 
@@ -229,7 +229,10 @@ The WatchClub interface where a **User** looks through the **Library**, one **Co
 ### Terms
 
 **Source**:
-Where WatchClub imports **Media Files** from: a folder on the server, or a Radarr, Sonarr or Sportarr app, which also downloads the **Content** WatchClub asks it for.
+Where WatchClub imports **Media Files** from: a folder on the server, or an **Automation App**, which also downloads the **Content** WatchClub asks it for.
+
+**Automation App**:
+An app that downloads and organizes one kind of **Content**, often called an \*arr app: Radarr for **Movies**, Sonarr for **TV Shows** and Sportarr for **Sports Events**.
 
 **Source Type**:
 The kind of **Source**: Filesystem, Radarr, Sonarr or Sportarr.
@@ -244,7 +247,7 @@ One run that brings a **Source**'s files into WatchClub: it lists them, saves th
 
 - Only the **Instance Administrator** manages **Sources**
 - A **Source** has exactly one **Source Type** and one **Media Type**, which never change. A Filesystem **Source**'s **Media Type** is the one it was created with; Radarr brings **Movies**, Sonarr **TV Show Episodes** and Sportarr **Sports Events**
-- A Radarr, Sonarr or Sportarr **Source** needs its app at a version WatchClub works with: Radarr 5.3, Sonarr 4.0.10, Sportarr 4.1.12, or later. Setting one up with an older app fails
+- An **Automation App**'s **Source** needs it at a version WatchClub works with: Radarr 5.3, Sonarr 4.0.10, Sportarr 4.1.12, or later. Setting one up with an older app fails
 - A Filesystem **Source** of **Ebooks** brings in its EPUB, MOBI, AZW, AZW3, FB2, DjVu and PDF files. Unlike videos, it doesn't skip the files whose names end like a sample or an extra
 - Deleting a **Source** removes its **Media Files** from WatchClub, but leaves them on disk
 - The **Instance Administrator** runs a **Media Import** for a **Source**, of its new and changed files or of all its files. Every 15 minutes, WatchClub runs one for every **Source**, of its new and changed files
@@ -254,10 +257,10 @@ One run that brings a **Source**'s files into WatchClub: it lists them, saves th
 - A **Subtitle File** that ffprobe can't read, or that has no subtitle stream, isn't saved, and the next import tries it again
 - A **Media Import** finds a new video's **Movie** at TMDB by its TMDB ID, else its IMDb ID, else its title and year, and saves the **Movie** again when it was saved over 15 minutes ago. The **Media File** then holds the **Movie**'s first **Part**
 - A **Media Import** finds a new video's **TV Show** at TMDB by its TMDB ID, else its TVDB ID, else its IMDb ID, else its title and year, and saves the **TV Show** again when it was saved over 15 minutes ago. The **Media File** then holds a **Part** of each **TV Show Episode** the video has
-- Sonarr and file names number **TV Show Episodes** like TVDB, which splits some that TMDB keeps whole, so their numbers can drift apart from TMDB's. Each episode a video has is the **TV Show Episode** with its season and number when their titles match, else the one with its title that aired within a day of it, or in its season when the video gives no air date, else the one with its number. When its title ends with a part number, such as "Fun Run (2)", and the **TV Show Episode**'s doesn't, the video holds that **Part** of it; otherwise, its first
+- Sonarr and file names number **TV Show Episodes** like TVDB, which splits some that TMDB keeps whole, so their numbers can drift apart from TMDB's. Each episode a video has is the **TV Show Episode** with its season and number when their titles match, else the one with its title that aired within a day of it, or in its season when the video gives no air date, else the one with its number. When its title ends with a part number, such as "(2)", and the **TV Show Episode**'s doesn't, the video holds that **Part** of it; otherwise, its first
 - A video is **Unmatched** when one of its episodes is none of its **TV Show**'s, such as a special, or when its name gives no season and episode
 - A **Media Import** finds a new video's **Sports Event** at sportarr.net by its sportarr.net ID, else its title and year: the only **Sports Event** of that year whose title has the most of the video's first words, two at least. It saves the **Sports Event** again when it was saved over 15 minutes ago. The **Media File** then holds the **Part** whose number Sportarr or the video's name gives, such as `pt3`, else the first. A **Part** without a name gets the one Sportarr gives it, such as Main Card, and keeps it
-- A **Media Import** finds a new ebook's **Book** at Hardcover by the title and author its path gives. Its author is its folder right under the **Source**'s folder. Its title is its name without its extension, what's in brackets and the part that is its author, cut at ` - `, such as `Dune` for `Frank Herbert/Dune (42)/Dune - Frank Herbert.epub`. Hardcover's search looks for them without the parts of the title that are only a number, such as a series' `01`, unless it has only those, such as `1984`. Of the first 20 **Books** it finds, the **Media Import** takes the first whose title, or one of its editions', is the file's title or one of its parts between ` - `, and one of whose authors' last name, never an illustrator's, is in the file's author or title. It saves the **Book** again when it was saved over 15 minutes ago. The **Media File** then holds the one **Part** of its **Ebook**
+- A **Media Import** finds a new ebook's **Book** at Hardcover by the title and author its path gives. Its author is its folder right under the **Source**'s folder. Its title is its name without its extension, what's in brackets and the part that is its author, cut at ` - `, such as `Frankenstein` for `Mary Shelley/Frankenstein (12)/Frankenstein - Mary Shelley.epub`. Hardcover's search looks for them without the parts of the title that are only a number, such as a series' `01`, unless it has only those. Of the first 20 **Books** it finds, the **Media Import** takes the first whose title, or one of its editions', is the file's title or one of its parts between ` - `, and one of whose authors' last name, never an illustrator's, is in the file's author or title. It saves the **Book** again when it was saved over 15 minutes ago. The **Media File** then holds the one **Part** of its **Ebook**
 - A **Media Import** leaves out the videos Sportarr parks, such as a UFC event's **Parts** once it keeps the whole event
 - A **Media Import** removes the **Media Files** that its **Source** no longer lists and that are gone from disk, with their **Subtitle Files**, and none when the **Source** lists no file. Their **Parts** stay
 - A **Media Import** goes on when one **Content** fails, and stops without removing any file when it can't list its **Source**'s files
