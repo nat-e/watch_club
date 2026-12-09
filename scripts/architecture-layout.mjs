@@ -96,11 +96,12 @@ function systemContext() {
   const administrator = box(centerX + 40, user.y);
   const bottom = providers.bounds.y + providers.bounds.height;
   const observability = box(centerX - 120, bottom - 135, 240, 135);
-  const apps = group(right(watchclub) + GROUP_GAP, rows, [
-    'automationApps.radarr',
-    'automationApps.sonarr',
-    'automationApps.sportarr',
-  ]);
+  const apps = group(
+    right(watchclub) + GROUP_GAP,
+    rows,
+    ['automationApps.radarr', 'automationApps.sonarr', 'automationApps.sportarr'],
+    ['automationApps.chaptarr'],
+  );
   // Below the apps, as the files they download land there
   const filesystem = box(apps.bounds.x + PADDING, bottom + 120);
   const middle = watchclub.y + HEIGHT / 2;
@@ -184,11 +185,12 @@ function containers() {
   const user = box(mobile.x, administrator.y);
   const bottom = watchclub.y + watchclub.height;
   const observability = box(centerX - 120, bottom + 120, 240, 135);
-  const apps = group(right(watchclub) + GROUP_GAP, rows, [
-    'automationApps.radarr',
-    'automationApps.sonarr',
-    'automationApps.sportarr',
-  ]);
+  const apps = group(
+    right(watchclub) + GROUP_GAP,
+    rows,
+    ['automationApps.radarr', 'automationApps.sonarr', 'automationApps.sportarr'],
+    ['automationApps.chaptarr'],
+  );
   // Below the apps, as the files they download land there
   const filesystem = box(apps.bounds.x + PADDING, apps.bounds.y + apps.bounds.height + 120);
   const middle = server.y + HEIGHT / 2;
@@ -318,11 +320,12 @@ function serverComponents() {
   const web = box(api.x - (WIDTH + clientsGap) / 2, server.y - 160 - HEIGHT);
   const mobile = box(api.x + (WIDTH + clientsGap) / 2, web.y);
   const database = box(api.x, bottom(server) + 160);
-  const apps = group(right(server) + GROUP_GAP, groupRows, [
-    'automationApps.radarr',
-    'automationApps.sonarr',
-    'automationApps.sportarr',
-  ]);
+  const apps = group(
+    right(server) + GROUP_GAP,
+    groupRows,
+    ['automationApps.radarr', 'automationApps.sonarr', 'automationApps.sportarr'],
+    ['automationApps.chaptarr'],
+  );
   // Below Sources, beside the database
   const filesystem = box(serverSources.x, database.y);
   const domainsMiddle = domainsRow + HEIGHT / 2;

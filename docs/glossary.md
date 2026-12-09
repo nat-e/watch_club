@@ -302,7 +302,7 @@ How far a **Content Request** got: Searching, Not Found, Not Released, Downloadi
 A **Content Request** that its **Request Subscriber** hasn't seen in **My Requests** since they followed it, or since it completed.
 
 **My Requests**:
-The WatchClub interface where a **User** follows the **Content Requests** they're a **Request Subscriber** of: the Completed ones, ready to watch, and the others, on the way.
+The WatchClub interface where a **User** follows the **Content Requests** they're a **Request Subscriber** of: the Completed ones, ready, and the others, on the way.
 
 ### Rules
 
