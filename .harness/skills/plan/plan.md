@@ -2,51 +2,57 @@
 
 ## What a plan is
 
-A plan is the design of a change: what it does beyond the ticket's few lines, how WatchClub will do it, and why. It's one Markdown document at `dev/plans/<change>.md`, which Git ignores. The user reviews it before any code is written.
+A plan explains what changes beyond the ticket's few lines, how WatchClub will do it, and why. The ticket says what's wrong or what we want. The plan settles the product rules and technical design so `implement` can build without reopening decisions. The prototype shows the UI; the glossary defines the terms. The plan names the prototype and uses the terms without repeating them.
 
-The ticket only says what's wrong or what we want. The plan settles the rest: the product rules, such as who may do what and what happens in corner cases, and the technical design. The prototype shows the UI and the glossary defines the terms: the plan names the prototype and uses the terms, without repeating either.
+Give each change a plan as long as it needs:
 
-It reads like a design document, not a list of interfaces: it explains the approach, then each part of it, with the reasons and the options dropped. The tables, endpoints and functions come up where the explanation needs them, and in full in the Reference, at the end.
+- **Full plan**: use when the change touches the data model, an endpoint, a domain module's or `packages/core`'s public interface, a flow between containers, or a doc; or adds a container or an outside system. Write a short arc42 document, and draft the docs it adds or rewrites, as documents of the ticket in Linear, where the user reviews them. If there's no ticket, create one with the `tickets` skill.
+- **Short plan**: use for other changes, such as a UI change or a clear bug fix. Write a few lines on what changes, the decisions, and any prototype. The user reviews it in the chat.
 
-It's not a template. Each change shows what it needs, in the order that explains it best. `example-plan.md` shows a plan's tone and level of detail. A plan settles every decision: it's done when the user approves it with no open question.
+Keep plans out of the public repository: they live in Linear. `example-plan.md` shows a full plan's tone and level of detail.
 
-Every change gets a plan of the length it needs:
+## arc42
 
-- **Full plan**, when the change touches the data model, an endpoint, the public interface of a domain module or of `packages/core`, or a flow between containers, or adds a container or a system outside. It follows the [Shape](#shape) below, and the user reviews it in Plannotator.
-- **Short plan**, for the other changes, such as a UI change or a clear bug fix: a few lines on what changes, the decisions and the prototype, if any. The user reviews it in the chat.
+A full plan follows arc42's numbered sections. Skip sections with nothing to say. Keep what the reader needs to approve the design: aim for two to four screens. Prefer tables, lists, and diagrams to prose.
 
-Plans never go in the repository, which is public: they live in `dev/plans` while the user reviews them, then in Linear.
+1. **Introduction and goals**: what the change does and for whom, in a few sentences. List quality goals in order to settle the trade-offs below.
+2. **Constraints**: what the design can't change, such as an outside system's limits or the user's decisions.
+3. **Context and scope**: who and what the change talks to. Draw a diagram when containers or outside systems change. Say what the plan leaves out or drops from the ticket.
+4. **Solution strategy**: the ideas behind the design.
+5. **Building block view**: list the changed modules and their changes in a table. Then show the API endpoints, each changed domain module's public interface, and what `packages/core` exports.
+6. **Runtime view**: show the main flows between containers and inside the server. Include product rules left open by the ticket and prototype unless a doc draft explains them.
+7. **Deployment view**: changes to configuration, deployment, the dev catalog, or the seed.
+8. **Crosscutting concepts**: the data model and concerns such as consistency, access, concurrency, failures, and client caching. Always include Observability, as [below](#observability).
+9. **Architecture decisions**: a table with one line per decision, the option dropped, and why.
+10. **Quality requirements**: a table of corner cases, each with an input and result. These become tests.
+11. **Risks and technical debt**: known limits and costs that grow with the data.
+12. **Glossary**: write out the glossary changes for `implement` to make, then name the other docs that change.
 
-## Shape
+Leave out private helpers, SQL and the UI.
 
-1. **Summary**: what the change does and its technical approach, in a few plain sentences: where the change goes and the choices it rests on.
-2. **Behavior**: the product rules that the ticket and the prototype leave open, and the prototype's name, if any.
-3. **Out of scope**: what the design leaves out, such as a mechanism the change could have used, and what it drops from the ticket.
-4. **Overview**: where the change sits, and the idea the design rests on. The pictures that carry it, such as the components it touches and the main flows between containers.
-5. **Design**: a section per part of the design, in an order where each builds on the last, such as the data model, then the writes, then the reads. Each explains how it works and why, and the trade-offs it makes. Concerns such as consistency, access, concurrency, failures and the clients' caching get a section where they shape the design.
-6. **Alternatives**: the designs dropped, with why, in a line or two each.
-7. **Observability**: always there, even to say nothing changes.
-8. **Reference**: the full contracts, as the [Reference](#reference) section says.
-9. **Docs**: glossary changes in full, since `implement` makes them, and changes to the docs that describe how WatchClub works.
+## Doc drafts
 
-Aim for three to six screens, Reference included. Leave out private helpers, SQL and the UI.
+Draft each doc the change adds or rewrites in full, as a document of the ticket titled `Draft: <doc's path>`, such as `Draft: docs/sources/import-books.md`. The user reviews each doc as they'll read it; `implement` puts it at its path.
+
+User docs at `docs/<area>/<topic>.md` explain how a part of the product works and why, for Instance Administrators and contributors. An area is a part of the product, such as `sources`, not a server domain. Keep them as short and simple as `docs/observability.md`: what to do and what to expect, not every rule.
+
+Put small edits, such as a glossary entry, in section 12 instead of a draft. `docs/domains` and `docs/architecture` describe the current code. `implement` updates them with the code, as `../implement/architecture.md` says.
 
 ## Explaining the design
 
-- Explain the mechanism, then why: "the marker only moves forward, so two tabs can't move it back".
-- Name a section after the part of the design it explains, such as "Reading the Inbox" or "Access".
-- Give the cost of a choice when it matters: the queries a read takes, what a write locks, what grows with the data.
-- Say what each choice trades off, and the option dropped, where the choice is made. A choice still open is a `:::question` at that point.
-- Show a diagram or a signature only where it helps, and say first what to notice in it. In the Design, show only the functions a section is about: the Reference has the rest.
-- Plain words and short sentences, in the glossary's terms. Don't repeat in prose what a diagram or a signature shows.
+- Explain how it works, then why: "the marker only moves forward, so two tabs can't move it back".
+- Give the cost when it matters: how many queries a read takes, what a write locks, and what grows with the data.
+- Mark an open choice with `:::question` where it comes up.
+- Show a diagram or signature only if it helps. First say what to notice.
+- Use plain words, short sentences, and glossary terms. Don't repeat a diagram, table, or signature in prose.
 
 ## Show the change in its context
 
-The user must see what exists and what changes together:
+Show what exists beside what changes:
 
-- A diagram shows the existing parts the change touches, one step away, in grey: the tables a new table references, the calls before and after a new one.
-- A module's interface is a `rust` block of its whole public interface, so it keeps Rust's colors. Comments split it into `// New`, `// Changed`, with each old signature in a `// Was:` comment, `// Removed`, with its lines commented out, and `// Unchanged`, the context. A new module's block needs none.
-- New, changed and removed parts have the same colors in every diagram, with these classes:
+- Show touched existing parts one step away in grey: tables a new table references, or calls before and after a new call.
+- Show a module's whole public interface in a `rust` block to keep Rust's colors. Split it with `// New`, `// Changed` (each old signature in a `// Was:` comment), `// Removed` (lines commented out), and `// Unchanged` for context. A new module needs none of these labels. Leave the database pool, clients, and encryption key out of signatures; keep the first sentence of each doc comment. Spell out each error enum so callers can see its variants.
+- Use the same colors for new, changed, and removed parts in every diagram:
 
 ```text
 classDef new fill:#dcfce7,stroke:#16a34a,color:#14532d
@@ -56,32 +62,30 @@ classDef existing fill:#f1f5f9,stroke:#94a3b8,color:#475569
 classDef error fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
 ```
 
-In a sequence diagram, a `rect` frames the new messages of an existing flow.
+In a sequence diagram, frame new messages in an existing flow with a `rect`.
 
 ## Diagrams
 
-- Draw when a picture shows what prose can't: links between tables, who talks to whom, branches. Otherwise, write a list, a table or code.
-- Use Mermaid blocks: Plannotator draws them, and the user comments on a box or an arrow.
-- One idea per diagram, up to about 10 boxes or 12 messages: split a bigger one.
-- Say in a sentence before each diagram what to look at, and don't repeat it after.
-- Use the glossary's terms. Label an arrow with a present-tense verb, from its source: "saves the Message".
+- Draw links between tables, who talks to whom, or branches when a picture helps. Otherwise, use a list, table, or code.
+- Use Mermaid blocks: Linear draws them.
+- Show one idea per diagram, with at most about 10 boxes or 12 messages. Split larger diagrams.
+- Use glossary terms. Label arrows with present-tense verbs from their source: "saves the Message".
 
 ### Data model
 
-- An `erDiagram` of the new and changed tables, with the existing tables they reference, in grey, with only their keys. A column's comment says what its type doesn't, such as when it's null.
-- Then a sentence for each rule the database keeps that the diagram can't show, such as a check. Leave out the SQL: the migration shows it.
+Draw an `erDiagram` of new and changed tables. Show existing tables they reference in grey, with only their keys. Use column comments for details the types miss, such as when a value is null. Add a sentence for each database rule the diagram can't show, such as a check.
 
 ### Flows between containers
 
-- A `sequenceDiagram` whose participants are people, the apps, the server, the database and the systems outside. Never modules.
-- Show the main path. A variation that changes who talks gets an `alt`. Errors go in the API's table.
-- A call to the server shows its endpoint, such as `POST /api/conversations`. A step in the database says what it keeps, such as "saves the Conversation and its first Message, at once".
+- Use a `sequenceDiagram` with people, apps, the server, the database, and outside systems as participants. Leave out modules.
+- Show the main path. Use `alt` for a variation that changes who talks.
+- Label a server call with its endpoint, such as `POST /api/conversations`. Say what the database keeps, such as "saves the Conversation and its first Message, at once".
 
 ### Flows inside the server
 
-Show a flow inside the server when it goes through several modules, a transaction or several errors. Never with a sequence diagram: pick one of these three for each flow.
+Show a flow inside the server when it crosses several modules, uses a transaction, or has several errors. Use one of these, never a sequence diagram or Graphviz, which Linear shows as code.
 
-**Call outline**, by default. A `text` block, with each call under its caller, its checks and database steps, and the error each can end in after a `→`. Fits a straight flow, and shows what runs inside what, such as a transaction.
+**Call outline**, by default: a `text` block with each call under its caller. Include checks, database steps, and the error each can return after a `→`.
 
 ```text
 conversations::recommend(sender, content_id, recipients, text)
@@ -92,58 +96,32 @@ conversations::recommend(sender, content_id, recipients, text)
    └─ messages::insert_recommendation(conversation, sender, text)
 ```
 
-**Railway**, when several steps can fail. A Mermaid `flowchart LR`: the main path runs straight to the result, and each step that can fail branches off, dashed, to its error. A `subgraph` frames a transaction.
-
-```text
-flowchart LR
-  start(["recommend"]) --> recipients["a recipient besides the sender"] --> done(["ConversationId"])
-  recipients -. no .-> noRecipients(["NoRecipients"])
-  class noRecipients error
-```
-
-**Swimlanes**, when the flow goes back and forth between modules or domains. A Graphviz `dot` block, with a `cluster` per module, and the steps in order from top to bottom. It needs `newrank=true`, or Graphviz mixes up the order. A box's text names its error after a `→`. `BEGIN` and `COMMIT` label the arrows that start and end a transaction.
-
-```text
-digraph recommend {
-  newrank=true
-  subgraph cluster_conversations { label="conversations"; recommend; insertConversation }
-  subgraph cluster_contents { label="contents"; contentType [label="content_type\n→ ContentNotFound"] }
-  recommend -> contentType
-  contentType -> insertConversation [label="BEGIN"]
-}
-```
+**Railway**, when several steps can fail: a Mermaid `flowchart LR` with a straight main path to the result. Draw dashed branches from failing steps to their errors. Frame a transaction with a `subgraph`.
 
 ## Observability
 
-A few lines, each with what's new, or "nothing new" and why:
+In section 8, give each item one line: what's new, or "nothing new" and why:
 
-- **Traces**: the functions with `#[tracing::instrument]`, and their fields: IDs only.
-- **Metrics**: each new one, with its type, its attributes and the question it answers. HTTP, database and job metrics already exist, as `docs/observability.md` lists.
-- **Logs and errors**: the events worth a log, and the expected errors, which must not reach Sentry.
+- **Traces**: name functions with `#[tracing::instrument]` and their fields. Use IDs only.
+- **Metrics**: name each new metric, its type, its attributes, and the question it answers. `docs/observability.md` lists the existing HTTP, database, and job metrics.
+- **Logs and errors**: name events worth logging and expected errors that must not reach Sentry.
 
 Never log or trace PII, secrets or what Users write.
 
-## Reference
-
-The exact contracts, in full, so the user can check them after the story:
-
-- **API**: a table of the endpoints, with what each does, its request and response, and its errors. Say once who may call them.
-- **Each domain module that changes**: its public interface, each function's signature with the first sentence of its doc comment. Signatures leave out the database pool, the clients and the encryption key. Spell out each error enum: callers handle its variants.
-- **Shared client logic**: the TypeScript signatures `packages/core` exports, with a doc comment each.
-
 ## Review
 
-1. Write the plan in `dev/plans/<change>.md`.
-2. Show a short plan in the chat. Open a full plan with Plannotator, as an approval, in the background, so that the user can keep talking to you: the `plannotator` tool with `gate: true`, or `plannotator annotate dev/plans/<change>.md --gate --json > dev/plans/<change>.review.json &`. Give the user its URL, and read the decision when they say they're done.
-3. Address the user's comments in the file, and show it again, until the user approves.
-4. Save the approved plan in Linear, as a document of the ticket: `save_document`, with the ticket as its parent and `Plan: <change>` as its title. Linear draws Mermaid, but shows Graphviz as code. With no ticket, the plan stays in `dev/plans`.
+1. Show a short plan in the chat. Once the user approves it, save it as the ticket's `Plan: <change>` document, and move the ticket to Plan Validated.
+2. Save a full plan and its drafts as documents of the ticket, with `save_document`, the ticket as parent, and `Plan: <change>` or `Draft: <doc's path>` as title. Give the user their links.
+3. The user comments on passages of the documents, then tells you to check. Read each document's open threads with `list_comments`: those not resolved, whose last reply isn't yours. Change the document with `save_document`'s `patch`, which keeps the other comments on their passages. Then reply in each thread with what changed, or the question it raises, starting with your assistant's name (`Claude:` or `Pi:`).
+4. The user approves a full plan by moving the ticket to Plan Validated.
 
-When the design changes as you build, update the plan's file and its Linear document, using `save_document`'s `patch` for Linear, and tell the user.
+If the design changes during the build, patch the Linear documents and tell the user.
 
 ## After the merge
 
-What a plan describes lives on in three places, which the pull request updates with the code, as `../implement/architecture.md` says:
+The pull request carries the plan's design into four places alongside the code:
 
-- **The domain's page**, `docs/domains/<domain>.md`: what the domain does, and its main flows between containers.
-- **The LikeC4 model**, `docs/architecture`: the data model, the context, the containers and the components.
-- **The code**: the doc comments describe each module and its functions.
+- **The user docs**: the drafts at their paths.
+- **The domain's page**, `docs/domains/<domain>.md`: what the domain does and its main flows between containers.
+- **The LikeC4 model**, `docs/architecture`: the data model, context, containers, and components.
+- **The code**: doc comments describing each module and its functions.

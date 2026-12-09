@@ -1,6 +1,6 @@
 ---
 name: plan
-description: "Plan a Linear ticket or feature with the user: settle its decisions, prototype its UI when needed, and write a plan the user approves. Save the plan to the ticket and move it to Planned, ready for the implement skill."
+description: "Plan a Linear ticket or feature with the user: settle its decisions, prototype its UI if needed, and write an arc42 plan and doc drafts as documents of the ticket, which the user reviews in Linear and validates for the implement skill."
 disable-model-invocation: true
 argument-hint: "[ticket-id or feature]"
 ---
@@ -11,11 +11,11 @@ A ticket only says what's wrong or what we want. Planning settles the rest with 
 
 Minimizing complexity is the priority: prefer deep modules, simple interfaces and fewer corner cases over small diffs or less work. Follow the `software-design` skill.
 
-Planning changes no tracked files, so it can run in any worktree: glossary changes go in the plan, and `implement` makes them.
+Planning changes no tracked files, so it can run in any worktree: the plan, its glossary changes and its doc drafts go in Linear, for `implement` to make.
 
 ## 1. Research
 
-Read the ticket and its comments. Load the `software-design` skill. Then run these searches in parallel exploration subagents (Claude: Haiku, high effort; Pi: `Explore`, which defaults to `openai/gpt-6-luna` at high thinking). Scale them to the change: a small fix needs only a look at the code it touches.
+Read the ticket and its comments, and move it to Planning. Load the `software-design` skill. Then run these searches in parallel exploration subagents (Claude: Haiku, high effort; Pi: `Explore`, which defaults to `openai/gpt-6-luna` at high thinking). Scale them to the change: a small fix needs only a look at the code it touches.
 
 - The code the change touches, and how the codebase already solves similar problems.
 - The idiomatic ways to solve it with the project's stack, how top products and engineering teams solve it, and their trade-offs.
@@ -35,4 +35,4 @@ Ask only about decisions that change the design: product or technical choices wi
 
 ## 4. Plan
 
-Write the plan and have the user review it, as `plan.md` says. Once they approve it, save it to the ticket as `plan.md` says, move the ticket to Planned, and tell the user it's ready for the `implement` skill.
+Write the plan and doc drafts, and address the user's review, as `plan.md` says. Once the user approves, the ticket is in Plan Validated, ready for the `implement` skill.
