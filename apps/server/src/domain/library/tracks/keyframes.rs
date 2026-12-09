@@ -85,6 +85,10 @@ pub(super) async fn read(
     let mut keyframes = from_the_files_start(keyframes, file_starts_at);
     in_time_order(&mut keyframes);
     anyhow::ensure!(!keyframes.is_empty(), "the file indexes no Keyframe");
+    anyhow::ensure!(
+        bytes_fit_a_media_file(&keyframes),
+        "the file indexes a Keyframe of more bytes than a Media File holds"
+    );
     Ok(keyframes)
 }
 
@@ -186,6 +190,16 @@ fn from_the_files_start(keyframes: Vec<Keyframe>, file_starts_at: Duration) -> V
             bytes: keyframe.bytes,
         })
         .collect()
+}
+
+/// Returns whether a Media File holds the Keyframes' bytes, which Postgres counts in a `bigint`.
+///
+/// Only a damaged index gives a Keyframe that many bytes, by placing the next one further on than
+/// any file is long. The video is skipped then, rather than fail the import that saves it.
+fn bytes_fit_a_media_file(keyframes: &[Keyframe]) -> bool {
+    keyframes
+        .iter()
+        .all(|keyframe| i64::try_from(keyframe.bytes).is_ok())
 }
 
 /// Leaves the Keyframes in order, each after the one before.
@@ -436,6 +450,16 @@ mod tests {
         let keyframes = keyframes_of(frames);
 
         assert_eq!(keyframes, [keyframe(0.0, 100), keyframe(1.0, 220)]);
+    }
+
+    #[test]
+    fn holds_no_keyframe_of_more_bytes_than_a_media_file_takes() {
+        assert!(bytes_fit_a_media_file(&[keyframe(0.0, 500_000)]));
+        // A damaged index, whose Keyframes are placed further apart than any file is long
+        assert!(!bytes_fit_a_media_file(&[
+            keyframe(0.0, 500_000),
+            keyframe(1.0, u64::MAX),
+        ]));
     }
 
     #[test]
