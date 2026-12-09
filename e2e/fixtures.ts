@@ -4,9 +4,8 @@
  */
 import {test as base, expect, type Locator, type Screen} from 'e2e';
 import {ADMIN} from './api.ts';
-import {developmentBuild} from './development-builds.ts';
 import type config from './e2e.config.ts';
-import {runScript, WORKTREE} from './worktree.ts';
+import {WORKTREE} from './worktree.ts';
 
 /** The time the development build takes at most to load the app from the Expo dev server */
 const APP_LOAD_TIMEOUT = 30_000;
@@ -47,28 +46,23 @@ interface AppFixtures {
   signedOut: undefined;
 }
 
-/** The fixtures that prepare a worker's device. */
-interface DeviceFixtures {
+/** e2e's `test`, with the fixtures that open WatchClub and reach its controls on every target. */
+/** The fixtures of a worker, which drives one device. */
+interface WorkerFixtures {
   /**
-   * Installs the development build on the device, and turns off what covers the app, once per run: a
-   * no-op on web.
+   * Ends agent-device's session on the device when the worker ends: a session that outlives its
+   * device, which the worktree's removal deletes, would stop the next one of the same name.
    */
-  developmentBuild: undefined;
+  deviceSession: undefined;
 }
 
-/** e2e's `test`, with the fixtures that open WatchClub and reach its controls on every target. */
-export const test = base.extend<AppFixtures, DeviceFixtures, typeof config>({
-  developmentBuild: [
-    // The device has booted when the fixture runs
-    async ({platform}, use) => {
-      if (platform === 'ios' || platform === 'android') {
-        await runScript('scripts/e2e/devices.sh', [
-          'prepare',
-          WORKTREE.device,
-          developmentBuild(platform),
-        ]);
-      }
+export const test = base.extend<AppFixtures, WorkerFixtures, typeof config>({
+  deviceSession: [
+    async ({device, platform}, use) => {
       await use(undefined);
+      if (platform === 'ios' || platform === 'android') {
+        await device.closeApp();
+      }
     },
     {scope: 'worker', auto: true},
   ],

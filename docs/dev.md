@@ -51,6 +51,6 @@ The three apps start from a snapshot, which for now comes from the Phoenix app's
 
 Each run starts this worktree's test stack in process-compose: a second server, web app and Expo dev server, on `E2E_PORT`, `E2E_WEB_PORT` and `E2E_METRO_PORT`, which keep running like the dev processes. They use a test database of their own, which each run copies from a template that the seed filled with the [dev catalog](#dev-catalog), so the catalog must be set up first. The first run, and the first after the seed or the migrations change, fill the template, which takes about a minute. Your dev database never changes.
 
-The mobile tests run in the development build, on this worktree's own Simulator and Emulator, named after it in `E2E_DEVICE`. Build it first with `turbo run ios --filter=mobile` and `turbo run android --filter=mobile`: the tests install this worktree's build, or else the primary worktree's. The devices shut down after each run. Removing the worktree stops the test stack, and deletes the devices and the test database.
+The mobile tests run in the development build, on this worktree's own Simulator and Emulator, named after it in `E2E_DEVICE`, without a window. Build it first with `turbo run ios --filter=mobile` and `turbo run android --filter=mobile`: the tests install this worktree's build, or else the primary worktree's. The devices shut down after each run. Removing the worktree stops the test stack, and deletes the devices and the test database.
 
 A failed test leaves a trace, a screenshot and a video under `e2e/.e2e/results/`.

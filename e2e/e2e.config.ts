@@ -5,13 +5,12 @@
 import {mobile} from '@e2e-dev/mobile';
 import {web} from '@e2e-dev/web';
 import {defineConfig} from 'e2e';
-import {createDevices, TEST_STACK} from './stack.ts';
+import {worktreeDevice} from './devices.ts';
+import {TEST_STACK} from './stack.ts';
 import {WORKTREE} from './worktree.ts';
 
 /** The mobile app's bundle ID on iOS and package on Android, in `apps/mobile/app.json` */
 const BUNDLE_ID = 'club.watch.app';
-
-createDevices();
 
 export default defineConfig({
   services: {testStack: TEST_STACK},
@@ -19,7 +18,7 @@ export default defineConfig({
     {name: 'web', engine: web(), app: {url: WORKTREE.webUrl}},
     {
       name: 'ios',
-      engine: mobile({platform: 'ios', device: WORKTREE.device}),
+      engine: mobile({platform: 'ios', device: worktreeDevice('ios')}),
       app: {
         bundleId: BUNDLE_ID,
         // The development build opens the test stack's Expo dev server, without the dev menu's
@@ -38,7 +37,7 @@ export default defineConfig({
     },
     {
       name: 'android',
-      engine: mobile({platform: 'android', device: WORKTREE.device}),
+      engine: mobile({platform: 'android', device: worktreeDevice('android')}),
       // Grants the development build's access to the local network, which reaches the Expo dev
       // server, without asking
       app: {bundleId: BUNDLE_ID, permissions: 'all'},

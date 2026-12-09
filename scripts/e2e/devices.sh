@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
-# Creates, shuts down or deletes a worktree's iOS Simulator and Android Emulator, which its end-to-end
-# tests run on, both named after it, such as `watchclub-main`, or prepares the one that runs for the
-# tests. Skips the platforms whose tools aren't installed: Xcode with an iOS runtime for iOS, and the
-# Android SDK, in ANDROID_HOME, with a system image for Android.
-# Usage: devices.sh create|shutdown|delete <name>
-#        devices.sh prepare <name> <.app or .apk>
+# Starts, stops or deletes a worktree's iOS Simulator or Android Emulator, which its end-to-end tests
+# run on, named after it, such as `watchclub-main`. They run without a window. `start` creates the
+# device unless it exists, boots it unless it runs, and installs the build. The tests start and stop
+# them, see e2e/devices.ts.
+# Usage: devices.sh start <name> ios|android <.app or .apk>
+#        devices.sh stop <name> ios|android
+#        devices.sh delete <name>
 set -euo pipefail
 
 action=${1:-}
 name=${2:-}
-build=${3:-}
-if [[ ! $action =~ ^(create|shutdown|delete|prepare)$ || -z $name ||
-  ($action == prepare && -z $build) ]]; then
-  echo "Usage: $0 create|shutdown|delete <name>, or $0 prepare <name> <.app or .apk>" >&2
+platform=${3:-}
+build=${4:-}
+if [[ -z $name ]] ||
+  ! { [[ $action == start && $platform =~ ^(ios|android)$ && -n $build ]] ||
+    [[ $action == stop && $platform =~ ^(ios|android)$ ]] ||
+    [[ $action == delete ]]; }; then
+  echo "Usage: $0 start <name> ios|android <build>, $0 stop <name> ios|android, or $0 delete <name>" >&2
   exit 1
 fi
 
@@ -21,14 +25,6 @@ export ANDROID_AVD_HOME=${ANDROID_AVD_HOME:-$HOME/.android/avd}
 android_sdk=${ANDROID_HOME:-$HOME/Library/Android/sdk}
 avdmanager=$android_sdk/cmdline-tools/latest/bin/avdmanager
 adb=$android_sdk/platform-tools/adb
-
-has_ios() {
-  xcrun simctl help >/dev/null 2>&1
-}
-
-has_android() {
-  [[ -x $avdmanager && -x $adb && -n ${JAVA_HOME:-} ]]
-}
 
 # Prints the UDID of the Simulator, or nothing when there's none
 simulator_udid() {
@@ -40,10 +36,18 @@ simulator_udid() {
   " "$name"
 }
 
+# Prints the serial of the running Emulator, such as `emulator-5554`, or nothing when it doesn't run
+emulator_serial() {
+  local serial
+  for serial in $("$adb" devices | sed -nE 's/^(emulator-[0-9]+)[[:space:]]+device$/\1/p'); do
+    if [[ $("$adb" -s "$serial" emu avd name 2>/dev/null | head -1 | tr -d '\r') == "$name" ]]; then
+      echo "$serial"
+      return
+    fi
+  done
+}
+
 create_simulator() {
-  if [[ -n $(simulator_udid) ]]; then
-    return
-  fi
   # The newest iOS runtime, and the newest iPhone it runs, which it lists first
   local runtime device_type
   read -r runtime device_type < <(xcrun simctl list runtimes --json | node --input-type=module -e "
@@ -54,25 +58,25 @@ create_simulator() {
     console.log(runtime?.identifier ?? '', iphone?.identifier ?? '');
   ")
   if [[ -z $device_type ]]; then
-    echo "No iOS Simulator for the end-to-end tests: Xcode has no iOS runtime, which its settings" \
-      "install under Components" >&2
-    return
+    echo "Xcode has no iOS Simulator runtime: install one in its settings, under Components" >&2
+    exit 1
   fi
   xcrun simctl create "$name" "$device_type" "$runtime" >/dev/null
 }
 
 create_emulator() {
-  if [[ -e $ANDROID_AVD_HOME/$name.ini ]]; then
-    return
+  if [[ ! -x $avdmanager || -z ${JAVA_HOME:-} ]]; then
+    echo "Creating an Android Emulator needs the Android SDK's command-line tools, and JAVA_HOME" >&2
+    exit 1
   fi
   # The newest system image, of the Mac's architecture
-  local image
-  image=$(find "$android_sdk/system-images" -mindepth 3 -maxdepth 3 -type d -name "$(android_abi)" |
+  local abi image
+  if [[ $(uname -m) == arm64 ]]; then abi=arm64-v8a; else abi=x86_64; fi
+  image=$(find "$android_sdk/system-images" -mindepth 3 -maxdepth 3 -type d -name "$abi" |
     sort -V | tail -1)
   if [[ -z $image ]]; then
-    echo "No Android Emulator for the end-to-end tests: the Android SDK has no system image, which" \
-      "Android Studio's SDK Manager installs" >&2
-    return
+    echo "The Android SDK has no system image: install one in Android Studio's SDK Manager" >&2
+    exit 1
   fi
   image=${image#"$android_sdk/"}
   local output
@@ -89,85 +93,99 @@ create_emulator() {
   local ini=$ANDROID_AVD_HOME/$name.ini
   sed "s/^target=.*/target=$api/" "$ini" >"$ini.new"
   mv "$ini.new" "$ini"
-  echo "target=$api" >>"$ANDROID_AVD_HOME/$name.avd/config.ini"
+  # It also turns the graphics chip off, and the emulator then draws with the CPU, on several cores
+  local config=$ANDROID_AVD_HOME/$name.avd/config.ini
+  grep -v -E '^(target|hw\.gpu\.enabled|hw\.gpu\.mode) *=' "$config" >"$config.new"
+  printf 'target=%s\nhw.gpu.enabled=yes\nhw.gpu.mode=host\n' "$api" >>"$config.new"
+  mv "$config.new" "$config"
 }
 
-# Installs the build on the Simulator, which runs, and turns off the offer to save the password after
-# signing in, which covers the app
-prepare_simulator() {
+start_simulator() {
+  if [[ -z $(simulator_udid) ]]; then
+    create_simulator
+  fi
   local udid
   udid=$(simulator_udid)
+  # Boots it unless it runs, without opening the Simulator app
+  xcrun simctl bootstatus "$udid" -b >/dev/null
   xcrun simctl install "$udid" "$build"
+
+  # Turns off the offer to save the password after signing in, which covers the app. The settings
+  # apply once the process that caches them starts again
   xcrun simctl spawn "$udid" defaults write com.apple.WebUI SavePasswords -bool false
   xcrun simctl spawn "$udid" defaults write com.apple.WebUI AutoFillPasswords -bool false
   xcrun simctl spawn "$udid" defaults write com.apple.Passwords AutoFillPromptDisabled -bool true
-  # Settings apply once the process that caches them starts again
   xcrun simctl spawn "$udid" killall cfprefsd 2>/dev/null || true
 }
 
-android_abi() {
-  if [[ $(uname -m) == arm64 ]]; then echo arm64-v8a; else echo x86_64; fi
-}
-
-# Prints the serial of the running Emulator, such as `emulator-5554`, or nothing when it doesn't run
-emulator_serial() {
+start_emulator() {
+  if [[ ! -e $ANDROID_AVD_HOME/$name.ini ]]; then
+    create_emulator
+  fi
   local serial
-  for serial in $("$adb" devices | sed -nE 's/^(emulator-[0-9]+)[[:space:]]+device$/\1/p'); do
-    if [[ $("$adb" -s "$serial" emu avd name 2>/dev/null | head -1 | tr -d '\r') == "$name" ]]; then
-      echo "$serial"
-      return
+  serial=$(emulator_serial)
+  if [[ -z $serial ]]; then
+    # Detached from this script, which ends once Android has booted
+    nohup "$android_sdk/emulator/emulator" -avd "$name" -no-window -no-audio -no-boot-anim \
+      </dev/null >"${TMPDIR:-/tmp}/$name-emulator.log" 2>&1 &
+    for _ in {1..120}; do
+      serial=$(emulator_serial)
+      [[ -n $serial ]] && break
+      sleep 1
+    done
+    if [[ -z $serial ]]; then
+      echo "The Android Emulator $name didn't start: see ${TMPDIR:-/tmp}/$name-emulator.log" >&2
+      exit 1
     fi
+  fi
+  for _ in {1..180}; do
+    [[ $("$adb" -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]] && break
+    sleep 1
   done
+  # Without the time limit of e2e's own install, which an Emulator that just booted can exceed
+  "$adb" -s "$serial" install -r "$build" >/dev/null
 }
 
-shutdown_devices() {
-  if has_ios; then
-    local udid
-    udid=$(simulator_udid)
-    if [[ -n $udid ]]; then
-      xcrun simctl shutdown "$udid" 2>/dev/null || true
-    fi
-  fi
-  if has_android; then
-    local serial
-    serial=$(emulator_serial)
-    if [[ -n $serial ]]; then
-      "$adb" -s "$serial" emu kill >/dev/null
-      # The emulator takes a few seconds to stop
-      for _ in {1..30}; do
-        "$adb" devices | grep -q "^$serial[[:space:]]" || break
-        sleep 1
-      done
-    fi
+stop_simulator() {
+  local udid
+  udid=$(simulator_udid)
+  if [[ -n $udid ]]; then
+    xcrun simctl shutdown "$udid" 2>/dev/null || true
   fi
 }
 
-case $action in
-  create)
-    if has_ios; then create_simulator; fi
-    if has_android; then create_emulator; fi
-    ;;
-  shutdown)
-    shutdown_devices
-    ;;
-  # Installs the build without the time limit of e2e's own install, which an Emulator that just
-  # booted can exceed
-  prepare)
-    case $build in
-      *.app) prepare_simulator ;;
-      *.apk) "$adb" -s "$(emulator_serial)" install -r "$build" >/dev/null ;;
-    esac
-    ;;
-  delete)
-    shutdown_devices
-    if has_ios; then
+stop_emulator() {
+  local serial
+  serial=$(emulator_serial)
+  if [[ -n $serial ]]; then
+    "$adb" -s "$serial" emu kill >/dev/null
+    # The emulator takes a few seconds to stop
+    for _ in {1..30}; do
+      "$adb" devices | grep -q "^$serial[[:space:]]" || break
+      sleep 1
+    done
+  fi
+}
+
+case $action/$platform in
+  start/ios) start_simulator ;;
+  start/android) start_emulator ;;
+  stop/ios) stop_simulator ;;
+  stop/android) stop_emulator ;;
+  # Skips the platforms whose tools aren't installed
+  delete/*)
+    if xcrun simctl help >/dev/null 2>&1; then
+      stop_simulator
       udid=$(simulator_udid)
       if [[ -n $udid ]]; then
         xcrun simctl delete "$udid"
       fi
     fi
-    if has_android && [[ -e $ANDROID_AVD_HOME/$name.ini ]]; then
-      "$avdmanager" delete avd --name "$name" >/dev/null 2>&1
+    if [[ -x $adb ]]; then
+      stop_emulator
+    fi
+    if [[ -e $ANDROID_AVD_HOME/$name.ini ]]; then
+      rm -rf "$ANDROID_AVD_HOME/$name.avd" "$ANDROID_AVD_HOME/$name.ini"
     fi
     ;;
 esac

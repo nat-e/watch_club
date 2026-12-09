@@ -61,15 +61,6 @@ export async function runScript(
   }
 }
 
-/** Runs the repository's script with the worktree's settings, and shows its warnings. */
-export function runScriptSync(script: string, args: string[]): void {
-  execFileSync(path.join(ROOT, script), args, {
-    cwd: ROOT,
-    env: ENVIRONMENT,
-    stdio: ['ignore', 'ignore', 'inherit'],
-  });
-}
-
 /** Returns the worktree's setting, or throws with the line to add to `.env` when it has none. */
 function setting(name: string): string {
   const value = ENVIRONMENT[name];
