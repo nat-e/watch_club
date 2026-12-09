@@ -75,7 +75,13 @@ export function sourceLabels(
 
 /** Returns the last folders of a path, such as `catalog/movies` for 2. */
 function lastFolders(path: string, count: number): string {
-  return path.split('/').filter(Boolean).slice(-count).join('/') || path;
+  return (
+    path
+      .split('/')
+      .filter(folder => folder !== '')
+      .slice(-count)
+      .join('/') || path
+  );
 }
 
 /** Returns a URL's host and port, such as `localhost:7878`, or the URL when it isn't one. */

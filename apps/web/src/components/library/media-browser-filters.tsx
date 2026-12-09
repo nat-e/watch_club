@@ -129,7 +129,7 @@ function SearchInput({search, onSearch}: {search: string; onSearch: (search: str
 /**
  * The Sources whose files the Media Browser keeps, as a row of chips that scrolls: All sources, then
  * each Source by its folder's or app's name, with its full place on hover. The picked one scrolls
- * into view, as when a link of the Sources page picks it.
+ * into view.
  */
 function SourceChips({
   sourceId,
@@ -152,7 +152,6 @@ function SourceChips({
   return (
     <ScrollRow variant="chips" className="min-w-0 max-w-max flex-1 basis-0 @max-md:basis-full">
       <RadioGroup
-        ref={revealChecked}
         aria-label={t($ => $.web.mediaBrowser.source)}
         value={sourceId ?? ALL_SOURCES}
         onValueChange={value => {
@@ -166,7 +165,15 @@ function SourceChips({
         </Radio.Root>
         {labels.map(({source, name, place}) => (
           <Tooltip key={source.id}>
-            <TooltipTrigger render={<Radio.Root value={source.id} className={chipClasses} />}>
+            <TooltipTrigger
+              render={
+                <Radio.Root
+                  ref={source.id === sourceId ? scrollIntoRow : undefined}
+                  value={source.id}
+                  className={chipClasses}
+                />
+              }
+            >
               <SourceTypeIcon type={source.type} className="size-4 shrink-0" />
               {name}
             </TooltipTrigger>
@@ -174,10 +181,13 @@ function SourceChips({
               <span className="font-mono break-all">{place}</span>
               <span className="opacity-75">
                 {mediaTypeNames[source.media_type]}
-                {/* i18next-instrument-ignore: a separator, the same in every language */}
-                {source.import_status && ' · '}
-                {source.import_status &&
-                  t($ => $.web.sources.fileCount, {count: source.import_status.file_count})}
+                {source.import_status && (
+                  <>
+                    {/* i18next-instrument-ignore: a separator, the same in every language */}
+                    {' · '}
+                    {t($ => $.web.sources.fileCount, {count: source.import_status.file_count})}
+                  </>
+                )}
               </span>
             </TooltipContent>
           </Tooltip>
@@ -188,14 +198,25 @@ function SourceChips({
 }
 
 /**
- * Scrolls the row of the radio group to its checked radio, once it shows. A ref callback: React
- * calls it as the group mounts.
+ * Keeps the picked chip in view in its row, centered when it can be, as a link of the Sources page
+ * can pick one past the row's end: as it shows, and again as the row resizes, such as when the
+ * Unmatched count shows beside it. A ref callback, which React calls as the chip becomes the picked
+ * one.
  */
-function revealChecked(group: HTMLElement | null): void {
-  // Once the radios know which one is checked
-  requestAnimationFrame(() => {
-    group
-      ?.querySelector('[aria-checked="true"]')
-      ?.scrollIntoView({block: 'nearest', inline: 'center'});
+function scrollIntoRow(chip: HTMLElement | null): (() => void) | undefined {
+  const track = chip?.closest<HTMLElement>('[data-slot="scroll-row-track"]');
+  if (!(chip && track)) {
+    return undefined;
+  }
+  const observer = new ResizeObserver(() => {
+    const left =
+      chip.getBoundingClientRect().left - track.getBoundingClientRect().left + track.scrollLeft;
+    const centered = left - (track.clientWidth - chip.offsetWidth) / 2;
+    // Within the row's scroll, as the row snaps a scroll past its end back to the start
+    track.scrollLeft = Math.min(Math.max(centered, 0), track.scrollWidth - track.clientWidth);
   });
+  observer.observe(track);
+  return () => {
+    observer.disconnect();
+  };
 }

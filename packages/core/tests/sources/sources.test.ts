@@ -1,9 +1,13 @@
-import type {MediaType, Source} from '@watchclub/api';
+import type {MediaType, ServarrApp, Source} from '@watchclub/api';
 import {describe, expect, it} from 'vitest';
 import {sourceLabels} from '../../src/sources/sources';
 
 /** The names of the apps, as the web app gives them */
-const APP_NAMES = {radarr: 'Radarr', sonarr: 'Sonarr', sportarr: 'Sportarr'};
+const APP_NAMES: Record<ServarrApp, string> = {
+  radarr: 'Radarr',
+  sonarr: 'Sonarr',
+  sportarr: 'Sportarr',
+};
 
 /** Returns a Filesystem Source of the folder, of the Media Type. */
 function folder(id: string, path: string, mediaType: MediaType): Source {
