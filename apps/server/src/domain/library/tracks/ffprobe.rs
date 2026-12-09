@@ -117,14 +117,25 @@ pub(super) async fn read_packets(
         .kill_on_drop(true)
         .spawn()
         .context("failed to run ffprobe")?;
-    let (Some(packets), Some(errors)) = (ffprobe.stdout.take(), ffprobe.stderr.take()) else {
-        anyhow::bail!("ffprobe started without the pipes it was given");
-    };
+    let packets = ffprobe
+        .stdout
+        .take()
+        .expect("ffprobe was spawned with a pipe for its output");
+    let errors = ffprobe
+        .stderr
+        .take()
+        .expect("ffprobe was spawned with a pipe for its errors");
 
     // Both pipes are read at once: ffprobe stops writing its packets once the other fills up
     let read_packets = async {
-        let mut lines = BufReader::new(packets).lines();
-        while let Some(line) = lines.next_line().await? {
+        let mut packets = BufReader::new(packets);
+        // One line holds one packet, and a whole file holds millions of them: they share a buffer
+        let mut line = String::new();
+        loop {
+            line.clear();
+            if packets.read_line(&mut line).await? == 0 {
+                break;
+            }
             if let Some(packet) = packet(&line) {
                 read_packet(packet);
             }
@@ -165,7 +176,7 @@ fn packet(line: &str) -> Option<Packet> {
     let mut size = None;
     let mut position = None;
     let mut is_keyframe = false;
-    for field in line.split('|') {
+    for field in line.trim().split('|') {
         let Some((name, value)) = field.split_once('=') else {
             continue;
         };
