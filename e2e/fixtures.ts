@@ -23,7 +23,11 @@ interface AppFixtures {
    * accessibility, such as an icon, is `screen.getByRole('button', name)` instead.
    */
   button: (label: string | RegExp) => Locator;
-  /** Fills the text field that shows the label, on every target. */
+  /**
+   * Fills the text field that shows the label, on every target. A field named only for
+   * accessibility, such as the mobile app's search bar, is `screen.getByRole('textbox', name)`
+   * instead.
+   */
   fill: (label: string, value: string) => Promise<void>;
   /** Signs in on the sign-in screen with the credentials. */
   signIn: (credentials: {username: string; password: string}) => Promise<void>;
