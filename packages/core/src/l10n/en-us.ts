@@ -32,6 +32,7 @@ export default {
     originalLanguage: 'Original language',
     rating: 'Rating',
     sort: 'Sort',
+    sortAndFilter: 'Sort and filter',
     sortedBy: 'Sort: {{sort}}',
     sorts: {
       bestRated: 'Best rated',

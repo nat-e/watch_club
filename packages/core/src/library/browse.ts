@@ -38,7 +38,7 @@ export const MIN_RATINGS = [6, 7, 8] as const;
 /** A rating Browse keeps the Content rated at least, out of 10. */
 export type MinRating = (typeof MIN_RATINGS)[number];
 
-/** What Browse shows: one Content Type, its filters and its sort. An empty filter keeps everything. */
+/** The Content Type, filters and sort Browse shows. An empty filter keeps everything. */
 export interface BrowseQuery {
   contentType: ContentType;
   /** Keeps the Content with any of these genres */
@@ -67,34 +67,44 @@ export const DEFAULT_BROWSE_QUERY: BrowseQuery = {
   sort: 'recently_added',
 };
 
-/** Every genre, which tells a genre from other text, such as a URL's */
-const GENRES: ReadonlySet<string> = new Set<Genre>([
-  'action',
-  'adventure',
-  'animation',
-  'comedy',
-  'crime',
-  'documentary',
-  'drama',
-  'family',
-  'fantasy',
-  'history',
-  'horror',
-  'kids',
-  'music',
-  'mystery',
-  'news',
-  'politics',
-  'reality',
-  'romance',
-  'science_fiction',
-  'soap',
-  'talk',
-  'thriller',
-  'tv_movie',
-  'war',
-  'western',
-]);
+/**
+ * Every genre, as keys, which tells a genre from other text, such as a URL's. A record, so that a
+ * genre the API adds fails to compile until it's here
+ */
+const GENRES: Record<Genre, true> = {
+  action: true,
+  adventure: true,
+  animation: true,
+  comedy: true,
+  crime: true,
+  documentary: true,
+  drama: true,
+  family: true,
+  fantasy: true,
+  history: true,
+  horror: true,
+  kids: true,
+  music: true,
+  mystery: true,
+  news: true,
+  politics: true,
+  reality: true,
+  romance: true,
+  // biome-ignore lint/style/useNamingConvention: the API's genres are snake_case
+  science_fiction: true,
+  soap: true,
+  talk: true,
+  thriller: true,
+  // biome-ignore lint/style/useNamingConvention: the API's genres are snake_case
+  tv_movie: true,
+  war: true,
+  western: true,
+};
+
+/** Returns whether `value` is a genre. */
+function isGenre(value: unknown): value is Genre {
+  return typeof value === 'string' && Object.hasOwn(GENRES, value);
+}
 
 /**
  * Returns the query that loosely typed values describe, such as a URL's, without the values that
@@ -104,9 +114,7 @@ export function parseBrowseQuery(values: Record<string, unknown>): BrowseQuery {
   const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
   return {
     contentType: LIBRARY_CONTENT_TYPES.find(type => type === values.contentType) ?? 'movie',
-    genres: list(values.genres).filter(
-      (genre): genre is Genre => typeof genre === 'string' && GENRES.has(genre),
-    ),
+    genres: list(values.genres).filter(genre => isGenre(genre)),
     decades: list(values.decades).filter(
       (decade): decade is number => Number.isInteger(decade) && Number(decade) % 10 === 0,
     ),

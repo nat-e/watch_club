@@ -1,7 +1,7 @@
 import {type BrowseQuery, DEFAULT_BROWSE_QUERY} from '@watchclub/core/library/browse';
 import {createContext, type ReactNode, use, useState} from 'react';
 
-/** What Browse shows, and the function that changes it. */
+/** The query Browse shows, and the function that changes it. */
 interface BrowseQueryState {
   query: BrowseQuery;
   setQuery: (query: BrowseQuery) => void;
@@ -18,7 +18,7 @@ export function BrowseQueryProvider({children}: {children: ReactNode}) {
   return <BrowseQueryContext value={{query, setQuery}}>{children}</BrowseQueryContext>;
 }
 
-/** Returns what Browse shows, and the function that changes it. */
+/** Returns the query Browse shows, and the function that changes it. */
 export function useBrowseQuery(): BrowseQueryState {
   const state = use(BrowseQueryContext);
   if (state === null) {

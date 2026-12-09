@@ -16,7 +16,7 @@ export default function BrowseLayout() {
         <Stack.Screen name="browse" options={{title: t($ => $.core.browse.title)}} />
         <Stack.Screen
           name="browse-filters"
-          options={{title: t($ => $.core.browse.filters), presentation: 'modal'}}
+          options={{title: t($ => $.core.browse.sortAndFilter), presentation: 'modal'}}
         />
         <Stack.Screen
           name="search"

@@ -34,6 +34,7 @@ export default {
     originalLanguage: 'Langue originale',
     rating: 'Note',
     sort: 'Tri',
+    sortAndFilter: 'Trier et filtrer',
     sortedBy: 'Tri : {{sort}}',
     sorts: {
       bestRated: 'Mieux notés',

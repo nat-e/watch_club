@@ -94,7 +94,7 @@ export function LibraryPosters({
   );
 }
 
-/** What Browse shows when nothing matches its filters, with a button that clears them. */
+/** The message Browse shows when nothing matches its filters, with a button that clears them. */
 function NoMatch({onClearFilters}: {onClearFilters: () => void}) {
   const {t} = useTranslation('core');
   return (
@@ -113,7 +113,7 @@ function NoMatch({onClearFilters}: {onClearFilters: () => void}) {
   );
 }
 
-/** What Browse shows when the Library has no Content of the type. */
+/** The message Browse shows when the Library has no Content of the type. */
 function EmptyLibrary({contentType}: {contentType: ContentType}) {
   const {title, description} = useEmptyLibraryText(contentType);
   const Icon = CONTENT_TYPE_ICONS[contentType];

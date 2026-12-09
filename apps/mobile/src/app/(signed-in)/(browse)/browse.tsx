@@ -76,7 +76,7 @@ function HeaderButton({
   icon,
   onPress,
 }: {
-  /** What it does, which screen readers announce */
+  /** Its action, which screen readers announce */
   label: string;
   icon: {ios: SFSymbol; android: AndroidSymbol};
   onPress: () => void;
