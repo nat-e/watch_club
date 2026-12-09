@@ -59,8 +59,8 @@ pub(super) fn read_keyframes(
     path: &Path,
     video_track: VideoTrackPlace,
 ) -> anyhow::Result<Vec<Keyframe>> {
-    let mut file = FileReader::open(path)?;
-    let header = read_header(&mut file)?;
+    let file = FileReader::open(path)?;
+    let header = read_header(&file)?;
 
     let video_tracks: Vec<&TrackHeader> = header
         .tracks
@@ -73,9 +73,9 @@ pub(super) fn read_keyframes(
     // gigabyte alone
     let chunks = if track.indexes.is_empty() {
         let idx1 = header.idx1.context("the file indexes none of its chunks")?;
-        read_idx1(&mut file, idx1, track.number)?
+        read_idx1(&file, idx1, track.number)?
     } else {
-        read_open_dml_indexes(&mut file, track)?
+        read_open_dml_indexes(&file, track)?
     };
 
     Ok(keyframes_of(frames_of(chunks, track.frame_duration)))
@@ -127,7 +127,7 @@ struct IndexedChunk {
 
 /// Reads the file's header: the `hdrl` list, which holds a header per track, and the `idx1` table
 /// that follows the frames, seeking over the frames themselves.
-fn read_header(file: &mut FileReader) -> anyhow::Result<AviHeader> {
+fn read_header(file: &FileReader) -> anyhow::Result<AviHeader> {
     let riff = read_riff_header(file)?;
 
     let mut header = AviHeader {
@@ -152,7 +152,7 @@ fn read_header(file: &mut FileReader) -> anyhow::Result<AviHeader> {
 /// Returns where the file's first `RIFF` chunk holds its content, which is the file itself: a file
 /// over 1 GB writes the rest of its frames in `RIFF` chunks after it, which its tracks' own
 /// indexes point into.
-fn read_riff_header(file: &mut FileReader) -> anyhow::Result<Chunk> {
+fn read_riff_header(file: &FileReader) -> anyhow::Result<Chunk> {
     let header = file
         .read_at(0, 12)
         .context("the file is too short to be an AVI")?;
@@ -173,10 +173,7 @@ fn read_riff_header(file: &mut FileReader) -> anyhow::Result<Chunk> {
 }
 
 /// Reads the header of each track the `hdrl` list holds, in the order it lists them.
-fn read_track_headers(
-    file: &mut FileReader,
-    header_list: Chunk,
-) -> anyhow::Result<Vec<TrackHeader>> {
+fn read_track_headers(file: &FileReader, header_list: Chunk) -> anyhow::Result<Vec<TrackHeader>> {
     let mut tracks = Vec::new();
 
     let mut position = header_list.start + LIST_TYPE_LENGTH;
@@ -196,7 +193,7 @@ fn read_track_headers(
 /// Reads one track's header: its `strh`, which says what it holds and how long its frames last,
 /// and its `indx` super index, when it has one.
 fn read_track_header(
-    file: &mut FileReader,
+    file: &FileReader,
     track_list: Chunk,
     number: u32,
 ) -> anyhow::Result<TrackHeader> {
@@ -231,7 +228,7 @@ fn read_track_header(
 
 /// Returns where each of the track's `OpenDML` indexes sits in the file, which its super index
 /// points to, or nothing when the chunk holds another kind of index.
-fn read_super_index(file: &mut FileReader, chunk: Chunk) -> anyhow::Result<Vec<u64>> {
+fn read_super_index(file: &FileReader, chunk: Chunk) -> anyhow::Result<Vec<u64>> {
     let Some(entries) =
         read_index_entries(file, chunk, SUPER_INDEX_TYPE, SUPER_INDEX_ENTRY_LENGTH)?
     else {
@@ -249,7 +246,7 @@ fn read_super_index(file: &mut FileReader, chunk: Chunk) -> anyhow::Result<Vec<u
 
 /// Returns the track's frames, as its `OpenDML` indexes list them, in the order they play.
 fn read_open_dml_indexes(
-    file: &mut FileReader,
+    file: &FileReader,
     track: &TrackHeader,
 ) -> anyhow::Result<Vec<IndexedChunk>> {
     let mut chunks = Vec::new();
@@ -282,7 +279,7 @@ fn read_open_dml_indexes(
 /// Returns the entries of an `OpenDML` index, or None when it holds another kind than this one,
 /// such as an index of the fields of each frame.
 fn read_index_entries(
-    file: &mut FileReader,
+    file: &FileReader,
     chunk: Chunk,
     index_type: u8,
     entry_length: usize,
@@ -310,7 +307,7 @@ fn read_index_entries(
 
 /// Returns the track's frames, as the file's `idx1` table lists them, in the order they play.
 fn read_idx1(
-    file: &mut FileReader,
+    file: &FileReader,
     idx1: Chunk,
     track_number: u32,
 ) -> anyhow::Result<Vec<IndexedChunk>> {
@@ -338,7 +335,7 @@ fn read_idx1(
 }
 
 /// Returns what a chunk's header says: what it is, such as `idx1`, and where its content sits.
-fn read_chunk_header(file: &mut FileReader, position: u64) -> anyhow::Result<([u8; 4], Chunk)> {
+fn read_chunk_header(file: &FileReader, position: u64) -> anyhow::Result<([u8; 4], Chunk)> {
     let header = file
         .read_at(position, CHUNK_HEADER_LENGTH)
         .context("the file ends in the middle of a chunk")?;
@@ -354,7 +351,7 @@ fn read_chunk_header(file: &mut FileReader, position: u64) -> anyhow::Result<([u
 /// Returns the kind of list a `LIST` chunk holds, such as `hdrl`, or None for a chunk that isn't
 /// a list.
 fn read_list_type(
-    file: &mut FileReader,
+    file: &FileReader,
     chunk: Chunk,
     name: [u8; 4],
 ) -> anyhow::Result<Option<[u8; 4]>> {

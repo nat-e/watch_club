@@ -56,11 +56,11 @@ pub(super) fn read_keyframes(
 /// seeks: the frames themselves are never read. It fails when the file holds no `moov`, and when
 /// its own is longer than WatchClub reads: a part of it would leave out tracks the file holds.
 fn read_moov(path: &Path) -> anyhow::Result<Vec<u8>> {
-    let mut file = FileReader::open(path)?;
+    let file = FileReader::open(path)?;
 
     let mut position = 0;
     while position < file.size {
-        let (name, length) = read_box_header(&mut file, position)?;
+        let (name, length) = read_box_header(&file, position)?;
         anyhow::ensure!(
             length >= BOX_HEADER_LENGTH,
             "the file holds a box of no size"
@@ -81,7 +81,7 @@ fn read_moov(path: &Path) -> anyhow::Result<Vec<u8>> {
 ///
 /// A box longer than 4 GB writes its length after its name instead, and one that runs to the end
 /// of the file writes none.
-fn read_box_header(file: &mut FileReader, position: u64) -> anyhow::Result<([u8; 4], u64)> {
+fn read_box_header(file: &FileReader, position: u64) -> anyhow::Result<([u8; 4], u64)> {
     let header = file
         .read_at(position, BOX_HEADER_LENGTH)
         .context("the file ends in the middle of a box")?;
