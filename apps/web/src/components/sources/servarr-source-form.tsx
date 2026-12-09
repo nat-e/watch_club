@@ -1,5 +1,11 @@
 import {useMutation} from '@tanstack/react-query';
-import type {QualityProfile, ServarrApp, ServarrChoices} from '@watchclub/api';
+import type {
+  MetadataProfile,
+  QualityProfile,
+  ServarrAppKind,
+  ServarrChoices,
+  SourceConfiguration,
+} from '@watchclub/api';
 import {
   ConnectionRefusedError,
   InvalidServarrConfigurationError,
@@ -25,10 +31,11 @@ import {
 } from '@/components/ui/dialog';
 
 /** The address each app listens at in a usual Docker setup, as an example */
-const URL_EXAMPLES: Record<ServarrApp, string> = {
+const URL_EXAMPLES: Record<ServarrAppKind, string> = {
   radarr: 'http://radarr:7878',
   sonarr: 'http://sonarr:8989',
   sportarr: 'http://sportarr:1867',
+  chaptarr: 'http://chaptarr:8789',
 };
 
 /**
@@ -46,14 +53,14 @@ function apiKeyToSend(credentials: Credentials): string | null {
 }
 
 /**
- * The form of a Radarr, Sonarr or Sportarr Source in a dialog, which creates one of the app, or
- * edits `source`. It connects to the app first, then lets the Instance Administrator choose one of
- * its quality profiles and root folders for the Source's requests.
+ * The form of a Servarr App Source in a dialog, which creates one of the app, or edits `source`. It
+ * connects to the app first, then lets the Instance Administrator choose one of its quality
+ * profiles and root folders for the Source's requests, and one of Chaptarr's metadata profiles.
  */
 export function ServarrSourceForm({
   onSaved,
   ...target
-}: ({app: ServarrApp; source?: never} | {source: ServarrSource; app?: never}) & {
+}: ({app: ServarrAppKind; source?: never} | {source: ServarrSource; app?: never}) & {
   onSaved: () => void;
 }) {
   const {source} = target;
@@ -79,12 +86,13 @@ export function ServarrSourceForm({
     );
   }
   return (
-    <QualityProfileAndRootFolderStep
+    <ProfilesAndRootFolderStep
       app={app}
       source={source}
       credentials={credentials}
       qualityProfiles={choices.quality_profiles}
       rootFolders={choices.root_folders}
+      metadataProfiles={choices.metadata_profiles}
       onBack={() => {
         setChoices(null);
       }}
@@ -103,7 +111,7 @@ function ConnectionStep({
   credentials,
   onConnected,
 }: {
-  app: ServarrApp;
+  app: ServarrAppKind;
   source?: ServarrSource;
   credentials: Credentials;
   onConnected: (credentials: Credentials, choices: ServarrChoices) => void;
@@ -212,23 +220,26 @@ function ConnectionStep({
 
 /**
  * The second step: the quality profile and root folder of the Source's requests, among the app's,
- * and where WatchClub sees the root folder.
+ * Chaptarr's metadata profile, and where WatchClub sees the root folder.
  */
-function QualityProfileAndRootFolderStep({
+function ProfilesAndRootFolderStep({
   app,
   source,
   credentials,
   qualityProfiles,
   rootFolders,
+  metadataProfiles,
   onBack,
   onSaved,
 }: {
-  app: ServarrApp;
+  app: ServarrAppKind;
   source?: ServarrSource;
   credentials: Credentials;
   qualityProfiles: QualityProfile[];
   /** Their paths, as the app sees them */
   rootFolders: string[];
+  /** Chaptarr's, or null for the apps without */
+  metadataProfiles: MetadataProfile[] | null;
   onBack: () => void;
   onSaved: () => void;
 }) {
@@ -247,10 +258,18 @@ function QualityProfileAndRootFolderStep({
     savedRootFolder !== undefined && rootFolders.includes(savedRootFolder)
       ? savedRootFolder
       : (rootFolders[0] ?? null);
+  const metadataProfileIds = (metadataProfiles ?? []).map(profile => profile.id);
+  const savedMetadataProfileId =
+    source?.type === 'chaptarr' ? source.metadata_profile.id : undefined;
+  const metadataProfileId =
+    savedMetadataProfileId !== undefined && metadataProfileIds.includes(savedMetadataProfileId)
+      ? savedMetadataProfileId
+      : (metadataProfileIds[0] ?? null);
   const form = useAppForm({
     defaultValues: {
       qualityProfileId,
       rootFolderPath,
+      metadataProfileId,
       localRootFolderPath: source?.local_root_folder_path ?? '',
     },
     validators: [
@@ -265,6 +284,9 @@ function QualityProfileAndRootFolderStep({
           if (value.rootFolderPath === null) {
             errors.fields.rootFolderPath = errorMessages.noRootFolders(app);
           }
+          if (metadataProfiles !== null && value.metadataProfileId === null) {
+            errors.fields.metadataProfileId = errorMessages.noMetadataProfiles(app);
+          }
           return errors;
         },
       },
@@ -275,20 +297,30 @@ function QualityProfileAndRootFolderStep({
         return null;
       }
       const localRootFolderPath = value.localRootFolderPath.trim();
+      // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+      const common = {
+        url: credentials.url,
+        api_key: apiKeyToSend(credentials),
+        quality_profile: qualityProfile,
+        root_folder_path: value.rootFolderPath,
+        local_root_folder_path: localRootFolderPath === '' ? null : localRootFolderPath,
+      };
+      // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+      let configuration: SourceConfiguration;
+      if (app === 'chaptarr') {
+        const metadataProfile = metadataProfiles?.find(
+          profile => profile.id === value.metadataProfileId,
+        );
+        if (metadataProfile === undefined) {
+          return null;
+        }
+        // biome-ignore lint/style/useNamingConvention: the API's field is snake_case
+        configuration = {type: app, ...common, metadata_profile: metadataProfile};
+      } else {
+        configuration = {type: app, ...common};
+      }
       try {
-        await save.mutateAsync({
-          // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
-          configuration: {
-            type: app,
-            url: credentials.url,
-            api_key: apiKeyToSend(credentials),
-            quality_profile: qualityProfile,
-            root_folder_path: value.rootFolderPath,
-            local_root_folder_path: localRootFolderPath === '' ? null : localRootFolderPath,
-          },
-          // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
-          id: source?.id,
-        });
+        await save.mutateAsync({configuration, id: source?.id});
       } catch (error) {
         if (!(error instanceof InvalidServarrConfigurationError)) {
           return createValidationError(t($ => $.core.errors.somethingWentWrong));
@@ -349,6 +381,23 @@ function QualityProfileAndRootFolderStep({
               />
             )}
           </form.Field>
+          {metadataProfiles !== null && (
+            <form.Field name="metadataProfileId">
+              {field => (
+                <SelectField
+                  label={t($ => $.web.sources.servarrForm.metadataProfile)}
+                  description={t($ => $.web.sources.servarrForm.metadataProfileHint)}
+                  error={field.errors[0]?.message}
+                  options={metadataProfiles.map(profile => ({
+                    value: profile.id,
+                    label: profile.name,
+                  }))}
+                  value={field.value}
+                  onChange={field.handleChange}
+                />
+              )}
+            </form.Field>
+          )}
           <form.Subscribe selector={state => state.values.rootFolderPath}>
             {rootFolder => (
               <form.Field name="localRootFolderPath">

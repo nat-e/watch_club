@@ -225,6 +225,9 @@ export default {
       sportsEvent: 'Sports event',
       tvShowEpisode: 'TV show episode',
     },
+    metadataProfileErrors: {
+      noneInApp: '{{app}} has no metadata profiles. Add one in {{app}}, then connect again.',
+    },
     none: 'No {{type}} sources yet',
     qualityProfileErrors: {
       noneInApp: '{{app}} has no quality profiles. Add one in {{app}}, then connect again.',
@@ -251,6 +254,9 @@ export default {
       localRootFolder: 'Path in WatchClub (optional)',
       localRootFolderHint:
         'WatchClub needs to reach this folder to play its files. If it sees the folder at another path, for example in Docker, enter that path.',
+      metadataProfile: 'Metadata profile',
+      metadataProfileHint:
+        "Which of an author's books Chaptarr keeps when it adds the author for a request.",
       qualityProfile: 'Quality profile',
       qualityProfileHint: 'The quality used for requests sent to this source.',
       rootFolder: 'Root folder',
@@ -261,6 +267,11 @@ export default {
     },
     title: 'Sources',
     types: {
+      chaptarr: {
+        description: 'Import ebooks from Chaptarr, and send it book requests.',
+        empty: 'Connect a Chaptarr server to import ebooks and fulfill book requests.',
+        name: 'Chaptarr',
+      },
       filesystem: {
         description: 'Import media from a directory on your hard drive or a remote filesystem.',
         empty: 'Configure a Filesystem source to scan a directory for media.',

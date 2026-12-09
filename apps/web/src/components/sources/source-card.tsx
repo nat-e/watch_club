@@ -31,8 +31,8 @@ import {
 
 /**
  * A Source on the Sources page: its folder or its app's address, its Media Type, the quality
- * profile and root folder of its requests, and what its imports brought in, with a menu to run an
- * import, edit it or delete it.
+ * profile and root folder of its requests, Chaptarr's metadata profile, and what its imports
+ * brought in, with a menu to run an import, edit it or delete it.
  */
 export function SourceCard({source}: {source: Source}) {
   const {t} = useTranslation('web');
@@ -60,6 +60,12 @@ export function SourceCard({source}: {source: Source}) {
                 {source.root_folder_path}
               </Badge>
             </>
+          )}
+          {source.type === 'chaptarr' && (
+            <Badge variant="muted">
+              <icons.ListFilterIcon />
+              {source.metadata_profile.name}
+            </Badge>
           )}
           {importStatus?.is_importing === true && (
             <Badge variant="muted">

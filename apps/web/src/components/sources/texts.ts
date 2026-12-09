@@ -2,7 +2,7 @@
  * The texts of Sources in the app's language: the names of their types and Media Types, and the
  * errors in their Source Configuration.
  */
-import type {ConnectionError, FolderError, MediaType, ServarrApp} from '@watchclub/api';
+import type {ConnectionError, FolderError, MediaType, ServarrAppKind} from '@watchclub/api';
 import type {SourceType} from '@watchclub/core/sources/sources';
 import {useTranslation} from 'react-i18next';
 
@@ -39,6 +39,11 @@ export function useSourceTypeTexts(): Record<SourceType, SourceTypeTexts> {
       description: t($ => $.web.sources.types.sportarr.description),
       empty: t($ => $.web.sources.types.sportarr.empty),
     },
+    chaptarr: {
+      name: t($ => $.web.sources.types.chaptarr.name),
+      description: t($ => $.web.sources.types.chaptarr.description),
+      empty: t($ => $.web.sources.types.chaptarr.empty),
+    },
   };
 }
 
@@ -70,7 +75,7 @@ export function useErrorMessages() {
       }
     },
 
-    connection(error: ConnectionError, app: ServarrApp): string {
+    connection(error: ConnectionError, app: ServarrAppKind): string {
       const name = typeTexts[app].name;
       switch (error.code) {
         case 'invalid_servarr_url':
@@ -87,13 +92,18 @@ export function useErrorMessages() {
     },
 
     /** Returns the message that the app has no quality profile to choose. */
-    noQualityProfiles(app: ServarrApp): string {
+    noQualityProfiles(app: ServarrAppKind): string {
       return t($ => $.web.sources.qualityProfileErrors.noneInApp, {app: typeTexts[app].name});
     },
 
     /** Returns the message that the app has no root folder to choose. */
-    noRootFolders(app: ServarrApp): string {
+    noRootFolders(app: ServarrAppKind): string {
       return t($ => $.web.sources.rootFolderErrors.noneInApp, {app: typeTexts[app].name});
+    },
+
+    /** Returns the message that Chaptarr has no metadata profile to choose. */
+    noMetadataProfiles(app: ServarrAppKind): string {
+      return t($ => $.web.sources.metadataProfileErrors.noneInApp, {app: typeTexts[app].name});
     },
   };
 }

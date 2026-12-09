@@ -233,6 +233,10 @@ export default {
       sportsEvent: 'Événement sportif',
       tvShowEpisode: 'Épisode de série',
     },
+    metadataProfileErrors: {
+      noneInApp:
+        '{{app}} ne propose aucun profil de métadonnées. Ajoute-en un dans {{app}}, puis relance la connexion.',
+    },
     none: 'Aucune source {{type}} pour le moment',
     qualityProfileErrors: {
       noneInApp:
@@ -261,6 +265,9 @@ export default {
       localRootFolder: 'Chemin dans WatchClub (facultatif)',
       localRootFolderHint:
         "WatchClub doit accéder à ce dossier pour lire ses fichiers. S'il le voit à un autre chemin, par exemple avec Docker, saisis ce chemin.",
+      metadataProfile: 'Profil de métadonnées',
+      metadataProfileHint:
+        "Les livres d'un auteur que Chaptarr garde quand il l'ajoute pour une demande.",
       qualityProfile: 'Profil de qualité',
       qualityProfileHint: 'La qualité utilisée pour les demandes envoyées à cette source.',
       rootFolder: 'Dossier racine',
@@ -271,6 +278,13 @@ export default {
     },
     title: 'Sources',
     types: {
+      chaptarr: {
+        description:
+          'Importe des livres numériques depuis Chaptarr et envoie-lui les demandes de livres.',
+        empty:
+          'Connecte un serveur Chaptarr pour importer des livres numériques et traiter les demandes de livres.',
+        name: 'Chaptarr',
+      },
       filesystem: {
         description:
           "Importe des médias depuis un dossier de ton disque dur ou d'un système de fichiers distant.",

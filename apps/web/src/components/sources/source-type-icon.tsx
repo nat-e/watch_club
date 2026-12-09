@@ -1,6 +1,7 @@
-import type {ServarrApp} from '@watchclub/api';
+import type {ServarrAppKind} from '@watchclub/api';
 import type {SourceType} from '@watchclub/core/sources/sources';
 import {HardDriveIcon} from 'lucide-react';
+import chaptarrLogo from '@/components/sources/logos/chaptarr.png';
 import radarrLogo from '@/components/sources/logos/radarr.svg';
 import sonarrLogo from '@/components/sources/logos/sonarr.svg';
 import sportarrLogo from '@/components/sources/logos/sportarr.webp';
@@ -9,10 +10,11 @@ import sportarrLogo from '@/components/sources/logos/sportarr.webp';
  * The logo of each app, from its repository. Radarr's is the one its dark theme shows, as the
  * other one is dark too.
  */
-const LOGOS: Record<ServarrApp, string> = {
+const LOGOS: Record<ServarrAppKind, string> = {
   radarr: radarrLogo,
   sonarr: sonarrLogo,
   sportarr: sportarrLogo,
+  chaptarr: chaptarrLogo,
 };
 
 /**
