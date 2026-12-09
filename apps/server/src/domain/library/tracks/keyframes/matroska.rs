@@ -13,7 +13,12 @@
 //! bytes hold the other tracks too. The bit rates the file states take them out, when they're
 //! worth trusting.
 
-use std::{fs::File, io::BufReader, path::Path, time::Duration};
+use std::{
+    fs::File,
+    io::{self, BufReader, Read, Seek, SeekFrom},
+    path::Path,
+    time::Duration,
+};
 
 use anyhow::Context;
 use mkv_element::{
@@ -22,6 +27,10 @@ use mkv_element::{
 };
 
 use super::{Keyframe, StatedBitRates, VideoTrackPlace, as_f64};
+
+/// The jumps through a file that reading its index may take: one per element of its Segment, and
+/// one over its Clusters, where a thousand is already a file WatchClub would rather skip
+const MAX_JUMPS: u32 = 1_000;
 
 /// How far the bit rates a file states may be from the one its Cues count, as a share of it, for
 /// them to say what each track takes up: ffmpeg keeps the tags of a track it re-encodes, which then
@@ -48,8 +57,12 @@ pub(super) fn read_keyframes(
         .context("failed to measure the video")?
         .len();
 
-    let view = MatroskaView::new(&mut BufReader::new(file))
-        .context("failed to read the file's Matroska elements")?;
+    let mut reader = BufReader::new(JumpingReader {
+        file,
+        jumps_left: MAX_JUMPS,
+    });
+    let view =
+        MatroskaView::new(&mut reader).context("failed to read the file's Matroska elements")?;
     // A Matroska file holds one Segment, but for the rare ones linked together, whose first holds
     // the video ffprobe read
     let segment = view
@@ -261,6 +274,34 @@ fn without_the_other_tracks(
     Some(video_keyframes)
 }
 
+/// A file being read element by element, which gives up once it has jumped through it too many
+/// times.
+///
+/// `mkv-element` reaches what follows a file's Clusters by jumping where its `SeekHead` points,
+/// and takes the first place it gives after the first Cluster. A file that points one at a later
+/// Cluster sends it back there for ever, with no error and no end, so the jumps are counted: such
+/// a file fails like any other whose index can't be read.
+struct JumpingReader {
+    file: File,
+    jumps_left: u32,
+}
+
+impl Read for JumpingReader {
+    fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+        self.file.read(bytes)
+    }
+}
+
+impl Seek for JumpingReader {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        self.jumps_left = self
+            .jumps_left
+            .checked_sub(1)
+            .ok_or_else(|| io::Error::other("the file sends its reader round its own elements"))?;
+        self.file.seek(to)
+    }
+}
+
 /// Returns the bytes left once the other tracks are out, rounded to whole bytes.
 #[expect(
     clippy::cast_possible_truncation,
@@ -275,7 +316,7 @@ fn rounded_bytes(bytes: f64) -> u64 {
 mod tests {
     use std::io::Write;
 
-    use mkv_element::io::blocking_impl::WriteTo;
+    use mkv_element::{io::blocking_impl::WriteTo, prelude::Seek as SeekEntry};
     use tempfile::{NamedTempFile, TempDir};
 
     use super::{super::test_videos, *};
@@ -337,16 +378,22 @@ mod tests {
         /// content, which its last Keyframe holds the bytes up to.
         fn write_with_cues(mut self, cue_points: &[Vec<u8>]) -> (NamedTempFile, u64) {
             let cues_at = u32::try_from(self.content.len()).unwrap();
-            self.content[self.cues_place_at..][..SEEK_POSITION_LENGTH]
-                .copy_from_slice(&cues_at.to_be_bytes());
             self.content.extend(element(Cues::ID, &cue_points.concat()));
+            self.points_the_seek_head_at(cues_at)
+        }
+
+        /// Writes the file with its `SeekHead` pointing at this place in the Segment's content,
+        /// and returns it with that place.
+        fn points_the_seek_head_at(mut self, place: u32) -> (NamedTempFile, u64) {
+            self.content[self.cues_place_at..][..SEEK_POSITION_LENGTH]
+                .copy_from_slice(&place.to_be_bytes());
 
             let mut file = NamedTempFile::new().unwrap();
             file.write_all(&encoded(&Ebml::default())).unwrap();
             file.write_all(&element(Segment::ID, &self.content))
                 .unwrap();
             file.flush().unwrap();
-            (file, u64::from(cues_at))
+            (file, u64::from(place))
         }
     }
 
@@ -405,7 +452,7 @@ mod tests {
     fn seek_head_to_the_cues(cues_at: u32) -> Vec<u8> {
         let mut seek = element(SeekId::ID, &CUES_ID.to_be_bytes());
         seek.extend(element(SeekPosition::ID, &cues_at.to_be_bytes()));
-        element(SeekHead::ID, &element(Seek::ID, &seek))
+        element(SeekHead::ID, &element(SeekEntry::ID, &seek))
     }
 
     /// An element: its ID, how long its content is, and the content.
@@ -567,6 +614,18 @@ mod tests {
         let path = test_videos::write_to_a_pipe(folder.path(), "recorded.mkv", 2);
 
         assert!(keyframes(&path, 0, 1).is_err());
+    }
+
+    #[test]
+    fn fails_for_a_file_that_sends_its_reader_round_its_own_clusters() {
+        // A file whose SeekHead points at a Cluster rather than at what follows them: a reader
+        // that jumps there finds a Cluster again, and would go round for ever
+        let mut segment = SegmentBuilder::with_tracks(vec![video_track(1)]);
+        segment.add_cluster(200);
+        let second_cluster = u32::try_from(segment.add_cluster(200)).unwrap();
+        let (file, _) = segment.points_the_seek_head_at(second_cluster);
+
+        assert!(keyframes(file.path(), 0, 1).is_err());
     }
 
     #[test]
