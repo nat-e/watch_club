@@ -1,6 +1,6 @@
-//! Servarr App Sources: creating and updating them, without calling the app, and the API key they
-//! keep encrypted. `connection` tests the connection to the apps, `downloads` the downloads that
-//! Content Requests ask Radarr and Chaptarr for, and `chaptarr` Chaptarr's own calls.
+//! Automation App Sources: creating and updating them, without calling the app, and the API key
+//! they keep encrypted. `connection` tests the connection to the apps, `downloads` the downloads
+//! that Content Requests ask Radarr and Chaptarr for, and `chaptarr` Chaptarr's own calls.
 
 mod chaptarr;
 mod connection;

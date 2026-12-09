@@ -244,9 +244,9 @@ async fn delete_source(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Tests the connection to a Servarr App, for a new Source: checks that the app answers at the URL,
-/// takes the API key and is a version WatchClub works with, then returns its quality profiles and
-/// root folders, and Chaptarr's metadata profiles.
+/// Tests the connection to an Automation App, for a new Source: checks that the app answers at the
+/// URL, takes the API key and is a version WatchClub works with, then returns its quality profiles
+/// and root folders, and Chaptarr's metadata profiles.
 #[utoipa::path(
     post,
     path = "/sources/test-servarr-connection",
@@ -267,9 +267,9 @@ async fn test_new_source_servarr_connection(
     Ok(Json(choices))
 }
 
-/// Tests the connection to the app of a Servarr App Source, at the URL and with the API key in the
-/// request, or else the Source's saved one, as for a new Source, then returns what a new Source's
-/// test returns.
+/// Tests the connection to the app of an Automation App Source, at the URL and with the API key in
+/// the request, or else the Source's saved one, as for a new Source, then returns what a new
+/// Source's test returns.
 #[utoipa::path(
     post,
     path = "/sources/{id}/test-servarr-connection",
@@ -277,7 +277,7 @@ async fn test_new_source_servarr_connection(
     request_body = TestSavedSourceServarrConnectionRequest,
     responses(
         (status = OK, body = ServarrChoices),
-        (status = NOT_FOUND, body = ErrorBody<TestSavedSourceServarrConnectionRequestError>, description = "There's no such Servarr App Source"),
+        (status = NOT_FOUND, body = ErrorBody<TestSavedSourceServarrConnectionRequestError>, description = "There's no such Automation App Source"),
         (status = UNPROCESSABLE_ENTITY, body = ErrorBody<ApiConnectionError>, description = "WatchClub can't call the app with this URL and API key, or the app is older than WatchClub works with"),
     ),
     security(("session_cookie" = ["instance_administrator"]), ("session_token" = ["instance_administrator"])),
@@ -339,7 +339,7 @@ impl From<ImportStatus> for ImportStatusResponse {
     }
 }
 
-/// A Servarr App Source, with its Source Configuration.
+/// A Automation App Source, with its Source Configuration.
 #[derive(Serialize, ToSchema)]
 #[schema(as = ServarrSource)]
 struct ServarrSourceResponse {
@@ -360,7 +360,7 @@ struct ServarrSourceResponse {
     import_status: Option<ImportStatusResponse>,
 }
 
-/// A Chaptarr Source, with its Source Configuration: a Servarr App Source's, and its metadata
+/// A Chaptarr Source, with its Source Configuration: an Automation App Source's, and its metadata
 /// profile.
 #[derive(Serialize, ToSchema)]
 #[schema(as = ChaptarrSource)]
@@ -439,7 +439,7 @@ enum SourceConfigurationBody {
     Chaptarr(ChaptarrConfigurationBody),
 }
 
-/// The Source Configuration the Instance Administrator enters for a Servarr App Source.
+/// The Source Configuration the Instance Administrator enters for an Automation App Source.
 #[derive(Deserialize, ToSchema)]
 #[schema(as = ServarrConfiguration)]
 struct ServarrConfigurationBody {
@@ -459,8 +459,8 @@ struct ServarrConfigurationBody {
     local_root_folder_path: Option<String>,
 }
 
-/// The Source Configuration the Instance Administrator enters for a Chaptarr Source: a Servarr App
-/// Source's, and a metadata profile.
+/// The Source Configuration the Instance Administrator enters for a Chaptarr Source: an Automation
+/// App Source's, and a metadata profile.
 #[derive(Deserialize, ToSchema)]
 #[schema(as = ChaptarrConfiguration)]
 struct ChaptarrConfigurationBody {
@@ -497,9 +497,9 @@ impl SourceConfigurationBody {
 }
 
 impl ServarrConfigurationBody {
-    /// Returns the app's configuration, which `configuration` makes of what every app's has, and the
-    /// API key, if any, once WatchClub found the local root folder and parsed the URL. Doesn't call
-    /// the app: the Instance Administrator chose the profiles and root folder among those
+    /// Returns the app's configuration, which `configuration` makes of what every app's has, and
+    /// the API key, if any, once WatchClub found the local root folder and parsed the URL. Doesn't
+    /// call the app: the Instance Administrator chose the profiles and root folder among those
     /// `servarr::test_connection` listed.
     async fn parse(
         self,
@@ -529,7 +529,7 @@ impl ServarrConfigurationBody {
     }
 }
 
-/// A Servarr App to test the connection to, for a new Source.
+/// A Automation App to test the connection to, for a new Source.
 #[derive(Deserialize, ToSchema)]
 #[schema(as = ServarrConnection)]
 struct TestNewSourceServarrConnectionRequest {
@@ -623,11 +623,11 @@ impl From<FolderError> for ApiFolderError {
     }
 }
 
-/// The failures of a request to test the connection to a Servarr App Source's app.
+/// The failures of a request to test the connection to an Automation App Source's app.
 #[derive(Debug, Serialize, ToSchema, thiserror::Error)]
 #[serde(tag = "code", rename_all = "snake_case")]
 enum TestSavedSourceServarrConnectionRequestError {
-    #[error("no such Servarr App Source")]
+    #[error("no such Automation App Source")]
     NotFound,
     /// Answers as its `ApiConnectionError`
     #[error(transparent)]
@@ -660,7 +660,7 @@ impl IntoResponse for TestSavedSourceServarrConnectionRequestError {
 }
 
 /// The first error WatchClub found in the Source Configuration the Instance Administrator entered
-/// for a Servarr App Source: the part to change, and why.
+/// for an Automation App Source: the part to change, and why.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema, thiserror::Error)]
 #[serde(tag = "part", rename_all = "snake_case")]
 #[schema(as = ServarrConfigurationError)]

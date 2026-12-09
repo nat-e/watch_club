@@ -1,6 +1,6 @@
 /**
  * Sources: where WatchClub imports Media Files from, which the Instance Administrator manages. A
- * Filesystem Source is a folder on the server; the others are a Servarr App: Radarr, Sonarr,
+ * Filesystem Source is a folder on the server; the others are an Automation App: Radarr, Sonarr,
  * Sportarr or Chaptarr.
  */
 import {mutationOptions, queryOptions} from '@tanstack/react-query';
@@ -29,10 +29,10 @@ export const FILESYSTEM_MEDIA_TYPES: readonly api.MediaType[] = [
 /** A Filesystem Source: a folder on the server. */
 export type FilesystemSource = Extract<api.Source, {type: 'filesystem'}>;
 
-/** A Servarr App Source: Radarr, Sonarr, Sportarr or Chaptarr. */
+/** A Automation App Source: Radarr, Sonarr, Sportarr or Chaptarr. */
 export type ServarrSource = Extract<api.Source, {type: api.ServarrAppKind}>;
 
-/** Returns whether the Source is a Servarr App, rather than a folder. */
+/** Returns whether the Source is an Automation App, rather than a folder. */
 export function isServarrSource(source: api.Source): source is ServarrSource {
   return source.type !== 'filesystem';
 }
@@ -128,7 +128,7 @@ export class InvalidFilesystemConfigurationError extends Error {
 }
 
 /**
- * The failure of a save whose Servarr App Source Configuration has an error the Instance
+ * The failure of a save whose Automation App Source Configuration has an error the Instance
  * Administrator can fix.
  */
 export class InvalidServarrConfigurationError extends Error {
@@ -140,11 +140,11 @@ export class InvalidServarrConfigurationError extends Error {
 }
 
 /**
- * Tests the connection to a Servarr App, for a new Source: returns its quality profiles and root
- * folders, and Chaptarr's metadata profiles, once the server checked that the app is at the URL,
- * takes the API key and is recent enough. Throws a `ConnectionRefusedError` when it isn't or doesn't, and the API's
- * error for other failures. Named apart from the API client's `testNewSourceServarrConnection`,
- * which doesn't turn its errors into these.
+ * Tests the connection to an Automation App, for a new Source: returns its quality profiles and
+ * root folders, and Chaptarr's metadata profiles, once the server checked that the app is at the
+ * URL, takes the API key and is recent enough. Throws a `ConnectionRefusedError` when it isn't or
+ * doesn't, and the API's error for other failures. Named apart from the API client's
+ * `testNewSourceServarrConnection`, which doesn't turn its errors into these.
  */
 export async function testAppConnection(
   connection: api.ServarrConnection,
@@ -157,7 +157,7 @@ export async function testAppConnection(
 }
 
 /**
- * Tests the connection to the app of the Servarr App Source with `id`, with the connection's API
+ * Tests the connection to the app of the Automation App Source with `id`, with the connection's API
  * key, or else the Source's saved one when it has none. Returns and throws like
  * `testAppConnection`.
  */

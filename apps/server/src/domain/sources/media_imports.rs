@@ -1,9 +1,9 @@
 //! Media Imports: the runs that bring the files of a Source into the Library, one at a time per
 //! Source.
 //!
-//! An import is queued, then a job runs it. It lists what the Source has, from its Servarr App or
-//! its folder, and has the Library bring the files in: `library::media_files::import` reads the new
-//! and changed ones, matches the new ones to the Media they hold, and saves them.
+//! An import is queued, then a job runs it. It lists what the Source has, from its Automation App
+//! or its folder, and has the Library bring the files in: `library::media_files::import` reads the
+//! new and changed ones, matches the new ones to the Media they hold, and saves them.
 //!
 //! `import_downloaded_contents` brings in the files of some Contents, such as requested Books that
 //! Chaptarr just downloaded, at once: it doesn't wait for the Source's import, nor stop one from
@@ -149,8 +149,8 @@ pub async fn run(
 }
 
 /// Brings in the files that the Source's app has for the Content with these IDs, such as requested
-/// Content it just downloaded, without waiting for a Media Import of the Source: Radarr's Movies and
-/// Chaptarr's Books.
+/// Content it just downloaded, without waiting for a Media Import of the Source: Radarr's Movies
+/// and Chaptarr's Books.
 ///
 /// It leaves the Source's other Media Files alone, so it can run beside a Media Import of the
 /// Source, whose saves take turns with its own.
@@ -218,7 +218,7 @@ async fn can_read_folder(folder: &Path) -> bool {
 }
 
 /// Returns the folder the Source's paths are relative to: a Filesystem Source's folder, or the
-/// root folder of a Servarr App Source's app, as WatchClub sees it.
+/// root folder of an Automation App Source's app, as WatchClub sees it.
 fn import_folder(source: &Source) -> &str {
     match source {
         Source::Filesystem { path, .. } => path.as_str(),

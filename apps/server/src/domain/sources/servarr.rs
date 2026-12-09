@@ -1,7 +1,7 @@
-//! Servarr Apps: Radarr, Sonarr, Sportarr and Chaptarr, which a Source can be. This module has their
-//! kinds and their Source Configuration, creates and updates their Sources, and tests the connection
-//! to an app: that it answers at a URL and takes an API key, with the quality profiles, root folders
-//! and metadata profiles the Instance Administrator chooses from.
+//! Automation Apps: Radarr, Sonarr, Sportarr and Chaptarr, which a Source can be. This module has
+//! their kinds and their Source Configuration, creates and updates their Sources, and tests the
+//! connection to an app: that it answers at a URL and takes an API key, with the quality profiles,
+//! root folders and metadata profiles the Instance Administrator chooses from.
 //!
 //! `ServarrApp` runs every call WatchClub makes to a Source's app, through the app's own module:
 //! `radarr`, `sonarr`, `sportarr` or `chaptarr`. Radarr and Chaptarr also download the Content that
@@ -50,7 +50,7 @@ const LIBRARY_TIMEOUT: Duration = Duration::from_secs(60);
 /// first line is limited to 8 KB: 100 IDs take about 1.5 KB
 const ITEMS_PER_CALL: usize = 100;
 
-/// One of the Servarr Apps that a Source can be.
+/// One of the Automation Apps that a Source can be.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ServarrAppKind {
@@ -94,8 +94,8 @@ impl ServarrAppKind {
     }
 
     /// Returns its oldest version that WatchClub works with: Radarr lists the files of several
-    /// Movies in one call from 5.3, Sonarr lists episodes with their files from 4.0.10, and Sportarr
-    /// 4.1.12 and Chaptarr 0.9.1000 are the oldest WatchClub was tested with.
+    /// Movies in one call from 5.3, Sonarr lists episodes with their files from 4.0.10, and
+    /// Sportarr 4.1.12 and Chaptarr 0.9.1000 are the oldest WatchClub was tested with.
     pub const fn minimum_version(self) -> AppVersion {
         match self {
             Self::Radarr => AppVersion::new(5, 3, 0),
@@ -207,8 +207,8 @@ impl CommonServarrConfiguration {
                 .is_some_and(|folder| folder.trim_end_matches('/') == self.root_folder())
     }
 
-    /// Returns the path of a file, as the app sees it, relative to the Source's root folder, or None
-    /// when the app keeps it outside, where WatchClub doesn't look.
+    /// Returns the path of a file, as the app sees it, relative to the Source's root folder, or
+    /// None when the app keeps it outside, where WatchClub doesn't look.
     fn relative_path<'a>(&self, path: &'a str) -> Option<&'a str> {
         path.strip_prefix(self.root_folder())?.strip_prefix('/')
     }
@@ -233,7 +233,7 @@ pub enum ServarrConfiguration {
 }
 
 impl ServarrConfiguration {
-    /// Returns which Servarr App the configuration is for.
+    /// Returns which Automation App the configuration is for.
     pub const fn app_kind(&self) -> ServarrAppKind {
         match self {
             Self::Radarr(_) => ServarrAppKind::Radarr,
@@ -328,11 +328,11 @@ pub enum TestConnectionError {
     },
 }
 
-/// The reason the connection to a Servarr App Source's app wasn't tested.
+/// The reason the connection to an Automation App Source's app wasn't tested.
 #[derive(Debug, thiserror::Error)]
 pub enum TestSavedConnectionError {
-    /// There's no Servarr App Source with the ID
-    #[error("no such Servarr App Source")]
+    /// There's no Automation App Source with the ID
+    #[error("no such Automation App Source")]
     NotFound,
     #[error(transparent)]
     Connection(#[from] TestConnectionError),
@@ -484,7 +484,7 @@ pub async fn test_connection(
     })
 }
 
-/// Tests the connection to the app of the Servarr App Source with this ID, at `url` and with
+/// Tests the connection to the app of the Automation App Source with this ID, at `url` and with
 /// `api_key`, or else with the Source's saved API key, as `test_connection` does.
 #[tracing::instrument(skip_all, fields(source.id = %id))]
 pub async fn test_saved_connection(

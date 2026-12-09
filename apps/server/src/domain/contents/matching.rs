@@ -2,8 +2,8 @@
 //! Metadata Provider of its Content Type.
 //!
 //! Movies and TV Show Episodes, at TMDB, Sports Events, at sportarr.net, and Books, at Hardcover. A
-//! file says what it can of its Content: the Servarr Apps give its IDs and title, or its author, a
-//! file's path gives its title and year, or its author, and sometimes an ID, and a Source Request
+//! file says what it can of its Content: the Automation Apps give its IDs and title, or its author,
+//! a file's path gives its title and year, or its author, and sometimes an ID, and a Source Request
 //! gives the ID of the Content it asked for. Each step below runs when the file says what it needs
 //! and the step before found no Content, as TMDB sometimes no longer knows an ID, such as a
 //! duplicate it deleted. Then `episodes` finds a file's TV Show Episodes among its TV Show's.

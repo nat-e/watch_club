@@ -1,10 +1,10 @@
 //! Sources: where WatchClub imports Media Files from. A Filesystem Source is a folder on the
-//! server; the others are a Servarr App, Radarr, Sonarr, Sportarr or Chaptarr, which downloads the
-//! Content its Source requests. Only the Instance Administrator manages them.
+//! server; the others are an Automation App, Radarr, Sonarr, Sportarr or Chaptarr, which downloads
+//! the Content its Source requests. Only the Instance Administrator manages them.
 //!
 //! This module lists, finds and deletes the Sources of every Source Type. Each type's module,
 //! `filesystem` or `servarr`, creates and updates its own, and `servarr` also tests the connection
-//! to the Servarr Apps and calls them. The `sources` table has a column for each Source
+//! to the Automation Apps and calls them. The `sources` table has a column for each Source
 //! Configuration's setting: each Source Type fills its own, which the table's constraints check.
 //!
 //! `media_imports` brings the files of the Sources that import into WatchClub.
@@ -51,7 +51,7 @@ pub enum SourceType {
 }
 
 impl SourceType {
-    /// Returns the Servarr App that a Source of this type is, or None for a Filesystem Source.
+    /// Returns the Automation App that a Source of this type is, or None for a Filesystem Source.
     const fn app_kind(self) -> Option<ServarrAppKind> {
         match self {
             Self::Filesystem => None,

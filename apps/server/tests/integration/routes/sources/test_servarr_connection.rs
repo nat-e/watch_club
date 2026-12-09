@@ -186,7 +186,7 @@ async fn answers_not_found_for_sources_that_arent_apps(db: PgPool) {
         assert_eq!(response.status, StatusCode::NOT_FOUND, "{uri}");
         assert_eq!(
             response.body,
-            json!({ "code": "not_found", "message": "no such Servarr App Source" }),
+            json!({ "code": "not_found", "message": "no such Automation App Source" }),
             "{uri}"
         );
     }

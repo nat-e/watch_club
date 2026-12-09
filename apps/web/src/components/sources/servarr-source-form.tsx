@@ -53,9 +53,10 @@ function apiKeyToSend(credentials: Credentials): string | null {
 }
 
 /**
- * The form of a Servarr App Source in a dialog, which creates one of the app, or edits `source`. It
- * connects to the app first, then lets the Instance Administrator choose one of its quality
- * profiles and root folders for the Source's requests, and one of Chaptarr's metadata profiles.
+ * The form of an Automation App Source in a dialog, which creates one of the app, or edits
+ * `source`. It connects to the app first, then lets the Instance Administrator choose one of its
+ * quality profiles and root folders for the Source's requests, and one of Chaptarr's metadata
+ * profiles.
  */
 export function ServarrSourceForm({
   onSaved,
@@ -246,7 +247,8 @@ function ProfilesAndRootFolderStep({
   const {t} = useTranslation(['web', 'core']);
   const save = useMutation(saveSourceMutation);
   const errorMessages = useErrorMessages();
-  // The Source's quality profile and root folder when the app still has them, or else its first ones
+  // The Source's quality profile and root folder when the app still has them, or else its first
+  // ones
   const profileIds = qualityProfiles.map(profile => profile.id);
   const savedProfileId = source?.quality_profile.id;
   const qualityProfileId =

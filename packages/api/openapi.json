@@ -5139,7 +5139,7 @@
     },
     "/api/sources/test-servarr-connection": {
       "post": {
-        "summary": "Tests the connection to a Servarr App, for a new Source: checks that the app answers at the URL,\ntakes the API key and is a version WatchClub works with, then returns its quality profiles and\nroot folders, and Chaptarr's metadata profiles.",
+        "summary": "Tests the connection to an Automation App, for a new Source: checks that the app answers at the\nURL, takes the API key and is a version WatchClub works with, then returns its quality profiles\nand root folders, and Chaptarr's metadata profiles.",
         "operationId": "test_new_source_servarr_connection",
         "requestBody": {
           "content": {
@@ -5936,7 +5936,7 @@
     },
     "/api/sources/{id}/test-servarr-connection": {
       "post": {
-        "summary": "Tests the connection to the app of a Servarr App Source, at the URL and with the API key in the\nrequest, or else the Source's saved one, as for a new Source, then returns what a new Source's\ntest returns.",
+        "summary": "Tests the connection to the app of an Automation App Source, at the URL and with the API key in\nthe request, or else the Source's saved one, as for a new Source, then returns what a new\nSource's test returns.",
         "operationId": "test_saved_source_servarr_connection",
         "parameters": [
           {
@@ -6048,7 +6048,7 @@
             }
           },
           "404": {
-            "description": "There's no such Servarr App Source",
+            "description": "There's no such Automation App Source",
             "content": {
               "application/json": {
                 "schema": {
@@ -6791,7 +6791,7 @@
             }
           }
         ],
-        "description": "The Source Configuration the Instance Administrator enters for a Chaptarr Source: a Servarr App\nSource's, and a metadata profile."
+        "description": "The Source Configuration the Instance Administrator enters for a Chaptarr Source: an Automation\nApp Source's, and a metadata profile."
       },
       "ChaptarrSource": {
         "allOf": [
@@ -6811,7 +6811,7 @@
             }
           }
         ],
-        "description": "A Chaptarr Source, with its Source Configuration: a Servarr App Source's, and its metadata\nprofile."
+        "description": "A Chaptarr Source, with its Source Configuration: an Automation App Source's, and its metadata\nprofile."
       },
       "ConnectionError": {
         "oneOf": [
@@ -8582,7 +8582,7 @@
                 }
               }
             ],
-            "description": "The failures of a request to test the connection to a Servarr App Source's app."
+            "description": "The failures of a request to test the connection to an Automation App Source's app."
           },
           {
             "type": "object",
@@ -10496,7 +10496,7 @@
       },
       "ServarrAppKind": {
         "type": "string",
-        "description": "One of the Servarr Apps that a Source can be.",
+        "description": "One of the Automation Apps that a Source can be.",
         "enum": [
           "radarr",
           "sonarr",
@@ -10540,7 +10540,7 @@
       },
       "ServarrConfiguration": {
         "type": "object",
-        "description": "The Source Configuration the Instance Administrator enters for a Servarr App Source.",
+        "description": "The Source Configuration the Instance Administrator enters for an Automation App Source.",
         "required": [
           "url",
           "quality_profile",
@@ -10623,11 +10623,11 @@
             ]
           }
         ],
-        "description": "The first error WatchClub found in the Source Configuration the Instance Administrator entered\nfor a Servarr App Source: the part to change, and why."
+        "description": "The first error WatchClub found in the Source Configuration the Instance Administrator entered\nfor an Automation App Source: the part to change, and why."
       },
       "ServarrConnection": {
         "type": "object",
-        "description": "A Servarr App to test the connection to, for a new Source.",
+        "description": "A Automation App to test the connection to, for a new Source.",
         "required": [
           "type",
           "url",
@@ -10648,7 +10648,7 @@
       },
       "ServarrSource": {
         "type": "object",
-        "description": "A Servarr App Source, with its Source Configuration.",
+        "description": "A Automation App Source, with its Source Configuration.",
         "required": [
           "id",
           "media_type",
@@ -10988,7 +10988,7 @@
             }
           }
         ],
-        "description": "The failures of a request to test the connection to a Servarr App Source's app."
+        "description": "The failures of a request to test the connection to an Automation App Source's app."
       },
       "TextTrack": {
         "type": "object",

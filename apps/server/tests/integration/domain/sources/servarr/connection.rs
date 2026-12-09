@@ -1,4 +1,4 @@
-//! `servarr::test_connection`, which tests the connection to the Servarr Apps: the app it reaches,
+//! `servarr::test_connection`, which tests the connection to the Automation Apps: the app it reaches,
 //! what it reads from it, and which setting it blames when a call fails. And
 //! `servarr::test_saved_connection`, which tests it with a Source's saved API key.
 

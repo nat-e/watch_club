@@ -1,4 +1,4 @@
-//! `ServarrApp`: the client of a Source's Servarr App, which runs every call WatchClub makes to it
+//! `ServarrApp`: the client of a Source's Automation App, which runs every call WatchClub makes to it
 //! through the app's own module, so that its callers don't know the apps.
 
 use std::collections::HashMap;
@@ -21,7 +21,7 @@ use crate::{
     utils::encryption::{EncryptedSecret, EncryptionKey},
 };
 
-/// The Servarr App of a Source, with its Source Configuration and its API key, decrypted, which
+/// The Automation App of a Source, with its Source Configuration and its API key, decrypted, which
 /// runs every call WatchClub makes to it.
 #[derive(Debug)]
 pub struct ServarrApp {
@@ -40,9 +40,9 @@ pub struct ServarrImportCandidate {
 }
 
 impl ServarrApp {
-    /// Returns the app of the Servarr App Source with this ID, from its configuration and API key,
-    /// which it reads at once. Fails when there's no such Source, or when another key encrypted its
-    /// API key, such as before the host changed `ENCRYPTION_KEY`.
+    /// Returns the app of the Automation App Source with this ID, from its configuration and API
+    /// key, which it reads at once. Fails when there's no such Source, or when another key
+    /// encrypted its API key, such as before the host changed `ENCRYPTION_KEY`.
     pub async fn connect(
         db: &Pool,
         encryption_key: &EncryptionKey,
@@ -50,7 +50,7 @@ impl ServarrApp {
         source_id: SourceId,
     ) -> anyhow::Result<Self> {
         let Some(Source::Servarr { configuration, .. }) = sources::get(db, source_id).await? else {
-            bail!("there's no Servarr App Source with this ID");
+            bail!("there's no Automation App Source with this ID");
         };
         let encrypted = sqlx::query_scalar!(
             r#"SELECT api_key_encrypted AS "api_key!: EncryptedSecret" FROM sources WHERE id = $1"#,

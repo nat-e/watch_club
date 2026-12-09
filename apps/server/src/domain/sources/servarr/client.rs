@@ -1,5 +1,6 @@
-//! The client of the Servarr Apps' APIs, which have the same calls to set up a Source, and Chaptarr's
-//! metadata profiles. It calls the app as told: `test_connection` decides what its failures mean.
+//! The client of the Automation Apps' APIs, which have the same calls to set up a Source, and
+//! Chaptarr's metadata profiles. It calls the app as told: `test_connection` decides what its
+//! failures mean.
 
 use secrecy::SecretString;
 use serde::Deserialize;
@@ -7,15 +8,15 @@ use serde::Deserialize;
 use super::{MetadataProfile, QualityProfile, ServarrAppKind};
 use crate::api_client::{ApiClient, ApiCredentials, ApiCredentialsError, ApiUrl, HttpClient};
 
-/// A client of the API of a Servarr App.
+/// A client of the API of an Automation App.
 #[derive(Debug)]
 pub(super) struct ServarrClient {
     api: ApiClient,
 }
 
 impl ServarrClient {
-    /// Returns a client of the API of `app` at `url`, the app's address, which calls it with the API
-    /// key. Makes no call.
+    /// Returns a client of the API of `app` at `url`, the app's address, which calls it with the
+    /// API key. Makes no call.
     pub(super) fn new(
         http_client: &HttpClient,
         app: ServarrAppKind,
