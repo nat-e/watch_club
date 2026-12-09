@@ -1,5 +1,4 @@
-import type {Conversation, UserSummary} from '@watchclub/api';
-import {useCurrentUser} from '@watchclub/core/accounts/current-user';
+import type {Conversation} from '@watchclub/api';
 import {
   MESSAGE_MAX_LENGTH,
   useConversation,
@@ -14,8 +13,6 @@ import {
 } from '@watchclub/core/conversations/thread';
 import {
   isGroup,
-  recipientsOf,
-  useRecipientNames,
   useRecommendedContentFacts,
   useUserName,
 } from '@watchclub/core/conversations/words';
@@ -23,7 +20,7 @@ import {Stack} from 'expo-router';
 import {useHeaderHeight} from 'expo-router/react-navigation';
 import {SymbolView} from 'expo-symbols';
 import {Fragment, useRef} from 'react';
-import {Trans, useTranslation} from 'react-i18next';
+import {useTranslation} from 'react-i18next';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -39,7 +36,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useCSSVariable} from 'uniwind';
 import {openContentScreen} from '@/components/contents/content-screen';
 import {SizedImage} from '@/components/contents/sized-image';
-import {UserAvatar} from '@/components/conversations/user-avatar';
+import {RecommendedIt, UserAvatar} from '@/components/conversations/people';
 import {useAppForm} from '@/components/forms/form';
 import {StatusScreen} from '@/components/layouts/status-screen';
 import {PlayOrRequestButton} from '@/components/requests/play-or-request-button';
@@ -244,46 +241,6 @@ function RecommendationHeader({
         <PlayOrRequestButton content={content} />
       </View>
     </View>
-  );
-}
-
-/**
- * "remy recommended it to you and lea", or "You recommended it to lea", with the recommender's name
- * in bold.
- */
-function RecommendedIt({
-  participants,
-  recommender,
-}: {
-  participants: readonly UserSummary[];
-  recommender: UserSummary | null;
-}) {
-  const {t} = useTranslation('core');
-  const user = useCurrentUser();
-  const userName = useUserName();
-  const recipientNames = useRecipientNames();
-  const values = {
-    recommender: userName(recommender),
-    recipients: recipientNames(recipientsOf(participants, recommender, user.id), user.id),
-  };
-  const components = {
-    recommender: <Text className="font-semibold text-foreground" />,
-    recipients: <Text />,
-  };
-  return recommender?.id === user.id ? (
-    <Trans
-      t={t}
-      i18nKey={$ => $.core.conversations.youRecommendedItTo}
-      values={values}
-      components={components}
-    />
-  ) : (
-    <Trans
-      t={t}
-      i18nKey={$ => $.core.conversations.recommendedItTo}
-      values={values}
-      components={components}
-    />
   );
 }
 

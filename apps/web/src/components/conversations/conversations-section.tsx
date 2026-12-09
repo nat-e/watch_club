@@ -82,7 +82,10 @@ function ConversationCard({conversation}: {conversation: ConversationSummary}) {
         <span className="flex items-center gap-related text-sm">
           <UserAvatar user={recommendation.author} />
           <span className="min-w-0 flex-1 truncate text-muted-foreground">
-            <RecommenderWords recommender={recommendation.author} />
+            <RecommenderWords
+              participants={conversation.participants}
+              recommender={recommendation.author}
+            />
           </span>
           <span className="shrink-0 text-xs text-subtle-foreground">
             {formatRelativeTime(recommendation.posted_at, i18n.language)}

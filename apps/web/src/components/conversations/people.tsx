@@ -4,7 +4,7 @@
  */
 import type {UserSummary} from '@watchclub/api';
 import {useCurrentUser} from '@watchclub/core/accounts/current-user';
-import {recipientsOf, useRecipientNames, useUserName} from '@watchclub/core/conversations/words';
+import {useRecommendationWords, useUserName} from '@watchclub/core/conversations/words';
 import {cn} from 'cn';
 import {UserRoundIcon} from 'lucide-react';
 import type {ReactNode} from 'react';
@@ -57,19 +57,15 @@ export function RecommendedIt({
 }) {
   const {t} = useTranslation('core');
   const user = useCurrentUser();
-  const userName = useUserName();
-  const recipientNames = useRecipientNames();
-  const recipients = recipientsOf(participants, recommender, user.id);
-  const values = {
-    recommender: userName(recommender),
-    recipients: recipientNames(recipients, user.id),
-  };
+  const recommendationWords = useRecommendationWords();
+  const words = recommendationWords(participants, recommender, user.id);
+  const values = {recommender: words.recommender, recipients: words.recipients};
   const components = {
     recommender: <Recommender user={recommender} />,
-    recipients: <Recipients users={recipients} ring="ring-background" />,
+    recipients: <Recipients users={words.recipientUsers} ring="ring-background" />,
   };
 
-  return recommender?.id === user.id ? (
+  return words.isYours ? (
     <Trans
       t={t}
       i18nKey={$ => $.core.conversations.youRecommendedItTo}
@@ -87,17 +83,24 @@ export function RecommendedIt({
 }
 
 /** "remy recommended it", or "You recommended it", as a Conversation's card says it. */
-export function RecommenderWords({recommender}: {recommender: UserSummary | null}) {
+export function RecommenderWords({
+  participants,
+  recommender,
+}: {
+  participants: readonly UserSummary[];
+  recommender: UserSummary | null;
+}) {
   const {t} = useTranslation('core');
   const user = useCurrentUser();
-  const userName = useUserName();
-  return recommender?.id === user.id ? (
+  const recommendationWords = useRecommendationWords();
+  const words = recommendationWords(participants, recommender, user.id);
+  return words.isYours ? (
     <Trans t={t} i18nKey={$ => $.core.recommend.youRecommendedIt} />
   ) : (
     <Trans
       t={t}
       i18nKey={$ => $.core.recommend.recommenderRecommendedIt}
-      values={{recommender: userName(recommender)}}
+      values={{recommender: words.recommender}}
       components={{recommender: <span className="font-semibold text-foreground" />}}
     />
   );
@@ -113,14 +116,14 @@ export function ToRecipients({
 }) {
   const {t} = useTranslation('core');
   const user = useCurrentUser();
-  const recipientNames = useRecipientNames();
-  const recipients = recipientsOf(participants, recommender, user.id);
+  const recommendationWords = useRecommendationWords();
+  const words = recommendationWords(participants, recommender, user.id);
   return (
     <Trans
       t={t}
       i18nKey={$ => $.core.recommend.toRecipients}
-      values={{recipients: recipientNames(recipients, user.id)}}
-      components={{recipients: <Recipients users={recipients} ring="ring-card" />}}
+      values={{recipients: words.recipients}}
+      components={{recipients: <Recipients users={words.recipientUsers} ring="ring-card" />}}
     />
   );
 }

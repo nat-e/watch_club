@@ -360,7 +360,7 @@ function MessageBubble({reply, inGroup}: {reply: ThreadReply; inGroup: boolean})
   );
 }
 
-/** The field to post a Message, under the replies, and Send. Enter in the empty field does nothing. */
+/** The field to post a Message, under the replies, and Send, which waits for some text. */
 function Composer({conversationId}: {conversationId: string}) {
   const {t} = useTranslation('core');
   const form = useAppForm(useMessageFormOptions(conversationId));
@@ -382,18 +382,19 @@ function Composer({conversationId}: {conversationId: string}) {
                   onChange={event => {
                     field.handleChange(event.target.value);
                   }}
-                  className="h-control-lg"
+                  // `!`, as the class merger doesn't know the theme's sizes and would keep the field's own
+                  className="h-control-lg!"
                 />
               )}
             </form.Field>
             <form.FormError />
           </div>
-          <form.Subscribe selector={state => state.isSubmitting}>
-            {isSubmitting => (
+          <form.Subscribe selector={state => state.isSubmitting || state.values.text.trim() === ''}>
+            {isDisabled => (
               <Button
                 type="submit"
                 size="icon-lg"
-                disabled={isSubmitting}
+                disabled={isDisabled}
                 aria-label={sendLabel}
                 title={sendLabel}
               >

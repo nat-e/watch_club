@@ -1,20 +1,14 @@
 import type {Content, ConversationSummary} from '@watchclub/api';
-import {useCurrentUser} from '@watchclub/core/accounts/current-user';
 import {useConversationsAbout} from '@watchclub/core/conversations/conversations';
 import {formatClockOrDay} from '@watchclub/core/conversations/thread';
-import {
-  recipientsOf,
-  useRecipientNames,
-  useRecommendHint,
-  useUserName,
-} from '@watchclub/core/conversations/words';
+import {useRecommendHint} from '@watchclub/core/conversations/words';
 import {router} from 'expo-router';
 import {SymbolView} from 'expo-symbols';
-import {Trans, useTranslation} from 'react-i18next';
+import {useTranslation} from 'react-i18next';
 import {Pressable, Text, View} from 'react-native';
 import {useCSSVariable} from 'uniwind';
 import {openConversationScreen} from '@/components/conversations/conversation-row';
-import {UserAvatar} from '@/components/conversations/user-avatar';
+import {RecommenderWords, ToRecipients, UserAvatar} from '@/components/conversations/people';
 import {ScrollRow} from '@/components/scroll-row';
 
 /**
@@ -75,12 +69,7 @@ export function ConversationsSection({content}: {content: Content}) {
  */
 function ConversationCard({conversation}: {conversation: ConversationSummary}) {
   const {t, i18n} = useTranslation('core');
-  const user = useCurrentUser();
-  const userName = useUserName();
-  const recipientNames = useRecipientNames();
-  const {recommendation} = conversation;
-  const recommender = recommendation.author;
-  const recipients = recipientsOf(conversation.participants, recommender, user.id);
+  const {recommendation, participants} = conversation;
 
   return (
     <Pressable
@@ -92,18 +81,9 @@ function ConversationCard({conversation}: {conversation: ConversationSummary}) {
     >
       <View className="gap-2">
         <View className="flex-row items-center gap-2">
-          <UserAvatar user={recommender} />
+          <UserAvatar user={recommendation.author} />
           <Text numberOfLines={1} className="flex-1 text-sm text-muted-foreground">
-            {recommender?.id === user.id ? (
-              t($ => $.core.recommend.youRecommendedIt)
-            ) : (
-              <Trans
-                t={t}
-                i18nKey={$ => $.core.recommend.recommenderRecommendedIt}
-                values={{recommender: userName(recommender)}}
-                components={{recommender: <Text className="font-semibold text-foreground" />}}
-              />
-            )}
+            <RecommenderWords participants={participants} recommender={recommendation.author} />
           </Text>
           <Text className="text-xs text-subtle-foreground">
             {formatClockOrDay(recommendation.posted_at, i18n.language)}
@@ -115,20 +95,8 @@ function ConversationCard({conversation}: {conversation: ConversationSummary}) {
           </Text>
         )}
       </View>
-      <View className="mt-auto flex-row items-center gap-2">
-        <View className="flex-row">
-          {recipients.map(recipient => (
-            <UserAvatar key={recipient.id} user={recipient} size="sm" />
-          ))}
-        </View>
-        <Text numberOfLines={2} className="flex-1 text-xs text-muted-foreground">
-          <Trans
-            t={t}
-            i18nKey={$ => $.core.recommend.toRecipients}
-            values={{recipients: recipientNames(recipients, user.id)}}
-            components={{recipients: <Text />}}
-          />
-        </Text>
+      <View className="mt-auto">
+        <ToRecipients participants={participants} recommender={recommendation.author} />
       </View>
     </Pressable>
   );

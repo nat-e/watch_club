@@ -6,7 +6,7 @@ import {router} from 'expo-router';
 import {useTranslation} from 'react-i18next';
 import {Pressable, Text, View} from 'react-native';
 import {Poster} from '@/components/contents/poster';
-import {UserAvatar} from '@/components/conversations/user-avatar';
+import {UserAvatar} from '@/components/conversations/people';
 
 /** Opens the Conversation's screen, in the Inbox tab, which holds the Conversations. */
 export function openConversationScreen(conversationId: string): void {

@@ -108,6 +108,40 @@ export function useRecipientNames(): (
     );
 }
 
+/** Who recommended a Content to whom, as the sentences about a recommendation name them. */
+export interface RecommendationWords {
+  /** Whether the User recommended it, which sentences such as "You recommended it" say */
+  isYours: boolean;
+  /** Who recommended it: their Username, or "Deleted user" */
+  recommender: string;
+  /** Whom to, as a list, "you" for the User: "you and lea" */
+  recipients: string;
+  /** Whom to, the User first, then by Username, for their avatars */
+  recipientUsers: api.UserSummary[];
+}
+
+/**
+ * Returns who recommended a Content to whom in a Conversation, which each app puts into its
+ * sentences, such as "[avatar] remy recommended it to [avatars] you and lea".
+ */
+export function useRecommendationWords(): (
+  participants: readonly api.UserSummary[],
+  recommender: api.UserSummary | null,
+  currentUserId: string,
+) => RecommendationWords {
+  const userName = useUserName();
+  const recipientNames = useRecipientNames();
+  return (participants, recommender, currentUserId) => {
+    const recipientUsers = recipientsOf(participants, recommender, currentUserId);
+    return {
+      isYours: recommender?.id === currentUserId,
+      recommender: userName(recommender),
+      recipients: recipientNames(recipientUsers, currentUserId),
+      recipientUsers,
+    };
+  };
+}
+
 /**
  * Returns the words of a Conversation's last Message in the Inbox: "You: …" for the User's own,
  * the author's name in a group, and "Recommended it" for a recommendation without text.
