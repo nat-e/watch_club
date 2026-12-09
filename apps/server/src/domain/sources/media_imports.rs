@@ -170,7 +170,7 @@ pub async fn import_content(
         item_id,
     )
     .await?;
-    let candidates: Vec<_> = candidate.into_iter().collect();
+    let candidates = videos_watch_club_imports(candidate.into_iter().collect());
     let listed_count = candidates.len();
     let folder = Path::new(import_folder(&source));
     let counts =
@@ -225,27 +225,56 @@ async fn list_import_candidates(
         } => filesystem::list_import_candidates(Path::new(path.as_str()), *media_type).await,
         Source::Servarr {
             id,
-            app: ServarrApp::Radarr,
+            app,
             configuration,
         } => {
-            radarr::list_import_candidates(db, encryption_key, http_client, *id, configuration)
-                .await
-        }
-        Source::Servarr {
-            id,
-            app: ServarrApp::Sonarr,
-            configuration,
-        } => {
-            sonarr::list_import_candidates(db, encryption_key, http_client, *id, configuration)
-                .await
-        }
-        Source::Servarr {
-            id,
-            app: ServarrApp::Sportarr,
-            configuration,
-        } => {
-            sportarr::list_import_candidates(db, encryption_key, http_client, *id, configuration)
-                .await
+            let candidates = match app {
+                ServarrApp::Radarr => {
+                    radarr::list_import_candidates(
+                        db,
+                        encryption_key,
+                        http_client,
+                        *id,
+                        configuration,
+                    )
+                    .await
+                }
+                ServarrApp::Sonarr => {
+                    sonarr::list_import_candidates(
+                        db,
+                        encryption_key,
+                        http_client,
+                        *id,
+                        configuration,
+                    )
+                    .await
+                }
+                ServarrApp::Sportarr => {
+                    sportarr::list_import_candidates(
+                        db,
+                        encryption_key,
+                        http_client,
+                        *id,
+                        configuration,
+                    )
+                    .await
+                }
+            }?;
+            Ok(videos_watch_club_imports(candidates))
         }
     }
+}
+
+/// Returns the candidates whose file WatchClub imports, by the rule a Filesystem Source's folder
+/// follows: an Automation App downloads whatever format it finds, and lists it all the same.
+fn videos_watch_club_imports(candidates: Vec<ImportCandidate>) -> Vec<ImportCandidate> {
+    candidates
+        .into_iter()
+        .filter(|candidate| {
+            Path::new(&candidate.path)
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(filesystem::naming::is_video)
+        })
+        .collect()
 }

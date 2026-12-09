@@ -1295,6 +1295,51 @@ async fn imports_the_files_of_the_movies_radarr_downloaded_to_its_root_folder(db
 }
 
 #[database_test]
+async fn leaves_out_the_videos_watchclub_doesnt_import(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    tmdb.answer_fixtures().await;
+    let radarr = FakeServarr::radarr().await;
+    let folder = SourceFolder::new();
+    folder.write_video("Amélie (2001)/Amélie (2001).mkv", videos::short());
+    // Radarr downloads whatever format it finds, and lists it like the others
+    folder.write_video("Other (2001)/Other (2001).mov", videos::short());
+    radarr
+        .answer_movies(vec![
+            fake_servarr::movie(
+                1,
+                fake_tmdb::MOVIE_ID,
+                "Amélie",
+                2001,
+                "Amélie (2001)/Amélie (2001).mkv",
+            ),
+            fake_servarr::movie(
+                2,
+                fake_tmdb::MOVIE_ID,
+                "Other",
+                2001,
+                "Other (2001)/Other (2001).mov",
+            ),
+        ])
+        .await;
+    let source_id = create_servarr_source(&db, &radarr, &folder).await;
+
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        media_files(&db, source_id).await,
+        [("Amélie (2001)/Amélie (2001).mkv".to_owned(), true)]
+    );
+}
+
+#[database_test]
 async fn imports_a_file_radarr_lists_twice_once(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;

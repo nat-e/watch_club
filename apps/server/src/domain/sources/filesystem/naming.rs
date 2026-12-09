@@ -26,14 +26,9 @@ use crate::{
     utils::filesystem::{extension, stem},
 };
 
-/// The extensions of the video files an import brings in, from Jellyfin's list
-const VIDEO_EXTENSIONS: &[&str] = &[
-    "001", "3g2", "3gp", "amv", "asf", "asx", "avi", "bin", "bivx", "divx", "dv", "dvr-ms", "f4v",
-    "fli", "flv", "ifo", "img", "iso", "m2t", "m2ts", "m2v", "m4v", "mkv", "mk3d", "mov", "mp4",
-    "mpe", "mpeg", "mpg", "mts", "mxf", "nrg", "nsv", "nuv", "ogg", "ogm", "ogv", "pva", "qt",
-    "rec", "rm", "rmvb", "strm", "svq3", "tp", "ts", "ty", "viv", "vob", "vp3", "webm", "wmv",
-    "wtv", "xvid",
-];
+/// The extensions of the video files an import brings in: the three formats WatchClub plays, whose
+/// files index their Keyframes
+const VIDEO_EXTENSIONS: &[&str] = &["avi", "mkv", "mp4"];
 
 /// The extensions of the ebook files an import brings in
 const EBOOK_EXTENSIONS: &[&str] = &["azw", "azw3", "djvu", "epub", "fb2", "mobi", "pdf"];
@@ -603,7 +598,7 @@ fn imdb_id_in(text: &str) -> Option<String> {
 }
 
 /// Returns whether the file is a video an import brings in, from its name.
-pub(super) fn is_video(file_name: &str) -> bool {
+pub(in crate::domain::sources) fn is_video(file_name: &str) -> bool {
     extension(file_name).is_some_and(|extension| VIDEO_EXTENSIONS.contains(&extension.as_str()))
 }
 
@@ -1174,6 +1169,11 @@ mod tests {
     fn brings_in_videos_but_not_other_files() {
         assert!(is_video("The Matrix.mkv"));
         assert!(is_video("The Matrix.MP4"));
+        assert!(is_video("The Matrix.avi"));
+        // Formats WatchClub doesn't play
+        assert!(!is_video("The Matrix.mov"));
+        assert!(!is_video("The Matrix.webm"));
+        assert!(!is_video("The Matrix.ts"));
         assert!(!is_video("The Matrix.nfo"));
         assert!(!is_video("The Matrix.en.srt"));
         assert!(!is_video("The Matrix"));
