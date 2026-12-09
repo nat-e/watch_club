@@ -515,6 +515,22 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn gives_nothing_for_a_file_being_recorded() {
+        // A file written as it is recorded doesn't say how long its Clusters are, so what follows
+        // them can't be found
+        let mut cluster = vec![0x1F, 0x43, 0xB6, 0x75, 0xFF];
+        cluster.extend([0; 200]);
+        let mut segment = element(
+            element::TRACKS,
+            element(element::TRACK_ENTRY, video_track(1)),
+        );
+        segment.extend(cluster);
+        segment.extend(element(element::CUES, cue(1, 0, 0)));
+
+        assert!(keyframes(&file(segment), 0).await.is_none());
+    }
+
+    #[tokio::test]
     async fn gives_nothing_for_a_file_without_an_index_of_its_video() {
         let tracks = element(element::TRACK_ENTRY, video_track(1));
         let without_cues = file(segment_with(200, tracks.clone(), Vec::new()));
