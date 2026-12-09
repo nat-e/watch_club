@@ -141,12 +141,22 @@ impl Hardcover {
             let has_title = std::iter::once(&book.title)
                 .chain(&book.alternative_titles)
                 .any(|book_title| file_titles.contains(&comparable(book_title)));
-            let has_author = creators(&book.contributions).iter().any(|name| {
-                comparable(name)
-                    .rsplit(' ')
-                    .next()
-                    .is_some_and(|last_name| file_words.contains(last_name))
-            });
+            // Not an illustrator, whose folder holds the Books they illustrated, such as Tenniel's
+            let has_author = book
+                .contributions
+                .iter()
+                .filter(|contribution| {
+                    contribution
+                        .contribution
+                        .as_deref()
+                        .is_none_or(|role| role == "Author")
+                })
+                .any(|contribution| {
+                    comparable(&contribution.author.name)
+                        .rsplit(' ')
+                        .next()
+                        .is_some_and(|last_name| file_words.contains(last_name))
+                });
             has_title && has_author
         });
         Ok(book.map(|book| book.id))
@@ -340,7 +350,7 @@ fn credits(contributions: Vec<BookContribution>) -> Vec<CreditMetadata> {
 }
 
 /// Returns the text as titles and names compare: in lowercase, without accents and apostrophes, and
-/// with single spaces between its words, such as `ender's game` for `Ender's Game`.
+/// with single spaces between its words, such as `enders game` for `Ender's Game`.
 fn comparable(text: &str) -> String {
     let folded: String = text
         .to_lowercase()

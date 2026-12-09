@@ -110,7 +110,7 @@ pub async fn run(
             name: "sources.import.finished",
             Level::INFO,
             import.listed = listed_count,
-            import.read = counts.read,
+            import.saved = counts.saved,
             import.matched = counts.matched,
             import.unmatched = counts.unmatched,
             import.skipped = counts.skipped,

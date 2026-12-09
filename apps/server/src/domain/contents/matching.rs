@@ -16,7 +16,7 @@ use crate::{
     db::Pool,
     domain::{
         accounts::preferences::Locale,
-        contents::metadata::{HardcoverId, SportarrId, TmdbId},
+        contents::metadata::{SportarrId, TmdbId},
     },
 };
 
@@ -212,7 +212,8 @@ async fn find_movie(
 
     // 1. The TMDB ID the file names, which Radarr always gives
     if let Some(tmdb_id) = identity.tmdb_id
-        && let Some(movie_id) = save_movie(db, metadata_providers, tmdb_id).await?
+        && let Some(movie_id) =
+            save(db, metadata_providers, ExternalContentId::Movie(tmdb_id)).await?
     {
         return Ok(Some(movie_id));
     }
@@ -220,7 +221,8 @@ async fn find_movie(
     // 2. Else its IMDb ID, which TMDB says the Movie of
     if let Some(imdb_id) = &identity.imdb_id
         && let Some(tmdb_id) = tmdb.find_movie_by_imdb_id(imdb_id).await?
-        && let Some(movie_id) = save_movie(db, metadata_providers, tmdb_id).await?
+        && let Some(movie_id) =
+            save(db, metadata_providers, ExternalContentId::Movie(tmdb_id)).await?
     {
         return Ok(Some(movie_id));
     }
@@ -229,7 +231,7 @@ async fn find_movie(
     if let Some(title) = &identity.title
         && let Some(tmdb_id) = tmdb.find_movie_by_title(title, identity.year).await?
     {
-        return save_movie(db, metadata_providers, tmdb_id).await;
+        return save(db, metadata_providers, ExternalContentId::Movie(tmdb_id)).await;
     }
 
     Ok(None)
@@ -267,7 +269,8 @@ async fn find_tv_show(
 
     // 1. The TMDB ID the file names, which Sonarr gives for most series
     if let Some(tmdb_id) = identity.tmdb_id
-        && let Some(tv_show_id) = save_tv_show(db, metadata_providers, tmdb_id).await?
+        && let Some(tv_show_id) =
+            save(db, metadata_providers, ExternalContentId::TvShow(tmdb_id)).await?
     {
         return Ok(Some(tv_show_id));
     }
@@ -275,7 +278,8 @@ async fn find_tv_show(
     // 2. Else its TVDB ID, which Sonarr always gives
     if let Some(tvdb_id) = identity.tvdb_id
         && let Some(tmdb_id) = tmdb.find_tv_show_by_tvdb_id(tvdb_id).await?
-        && let Some(tv_show_id) = save_tv_show(db, metadata_providers, tmdb_id).await?
+        && let Some(tv_show_id) =
+            save(db, metadata_providers, ExternalContentId::TvShow(tmdb_id)).await?
     {
         return Ok(Some(tv_show_id));
     }
@@ -283,7 +287,8 @@ async fn find_tv_show(
     // 3. Else its IMDb ID
     if let Some(imdb_id) = &identity.imdb_id
         && let Some(tmdb_id) = tmdb.find_tv_show_by_imdb_id(imdb_id).await?
-        && let Some(tv_show_id) = save_tv_show(db, metadata_providers, tmdb_id).await?
+        && let Some(tv_show_id) =
+            save(db, metadata_providers, ExternalContentId::TvShow(tmdb_id)).await?
     {
         return Ok(Some(tv_show_id));
     }
@@ -292,7 +297,7 @@ async fn find_tv_show(
     if let Some(title) = &identity.title
         && let Some(tmdb_id) = tmdb.find_tv_show_by_title(title, identity.year).await?
     {
-        return save_tv_show(db, metadata_providers, tmdb_id).await;
+        return save(db, metadata_providers, ExternalContentId::TvShow(tmdb_id)).await;
     }
 
     Ok(None)
@@ -323,8 +328,12 @@ async fn find_sports_event(
 ) -> anyhow::Result<Option<ContentId>> {
     // 1. The sportarr.net ID the file names, which Sportarr always gives
     if let Some(sportarr_id) = &identity.sportarr_id
-        && let Some(sports_event_id) =
-            save_sports_event(db, metadata_providers, sportarr_id.clone()).await?
+        && let Some(sports_event_id) = save(
+            db,
+            metadata_providers,
+            ExternalContentId::SportsEvent(sportarr_id.clone()),
+        )
+        .await?
     {
         return Ok(Some(sports_event_id));
     }
@@ -336,7 +345,12 @@ async fn find_sports_event(
             .find_sports_event_by_title(title, identity.year)
             .await?
     {
-        return save_sports_event(db, metadata_providers, sportarr_id).await;
+        return save(
+            db,
+            metadata_providers,
+            ExternalContentId::SportsEvent(sportarr_id),
+        )
+        .await;
     }
 
     Ok(None)
@@ -361,7 +375,13 @@ async fn match_ebook(
     else {
         return Ok(None);
     };
-    let Some(book_id) = save_book(db, metadata_providers, hardcover_id).await? else {
+    let Some(book_id) = save(
+        db,
+        metadata_providers,
+        ExternalContentId::Book(hardcover_id),
+    )
+    .await?
+    else {
         return Ok(None);
     };
 
@@ -369,46 +389,18 @@ async fn match_ebook(
     store::find_one_media_id(db, book_id).await
 }
 
-/// Saves the Movie with this TMDB ID unless it was saved in the last 15 minutes, and returns its
-/// ID, or None when TMDB doesn't know it.
-async fn save_movie(
+/// Saves the Content unless it was saved in the last 15 minutes, with its Media, such as a TV
+/// Show's Episodes, and returns its ID, or None when its Metadata Provider doesn't know it.
+async fn save(
     db: &Pool,
     metadata_providers: &MetadataProviders,
-    tmdb_id: TmdbId,
+    external_content_id: ExternalContentId,
 ) -> anyhow::Result<Option<ContentId>> {
-    let movie = ExternalContentId::Movie(tmdb_id);
-    super::save_if_stale(db, metadata_providers, &movie, SAVE_AGAIN_AFTER).await
-}
-
-/// Saves the TV Show with this TMDB ID, with its TV Show Episodes, unless it was saved in the last
-/// 15 minutes, and returns its ID, or None when TMDB doesn't know it.
-async fn save_tv_show(
-    db: &Pool,
-    metadata_providers: &MetadataProviders,
-    tmdb_id: TmdbId,
-) -> anyhow::Result<Option<ContentId>> {
-    let tv_show = ExternalContentId::TvShow(tmdb_id);
-    super::save_if_stale(db, metadata_providers, &tv_show, SAVE_AGAIN_AFTER).await
-}
-
-/// Saves the Sports Event with this sportarr.net ID unless it was saved in the last 15 minutes, and
-/// returns its ID, or None when sportarr.net doesn't know it.
-async fn save_sports_event(
-    db: &Pool,
-    metadata_providers: &MetadataProviders,
-    sportarr_id: SportarrId,
-) -> anyhow::Result<Option<ContentId>> {
-    let sports_event = ExternalContentId::SportsEvent(sportarr_id);
-    super::save_if_stale(db, metadata_providers, &sports_event, SAVE_AGAIN_AFTER).await
-}
-
-/// Saves the Book with this Hardcover ID, with its Ebook, unless it was saved in the last 15
-/// minutes, and returns its ID, or None when Hardcover doesn't know it.
-async fn save_book(
-    db: &Pool,
-    metadata_providers: &MetadataProviders,
-    hardcover_id: HardcoverId,
-) -> anyhow::Result<Option<ContentId>> {
-    let book = ExternalContentId::Book(hardcover_id);
-    super::save_if_stale(db, metadata_providers, &book, SAVE_AGAIN_AFTER).await
+    super::save_if_stale(
+        db,
+        metadata_providers,
+        &external_content_id,
+        SAVE_AGAIN_AFTER,
+    )
+    .await
 }

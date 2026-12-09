@@ -247,7 +247,7 @@ impl FileContents {
     }
 
     /// Returns what reading the video found, or None for an ebook.
-    fn video(&self) -> Option<&VideoContents> {
+    pub(super) fn video(&self) -> Option<&VideoContents> {
         match self {
             Self::Video(video) => Some(video),
             Self::Ebook { .. } => None,

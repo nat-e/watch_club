@@ -336,6 +336,37 @@ async fn find_book_by_title_finds_the_title_and_the_author_in_the_parts_of_a_nam
 }
 
 #[tokio::test]
+async fn find_book_by_title_takes_an_author_not_an_illustrator() {
+    let hardcover = FakeHardcover::start().await;
+    let mut alice = book_by(
+        1,
+        "Alice's Adventures in Wonderland",
+        &["Lewis Carroll"],
+        &[],
+    );
+    alice["contributions"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"contribution": "Illustrator", "author": {"id": 2, "name": "John Tenniel"}}));
+    hardcover
+        .answer("SearchBooks", search_page(1, &[alice]))
+        .await;
+    let client = hardcover.client();
+
+    let in_illustrators_folder = client
+        .find_book_by_title("Alice's Adventures in Wonderland", Some("John Tenniel"))
+        .await
+        .unwrap();
+    let in_authors_folder = client
+        .find_book_by_title("Alice's Adventures in Wonderland", Some("Lewis Carroll"))
+        .await
+        .unwrap();
+
+    assert_eq!(in_illustrators_folder, None);
+    assert_eq!(in_authors_folder, Some(HardcoverId::new(1)));
+}
+
+#[tokio::test]
 async fn fetch_book_returns_it_with_its_authors_and_its_ebook() {
     let hardcover = FakeHardcover::start().await;
     Mock::given(method("POST"))

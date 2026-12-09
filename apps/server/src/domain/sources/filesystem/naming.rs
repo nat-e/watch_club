@@ -326,8 +326,9 @@ pub(super) fn sports_event_identity(path: &Path) -> SportsEventIdentity {
 ///
 /// Its author is the name of its folder right under the Source's folder, and none when it's right
 /// in it. Its title is its name without its extension and what's in brackets, cut at ` - `, without
-/// the parts that are only a number, such as a series' `01`, and the part that is its author: `Dune`
-/// for `Frank Herbert/Dune (42)/Dune - Frank Herbert.epub`. Underscores count as spaces.
+/// the part that is its author and the parts that are only a number, such as a series' `01`, unless
+/// only numbers are left: the last is then its title, such as `1984`. `Dune` is the title of
+/// `Frank Herbert/Dune (42)/Dune - Frank Herbert.epub`. Underscores count as spaces.
 pub(super) fn book_identity(folder: &Path, path: &Path) -> BookIdentity {
     let relative = path.strip_prefix(folder).unwrap_or(path);
     let mut components = relative.components();
@@ -342,11 +343,10 @@ pub(super) fn book_identity(folder: &Path, path: &Path) -> BookIdentity {
         .and_then(book_text);
 
     let without_brackets = BRACKETED.replace_all(stem(file_name), "");
-    let title_parts: Vec<String> = without_brackets
+    let mut parts: Vec<String> = without_brackets
         .replace('_', " ")
         .split(BOOK_PART_SEPARATOR)
         .filter_map(book_text)
-        .filter(|part| !part.chars().all(|character| character.is_ascii_digit()))
         .filter(|part| {
             author
                 .as_ref()
@@ -354,8 +354,16 @@ pub(super) fn book_identity(folder: &Path, path: &Path) -> BookIdentity {
         })
         .collect();
 
+    // A series' number isn't part of the title, unless the title is a number, such as 1984
+    let is_number = |part: &String| part.chars().all(|character| character.is_ascii_digit());
+    if parts.iter().all(is_number) {
+        parts = parts.pop().into_iter().collect();
+    } else {
+        parts.retain(|part| !is_number(part));
+    }
+
     BookIdentity {
-        title: (!title_parts.is_empty()).then(|| title_parts.join(BOOK_PART_SEPARATOR)),
+        title: (!parts.is_empty()).then(|| parts.join(BOOK_PART_SEPARATOR)),
         author,
     }
 }
@@ -1238,6 +1246,17 @@ mod tests {
                 "/books/Frank Herbert/Frank Herbert.epub",
                 None,
                 Some("Frank Herbert"),
+            ),
+            // A title that's a number, alone or after a series' number
+            (
+                "/books/George Orwell/1984.epub",
+                Some("1984"),
+                Some("George Orwell"),
+            ),
+            (
+                "/books/George Orwell/01 - 1984.epub",
+                Some("1984"),
+                Some("George Orwell"),
             ),
         ];
 

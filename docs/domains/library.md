@@ -26,7 +26,9 @@ sequenceDiagram
       Server->>Hardcover: finds each new ebook's Book by its title and author, and fetches it unless it was saved in the last 15 minutes
     end
     Server->>Database: saves it, and reads a TV Show's Episodes, to find the video's among them
-    Server->>Filesystem: reads the new and changed Subtitle Files, or all of them, with ffprobe
+    opt a video
+      Server->>Filesystem: reads its new and changed Subtitle Files, or all of them, with ffprobe
+    end
     Server->>Database: saves the batch as Media Files, with their tracks, the Parts they hold and their Subtitle Files
   end
 ```

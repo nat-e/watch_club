@@ -60,8 +60,8 @@ pub enum ImportScope {
 /// What an import did, which its Source's import logs.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ImportCounts {
-    /// The files read and saved, new or changed. An ebook isn't read, but saved again
-    pub read: u64,
+    /// The files saved, new or changed, with what they hold, such as a video's tracks
+    pub saved: u64,
     /// The new files saved holding Parts of Media, and those saved Unmatched
     pub matched: u64,
     pub unmatched: u64,
@@ -121,32 +121,16 @@ pub async fn import(
         let mut files = Vec::with_capacity(batch.len());
         for candidate in batch {
             let saved_file = saved_files.get(&candidate.path);
-            let file = match candidate.identity.media_type() {
-                MediaType::Movie | MediaType::TvShowEpisode | MediaType::SportsEvent => {
-                    identify_video(
-                        db,
-                        metadata_providers,
-                        folder,
-                        scope,
-                        candidate,
-                        saved_file,
-                        &mut counts,
-                    )
-                    .await
-                }
-                MediaType::Ebook => {
-                    identify_ebook(
-                        db,
-                        metadata_providers,
-                        folder,
-                        scope,
-                        candidate,
-                        saved_file,
-                        &mut counts,
-                    )
-                    .await
-                }
-            };
+            let file = identify_candidate(
+                db,
+                metadata_providers,
+                folder,
+                scope,
+                candidate,
+                saved_file,
+                &mut counts,
+            )
+            .await;
             files.extend(file);
         }
 
@@ -163,9 +147,9 @@ impl ImportCounts {
     fn count(&mut self, update: &FileUpdate) {
         match update {
             FileUpdate::Unchanged => {}
-            FileUpdate::Changed(_) => self.read += 1,
+            FileUpdate::Changed(_) => self.saved += 1,
             FileUpdate::New { parts, .. } => {
-                self.read += 1;
+                self.saved += 1;
                 if parts.is_empty() {
                     self.unmatched += 1;
                 } else {
@@ -176,15 +160,16 @@ impl ImportCounts {
     }
 }
 
-/// Checks the candidate's video and its subtitle files on disk, against the Media File saved at its
-/// path, if any, and returns what to save: its video read when it's new, changed or the scope is
-/// All, and matched when it's new, and its Subtitle Files read on the same terms. None when nothing
-/// changed, or when its video is skipped. It counts what it reads and skips in `counts`.
+/// Checks the candidate's file on disk, and a video's subtitle files, against the Media File saved
+/// at its path, if any, and returns what to save: what the file holds when it's new, changed or the
+/// scope is All, the Parts it holds when it's new, and a video's Subtitle Files read on the same
+/// terms. None when nothing changed, or when the file is skipped. It counts what it saves and skips
+/// in `counts`.
 ///
-/// A changed video keeps its Parts: its path, which says its Media, didn't change, and a manual
+/// A changed file keeps its Parts: its path, which says its Media, didn't change, and a manual
 /// match must survive it. A video that can't be read isn't matched, which saves the TMDB calls. A
 /// Subtitle File that can't be read is left out, so that the next import tries it again.
-async fn identify_video(
+async fn identify_candidate(
     db: &Pool,
     metadata_providers: &MetadataProviders,
     folder: &Path,
@@ -193,29 +178,33 @@ async fn identify_video(
     saved_file: Option<&SavedMediaFile>,
     counts: &mut ImportCounts,
 ) -> Option<MediaFileToSave> {
-    let files = match disk::check_video(folder, &candidate.path).await {
-        Ok(files) => files,
+    let media_type = candidate.identity.media_type();
+    let checked = match media_type {
+        MediaType::Movie | MediaType::TvShowEpisode | MediaType::SportsEvent => {
+            disk::check_video(folder, &candidate.path).await
+        }
+        MediaType::Ebook => disk::check_file(folder, &candidate.path).await,
+    };
+    let checked = match checked {
+        Ok(checked) => checked,
         Err(error) => return skip_file(counts, candidate, "file not seen", &error),
     };
-    let unchanged_video = saved_file
-        .filter(|saved| scope == ImportScope::NewAndChanged && saved.stamp == files.stamp);
+    let unchanged_file = saved_file
+        .filter(|saved| scope == ImportScope::NewAndChanged && saved.stamp == checked.stamp);
     let subtitle_files_changed =
-        saved_file.is_none_or(|saved| saved.subtitle_files != files.subtitle_files);
-    if unchanged_video.is_some() && !subtitle_files_changed {
+        saved_file.is_none_or(|saved| saved.subtitle_files != checked.subtitle_files);
+    if unchanged_file.is_some() && !subtitle_files_changed {
         return None;
     }
 
-    // A saved video always has its duration: one without is read again
-    let saved_duration = unchanged_video.and_then(|saved| saved.duration);
-    let (update, video_duration) = if let Some(duration) = saved_duration {
-        (FileUpdate::Unchanged, duration)
+    let (update, video_duration) = if let Some(saved) = unchanged_file {
+        (FileUpdate::Unchanged, saved.duration)
     } else {
-        let contents = match tracks::read_video(&folder.join(&candidate.path)).await {
+        let contents = match read_file(&folder.join(&candidate.path), media_type).await {
             Ok(contents) => contents,
-            Err(error) => return skip_file(counts, candidate, "video not read", &error),
+            Err(error) => return skip_file(counts, candidate, "file not read", &error),
         };
-        let duration = contents.duration;
-        let contents = FileContents::Video(contents);
+        let duration = contents.video().map(|video| video.duration);
         if saved_file.is_some() {
             (FileUpdate::Changed(contents), duration)
         } else {
@@ -227,84 +216,61 @@ async fn identify_video(
     };
     counts.count(&update);
 
+    // Only a video has subtitle files, whose lines per minute its duration counts
     let mut subtitle_files = BTreeMap::new();
-    for (path, stamp) in files.subtitle_files {
-        let saved_stamp = saved_file.and_then(|saved| saved.subtitle_files.get(&path));
-        let text_tracks = if scope == ImportScope::NewAndChanged && saved_stamp == Some(&stamp) {
-            None
-        } else {
-            let label = disk::subtitle_label(&candidate.path, &path);
-            match tracks::read_subtitle_file(&folder.join(&path), &label, video_duration).await {
-                Ok(text_tracks) => {
-                    counts.subtitle_files_read += 1;
-                    Some(text_tracks)
+    if let Some(video_duration) = video_duration {
+        for (path, stamp) in checked.subtitle_files {
+            let saved_stamp = saved_file.and_then(|saved| saved.subtitle_files.get(&path));
+            let text_tracks = if scope == ImportScope::NewAndChanged && saved_stamp == Some(&stamp)
+            {
+                None
+            } else {
+                let label = disk::subtitle_label(&candidate.path, &path);
+                match tracks::read_subtitle_file(&folder.join(&path), &label, video_duration).await
+                {
+                    Ok(text_tracks) => {
+                        counts.subtitle_files_read += 1;
+                        Some(text_tracks)
+                    }
+                    Err(error) => {
+                        counts.subtitle_files_skipped += 1;
+                        log_skipped(&path, "subtitle file not read", &error);
+                        continue;
+                    }
                 }
-                Err(error) => {
-                    counts.subtitle_files_skipped += 1;
-                    log_skipped(&path, "subtitle file not read", &error);
-                    continue;
-                }
-            }
-        };
-        subtitle_files.insert(path, SubtitleFileToSave { stamp, text_tracks });
+            };
+            subtitle_files.insert(path, SubtitleFileToSave { stamp, text_tracks });
+        }
     }
 
     Some(MediaFileToSave {
         path: candidate.path.clone(),
-        stamp: files.stamp,
+        stamp: checked.stamp,
         subtitle_files,
         update,
     })
 }
 
-/// Checks the candidate's ebook on disk, against the Media File saved at its path, if any, and
-/// returns what to save: its format, its extension, when it's new, changed or the scope is All, and
-/// the Parts it holds when it's new. None when nothing changed, or when it's skipped. It counts
-/// what it saves and skips in `counts`.
-///
-/// An ebook isn't read, as nothing uses what reading would give yet. A changed one keeps its Parts,
-/// as a video does.
-async fn identify_ebook(
-    db: &Pool,
-    metadata_providers: &MetadataProviders,
-    folder: &Path,
-    scope: ImportScope,
-    candidate: &ImportCandidate,
-    saved_file: Option<&SavedMediaFile>,
-    counts: &mut ImportCounts,
-) -> Option<MediaFileToSave> {
-    let stamp = match disk::check_file(folder, &candidate.path).await {
-        Ok(stamp) => stamp,
-        Err(error) => return skip_file(counts, candidate, "file not seen", &error),
-    };
-    let is_unchanged =
-        saved_file.is_some_and(|saved| scope == ImportScope::NewAndChanged && saved.stamp == stamp);
-    if is_unchanged {
-        return None;
-    }
-
-    // The files a Filesystem Source of Ebooks lists all have an extension
-    let format = extension(&candidate.path).unwrap_or_default();
-    let contents = FileContents::Ebook { format };
-    let update = if saved_file.is_some() {
-        FileUpdate::Changed(contents)
-    } else {
-        match matching::match_media(db, metadata_providers, &candidate.identity).await {
-            Ok(parts) => FileUpdate::New { contents, parts },
-            Err(error) => return skip_file(counts, candidate, "matching failed", &error),
+/// Returns what the file holds, as its Media Type says: a video, read with ffprobe, or an ebook,
+/// which isn't read, as nothing uses what reading it would give yet: its format is its extension.
+async fn read_file(path: &Path, media_type: MediaType) -> anyhow::Result<FileContents> {
+    match media_type {
+        MediaType::Movie | MediaType::TvShowEpisode | MediaType::SportsEvent => {
+            Ok(FileContents::Video(tracks::read_video(path).await?))
         }
-    };
-    counts.count(&update);
-
-    Some(MediaFileToSave {
-        path: candidate.path.clone(),
-        stamp,
-        subtitle_files: BTreeMap::new(),
-        update,
-    })
+        MediaType::Ebook => {
+            // The files a Filesystem Source of Ebooks lists all have an extension
+            let format = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .and_then(extension)
+                .unwrap_or_default();
+            Ok(FileContents::Ebook { format })
+        }
+    }
 }
 
-/// Counts the candidate's file as skipped, logs why, such as "video not read", and returns None:
+/// Counts the candidate's file as skipped, logs why, such as "file not read", and returns None:
 /// nothing of it is saved.
 fn skip_file(
     counts: &mut ImportCounts,
@@ -317,7 +283,7 @@ fn skip_file(
     None
 }
 
-/// Logs why the file at the path is left for the next import, such as "video not read".
+/// Logs why the file at the path is left for the next import, such as "file not read".
 fn log_skipped(path: &str, reason: &str, error: &dyn std::fmt::Display) {
     tracing::event!(
         name: "library.import.skipped",
