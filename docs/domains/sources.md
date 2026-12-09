@@ -1,8 +1,8 @@
 # Sources
 
-Sources sets up where WatchClub imports Media Files from, a folder on the server or a Radarr, Sonarr or Sportarr app, and runs their Media Imports, which the [Library](library.md) saves. It also has Radarr download the Movies that Users [request](requests.md). The [glossary](../glossary.md#sources) has its terms and rules.
+Sources sets up where WatchClub imports Media Files from, a folder on the server or an Automation App, and runs their Media Imports, which the [Library](library.md) saves. It also has Radarr download the Movies that Users [request](requests.md). The [glossary](../glossary.md#sources) has its terms and rules.
 
-## Add a Radarr, Sonarr or Sportarr Source
+## Add an Automation App Source
 
 The Instance Administrator adds a Radarr Source: WatchClub checks the app's address and API key, and that it's a version WatchClub works with, then lists its quality profiles and root folders, which the Instance Administrator chooses the Source's from. Sonarr and Sportarr Sources work the same way.
 
@@ -25,7 +25,7 @@ sequenceDiagram
 
 ## Change a Source
 
-The Instance Administrator changes the Source Configuration of a Radarr, Sonarr or Sportarr Source: the web app tests the connection to the app, with the saved API key unless they enter a new one, then saves it. Radarr stands for the three apps.
+The Instance Administrator changes the Source Configuration of an Automation App's Source: the web app tests the connection to the app, with the saved API key unless they enter a new one, then saves it. Radarr stands for the Automation Apps.
 
 ```mermaid
 sequenceDiagram
@@ -57,7 +57,7 @@ sequenceDiagram
   participant Web as Web app
   participant Server
   participant Database
-  participant Apps as Radarr, Sonarr or Sportarr
+  participant Apps as Automation App
   participant Filesystem
 
   Administrator->>Web: runs a Media Import for a Source, of its new and changed files or of all its files
