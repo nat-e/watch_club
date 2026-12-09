@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH source AS (\n            INSERT INTO sources (source_type, media_type, path)\n            VALUES ('filesystem', 'movie', '/movies')\n            RETURNING id\n        ),\n        part AS (\n            INSERT INTO media_parts (media_id, number)\n            SELECT id, 1 FROM media WHERE content_id = $1\n            RETURNING id\n        ),\n        file AS (\n            INSERT INTO media_files (\n                source_id, path, size, modified_at, changed_at, format, duration, bit_rate,\n                keyframe_times, keyframe_bytes\n            )\n            SELECT source.id, 'movie.mkv', 1, now(), now(), 'matroska,webm', interval '2 hours',\n                1000, ARRAY[0, 6], ARRAY[500, 500]\n            FROM source\n            RETURNING id\n        )\n        INSERT INTO media_file_parts (media_file_id, media_part_id)\n        SELECT file.id, part.id FROM file, part\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f6bcc4422945bf7fb9a7caa730ad830fe0170ff1dbf974f100f0f48946e1e07f"
+}

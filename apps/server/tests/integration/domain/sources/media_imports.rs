@@ -347,6 +347,25 @@ async fn saved_video(db: &Pool, source_id: SourceId, path: &str) -> SavedVideo {
     }
 }
 
+/// Returns when each Keyframe of the Source's Media File at this path shows, in seconds, and the
+/// bytes it holds.
+async fn keyframes(db: &Pool, source_id: SourceId, path: &str) -> Vec<(f64, i64)> {
+    let row = sqlx::query!(
+        r#"
+        SELECT keyframe_times AS "times!", keyframe_bytes AS "bytes!"
+        FROM media_files
+        WHERE source_id = $1 AND path = $2
+        "#,
+        source_id as SourceId,
+        path,
+    )
+    .fetch_one(db)
+    .await
+    .unwrap();
+
+    row.times.into_iter().zip(row.bytes).collect()
+}
+
 /// Returns the codec, width and height of the Video Tracks of the Source's Media Files.
 async fn video_tracks(db: &Pool, source_id: SourceId) -> Vec<(String, i32, i32)> {
     sqlx::query!(
@@ -632,6 +651,49 @@ async fn saves_the_tracks_of_the_videos_it_reads(db: PgPool) {
         audio_tracks(&db, source_id).await,
         [(Some("fr-CA".to_owned()), Some("Français VFQ".to_owned()))]
     );
+}
+
+#[database_test]
+async fn saves_the_keyframes_of_the_videos_it_reads(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    tmdb.answer_fixtures().await;
+    let folder = SourceFolder::new();
+    // The same video twice: a Matroska file, which indexes its Keyframes, and an MP4, whose
+    // packets are the only place its Keyframes are written
+    let indexed = amelie("Amélie (2001)");
+    let without_index = format!("Amélie (2001) {{tmdb-{}}}.mp4", fake_tmdb::MOVIE_ID);
+    folder.write_video(&indexed, videos::long_mkv());
+    folder.write_video(&without_index, videos::long_mp4());
+    let source_id = create_folder_source(&db, &folder).await;
+
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
+
+    let from_the_index = keyframes(&db, source_id, &indexed).await;
+    let from_the_packets = keyframes(&db, source_id, &without_index).await;
+    // A video of 30 seconds holds a Keyframe every 1.2 seconds
+    assert!(from_the_index.len() > 20, "{}", from_the_index.len());
+    assert_eq!(from_the_index.len(), from_the_packets.len());
+    let times: Vec<f64> = from_the_index.iter().map(|(time, _)| *time).collect();
+    assert!(
+        times.windows(2).all(|pair| pair[1] > pair[0]),
+        "the Keyframes come in order: {times:?}"
+    );
+    for ((indexed_time, _), (packet_time, _)) in from_the_index.iter().zip(&from_the_packets) {
+        let difference = (indexed_time - packet_time).abs();
+        assert!(difference < 0.001, "{indexed_time} against {packet_time}");
+    }
+    // Each Keyframe holds the bytes up to the next one, so together they hold most of the file
+    let bytes: i64 = from_the_index.iter().map(|(_, bytes)| bytes).sum();
+    let file_size = i64::try_from(fs::metadata(videos::long_mkv()).unwrap().len()).unwrap();
+    assert!(bytes > file_size / 2 && bytes <= file_size, "{bytes}");
 }
 
 #[database_test]

@@ -329,8 +329,13 @@ impl FileContents {
     }
 }
 
-/// Inserts or updates the Media Files that were read, with their `FileStamp` and what they hold,
-/// and returns the IDs of the batch's files by path. The others didn't change.
+/// Inserts or updates the Media Files that were read, with their `FileStamp`, what they hold and
+/// a video's Keyframes, and returns the IDs of the batch's files by path. The others didn't
+/// change.
+///
+/// The Keyframes of every video of the batch go in three arrays, one row each, which the statement
+/// gathers back into the two arrays a Media File holds: Postgres only takes an array of arrays
+/// when they all have the same length.
 async fn save_files(
     transaction: &mut Transaction,
     source_id: SourceId,
@@ -343,6 +348,9 @@ async fn save_files(
     let mut formats = Vec::with_capacity(files.len());
     let mut durations = Vec::with_capacity(files.len());
     let mut bit_rates = Vec::with_capacity(files.len());
+    let mut keyframe_files = Vec::new();
+    let mut keyframe_times = Vec::new();
+    let mut keyframe_bytes = Vec::new();
     let mut unchanged_paths = Vec::new();
     for file in files {
         let Some(contents) = file.update.contents() else {
@@ -354,7 +362,7 @@ async fn save_files(
         modified_at.push(file.stamp.modified_at.to_sqlx());
         changed_at.push(file.stamp.changed_at.to_sqlx());
         formats.push(contents.format());
-        // An ebook has neither
+        // An ebook has none of these
         let video = contents.video();
         durations.push(
             video
@@ -365,31 +373,54 @@ async fn save_files(
                 })?,
         );
         bit_rates.push(video.map(|video| video.bit_rate));
+
+        // Each Keyframe says which file of the batch it belongs to, which Postgres counts from 1
+        let file_number = i32::try_from(paths.len()).context("a batch holds too many files")?;
+        for keyframe in video.into_iter().flat_map(|video| &video.keyframes) {
+            keyframe_files.push(file_number);
+            keyframe_times.push(keyframe.time.as_secs_f64());
+            keyframe_bytes.push(i64::try_from(keyframe.bytes).unwrap_or(i64::MAX));
+        }
     }
 
     let saved = sqlx::query!(
         r#"
-        WITH read AS (
+        WITH keyframes AS (
+            SELECT file_number,
+                array_agg(time ORDER BY place) AS times,
+                array_agg(bytes ORDER BY place) AS bytes
+            FROM UNNEST($9::integer[], $10::double precision[], $11::bigint[])
+                WITH ORDINALITY AS keyframe (file_number, time, bytes, place)
+            GROUP BY file_number
+        ),
+        read AS (
             INSERT INTO media_files (
-                source_id, path, size, modified_at, changed_at, format, duration, bit_rate
+                source_id, path, size, modified_at, changed_at, format, duration, bit_rate,
+                keyframe_times, keyframe_bytes
             )
-            SELECT $1, *
+            SELECT $1, file.path, file.size, file.modified_at, file.changed_at, file.format,
+                file.duration, file.bit_rate, keyframes.times, keyframes.bytes
             FROM UNNEST(
                 $2::text[], $3::bigint[], $4::timestamptz[], $5::timestamptz[], $6::text[],
                 $7::interval[], $8::bigint[]
+            ) WITH ORDINALITY AS file (
+                path, size, modified_at, changed_at, format, duration, bit_rate, number
             )
+            LEFT JOIN keyframes ON keyframes.file_number = file.number
             ON CONFLICT (source_id, path) DO UPDATE
             SET size = EXCLUDED.size,
                 modified_at = EXCLUDED.modified_at,
                 changed_at = EXCLUDED.changed_at,
                 format = EXCLUDED.format,
                 duration = EXCLUDED.duration,
-                bit_rate = EXCLUDED.bit_rate
+                bit_rate = EXCLUDED.bit_rate,
+                keyframe_times = EXCLUDED.keyframe_times,
+                keyframe_bytes = EXCLUDED.keyframe_bytes
             RETURNING id, path
         )
         SELECT id AS "id!", path AS "path!" FROM read
         UNION ALL
-        SELECT id, path FROM media_files WHERE source_id = $1 AND path = ANY($9)
+        SELECT id, path FROM media_files WHERE source_id = $1 AND path = ANY($12)
         "#,
         source_id as SourceId,
         &paths as &[&str],
@@ -399,6 +430,9 @@ async fn save_files(
         &formats as &[&str],
         &durations as &[Option<PgInterval>],
         &bit_rates as &[Option<i64>],
+        &keyframe_files,
+        &keyframe_times,
+        &keyframe_bytes,
         &unchanged_paths as &[&str],
     )
     .with_operation("INSERT", "media_files")

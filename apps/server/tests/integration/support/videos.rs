@@ -19,6 +19,13 @@ static LONG: LazyLock<PathBuf> = LazyLock::new(|| make("long.mkv", 2, &[]));
 static WITH_SUBTITLES: LazyLock<PathBuf> =
     LazyLock::new(|| make("with-subtitles.mkv", 30, SUBTITLE_STREAMS));
 
+/// The same video, 30 seconds long: long enough to hold several Keyframes, in a Matroska file,
+/// which indexes them
+static LONG_MKV: LazyLock<PathBuf> = LazyLock::new(|| make("long-video.mkv", 30, &[]));
+
+/// The same video in an MP4, which indexes nothing of its Keyframes
+static LONG_MP4: LazyLock<PathBuf> = LazyLock::new(|| make("long-video.mp4", 30, &[]));
+
 /// The metadata and flags of the subtitle streams of `with_subtitles`, as ffmpeg's arguments
 const SUBTITLE_STREAMS: &[&[&str]] = &[
     &[
@@ -65,6 +72,18 @@ pub fn long() -> &'static Path {
 /// flagged forced that mkvmerge's statistics say has 1 line.
 pub fn with_subtitles() -> &'static Path {
     &WITH_SUBTITLES
+}
+
+/// Returns the path of the same video, 30 seconds long, in a Matroska file, which indexes its
+/// Keyframes.
+pub fn long_mkv() -> &'static Path {
+    &LONG_MKV
+}
+
+/// Returns the path of the same video, in an MP4, which indexes nothing of its Keyframes: reading
+/// them reads all of its packets.
+pub fn long_mp4() -> &'static Path {
+    &LONG_MP4
 }
 
 /// Returns an SRT subtitle file's text, with this number of lines, one a second.
