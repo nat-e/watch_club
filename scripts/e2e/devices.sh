@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
 # Creates, shuts down or deletes a worktree's iOS Simulator and Android Emulator, which its end-to-end
-# tests run on, both named after it, such as `watchclub-main`. Skips the platforms whose tools aren't
-# installed: Xcode for iOS, and the Android SDK, in ANDROID_HOME, for Android.
+# tests run on, both named after it, such as `watchclub-main`, or installs a build on the one that
+# runs it. Skips the platforms whose tools aren't installed: Xcode for iOS, and the Android SDK, in
+# ANDROID_HOME, for Android.
 # Usage: devices.sh create|shutdown|delete <name>
+#        devices.sh install <name> <.app or .apk>
 set -euo pipefail
 
 action=${1:-}
 name=${2:-}
-if [[ ! $action =~ ^(create|shutdown|delete)$ || -z $name ]]; then
-  echo "Usage: $0 create|shutdown|delete <name>" >&2
+build=${3:-}
+if [[ ! $action =~ ^(create|shutdown|delete|install)$ || -z $name ||
+  ($action == install && -z $build) ]]; then
+  echo "Usage: $0 create|shutdown|delete <name>, or $0 install <name> <.app or .apk>" >&2
   exit 1
 fi
 
@@ -140,6 +144,13 @@ case $action in
     ;;
   shutdown)
     shutdown_devices
+    ;;
+  # Without the time limit of the tests' own install, which an Emulator that just booted can exceed
+  install)
+    case $build in
+      *.app) xcrun simctl install "$(simulator_udid)" "$build" ;;
+      *.apk) "$adb" -s "$(emulator_serial)" install -r "$build" >/dev/null ;;
+    esac
     ;;
   delete)
     shutdown_devices

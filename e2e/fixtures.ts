@@ -5,7 +5,7 @@
 import {test as base, expect, type Locator, type Screen} from 'e2e';
 import {developmentBuild} from './development-builds.ts';
 import type config from './e2e.config.ts';
-import {worktree} from './worktree.ts';
+import {runScript, worktree} from './worktree.ts';
 
 /** The Instance Administrator, whom the dev seed creates. */
 export const ADMIN = {username: 'admin', password: 'passw0rd'};
@@ -60,9 +60,14 @@ interface DeviceFixtures {
 
 export const test = base.extend<AppFixtures, DeviceFixtures, typeof config>({
   developmentBuild: [
-    async ({device, platform}, use) => {
+    // The device has booted when the fixture runs
+    async ({platform}, use) => {
       if (platform === 'ios' || platform === 'android') {
-        await device.installApp(developmentBuild(platform));
+        await runScript('scripts/e2e/devices.sh', [
+          'install',
+          worktree.device,
+          developmentBuild(platform),
+        ]);
       }
       await use(undefined);
     },
