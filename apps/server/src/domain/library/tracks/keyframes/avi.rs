@@ -117,14 +117,14 @@ struct Frame {
 /// Reads the file's header: the `hdrl` list, which holds a header per track, and the `idx1` table
 /// that follows the frames, seeking over the frames themselves.
 async fn read_header(file: &mut FileReader) -> anyhow::Result<AviHeader> {
-    let start = read_riff_header(file).await?;
+    let riff = read_riff_header(file).await?;
 
     let mut header = AviHeader {
         tracks: Vec::new(),
         idx1: None,
     };
-    let mut position = start.start;
-    let end = start.start.saturating_add(start.length).min(file.size);
+    let mut position = riff.start;
+    let end = riff.start.saturating_add(riff.length).min(file.size);
     while position < end {
         let (name, chunk) = read_chunk_header(file, position).await?;
         if read_list_type(file, chunk, &name).await? == Some(*b"hdrl") {
