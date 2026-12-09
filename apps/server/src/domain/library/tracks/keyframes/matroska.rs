@@ -28,7 +28,7 @@ use mkv_element::{
     view::{MatroskaView, SegmentView},
 };
 
-use super::{Keyframe, StatedBitRates, VideoTrackPlace, as_f64};
+use super::{Keyframe, Probe, VideoTrack, VideoTrackPlace, as_f64};
 
 /// The jumps through a file that reading its index may take: one per element of its Segment, and
 /// one over its Clusters, where a thousand is already a file WatchClub would rather skip
@@ -41,6 +41,23 @@ const STATED_BIT_RATES_TOLERANCE: f64 = 0.03;
 
 /// What Matroska calls a video track
 const VIDEO_TRACK_TYPE: u64 = 1;
+
+/// The bit rates a file states, which say how much of its bytes is its video: its Cues give places
+/// in the file, where every track's frames sit together.
+///
+/// `mkvmerge` and `MakeMKV` write each track's bit rate in the file, which ffprobe gives as the
+/// track's bit rate or in a BPS tag. They're worth trusting only as a whole, which
+/// `without_the_other_tracks` checks against the bytes the Cues count.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct StatedBitRates {
+    /// Where the file's times end: its start plus how long it plays, which the last Keyframe runs
+    /// until
+    tracks_end: Duration,
+    /// Bits per second of every track that holds frames
+    total: f64,
+    /// Bits per second of the Default Video Track
+    video: f64,
+}
 
 /// Returns the Keyframes that the file's Cues list for the video track at this place among its
 /// video tracks, with the bytes of the video each one holds, which the bit rates the file states
@@ -274,6 +291,30 @@ fn without_the_other_tracks(
     Some(video_keyframes)
 }
 
+impl StatedBitRates {
+    /// Returns what the file states, or None when it leaves out how long it plays or the bit rate
+    /// of a track that holds frames: nothing can be taken out of a Keyframe's bytes then.
+    pub(super) fn of(probe: &Probe, track: &VideoTrack) -> Option<Self> {
+        let tracks_end = probe.format.start_time()? + probe.format.duration()?;
+
+        let mut total = 0.0;
+        for stream in probe.streams.iter().filter(|stream| stream.holds_frames()) {
+            total += as_f64(stream.bit_rate()?);
+        }
+        let video = probe
+            .streams
+            .iter()
+            .find(|stream| stream.index == track.stream_index)
+            .and_then(super::super::ffprobe::Stream::bit_rate)?;
+
+        Some(Self {
+            tracks_end,
+            total,
+            video: as_f64(video),
+        })
+    }
+}
+
 /// A file being read element by element, which gives up once it has jumped through it too many
 /// times.
 ///
@@ -320,6 +361,7 @@ mod tests {
     use tempfile::{NamedTempFile, TempDir};
 
     use super::{super::test_videos, *};
+    use crate::domain::library::tracks::{default_video_track, video_tracks};
 
     /// The ID of the Cues, as a `SeekHead` writes it, marker bits included
     const CUES_ID: u32 = 0x1C53_BB6B;
@@ -650,6 +692,49 @@ mod tests {
 
         assert!(keyframes(without_cues.path(), 0, 1).is_err());
         assert!(keyframes(of_another_track.path(), 0, 1).is_err());
+    }
+
+    #[test]
+    fn states_the_bit_rates_only_when_every_track_that_holds_frames_has_one() {
+        let probe: Probe = serde_json::from_value(serde_json::json!({
+            "format": {"format_name": "matroska,webm", "start_time": "0.000000",
+                       "duration": "60.000000"},
+            "streams": [
+                {"index": 0, "codec_type": "video", "codec_name": "hevc", "width": 1920,
+                 "height": 1080, "tags": {"BPS-eng": "4000000"}},
+                {"index": 1, "codec_type": "audio", "codec_name": "eac3",
+                 "tags": {"BPS": "640000"}},
+                // An attachment, such as a font, holds no frames
+                {"index": 2, "codec_type": "attachment", "codec_name": "ttf"},
+            ],
+        }))
+        .unwrap();
+        let video_tracks = video_tracks(&probe);
+        let track = default_video_track(&video_tracks).unwrap();
+
+        let rates = StatedBitRates::of(&probe, track).unwrap();
+
+        assert_eq!(rates.tracks_end, Duration::from_secs(60));
+        assert_eq!(rates.total, 4_640_000.0);
+        assert_eq!(rates.video, 4_000_000.0);
+    }
+
+    #[test]
+    fn states_no_bit_rates_when_a_track_leaves_its_own_out() {
+        let probe: Probe = serde_json::from_value(serde_json::json!({
+            "format": {"format_name": "matroska,webm", "start_time": "0.000000",
+                       "duration": "60.000000"},
+            "streams": [
+                {"index": 0, "codec_type": "video", "codec_name": "hevc", "width": 1920,
+                 "height": 1080, "tags": {"BPS-eng": "4000000"}},
+                {"index": 1, "codec_type": "audio", "codec_name": "eac3"},
+            ],
+        }))
+        .unwrap();
+        let video_tracks = video_tracks(&probe);
+        let track = default_video_track(&video_tracks).unwrap();
+
+        assert_eq!(StatedBitRates::of(&probe, track), None);
     }
 
     #[test]

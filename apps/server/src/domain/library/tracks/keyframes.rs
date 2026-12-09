@@ -26,23 +26,6 @@ pub(super) struct VideoTrackPlace {
     count: usize,
 }
 
-/// The bit rates a file states, which say how much of a Matroska file's bytes is its video: its
-/// Cues give places in the file, where every track's frames sit together.
-///
-/// `mkvmerge` and `MakeMKV` write each track's bit rate in the file, which ffprobe gives as the
-/// track's bit rate or in a BPS tag. They're worth trusting only as a whole, which `matroska`
-/// checks against the bytes the Cues count.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct StatedBitRates {
-    /// Where the file's times end: its start plus how long it plays, which the last Keyframe runs
-    /// until
-    tracks_end: Duration,
-    /// Bits per second of every track that holds frames
-    total: f64,
-    /// Bits per second of the Default Video Track
-    video: f64,
-}
-
 /// One frame of a video track, as its file's index lists it: whether it's a Keyframe, when it
 /// shows, and how many bytes it takes.
 pub(super) struct Frame {
@@ -75,7 +58,12 @@ pub(super) async fn read(
         anyhow::bail!("WatchClub reads no index of a {format} file");
     };
     let video_track = VideoTrackPlace::of(probe, track);
-    let bit_rates = StatedBitRates::of(probe, track);
+    // Only a Matroska file's Keyframes need what it states of its bit rates: its Cues count every
+    // track's bytes together, where an MP4 and an AVI count the video's own
+    let bit_rates = match container {
+        Container::Matroska => matroska::StatedBitRates::of(probe, track),
+        Container::Mp4 | Container::Avi => None,
+    };
     let file_starts_at = probe.format.start_time().unwrap_or_default();
 
     // Reading an index seeks through the file and walks its tables, which both belong off the
@@ -185,30 +173,6 @@ impl VideoTrackPlace {
     }
 }
 
-impl StatedBitRates {
-    /// Returns what the file states, or None when it leaves out how long it plays or the bit rate
-    /// of a track that holds frames: nothing can be taken out of a Keyframe's bytes then.
-    fn of(probe: &Probe, track: &VideoTrack) -> Option<Self> {
-        let tracks_end = probe.format.start_time()? + probe.format.duration()?;
-
-        let mut total = 0.0;
-        for stream in probe.streams.iter().filter(|stream| stream.holds_frames()) {
-            total += as_f64(stream.bit_rate()?);
-        }
-        let video = probe
-            .streams
-            .iter()
-            .find(|stream| stream.index == track.stream_index)
-            .and_then(super::ffprobe::Stream::bit_rate)?;
-
-        Some(Self {
-            tracks_end,
-            total,
-            video: as_f64(video),
-        })
-    }
-}
-
 /// Returns the Keyframes counted from the start of the file, as ffmpeg's `-ss` counts what it
 /// seeks to: a file whose times start late, such as one cut out of a recording, still plays from
 /// its first frame.
@@ -312,15 +276,8 @@ pub(super) mod test_videos {
     /// recording is: the file then starts between two frames, which its edit list says.
     pub(super) fn copy_from(video: &Path, path: &Path, seconds: &str) {
         let output = Command::new("ffmpeg")
-            .args([
-                "-hide_banner",
-                "-loglevel",
-                "error",
-                "-y",
-                "-ss",
-                seconds,
-                "-i",
-            ])
+            .args(["-hide_banner", "-loglevel", "error", "-y"])
+            .args(["-ss", seconds, "-i"])
             .arg(video)
             .args(["-c", "copy"])
             .arg(path)
@@ -571,48 +528,5 @@ mod tests {
         );
         assert_eq!(Container::of("avi"), Some(Container::Avi));
         assert_eq!(Container::of("mpegts"), None);
-    }
-
-    #[test]
-    fn states_the_bit_rates_only_when_every_track_that_holds_frames_has_one() {
-        let probe: Probe = serde_json::from_value(serde_json::json!({
-            "format": {"format_name": "matroska,webm", "start_time": "0.000000",
-                       "duration": "60.000000"},
-            "streams": [
-                {"index": 0, "codec_type": "video", "codec_name": "hevc", "width": 1920,
-                 "height": 1080, "tags": {"BPS-eng": "4000000"}},
-                {"index": 1, "codec_type": "audio", "codec_name": "eac3",
-                 "tags": {"BPS": "640000"}},
-                // An attachment, such as a font, holds no frames
-                {"index": 2, "codec_type": "attachment", "codec_name": "ttf"},
-            ],
-        }))
-        .unwrap();
-        let video_tracks = super::super::video_tracks(&probe);
-        let track = super::super::default_video_track(&video_tracks).unwrap();
-
-        let rates = StatedBitRates::of(&probe, track).unwrap();
-
-        assert_eq!(rates.tracks_end, Duration::from_secs(60));
-        assert_eq!(rates.total, 4_640_000.0);
-        assert_eq!(rates.video, 4_000_000.0);
-    }
-
-    #[test]
-    fn states_no_bit_rates_when_a_track_leaves_its_own_out() {
-        let probe: Probe = serde_json::from_value(serde_json::json!({
-            "format": {"format_name": "matroska,webm", "start_time": "0.000000",
-                       "duration": "60.000000"},
-            "streams": [
-                {"index": 0, "codec_type": "video", "codec_name": "hevc", "width": 1920,
-                 "height": 1080, "tags": {"BPS-eng": "4000000"}},
-                {"index": 1, "codec_type": "audio", "codec_name": "eac3"},
-            ],
-        }))
-        .unwrap();
-        let video_tracks = super::super::video_tracks(&probe);
-        let track = super::super::default_video_track(&video_tracks).unwrap();
-
-        assert_eq!(StatedBitRates::of(&probe, track), None);
     }
 }
