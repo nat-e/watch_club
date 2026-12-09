@@ -227,8 +227,8 @@ impl SampleTimes {
         })
     }
 
-    /// Returns when the frame shows, as ffmpeg's `-ss` counts it: from the start of the track as
-    /// its edit list cuts it.
+    /// Returns when the frame shows in the file's own times, which ffprobe reads the same way:
+    /// from the first frame the track's edit list keeps, after the wait it can start with.
     fn time_of(&self, composition_time: i64) -> Duration {
         let seconds =
             as_f64(composition_time.saturating_sub(self.starts_at)) / self.timescale + self.delay;

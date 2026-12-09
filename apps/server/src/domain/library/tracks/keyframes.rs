@@ -6,6 +6,10 @@
 //! the same at the cost of reading the whole file, so an import never reads one. A video whose
 //! index is missing or can't be read, such as a Matroska file written as it was recorded or an MP4
 //! in fragments, is skipped like a file ffprobe can't read, and the next import tries it again.
+//!
+//! Each reader gives a Keyframe's time in its file's own times, the ones ffprobe reads, and `read`
+//! counts them from the file's first frame, which is where ffmpeg's `-ss` counts from: a file
+//! whose times start late, such as one cut out of a recording, still plays from nothing.
 
 mod avi;
 mod file;
@@ -173,9 +177,8 @@ impl VideoTrackPlace {
     }
 }
 
-/// Returns the Keyframes counted from the start of the file, as ffmpeg's `-ss` counts what it
-/// seeks to: a file whose times start late, such as one cut out of a recording, still plays from
-/// its first frame.
+/// Returns the Keyframes counted from the file's first frame, where ffmpeg's `-ss` counts from,
+/// rather than from the times the file itself holds.
 fn from_the_files_start(keyframes: Vec<Keyframe>, file_starts_at: Duration) -> Vec<Keyframe> {
     keyframes
         .into_iter()
@@ -489,6 +492,27 @@ mod tests {
         assert_eq!(times, from_the_start);
         // The first Keyframe starts the file, rather than a minute into its times
         assert!(keyframes[0].time < Duration::from_secs(1));
+    }
+
+    #[tokio::test]
+    async fn counts_the_keyframes_of_an_mp4_whose_edit_list_trims_its_start_from_its_first_frame() {
+        let folder = TempDir::new().unwrap();
+        // A file cut between two frames: its edit list cuts out the frames before the cut, which
+        // the file still holds, and its times start at the first one it keeps
+        let whole = test_videos::write(folder.path(), "whole.mp4", 4, &[]);
+        let path = folder.path().join("trimmed.mp4");
+        test_videos::copy_from(&whole, &path, "1.35");
+        let probe = super::super::ffprobe::probe(&path).await.unwrap();
+        let video_tracks = super::super::video_tracks(&probe);
+        let track = super::super::default_video_track(&video_tracks).unwrap();
+
+        let keyframes = read(&path, &probe, track).await.unwrap();
+
+        let (keyframe_times, _) = test_videos::packets(&path);
+        let times: Vec<Duration> = keyframes.iter().map(|keyframe| keyframe.time).collect();
+        assert_eq!(times, keyframe_times);
+        // The frames the edit list cut out show at the start, where the Player plays from
+        assert_eq!(keyframes[0].time, Duration::ZERO);
     }
 
     #[test]
