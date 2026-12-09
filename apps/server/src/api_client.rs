@@ -235,6 +235,40 @@ impl ApiClient {
         response.error_for_status()?.json().await
     }
 
+    /// POSTs `body` as JSON to `route`, like `post`, but gives the service `timeout` to answer rather
+    /// than the client's usual 10 s, as for a call that makes the service fetch much data first.
+    pub(crate) async fn post_within<T: DeserializeOwned>(
+        &self,
+        route: &'static str,
+        body: &impl Serialize,
+        timeout: Duration,
+    ) -> Result<T, reqwest::Error> {
+        let request = self
+            .http
+            .post(self.url(route, &[]))
+            .json(body)
+            .timeout(timeout);
+        let response = self.send(request, format!("POST {route}")).await?;
+        response.error_for_status()?.json().await
+    }
+
+    /// PUTs `body` as JSON at `route`, such as `/book/{id}`, whose `{…}` take `args` in order,
+    /// escaped, and returns the JSON the service answers.
+    ///
+    /// # Panics
+    ///
+    /// When `route` has more or fewer `{…}` than `args`.
+    pub(crate) async fn put<T: DeserializeOwned>(
+        &self,
+        route: &'static str,
+        args: &[&str],
+        body: &impl Serialize,
+    ) -> Result<T, reqwest::Error> {
+        let request = self.http.put(self.url(route, args)).json(body);
+        let response = self.send(request, format!("PUT {route}")).await?;
+        response.error_for_status()?.json().await
+    }
+
     /// Sends the request with the client's credentials, which `call` names in traces, such as
     /// `GET /movie/{id}`.
     ///

@@ -367,6 +367,16 @@ impl FakeServarr {
             .await;
     }
 
+    /// Answers `PUT /book/{id}` as Chaptarr does when it saves a Book, such as one it monitors now.
+    pub async fn accept_book_updates(&self) {
+        Mock::given(method("PUT"))
+            .and(wiremock::matchers::path_regex(r"^/ebook/api/v1/book/\d+$"))
+            .and(header("x-api-key", self.api_key))
+            .respond_with(ResponseTemplate::new(202).set_body_json(json!({ "monitored": true })))
+            .mount(&self.server)
+            .await;
+    }
+
     /// Answers `POST /book` as Chaptarr does while its metadata server prepares the Book's author:
     /// 202, without the Book.
     pub async fn prepare_new_authors(&self) {
@@ -540,9 +550,14 @@ pub fn book_file(book_id: i32, author_id: i32, file: &str) -> Value {
     })
 }
 
-/// Returns a Book as Chaptarr's lookup finds it, by its author, which Chaptarr has with this ID
-/// when given one, and the copy of the Book Chaptarr has, with this ID, when given one.
-pub fn looked_up_book(title: &str, hardcover_id: i32, book_id: Option<i32>) -> Value {
+/// Returns a Book as Chaptarr's lookup finds it, by its author, with the copy of the Book that
+/// Chaptarr has, with this ID, when given one, and whether that copy has files.
+pub fn looked_up_book(
+    title: &str,
+    hardcover_id: i32,
+    book_id: Option<i32>,
+    has_files: bool,
+) -> Value {
     let mut book = json!({
         "title": title,
         "foreignBookId": hardcover_id.to_string(),
@@ -556,6 +571,7 @@ pub fn looked_up_book(title: &str, hardcover_id: i32, book_id: Option<i32>) -> V
             "monitored": false,
         },
         "addOptions": { "addType": "automatic", "searchForNewBook": false },
+        "hasFiles": has_files,
     });
     if let Some(book_id) = book_id {
         book["id"] = json!(book_id);

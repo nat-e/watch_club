@@ -359,7 +359,7 @@ mod submit {
             chaptarr
                 .answer_book_lookup(
                     HARDCOVER_ID,
-                    Some(looked_up_book("Frankenstein", 23293, has_book)),
+                    Some(looked_up_book("Frankenstein", 23293, has_book, true)),
                 )
                 .await;
             chaptarr.accept_new_books(book_id).await;
@@ -388,7 +388,7 @@ mod submit {
         chaptarr
             .answer_book_lookup(
                 HARDCOVER_ID,
-                Some(looked_up_book("Frankenstein", 23293, None)),
+                Some(looked_up_book("Frankenstein", 23293, None, false)),
             )
             .await;
         chaptarr.prepare_new_authors().await;
@@ -612,7 +612,7 @@ mod refresh {
             chaptarr
                 .answer_book_lookup(
                     hardcover_id,
-                    Some(looked_up_book(title, book_id * 1000, Some(book_id))),
+                    Some(looked_up_book(title, book_id * 1000, Some(book_id), true)),
                 )
                 .await;
             let content_id = support::create_content(

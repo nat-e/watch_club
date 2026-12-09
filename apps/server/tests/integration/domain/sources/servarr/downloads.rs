@@ -374,7 +374,12 @@ mod request_book {
         chaptarr
             .answer_book_lookup(
                 HARDCOVER_ID,
-                Some(looked_up_book("Frankenstein", CHAPTARR_HARDCOVER_ID, None)),
+                Some(looked_up_book(
+                    "Frankenstein",
+                    CHAPTARR_HARDCOVER_ID,
+                    None,
+                    false,
+                )),
             )
             .await;
         chaptarr.accept_new_books(BOOK_ID).await;
@@ -404,7 +409,7 @@ mod request_book {
     }
 
     #[database_test]
-    async fn keeps_the_ebook_chaptarr_has(db: PgPool) {
+    async fn keeps_the_ebook_chaptarr_has_a_file_of(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let chaptarr = FakeServarr::chaptarr().await;
         let source_id = support::create_app_source(&db, &chaptarr).await;
@@ -415,6 +420,7 @@ mod request_book {
                     "Frankenstein",
                     CHAPTARR_HARDCOVER_ID,
                     Some(BOOK_ID),
+                    true,
                 )),
             )
             .await;
@@ -422,6 +428,46 @@ mod request_book {
         let item_id = request_frankenstein(&db, source_id).await.unwrap();
 
         assert_eq!(item_id, ServarrItemId::new(BOOK_ID));
+        let calls = chaptarr.server.received_requests().await.unwrap();
+        assert!(
+            calls.iter().all(|call| call.method.as_str() == "GET"),
+            "{calls:?}"
+        );
+    }
+
+    #[database_test]
+    async fn monitors_and_searches_the_book_chaptarr_lists_without_a_file(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let chaptarr = FakeServarr::chaptarr().await;
+        let source_id = support::create_app_source(&db, &chaptarr).await;
+        chaptarr
+            .answer_book_lookup(
+                HARDCOVER_ID,
+                Some(looked_up_book(
+                    "Frankenstein",
+                    CHAPTARR_HARDCOVER_ID,
+                    Some(BOOK_ID),
+                    false,
+                )),
+            )
+            .await;
+        chaptarr.accept_book_updates().await;
+        chaptarr.accept_commands().await;
+
+        let item_id = request_frankenstein(&db, source_id).await.unwrap();
+
+        assert_eq!(item_id, ServarrItemId::new(BOOK_ID));
+        let updates = chaptarr
+            .received_bodies("PUT", &format!("/ebook/api/v1/book/{BOOK_ID}"))
+            .await;
+        assert_eq!(updates.len(), 1);
+        assert_eq!(updates[0]["monitored"], json!(true));
+        assert_eq!(
+            chaptarr
+                .received_bodies("POST", "/ebook/api/v1/command")
+                .await,
+            [json!({ "name": "BookSearch", "bookIds": [BOOK_ID] })]
+        );
         assert_eq!(
             chaptarr.received_bodies("POST", "/ebook/api/v1/book").await,
             Vec::<serde_json::Value>::new()
@@ -436,7 +482,12 @@ mod request_book {
         chaptarr
             .answer_book_lookup(
                 HARDCOVER_ID,
-                Some(looked_up_book("Frankenstein", CHAPTARR_HARDCOVER_ID, None)),
+                Some(looked_up_book(
+                    "Frankenstein",
+                    CHAPTARR_HARDCOVER_ID,
+                    None,
+                    false,
+                )),
             )
             .await;
         chaptarr.prepare_new_authors().await;

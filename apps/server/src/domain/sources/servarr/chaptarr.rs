@@ -4,10 +4,13 @@
 //! Chaptarr lists every Book of each author, with or without a file, which can be thousands per
 //! author. So it lists files author by author, and only reads the Books that have one.
 
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
 
 use anyhow::{Context, bail};
-use serde::Deserialize;
+use serde::{Deserialize, de::IgnoredAny};
 use serde_json::{Value, json};
 use tracing::Level;
 
@@ -25,6 +28,10 @@ use crate::{
         library::media_files::{self, ImportCandidate},
     },
 };
+
+/// The time Chaptarr has to add a Book, as it first fetches a new author's whole catalog, which
+/// takes over 10 s, the time other calls get
+const ADD_BOOK_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Returns the import candidates of the Chaptarr Source: the ebook files of the Books whose author
 /// is on its quality profile and in its root folder, with their paths relative to it.
@@ -84,7 +91,8 @@ pub(super) async fn list_book_candidates(
 }
 
 /// Returns Chaptarr's ID of the Book's ebook, after adding it, with its author when Chaptarr
-/// doesn't have them, and searching for it.
+/// doesn't have them, and searching for it. A Book Chaptarr lists without a file, as it lists every
+/// Book of its authors, is monitored and searched for.
 ///
 /// Chaptarr finds the Book by any of the Hardcover IDs it merged into it, such as a duplicate's. A
 /// new author gets the Source's quality profile, root folder and metadata profile, and an author
@@ -115,7 +123,12 @@ pub(super) async fn find_or_add_book(
         .and_then(|id| i32::try_from(id).ok())
         .filter(|&id| id > 0)
     {
-        return Ok(ServarrItemId::new(book_id));
+        let book_id = ServarrItemId::new(book_id);
+        let has_files = book.get("hasFiles").and_then(Value::as_bool) == Some(true);
+        if !has_files {
+            want_book(api, book_id, book).await?;
+        }
+        return Ok(book_id);
     }
 
     // The Book as the lookup found it, which Chaptarr adds as is, with what to do with it
@@ -137,7 +150,7 @@ pub(super) async fn find_or_add_book(
     author.insert("monitored".into(), json!(true));
 
     let added: AddedBook = api
-        .post("/book", &book)
+        .post_within("/book", &book, ADD_BOOK_TIMEOUT)
         .await
         .context("failed to add the Book to Chaptarr")?;
     // Chaptarr answers 202, with no ID, while its metadata server prepares a new author
@@ -151,6 +164,30 @@ pub(super) async fn find_or_add_book(
         "added a requested Book to Chaptarr, which searches for it",
     );
     Ok(book_id)
+}
+
+/// Has Chaptarr monitor the Book it lists, as the lookup found it, and search for it. Chaptarr's
+/// contract asks request apps to monitor a Book they request even when it is already, as a lookup
+/// changes nothing.
+async fn want_book(api: &ApiClient, book_id: ServarrItemId, mut book: Value) -> anyhow::Result<()> {
+    book["monitored"] = json!(true);
+    api.put::<IgnoredAny>("/book/{id}", &[&book_id.to_string()], &book)
+        .await
+        .context("failed to have Chaptarr monitor the Book")?;
+    api.post::<IgnoredAny>(
+        "/command",
+        &json!({ "name": "BookSearch", "bookIds": [book_id] }),
+    )
+    .await
+    .context("failed to have Chaptarr search for the Book")?;
+
+    tracing::event!(
+        name: "sources.chaptarr.book_wanted",
+        Level::INFO,
+        servarr.item_id = %book_id,
+        "had Chaptarr monitor a requested Book it lists without a file, and search for it",
+    );
+    Ok(())
 }
 
 /// Returns the Download State of each of these Books that Chaptarr shows one of: Downloaded once it

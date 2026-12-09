@@ -29,7 +29,7 @@ Every 30 seconds, WatchClub asks Radarr and Chaptarr how the downloads are going
 
 Chaptarr has its own rules:
 
-- **WatchClub finds the Book in Chaptarr by its Hardcover ID**, and adds the Book's ebook when Chaptarr doesn't have it, even beside an audiobook of it.
+- **WatchClub finds the Book in Chaptarr by its Hardcover ID**, and adds the Book's ebook when Chaptarr doesn't have it, even beside an audiobook of it. Chaptarr lists every Book of its authors, so it has Chaptarr monitor and search for a listed Book without a file.
 - **A new author gets the Source's settings**: its quality profile, root folder and metadata profile. An author Chaptarr already has keeps its own, as Radarr keeps a Movie it has: the Book then comes in only through the Source of its root folder, if there's one.
 - **A new author can take Chaptarr hours to prepare.** WatchClub asks again for a few minutes, then leaves it to Chaptarr. The request shows "Not found, still looking", which is true, rather than "Download stuck", which would ask the Instance Administrator to act. The next import after the download brings the Book in.
 - **Its files come in as the Book requested.** Chaptarr merges Hardcover's duplicate entries of a Book, and can name it by another of their IDs than the one WatchClub asked for. WatchClub keeps Chaptarr's own ID of the Book with the request, so its files hold the Book requested, whichever import brings them in.

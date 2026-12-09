@@ -1,8 +1,9 @@
 //! Fills the database with what to try the app with: the Instance Administrator, the Sources of
-//! the dev catalog's Radarr, Sonarr and Sportarr and of its folders of Movies, TV Shows, Sports
-//! Events and Books, and an import of every Source, which brings in their Contents. Only for development:
-//! the primary worktree runs it with `pnpm --filter server seed`, and the other worktrees copy its
-//! database. It only adds what's missing, so it can run again, such as after the catalog changes.
+//! the dev catalog's Radarr, Sonarr, Sportarr and Chaptarr and of its folders of Movies, TV Shows,
+//! Sports Events and Books, and an import of every Source, which brings in their Contents. Only for
+//! development: the primary worktree runs it with `pnpm --filter server seed`, and the other
+//! worktrees copy its database. It only adds what's missing, so it can run again, such as after the
+//! catalog changes.
 
 mod catalog;
 
