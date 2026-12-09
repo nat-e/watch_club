@@ -181,6 +181,9 @@ pub(super) async fn follow(
                 continue;
             }
 
+            // Saved first, so that an import that fails, or that outlasts the refresh's job, isn't
+            // tried again: a Downloaded Source Request isn't followed anymore
+            save(db, source_request.content_id, source_id, shown).await?;
             if shown == DownloadState::Downloaded {
                 let imported = media_imports::import_content(
                     db,
@@ -202,7 +205,6 @@ pub(super) async fn follow(
                     );
                 }
             }
-            save(db, source_request.content_id, source_id, shown).await?;
         }
     }
     Ok(())

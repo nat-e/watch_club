@@ -137,8 +137,8 @@ pub async fn run(
 /// Movie it just downloaded, without waiting for a Media Import of the Source. Radarr's Movies, for
 /// now.
 ///
-/// It removes no file, so it can run beside a Media Import of the Source, whose saves go by path
-/// as its own do.
+/// It leaves the Source's other Media Files alone, so it can run beside a Media Import of the
+/// Source, whose saves take turns with its own.
 #[tracing::instrument(skip_all, fields(source.id = %source_id, servarr.item_id = %item_id))]
 pub async fn import_content(
     db: &Pool,
@@ -170,25 +170,23 @@ pub async fn import_content(
         item_id,
     )
     .await?;
+    let candidates: Vec<_> = candidate.into_iter().collect();
+    let listed_count = candidates.len();
     let folder = Path::new(import_folder(&source));
-    let counts = media_files::import_some(
-        db,
-        metadata_providers,
-        folder,
-        source_id,
-        candidate.into_iter().collect(),
-    )
-    .await?;
+    let counts =
+        media_files::import_some(db, metadata_providers, folder, source_id, candidates).await?;
 
     tracing::event!(
         name: "sources.content_import.finished",
         Level::INFO,
+        import.listed = listed_count,
         import.read = counts.read,
         import.matched = counts.matched,
         import.unmatched = counts.unmatched,
         import.skipped = counts.skipped,
         import.subtitle_files_read = counts.subtitle_files_read,
         import.subtitle_files_skipped = counts.subtitle_files_skipped,
+        import.subtitle_files_removed = counts.subtitle_files_removed,
         "imported the files of a Content of the Source",
     );
     Ok(())

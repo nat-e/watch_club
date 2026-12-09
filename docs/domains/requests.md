@@ -40,16 +40,18 @@ sequenceDiagram
   participant Server
   participant Database
   participant Radarr
+  participant Filesystem
 
   loop every 30 seconds, a job
     Server->>Database: lists the Source Requests that aren't Downloaded, of incomplete Content Requests, by Source
     loop each Radarr Source that has some, one after the other
       Server->>Radarr: lists the files of their Movies, then its downloads when some have no file, which it asks Radarr to refresh while downloading
-      opt a Movie just downloaded
-        Server->>Radarr: reads the Movie, with its file
-        Server->>Database: saves its file as a Media File, as a Media Import does
-      end
       Server->>Database: saves the Download States that changed
+      loop each Movie just downloaded
+        Server->>Radarr: reads the Movie, with its file
+        Server->>Filesystem: reads the file with ffprobe
+        Server->>Database: saves it as a Media File, as a Media Import does
+      end
     end
     Server->>Database: completes the Content Requests whose Content has Media Files, which become Unseen again
   end

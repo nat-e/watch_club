@@ -186,6 +186,26 @@ mod check_downloads {
     }
 
     #[database_test]
+    async fn asks_for_the_files_of_100_movies_at_most_per_call(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let radarr = FakeServarr::radarr().await;
+        let source_id = support::create_radarr_source(&db, &radarr).await;
+        let movie_ids: Vec<i32> = (1..=150).collect();
+        radarr.answer_movie_files(&movie_ids).await;
+
+        let downloads = check_downloads(&db, source_id, &movie_ids).await;
+
+        assert_eq!(downloads.len(), 150);
+        let asked: Vec<usize> = radarr
+            .received_queries("GET", "/api/v3/moviefile")
+            .await
+            .iter()
+            .map(|query| query.split('&').count())
+            .collect();
+        assert_eq!(asked, [100, 50]);
+    }
+
+    #[database_test]
     async fn is_downloading_with_how_much_is_done_and_refreshes_radarrs_downloads_once(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let radarr = FakeServarr::radarr().await;

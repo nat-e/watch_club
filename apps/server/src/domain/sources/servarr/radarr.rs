@@ -25,6 +25,10 @@ use crate::{
     utils::encryption::EncryptionKey,
 };
 
+/// The most Movies whose files one call asks Radarr for. Their IDs go in the URL, whose first line
+/// Radarr limits to 8 KB: 100 IDs take about 1.5 KB
+const MOVIE_FILES_BATCH_SIZE: usize = 100;
+
 /// Returns the import candidates of the Radarr Source: the files of its Movies in its root folder
 /// and on its quality profile, with their paths relative to it.
 ///
@@ -179,25 +183,27 @@ pub(super) async fn find_or_add_movie(
 /// refresh while one downloads. Leaves out the Movies it shows nothing of: no file and no entry, or
 /// no such Movie.
 ///
-/// It takes two calls, however many Movies there are: Radarr lists the files of several Movies at
-/// once, and its whole download queue, which only holds what it downloads.
+/// Its calls don't grow with the Movies: Radarr lists the files of many Movies at once, and its
+/// whole download queue, which only holds what it downloads.
 pub(super) async fn download_states(
     api: &ApiClient,
     movie_ids: &[ServarrItemId],
 ) -> anyhow::Result<HashMap<ServarrItemId, DownloadState>> {
-    let movie_id_texts: Vec<String> = movie_ids.iter().map(ToString::to_string).collect();
-    let files_query: Vec<(&str, &str)> = movie_id_texts
-        .iter()
-        .map(|movie_id| ("movieId", movie_id.as_str()))
-        .collect();
-    let files: Vec<MovieFileOfMovie> = api
-        .get_required("/moviefile", &[], &files_query)
-        .await
-        .context("failed to list the files of the Movies in Radarr")?;
-    let mut states: HashMap<ServarrItemId, DownloadState> = files
-        .into_iter()
-        .map(|file| (file.movie_id, DownloadState::Downloaded))
-        .collect();
+    let mut states = HashMap::with_capacity(movie_ids.len());
+    for batch in movie_ids.chunks(MOVIE_FILES_BATCH_SIZE) {
+        let movie_id_texts: Vec<String> = batch.iter().map(ToString::to_string).collect();
+        let files_query: Vec<(&str, &str)> = movie_id_texts
+            .iter()
+            .map(|movie_id| ("movieId", movie_id.as_str()))
+            .collect();
+        let files: Vec<MovieFileOfMovie> = api
+            .get_required("/moviefile", &[], &files_query)
+            .await
+            .context("failed to list the files of the Movies in Radarr")?;
+        for file in files {
+            states.insert(file.movie_id, DownloadState::Downloaded);
+        }
+    }
 
     // Only the Movies without a file can be downloading
     let without_file: Vec<ServarrItemId> = movie_ids
@@ -213,7 +219,8 @@ pub(super) async fn download_states(
         .get_required("/queue/details", &[], &[])
         .await
         .context("failed to read Radarr's download queue")?;
-    let mut entries_by_movie: HashMap<ServarrItemId, Vec<QueueEntry>> = HashMap::new();
+    let mut entries_by_movie: HashMap<ServarrItemId, Vec<QueueEntry>> =
+        HashMap::with_capacity(entries.len());
     for entry in entries {
         if let Some(movie_id) = entry.movie_id {
             entries_by_movie.entry(movie_id).or_default().push(entry);

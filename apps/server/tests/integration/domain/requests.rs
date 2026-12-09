@@ -377,9 +377,15 @@ mod refresh {
     /// Has the Radarr show that it downloaded Amélie, to `AMELIE_FILE`.
     async fn finish_downloading_amelie(radarr: &FakeServarr) {
         radarr.answer_movie_files(&[MOVIE_ID]).await;
-        let mut amelie = fake_servarr::movie(TMDB_ID, "Amélie", 2001, AMELIE_FILE);
-        amelie["id"] = MOVIE_ID.into();
-        radarr.answer_movie(amelie).await;
+        radarr
+            .answer_movie(fake_servarr::movie(
+                MOVIE_ID,
+                TMDB_ID,
+                "Amélie",
+                2001,
+                AMELIE_FILE,
+            ))
+            .await;
     }
 
     /// Returns the number of times the Radarr was asked for Amélie.

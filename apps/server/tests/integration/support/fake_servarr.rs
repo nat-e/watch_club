@@ -308,11 +308,11 @@ impl FakeServarr {
     }
 }
 
-/// Returns a Movie of a Radarr library, downloaded to `file` under `ROOT_FOLDER`, on the
-/// `HD-1080p` profile that the Sources of a fake app use.
-pub fn movie(tmdb_id: u32, title: &str, year: i16, file: &str) -> Value {
+/// Returns a Movie of a Radarr library with this Radarr ID and TMDB ID, downloaded to `file` under
+/// `ROOT_FOLDER`, on the `HD-1080p` profile that the Sources of a fake app use.
+pub fn movie(id: i32, tmdb_id: u32, title: &str, year: i16, file: &str) -> Value {
     json!({
-        "id": tmdb_id,
+        "id": id,
         "tmdbId": tmdb_id,
         "imdbId": "",
         "title": title,

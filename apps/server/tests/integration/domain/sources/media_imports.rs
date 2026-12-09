@@ -1109,6 +1109,7 @@ async fn imports_the_files_of_the_movies_radarr_downloaded_to_its_root_folder(db
     folder.write_subtitles("Amélie (2001)/Amélie (2001).en.srt", 1);
     folder.write_video("Other (2001)/Other (2001).mkv", videos::short());
     let mut on_another_profile = fake_servarr::movie(
+        1,
         fake_tmdb::MOVIE_ID,
         "Other",
         2001,
@@ -1118,6 +1119,7 @@ async fn imports_the_files_of_the_movies_radarr_downloaded_to_its_root_folder(db
     radarr
         .answer_movies(vec![
             fake_servarr::movie(
+                1,
                 fake_tmdb::MOVIE_ID,
                 "Amélie",
                 2001,
@@ -1166,6 +1168,7 @@ async fn imports_a_file_radarr_lists_twice_once(db: PgPool) {
     let folder = SourceFolder::new();
     folder.write_video("Amélie (2001)/Amélie (2001).mkv", videos::short());
     let amelie = fake_servarr::movie(
+        1,
         fake_tmdb::MOVIE_ID,
         "Amélie",
         2001,
@@ -1200,12 +1203,14 @@ async fn skips_a_file_radarr_lists_that_isnt_on_disk(db: PgPool) {
     radarr
         .answer_movies(vec![
             fake_servarr::movie(
+                1,
                 fake_tmdb::MOVIE_ID,
                 "Amélie",
                 2001,
                 "Amélie (2001)/Amélie (2001).mkv",
             ),
             fake_servarr::movie(
+                1,
                 fake_tmdb::MOVIE_ID,
                 "Moved away",
                 2001,
@@ -1241,6 +1246,7 @@ async fn keeps_the_files_of_a_folder_it_cant_read(db: PgPool) {
     folder.write_subtitles("Amélie (2001)/Amélie (2001).en.srt", 1);
     radarr
         .answer_movies(vec![fake_servarr::movie(
+            1,
             fake_tmdb::MOVIE_ID,
             "Amélie",
             2001,
@@ -1292,12 +1298,14 @@ async fn stops_and_removes_no_file_when_a_radarr_sources_folder_is_gone(db: PgPo
     radarr
         .answer_movies(vec![
             fake_servarr::movie(
+                1,
                 fake_tmdb::MOVIE_ID,
                 "Am\u{e9}lie",
                 2001,
                 "Am\u{e9}lie (2001)/Am\u{e9}lie (2001).mkv",
             ),
             fake_servarr::movie(
+                1,
                 fake_tmdb::MOVIE_ID,
                 "Other",
                 2001,
@@ -1319,6 +1327,7 @@ async fn stops_and_removes_no_file_when_a_radarr_sources_folder_is_gone(db: PgPo
     let smaller_library = FakeServarr::radarr().await;
     smaller_library
         .answer_movies(vec![fake_servarr::movie(
+            1,
             fake_tmdb::MOVIE_ID,
             "Am\u{e9}lie",
             2001,
@@ -1365,6 +1374,7 @@ async fn stops_and_removes_no_file_when_radarr_doesnt_answer(db: PgPool) {
     folder.write_video("Amélie (2001)/Amélie (2001).mkv", videos::short());
     radarr
         .answer_movies(vec![fake_servarr::movie(
+            1,
             fake_tmdb::MOVIE_ID,
             "Amélie",
             2001,
@@ -1768,6 +1778,7 @@ async fn import_content_brings_in_a_movies_file_and_removes_no_other(db: PgPool)
     folder.write_video(other, videos::short());
     radarr
         .answer_movies(vec![fake_servarr::movie(
+            1,
             fake_tmdb::MOVIE_ID,
             "Other",
             2001,
@@ -1787,9 +1798,15 @@ async fn import_content_brings_in_a_movies_file_and_removes_no_other(db: PgPool)
     folder.delete(other);
     let amelie = "Amélie (2001)/Amélie (2001).mkv";
     folder.write_video(amelie, videos::short());
-    let mut movie = fake_servarr::movie(fake_tmdb::MOVIE_ID, "Amélie", 2001, amelie);
-    movie["id"] = json!(7);
-    radarr.answer_movie(movie).await;
+    radarr
+        .answer_movie(fake_servarr::movie(
+            7,
+            fake_tmdb::MOVIE_ID,
+            "Amélie",
+            2001,
+            amelie,
+        ))
+        .await;
 
     media_imports::import_content(
         &db,
@@ -1816,8 +1833,7 @@ async fn import_content_brings_in_nothing_of_a_movie_on_another_quality_profile(
     let folder = SourceFolder::new();
     let amelie = "Amélie (2001)/Amélie (2001).mkv";
     folder.write_video(amelie, videos::short());
-    let mut movie = fake_servarr::movie(fake_tmdb::MOVIE_ID, "Amélie", 2001, amelie);
-    movie["id"] = json!(7);
+    let mut movie = fake_servarr::movie(7, fake_tmdb::MOVIE_ID, "Amélie", 2001, amelie);
     movie["qualityProfileId"] = json!(1);
     radarr.answer_movie(movie).await;
     let source_id = create_servarr_source(&db, &radarr, &folder).await;

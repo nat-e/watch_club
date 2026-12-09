@@ -1,16 +1,16 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT s.media_file_id, s.path, s.size, s.modified_at, s.changed_at\n        FROM subtitle_files s\n        JOIN media_files f ON f.id = s.media_file_id\n        WHERE f.source_id = $1\n        ",
+  "query": "\n        SELECT id, path, size, modified_at, changed_at,\n            extract(epoch FROM duration)::float8 AS \"duration_seconds!\"\n        FROM media_files\n        WHERE source_id = $1 AND ($2::text[] IS NULL OR path = ANY($2))\n        ",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "media_file_id",
+        "name": "id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "subtitle_files",
-            "name": "media_file_id"
+            "table": "media_files",
+            "name": "id"
           }
         }
       },
@@ -20,7 +20,7 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "subtitle_files",
+            "table": "media_files",
             "name": "path"
           }
         }
@@ -31,7 +31,7 @@
         "type_info": "Int8",
         "origin": {
           "Table": {
-            "table": "subtitle_files",
+            "table": "media_files",
             "name": "size"
           }
         }
@@ -42,7 +42,7 @@
         "type_info": "Timestamptz",
         "origin": {
           "Table": {
-            "table": "subtitle_files",
+            "table": "media_files",
             "name": "modified_at"
           }
         }
@@ -53,15 +53,22 @@
         "type_info": "Timestamptz",
         "origin": {
           "Table": {
-            "table": "subtitle_files",
+            "table": "media_files",
             "name": "changed_at"
           }
         }
+      },
+      {
+        "ordinal": 5,
+        "name": "duration_seconds!",
+        "type_info": "Float8",
+        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "TextArray"
       ]
     },
     "nullable": [
@@ -69,8 +76,9 @@
       false,
       false,
       false,
-      false
+      false,
+      null
     ]
   },
-  "hash": "331f8283b8d0326379917ffb32bd7ba36b2858a56a67a8f2d9c3a0b648718454"
+  "hash": "1d51a5be5ffe83fc1c3ecbcc8490a3d2d3dbc73e808df9bae7373d0fdae7f3a5"
 }

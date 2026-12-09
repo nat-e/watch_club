@@ -14,7 +14,9 @@ sequenceDiagram
   participant TMDB
   participant Sportarr as sportarr.net
 
-  Server->>Database: deletes the Media Files the Source no longer lists, which are gone from disk
+  opt a Media Import
+    Server->>Database: deletes the Media Files the Source no longer lists, which are gone from disk
+  end
   loop each batch of 20 videos
     Server->>Filesystem: checks each video, and reads the new and changed ones, or all of them, with ffprobe
     alt a Movie or TV Show Episodes

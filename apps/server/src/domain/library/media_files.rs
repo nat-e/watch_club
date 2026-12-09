@@ -9,8 +9,9 @@
 //! in. `import_some` brings in a few of a Source's files the same way, such as a requested Movie's
 //! that Radarr just downloaded.
 //!
-//! Imports of one Source can run at once, such as a Media Import and a requested Movie's. Every
-//! save goes by path, so they keep one Media File per path: at worst, both read the same file.
+//! Imports of one Source can run at once, such as a Media Import and a requested Movie's. Their
+//! saves take turns and go by path, so they keep one Media File per path: at worst, both read the
+//! same file.
 
 mod disk;
 mod store;
@@ -96,7 +97,7 @@ pub async fn import(
     candidates: Vec<ImportCandidate>,
 ) -> anyhow::Result<ImportCounts> {
     let candidates = each_path_once(candidates);
-    let saved_files = store::list_saved(db, source_id).await?;
+    let saved_files = store::list_saved(db, source_id, None).await?;
     let mut removed = RemovedCounts::default();
 
     // Of the Media Files the Source no longer lists, only those gone from disk go: one WatchClub
@@ -132,8 +133,9 @@ pub async fn import(
     Ok(counts)
 }
 
-/// Brings some of the Source's files in as Media Files, the candidates, as `import` does, but
-/// removes none: reads the new and changed ones, matches the new ones, and saves them, by path.
+/// Brings some of the Source's files in as Media Files, the candidates, as `import` does: reads the
+/// new and changed ones, matches the new ones, and saves them, by path, with their Subtitle Files.
+/// It leaves the Source's other Media Files alone, even those gone from disk.
 #[tracing::instrument(skip_all, fields(source.id = %source_id))]
 pub async fn import_some(
     db: &Pool,
@@ -143,7 +145,14 @@ pub async fn import_some(
     candidates: Vec<ImportCandidate>,
 ) -> anyhow::Result<ImportCounts> {
     let candidates = each_path_once(candidates);
-    let saved_files = store::list_saved(db, source_id).await?;
+    if candidates.is_empty() {
+        return Ok(ImportCounts::default());
+    }
+    let paths: Vec<String> = candidates
+        .iter()
+        .map(|candidate| candidate.path.clone())
+        .collect();
+    let saved_files = store::list_saved(db, source_id, Some(&paths)).await?;
 
     save_candidates(
         db,

@@ -76,20 +76,22 @@ pub(super) struct RemovedCounts {
     pub subtitle_files: u64,
 }
 
-/// Returns the Source's Media Files by path, with their `FileStamp` and duration, and their
-/// Subtitle Files' `FileStamp`.
+/// Returns the Source's Media Files by path, those at these paths or all of them, with their
+/// `FileStamp` and duration, and their Subtitle Files' `FileStamp`.
 pub(super) async fn list_saved(
     db: &Pool,
     source_id: SourceId,
+    paths: Option<&[String]>,
 ) -> anyhow::Result<HashMap<String, SavedMediaFile>> {
     let files = sqlx::query!(
         r#"
         SELECT id, path, size, modified_at, changed_at,
             extract(epoch FROM duration)::float8 AS "duration_seconds!"
         FROM media_files
-        WHERE source_id = $1
+        WHERE source_id = $1 AND ($2::text[] IS NULL OR path = ANY($2))
         "#,
         source_id as SourceId,
+        paths,
     )
     .with_operation("SELECT", "media_files")
     .fetch_all(db)
@@ -101,9 +103,10 @@ pub(super) async fn list_saved(
         SELECT s.media_file_id, s.path, s.size, s.modified_at, s.changed_at
         FROM subtitle_files s
         JOIN media_files f ON f.id = s.media_file_id
-        WHERE f.source_id = $1
+        WHERE f.source_id = $1 AND ($2::text[] IS NULL OR f.path = ANY($2))
         "#,
         source_id as SourceId,
+        paths,
     )
     .with_operation("SELECT", "subtitle_files")
     .fetch_all(db)
@@ -182,14 +185,26 @@ pub(super) async fn delete(
 /// their Subtitle Files and the Text Tracks read, in one transaction, and returns how many Subtitle
 /// Files it removed.
 ///
-/// The files come in path order, so that two imports of the same Source lock rows in the same
-/// order and never deadlock.
+/// Two imports of the Source can run at once, and save the same files: their batches take turns,
+/// as they could otherwise change the same rows in different orders, and deadlock.
 pub(super) async fn save(
     db: &Pool,
     source_id: SourceId,
     files: &[MediaFileToSave],
 ) -> anyhow::Result<u64> {
     let mut transaction = db.begin().await.context("failed to start a transaction")?;
+
+    // Held until the batch commits, so another batch of the Source waits for it. Unlike FOR UPDATE,
+    // it doesn't hold up new rows that reference the Source, such as a Source Request, whose
+    // foreign key only takes a key share
+    sqlx::query!(
+        "SELECT FROM sources WHERE id = $1 FOR NO KEY UPDATE",
+        source_id as SourceId,
+    )
+    .with_operation("SELECT", "sources")
+    .execute(&mut transaction)
+    .await
+    .context("failed to lock the Source to save its Media Files")?;
 
     let file_ids = save_files(&mut transaction, source_id, files).await?;
     // A file whose row is gone, as when its Source was deleted meanwhile, has nothing left to save
