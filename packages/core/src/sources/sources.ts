@@ -58,7 +58,7 @@ export interface SourceLabel {
  */
 export function sourceLabels(
   sources: readonly api.Source[],
-  appNames: Record<api.ServarrApp, string>,
+  appNames: Record<api.ServarrAppKind, string>,
 ): SourceLabel[] {
   const sorted = sources.toSorted(
     (one, other) =>
