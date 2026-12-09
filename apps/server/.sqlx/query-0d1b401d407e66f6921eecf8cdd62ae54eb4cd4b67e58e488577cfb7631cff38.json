@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                (SELECT count(*) FROM jobs WHERE kind = 'refresh_content_requests') AS \"runs!\",\n                extract(second FROM next_run_at)::integer % 30 = 0\n                    AND next_run_at > now()\n                    AND next_run_at <= now() + interval '30 seconds'\n                    AS \"is_on_the_next_30_seconds!\"\n            FROM job_schedules\n            WHERE name = 'refresh_content_requests'\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "runs!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "is_on_the_next_30_seconds!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "0d1b401d407e66f6921eecf8cdd62ae54eb4cd4b67e58e488577cfb7631cff38"
+}
