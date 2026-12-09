@@ -1,8 +1,8 @@
 //! Filesystem Sources: a folder on the server, whose files and subfolders' files all have one Media
 //! Type.
 //!
-//! An import of one lists the videos in its folder, with what their paths say of their Movie, TV
-//! Show Episodes or Sports Event, which `naming` reads.
+//! An import of one lists the videos or ebooks in its folder, with what their paths say of their
+//! Movie, TV Show Episodes, Sports Event or Book, which `naming` reads.
 
 pub(super) mod naming;
 
@@ -81,40 +81,61 @@ pub async fn update(
     })
 }
 
-/// Returns the import candidates in the folder and its subfolders: the video files, with their
-/// paths relative to the folder, and what their path names of their Movie, TV Show Episodes or
-/// Sports Event, as the Media Type says, from Jellyfin's naming rules.
+/// How a Filesystem Source finds the files of its Media Type in its folder.
+#[derive(Clone, Copy)]
+struct FileRules {
+    /// Whether it brings in the file, from its name
+    takes: fn(&str) -> bool,
+    /// What a file's path says of its Media, from the Source's folder and the file's path
+    identify: fn(&Path, &Path) -> MediaIdentity,
+}
+
+/// Returns the import candidates in the folder and its subfolders: the video or ebook files, as
+/// the Media Type says, with their paths relative to the folder, and what their path names of
+/// their Media, from Jellyfin's naming rules for videos.
 ///
-/// It skips what isn't Media of its own: hidden entries, symlinks, samples, extras, and the
-/// folders other apps keep their data in. A subfolder it can't read is logged and skipped, while a
-/// missing folder fails the import, as a Source whose disk isn't mounted must remove no file.
+/// It skips what isn't Media of its own: hidden entries, symlinks, the folders other apps keep
+/// their data in, and a video's samples and extras. A subfolder it can't read is logged and
+/// skipped, while a missing folder fails the import, as a Source whose disk isn't mounted must
+/// remove no file.
 pub(super) async fn list_import_candidates(
     folder: &Path,
     media_type: MediaType,
 ) -> anyhow::Result<Vec<ImportCandidate>> {
-    let identify: fn(&Path, &Path) -> MediaIdentity = match media_type {
-        MediaType::Movie => |_, path| MediaIdentity::Movie(naming::movie_identity(path)),
-        MediaType::TvShowEpisode => |folder, path| {
-            MediaIdentity::TvShowEpisodes(naming::tv_show_episodes_identity(folder, path))
+    let is_video_file = |name: &str| naming::is_video(name) && !naming::is_ignored_file(name);
+    let rules = match media_type {
+        MediaType::Movie => FileRules {
+            takes: is_video_file,
+            identify: |_, path| MediaIdentity::Movie(naming::movie_identity(path)),
         },
-        MediaType::SportsEvent => {
-            |_, path| MediaIdentity::SportsEvent(naming::sports_event_identity(path))
-        }
+        MediaType::TvShowEpisode => FileRules {
+            takes: is_video_file,
+            identify: |folder, path| {
+                MediaIdentity::TvShowEpisodes(naming::tv_show_episodes_identity(folder, path))
+            },
+        },
+        MediaType::SportsEvent => FileRules {
+            takes: is_video_file,
+            identify: |_, path| MediaIdentity::SportsEvent(naming::sports_event_identity(path)),
+        },
+        // Not the rules that skip a video's samples and extras by name, which would skip Books
+        // such as The Other
+        MediaType::Ebook => FileRules {
+            takes: naming::is_ebook,
+            identify: |folder, path| MediaIdentity::Ebook(naming::book_identity(folder, path)),
+        },
     };
 
     let folder = folder.to_owned();
     // Reading a folder blocks, and a large Library has thousands of them
-    tokio::task::spawn_blocking(move || walk_folder(&folder, identify))
+    tokio::task::spawn_blocking(move || walk_folder(&folder, rules))
         .await
         .context("failed to list the Source's folder")?
 }
 
-/// Walks the folder, which blocks, and returns the videos in it, in path order, with what
-/// `identify` reads of their Media from the folder and their path.
-fn walk_folder(
-    folder: &Path,
-    identify: fn(&Path, &Path) -> MediaIdentity,
-) -> anyhow::Result<Vec<ImportCandidate>> {
+/// Walks the folder, which blocks, and returns the files in it that the rules take, in path order,
+/// with what they read of their Media from the folder and their path.
+fn walk_folder(folder: &Path, rules: FileRules) -> anyhow::Result<Vec<ImportCandidate>> {
     let mut candidates = Vec::new();
     let mut entries = WalkDir::new(folder)
         .follow_links(false)
@@ -159,11 +180,10 @@ fn walk_folder(
             continue;
         }
         // A symlink can lead anywhere, such as back into the folder
-        let is_video_file = entry.file_type().is_file()
-            && naming::is_video(name)
+        let is_taken = entry.file_type().is_file()
             && !naming::is_hidden_or_trickplay(name)
-            && !naming::is_ignored_file(name);
-        if !is_video_file {
+            && (rules.takes)(name);
+        if !is_taken {
             continue;
         }
 
@@ -172,7 +192,7 @@ fn walk_folder(
         match relative_path(folder, entry.path()) {
             Some(path) => candidates.push(ImportCandidate {
                 path,
-                identity: identify(folder, entry.path()),
+                identity: (rules.identify)(folder, entry.path()),
             }),
             None => report_unreadable_name(&entry),
         }

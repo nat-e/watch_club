@@ -13,8 +13,9 @@ pub struct CatalogFolder {
 
 /// The folders of the catalog that Filesystem Sources bring in. The TV Shows' has files numbered
 /// like TVDB, which splits an episode that TMDB keeps whole, and files that hold two episodes. The
-/// Sports Events' has two Parts of one event
-pub const FOLDERS: [CatalogFolder; 3] = [
+/// Sports Events' has two Parts of one event. The Books' has Readarr's, Calibre's and a flat layout,
+/// two formats of one Book, and an ebook that stays Unmatched
+pub const FOLDERS: [CatalogFolder; 4] = [
     CatalogFolder {
         path: "tmp/catalog/movies",
         media_type: MediaType::Movie,
@@ -26,6 +27,10 @@ pub const FOLDERS: [CatalogFolder; 3] = [
     CatalogFolder {
         path: "tmp/catalog/sports",
         media_type: MediaType::SportsEvent,
+    },
+    CatalogFolder {
+        path: "tmp/catalog/books",
+        media_type: MediaType::Ebook,
     },
 ];
 

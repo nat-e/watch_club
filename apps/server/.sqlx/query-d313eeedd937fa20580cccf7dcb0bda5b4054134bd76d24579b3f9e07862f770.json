@@ -47,7 +47,8 @@
               "Enum": [
                 "movie",
                 "tv_show_episode",
-                "sports_event"
+                "sports_event",
+                "ebook"
               ]
             }
           }

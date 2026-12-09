@@ -171,7 +171,7 @@ async fn refuses_a_body_that_isnt_a_configuration(db: PgPool) {
 
     for body in [
         without_local_root_folder,
-        json!({ "type": "filesystem", "media_type": "ebook", "path": FOLDER }),
+        json!({ "type": "filesystem", "media_type": "audiobook", "path": FOLDER }),
         json!({ "type": "plex", "url": "http://plex:32400" }),
     ] {
         let response = browser.post("/api/sources", body.clone()).await;

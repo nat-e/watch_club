@@ -1,6 +1,6 @@
 //! Media Imports, through `domain::sources::media_imports`: what an import brings in from a
 //! folder, from Radarr, from Sonarr and from Sportarr, with the tracks of its videos and the Parts
-//! they hold, what it skips, what it removes, and when another import can be queued.
+//! its files hold, what it skips, what it removes, and when another import can be queued.
 
 use std::{fs, path::Path};
 
@@ -26,7 +26,8 @@ use wiremock::{
 };
 
 use crate::support::{
-    self, FakeServarr, FakeSportarr, FakeTmdb, fake_servarr, fake_sportarr, fake_tmdb, videos,
+    self, FakeHardcover, FakeServarr, FakeSportarr, FakeTmdb, fake_hardcover, fake_servarr,
+    fake_sportarr, fake_tmdb, videos,
 };
 
 /// A folder on the server, which a Source brings in.
@@ -215,6 +216,78 @@ async fn sportarr_net_with_events(sportarr_ids: &[&str]) -> FakeSportarr {
     sportarr_net
 }
 
+/// Starts a Hardcover whose search finds Frank Herbert's Dune, ID 1, and Dune Messiah, ID 2,
+/// whatever it looks for, and whose Books are all its fixture, Asterix the Gaul.
+async fn hardcover_with_dune() -> FakeHardcover {
+    let book = |id: &str, title: &str| {
+        json!({"document": {
+            "id": id,
+            "title": title,
+            "contributions": [{"contribution": "Author", "author": {"id": 1, "name": "Frank Herbert"}}],
+        }})
+    };
+    let hardcover = FakeHardcover::start().await;
+    hardcover
+        .answer(
+            "SearchBooks",
+            json!({"data": {"search": {"results": {
+                "found": 2,
+                "hits": [book("1", "Dune"), book("2", "Dune Messiah")],
+            }}}}),
+        )
+        .await;
+    hardcover
+        .answer("Book", fake_hardcover::fixture("book"))
+        .await;
+    hardcover
+}
+
+/// Returns the Ebooks whose Parts the Source's Media Files hold: the file's path, the Hardcover ID
+/// of the Book, the Media Type and the Part's number, in path order.
+async fn ebook_parts(db: &Pool, source_id: SourceId) -> Vec<(String, String, MediaType, i32)> {
+    sqlx::query!(
+        r#"
+        SELECT f.path, c.main_external_id AS hardcover_id, m.media_type, p.number
+        FROM media_files f
+        JOIN media_file_parts fp ON fp.media_file_id = f.id
+        JOIN media_parts p ON p.id = fp.media_part_id
+        JOIN media m ON m.id = p.media_id
+        JOIN contents c ON c.id = m.content_id
+        WHERE f.source_id = $1
+        ORDER BY f.path
+        "#,
+        source_id as SourceId,
+    )
+    .fetch_all(db)
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|row| (row.path, row.hardcover_id, row.media_type, row.number))
+    .collect()
+}
+
+/// Returns the format, duration in seconds and bit rate the Source's Media File at this path was
+/// saved with.
+async fn saved_file_contents(
+    db: &Pool,
+    source_id: SourceId,
+    path: &str,
+) -> (String, Option<f64>, Option<i64>) {
+    let row = sqlx::query!(
+        r#"
+        SELECT format, extract(epoch FROM duration)::float8 AS seconds, bit_rate
+        FROM media_files
+        WHERE source_id = $1 AND path = $2
+        "#,
+        source_id as SourceId,
+        path,
+    )
+    .fetch_one(db)
+    .await
+    .unwrap();
+    (row.format, row.seconds, row.bit_rate)
+}
+
 /// Returns the paths of the Source's Subtitle Files, in path order.
 async fn subtitle_files(db: &Pool, source_id: SourceId) -> Vec<String> {
     sqlx::query_scalar!(
@@ -255,7 +328,7 @@ struct SavedVideo {
 async fn saved_video(db: &Pool, source_id: SourceId, path: &str) -> SavedVideo {
     let row = sqlx::query!(
         r#"
-        SELECT format, extract(epoch FROM duration)::float8 AS "seconds!", bit_rate
+        SELECT format, extract(epoch FROM duration)::float8 AS "seconds!", bit_rate AS "bit_rate!"
         FROM media_files
         WHERE source_id = $1 AND path = $2
         "#,
@@ -1734,6 +1807,98 @@ async fn gives_a_part_without_a_name_the_one_a_file_gives_and_keeps_it(db: PgPoo
             )]
         );
     }
+}
+
+#[database_test]
+async fn imports_the_ebooks_of_a_folder_as_the_ebook_of_their_book(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let hardcover = hardcover_with_dune().await;
+    let folder = SourceFolder::new();
+    let epub = "Frank Herbert/Dune/Frank Herbert - Dune.epub";
+    let pdf = "Frank Herbert/Dune/Frank Herbert - Dune.pdf";
+    // A Book's title that ends like a video's extra, which a Source of Ebooks doesn't skip
+    let the_other = "Frank Herbert/The Other.epub";
+    // No author: Unmatched
+    let without_author = "Dune.epub";
+    for file in [epub, pdf, the_other, without_author] {
+        folder.write(file, "an ebook");
+    }
+    for other_file in [
+        "Frank Herbert/Dune/cover.jpg",
+        "Frank Herbert/Dune/metadata.opf",
+        "Frank Herbert/.Dune.epub",
+    ] {
+        folder.write(other_file, "not an ebook");
+    }
+    let source_id = create_folder_source_of(&db, &folder, MediaType::Ebook).await;
+
+    import(
+        &db,
+        &hardcover.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        media_files(&db, source_id).await,
+        [
+            (without_author.to_owned(), false),
+            (epub.to_owned(), true),
+            (pdf.to_owned(), true),
+            (the_other.to_owned(), false),
+        ]
+    );
+    assert_eq!(
+        ebook_parts(&db, source_id).await,
+        [
+            (epub.to_owned(), "1".to_owned(), MediaType::Ebook, 1),
+            (pdf.to_owned(), "1".to_owned(), MediaType::Ebook, 1),
+        ]
+    );
+    assert_eq!(
+        saved_file_contents(&db, source_id, pdf).await,
+        ("pdf".to_owned(), None, None)
+    );
+}
+
+#[database_test]
+async fn keeps_the_book_of_a_changed_ebook_without_matching_it_again(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let hardcover = hardcover_with_dune().await;
+    let folder = SourceFolder::new();
+    let epub = "Frank Herbert/Dune/Frank Herbert - Dune.epub";
+    folder.write(epub, "an ebook");
+    let source_id = create_folder_source_of(&db, &folder, MediaType::Ebook).await;
+    import(
+        &db,
+        &hardcover.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
+
+    // A Hardcover that doesn't answer would fail a match
+    let fixed = "an ebook, with its typos fixed";
+    folder.write(epub, fixed);
+    let unreachable = support::unreachable_metadata_providers();
+    import(&db, &unreachable, source_id, ImportScope::NewAndChanged)
+        .await
+        .unwrap();
+    import(&db, &unreachable, source_id, ImportScope::All)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        saved_size(&db, source_id, epub).await,
+        i64::try_from(fixed.len()).unwrap()
+    );
+    assert_eq!(
+        ebook_parts(&db, source_id).await,
+        [(epub.to_owned(), "1".to_owned(), MediaType::Ebook, 1)]
+    );
 }
 
 #[database_test]

@@ -49,7 +49,7 @@ sequenceDiagram
 
 ## Run a Media Import
 
-The Instance Administrator runs a Media Import for a Source, of its new and changed files or of all its files, and every 15 minutes WatchClub runs one of the new and changed files of each Source. A job lists the Source's videos, and the Library brings them in, as [Import Media Files](library.md#import-media-files) shows. The job then saves that the Media Import finished, even when it failed, so that a failed one doesn't leave the Source importing.
+The Instance Administrator runs a Media Import for a Source, of its new and changed files or of all its files, and every 15 minutes WatchClub runs one of the new and changed files of each Source. A job lists the Source's files, and the Library brings them in, as [Import Media Files](library.md#import-media-files) shows. The job then saves that the Media Import finished, even when it failed, so that a failed one doesn't leave the Source importing.
 
 ```mermaid
 sequenceDiagram
@@ -77,9 +77,9 @@ sequenceDiagram
   else Sportarr
     Server->>Apps: lists its Sports Events, with their files
   else Filesystem
-    Server->>Filesystem: lists the videos in its folder
+    Server->>Filesystem: lists the videos or ebooks in its folder
   end
-  Server->>Server: the Library imports the videos
+  Server->>Server: the Library imports the files
   Server->>Database: saves that the Media Import finished
   Administrator->>Web: opens the Sources page
   Web->>Server: GET /api/sources

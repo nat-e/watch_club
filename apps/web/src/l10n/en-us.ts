@@ -115,7 +115,7 @@ export default {
       title: 'Delete source',
     },
     description:
-      "Sources are where WatchClub finds its videos, and where it sends your friends' requests.",
+      "Sources are where WatchClub finds its videos and ebooks, and where it sends your friends' requests.",
     edit: 'Edit',
     fileCount_one: '{{count, number}} media file',
     fileCount_other: '{{count, number}} media files',
@@ -147,6 +147,7 @@ export default {
     importing: 'Importing',
     importStarted: 'Import started',
     mediaTypes: {
+      ebook: 'Ebook',
       movie: 'Movie',
       sportsEvent: 'Sports event',
       tvShowEpisode: 'TV show episode',

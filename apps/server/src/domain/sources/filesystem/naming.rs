@@ -1,6 +1,6 @@
 //! What a file's path names: its Movie's title, year and IDs, its TV Show's and the TV Show
-//! Episodes it holds, or its Sports Event's and the Part it holds, and which files and folders an
-//! import skips.
+//! Episodes it holds, its Sports Event's and the Part it holds, or its Book's title and author, and
+//! which files and folders an import skips.
 //!
 //! A port of Jellyfin's naming rules, through Phoenix: `CleanDateTimes` takes the year out of a
 //! file's name, `CleanStrings` strips the quality and release details around the title, the
@@ -8,7 +8,8 @@
 //! Episode's season and number, such as `S01E02`, and `SeasonPathParser` tells a season's folder.
 //! Sportarr's names give a Sports Event's sportarr.net ID and Part, such as
 //! `sportarr-ev-369605` and `pt2`. They need lookarounds, so they use `fancy-regex` rather than
-//! the regex crate.
+//! the regex crate. A Book's title and author follow the layouts Readarr, Bookshelf and Calibre
+//! write, as Jellyfin's rules have none for books.
 
 use std::{path::Path, sync::LazyLock};
 
@@ -17,7 +18,7 @@ use fancy_regex::Regex;
 use crate::{
     domain::contents::{
         matching::{
-            EpisodeIdentity, MovieIdentity, PartIdentity, SportsEventIdentity,
+            BookIdentity, EpisodeIdentity, MovieIdentity, PartIdentity, SportsEventIdentity,
             TvShowEpisodesIdentity, TvShowIdentity,
         },
         metadata::{SportarrId, TmdbId},
@@ -33,6 +34,12 @@ const VIDEO_EXTENSIONS: &[&str] = &[
     "rec", "rm", "rmvb", "strm", "svq3", "tp", "ts", "ty", "viv", "vob", "vp3", "webm", "wmv",
     "wtv", "xvid",
 ];
+
+/// The extensions of the ebook files an import brings in
+const EBOOK_EXTENSIONS: &[&str] = &["azw", "azw3", "djvu", "epub", "fb2", "mobi", "pdf"];
+
+/// What separates the parts of a Book's file name, such as its author's name and its title
+const BOOK_PART_SEPARATOR: &str = " - ";
 
 /// The extensions a file's name keeps when its title is read, so that a name such as
 /// `My Movie 2013.12.09` doesn't lose its `.09`
@@ -242,6 +249,9 @@ static SEASON_WORD: LazyLock<Regex> = LazyLock::new(|| regex(r"(?i)^(season|seri
 /// Runs of spaces, which separators leave behind
 static SPACES: LazyLock<Regex> = LazyLock::new(|| regex(r"\s+"));
 
+/// What's in brackets in a Book's file name, such as Calibre's ID, `(42)`, a year or a series
+static BRACKETED: LazyLock<Regex> = LazyLock::new(|| regex(r"\([^)]*\)|\[[^\]]*\]|\{[^}]*\}"));
+
 /// Returns the compiled pattern, which the crate's tests check.
 ///
 /// # Panics
@@ -309,6 +319,51 @@ pub(super) fn sports_event_identity(path: &Path) -> SportsEventIdentity {
         year: year.or_else(|| folder_year(path)),
         part,
     }
+}
+
+/// Returns what an ebook's path says of its Book. `folder` is the Source's, which holds the authors'
+/// folders.
+///
+/// Its author is the name of its folder right under the Source's folder, and none when it's right
+/// in it. Its title is its name without its extension and what's in brackets, cut at ` - `, without
+/// the part that is its author: `Dune` for `Frank Herbert/Dune (42)/Dune - Frank Herbert.epub`.
+/// Underscores count as spaces.
+pub(super) fn book_identity(folder: &Path, path: &Path) -> BookIdentity {
+    let relative = path.strip_prefix(folder).unwrap_or(path);
+    let mut components = relative.components();
+    let file_name = components
+        .next_back()
+        .and_then(|name| name.as_os_str().to_str())
+        .unwrap_or("");
+    // The first folder, when the file is in one
+    let author = components
+        .next()
+        .and_then(|name| name.as_os_str().to_str())
+        .and_then(book_text);
+
+    let without_brackets = BRACKETED.replace_all(stem(file_name), "");
+    let parts: Vec<String> = without_brackets
+        .replace('_', " ")
+        .split(BOOK_PART_SEPARATOR)
+        .filter_map(book_text)
+        .filter(|part| {
+            author
+                .as_ref()
+                .is_none_or(|author| part.to_lowercase() != author.to_lowercase())
+        })
+        .collect();
+
+    BookIdentity {
+        title: (!parts.is_empty()).then(|| parts.join(BOOK_PART_SEPARATOR)),
+        author,
+    }
+}
+
+/// Returns the text with single spaces, underscores counting as spaces, or None when it's blank.
+fn book_text(text: &str) -> Option<String> {
+    let spaced = text.replace('_', " ");
+    let trimmed = SPACES.replace_all(&spaced, " ").trim().to_owned();
+    (!trimmed.is_empty()).then_some(trimmed)
 }
 
 /// Returns the year the name of the video's folder gives, such as 1999 for `The Matrix (1999)`.
@@ -550,6 +605,11 @@ fn imdb_id_in(text: &str) -> Option<String> {
 /// Returns whether the file is a video an import brings in, from its name.
 pub(super) fn is_video(file_name: &str) -> bool {
     extension(file_name).is_some_and(|extension| VIDEO_EXTENSIONS.contains(&extension.as_str()))
+}
+
+/// Returns whether the file is an ebook an import brings in, from its name.
+pub(super) fn is_ebook(file_name: &str) -> bool {
+    extension(file_name).is_some_and(|extension| EBOOK_EXTENSIONS.contains(&extension.as_str()))
 }
 
 /// Returns whether an import skips the file, such as a sample or a trailer.
@@ -1126,6 +1186,76 @@ mod tests {
         assert!(is_ignored_file("The Matrix.sample.mkv"));
         assert!(is_ignored_file("thumbs.db"));
         assert!(!is_ignored_file("The Matrix (1999).mkv"));
+    }
+
+    #[test]
+    fn brings_in_ebooks_but_not_other_files() {
+        assert!(is_ebook("Dune.epub"));
+        assert!(is_ebook("Dune.PDF"));
+        assert!(is_ebook("Dune.azw3"));
+        assert!(!is_ebook("Dune.cbz"));
+        assert!(!is_ebook("cover.jpg"));
+        assert!(!is_ebook("metadata.opf"));
+    }
+
+    #[test]
+    fn reads_what_an_ebooks_path_says_of_its_book() {
+        let folder = Path::new("/books");
+        let paths = [
+            // Readarr's and Bookshelf's layout
+            (
+                "/books/Frank Herbert/Dune/Frank Herbert - Dune.epub",
+                Some("Dune"),
+                Some("Frank Herbert"),
+            ),
+            // Calibre's, with its ID in brackets
+            (
+                "/books/Frank Herbert/Dune (42)/Dune - Frank Herbert.epub",
+                Some("Dune"),
+                Some("Frank Herbert"),
+            ),
+            // A series in brackets
+            (
+                "/books/Brandon Sanderson/Mistborn/01 - The Final Empire [Mistborn #1].epub",
+                Some("01 - The Final Empire"),
+                Some("Brandon Sanderson"),
+            ),
+            // A title cut in parts, and underscores for spaces
+            (
+                "/books/Brandon_Sanderson/Brandon_Sanderson_-_Mistborn_-_The_Final_Empire.epub",
+                Some("Mistborn - The Final Empire"),
+                Some("Brandon Sanderson"),
+            ),
+            // A file right in the Source's folder, whose name has its author
+            (
+                "/books/Frank Herbert - Dune.pdf",
+                Some("Frank Herbert - Dune"),
+                None,
+            ),
+            // A name that's only its author
+            (
+                "/books/Frank Herbert/Frank Herbert.epub",
+                None,
+                Some("Frank Herbert"),
+            ),
+            // A title that's a number
+            (
+                "/books/George Orwell/1984.epub",
+                Some("1984"),
+                Some("George Orwell"),
+            ),
+        ];
+
+        for (path, title, author) in paths {
+            assert_eq!(
+                book_identity(folder, Path::new(path)),
+                BookIdentity {
+                    title: title.map(str::to_owned),
+                    author: author.map(str::to_owned),
+                },
+                "{path}"
+            );
+        }
     }
 
     #[test]

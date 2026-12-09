@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT id, path, size, modified_at, changed_at,\n            extract(epoch FROM duration)::float8 AS \"duration_seconds!\"\n        FROM media_files\n        WHERE source_id = $1\n        ",
+  "query": "\n        SELECT id, path, size, modified_at, changed_at,\n            extract(epoch FROM duration)::float8 AS duration_seconds\n        FROM media_files\n        WHERE source_id = $1\n        ",
   "describe": {
     "columns": [
       {
@@ -60,7 +60,7 @@
       },
       {
         "ordinal": 5,
-        "name": "duration_seconds!",
+        "name": "duration_seconds",
         "type_info": "Float8",
         "origin": "Expression"
       }
@@ -79,5 +79,5 @@
       null
     ]
   },
-  "hash": "ece969ca3b63c319cd2e70a230621472e314a74d20e17e0886bda3a026ba3773"
+  "hash": "ebd2c4ded1f30dc543fca7284bd8dab27f34c19df79613af6536302ed664d23c"
 }

@@ -1,6 +1,6 @@
 //! Fills the database with what to try the app with: the Instance Administrator, the Sources of
-//! the dev catalog's Radarr, Sonarr and Sportarr and of its folders of Movies, TV Shows and Sports
-//! Events, and an import of every Source, which brings in their Contents. Only for development:
+//! the dev catalog's Radarr, Sonarr and Sportarr and of its folders of Movies, TV Shows, Sports
+//! Events and Books, and an import of every Source, which brings in their Contents. Only for development:
 //! the primary worktree runs it with `pnpm --filter server seed`, and the other worktrees copy its
 //! database. It only adds what's missing, so it can run again, such as after the catalog changes.
 
@@ -67,7 +67,7 @@ async fn seed_instance_administrator(db: &Pool) -> anyhow::Result<()> {
 }
 
 /// Queues the job that imports the new and changed files of every Source, which brings the dev
-/// catalog's Movies, TV Shows and Sports Events in as Media Files. The server's job runner runs it,
+/// catalog's Movies, TV Shows, Sports Events and Books in as Media Files. The server's job runner runs it,
 /// and queues it again every 15 minutes.
 async fn queue_catalog_imports(db: &Pool) -> anyhow::Result<()> {
     jobs::enqueue(db, QueueMediaImports {}).await?;

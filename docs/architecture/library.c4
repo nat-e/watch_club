@@ -7,7 +7,7 @@ model {
     }
   }
 
-  watchclub.server.domains.library -> filesystem 'checks and reads the videos and Subtitle Files of the Sources\' files' {
+  watchclub.server.domains.library -> filesystem 'checks the Sources\' files, and reads their videos and Subtitle Files' {
     technology 'file system, ffprobe'
   }
 }

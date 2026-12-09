@@ -29,8 +29,9 @@ use crate::{
 #[derive(Debug)]
 pub(super) struct SavedMediaFile {
     pub stamp: FileStamp,
-    /// How long its video plays, which its Subtitle Files' lines per minute count
-    pub duration: Duration,
+    /// How long its video plays, which its Subtitle Files' lines per minute count. None for an
+    /// ebook
+    pub duration: Option<Duration>,
     /// The `FileStamp` of each of its Subtitle Files, by path
     pub subtitle_files: BTreeMap<String, FileStamp>,
 }
@@ -44,7 +45,7 @@ pub(super) struct MediaFileToSave {
     /// The subtitle files next to it to save, by path: all those on disk, but the ones that can't
     /// be read
     pub subtitle_files: BTreeMap<String, SubtitleFileToSave>,
-    pub video: VideoUpdate,
+    pub update: FileUpdate,
 }
 
 /// A subtitle file to save as a Subtitle File, with what the disk says of it.
@@ -55,17 +56,29 @@ pub(super) struct SubtitleFileToSave {
     pub text_tracks: Option<Vec<TextTrack>>,
 }
 
-/// What saving a Media File does to its video: nothing, its tracks, or its tracks and Parts.
+/// What saving a Media File does to its file: nothing, its contents, or its contents and Parts.
 #[derive(Debug)]
-pub(super) enum VideoUpdate {
-    /// Only its Subtitle Files changed: it keeps its tracks and Parts
+pub(super) enum FileUpdate {
+    /// Only its Subtitle Files changed: it keeps its contents and Parts
     Unchanged,
-    /// Read again: its tracks are replaced, and it keeps its Parts, as its path says its Media
-    Changed(VideoContents),
-    /// Read and matched: its tracks are saved, and it holds these Parts, none when it's Unmatched
+    /// Read again: its contents, such as a video's tracks, are replaced, and it keeps its Parts, as
+    /// its path says its Media
+    Changed(FileContents),
+    /// Read and matched: its contents are saved, and it holds these Parts, none when it's Unmatched
     New {
-        contents: VideoContents,
+        contents: FileContents,
         parts: Vec<MatchedPart>,
+    },
+}
+
+/// What a file holds: a video's format, duration, bit rate and tracks, or an ebook's format.
+#[derive(Debug)]
+pub(super) enum FileContents {
+    Video(VideoContents),
+    /// An ebook, which isn't read
+    Ebook {
+        /// Its extension, in lowercase, such as `epub`
+        format: String,
     },
 }
 
@@ -85,7 +98,7 @@ pub(super) async fn list_saved(
     let files = sqlx::query!(
         r#"
         SELECT id, path, size, modified_at, changed_at,
-            extract(epoch FROM duration)::float8 AS "duration_seconds!"
+            extract(epoch FROM duration)::float8 AS duration_seconds
         FROM media_files
         WHERE source_id = $1
         "#,
@@ -134,7 +147,10 @@ pub(super) async fn list_saved(
                     modified_at: file.modified_at.to_jiff(),
                     changed_at: file.changed_at.to_jiff(),
                 },
-                duration: Duration::try_from_secs_f64(file.duration_seconds)
+                duration: file
+                    .duration_seconds
+                    .map(Duration::try_from_secs_f64)
+                    .transpose()
                     .context("a Media File's duration doesn't fit a Duration")?,
                 subtitle_files: subtitle_files_by_file.remove(&file.id).unwrap_or_default(),
             };
@@ -178,7 +194,7 @@ pub(super) async fn delete(
     })
 }
 
-/// Saves a batch of the Source's files as Media Files, as each one's `VideoUpdate` says, with
+/// Saves a batch of the Source's files as Media Files, as each one's `FileUpdate` says, with
 /// their Subtitle Files and the Text Tracks read, in one transaction, and returns how many Subtitle
 /// Files it removed.
 ///
@@ -211,9 +227,9 @@ pub(super) async fn save(
 /// A file of the batch, with the ID of its Media File.
 type SavedFile<'a> = (Uuid, &'a MediaFileToSave);
 
-impl VideoUpdate {
-    /// Returns what reading the video found, or None when it wasn't read.
-    fn contents(&self) -> Option<&VideoContents> {
+impl FileUpdate {
+    /// Returns what the file holds, or None when it wasn't read.
+    fn contents(&self) -> Option<&FileContents> {
         match self {
             Self::Unchanged => None,
             Self::Changed(contents) | Self::New { contents, .. } => Some(contents),
@@ -221,8 +237,26 @@ impl VideoUpdate {
     }
 }
 
-/// Inserts or updates the Media Files whose video was read, with their `FileStamp` and what the
-/// read found, and returns the IDs of the batch's files by path. The others didn't change.
+impl FileContents {
+    /// Returns the file's format: ffprobe's name of a video's container, or an ebook's extension.
+    fn format(&self) -> &str {
+        match self {
+            Self::Video(video) => &video.format,
+            Self::Ebook { format } => format,
+        }
+    }
+
+    /// Returns what reading the video found, or None for an ebook.
+    pub(super) fn video(&self) -> Option<&VideoContents> {
+        match self {
+            Self::Video(video) => Some(video),
+            Self::Ebook { .. } => None,
+        }
+    }
+}
+
+/// Inserts or updates the Media Files that were read, with their `FileStamp` and what they hold,
+/// and returns the IDs of the batch's files by path. The others didn't change.
 async fn save_files(
     transaction: &mut Transaction,
     source_id: SourceId,
@@ -237,7 +271,7 @@ async fn save_files(
     let mut bit_rates = Vec::with_capacity(files.len());
     let mut unchanged_paths = Vec::new();
     for file in files {
-        let Some(contents) = file.video.contents() else {
+        let Some(contents) = file.update.contents() else {
             unchanged_paths.push(file.path.as_str());
             continue;
         };
@@ -245,11 +279,18 @@ async fn save_files(
         sizes.push(file.stamp.size);
         modified_at.push(file.stamp.modified_at.to_sqlx());
         changed_at.push(file.stamp.changed_at.to_sqlx());
-        formats.push(contents.format.as_str());
-        durations.push(PgInterval::try_from(contents.duration).map_err(|error| {
-            anyhow::anyhow!("a video lasts longer than Postgres stores: {error}")
-        })?);
-        bit_rates.push(contents.bit_rate);
+        formats.push(contents.format());
+        // An ebook has neither
+        let video = contents.video();
+        durations.push(
+            video
+                .map(|video| PgInterval::try_from(video.duration))
+                .transpose()
+                .map_err(|error| {
+                    anyhow::anyhow!("a video lasts longer than Postgres stores: {error}")
+                })?,
+        );
+        bit_rates.push(video.map(|video| video.bit_rate));
     }
 
     let saved = sqlx::query!(
@@ -282,8 +323,8 @@ async fn save_files(
         &modified_at as &[jiff_sqlx::Timestamp],
         &changed_at as &[jiff_sqlx::Timestamp],
         &formats as &[&str],
-        &durations,
-        &bit_rates,
+        &durations as &[Option<PgInterval>],
+        &bit_rates as &[Option<i64>],
         &unchanged_paths as &[&str],
     )
     .with_operation("INSERT", "media_files")
@@ -303,7 +344,7 @@ async fn save_parts(transaction: &mut Transaction, files: &[SavedFile<'_>]) -> a
     let mut part_numbers = Vec::new();
     let mut part_names = Vec::new();
     for (file_id, file) in files {
-        if let VideoUpdate::New { parts, .. } = &file.video {
+        if let FileUpdate::New { parts, .. } = &file.update {
             for part in parts {
                 file_ids.push(*file_id);
                 media_ids.push(part.media_id);
@@ -397,7 +438,7 @@ async fn save_parts(transaction: &mut Transaction, files: &[SavedFile<'_>]) -> a
 async fn save_tracks(transaction: &mut Transaction, files: &[SavedFile<'_>]) -> anyhow::Result<()> {
     let read: Vec<(Uuid, &VideoContents)> = files
         .iter()
-        .filter_map(|(file_id, file)| Some((*file_id, file.video.contents()?)))
+        .filter_map(|(file_id, file)| Some((*file_id, file.update.contents()?.video()?)))
         .collect();
     if read.is_empty() {
         return Ok(());
