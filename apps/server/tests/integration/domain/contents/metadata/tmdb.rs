@@ -401,6 +401,24 @@ async fn fetch_movie_returns_its_metadata_with_its_one_media() {
 }
 
 #[tokio::test]
+async fn fetch_movie_has_no_original_language_when_tmdb_says_it_has_none() {
+    let tmdb = FakeTmdb::start().await;
+    let mut details = fixture("movie_details");
+    // TMDB's code for no language, such as a film without dialogue's
+    details["original_language"] = json!("xx");
+    tmdb.answer("/movie/194", details).await;
+
+    let movie = tmdb
+        .client()
+        .fetch_movie(TmdbId::new(194))
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(movie.original_language, None);
+}
+
+#[tokio::test]
 async fn fetch_movie_returns_its_director_then_its_actors_in_billing_order() {
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;

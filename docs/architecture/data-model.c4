@@ -69,7 +69,7 @@ model {
         metadata { type 'text' doc 'its External ID at its Metadata Provider' }
       }
       original_title = column 'original_title' { metadata { type 'text' } }
-      original_language = column 'original_language' { metadata { type 'text' doc 'ISO 639-1' } }
+      original_language = column 'original_language' { metadata { type 'text' doc 'ISO 639-1, null when it has none' } }
       origin_country = column 'origin_country' { metadata { type 'text' doc 'ISO 3166-1' } }
       release_date = column 'release_date' { metadata { type 'date' } }
       genres = column 'genres' { metadata { type 'genre[]' } }
