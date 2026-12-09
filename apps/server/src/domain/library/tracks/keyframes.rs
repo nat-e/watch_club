@@ -11,17 +11,14 @@ use std::{path::Path, time::Duration};
 use anyhow::Context;
 use tracing::Level;
 
-use super::{Keyframe, ffprobe};
+use super::{Keyframe, VideoTrack, ffprobe, ffprobe::Probe};
 
-/// Where the Video Track whose Keyframes to read is, as each way of reading them names it: the
-/// Default Video Track, the only one the Player plays.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct TrackToRead {
-    /// Its place among the file's streams, which ffprobe picks it by
-    pub stream_index: i32,
-    /// Its place among the file's video tracks, which the Matroska index names it by: Matroska
-    /// numbers its tracks its own way
-    pub video_track_position: usize,
+/// Which of a file's video tracks to read the Keyframes of, as a Matroska index names it: its
+/// place among them, and how many ffprobe found, which says whether the places can be trusted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct VideoTrackPlace {
+    position: usize,
+    count: usize,
 }
 
 /// Returns the track's Keyframes, in order: those the file's Matroska index lists, else those its
@@ -31,15 +28,15 @@ pub(super) struct TrackToRead {
 /// packets fails.
 pub(super) async fn read(
     path: &Path,
-    format: &str,
-    track: TrackToRead,
+    probe: &Probe,
+    track: &VideoTrack,
 ) -> anyhow::Result<Vec<Keyframe>> {
-    let keyframes = match from_the_matroska_index(path, format, track).await {
+    let mut keyframes = match from_the_matroska_index(path, probe, track).await {
         Some(keyframes) => keyframes,
         None => from_the_packets(path, track.stream_index).await?,
     };
 
-    let keyframes = in_time_order(keyframes);
+    in_time_order(&mut keyframes);
     anyhow::ensure!(!keyframes.is_empty(), "the video has no Keyframe");
     Ok(keyframes)
 }
@@ -48,14 +45,14 @@ pub(super) async fn read(
 /// one, has no index of the track, or has an index that can't be read.
 async fn from_the_matroska_index(
     path: &Path,
-    format: &str,
-    track: TrackToRead,
+    probe: &Probe,
+    track: &VideoTrack,
 ) -> Option<Vec<Keyframe>> {
-    if !is_matroska(format) {
+    if !is_matroska(&probe.format.name) {
         return None;
     }
 
-    match matroska::read_keyframes(path, track.video_track_position).await {
+    match matroska::read_keyframes(path, video_track_place(probe, track)).await {
         Ok(keyframes) => keyframes,
         Err(error) => {
             // The file's packets still say where its Keyframes are, at the cost of reading it
@@ -68,6 +65,31 @@ async fn from_the_matroska_index(
             );
             None
         }
+    }
+}
+
+/// Returns where the Video Track is among the file's video tracks, which the Matroska index names
+/// it by: Matroska numbers its tracks its own way.
+///
+/// ffprobe gives a stream for each of a Matroska file's tracks, in the order the file lists them,
+/// so a video track's place is its stream's place among the video streams. Every one of them
+/// counts, even those too damaged to make a Video Track, and the attached pictures of the file's
+/// attachments count for none: they come after its tracks.
+fn video_track_place(probe: &Probe, track: &VideoTrack) -> VideoTrackPlace {
+    let video_streams: Vec<i32> = probe
+        .streams
+        .iter()
+        .filter(|stream| stream.is_video())
+        .map(|stream| stream.index)
+        .collect();
+    let position = video_streams
+        .iter()
+        .position(|index| *index == track.stream_index)
+        .expect("a Video Track comes from one of the file's video streams");
+
+    VideoTrackPlace {
+        position,
+        count: video_streams.len(),
     }
 }
 
@@ -143,22 +165,19 @@ fn keyframes_of(read: &[PacketKeyframe], file_size: u64) -> Vec<Keyframe> {
         .collect()
 }
 
-/// Returns the Keyframes in order, each after the one before.
+/// Leaves the Keyframes in order, each after the one before.
 ///
 /// A file can list a Keyframe before the one it follows, such as when its streams start at
 /// different times. The Player cuts from one Keyframe to the next, so one that goes back only
 /// adds its bytes to the Keyframe before it.
-fn in_time_order(keyframes: Vec<Keyframe>) -> Vec<Keyframe> {
-    let mut in_order: Vec<Keyframe> = Vec::with_capacity(keyframes.len());
-    for keyframe in keyframes {
-        match in_order.last_mut() {
-            Some(previous) if keyframe.time <= previous.time => {
-                previous.bytes = previous.bytes.saturating_add(keyframe.bytes);
-            }
-            _ => in_order.push(keyframe),
+fn in_time_order(keyframes: &mut Vec<Keyframe>) {
+    keyframes.dedup_by(|later, kept| {
+        let goes_back = later.time <= kept.time;
+        if goes_back {
+            kept.bytes = kept.bytes.saturating_add(later.bytes);
         }
-    }
-    in_order
+        goes_back
+    });
 }
 
 #[cfg(test)]
@@ -209,7 +228,7 @@ mod tests {
 
     #[test]
     fn keeps_the_keyframes_in_order() {
-        let keyframes = vec![
+        let mut keyframes = vec![
             keyframe(0.0, 100),
             keyframe(6.0, 200),
             // Before the Keyframe it follows, which takes its bytes
@@ -217,11 +236,39 @@ mod tests {
             keyframe(12.0, 300),
         ];
 
-        let in_order = in_time_order(keyframes);
+        in_time_order(&mut keyframes);
 
         assert_eq!(
-            in_order,
+            keyframes,
             [keyframe(0.0, 100), keyframe(6.0, 250), keyframe(12.0, 300)]
+        );
+    }
+
+    #[test]
+    fn names_the_track_by_its_place_among_every_video_stream() {
+        // A file whose first video stream is too damaged to make a Video Track, and whose second
+        // one it marks default: the index still lists both tracks
+        let probe: Probe = serde_json::from_value(serde_json::json!({
+            "format": {"format_name": "matroska,webm"},
+            "streams": [
+                {"index": 0, "codec_type": "video", "codec_name": "hevc"},
+                {"index": 1, "codec_type": "audio", "codec_name": "eac3"},
+                {"index": 2, "codec_type": "video", "codec_name": "hevc", "width": 1920,
+                 "height": 1080, "disposition": {"default": 1}},
+            ],
+        }))
+        .unwrap();
+        let video_tracks = super::super::video_tracks(&probe);
+        let track = super::super::default_video_track(&video_tracks).unwrap();
+
+        let place = video_track_place(&probe, track);
+
+        assert_eq!(
+            place,
+            VideoTrackPlace {
+                position: 1,
+                count: 2
+            }
         );
     }
 

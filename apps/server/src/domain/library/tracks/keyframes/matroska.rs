@@ -15,7 +15,7 @@ use tokio::{
     io::{AsyncReadExt, AsyncSeekExt, BufReader},
 };
 
-use super::Keyframe;
+use super::{Keyframe, VideoTrackPlace};
 
 /// The IDs of the EBML elements this module reads, as files write them, marker bits included
 mod element {
@@ -46,7 +46,7 @@ const DEFAULT_TIMESTAMP_SCALE: u64 = 1_000_000;
 /// recorded.
 pub(super) async fn read_keyframes(
     path: &Path,
-    video_track_position: usize,
+    video_track: VideoTrackPlace,
 ) -> anyhow::Result<Option<Vec<Keyframe>>> {
     let mut file = Reader::open(path).await?;
 
@@ -64,7 +64,7 @@ pub(super) async fn read_keyframes(
     };
 
     let index = read_index(&mut file, &segment).await?;
-    Ok(index.keyframes(video_track_position))
+    Ok(index.keyframes(video_track))
 }
 
 /// What the file says of its Keyframes, with everything the Cues need to be read.
@@ -89,8 +89,13 @@ struct Cue {
 impl Index {
     /// Returns the Keyframes of the video track at this place among the file's video tracks, or
     /// None when the index lists none for it.
-    fn keyframes(&self, video_track_position: usize) -> Option<Vec<Keyframe>> {
-        let track_number = *self.video_track_numbers.get(video_track_position)?;
+    fn keyframes(&self, video_track: VideoTrackPlace) -> Option<Vec<Keyframe>> {
+        // A place only names a track while the file lists the video tracks ffprobe found, as each
+        // of its tracks gives a stream. Another count means they can't be matched
+        if self.video_track_numbers.len() != video_track.count {
+            return None;
+        }
+        let track_number = *self.video_track_numbers.get(video_track.position)?;
         let cues: Vec<&Cue> = self
             .cues
             .iter()
@@ -459,9 +464,14 @@ mod tests {
         file
     }
 
-    /// Returns the Keyframes of the file's video track at this place, as the index gives them.
-    async fn keyframes(file: &NamedTempFile, video_track_position: usize) -> Option<Vec<Keyframe>> {
-        read_keyframes(file.path(), video_track_position)
+    /// Returns the Keyframes the file's index lists for the video track at this place, of the
+    /// video tracks ffprobe counted.
+    async fn keyframes(
+        file: &NamedTempFile,
+        position: usize,
+        count: usize,
+    ) -> Option<Vec<Keyframe>> {
+        read_keyframes(file.path(), VideoTrackPlace { position, count })
             .await
             .unwrap()
     }
@@ -486,7 +496,7 @@ mod tests {
         cues.extend(cue(1, 10, 100));
         let file = file(segment_with(200, tracks, cues));
 
-        let keyframes = keyframes(&file, 0).await.unwrap();
+        let keyframes = keyframes(&file, 0, 1).await.unwrap();
 
         // The time scale makes a unit a millisecond, and the last Keyframe runs to the end of the
         // Cluster, 200 bytes of content after its start
@@ -506,8 +516,8 @@ mod tests {
         cues.extend(cue(2, 10, 100));
         let file = file(segment_with(200, tracks, cues));
 
-        let first = keyframes(&file, 0).await.unwrap();
-        let second = keyframes(&file, 1).await.unwrap();
+        let first = keyframes(&file, 0, 2).await.unwrap();
+        let second = keyframes(&file, 1, 2).await.unwrap();
 
         assert_eq!(first.len(), 2);
         assert_eq!(first[1].time, Duration::from_millis(10));
@@ -528,7 +538,17 @@ mod tests {
         segment.extend(cluster);
         segment.extend(element(element::CUES, cue(1, 0, 0)));
 
-        assert!(keyframes(&file(segment), 0).await.is_none());
+        assert!(keyframes(&file(segment), 0, 1).await.is_none());
+    }
+
+    #[tokio::test]
+    async fn gives_nothing_when_the_file_lists_video_tracks_ffprobe_left_out() {
+        let mut tracks = element(element::TRACK_ENTRY, video_track(1));
+        tracks.extend(element(element::TRACK_ENTRY, video_track(2)));
+        let file = file(segment_with(200, tracks, cue(2, 0, 0)));
+
+        // ffprobe gave one stream for the file's two video tracks, so no place names a track
+        assert!(keyframes(&file, 0, 1).await.is_none());
     }
 
     #[tokio::test]
@@ -537,9 +557,7 @@ mod tests {
         let without_cues = file(segment_with(200, tracks.clone(), Vec::new()));
         let of_another_track = file(segment_with(200, tracks, cue(9, 0, 0)));
 
-        assert!(keyframes(&without_cues, 0).await.is_none());
-        assert!(keyframes(&of_another_track, 0).await.is_none());
-        // The file has one video track, so it has no second one
-        assert!(keyframes(&of_another_track, 1).await.is_none());
+        assert!(keyframes(&without_cues, 0, 1).await.is_none());
+        assert!(keyframes(&of_another_track, 0, 1).await.is_none());
     }
 }
