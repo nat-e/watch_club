@@ -5,9 +5,11 @@
 //! `mkv-element`'s `MatroskaView` reads the file's elements: the Segment's Info, Tracks and Cues,
 //! jumping over its Clusters, where its frames sit, through its `SeekHead`. It reads the Segment's
 //! other elements into memory on the way, its Attachments, Tags and Chapters, which are small
-//! beside the frames: a cover picture or a font of a few megabytes. It fails on a file that breaks
-//! the Matroska rules, such as one cut short in the middle of an element, and finds no Cues in one
-//! written as it was recorded, so the import skips both.
+//! beside the frames: a cover picture or a font of a few megabytes.
+//!
+//! A file that breaks the Matroska rules, such as one whose Info leaves out the application that
+//! wrote it, fails it. A file cut short, or written as it was recorded, gives it what it could
+//! read, which holds no Cues. The import skips them all.
 //!
 //! The Cues give places in the file, where the frames of every track sit together, so a Keyframe's
 //! bytes hold the other tracks too. The bit rates the file states take them out, when they're
@@ -134,9 +136,7 @@ impl Index {
     ///
     /// It fails when the index lists no Keyframe of the track.
     fn keyframes(&self, video_track: VideoTrackPlace) -> anyhow::Result<Vec<FileKeyframe>> {
-        let track_number = *video_track
-            .among(&self.video_track_numbers)
-            .context("the file lists other video tracks than ffprobe found")?;
+        let track_number = *video_track.among(&self.video_track_numbers)?;
         let mut cues: Vec<&Cue> = self
             .cues
             .iter()
