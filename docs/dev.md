@@ -47,7 +47,7 @@ The three apps start from a snapshot, which for now comes from the Phoenix app's
 
 `e2e/` holds the end-to-end tests, written with [e2e](https://e2e.com/docs). Each test runs on the web app, an iOS Simulator and an Android Emulator.
 
-`pnpm test:e2e` runs them all. Pass e2e's options to run fewer: `pnpm test:e2e --target web`, or one test by its line, `pnpm test:e2e tests/sign-in.e2e.ts:4`.
+`pnpm test:e2e` runs them all. Pass e2e's options to run fewer: `pnpm test:e2e --target web`, or one test by its line, `pnpm test:e2e tests/sign-in.e2e.ts:5`. Run them one at a time in a worktree: a second run would reset the test database, and shut the devices down, under the first.
 
 Each run starts this worktree's test stack in process-compose: a second server, web app and Expo dev server, on `E2E_PORT`, `E2E_WEB_PORT` and `E2E_METRO_PORT`, which keep running like the dev processes. They use a test database of their own, which each run copies from a template that the seed filled with the [dev catalog](#dev-catalog), so the catalog must be set up first. The first run, and the first after the seed or the migrations change, fill the template, which takes about a minute. Your dev database never changes.
 
