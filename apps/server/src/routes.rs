@@ -3,6 +3,7 @@
 
 mod auth;
 mod contents;
+mod conversations;
 mod health;
 mod instance;
 mod invitations;
@@ -41,6 +42,7 @@ pub(crate) fn routes() -> OpenApiRouter<ApiContext> {
         .merge(password_reset::routes())
         .merge(search::routes())
         .merge(contents::routes())
+        .merge(conversations::routes())
         .merge(library::routes())
         .merge(requests::routes())
         .merge(sources::routes())

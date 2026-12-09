@@ -1,0 +1,230 @@
+/**
+ * The words Conversations show, in both apps: who recommended a Content to whom, the last Message
+ * of a Conversation in the Inbox, the facts about its Content, and the names of its Participants.
+ */
+import type * as api from '@watchclub/api';
+import {useTranslation} from 'react-i18next';
+import {useContentTypeNames, useFormatRuntime} from '../contents/content';
+
+/**
+ * Returns the facts a Conversation shows about its Content: its year, its type, and a Movie's
+ * runtime or a TV Show's number of seasons, such as "2001", "Movie" and "2 hr 2 min".
+ */
+export function useRecommendedContentFacts(): (content: api.RecommendedContent) => string[] {
+  const {t} = useTranslation('core');
+  const contentTypeNames = useContentTypeNames();
+  const formatRuntime = useFormatRuntime();
+  return content => {
+    const facts: string[] = [];
+    if (content.release_date !== null) {
+      facts.push(content.release_date.slice(0, 4));
+    }
+    facts.push(contentTypeNames[content.content_type]);
+    if (content.content_type === 'tv_show' && content.media_group_count > 0) {
+      facts.push(t($ => $.core.contents.seasonCount, {count: content.media_group_count}));
+    } else if (content.runtime_seconds !== null) {
+      facts.push(formatRuntime(content.runtime_seconds));
+    }
+    return facts;
+  };
+}
+
+/** Returns whether a Conversation has more than two Participants, which names its Messages' authors. */
+export function isGroup(conversation: {participants: api.UserSummary[]}): boolean {
+  return conversation.participants.length > 2;
+}
+
+/**
+ * Returns the Users the Content was recommended to: the Participants besides who recommended it,
+ * the User first, then by Username. A deleted User is no longer one.
+ */
+export function recipientsOf(
+  participants: readonly api.UserSummary[],
+  recommender: api.UserSummary | null,
+  currentUserId: string,
+): api.UserSummary[] {
+  const recipients = participants.filter(participant => participant.id !== recommender?.id);
+  return [
+    ...recipients.filter(recipient => recipient.id === currentUserId),
+    ...recipients.filter(recipient => recipient.id !== currentUserId),
+  ];
+}
+
+/** Whom the User talks with in a Conversation, as its row in the Inbox shows them. */
+export interface Correspondent {
+  /** Who recommended it, or else the first other Participant, or null when they're all deleted */
+  user: api.UserSummary | null;
+  /** The number of the other Participants besides them */
+  othersCount: number;
+}
+
+/** Returns whom the User talks with in the Conversation. */
+export function correspondentOf(
+  conversation: api.ConversationSummary,
+  currentUserId: string,
+): Correspondent {
+  const others = conversation.participants.filter(participant => participant.id !== currentUserId);
+  const recommender = conversation.recommendation.author;
+  const user = recommender && recommender.id !== currentUserId ? recommender : (others[0] ?? null);
+  return {user, othersCount: others.filter(other => other.id !== user?.id).length};
+}
+
+/** Returns the name of a User, or "Deleted user" once they're deleted. */
+export function useUserName(): (user: api.UserSummary | null) => string {
+  const {t} = useTranslation('core');
+  return user => user?.username ?? t($ => $.core.conversations.deletedUser);
+}
+
+/** Returns names as a list in the app's language: "lea and vinz", or "bastou, lea and vinz". */
+export function useNameList(): (names: readonly string[]) => string {
+  const {t} = useTranslation('core');
+  return names => {
+    const last = names.at(-1) ?? '';
+    if (names.length < 2) {
+      return last;
+    }
+    const first = names.slice(0, -1).join(', ');
+    return names.length === 2
+      ? t($ => $.core.conversations.nameListOfTwo, {first, last})
+      : t($ => $.core.conversations.nameListOfMore, {first, last});
+  };
+}
+
+/**
+ * Returns the names of the Users the Content was recommended to, "you" for the User: "you and
+ * vinz".
+ */
+export function useRecipientNames(): (
+  recipients: readonly api.UserSummary[],
+  currentUserId: string,
+) => string {
+  const {t} = useTranslation('core');
+  const nameList = useNameList();
+  return (recipients, currentUserId) =>
+    nameList(
+      recipients.map(recipient =>
+        recipient.id === currentUserId ? t($ => $.core.conversations.you) : recipient.username,
+      ),
+    );
+}
+
+/** Who recommended a Content to whom, as the sentences about a recommendation name them. */
+export interface RecommendationWords {
+  /** Whether the User recommended it, which sentences such as "You recommended it" say */
+  isYours: boolean;
+  /** Who recommended it: their Username, or "Deleted user" */
+  recommender: string;
+  /** Whom to, as a list, "you" for the User: "you and lea" */
+  recipients: string;
+  /** Whom to, the User first, then by Username, for their avatars */
+  recipientUsers: api.UserSummary[];
+}
+
+/**
+ * Returns who recommended a Content to whom in a Conversation, which each app puts into its
+ * sentences, such as "[avatar] remy recommended it to [avatars] you and lea".
+ */
+export function useRecommendationWords(): (
+  participants: readonly api.UserSummary[],
+  recommender: api.UserSummary | null,
+  currentUserId: string,
+) => RecommendationWords {
+  const userName = useUserName();
+  const recipientNames = useRecipientNames();
+  return (participants, recommender, currentUserId) => {
+    const recipientUsers = recipientsOf(participants, recommender, currentUserId);
+    return {
+      isYours: recommender?.id === currentUserId,
+      recommender: userName(recommender),
+      recipients: recipientNames(recipientUsers, currentUserId),
+      recipientUsers,
+    };
+  };
+}
+
+/**
+ * Returns the words of a Conversation's last Message in the Inbox: "You: …" for the User's own,
+ * the author's name in a group, and "Recommended it" for a recommendation without text.
+ */
+export function useLastMessagePreview(): (
+  conversation: api.ConversationSummary,
+  currentUserId: string,
+) => string {
+  const {t} = useTranslation('core');
+  const userName = useUserName();
+  return (conversation, currentUserId) => {
+    const {author, text: messageText} = conversation.last_message;
+    const text = messageText ?? t($ => $.core.conversations.recommendedIt);
+    if (author?.id === currentUserId) {
+      return t($ => $.core.conversations.previewOfYours, {text});
+    }
+    if (isGroup(conversation)) {
+      return t($ => $.core.conversations.previewOfAuthor, {name: userName(author), text});
+    }
+    return text;
+  };
+}
+
+/**
+ * Returns the words of the Recommend card on a Content's page, which name its type in French:
+ * "Recommend it to friends, tell them why they'll love it, and talk about it together."
+ */
+export function useRecommendHint(contentType: api.ContentType): string {
+  const {t} = useTranslation('core');
+  switch (contentType) {
+    case 'movie':
+      return t($ => $.core.recommend.hint, {context: 'movie'});
+    case 'tv_show':
+      return t($ => $.core.recommend.hint, {context: 'tvShow'});
+    case 'sports_event':
+      return t($ => $.core.recommend.hint, {context: 'sportsEvent'});
+    case 'book':
+      return t($ => $.core.recommend.hint, {context: 'book'});
+  }
+}
+
+/**
+ * Returns "Recommended it to you", which Recommend shows beside a User who recommended the Content
+ * to the User, and which names its type in French.
+ */
+export function useRecommendedItToYou(contentType: api.ContentType): string {
+  const {t} = useTranslation('core');
+  switch (contentType) {
+    case 'movie':
+      return t($ => $.core.recommend.recommendedItToYou, {context: 'movie'});
+    case 'tv_show':
+      return t($ => $.core.recommend.recommendedItToYou, {context: 'tvShow'});
+    case 'sports_event':
+      return t($ => $.core.recommend.recommendedItToYou, {context: 'sportsEvent'});
+    case 'book':
+      return t($ => $.core.recommend.recommendedItToYou, {context: 'book'});
+  }
+}
+
+/**
+ * Returns what Recommend says it does, once the User picked whom to: "Starts a conversation with
+ * lea.", or "Starts one group conversation with lea and vinz."
+ */
+export function useRecommendSummary(): (recipients: readonly api.UserSummary[]) => string {
+  const {t} = useTranslation('core');
+  const nameList = useNameList();
+  return recipients => {
+    const names = recipients.map(recipient => recipient.username);
+    return names.length === 1
+      ? t($ => $.core.recommend.startsConversation, {name: nameList(names)})
+      : t($ => $.core.recommend.startsGroupConversation, {names: nameList(names)});
+  };
+}
+
+/** Returns who recommended a Content, as a Conversation's bar says it: "Recommended by remy". */
+export function useRecommendedBy(): (
+  recommender: api.UserSummary | null,
+  currentUserId: string,
+) => string {
+  const {t} = useTranslation('core');
+  const userName = useUserName();
+  return (recommender, currentUserId) =>
+    recommender?.id === currentUserId
+      ? t($ => $.core.conversations.recommendedByYou)
+      : t($ => $.core.conversations.recommendedBy, {name: userName(recommender)});
+}

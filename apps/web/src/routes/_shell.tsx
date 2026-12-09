@@ -9,6 +9,7 @@ import {
 } from '@tanstack/react-router';
 import {type CurrentUser, logoutMutation} from '@watchclub/api';
 import {currentUserQuery, forgetCurrentUser} from '@watchclub/core/accounts/current-user';
+import {unreadCountQuery} from '@watchclub/core/conversations/conversations';
 import {useInstanceName} from '@watchclub/core/instance';
 import {unseenCountQuery} from '@watchclub/core/requests/requests';
 import * as icons from 'lucide-react';
@@ -94,6 +95,7 @@ function AppSidebar({user}: {user: CurrentUser}) {
   const {setOpenMobile} = useSidebar();
   const instanceName = useInstanceName();
   const {data: unseen} = useQuery(unseenCountQuery);
+  const {data: unread} = useQuery(unreadCountQuery);
   useEffect(
     () =>
       router.subscribe('onResolved', () => {
@@ -134,6 +136,8 @@ function AppSidebar({user}: {user: CurrentUser}) {
                   to="/inbox"
                   icon={icons.InboxIcon}
                   label={t($ => $.core.inbox.title)}
+                  count={unread?.count}
+                  countLabel={t($ => $.core.inbox.unreadCount, {count: unread?.count ?? 0})}
                 />
                 <SectionLink
                   to="/my-requests"

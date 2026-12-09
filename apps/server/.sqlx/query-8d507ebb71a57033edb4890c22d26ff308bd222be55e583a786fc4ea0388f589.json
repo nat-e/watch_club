@@ -1,0 +1,157 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT c.id AS content_id, c.content_type, c.main_external_id, l.title, l.poster,\n            c.backdrop, c.release_date, media.runtime_seconds,\n            media.group_count AS \"media_group_count!\",\n            people.list AS \"participants!: Json<Vec<UserSummary>>\",\n            p.last_read_message_id\n        FROM participants p\n        JOIN conversations cv ON cv.id = p.conversation_id\n        JOIN contents c ON c.id = cv.content_id\n        JOIN content_localizations l ON l.content_id = c.id AND l.locale = $3\n        CROSS JOIN LATERAL (\n            SELECT count(DISTINCT group_number)::integer AS group_count,\n                -- A runtime only makes sense for the Content as a whole when it has one Media\n                CASE WHEN count(*) = 1 THEN max(runtime_seconds) END AS runtime_seconds\n            FROM media\n            WHERE content_id = c.id\n        ) media\n        CROSS JOIN LATERAL (\n            SELECT json_agg(json_build_object('id', u.id, 'username', u.username)\n                ORDER BY u.username) AS list\n            FROM participants everyone\n            JOIN users u ON u.id = everyone.user_id\n            WHERE everyone.conversation_id = p.conversation_id\n        ) people\n        WHERE p.conversation_id = $1 AND p.user_id = $2\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "content_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "content_type",
+        "type_info": {
+          "Custom": {
+            "name": "content_type",
+            "kind": {
+              "Enum": [
+                "movie",
+                "tv_show",
+                "sports_event",
+                "book"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "content_type"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "main_external_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "main_external_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "content_localizations",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "poster",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "content_localizations",
+            "name": "poster"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "backdrop",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "backdrop"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "release_date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "release_date"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "runtime_seconds",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "media_group_count!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "participants!: Json<Vec<UserSummary>>",
+        "type_info": "Json",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "last_read_message_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "participants",
+            "name": "last_read_message_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        {
+          "Custom": {
+            "name": "locale",
+            "kind": {
+              "Enum": [
+                "en-US",
+                "fr-FR"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      null,
+      null,
+      null,
+      true
+    ]
+  },
+  "hash": "8d507ebb71a57033edb4890c22d26ff308bd222be55e583a786fc4ea0388f589"
+}

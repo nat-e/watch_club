@@ -5,7 +5,8 @@ import {useCSSVariable} from 'uniwind';
 
 /** The options to pick any of, and the ones picked. */
 export interface Checks<T> {
-  options: ReadonlyArray<{value: T; label: string}>;
+  /** Each with its label, and a note under it if any */
+  options: ReadonlyArray<{value: T; label: string; description?: string}>;
   value: readonly T[];
   onChange: (value: T[]) => void;
   disabled?: boolean;
@@ -28,6 +29,7 @@ function CheckmarkRows<T>({options, value, onChange, disabled = false}: Checks<T
     return (
       <ListItem
         key={option.label}
+        supportingText={option.description}
         trailing={isPicked ? <Icon name="checkmark" size={17} color={String(primary)} /> : null}
         onPress={() => {
           const picked = isPicked

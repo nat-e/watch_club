@@ -8,6 +8,9 @@
    The names are shadcn's where shadcn reads them, so `accent` is the hover surface; the Phoenix
    app's purple accent is `highlight` here. */
 
+/* The avatars' colors, which `packages/core` picks */
+@source "./accounts/avatars.ts";
+
 @theme {
   /* ── Brand ramps ──────────────────────────────────────────────────────────
      Each keeps one perceived hue (OKLCH 347° and 302°); the HSL hues drift only because HSL isn't

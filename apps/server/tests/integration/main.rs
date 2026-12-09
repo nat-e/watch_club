@@ -15,6 +15,7 @@ mod domain {
         mod users;
     }
     mod contents;
+    mod conversations;
     mod library;
     mod requests;
     mod sources;
@@ -44,6 +45,11 @@ mod routes {
     mod contents {
         mod get;
         mod list_media;
+    }
+    mod conversations {
+        mod conversation;
+        mod recipients;
+        mod recommend;
     }
     mod errors;
     mod library {

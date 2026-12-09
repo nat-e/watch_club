@@ -59,6 +59,13 @@ pub struct User {
     pub member_since: Timestamp,
 }
 
+/// A User as other Users see them, such as the author of a Message.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct UserSummary {
+    pub id: UserId,
+    pub username: String,
+}
+
 /// A User as `users` stores them, which queries select into to return the current User.
 pub(super) struct UserRow {
     pub(super) id: UserId,

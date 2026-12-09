@@ -6,7 +6,7 @@ import {
   background as swiftUiBackground,
 } from '@expo/ui/swift-ui/modifiers';
 import {useMutation, useQuery} from '@tanstack/react-query';
-import type {Content, ContentRequestStatus} from '@watchclub/api';
+import type {Content, ContentRequestStatus, RecommendedContent} from '@watchclub/api';
 import {usePlayLabel} from '@watchclub/core/contents/content';
 import {
   availabilityQuery,
@@ -22,11 +22,12 @@ import {Host} from '@/components/host';
 import {RequestStatusSymbol} from '@/components/requests/request-status';
 
 /**
- * A Content's main action on its screen: Play once it's in the Library, or Read for a Book,
- * disabled until Users can play or read it, Request while the User can request it, or the status of the Content Request they follow.
- * Request stays disabled while it loads, and for the Content Types that can't be requested yet.
+ * A Content's main action on its screen and in its Conversations: Play once it's in the Library, or
+ * Read for a Book, disabled until Users can play or read it, Request while the User can request it,
+ * or the status of the Content Request they follow. Request stays disabled while it loads, and for
+ * the Content Types that can't be requested yet.
  */
-export function PlayOrRequestButton({content}: {content: Content}) {
+export function PlayOrRequestButton({content}: {content: Content | RecommendedContent}) {
   const {t} = useTranslation('core');
   const {data: availability} = useQuery(availabilityQuery(content.id));
   const request = useMutation(contentRequestMutation);

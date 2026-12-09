@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT count(*) AS \"count!\"\n        FROM participants p\n        WHERE p.user_id = $1\n            AND EXISTS (\n                SELECT FROM messages m\n                WHERE m.conversation_id = p.conversation_id\n                    -- As in `list_for_user`\n                    AND m.id > coalesce(p.last_read_message_id, '00000000-0000-0000-0000-000000000000')\n                    AND m.author_id IS DISTINCT FROM p.user_id\n            )\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "10ce9a39681faf4e146dad9f38164eeece99b6d88af6b89a00389c6bd59f17cc"
+}
