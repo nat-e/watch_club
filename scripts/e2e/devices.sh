@@ -53,7 +53,17 @@ create_simulator() {
     echo "Xcode has no iOS Simulator runtime: install one in Xcode's settings, under Components" >&2
     exit 1
   fi
-  xcrun simctl create "$name" "$device_type" "$runtime" >/dev/null
+  local udid
+  udid=$(xcrun simctl create "$name" "$device_type" "$runtime")
+
+  # Turns off the offer to save the password after signing in, which covers the app, in settings
+  # that the Simulator only writes while it runs
+  xcrun simctl boot "$udid"
+  xcrun simctl bootstatus "$udid" >/dev/null
+  xcrun simctl spawn "$udid" defaults write com.apple.WebUI SavePasswords -bool false
+  xcrun simctl spawn "$udid" defaults write com.apple.WebUI AutoFillPasswords -bool false
+  xcrun simctl spawn "$udid" defaults write com.apple.Passwords AutoFillPromptDisabled -bool true
+  xcrun simctl shutdown "$udid"
 }
 
 create_emulator() {

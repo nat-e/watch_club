@@ -17,6 +17,8 @@ const ENVIRONMENT: NodeJS.ProcessEnv = {
 
 /** The worktree's end-to-end test stack: where its apps run, and the devices they run on. */
 export const worktree = {
+  /** The test stack's server, whose API tests use to arrange what they don't test */
+  apiUrl: `http://localhost:${setting('E2E_PORT')}`,
   /** The test stack's web app */
   webUrl: `http://localhost:${setting('E2E_WEB_PORT')}`,
   /** The test stack's Expo dev server, which the mobile app loads from, as the device sees it */

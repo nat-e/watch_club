@@ -1,18 +1,31 @@
-import {expect} from 'e2e';
+import {afterEach, expect} from 'e2e';
+import {setAdminLocale} from '../api.ts';
 import {test} from '../fixtures.ts';
 
-test('choosing French shows the app in French', async ({signedIn: _, screen}) => {
-  await screen.getByRole('button', /admin/).tap();
-  await screen.getByRole('menuitem', 'Settings').tap();
-  await screen.getByRole('combobox', 'Language').tap();
-  await screen.getByRole('option', 'French').tap();
-  await screen.getByRole('button', 'Save').first().tap();
+// The test changes the Instance Administrator's language, whom the next tests sign in as
+afterEach(async () => {
+  await setAdminLocale('en-US');
+});
 
-  await expect(screen.getByRole('heading', 'Paramètres')).toBeVisible();
+test('choosing French shows the app in French', async ({
+  signedIn: _,
+  openAccountItem,
+  openSection,
+  platform,
+  screen,
+  screenTitle,
+}) => {
+  await openAccountItem('Settings');
+  // A field to save on web, and a screen that saves the choice on mobile
+  if (platform === 'web') {
+    await screen.getByRole('combobox', 'Language').tap();
+    await screen.getByRole('option', 'French').tap();
+    await screen.getByRole('button', 'Save').first().tap();
+  } else {
+    await screen.getByRole('button', /^Language,/).tap();
+    await screen.getByRole('button', 'French').tap();
+  }
+  await openSection('Accueil');
 
-  // Puts English back, for the next tests
-  await screen.getByRole('combobox', 'Langue').tap();
-  await screen.getByRole('option', 'Anglais (États-Unis)').tap();
-  await screen.getByRole('button', 'Enregistrer').first().tap();
-  await expect(screen.getByRole('heading', 'Settings')).toBeVisible();
+  await expect(screenTitle('Accueil')).toBeVisible();
 });
