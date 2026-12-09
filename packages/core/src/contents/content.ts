@@ -39,21 +39,53 @@ export function useContentTypeNames(): Record<ContentType, string> {
 }
 
 /**
- * The facts a Content's page shows under its title, as the app's language writes them, or null
- * when the Content doesn't have them.
+ * The facts a Content's poster shows when the User points at it, as the app's language writes them,
+ * or null when the Content doesn't have them.
  */
-export interface ContentFacts {
+export interface PosterFacts {
   /** Its original language's name, and the flag of the country that speaks it most */
   originalLanguage: OriginalLanguage | null;
   /** The year it came out, or the day a Sports Event takes place */
   date: string | null;
+  /** Its rating out of 10, to one decimal, such as "7.9" */
+  rating: string | null;
+}
+
+/**
+ * The facts a Content's page shows under its title, as the app's language writes them, or null
+ * when the Content doesn't have them: its poster's, and more.
+ */
+export interface ContentFacts extends PosterFacts {
   contentType: string;
   /** A Movie's runtime, a TV Show's number of seasons, or a Sports Event's league */
   detail: string | null;
-  /** Its rating out of 10, to one decimal, such as "7.9" */
-  rating: string | null;
   /** The page of its rating at its Metadata Provider */
   ratingUrl: string | null;
+}
+
+/** A Content, as its poster's facts come from it. */
+interface PosterFactsContent {
+  // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+  content_type: ContentType;
+  release_date: string | null;
+  rating: number | null;
+  original_language: string | null;
+  // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+}
+
+/** Returns the facts a Content's poster shows, in `language`, such as `fr-FR`. */
+export function posterFacts(content: PosterFactsContent, language: string): PosterFacts {
+  return {
+    originalLanguage:
+      content.original_language === null
+        ? null
+        : originalLanguage(content.original_language, language),
+    date:
+      content.release_date === null
+        ? null
+        : releaseText(content.content_type, content.release_date, language),
+    rating: content.rating === null ? null : formatRating(content.rating, language),
+  };
 }
 
 /** A Content's original language. */
@@ -81,17 +113,9 @@ export function useContentFacts(content: Content): ContentFacts {
   }
 
   return {
-    originalLanguage:
-      content.original_language === null
-        ? null
-        : originalLanguage(content.original_language, language),
-    date:
-      content.release_date === null
-        ? null
-        : releaseText(content.content_type, content.release_date, language),
+    ...posterFacts(content, language),
     contentType: contentTypeNames[content.content_type],
     detail,
-    rating: content.rating === null ? null : formatRating(content.rating, language),
     ratingUrl: tmdbUrl(content),
   };
 }
@@ -254,7 +278,7 @@ function releaseText(contentType: ContentType, releaseDate: string, language: st
  * Returns a language's name in `appLanguage` and the flag of the country that speaks it most, or
  * null for a code the platform doesn't know.
  */
-function originalLanguage(code: string, appLanguage: string): OriginalLanguage | null {
+export function originalLanguage(code: string, appLanguage: string): OriginalLanguage | null {
   try {
     const name = new Intl.DisplayNames([appLanguage], {type: 'language'}).of(code);
     // Adds the likeliest script and country, as `fr-Latn-FR` for `fr`

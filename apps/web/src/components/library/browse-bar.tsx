@@ -1,0 +1,373 @@
+import {Radio} from '@base-ui/react/radio';
+import {RadioGroup} from '@base-ui/react/radio-group';
+import {useQuery} from '@tanstack/react-query';
+import type {FilterChoices, LibrarySort} from '@watchclub/api';
+import {originalLanguage, useGenreNames} from '@watchclub/core/contents/content';
+import {
+  type BrowseQuery,
+  changeContentType,
+  countFilters,
+  filterChoicesQuery,
+  hasRatings,
+  isFiltered,
+  LIBRARY_CONTENT_TYPES,
+  LIBRARY_SORTS,
+  MIN_RATINGS,
+  type MinRating,
+  toggleChoice,
+  useLibraryContentTypeNames,
+  useLibrarySortNames,
+} from '@watchclub/core/library/browse';
+import {cn} from 'cn';
+import {ArrowDownUpIcon, SlidersHorizontalIcon, StarIcon, XIcon} from 'lucide-react';
+import {type ReactNode, type RefObject, useState} from 'react';
+import {useTranslation} from 'react-i18next';
+import {CONTENT_TYPE_ICONS} from '@/components/contents/content-type-icons';
+import {ScrollRow} from '@/components/scroll-row';
+import {Badge} from '@/components/ui/badge';
+import {Button} from '@/components/ui/button';
+import {Dialog, DialogContent, DialogHeader, DialogTitle} from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {Toggle, toggleVariants} from '@/components/ui/toggle';
+
+/**
+ * Browse's row of filters, as in the Phoenix app: the Content Types, the × that clears the filters
+ * while one is on, and More, which opens the other filters. The sort menu ends it. The row scrolls
+ * sideways when it doesn't fit.
+ */
+export function BrowseBar({
+  query,
+  onQueryChange,
+  onClearFilters,
+  moreButton,
+}: {
+  query: BrowseQuery;
+  onQueryChange: (query: BrowseQuery) => void;
+  onClearFilters: () => void;
+  /** More's button, which takes the focus once the × that clears the filters is gone */
+  moreButton: RefObject<HTMLButtonElement | null>;
+}) {
+  const {t} = useTranslation('core');
+  const contentTypeNames = useLibraryContentTypeNames();
+  const [isMoreOpen, setIsMoreOpen] = useState(false);
+  const filterCount = countFilters(query);
+
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      <ScrollRow variant="chips" className="min-w-0 flex-1">
+        <RadioGroup
+          aria-label={t($ => $.core.browse.contentType)}
+          value={query.contentType}
+          onValueChange={contentType => {
+            onQueryChange(changeContentType(query, contentType));
+          }}
+          className="flex items-center gap-2"
+        >
+          {LIBRARY_CONTENT_TYPES.map(contentType => {
+            const Icon = CONTENT_TYPE_ICONS[contentType];
+            return (
+              // `cn` lets the chip's classes replace the toggle's defaults, as `Toggle` does
+              <Radio.Root
+                key={contentType}
+                value={contentType}
+                className={cn(toggleVariants({variant: 'chip', size: 'sm'}))}
+              >
+                <Icon />
+                {contentTypeNames[contentType]}
+              </Radio.Root>
+            );
+          })}
+        </RadioGroup>
+        <Divider />
+        {isFiltered(query) && (
+          <>
+            <Button
+              variant="secondary"
+              size="icon-sm"
+              aria-label={t($ => $.core.browse.clearFilters)}
+              onClick={onClearFilters}
+              className="rounded-full"
+            >
+              <XIcon />
+            </Button>
+            <Divider />
+          </>
+        )}
+        <Button
+          ref={moreButton}
+          variant="secondary"
+          size="sm"
+          aria-haspopup="dialog"
+          aria-label={
+            filterCount > 0
+              ? t($ => $.core.browse.moreFiltersOn, {count: filterCount})
+              : t($ => $.core.browse.moreFilters)
+          }
+          onClick={() => {
+            setIsMoreOpen(true);
+          }}
+          className="rounded-full"
+        >
+          <SlidersHorizontalIcon />
+          {t($ => $.core.browse.more)}
+          {filterCount > 0 && <Badge size="sm">{filterCount}</Badge>}
+        </Button>
+      </ScrollRow>
+      <SortMenu
+        sort={query.sort}
+        onSortChange={sort => {
+          onQueryChange({...query, sort});
+        }}
+      />
+      <MoreFilters
+        query={query}
+        onQueryChange={onQueryChange}
+        open={isMoreOpen}
+        onOpenChange={setIsMoreOpen}
+      />
+    </div>
+  );
+}
+
+/** A line between groups of chips. */
+function Divider() {
+  return <span aria-hidden="true" className="h-6 w-px bg-border" />;
+}
+
+/** The menu of the orders Browse shows the Library in: its button shows its icon only on phones. */
+function SortMenu({
+  sort,
+  onSortChange,
+}: {
+  sort: LibrarySort;
+  onSortChange: (sort: LibrarySort) => void;
+}) {
+  const {t} = useTranslation('core');
+  const sortNames = useLibrarySortNames();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="secondary"
+            size="sm"
+            aria-label={t($ => $.core.browse.sortedBy, {sort: sortNames[sort]})}
+            className="shrink-0 rounded-full max-md:px-2"
+          />
+        }
+      >
+        <ArrowDownUpIcon />
+        <span className="max-md:sr-only">{sortNames[sort]}</span>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-auto">
+        <DropdownMenuRadioGroup
+          value={sort}
+          onValueChange={value => {
+            onSortChange(value);
+          }}
+        >
+          {LIBRARY_SORTS.map(option => (
+            <DropdownMenuRadioItem key={option} value={option}>
+              {sortNames[option]}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/**
+ * The dialog of the filters besides the Content Type: the genres, decades and original languages
+ * the Library's Content of that type has, which load when it opens, and the rating of Movies and
+ * TV Shows. Each choice applies at once.
+ */
+function MoreFilters({
+  query,
+  onQueryChange,
+  open,
+  onOpenChange,
+}: {
+  query: BrowseQuery;
+  onQueryChange: (query: BrowseQuery) => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const {t} = useTranslation('core');
+  const choices = useQuery({...filterChoicesQuery(query.contentType), enabled: open});
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[calc(100dvh-4rem)] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="text-lg">{t($ => $.core.browse.filters)}</DialogTitle>
+        </DialogHeader>
+        {choices.data && (
+          <FilterChoiceGroups query={query} choices={choices.data} onQueryChange={onQueryChange} />
+        )}
+        {choices.isError && (
+          <p className="text-sm text-muted-foreground">
+            {t($ => $.core.errors.somethingWentWrong)}
+          </p>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Each kind of filter, with its choices, but the kinds without any. */
+function FilterChoiceGroups({
+  query,
+  choices,
+  onQueryChange,
+}: {
+  query: BrowseQuery;
+  choices: FilterChoices;
+  onQueryChange: (query: BrowseQuery) => void;
+}) {
+  const {t, i18n} = useTranslation('core');
+  const genreNames = useGenreNames();
+  return (
+    <>
+      {choices.genres.length > 0 && (
+        <ChoiceGroup label={t($ => $.core.browse.genre)}>
+          {choices.genres.map(genre => (
+            <ChoiceChip
+              key={genre}
+              pressed={query.genres.includes(genre)}
+              onPressedChange={() => {
+                onQueryChange({...query, genres: toggleChoice(query.genres, genre)});
+              }}
+            >
+              {genreNames[genre]}
+            </ChoiceChip>
+          ))}
+        </ChoiceGroup>
+      )}
+      {choices.decades.length > 0 && (
+        <ChoiceGroup label={t($ => $.core.browse.year)}>
+          {choices.decades.map(decade => (
+            <ChoiceChip
+              key={decade}
+              pressed={query.decades.includes(decade)}
+              onPressedChange={() => {
+                onQueryChange({...query, decades: toggleChoice(query.decades, decade)});
+              }}
+              className="tabular-nums"
+            >
+              {t($ => $.core.browse.decade, {decade})}
+            </ChoiceChip>
+          ))}
+        </ChoiceGroup>
+      )}
+      {hasRatings(query.contentType) && (
+        <RatingChoices
+          minRating={query.minRating}
+          onMinRatingChange={minRating => {
+            onQueryChange({...query, minRating});
+          }}
+        />
+      )}
+      {choices.original_languages.length > 0 && (
+        <ChoiceGroup label={t($ => $.core.browse.originalLanguage)}>
+          {choices.original_languages.map(code => {
+            const language = originalLanguage(code, i18n.language);
+            return (
+              <ChoiceChip
+                key={code}
+                pressed={query.originalLanguages.includes(code)}
+                onPressedChange={() => {
+                  onQueryChange({
+                    ...query,
+                    originalLanguages: toggleChoice(query.originalLanguages, code),
+                  });
+                }}
+              >
+                {language && (
+                  <span aria-hidden="true" className="text-base leading-none">
+                    {language.flag}
+                  </span>
+                )}
+                {language?.name ?? code.toUpperCase()}
+              </ChoiceChip>
+            );
+          })}
+        </ChoiceGroup>
+      )}
+    </>
+  );
+}
+
+/** A kind of filter, such as Genre, with its chips. */
+function ChoiceGroup({label, children}: {label: string; children: ReactNode}) {
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-2">
+      <legend className="mb-2 text-sm font-semibold">{label}</legend>
+      <div className="flex flex-wrap gap-2">{children}</div>
+    </fieldset>
+  );
+}
+
+/** A choice of a filter, which turns on or off. */
+function ChoiceChip({
+  pressed,
+  onPressedChange,
+  className,
+  children,
+}: {
+  pressed: boolean;
+  onPressedChange: () => void;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <Toggle
+      variant="chip"
+      size="sm"
+      pressed={pressed}
+      onPressedChange={onPressedChange}
+      className={className}
+    >
+      {children}
+    </Toggle>
+  );
+}
+
+/** The ratings to keep the Content rated at least, or Any. */
+function RatingChoices({
+  minRating,
+  onMinRatingChange,
+}: {
+  minRating: MinRating | null;
+  onMinRatingChange: (minRating: MinRating | null) => void;
+}) {
+  const {t} = useTranslation('core');
+  const chipClasses = cn(toggleVariants({variant: 'chip', size: 'sm'}));
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-2">
+      <legend className="mb-2 text-sm font-semibold">{t($ => $.core.browse.rating)}</legend>
+      <RadioGroup
+        value={minRating ?? 'any'}
+        onValueChange={value => {
+          onMinRatingChange(MIN_RATINGS.find(rating => rating === value) ?? null);
+        }}
+        className="flex flex-wrap gap-2"
+      >
+        <Radio.Root value="any" className={chipClasses}>
+          {t($ => $.core.browse.anyRating)}
+        </Radio.Root>
+        {MIN_RATINGS.map(rating => (
+          <Radio.Root key={rating} value={rating} className={chipClasses}>
+            <StarIcon className="fill-current text-warning" />
+            {t($ => $.core.browse.minRating, {rating})}
+          </Radio.Root>
+        ))}
+      </RadioGroup>
+    </fieldset>
+  );
+}
