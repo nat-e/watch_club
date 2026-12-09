@@ -97,15 +97,16 @@ The WatchClub interface where a **User** sees their **Conversations**.
 - A **User** can **Recommend Content** to any other **Users**
 - **Recommend Content** starts a new **Conversation** whose **Participants** are the recommending **User** and every **User** they recommended it to
 - A **Conversation**'s **Participants** are set when it starts: nobody can join or leave it later
-- A **Conversation** is about exactly one **Content**: a **Movie**, a **TV Show**, or a **Book**, never a **TV Show Episode**
+- A **Conversation** is about exactly one **Content**: a **Movie**, a **TV Show**, a **Sports Event** or a **Book**, never a **TV Show Episode**
 - Recommending a **Content** again, even to the same **Users**, starts another **Conversation**
 - A **Conversation** always starts with the recommendation itself as its first **Message**, which can include text
+- A **Message** has up to 2,000 characters of text; only the recommendation can have none
 - Each **Participant** has read a **Conversation** up to one **Message**; the **Messages** after it are unread for them
-- Every **Participant** sees how far the other **Participants** have read
+- Opening a **Conversation** reads it up to its last **Message**, and posting a **Message** reads it up to that **Message**
 - Any **Participant** can post **Messages** in the **Conversation**
 - Only **Participants** can see a **Conversation**
-- A **Conversation** shows in the **Inbox** of each of its **Participants**
-- Deleting a **User** keeps their **Messages** and their place among the **Participants**, shown as a deleted **User**; their **Conversations** go on for the others
+- A **Conversation** shows in the **Inbox** of each of its **Participants**, and on its **Content**'s page; the link to the **Inbox** counts the **Conversations** with unread **Messages**
+- Deleting a **User** keeps their **Messages**, shown as a deleted **User**'s, and removes them from the **Participants**; their **Conversations** go on for the others
 
 ## Contents
 
