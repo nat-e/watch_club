@@ -1,4 +1,5 @@
 import {useMutation} from '@tanstack/react-query';
+import {Link} from '@tanstack/react-router';
 import type {ImportStatus, Source} from '@watchclub/api';
 import {isServarrSource, sourceDeletionMutation} from '@watchclub/core/sources/sources';
 import * as icons from 'lucide-react';
@@ -67,7 +68,7 @@ export function SourceCard({source}: {source: Source}) {
             </Badge>
           )}
         </div>
-        {importStatus !== null && <ImportedFiles status={importStatus} />}
+        {importStatus !== null && <ImportedFiles sourceId={source.id} status={importStatus} />}
       </div>
       <DropdownMenu>
         <DropdownMenuTrigger
@@ -131,9 +132,9 @@ export function SourceCard({source}: {source: Source}) {
 
 /**
  * The number of Media Files a Source's imports brought in, and of those whose Movie WatchClub
- * didn't find.
+ * didn't find, which links to them in the Media Browser.
  */
-function ImportedFiles({status}: {status: ImportStatus}) {
+function ImportedFiles({sourceId, status}: {sourceId: string; status: ImportStatus}) {
   const {t} = useTranslation('web');
 
   return (
@@ -142,9 +143,13 @@ function ImportedFiles({status}: {status: ImportStatus}) {
       {status.unmatched_file_count > 0 && (
         <>
           <span aria-hidden="true">·</span>
-          <span>
+          <Link
+            to="/admin/media"
+            search={{sourceId, unmatched: true}}
+            className="underline-offset-4 hover:text-foreground hover:underline"
+          >
             {t($ => $.web.sources.unmatchedFileCount, {count: status.unmatched_file_count})}
-          </span>
+          </Link>
         </>
       )}
     </p>
