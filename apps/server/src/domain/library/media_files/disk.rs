@@ -1,5 +1,5 @@
-//! What the disk says of a Source's files: a video's size and times, and the subtitle files next to
-//! it, which tell whether it changed since its last import.
+//! What the disk says of a Source's files: a file's size and times, and the subtitle files next to a
+//! video, which tell whether it changed since its last import.
 
 use std::{
     collections::BTreeMap,
@@ -53,6 +53,22 @@ pub(super) async fn check_video(folder: &Path, path: &str) -> io::Result<VideoFi
     tokio::task::spawn_blocking(move || check_video_blocking(&folder, &path))
         .await
         .map_err(io::Error::other)?
+}
+
+/// Returns the `FileStamp` of the file at the path, relative to the folder, such as an ebook, which
+/// has no subtitle files. It fails as `check_video` does, and takes only a regular file.
+pub(super) async fn check_file(folder: &Path, path: &str) -> io::Result<FileStamp> {
+    let file = folder.join(path);
+    // Reading the disk blocks
+    tokio::task::spawn_blocking(move || {
+        let metadata = fs::symlink_metadata(&file)?;
+        if !metadata.is_file() {
+            return Err(io::Error::other("not a regular file"));
+        }
+        Ok(FileStamp::from_metadata(&metadata))
+    })
+    .await
+    .map_err(io::Error::other)?
 }
 
 /// Returns what a Subtitle File's name adds to its video's, in lowercase, such as `fr.forced` for

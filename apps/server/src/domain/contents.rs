@@ -89,6 +89,8 @@ pub enum MediaType {
     Movie,
     TvShowEpisode,
     SportsEvent,
+    /// A Book's one Media, which ebook files bring
+    Ebook,
 }
 
 /// A kind of story a Movie or a TV Show tells.

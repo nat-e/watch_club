@@ -1,6 +1,7 @@
 //! Hardcover: the Metadata Provider of Books, which WatchClub calls through its GraphQL API.
 
 use std::{
+    collections::HashSet,
     fmt::{self, Display, Formatter},
     num::{NonZeroU32, ParseIntError},
     str::FromStr,
@@ -11,13 +12,14 @@ use jiff::civil::Date;
 use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
 use serde_json::json;
+use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 use crate::{
     api_client::{ApiClient, ApiCredentials, ApiUrl, HttpClient},
     domain::contents::{
-        ContentTranslations, CreditKind, ExternalContentId, Image, ImageSource, SearchResult,
-        SearchResults, Translations,
-        metadata::{ContentMetadata, CreditMetadata, ExternalIds},
+        ContentTranslations, CreditKind, ExternalContentId, Image, ImageSource, MediaTranslations,
+        MediaType, SearchResult, SearchResults, Translations,
+        metadata::{ContentMetadata, CreditMetadata, ExternalIds, MediaMetadata},
     },
 };
 
@@ -33,6 +35,9 @@ const PAGE_SIZE: u32 = 20;
 /// The roles of the people a Book credits that make them its creators, leaving out roles such as
 /// translator or narrator. Hardcover's roles are free text, which some Books write otherwise
 const CREATOR_ROLES: [&str; 3] = ["Author", "Illustrator", "Illustrations"];
+
+/// What separates the parts of a file's title, such as its author's name and its series' number
+const TITLE_PART_SEPARATOR: &str = " - ";
 
 /// The ID of a Book at Hardcover, a GraphQL `Int`: a signed 32-bit number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -94,6 +99,62 @@ impl Hardcover {
     /// Returns a page of the Books whose title, series, authors or ISBN match the query, the best
     /// matches first, and the most read on Hardcover among similar matches.
     pub async fn search(&self, query: &str, page: NonZeroU32) -> anyhow::Result<SearchResults> {
+        let found = self.search_books(query, page).await?;
+
+        let has_more = u64::from(page.get()) * u64::from(PAGE_SIZE) < u64::from(found.found);
+        let next_page = page.checked_add(1).filter(|_| has_more);
+        let results = found
+            .hits
+            .into_iter()
+            .map(|hit| search_result(hit.document))
+            .collect();
+        Ok(SearchResults { results, next_page })
+    }
+
+    /// Returns the ID of the first Book, among the 20 that Hardcover's search finds for the title
+    /// and the author, whose title or one of its editions' is the title or one of its parts between
+    /// ` - `, and one of whose authors' last name is in the title or the author. None when there's
+    /// none.
+    ///
+    /// Hardcover's search always answers with popular Books that share a word with the query, such
+    /// as summaries of the Book or other Books by its author. Comparing whole titles leaves them
+    /// out, and still finds a translation, or a title without its series, as one of its editions is
+    /// called. Requiring an author leaves out a namesake, such as Austen's *Emma* for Brontë's.
+    pub async fn find_book_by_title(
+        &self,
+        title: &str,
+        author: Option<&str>,
+    ) -> anyhow::Result<Option<HardcoverId>> {
+        let query = author.map_or_else(|| title.to_owned(), |author| format!("{title} {author}"));
+        let found = self.search_books(&query, NonZeroU32::MIN).await?;
+
+        // The file's title, whole and cut at each separator, such as `Frank Herbert - Dune`, and
+        // the words that may name its author, in its title or its author's folder
+        let file_titles: HashSet<String> = std::iter::once(title)
+            .chain(title.split(TITLE_PART_SEPARATOR))
+            .map(comparable)
+            .collect();
+        let file_words: HashSet<String> =
+            comparable(&query).split(' ').map(str::to_owned).collect();
+
+        let book = found.hits.into_iter().map(|hit| hit.document).find(|book| {
+            let has_title = std::iter::once(&book.title)
+                .chain(&book.alternative_titles)
+                .any(|book_title| file_titles.contains(&comparable(book_title)));
+            let has_author = creators(&book.contributions).iter().any(|name| {
+                comparable(name)
+                    .rsplit(' ')
+                    .next()
+                    .is_some_and(|last_name| file_words.contains(last_name))
+            });
+            has_title && has_author
+        });
+        Ok(book.map(|book| book.id))
+    }
+
+    /// Returns a page of the Books whose title, series, authors or ISBN match the query, in
+    /// Typesense's terms.
+    async fn search_books(&self, query: &str, page: NonZeroU32) -> anyhow::Result<SearchPage> {
         // The closest matches first, and the most read first among equally close ones. Authors weigh
         // as much as titles, so that searching an author finds their books before the summaries
         // named after them. Other titles, such as translations, weigh least, so that popular Books
@@ -117,20 +178,11 @@ impl Hardcover {
                 json!({"query": query, "page": page, "perPage": PAGE_SIZE}),
             )
             .await?;
-        let found = data.search.results;
-
-        let has_more = u64::from(page.get()) * u64::from(PAGE_SIZE) < u64::from(found.found);
-        let next_page = page.checked_add(1).filter(|_| has_more);
-        let results = found
-            .hits
-            .into_iter()
-            .map(|hit| search_result(hit.document))
-            .collect();
-        Ok(SearchResults { results, next_page })
+        Ok(data.search.results)
     }
 
-    /// Returns the Book with this ID, or None when Hardcover doesn't know it. Hardcover doesn't say
-    /// which language its texts are in, so they're its original ones. A Book has no Media yet.
+    /// Returns the Book with this ID, with its one Media, its Ebook, or None when Hardcover doesn't
+    /// know it. Hardcover doesn't say which language its texts are in, so they're its original ones.
     pub async fn fetch_book(&self, id: HardcoverId) -> anyhow::Result<Option<ContentMetadata>> {
         let data: BookData = self
             .query(
@@ -166,6 +218,15 @@ impl Hardcover {
             return Ok(None);
         };
 
+        let ebook = MediaMetadata {
+            media_type: MediaType::Ebook,
+            group_number: None,
+            number_in_group: None,
+            release_date: book.release_date,
+            runtime_seconds: None,
+            image: None,
+            texts: MediaTranslations::default(),
+        };
         Ok(Some(ContentMetadata {
             id: ExternalContentId::Book(id),
             external_ids: ExternalIds::default(),
@@ -182,7 +243,7 @@ impl Hardcover {
                 ..ContentTranslations::default()
             },
             credits: credits(book.contributions),
-            media: Vec::new(),
+            media: vec![ebook],
         }))
     }
 
@@ -224,13 +285,13 @@ fn search_result(book: BookDocument) -> SearchResult {
         date: book.release_date,
         overview: book.description,
         poster: book.image.and_then(cover),
-        creators: creators(book.contributions),
+        creators: creators(&book.contributions),
     }
 }
 
 /// Returns the names of a Book's creators, once each, most important first.
-fn creators(contributions: Vec<Contribution>) -> Vec<String> {
-    let mut creators = Vec::with_capacity(contributions.len());
+fn creators(contributions: &[Contribution]) -> Vec<String> {
+    let mut creators: Vec<String> = Vec::with_capacity(contributions.len());
     for contribution in contributions {
         // Counts a contribution without a role, which Hardcover's schema allows, as an author's
         let is_creator = contribution
@@ -238,7 +299,7 @@ fn creators(contributions: Vec<Contribution>) -> Vec<String> {
             .as_deref()
             .is_none_or(|role| CREATOR_ROLES.contains(&role));
         if is_creator && !creators.contains(&contribution.author.name) {
-            creators.push(contribution.author.name);
+            creators.push(contribution.author.name.clone());
         }
     }
     creators
@@ -276,6 +337,25 @@ fn credits(contributions: Vec<BookContribution>) -> Vec<CreditMetadata> {
         });
     }
     credits
+}
+
+/// Returns the text as titles and names compare: in lowercase, without accents and apostrophes, and
+/// with single spaces between its words, such as `ender's game` for `Ender's Game`.
+fn comparable(text: &str) -> String {
+    let folded: String = text
+        .to_lowercase()
+        .nfd()
+        .filter(|character| !is_combining_mark(*character))
+        .filter(|character| !matches!(character, '\'' | '’'))
+        .map(|character| {
+            if character.is_alphanumeric() {
+                character
+            } else {
+                ' '
+            }
+        })
+        .collect();
+    folded.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// Returns a Book's cover, or a person's photo, in the one size Hardcover has, or None when it has
@@ -352,6 +432,9 @@ struct BookDocument {
     /// The people credited for it, most important first
     #[serde(default)]
     contributions: Vec<Contribution>,
+    /// The titles of its editions, such as its translations'
+    #[serde(default)]
+    alternative_titles: Vec<String>,
 }
 
 /// A Book's cover.
