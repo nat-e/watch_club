@@ -77,8 +77,8 @@ pub(in crate::domain::sources) async fn list_import_candidates(
 }
 
 /// Returns the file of the Movie with this Radarr ID as an import candidate of the Radarr Source,
-/// as `list_import_candidates` lists it, or None when Radarr doesn't have the Movie, or its file
-/// isn't the Source's.
+/// as `list_import_candidates` lists it, or None when Radarr doesn't have the Movie, when its file
+/// isn't the Source's, and when WatchClub doesn't import videos in its format.
 #[tracing::instrument(skip_all, fields(source.id = %id, servarr.item_id = %movie_id))]
 pub(in crate::domain::sources) async fn movie_candidate(
     db: &Pool,
@@ -102,7 +102,9 @@ pub(in crate::domain::sources) async fn movie_candidate(
         .get("/movie/{id}", &[&movie_id.to_string()], &[])
         .await
         .context("failed to read the Movie in Radarr")?;
-    Ok(movie.and_then(|movie| movie.into_candidate(configuration)))
+    Ok(movie
+        .and_then(|movie| movie.into_candidate(configuration))
+        .filter(super::holds_a_video))
 }
 
 /// Returns a client of the Radarr Source's API, with the Source's configuration, as they're saved.

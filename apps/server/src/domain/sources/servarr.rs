@@ -12,6 +12,7 @@ pub(super) mod sportarr;
 use std::{
     collections::HashMap,
     fmt::{self, Display, Formatter},
+    path::Path,
     time::Duration,
 };
 
@@ -72,6 +73,9 @@ impl ServarrApp {
 
     /// Returns the files the app has for its Source, which an import brings in: the Movies,
     /// TV Show Episodes or Sports Events it downloaded, each with what it says they hold.
+    ///
+    /// An app downloads a Content in whatever format it finds, so the videos WatchClub doesn't
+    /// import are left out here, as a Filesystem Source's folder leaves them out.
     pub(super) async fn list_import_candidates(
         self,
         db: &Pool,
@@ -80,7 +84,7 @@ impl ServarrApp {
         source_id: SourceId,
         configuration: &ServarrConfiguration,
     ) -> anyhow::Result<Vec<ImportCandidate>> {
-        match self {
+        let candidates = match self {
             Self::Radarr => {
                 radarr::list_import_candidates(
                     db,
@@ -111,7 +115,9 @@ impl ServarrApp {
                 )
                 .await
             }
-        }
+        }?;
+
+        Ok(candidates.into_iter().filter(holds_a_video).collect())
     }
 
     /// Returns the segments of its API's path under its URL, such as `api/v3`. Sportarr's own API,
@@ -490,6 +496,15 @@ pub async fn check_downloads(
 ) -> anyhow::Result<HashMap<ServarrItemId, DownloadState>> {
     let (api, _) = radarr::connect(db, encryption_key, http_client, source_id).await?;
     radarr::download_states(&api, item_ids).await
+}
+
+/// Returns whether the candidate's file is a video an import brings in, from its name: an app
+/// downloads a Content in whatever format it finds, and lists them all the same.
+pub(super) fn holds_a_video(candidate: &ImportCandidate) -> bool {
+    Path::new(&candidate.path)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(super::is_video)
 }
 
 /// Returns the client of the API of the Source's app, with the Source's API key, decrypted.

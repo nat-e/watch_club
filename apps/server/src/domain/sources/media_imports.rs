@@ -170,7 +170,7 @@ pub async fn import_content(
         item_id,
     )
     .await?;
-    let candidates = videos_watch_club_imports(candidate.into_iter().collect());
+    let candidates: Vec<_> = candidate.into_iter().collect();
     let listed_count = candidates.len();
     let folder = Path::new(import_folder(&source));
     let counts =
@@ -228,25 +228,8 @@ async fn list_import_candidates(
             app,
             configuration,
         } => {
-            let candidates = app
-                .list_import_candidates(db, encryption_key, http_client, *id, configuration)
-                .await?;
-            Ok(videos_watch_club_imports(candidates))
+            app.list_import_candidates(db, encryption_key, http_client, *id, configuration)
+                .await
         }
     }
-}
-
-/// Returns the candidates whose file WatchClub imports, among the videos an Automation App has:
-/// each one downloads videos only, in whatever format it finds, and lists them all the same, where
-/// a Filesystem Source's folder is read by the same rule.
-fn videos_watch_club_imports(candidates: Vec<ImportCandidate>) -> Vec<ImportCandidate> {
-    candidates
-        .into_iter()
-        .filter(|candidate| {
-            Path::new(&candidate.path)
-                .file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(sources::is_video)
-        })
-        .collect()
 }
