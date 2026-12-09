@@ -76,6 +76,9 @@ model {
       rating = column 'rating' { metadata { type 'real' doc 'out of 10' } }
       backdrop = column 'backdrop' { metadata { type 'jsonb' } }
       metadata_refreshed_at = column 'metadata_refreshed_at' { metadata { type 'timestamptz' } }
+      added_to_library_at = column 'added_to_library_at' {
+        metadata { type 'timestamptz' doc 'when its first Media File arrived, null before' }
+      }
     }
 
     content_localizations = table 'content_localizations' {
