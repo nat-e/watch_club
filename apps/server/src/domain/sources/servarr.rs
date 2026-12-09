@@ -225,7 +225,8 @@ pub enum TestConnectionError {
     /// It can't go in a request, WatchClub can't decrypt the saved one, or the app rejects it
     #[error("there's no API key the app takes")]
     InvalidApiKey,
-    /// The app is older than its `ServarrApp::minimum_version`
+    /// The app's version is older than its `ServarrApp::minimum_version`, or WatchClub can't read
+    /// it
     #[error("the app is version {version}, older than {minimum_version}")]
     UnsupportedVersion {
         /// As the app gives it, such as `5.2.6.8376`

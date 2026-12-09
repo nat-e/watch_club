@@ -213,14 +213,15 @@ async fn delete_source(
 }
 
 /// Tests the connection to a Radarr, Sonarr or Sportarr app, for a new Source: checks that the app
-/// answers at the URL and takes the API key, then returns its quality profiles and root folders.
+/// answers at the URL, takes the API key and is a version WatchClub works with, then returns its
+/// quality profiles and root folders.
 #[utoipa::path(
     post,
     path = "/sources/test-servarr-connection",
     request_body = TestNewSourceServarrConnectionRequest,
     responses(
         (status = OK, body = ServarrChoices),
-        (status = UNPROCESSABLE_ENTITY, body = ErrorBody<ApiConnectionError>, description = "WatchClub can't call the app with this URL and API key"),
+        (status = UNPROCESSABLE_ENTITY, body = ErrorBody<ApiConnectionError>, description = "WatchClub can't call the app with this URL and API key, or the app is older than WatchClub works with"),
     ),
     security(("session_cookie" = ["instance_administrator"]), ("session_token" = ["instance_administrator"])),
 )]
@@ -235,8 +236,8 @@ async fn test_new_source_servarr_connection(
 }
 
 /// Tests the connection to the app of a Radarr, Sonarr or Sportarr Source, at the URL and with the
-/// API key in the request, or else the Source's saved one, then returns the app's quality profiles
-/// and root folders.
+/// API key in the request, or else the Source's saved one, as for a new Source, then returns the
+/// app's quality profiles and root folders.
 #[utoipa::path(
     post,
     path = "/sources/{id}/test-servarr-connection",
@@ -245,7 +246,7 @@ async fn test_new_source_servarr_connection(
     responses(
         (status = OK, body = ServarrChoices),
         (status = NOT_FOUND, body = ErrorBody<TestSavedSourceServarrConnectionRequestError>, description = "There's no such Radarr, Sonarr or Sportarr Source"),
-        (status = UNPROCESSABLE_ENTITY, body = ErrorBody<ApiConnectionError>, description = "WatchClub can't call the app with this URL and API key"),
+        (status = UNPROCESSABLE_ENTITY, body = ErrorBody<ApiConnectionError>, description = "WatchClub can't call the app with this URL and API key, or the app is older than WatchClub works with"),
     ),
     security(("session_cookie" = ["instance_administrator"]), ("session_token" = ["instance_administrator"])),
 )]
@@ -502,7 +503,7 @@ enum ApiConnectionError {
     /// There's none, WatchClub can't decrypt the saved one, or the app rejects it
     #[error("there's no API key the app takes")]
     InvalidApiKey,
-    /// The app is older than the oldest version WatchClub works with
+    /// The app's version is older than the oldest WatchClub works with, or WatchClub can't read it
     #[error("the app is version {version}, older than {minimum_version}")]
     UnsupportedServarrVersion {
         /// The app's version, as it gives it, such as `5.2.6.8376`
