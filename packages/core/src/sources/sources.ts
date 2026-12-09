@@ -33,6 +33,56 @@ export function isServarrSource(source: api.Source): source is ServarrSource {
 /** The query of every Source, oldest first. */
 export const sourcesQuery = queryOptions(api.listSourcesOptions());
 
+/** A Source as a filter names it: by a short name, with its full place on demand. */
+export interface SourceLabel {
+  source: api.Source;
+  /**
+   * Its folder's name, such as `movies`, or its app's, such as Radarr, with its parent folder or
+   * its host when another Source would have the same name
+   */
+  name: string;
+  /** Its folder's path or its app's URL */
+  place: string;
+}
+
+/**
+ * Returns the Sources by Media Type, folders before apps, each with its short name. `appNames`
+ * gives each app's name, such as Radarr.
+ */
+export function sourceLabels(
+  sources: readonly api.Source[],
+  appNames: Record<api.ServarrApp, string>,
+): SourceLabel[] {
+  const sorted = sources.toSorted(
+    (one, other) =>
+      FILESYSTEM_MEDIA_TYPES.indexOf(one.media_type) -
+        FILESYSTEM_MEDIA_TYPES.indexOf(other.media_type) ||
+      SOURCE_TYPES.indexOf(one.type) - SOURCE_TYPES.indexOf(other.type),
+  );
+  const shortName = (source: api.Source) =>
+    isServarrSource(source) ? appNames[source.type] : lastFolders(source.path, 1);
+  const shortNames = sorted.map(source => shortName(source));
+
+  return sorted.map(source => {
+    const name = shortName(source);
+    const isShared = shortNames.filter(each => each === name).length > 1;
+    if (isServarrSource(source)) {
+      return {source, name: isShared ? `${name} · ${host(source.url)}` : name, place: source.url};
+    }
+    return {source, name: isShared ? lastFolders(source.path, 2) : name, place: source.path};
+  });
+}
+
+/** Returns the last folders of a path, such as `catalog/movies` for 2. */
+function lastFolders(path: string, count: number): string {
+  return path.split('/').filter(Boolean).slice(-count).join('/') || path;
+}
+
+/** Returns a URL's host and port, such as `localhost:7878`, or the URL when it isn't one. */
+function host(url: string): string {
+  return URL.canParse(url) ? new URL(url).host : url;
+}
+
 /** The failure of an import of a Source that already has one waiting or running. */
 export class AlreadyImportingError extends Error {
   override readonly name = 'AlreadyImportingError';

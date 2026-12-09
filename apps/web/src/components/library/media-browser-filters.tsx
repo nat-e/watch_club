@@ -1,3 +1,5 @@
+import {Radio} from '@base-ui/react/radio';
+import {RadioGroup} from '@base-ui/react/radio-group';
 import {useSuspenseQuery} from '@tanstack/react-query';
 import {useTypedQuery} from '@watchclub/core/contents/search';
 import {
@@ -5,20 +7,17 @@ import {
   type MediaBrowserQuery,
   type MediaFileFilters,
 } from '@watchclub/core/library/media-files';
-import {isServarrSource, sourcesQuery} from '@watchclub/core/sources/sources';
+import {sourceLabels, sourcesQuery} from '@watchclub/core/sources/sources';
+import {cn} from 'cn';
 import {FileQuestionIcon, SearchIcon} from 'lucide-react';
 import {useEffect, useEffectEvent, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {useMediaTypeNames} from '@/components/sources/texts';
+import {ScrollRow} from '@/components/scroll-row';
+import {SourceTypeIcon} from '@/components/sources/source-type-icon';
+import {useMediaTypeNames, useSourceTypeTexts} from '@/components/sources/texts';
 import {InputGroup, InputGroupAddon, InputGroupInput} from '@/components/ui/input-group';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import {Toggle} from '@/components/ui/toggle';
+import {Toggle, toggleVariants} from '@/components/ui/toggle';
+import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/ui/tooltip';
 
 /** The Source filter's choice that keeps every Source's files */
 const ALL_SOURCES = 'all';
@@ -52,29 +51,34 @@ export function MediaBrowserFilters({
           }
         }}
       />
-      <div className="flex flex-wrap items-center gap-2">
-        <SourceFilter
-          sourceId={query.sourceId}
-          onSourceIdChange={sourceId => {
-            filter({sourceId});
-          }}
-        />
-        <Toggle
-          variant="chip"
-          size="sm"
-          pressed={query.unmatched}
-          onPressedChange={unmatched => {
-            filter({unmatched});
-          }}
-        >
-          <FileQuestionIcon />
-          {t($ => $.web.mediaBrowser.unmatched)}
-          {unmatchedCount !== undefined && (
-            <span className="font-normal tabular-nums">
-              {unmatchedCount.toLocaleString(i18n.language)}
-            </span>
-          )}
-        </Toggle>
+      {/* The Sources scroll, and the Unmatched chip follows them, or goes under them when narrow */}
+      <div className="@container">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <SourceChips
+            sourceId={query.sourceId}
+            onSourceIdChange={sourceId => {
+              filter({sourceId});
+            }}
+          />
+          <span aria-hidden="true" className="h-6 w-px shrink-0 bg-border @max-md:hidden" />
+          <Toggle
+            variant="chip"
+            size="sm"
+            pressed={query.unmatched}
+            className="shrink-0"
+            onPressedChange={unmatched => {
+              filter({unmatched});
+            }}
+          >
+            <FileQuestionIcon />
+            {t($ => $.web.mediaBrowser.unmatched)}
+            {unmatchedCount !== undefined && (
+              <span className="font-normal tabular-nums">
+                {unmatchedCount.toLocaleString(i18n.language)}
+              </span>
+            )}
+          </Toggle>
+        </div>
       </div>
     </div>
   );
@@ -122,8 +126,12 @@ function SearchInput({search, onSearch}: {search: string; onSearch: (search: str
   );
 }
 
-/** The menu of the Sources whose files the Media Browser keeps, each named by its folder or app. */
-function SourceFilter({
+/**
+ * The Sources whose files the Media Browser keeps, as a row of chips that scrolls: All sources, then
+ * each Source by its folder's or app's name, with its full place on hover. The picked one scrolls
+ * into view, as when a link of the Sources page picks it.
+ */
+function SourceChips({
   sourceId,
   onSourceIdChange,
 }: {
@@ -131,35 +139,63 @@ function SourceFilter({
   onSourceIdChange: (sourceId: string | null) => void;
 }) {
   const {t} = useTranslation('web');
+  const sourceTypeTexts = useSourceTypeTexts();
   const mediaTypeNames = useMediaTypeNames();
   const {data: sources} = useSuspenseQuery(sourcesQuery);
-  const sourceItems = sources.map(source => ({
-    value: source.id,
-    label: isServarrSource(source) ? source.url : source.path,
-    mediaType: mediaTypeNames[source.media_type],
-  }));
-  const allSources = {value: ALL_SOURCES, label: t($ => $.web.mediaBrowser.allSources)};
+  const labels = sourceLabels(sources, {
+    radarr: sourceTypeTexts.radarr.name,
+    sonarr: sourceTypeTexts.sonarr.name,
+    sportarr: sourceTypeTexts.sportarr.name,
+  });
+  const chipClasses = cn(toggleVariants({variant: 'chip', size: 'sm'}), 'shrink-0 snap-start');
 
   return (
-    <Select
-      items={[allSources, ...sourceItems]}
-      value={sourceId ?? ALL_SOURCES}
-      onValueChange={value => {
-        onSourceIdChange(value === ALL_SOURCES ? null : value);
-      }}
-    >
-      <SelectTrigger size="sm" aria-label={t($ => $.web.mediaBrowser.source)} className="max-w-80">
-        <SelectValue className="truncate" />
-      </SelectTrigger>
-      <SelectContent alignItemWithTrigger={false} className="w-auto">
-        <SelectItem value={allSources.value}>{allSources.label}</SelectItem>
-        {sourceItems.map(item => (
-          <SelectItem key={item.value} value={item.value}>
-            <span className="font-mono">{item.label}</span>
-            <span className="text-muted-foreground">{item.mediaType}</span>
-          </SelectItem>
+    <ScrollRow variant="chips" className="min-w-0 max-w-max flex-1 basis-0 @max-md:basis-full">
+      <RadioGroup
+        ref={revealChecked}
+        aria-label={t($ => $.web.mediaBrowser.source)}
+        value={sourceId ?? ALL_SOURCES}
+        onValueChange={value => {
+          onSourceIdChange(value === ALL_SOURCES ? null : value);
+        }}
+        // Its chips are the row's own items, which snap as they scroll
+        className="contents"
+      >
+        <Radio.Root value={ALL_SOURCES} className={chipClasses}>
+          {t($ => $.web.mediaBrowser.allSources)}
+        </Radio.Root>
+        {labels.map(({source, name, place}) => (
+          <Tooltip key={source.id}>
+            <TooltipTrigger render={<Radio.Root value={source.id} className={chipClasses} />}>
+              <SourceTypeIcon type={source.type} className="size-4 shrink-0" />
+              {name}
+            </TooltipTrigger>
+            <TooltipContent className="flex-col items-start gap-0.5">
+              <span className="font-mono break-all">{place}</span>
+              <span className="opacity-75">
+                {mediaTypeNames[source.media_type]}
+                {/* i18next-instrument-ignore: a separator, the same in every language */}
+                {source.import_status && ' · '}
+                {source.import_status &&
+                  t($ => $.web.sources.fileCount, {count: source.import_status.file_count})}
+              </span>
+            </TooltipContent>
+          </Tooltip>
         ))}
-      </SelectContent>
-    </Select>
+      </RadioGroup>
+    </ScrollRow>
   );
+}
+
+/**
+ * Scrolls the row of the radio group to its checked radio, once it shows. A ref callback: React
+ * calls it as the group mounts.
+ */
+function revealChecked(group: HTMLElement | null): void {
+  // Once the radios know which one is checked
+  requestAnimationFrame(() => {
+    group
+      ?.querySelector('[aria-checked="true"]')
+      ?.scrollIntoView({block: 'nearest', inline: 'center'});
+  });
 }
