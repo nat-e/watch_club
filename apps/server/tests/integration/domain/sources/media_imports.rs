@@ -1881,7 +1881,8 @@ async fn keeps_the_book_of_a_changed_ebook_without_matching_it_again(db: PgPool)
     .unwrap();
 
     // A Hardcover that doesn't answer would fail a match
-    folder.write(epub, "an ebook, with its typos fixed");
+    let fixed = "an ebook, with its typos fixed";
+    folder.write(epub, fixed);
     let unreachable = support::unreachable_metadata_providers();
     import(&db, &unreachable, source_id, ImportScope::NewAndChanged)
         .await
@@ -1892,7 +1893,7 @@ async fn keeps_the_book_of_a_changed_ebook_without_matching_it_again(db: PgPool)
 
     assert_eq!(
         saved_size(&db, source_id, epub).await,
-        "an ebook, with its typos fixed".len() as i64
+        i64::try_from(fixed.len()).unwrap()
     );
     assert_eq!(
         ebook_parts(&db, source_id).await,
