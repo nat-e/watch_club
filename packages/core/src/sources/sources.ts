@@ -16,6 +16,7 @@ export const FILESYSTEM_MEDIA_TYPES: readonly api.MediaType[] = [
   'movie',
   'tv_show_episode',
   'sports_event',
+  'ebook',
 ];
 
 /** A Filesystem Source: a folder on the server. */

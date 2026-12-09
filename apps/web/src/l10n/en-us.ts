@@ -147,6 +147,7 @@ export default {
     importing: 'Importing',
     importStarted: 'Import started',
     mediaTypes: {
+      ebook: 'Ebook',
       movie: 'Movie',
       sportsEvent: 'Sports event',
       tvShowEpisode: 'TV show episode',

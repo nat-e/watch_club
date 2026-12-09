@@ -152,6 +152,7 @@ export default {
     importing: 'Import en cours',
     importStarted: 'Import lancé',
     mediaTypes: {
+      ebook: 'Livre numérique',
       movie: 'Film',
       sportsEvent: 'Événement sportif',
       tvShowEpisode: 'Épisode de série',

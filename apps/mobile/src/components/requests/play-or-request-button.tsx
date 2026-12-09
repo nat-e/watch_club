@@ -7,6 +7,7 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 import {useMutation, useQuery} from '@tanstack/react-query';
 import type {Content, ContentRequestStatus} from '@watchclub/api';
+import {usePlayLabel} from '@watchclub/core/contents/content';
 import {
   availabilityQuery,
   contentRequestMutation,
@@ -21,20 +22,21 @@ import {Host} from '@/components/host';
 import {RequestStatusSymbol} from '@/components/requests/request-status';
 
 /**
- * A Content's main action on its screen: Play once it's in the Library, disabled until Users can
- * play it, Request while the User can request it, or the status of the Content Request they follow.
+ * A Content's main action on its screen: Play once it's in the Library, or Read for a Book,
+ * disabled until Users can play or read it, Request while the User can request it, or the status of the Content Request they follow.
  * Request stays disabled while it loads, and for the Content Types that can't be requested yet.
  */
 export function PlayOrRequestButton({content}: {content: Content}) {
   const {t} = useTranslation('core');
   const {data: availability} = useQuery(availabilityQuery(content.id));
   const request = useMutation(contentRequestMutation);
+  const playLabel = usePlayLabel(content.content_type);
 
   switch (availability?.kind) {
     case 'requested':
       return <RequestProgress title={content.title} status={availability.status} />;
     case 'in_library':
-      return <MainButton label={t($ => $.core.contents.play)} />;
+      return <MainButton label={playLabel} />;
     case 'requestable':
       return (
         <MainButton

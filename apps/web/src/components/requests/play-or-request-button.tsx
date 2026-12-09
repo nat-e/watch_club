@@ -1,20 +1,21 @@
 import {useMutation, useQuery} from '@tanstack/react-query';
 import type {Content, ContentRequestStatus} from '@watchclub/api';
+import {usePlayLabel} from '@watchclub/core/contents/content';
 import {
   availabilityQuery,
   contentRequestMutation,
   downloadedPercent,
   useRequestStatusWords,
 } from '@watchclub/core/requests/requests';
-import {DownloadIcon, PlayIcon} from 'lucide-react';
+import {BookOpenIcon, DownloadIcon, PlayIcon} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
 import {RequestStatusIcon} from '@/components/requests/request-status';
 import {Button} from '@/components/ui/button';
 
 /**
- * A Content's main action on its page, as in the Phoenix app: Play once it's in the Library,
- * disabled until Users can play it, Request while the User can request it, or the status of the
+ * A Content's main action on its page, as in the Phoenix app: Play once it's in the Library, or
+ * Read for a Book, disabled until Users can play or read it, Request while the User can request it, or the status of the
  * Content Request they follow in Play's spot. Request stays disabled while it loads, and for the
  * Content Types that can't be requested yet.
  */
@@ -22,6 +23,7 @@ export function PlayOrRequestButton({content}: {content: Content}) {
   const {t} = useTranslation('core');
   const {data: availability} = useQuery(availabilityQuery(content.id));
   const request = useMutation(contentRequestMutation);
+  const playLabel = usePlayLabel(content.content_type);
 
   switch (availability?.kind) {
     case 'requested':
@@ -29,8 +31,8 @@ export function PlayOrRequestButton({content}: {content: Content}) {
     case 'in_library':
       return (
         <Button size="lg" emphasis disabled className="w-full">
-          <PlayIcon />
-          {t($ => $.core.contents.play)}
+          {content.content_type === 'book' ? <BookOpenIcon /> : <PlayIcon />}
+          {playLabel}
         </Button>
       );
     case 'requestable':

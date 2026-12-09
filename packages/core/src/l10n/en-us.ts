@@ -28,6 +28,7 @@ export default {
     notFound_tvShow: "We couldn't find this TV show.",
     originalLanguage: 'Original language: {{language}}',
     play: 'Play',
+    read: 'Read',
     request: 'Request',
     requestFailed: "Couldn't send the request. Try again in a moment.",
     requestSent: "Request sent. We'll let you know when you can watch {{title}}.",

@@ -46,6 +46,7 @@ export function useSourceTypeTexts(): Record<SourceType, SourceTypeTexts> {
 export function useMediaTypeNames(): Record<MediaType, string> {
   const {t} = useTranslation('web');
   return {
+    ebook: t($ => $.web.sources.mediaTypes.ebook),
     movie: t($ => $.web.sources.mediaTypes.movie),
     // biome-ignore-start lint/style/useNamingConvention: the API's Media Types are snake_case
     tv_show_episode: t($ => $.web.sources.mediaTypes.tvShowEpisode),
