@@ -5,6 +5,7 @@ model {
     playback = component 'Playback' {
       description 'What the Player plays for a Media, the HLS playlists of its Media Files, and the segments ffmpeg makes from them in the cache folder while someone watches'
       link ../../apps/server/src/domain/playback.rs 'Server code'
+      link ../../packages/core/src/playback 'Apps code'
     }
   }
 

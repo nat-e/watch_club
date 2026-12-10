@@ -43,7 +43,7 @@ sequenceDiagram
   Server-->>Web: the Content, or not found when its Metadata Provider doesn't know it
   User->>Web: opens a TV Show's Episodes
   Web->>Server: GET /api/contents/{content_id}/media
-  Server->>Database: reads its Media in order, in the User's Locale
+  Server->>Database: reads its Media in order, in the User's Locale, with whether each one is in the Library
   opt later, when a job was queued
     Server->>Providers: fetches the Content again
     Server->>Database: saves what changed
