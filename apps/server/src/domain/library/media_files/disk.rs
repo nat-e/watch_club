@@ -13,7 +13,7 @@ use std::{
 use anyhow::Context;
 use jiff::Timestamp;
 
-use crate::utils::filesystem::{extension, stem};
+use crate::utils::filesystem::{extension, file_name, stem};
 
 /// The extensions of the subtitle files an import brings in with their video
 const SUBTITLE_EXTENSIONS: &[&str] = &["ass", "srt", "ssa", "sub", "vtt"];
@@ -171,11 +171,6 @@ fn is_subtitle_of(file_name: &str, video_stem: &str) -> bool {
 
     let subtitle_stem = stem(file_name).to_lowercase();
     subtitle_stem == video_stem || subtitle_stem.starts_with(&format!("{video_stem}."))
-}
-
-/// Returns the name of the file at this path.
-fn file_name(path: &str) -> &str {
-    path.rsplit_once('/').map_or(path, |(_, name)| name)
 }
 
 /// Returns the time as a Timestamp, or None for one outside the range Postgres stores, such as a
