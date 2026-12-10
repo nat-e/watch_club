@@ -6,7 +6,7 @@
 //! the cap a segment can reach. The Original's is measured from the bytes of video its Keyframes
 //! hold, which the import read from the file's index.
 
-use std::time::Duration;
+use std::{ops::Add, time::Duration};
 
 use super::segments::Segments;
 
@@ -42,10 +42,13 @@ impl BitRates {
             average: target_bit_rate,
         }
     }
+}
 
-    /// Returns what two streams need together, such as a Quality's video and the audio it plays
-    /// with.
-    pub(super) const fn plus(self, other: Self) -> Self {
+/// Adds up what two streams need together, such as a Quality's video and the audio it plays with.
+impl Add for BitRates {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self {
         Self {
             peak: self.peak.saturating_add(other.peak),
             average: self.average.saturating_add(other.average),

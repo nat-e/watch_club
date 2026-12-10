@@ -9,6 +9,7 @@ use std::fmt::Write;
 
 use super::{
     audio,
+    bit_rates::BitRates,
     qualities::Quality,
     segments::Segments,
     store::MediaFileVideo,
@@ -58,7 +59,15 @@ pub(super) fn master_playlist(
         );
     }
 
+    // Every Quality plays with an Audio Track when the Media File has one, so each one's codecs
+    // and bit rates count that audio in
     let has_audio = !tracks.audio.is_empty();
+    let audio_bit_rates = if has_audio {
+        BitRates::steady(audio::BIT_RATE)
+    } else {
+        BitRates::steady(0)
+    };
+
     for quality in qualities {
         let stream = StreamId::Video {
             track: video.video_track.id,
@@ -78,8 +87,9 @@ pub(super) fn master_playlist(
             format!(",SUBTITLES=\"{SUBTITLES_GROUP}\"")
         };
         // HLS states a bit rate as a positive number of bits per second
-        let bandwidth = quality.bandwidth.peak.max(1);
-        let average_bandwidth = quality.bandwidth.average.max(1);
+        let bit_rates = quality.bit_rates + audio_bit_rates;
+        let bandwidth = bit_rates.peak.max(1);
+        let average_bandwidth = bit_rates.average.max(1);
         let _ = writeln!(
             playlist,
             "#EXT-X-STREAM-INF:BANDWIDTH={bandwidth},AVERAGE-BANDWIDTH={average_bandwidth},\

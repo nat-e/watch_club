@@ -5,7 +5,6 @@
 //! device and connection, and what ffmpeg makes it with.
 
 use super::{
-    audio,
     bit_rates::{self, BitRates},
     store::{MediaFileVideo, VideoTrack},
     stream_path::QualityName,
@@ -60,8 +59,9 @@ pub(super) struct Quality {
     pub(super) height: i32,
     /// Its RFC 6381 codecs, such as `avc1.640028`, or None when WatchClub can't name the Original's
     pub(super) codecs: Option<String>,
-    /// What its video and the audio it plays with need of a connection together
-    pub(super) bandwidth: BitRates,
+    /// What its video needs of a connection, which the master playlist states with the audio it
+    /// plays with
+    pub(super) bit_rates: BitRates,
     pub(super) video: VideoOutput,
 }
 
@@ -103,7 +103,7 @@ pub(super) fn qualities(video: &MediaFileVideo) -> Vec<Quality> {
             width: video_track.width,
             height: video_track.height,
             codecs: original.codecs.clone(),
-            bandwidth: original_bit_rates(video).plus(BitRates::steady(audio::BIT_RATE)),
+            bit_rates: original_bit_rates(video),
             video: VideoOutput::Copy,
         });
     }
@@ -143,7 +143,7 @@ fn encoded(video_track: &VideoTrack, height: i32, target_bit_rate: i64) -> Quali
         width,
         height,
         codecs: Some(format!("avc1.6400{level:02x}")),
-        bandwidth: bit_rates.plus(BitRates::steady(audio::BIT_RATE)),
+        bit_rates,
         video: VideoOutput::Encode(EncodedVideo {
             width,
             height,
@@ -354,9 +354,9 @@ mod tests {
         );
         // Each one targets half the bit rate of the one above it, and its segments can reach a
         // fifth above that
-        assert_eq!(qualities[1].bandwidth.average, 2_800_000 + audio::BIT_RATE);
-        assert_eq!(qualities[2].bandwidth.average, 1_400_000 + audio::BIT_RATE);
-        assert_eq!(qualities[1].bandwidth.peak, 3_360_000 + audio::BIT_RATE);
+        assert_eq!(qualities[1].bit_rates.average, 2_800_000);
+        assert_eq!(qualities[2].bit_rates.average, 1_400_000);
+        assert_eq!(qualities[1].bit_rates.peak, 3_360_000);
     }
 
     #[test]
@@ -369,10 +369,7 @@ mod tests {
             [QualityName::Original, QualityName::Height(480),]
         );
         // At the Original's height, a Quality keeps its detail: twice the Original's bit rate
-        assert_eq!(
-            qualities[1].bandwidth.average,
-            MAX_ENCODED_BIT_RATE + audio::BIT_RATE
-        );
+        assert_eq!(qualities[1].bit_rates.average, MAX_ENCODED_BIT_RATE);
     }
 
     #[test]
@@ -383,8 +380,8 @@ mod tests {
 
         let qualities = qualities(&film);
 
-        assert_eq!(qualities[0].bandwidth.peak, 10_000_000 + audio::BIT_RATE);
-        assert_eq!(qualities[0].bandwidth.average, 5_500_000 + audio::BIT_RATE);
+        assert_eq!(qualities[0].bit_rates.peak, 10_000_000);
+        assert_eq!(qualities[0].bit_rates.average, 5_500_000);
     }
 
     #[test]
@@ -395,8 +392,8 @@ mod tests {
         let qualities = qualities(&film);
 
         // Its Video Track states 4 Mbit/s
-        assert_eq!(qualities[0].bandwidth.peak, 4_000_000 + audio::BIT_RATE);
-        assert_eq!(qualities[0].bandwidth.average, 4_000_000 + audio::BIT_RATE);
+        assert_eq!(qualities[0].bit_rates.peak, 4_000_000);
+        assert_eq!(qualities[0].bit_rates.average, 4_000_000);
     }
 
     #[test]
