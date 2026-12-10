@@ -844,7 +844,7 @@ mod remove {
 
         media_files::remove(&context, removed).await.unwrap();
 
-        // The Movie stays in the Library: the stream only has the Change published after it
+        // The Movie stays in the Library: the stream only has the change published after it
         let next_change = Change::Availability {
             content_id: zodiac_id,
         };

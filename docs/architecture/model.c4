@@ -40,7 +40,7 @@ model {
 
       api = component 'API' {
         technology 'axum, utoipa, server-sent events'
-        description 'JSON API for the clients, described in OpenAPI, and the Changes stream they listen to'
+        description 'JSON API for the clients, described in OpenAPI, and the changes stream they listen to'
         link ../../apps/server/src/routes.rs 'Code'
       }
 
@@ -125,13 +125,13 @@ model {
     technology 'JSON over HTTP, client generated from OpenAPI'
     description 'Bearer token'
   }
-  watchclub.web -> watchclub.server.api 'listens to the Changes stream of' {
+  watchclub.web -> watchclub.server.api 'listens to the changes stream of' {
     technology 'Server-sent events'
-    description 'Reloads what a Change names, instead of asking again and again'
+    description 'Reloads what a change names, instead of asking again and again'
   }
-  watchclub.mobile -> watchclub.server.api 'listens to the Changes stream of' {
+  watchclub.mobile -> watchclub.server.api 'listens to the changes stream of' {
     technology 'Server-sent events'
-    description 'Reloads what a Change names, while the app is open'
+    description 'Reloads what a change names, while the app is open'
   }
 
   watchclub.server.api -> watchclub.server.domains 'calls use cases'

@@ -31,7 +31,7 @@ sequenceDiagram
 
 ## Follow a Content Request
 
-Every 30 seconds, a job brings the Content Requests up to date. It asks each Source about all its requested Content at once, and saves what it shows of their downloads. Then it brings in the files the app has of that Content, all of the Source's together: a Movie's or a Book's once downloaded, and a TV Show's episodes at each check until Sonarr has every aired episode it monitors, as the import skips the files it has already. Last, it completes the Content Requests that a Source downloaded, whose Content has Media Files: Content that came in another way, such as from a folder, doesn't complete them. When a file fails to come in, the next check tries again, or the next [Media Import](sources.md#run-a-media-import) of its Source once the download is done. Each step that changes what a Content offers publishes a Change, which the apps' Changes stream carries: they reload that Content, My Requests and the count of the Unseen ones rather than ask again and again. My Requests shows how many of a TV Show's aired episodes are ready, and asks the User to tell the Instance Administrator when a download is stuck. The mobile app works the same way.
+Every 30 seconds, a job brings the Content Requests up to date. It asks each Source about all its requested Content at once, and saves what it shows of their downloads. Then it brings in the files the app has of that Content, all of the Source's together: a Movie's or a Book's once downloaded, and a TV Show's episodes at each check until Sonarr has every aired episode it monitors, as the import skips the files it has already. Last, it completes the Content Requests that a Source downloaded, whose Content has Media Files: Content that came in another way, such as from a folder, doesn't complete them. When a file fails to come in, the next check tries again, or the next [Media Import](sources.md#run-a-media-import) of its Source once the download is done. Each step that changes what a Content offers publishes a change, which the apps' changes stream carries: they reload that Content, My Requests and the count of the Unseen ones rather than ask again and again. My Requests shows how many of a TV Show's aired episodes are ready, and asks the User to tell the Instance Administrator when a download is stuck. The mobile app works the same way.
 
 ```mermaid
 sequenceDiagram
@@ -53,9 +53,9 @@ sequenceDiagram
       end
     end
     Server->>Database: completes the Content Requests that a Source downloaded, whose Content has Media Files, which become Unseen again
-    Server-)Web: a Change for each Content whose status moved on, over the Changes stream
+    Server-)Web: a change for each Content whose status moved on, over the changes stream
   end
-  Web->>Server: GET /api/me/requests/unseen-count, when WatchClub opens and on each Change
+  Web->>Server: GET /api/me/requests/unseen-count, when WatchClub opens and on each change
   Server->>Database: counts the User's Unseen Content Requests
   Server-->>Web: the count, beside the link to My Requests
   User->>Web: opens My Requests

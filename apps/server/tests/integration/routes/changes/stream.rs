@@ -28,7 +28,7 @@ async fn sends_the_changes_for_the_user(db: PgPool) {
     assert_eq!(stream.headers["content-type"], "text/event-stream");
     // Reverse proxies must send each event as it comes
     assert_eq!(stream.headers["x-accel-buffering"], "no");
-    // The Change for the other User is left out
+    // The change for the other User is left out
     let event = stream.next_event().await.unwrap();
     let data = event.strip_prefix("data: ").expect("an event carries data");
     assert_eq!(

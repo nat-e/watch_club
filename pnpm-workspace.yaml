@@ -31,7 +31,7 @@ catalog:
   "@types/node": ^26.6.0
   "@types/react": ~19.3.0
   "@types/react-dom": ~19.3.0
-  # Reads the Changes stream on both apps, with each one's fetch
+  # Reads the changes stream on both apps, with each one's fetch
   eventsource: ^5.1.7
   # The apps and packages/core must share one copy of each, or the apps can't find the translations
   i18next: ^27.0.1

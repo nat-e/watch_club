@@ -1,13 +1,13 @@
 //! Changes: the signals that something a User sees changed, which the apps listen to so that they
 //! reload it instead of asking again and again.
 //!
-//! A Change names what changed, never the new data: the app reloads what it shows of it. The
+//! A change names what changed, never the new data: the app reloads what it shows of it. The
 //! domain publishes one once its change is committed, to the audience it concerns, and each
 //! signed-in User's stream, which `GET /api/changes` sends, keeps those for them.
 //!
 //! An Instance runs one server, whose jobs run in its own process, so a channel in memory reaches
 //! every stream. A stream that falls behind ends, and its app reconnects and reloads what it
-//! shows, rather than miss a Change.
+//! shows, rather than miss a change.
 
 use futures_util::Stream;
 use serde::Serialize;
@@ -20,7 +20,7 @@ use crate::domain::{
     contents::ContentId,
 };
 
-/// The number of Changes a stream can fall behind by before it ends. A burst publishes one per
+/// The number of changes a stream can fall behind by before it ends. A burst publishes one per
 /// Content, such as a Media Import that brings in a season of a TV Show
 const CAPACITY: usize = 256;
 
@@ -32,7 +32,7 @@ pub enum Change {
     Availability { content_id: ContentId },
 }
 
-/// The Users a Change concerns, which the other Users' streams leave out.
+/// The Users a change concerns, which the other Users' streams leave out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Audience {
     Everyone,
@@ -41,7 +41,7 @@ pub enum Audience {
     InstanceAdministrator,
 }
 
-/// The Changes the server publishes, which every signed-in User's stream reads from. It's part of
+/// The changes the server publishes, which every signed-in User's stream reads from. It's part of
 /// `AppContext`, so that any domain can publish one.
 #[derive(Clone, Debug)]
 pub struct Changes {
@@ -65,9 +65,9 @@ impl Changes {
         let _ = self.published.send(PublishedChange { change, audience });
     }
 
-    /// Returns the Changes for the User, from now on.
+    /// Returns the changes for the User, from now on.
     ///
-    /// The stream ends when the server stops, or when it falls so far behind that Changes were
+    /// The stream ends when the server stops, or when it falls so far behind that changes were
     /// dropped: its app then opens another, and reloads what it shows.
     pub fn subscribe(&self, current_user: &CurrentUser) -> impl Stream<Item = Change> + use<> {
         let subscription = Subscription {
@@ -83,14 +83,14 @@ impl Changes {
     }
 }
 
-/// A Change on its way to its audience.
+/// A change on its way to its audience.
 #[derive(Clone, Copy, Debug)]
 struct PublishedChange {
     change: Change,
     audience: Audience,
 }
 
-/// A User's place in the Changes, which their stream reads one by one.
+/// A User's place in the changes, which their stream reads one by one.
 struct Subscription {
     published: broadcast::Receiver<PublishedChange>,
     shutdown: CancellationToken,
@@ -99,7 +99,7 @@ struct Subscription {
 }
 
 impl Subscription {
-    /// Returns the next Change for the User, or None once the stream ends.
+    /// Returns the next change for the User, or None once the stream ends.
     async fn next(&mut self) -> Option<Change> {
         loop {
             let published = tokio::select! {
@@ -110,7 +110,7 @@ impl Subscription {
                 Ok(published) if self.is_in(published.audience) => return Some(published.change),
                 // For other Users
                 Ok(_) => {}
-                // The stream fell behind, and Changes were dropped, or the server is stopping
+                // The stream fell behind, and changes were dropped, or the server is stopping
                 Err(_) => return None,
             }
         }

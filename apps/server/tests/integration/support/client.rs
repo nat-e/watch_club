@@ -74,7 +74,7 @@ impl Client {
         })
     }
 
-    /// Calls an app that runs with this context, such as one whose Changes a test watches.
+    /// Calls an app that runs with this context, such as one whose changes a test watches.
     pub fn with_context(context: AppContext) -> Self {
         Self {
             router: watch_club::router(context),
@@ -129,7 +129,7 @@ impl Client {
         self.headers.insert(AUTHORIZATION, authorization);
     }
 
-    /// Opens a stream the API keeps open, such as the Changes stream, whose events the test reads
+    /// Opens a stream the API keeps open, such as the changes stream, whose events the test reads
     /// one by one. Unlike the other requests, it doesn't wait for the body.
     pub async fn open_stream(&self, uri: &str) -> EventStream {
         let request = self.build_request(Method::GET, uri, None);

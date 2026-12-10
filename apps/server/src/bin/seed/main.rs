@@ -45,7 +45,7 @@ const PASSWORD: &str = "passw0rd";
 async fn main() -> anyhow::Result<()> {
     let config = Config::from_env()?;
     let db = db::connect(config.database_url.expose_secret()).await?;
-    // The seed publishes no Changes, and nothing listens to them
+    // The seed publishes no changes, and nothing listens to them
     let context = AppContext::new(config, db, HttpClient::new()?, CancellationToken::new())?;
 
     seed_instance_administrator(&context).await?;

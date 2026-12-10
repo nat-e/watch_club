@@ -341,12 +341,12 @@
     },
     "/api/changes": {
       "get": {
-        "summary": "Streams what changes for the signed-in User, so that their app reloads what a Change names.",
-        "description": "The response body stays open, as Server-Sent Events: each `message` event carries a Change,\nand a `ping` event every 15 seconds shows that the stream is alive. Read it with an SSE\nreader, such as `eventsource`, rather than with the generated client, which waits for a whole\nresponse.\n\nThe stream ends when the server stops, or when the app falls so far behind that Changes were\ndropped: the app then opens another stream, and reloads what it shows.",
+        "summary": "Streams what changes for the signed-in User, so that their app reloads what a change names.",
+        "description": "The response body stays open, as Server-Sent Events: each `message` event carries a change,\nand a `ping` event every 15 seconds shows that the stream is alive. Read it with an SSE\nreader, such as `eventsource`, rather than with the generated client, which waits for a whole\nresponse.\n\nThe stream ends when the server stops, or when the app falls so far behind that changes were\ndropped: the app then opens another stream, and reloads what it shows.",
         "operationId": "stream_changes",
         "responses": {
           "200": {
-            "description": "The Changes for the User, one `message` event each, until the stream ends",
+            "description": "The changes for the User, one `message` event each, until the stream ends",
             "content": {
               "text/event-stream": {
                 "schema": {

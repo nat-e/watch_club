@@ -1,4 +1,4 @@
-//! The Changes stream, which tells an app what to reload, as Server-Sent Events.
+//! The changes stream, which tells an app what to reload, as Server-Sent Events.
 
 use std::{convert::Infallible, time::Duration};
 
@@ -18,7 +18,7 @@ use crate::{
     domain::accounts::users::CurrentUser,
 };
 
-/// The time without a Change after which the stream sends a `ping`, which the apps' watchdog waits
+/// The time without a change after which the stream sends a `ping`, which the apps' watchdog waits
 /// for to tell a quiet stream from a broken one
 const PING_EVERY: Duration = Duration::from_secs(15);
 
@@ -26,20 +26,20 @@ pub(super) fn routes() -> OpenApiRouter<AppContext> {
     OpenApiRouter::new().routes(routes!(stream_changes))
 }
 
-/// Streams what changes for the signed-in User, so that their app reloads what a Change names.
+/// Streams what changes for the signed-in User, so that their app reloads what a change names.
 ///
-/// The response body stays open, as Server-Sent Events: each `message` event carries a Change,
+/// The response body stays open, as Server-Sent Events: each `message` event carries a change,
 /// and a `ping` event every 15 seconds shows that the stream is alive. Read it with an SSE
 /// reader, such as `eventsource`, rather than with the generated client, which waits for a whole
 /// response.
 ///
-/// The stream ends when the server stops, or when the app falls so far behind that Changes were
+/// The stream ends when the server stops, or when the app falls so far behind that changes were
 /// dropped: the app then opens another stream, and reloads what it shows.
 #[utoipa::path(
     get,
     path = "/changes",
     responses(
-        (status = OK, body = Change, content_type = "text/event-stream", description = "The Changes for the User, one `message` event each, until the stream ends"),
+        (status = OK, body = Change, content_type = "text/event-stream", description = "The changes for the User, one `message` event each, until the stream ends"),
     ),
     security(("session_cookie" = []), ("session_token" = [])),
 )]
@@ -50,7 +50,7 @@ async fn stream_changes(
     let events = changes.subscribe(&current_user).map(|change| {
         let event = Event::default()
             .json_data(change)
-            .expect("a Change is JSON");
+            .expect("a change is JSON");
         Ok::<_, Infallible>(event)
     });
     // A `ping` event rather than the comment EventSource keeps to itself. Its data is only there

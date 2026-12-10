@@ -1,5 +1,5 @@
 /**
- * The Changes stream on the device: the app follows it while a User is signed in and the app is in
+ * The changes stream on the device: the app follows it while a User is signed in and the app is in
  * front of them, so that what they look at reloads on its own.
  */
 import {useQueryClient} from '@tanstack/react-query';
@@ -13,7 +13,7 @@ import {useSession} from '@/session';
 installMessageEvent();
 
 /**
- * Follows the stream of Changes while the app is in the foreground, and stops it when the User
+ * Follows the stream of changes while the app is in the foreground, and stops it when the User
  * leaves the app or signs out. Coming back opens it again, which reloads the screens.
  */
 export function useChangesStream(): void {

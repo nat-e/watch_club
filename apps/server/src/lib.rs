@@ -37,7 +37,7 @@ pub struct AppContext {
     pub encryption_key: utils::encryption::EncryptionKey,
     /// The connections that the calls to Sources' apps share
     pub http_client: api_client::HttpClient,
-    /// The Changes the domains publish, which the apps' streams read
+    /// The changes the domains publish, which the apps' streams read
     pub changes: changes::Changes,
 }
 
@@ -45,7 +45,7 @@ impl AppContext {
     /// Builds the context from the host's settings, with the database and the connections to other
     /// services it shares.
     ///
-    /// The Changes streams it hands out end when `shutdown` is cancelled, so that the server stops
+    /// The changes streams it hands out end when `shutdown` is cancelled, so that the server stops
     /// rather than wait for them.
     pub fn new(
         config: config::Config,

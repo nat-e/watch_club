@@ -1,5 +1,5 @@
 /**
- * The stream of Changes: the API tells the app what changed for the signed-in User, and the app
+ * The stream of changes: the API tells the app what changed for the signed-in User, and the app
  * reloads only the queries that show it, instead of asking again and again.
  */
 import type {QueryClient, QueryKey} from '@tanstack/react-query';
@@ -11,7 +11,7 @@ import {availabilityChangeKeys} from './requests/requests';
 const CHANGES_PATH = '/api/changes';
 
 /**
- * How long the app waits without a Change or the stream's ping before it opens the stream again.
+ * How long the app waits without a change or the stream's ping before it opens the stream again.
  * Twice the 15 seconds between two pings, so one lost ping doesn't reopen it.
  */
 const SILENCE_TIMEOUT_MS = 30_000;
@@ -20,11 +20,11 @@ const SILENCE_TIMEOUT_MS = 30_000;
 const RETRY_DELAYS_MS = [1_000, 2_000, 5_000, 15_000, 30_000];
 
 /**
- * Follows the stream of Changes, and reloads what each one names. Returns the function that stops
+ * Follows the stream of changes, and reloads what each one names. Returns the function that stops
  * it, which the app calls when the User signs out or leaves it.
  *
  * It opens the stream again on its own when it fails or falls silent, and reloads every query each
- * time it opens: the app may have missed Changes while it was closed. `fetch` is the app's, which
+ * time it opens: the app may have missed changes while it was closed. `fetch` is the app's, which
  * signs the request in: the browser's cookie, or the mobile app's token.
  */
 export function listenToChanges(
@@ -98,16 +98,16 @@ export function listenToChanges(
   };
 }
 
-/** Reloads the queries that show the Change the API sent. */
+/** Reloads the queries that show the change the API sent. */
 function reloadChanged(queryClient: QueryClient, data: string): void {
-  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the API sends the Changes its OpenAPI document describes
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the API sends the changes its OpenAPI document describes
   const change = JSON.parse(data) as Change;
   for (const queryKey of keysToReload(change)) {
     void queryClient.invalidateQueries({queryKey});
   }
 }
 
-/** Returns the queries a Change reloads, which each domain of the app names. */
+/** Returns the queries a change reloads, which each domain of the app names. */
 function keysToReload(change: Change): QueryKey[] {
   switch (change.kind) {
     case 'availability':

@@ -69,7 +69,7 @@ function fakeChangesApi(): FakeApi {
   return api;
 }
 
-/** Listens to the Changes with the test's fetch, and stops after the test. */
+/** Listens to the changes with the test's fetch, and stops after the test. */
 function listen(queryClient: QueryClient): () => void {
   const stop = listenToChanges(queryClient, INSTANCE_URL, globalThis.fetch);
   stops.push(stop);
@@ -85,7 +85,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** An availability Change, as the API sends it. */
+/** An availability change, as the API sends it. */
 const AVAILABILITY_CHANGE = 'data: {"kind":"availability","content_id":"matrix"}\n\n';
 
 /** Returns whether the query the key names has to be loaded again. */
@@ -93,7 +93,7 @@ function isReloading(queryClient: QueryClient, queryKey: readonly unknown[]): bo
   return queryClient.getQueryState(queryKey)?.isInvalidated === true;
 }
 
-/** A client with the queries a Change about the Matrix reloads already loaded. */
+/** A client with the queries a change about the Matrix reloads already loaded. */
 function clientWithRequests(): QueryClient {
   const queryClient = new QueryClient();
   markLoaded(queryClient);
@@ -110,13 +110,13 @@ function markLoaded(queryClient: QueryClient): void {
 }
 
 describe('listenToChanges', () => {
-  it('reloads what the Content offers, My Requests and the Unseen count on an availability Change', async () => {
+  it('reloads what the Content offers, My Requests and the Unseen count on an availability change', async () => {
     const api = fakeChangesApi();
     const queryClient = clientWithRequests();
     listen(queryClient);
 
     const stream = await api.nextStream();
-    // Opening reloads every query: only the Change's own keys are left to see
+    // Opening reloads every query: only the change's own keys are left to see
     await vi.waitFor(() => {
       expect(isReloading(queryClient, myRequestsQuery.queryKey)).toBe(true);
     });
@@ -132,7 +132,7 @@ describe('listenToChanges', () => {
     expect(isReloading(queryClient, availabilityKey('alien'))).toBe(false);
   });
 
-  it('reloads every query each time the stream opens, as the app may have missed Changes', async () => {
+  it('reloads every query each time the stream opens, as the app may have missed changes', async () => {
     const api = fakeChangesApi();
     const queryClient = clientWithRequests();
     queryClient.setQueryData(['inbox'], ['a conversation']);
@@ -171,7 +171,7 @@ describe('listenToChanges', () => {
     vi.useRealTimers();
   });
 
-  it('reads no more Changes once it is stopped', async () => {
+  it('reads no more changes once it is stopped', async () => {
     const api = fakeChangesApi();
     const queryClient = clientWithRequests();
     const stop = listen(queryClient);
