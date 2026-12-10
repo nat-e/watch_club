@@ -50,8 +50,9 @@ fancy-regex = "0.20.2"
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 getrandom = "0.4.3"
 # Makes the language tags of tracks canonical with Unicode's CLDR data, so that `fre`, `fra` and `fr`
-# are one language
-icu_locale = "2.4.0"
+# are one language, and names them in a User's Locale in the Player's menus. ICU4X calls its display
+# names unstable: they change with its minor versions, which Cargo.lock pins
+icu_locale = { version = "2.4.0", features = ["unstable"] }
 # The ISO 639 codes and names of languages, which a track's title can name
 isolang = { version = "2.4.0", features = ["list_languages", "local_names"] }
 jiff = { version = "0.2.43", features = ["serde"] }

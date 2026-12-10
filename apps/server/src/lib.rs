@@ -29,6 +29,8 @@ pub struct ApiContext {
     pub apps_sentry: AppsSentry,
     pub metadata_providers: domain::contents::metadata::MetadataProviders,
     pub encryption_key: utils::encryption::EncryptionKey,
+    /// The streams of the Media Files being played, which the Player's requests read
+    pub streams: domain::playback::Streams,
     /// The connections that the calls to Sources' apps share
     pub http_client: api_client::HttpClient,
 }

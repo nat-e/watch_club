@@ -67,7 +67,7 @@ const EBOOK_EXTENSIONS: &[&str] = &["azw", "azw3", "epub", "mobi", "pdf"];
 /// The unique ID of a Media File. An import keeps it while the file stays at its path.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type, ToSchema)]
 #[sqlx(transparent)]
-pub struct MediaFileId(Uuid);
+pub struct MediaFileId(pub(crate) Uuid);
 
 impl Display for MediaFileId {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {

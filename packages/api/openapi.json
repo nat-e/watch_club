@@ -4477,6 +4477,225 @@
         ]
       }
     },
+    "/api/media-files/{media_file_id}/stream/main.m3u8": {
+      "get": {
+        "summary": "Returns the User's master playlist of the Media File: the Qualities and Audio Tracks their\nplayer can play, named in their Locale, with their Preferred Audio Track as the default.",
+        "operationId": "get_master_playlist",
+        "parameters": [
+          {
+            "name": "media_file_id",
+            "in": "path",
+            "description": "The Media File's ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MediaFileId"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "description": "The stream token of the Playback's `stream_url`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.apple.mpegurl": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token isn't this Media File's, or its session ended"
+          },
+          "404": {
+            "description": "There's no such Media File"
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/media/{media_id}/playback": {
+      "get": {
+        "summary": "Returns what the Player plays for the Media: the Media Files that hold its Parts, in watching\norder, each with the URL its player streams it from, and its texts in the signed-in User's\nLocale.",
+        "operationId": "get_playback",
+        "parameters": [
+          {
+            "name": "media_id",
+            "in": "path",
+            "description": "The Media's ID in WatchClub",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MediaId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaybackResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The Media isn't in the Library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_GetPlaybackRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
     "/api/password-reset": {
       "get": {
         "summary": "Returns whose password a Password Reset Link resets, for the page that opens it.",
@@ -8043,6 +8262,42 @@
         ],
         "description": "The body of every error response: the error's `code` and details, and a message."
       },
+      "ErrorBody_GetPlaybackRequestError": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "not_in_library"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "The failures of a request for what the Player plays."
+          },
+          {
+            "type": "object",
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "The failure in English, for developers rather than users"
+              }
+            }
+          }
+        ],
+        "description": "The body of every error response: the error's `code` and details, and a message."
+      },
       "ErrorBody_LoginRequestError": {
         "allOf": [
           {
@@ -8887,6 +9142,25 @@
           }
         ],
         "description": "The failures of a request for a Content."
+      },
+      "GetPlaybackRequestError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_in_library"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The failures of a request for what the Player plays."
       },
       "HdrFormat": {
         "type": "string",
@@ -9894,6 +10168,159 @@
               "null"
             ],
             "description": "The User's username, or null when the link no longer works: it expired, was used or\nreplaced, or never existed"
+          }
+        }
+      },
+      "PlaybackContent": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ExternalContentId"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "title"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/ContentId"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "The Content of the Media being played, with its texts in the User's Locale."
+      },
+      "PlaybackMedia": {
+        "type": "object",
+        "description": "The Media being played, with its texts in the User's Locale.",
+        "required": [
+          "id",
+          "title",
+          "group_number",
+          "number_in_group"
+        ],
+        "properties": {
+          "group_number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The group it's in, such as a TV Show Episode's season"
+          },
+          "id": {
+            "$ref": "#/components/schemas/MediaId"
+          },
+          "number_in_group": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its title, such as a TV Show Episode's, or null for a Movie's one Media"
+          }
+        }
+      },
+      "PlaybackMediaFileResponse": {
+        "type": "object",
+        "description": "A Media File the Player plays, with where its player streams it from.",
+        "required": [
+          "media_file_id",
+          "stream_url",
+          "parts"
+        ],
+        "properties": {
+          "media_file_id": {
+            "$ref": "#/components/schemas/MediaFileId"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaybackPart"
+            }
+          },
+          "stream_url": {
+            "type": "string",
+            "description": "Its master playlist, with a token that works while the User's session lasts"
+          }
+        }
+      },
+      "PlaybackPart": {
+        "type": "object",
+        "description": "A Part of the Media that a Media File holds.",
+        "required": [
+          "number",
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its name from its file's Source, such as Sportarr's Main Card"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "From 1, in watching order: 1 for the whole of most Media"
+          }
+        }
+      },
+      "PlaybackResponse": {
+        "type": "object",
+        "description": "What the Player plays for a Media, as the API sends it: each Media File comes with the URL its\nplayer streams it from.",
+        "required": [
+          "content",
+          "media",
+          "media_files",
+          "previous_media_id",
+          "next_media_id"
+        ],
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/PlaybackContent"
+          },
+          "media": {
+            "$ref": "#/components/schemas/PlaybackMedia"
+          },
+          "media_files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaybackMediaFileResponse"
+            },
+            "description": "Each Part of the Media once, in watching order"
+          },
+          "next_media_id": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MediaId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "previous_media_id": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MediaId",
+                "description": "The TV Show Episodes in the Library before and after it, which the Player plays next"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },

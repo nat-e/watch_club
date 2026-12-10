@@ -18,7 +18,7 @@ use watch_club::{
     api_client::HttpClient,
     config::Config,
     db,
-    domain::contents::metadata::MetadataProviders,
+    domain::{contents::metadata::MetadataProviders, playback::Streams},
     jobs::{self, JobContext},
     observability,
 };
@@ -47,6 +47,8 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         &config.tmdb_api_token,
         &config.hardcover_api_token,
     )?;
+    let streams = Streams::start_in_cache_folder(db.clone(), &config.cache_dir)
+        .context("failed to open the cache folder")?;
     let shutdown = CancellationToken::new();
     cancel_on_signals(shutdown.clone()).context("failed to listen for shutdown signals")?;
 
@@ -76,6 +78,7 @@ async fn serve(config: Config) -> anyhow::Result<()> {
             },
             metadata_providers,
             encryption_key: config.encryption_key,
+            streams: streams.clone(),
             http_client,
         }),
     )
@@ -93,6 +96,8 @@ async fn serve(config: Config) -> anyhow::Result<()> {
             run_result
         },
     );
+    // The runs would go on making segments nobody waits for
+    streams.stop_runs().await;
     serve_result.context("failed to serve")?;
     run_result
         .context("the job runner panicked")?
