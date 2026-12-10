@@ -49,7 +49,7 @@ sequenceDiagram
       Server->>Database: saves the Download States that changed
       opt some were just downloaded
         Server->>Apps: reads that Content, with its files
-        Server->>Filesystem: reads the videos with ffprobe
+        Server->>Filesystem: reads the videos with ffprobe, then their Keyframes from their index
         Server->>Database: saves them as Media Files, as a Media Import does
       end
     end
