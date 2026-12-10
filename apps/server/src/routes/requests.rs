@@ -70,12 +70,13 @@ struct AvailabilityParams {
     content_ids: Vec<ContentId>,
 }
 
+// `max_items` above only takes a literal, so this keeps it in step with the limit, which the apps
+// read from the document
+const _: () = assert!(MAX_CONTENTS_PER_AVAILABILITY_CALL == 100);
+
 /// The most Contents one call can ask the Availability of. The apps bundle what a screen shows
 /// into one call, and the limit keeps its query and its URL short
 const MAX_CONTENTS_PER_AVAILABILITY_CALL: usize = 100;
-
-// The apps check what they ask for against this document's limit, so it has to be the API's
-const _: () = assert!(MAX_CONTENTS_PER_AVAILABILITY_CALL == 100);
 
 /// Returns My Requests: the Content Requests the signed-in User follows, with their Content's title
 /// and poster in the User's Locale.

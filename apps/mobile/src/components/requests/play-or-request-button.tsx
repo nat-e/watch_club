@@ -78,7 +78,7 @@ export function PlayOrRequestCircle({content}: {content: RequestableContent}) {
         accessibilityLabel={offer.labelWithTitle}
         accessibilityState={{disabled: true}}
       >
-        <ActionCircle offer={offer} content={content} />
+        <ActionCircle offer={offer} content={content} hasAction={false} />
       </View>
     );
   }
@@ -92,7 +92,7 @@ export function PlayOrRequestCircle({content}: {content: RequestableContent}) {
       }}
       className="rounded-full active:opacity-70"
     >
-      <ActionCircle offer={offer} content={content} />
+      <ActionCircle offer={offer} content={content} hasAction />
     </Pressable>
   );
 }
@@ -101,9 +101,12 @@ export function PlayOrRequestCircle({content}: {content: RequestableContent}) {
 function ActionCircle({
   offer,
   content,
+  hasAction,
 }: {
   offer: PlayOffer | RequestOffer;
   content: RequestableContent;
+  /** Whether the offer has an action to do, which the circle shows on a full fill */
+  hasAction: boolean;
 }) {
   return (
     // On the screen's background, so the poster doesn't show through the faded fill
@@ -113,7 +116,7 @@ function ActionCircle({
     >
       <View
         style={{width: CIRCLE_SIZE, height: CIRCLE_SIZE}}
-        className={`items-center justify-center rounded-full bg-primary ${offer.action === null ? 'opacity-40' : ''}`}
+        className={`items-center justify-center rounded-full bg-primary ${hasAction ? '' : 'opacity-40'}`}
       >
         <ActionSymbol offer={offer} content={content} />
       </View>

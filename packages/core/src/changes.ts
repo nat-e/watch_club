@@ -46,7 +46,7 @@ export function listenToChanges(
     retryTimer = setTimeout(openStream, delay);
   }
 
-  /** Waits for the next event again, and reopens the stream once it has been silent for too long, as a lost connection is. */
+  /** Reopens the stream once it has been silent for too long, as a lost connection is. */
   function restartSilenceTimer() {
     clearTimeout(silenceTimer);
     silenceTimer = setTimeout(reopenStreamLater, SILENCE_TIMEOUT_MS);

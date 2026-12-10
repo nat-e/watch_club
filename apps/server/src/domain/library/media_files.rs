@@ -152,7 +152,7 @@ pub async fn import(
             .collect();
         let gone = disk::find_missing_files(folder, no_longer_listed).await?;
         if !gone.is_empty() {
-            removed = store::delete_source_files_at_paths(context, source_id, &gone).await?;
+            removed = store::delete_media_files_at_paths(context, source_id, &gone).await?;
         }
     }
 

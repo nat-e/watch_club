@@ -42,11 +42,11 @@ pub enum Audience {
 }
 
 impl Audience {
-    /// Returns whether the subscribed User is one of the audience.
-    fn includes(&self, user: &Subscription) -> bool {
+    /// Returns whether the User is one of the audience.
+    fn includes(self, user: &CurrentUser) -> bool {
         match self {
             Self::Everyone => true,
-            Self::User(user_id) => *user_id == user.user_id,
+            Self::User(user_id) => user_id == user.id,
             Self::InstanceAdministrator => user.is_instance_administrator,
         }
     }
@@ -86,8 +86,7 @@ impl Changes {
         let subscription = Subscription {
             published_changes: self.published_changes.subscribe(),
             shutdown: self.shutdown.clone(),
-            user_id: current_user.id,
-            is_instance_administrator: current_user.is_instance_administrator,
+            user: current_user.clone(),
         };
         futures_util::stream::unfold(subscription, async |mut subscription| {
             let change = subscription.next().await?;
@@ -107,8 +106,8 @@ struct PublishedChange {
 struct Subscription {
     published_changes: broadcast::Receiver<PublishedChange>,
     shutdown: CancellationToken,
-    user_id: UserId,
-    is_instance_administrator: bool,
+    /// The User the stream is for, whom each change's audience either takes in or leaves out
+    user: CurrentUser,
 }
 
 impl Subscription {
@@ -120,7 +119,7 @@ impl Subscription {
                 received_change = self.published_changes.recv() => received_change,
             };
             match received_change {
-                Ok(published_change) if published_change.audience.includes(self) => {
+                Ok(published_change) if published_change.audience.includes(&self.user) => {
                     return Some(published_change.change);
                 }
                 // For other Users

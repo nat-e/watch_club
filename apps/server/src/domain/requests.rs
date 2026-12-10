@@ -5,9 +5,9 @@
 //! request creates, with a job that has the Sources download the Content: see `source_requests`.
 //! Every 30 seconds, `sync_content_requests_with_sources` saves what the Sources show of the
 //! downloads, brings in the files they have, and completes the Content Requests that a Source
-//! downloaded, once their Content has Media Files. A Content Request Status, and whether a Content Request is Unseen, are worked out
-//! when they're read, from what's saved. Movies, TV Shows and Books can be requested, which Radarr,
-//! Sonarr and Chaptarr download.
+//! downloaded, once their Content has Media Files. A Content Request Status, and whether a Content
+//! Request is Unseen, are worked out when they're read, from what's saved. Movies, TV Shows and
+//! Books can be requested, which Radarr, Sonarr and Chaptarr download.
 
 pub mod jobs;
 mod source_requests;
@@ -161,18 +161,16 @@ pub async fn availability_by_content(
     user_id: UserId,
     content_ids: &[ContentId],
 ) -> Result<HashMap<ContentId, Availability>, AvailabilityError> {
-    let contents = AvailabilityRow::read_for_contents(db, user_id, content_ids).await?;
+    let contents = AvailabilityRow::read_by_content(db, user_id, content_ids).await?;
     // WatchClub never deletes a Content, so an ID it doesn't have comes from a bug in the app
     let asked_content_ids: HashSet<ContentId> = content_ids.iter().copied().collect();
     if contents.len() < asked_content_ids.len() {
         return Err(AvailabilityError::UnknownContent);
     }
 
-    // Only the Content Requests the User follows show how far their download got, and only while
-    // their Content isn't in the Library, where the button offers Play instead
     let downloading_content_ids: Vec<ContentId> = contents
         .iter()
-        .filter(|(_, content)| content.followed_request.is_some() && !content.is_in_library)
+        .filter(|(_, content)| content.shows_download_progress())
         .map(|(content_id, _)| *content_id)
         .collect();
     let furthest_downloads =
@@ -204,10 +202,10 @@ pub async fn request_content(
     content_id: ContentId,
 ) -> Result<(), RequestContentError> {
     let db = &context.db;
-    let content_to_request = AvailabilityRow::read_for_content(db, user_id, content_id)
+    let content_to_request = AvailabilityRow::read_one(db, user_id, content_id)
         .await?
         .ok_or(RequestContentError::NotFound)?;
-    if !can_request_content(content_to_request) {
+    if !content_to_request.can_be_requested() {
         return Err(RequestContentError::NotRequestable);
     }
 
@@ -564,7 +562,7 @@ struct FollowedRequest {
 impl AvailabilityRow {
     /// Returns what the database has of each of the Contents for the User, by Content. It leaves
     /// out the IDs that aren't Contents.
-    async fn read_for_contents(
+    async fn read_by_content(
         db: &Pool,
         user_id: UserId,
         content_ids: &[ContentId],
@@ -614,13 +612,26 @@ impl AvailabilityRow {
 
     /// Returns what the database has of the Content for the User, or None when there's no such
     /// Content.
-    async fn read_for_content(
+    async fn read_one(
         db: &Pool,
         user_id: UserId,
         content_id: ContentId,
     ) -> anyhow::Result<Option<Self>> {
-        let mut contents = Self::read_for_contents(db, user_id, &[content_id]).await?;
+        let mut contents = Self::read_by_content(db, user_id, &[content_id]).await?;
         Ok(contents.remove(&content_id))
+    }
+
+    /// Returns whether the Content shows how far its download got: only the Content Request the
+    /// User follows does, and only while their Content isn't in the Library, where the button
+    /// offers Play instead.
+    const fn shows_download_progress(&self) -> bool {
+        self.followed_request.is_some() && !self.is_in_library
+    }
+
+    /// Returns whether a User can request the Content: one that isn't in the Library, of a type an
+    /// app downloads, Movies, TV Shows and Books.
+    const fn can_be_requested(&self) -> bool {
+        ServarrAppKind::downloader_of_requested(self.content_type).is_some() && !self.is_in_library
     }
 }
 
@@ -632,11 +643,10 @@ impl Availability {
         content: AvailabilityRow,
         furthest_download: Option<DownloadState>,
     ) -> Self {
-        if content.is_in_library {
-            return Self::InLibrary;
-        }
-
-        if let Some(followed_request) = content.followed_request {
+        // The Content Request the User follows shows its status, which its download moves on
+        if content.shows_download_progress()
+            && let Some(followed_request) = content.followed_request
+        {
             let status = ContentRequestStatus::at(
                 now,
                 followed_request,
@@ -646,19 +656,16 @@ impl Availability {
             return Self::Requested { status };
         }
 
-        if can_request_content(content) {
+        if content.is_in_library {
+            return Self::InLibrary;
+        }
+
+        if content.can_be_requested() {
             Self::Requestable
         } else {
             Self::Unrequestable
         }
     }
-}
-
-/// Returns whether a User can request the Content: one that isn't in the Library, of a type an app
-/// downloads, Movies, TV Shows and Books.
-const fn can_request_content(content: AvailabilityRow) -> bool {
-    ServarrAppKind::downloader_of_requested(content.content_type).is_some()
-        && !content.is_in_library
 }
 
 impl ContentRequestStatus {

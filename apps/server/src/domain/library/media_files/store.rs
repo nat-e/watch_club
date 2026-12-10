@@ -250,7 +250,7 @@ pub(super) async fn list_saved(
 /// Deletes the Source's Media Files at the paths, with their tracks and Subtitle Files, and returns
 /// how many Media Files and Subtitle Files went. Their Parts stay, as other Sources' files can hold
 /// them.
-pub(super) async fn delete_source_files_at_paths(
+pub(super) async fn delete_media_files_at_paths(
     context: &AppContext,
     source_id: SourceId,
     paths: &[String],
@@ -276,7 +276,7 @@ pub(super) async fn delete_source_files_at_paths(
             (SELECT count(*) FROM subtitle_files WHERE media_file_id IN (SELECT id FROM gone))
                 AS "subtitle_files!",
             (SELECT coalesce(array_agg(content_id), '{}') FROM unlinked)
-                AS "unlinked_contents!: Vec<ContentId>"
+                AS "unlinked_content_ids!: Vec<ContentId>"
         "#,
         source_id as SourceId,
         paths,
@@ -287,7 +287,7 @@ pub(super) async fn delete_source_files_at_paths(
     .context("failed to delete the Source's Media Files")?;
 
     // Their Play or Request button changed: one of them may have no file left to play
-    requests::publish_availability_changes(context, &deleted.unlinked_contents);
+    requests::publish_availability_changes(context, &deleted.unlinked_content_ids);
     Ok(RemovedCounts {
         media_files: u64::try_from(deleted.media_files).unwrap_or(0),
         subtitle_files: u64::try_from(deleted.subtitle_files).unwrap_or(0),
@@ -358,7 +358,7 @@ pub(super) async fn save(
         .context("failed to save the Media Files")?;
 
     // Their Play or Request button now offers Play
-    requests::publish_availability_changes(context, &saved_parts.contents_in_library);
+    requests::publish_availability_changes(context, &saved_parts.content_ids_in_library);
     Ok(subtitle_files_removed)
 }
 
@@ -435,7 +435,7 @@ pub async fn match_by_hand(
         return Err(MatchByHandError::UnsuitableMedia);
     }
     // The Contents whose Parts it held until now, which it leaves
-    let unlinked_contents = sqlx::query_scalar!(
+    let unlinked_content_ids = sqlx::query_scalar!(
         r#"
         WITH unlinked AS (
             DELETE FROM media_file_parts
@@ -464,9 +464,17 @@ pub async fn match_by_hand(
         .await
         .context("failed to match the Media File by hand")?;
 
-    // The Contents it plays now, and those it left, whose Play or Request button changed
-    requests::publish_availability_changes(context, &saved_parts.contents_in_library);
-    requests::publish_availability_changes(context, &unlinked_contents);
+    // The Contents it plays now, and those it left, whose Play or Request button changed. A
+    // Content it still holds a Part of is in both, and hears about it once
+    let changed_content_ids: Vec<ContentId> = saved_parts
+        .content_ids_in_library
+        .iter()
+        .chain(&unlinked_content_ids)
+        .copied()
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    requests::publish_availability_changes(context, &changed_content_ids);
     // So that a wrong match can be traced back
     tracing::event!(
         name: "library.media_file.matched_by_hand",
@@ -496,7 +504,7 @@ pub async fn delete_media_file(
 
     // The Contents whose Parts it held, which the delete unlinks it from: the statement still sees
     // the links, as its cascade only runs once it ends
-    let unlinked_contents = sqlx::query_scalar!(
+    let unlinked_content_ids = sqlx::query_scalar!(
         r#"
         WITH gone AS (
             DELETE FROM media_files WHERE id = $1
@@ -521,7 +529,7 @@ pub async fn delete_media_file(
         .context("failed to remove the Media File")?;
 
     // Their Play or Request button changed: one of them may have no file left to play
-    requests::publish_availability_changes(context, &unlinked_contents);
+    requests::publish_availability_changes(context, &unlinked_content_ids);
     tracing::event!(
         name: "library.media_file.removed",
         Level::INFO,
@@ -697,7 +705,7 @@ async fn save_files(
 struct SavedParts {
     found_media: HashSet<MediaId>,
     /// The Contents the files now hold Parts of: their Play or Request button offers Play
-    contents_in_library: Vec<ContentId>,
+    content_ids_in_library: Vec<ContentId>,
 }
 
 /// Links the Media Files to the Parts they hold, which it inserts unless they exist, besides the
@@ -823,11 +831,11 @@ async fn save_parts(
 
     // Whatever the files hold a Part of is in the Library, whether it joined it just now or was
     // already in it
-    let contents_in_library: HashSet<ContentId> =
+    let content_ids_in_library: HashSet<ContentId> =
         locked_media.iter().map(|media| media.content_id).collect();
     Ok(SavedParts {
         found_media: locked_media.iter().map(|media| media.id).collect(),
-        contents_in_library: contents_in_library.into_iter().collect(),
+        content_ids_in_library: content_ids_in_library.into_iter().collect(),
     })
 }
 

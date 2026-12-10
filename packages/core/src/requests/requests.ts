@@ -16,8 +16,8 @@ import {useTranslation} from 'react-i18next';
 import {longDate, usePlayLabel} from '../contents/content';
 
 /**
- * The Contents one call asks about, under the limit the API's document gives `content_ids`: it
- * keeps the URL around 2.4 kB, and splits a burst, such as a page of posters, into calls of the
+ * The most Contents one call asks about, under the limit the API's document gives `content_ids`:
+ * it keeps the URL around 2.4 kB, and splits a burst, such as a page of posters, into calls of the
  * same size.
  */
 export const MAX_CONTENTS_PER_CALL = 50;
