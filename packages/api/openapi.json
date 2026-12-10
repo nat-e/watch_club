@@ -3461,7 +3461,7 @@
     },
     "/api/me/requests": {
       "get": {
-        "summary": "Returns My Requests: the Content Requests the signed-in User follows, with their Content's title\nand poster in the User's Locale, and the Instance Administrator, whom they tell when a download\nis stuck.",
+        "summary": "Returns My Requests: the Content Requests the signed-in User follows, with their Content's title\nand poster in the User's Locale.",
         "operationId": "list_my_requests",
         "responses": {
           "200": {
@@ -9748,14 +9748,9 @@
         "description": "The Content Requests a User follows, in My Requests.",
         "required": [
           "ready",
-          "on_the_way",
-          "instance_administrator"
+          "on_the_way"
         ],
         "properties": {
-          "instance_administrator": {
-            "type": "string",
-            "description": "The Instance Administrator's Username, whom Users tell when a download is stuck"
-          },
           "on_the_way": {
             "type": "array",
             "items": {

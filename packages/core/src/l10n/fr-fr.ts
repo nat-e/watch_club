@@ -198,7 +198,7 @@ export default {
     ready: 'Prêts',
     stopGettingNotified: 'Ne plus me prévenir',
     stopGettingNotifiedAbout: 'Ne plus me prévenir pour {{title}}',
-    stuck: 'Le téléchargement est bloqué. Préviens {{admin}}.',
+    stuck: "Le téléchargement est bloqué. Préviens l'administrateur.",
     title: 'Mes demandes',
     unseenCount_one: '{{count}} nouvelle',
     unseenCount_many: '{{count}} nouvelles',

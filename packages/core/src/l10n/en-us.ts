@@ -191,7 +191,7 @@ export default {
     ready: 'Ready',
     stopGettingNotified: 'Stop getting notified',
     stopGettingNotifiedAbout: 'Stop getting notified about {{title}}',
-    stuck: 'The download is stuck. Let {{admin}} know.',
+    stuck: 'The download is stuck. Let the administrator know.',
     title: 'My Requests',
     unseenCount_one: '{{count}} new',
     unseenCount_other: '{{count}} new',

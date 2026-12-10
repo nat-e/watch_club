@@ -31,7 +31,7 @@ sequenceDiagram
 
 ## Follow a Content Request
 
-Every 30 seconds, a job brings the Content Requests up to date. It asks each Source about all its requested Content at once, and saves what it shows of their downloads. Then it brings in the files the app has of that Content, all of the Source's together: a Movie's or a Book's once downloaded, and a TV Show's episodes at each check until Sonarr has every aired episode it monitors, as the import skips the files it has already. Last, it completes the Content Requests that a Source downloaded, whose Content has Media Files: Content that came in another way, such as from a folder, doesn't complete them. When a file fails to come in, the next check tries again, or the next [Media Import](sources.md#run-a-media-import) of its Source once the download is done. The link to My Requests counts the Unseen ones, and My Requests asks for them again every 10 seconds while one is Searching, Downloading or Importing. It shows how many of a TV Show's aired episodes are ready, and names the Instance Administrator when a download is stuck. The mobile app works the same way.
+Every 30 seconds, a job brings the Content Requests up to date. It asks each Source about all its requested Content at once, and saves what it shows of their downloads. Then it brings in the files the app has of that Content, all of the Source's together: a Movie's or a Book's once downloaded, and a TV Show's episodes at each check until Sonarr has every aired episode it monitors, as the import skips the files it has already. Last, it completes the Content Requests that a Source downloaded, whose Content has Media Files: Content that came in another way, such as from a folder, doesn't complete them. When a file fails to come in, the next check tries again, or the next [Media Import](sources.md#run-a-media-import) of its Source once the download is done. The link to My Requests counts the Unseen ones, and My Requests asks for them again every 10 seconds while one is Searching, Downloading or Importing. It shows how many of a TV Show's aired episodes are ready, and asks the User to tell the Instance Administrator when a download is stuck. The mobile app works the same way.
 
 ```mermaid
 sequenceDiagram
@@ -61,7 +61,7 @@ sequenceDiagram
   end
   User->>Web: opens My Requests
   Web->>Server: GET /api/me/requests
-  Server->>Database: reads the Content Requests the User follows, with their Content, Source Requests and a TV Show's aired episodes, and the Instance Administrator
+  Server->>Database: reads the Content Requests the User follows, with their Content, Source Requests and a TV Show's aired episodes
   Server-->>Web: those ready, and those on the way with their Content Request Status and a TV Show's ready episodes, the Unseen first
   opt the User stops getting notified about one
     Web->>Server: DELETE /api/me/requests/{content_id}

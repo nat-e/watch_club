@@ -9,7 +9,6 @@ use crate::support::{self, Client};
 #[database_test]
 async fn requests_a_movie(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    support::create_instance_administrator(&db).await;
     let user = support::create_user(&db, "ada").await;
     let content_id = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
     let mut browser = Client::new(&db);

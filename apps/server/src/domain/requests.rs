@@ -28,7 +28,7 @@ use crate::{
     api_client::HttpClient,
     db::Pool,
     domain::{
-        accounts::{instance_administrator, preferences::Locale, users::UserId},
+        accounts::{preferences::Locale, users::UserId},
         contents::{ContentId, ContentType, ExternalContentId, Image, metadata::MetadataProviders},
         sources::{
             SourceId,
@@ -84,14 +84,12 @@ pub enum ContentRequestStatus {
 }
 
 /// The Content Requests a User follows, in My Requests.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, ToSchema)]
 pub struct MyRequests {
     /// The Completed ones: the Unseen first, then the last completed first
     pub ready: Vec<ReadyRequest>,
     /// The others: the Unseen first, then the last followed first
     pub on_the_way: Vec<RequestOnTheWay>,
-    /// The Instance Administrator's Username, whom Users tell when a download is stuck
-    pub instance_administrator: String,
 }
 
 /// A Completed Content Request that a User follows.
@@ -325,7 +323,6 @@ pub async fn list_for_user(
     .fetch_all(db)
     .await
     .context("failed to list a User's Content Requests")?;
-    let instance_administrator = instance_administrator::username(db).await?;
 
     // Only the incomplete ones' status comes from their downloads
     let incomplete_ids: Vec<_> = rows
@@ -334,11 +331,7 @@ pub async fn list_for_user(
         .map(|row| row.content_id)
         .collect();
     let furthest_downloads = source_requests::furthest_downloads(db, &incomplete_ids).await?;
-    let mut my_requests = MyRequests {
-        ready: Vec::new(),
-        on_the_way: Vec::new(),
-        instance_administrator,
-    };
+    let mut my_requests = MyRequests::default();
     for row in rows {
         let content = RequestedContent {
             id: row.content_id,

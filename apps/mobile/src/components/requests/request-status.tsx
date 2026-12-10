@@ -54,16 +54,9 @@ export function RequestStatusSymbol({
  * as "52% downloaded" or "3 of 10 episodes ready", with a bar under them while a Source downloads
  * it.
  */
-export function RequestStatus({
-  request,
-  instanceAdministrator,
-}: {
-  request: RequestOnTheWay;
-  /** The Instance Administrator's Username, whom the words name when the download is stuck */
-  instanceAdministrator: string;
-}) {
+export function RequestStatus({request}: {request: RequestOnTheWay}) {
   const onTheWayWords = useRequestOnTheWayWords();
-  const words = onTheWayWords(request, instanceAdministrator);
+  const words = onTheWayWords(request);
   const {status} = request;
   const percent = downloadedPercent(status);
 

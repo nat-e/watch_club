@@ -123,8 +123,6 @@ export interface MyRequestsScreen {
   ready: api.ReadyRequest[];
   /** The others: the Unseen first, then the last followed first */
   onTheWay: api.RequestOnTheWay[];
-  /** The Instance Administrator's Username, whom Users tell when a download is stuck */
-  instanceAdministrator: string;
   /** Loads them again, after they failed */
   retry: () => void;
 }
@@ -139,7 +137,6 @@ export function useMyRequests(): MyRequestsScreen {
     status: myRequests.data ? 'done' : myRequests.isError ? 'failed' : 'loading',
     ready: myRequests.data?.ready ?? [],
     onTheWay: myRequests.data?.on_the_way ?? [],
-    instanceAdministrator: myRequests.data?.instance_administrator ?? '',
     retry: () => {
       void myRequests.refetch();
     },
@@ -167,7 +164,6 @@ export async function markRequestsSeen(queryClient: QueryClient): Promise<void> 
     cached === undefined
       ? cached
       : {
-          ...cached,
           // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
           ready: cached.ready.map(request => ({...request, is_unseen: false})),
           on_the_way: cached.on_the_way.map(request => ({...request, is_unseen: false})),
@@ -223,21 +219,18 @@ export function useRequestStatusWords(): (status: api.ContentRequestStatus) => s
 
 /**
  * Returns the words My Requests shows for a Content Request on the way, as in the Phoenix app: a
- * longer message when it's not found or stuck, which names the Instance Administrator to tell, how
- * many of a TV Show's episodes are ready once some are, else its status's words.
+ * longer message when it's not found or stuck, which asks the User to tell the Instance
+ * Administrator, how many of a TV Show's episodes are ready once some are, else its status's words.
  */
-export function useRequestOnTheWayWords(): (
-  request: api.RequestOnTheWay,
-  instanceAdministrator: string,
-) => string {
+export function useRequestOnTheWayWords(): (request: api.RequestOnTheWay) => string {
   const {t} = useTranslation('core');
   const statusWords = useRequestStatusWords();
-  return (request, instanceAdministrator) => {
+  return request => {
     if (request.status.kind === 'not_found') {
       return t($ => $.core.myRequests.notFound);
     }
     if (request.status.kind === 'failed') {
-      return t($ => $.core.myRequests.stuck, {admin: instanceAdministrator});
+      return t($ => $.core.myRequests.stuck);
     }
 
     const episodes = request.episodes;

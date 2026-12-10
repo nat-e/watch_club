@@ -618,7 +618,6 @@ mod refresh {
     #[database_test]
     async fn brings_in_the_file_radarr_downloaded_and_completes_the_request(db: PgPool) {
         let db = watch_club::db::instrument(db);
-        support::create_instance_administrator(&db).await;
         let tmdb = FakeTmdb::start().await;
         tmdb.answer_fixtures().await;
         let user = support::create_user(&db, "remy").await;
@@ -666,7 +665,6 @@ mod refresh {
         db: PgPool,
     ) {
         let db = watch_club::db::instrument(db);
-        support::create_instance_administrator(&db).await;
         let hardcover = FakeHardcover::start().await;
         hardcover
             .answer("Book", fake_hardcover::fixture("book"))
@@ -752,7 +750,6 @@ mod refresh {
         db: PgPool,
     ) {
         let db = watch_club::db::instrument(db);
-        support::create_instance_administrator(&db).await;
         let user = support::create_user(&db, "remy").await;
         let folder = TempDir::new().unwrap();
         let sonarr = FakeServarr::sonarr().await;
@@ -871,7 +868,6 @@ mod refresh {
         db: PgPool,
     ) {
         let db = watch_club::db::instrument(db);
-        support::create_instance_administrator(&db).await;
         let requester = support::create_user(&db, "remy").await;
         let subscriber = support::create_user(&db, "colette").await;
         let content_id = create_amelie(&db).await;
@@ -899,7 +895,6 @@ mod refresh {
     #[database_test]
     async fn leaves_on_the_way_a_requested_movie_that_came_in_another_way(db: PgPool) {
         let db = watch_club::db::instrument(db);
-        support::create_instance_administrator(&db).await;
         let user = support::create_user(&db, "remy").await;
         let content_id = create_amelie(&db).await;
         request(&db, &user, content_id).await;
@@ -944,7 +939,6 @@ mod my_requests {
     #[database_test]
     async fn lists_the_ready_requests_then_those_on_the_way_the_last_followed_first(db: PgPool) {
         let db = watch_club::db::instrument(db);
-        support::create_instance_administrator(&db).await;
         let user = support::create_user(&db, "remy").await;
         let mut content_ids = Vec::new();
         for (tmdb_id, title) in [("1", "Alien"), ("2", "Brazil"), ("3", "Casablanca")] {
@@ -968,7 +962,6 @@ mod my_requests {
     #[database_test]
     async fn lists_the_unseen_requests_first(db: PgPool) {
         let db = watch_club::db::instrument(db);
-        support::create_instance_administrator(&db).await;
         let user = support::create_user(&db, "remy").await;
         let alien = support::create_content(&db, ContentType::Movie, "1", "Alien", None).await;
         request(&db, &user, alien).await;
@@ -989,7 +982,6 @@ mod my_requests {
     #[database_test]
     async fn no_request_is_unseen_once_the_user_saw_them(db: PgPool) {
         let db = watch_club::db::instrument(db);
-        support::create_instance_administrator(&db).await;
         let user = support::create_user(&db, "remy").await;
         let content_id = create_amelie(&db).await;
         request(&db, &user, content_id).await;
@@ -1006,7 +998,6 @@ mod my_requests {
     #[database_test]
     async fn leaves_out_a_request_the_user_stopped_getting_notified_about(db: PgPool) {
         let db = watch_club::db::instrument(db);
-        support::create_instance_administrator(&db).await;
         let requester = support::create_user(&db, "remy").await;
         let subscriber = support::create_user(&db, "colette").await;
         let content_id = create_amelie(&db).await;
@@ -1017,15 +1008,13 @@ mod my_requests {
             .await
             .unwrap();
 
-        let requesters = list(&db, &requester).await;
-        assert_eq!((requesters.ready, requesters.on_the_way), (vec![], vec![]));
+        assert_eq!(list(&db, &requester).await, MyRequests::default());
         assert_eq!(list(&db, &subscriber).await.on_the_way.len(), 1);
     }
 
     #[database_test]
     async fn counts_a_tv_shows_aired_episodes_and_those_in_the_library(db: PgPool) {
         let db = watch_club::db::instrument(db);
-        support::create_instance_administrator(&db).await;
         let user = support::create_user(&db, "remy").await;
         let content_id = create_chernobyl(&db).await;
         let episodes = support::add_episodes(
@@ -1066,6 +1055,5 @@ mod my_requests {
             my_requests.on_the_way[0].episodes,
             Some(EpisodeCounts { aired: 3, ready: 2 })
         );
-        assert_eq!(my_requests.instance_administrator, "admin");
     }
 }

@@ -25,7 +25,7 @@ import {ScrollRow} from '@/components/scroll-row';
 export default function MyRequests() {
   const {t} = useTranslation('core');
   const queryClient = useQueryClient();
-  const {status, ready, onTheWay, instanceAdministrator, retry} = useMyRequests();
+  const {status, ready, onTheWay, retry} = useMyRequests();
   useFocusEffect(
     useCallback(
       () => () => {
@@ -71,9 +71,7 @@ export default function MyRequests() {
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerClassName="gap-6 py-4">
       {ready.length > 0 && <ReadyToWatch requests={ready} />}
-      {onTheWay.length > 0 && (
-        <OnTheWay requests={onTheWay} instanceAdministrator={instanceAdministrator} />
-      )}
+      {onTheWay.length > 0 && <OnTheWay requests={onTheWay} />}
     </ScrollView>
   );
 }
@@ -123,14 +121,7 @@ function ReadyToWatch({requests}: {requests: ReadyRequest[]}) {
  * stops getting notified about each. Those followed since they last opened My Requests lead, with a
  * New badge.
  */
-function OnTheWay({
-  requests,
-  instanceAdministrator,
-}: {
-  requests: RequestOnTheWay[];
-  /** The Instance Administrator's Username, whom a stuck request's words name */
-  instanceAdministrator: string;
-}) {
+function OnTheWay({requests}: {requests: RequestOnTheWay[]}) {
   const {t} = useTranslation('core');
   return (
     <View className="gap-1">
@@ -154,7 +145,7 @@ function OnTheWay({
                 </Text>
                 {request.is_unseen && <NewBadge />}
               </View>
-              <RequestStatus request={request} instanceAdministrator={instanceAdministrator} />
+              <RequestStatus request={request} />
             </View>
           </Pressable>
           <StopGettingNotifiedButton content={request.content} />
