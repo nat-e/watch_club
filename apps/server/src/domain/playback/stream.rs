@@ -252,6 +252,7 @@ impl PlayingStream {
             file: self.source.file.clone(),
             stream_index: self.source.stream_index,
             output: self.source.output.clone(),
+            format: self.id.format(),
             segments: self.source.segments.clone(),
             segment,
             runs_folder: self.runs_folder.clone(),

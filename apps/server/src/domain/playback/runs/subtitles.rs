@@ -38,7 +38,7 @@ pub(super) async fn make_segment(
     let cues = tokio::fs::read_to_string(&converted)
         .await
         .context("failed to read the subtitles ffmpeg converted")?;
-    let segment = stream_path::segment_path(plan.output.format(), folder, plan.segment);
+    let segment = stream_path::segment_path(plan.format, folder, plan.segment);
     tokio::fs::write(&segment, webvtt_segment(&cues))
         .await
         .context("failed to write a subtitle segment")?;
@@ -132,7 +132,7 @@ mod tests {
     use tokio_util::sync::CancellationToken;
 
     use super::{
-        super::{RunOutput, Segments},
+        super::{RunOutput, Segments, stream_path::SegmentFormat},
         *,
     };
     use crate::domain::library::media_files::MediaFileId;
@@ -145,6 +145,7 @@ mod tests {
             file: PathBuf::from("/movies/film.fr.srt"),
             stream_index: 0,
             output: RunOutput::Subtitles,
+            format: SegmentFormat::WebVtt,
             segments: Segments::of_subtitles(&video),
             segment,
             runs_folder: PathBuf::from("/cache/runs"),

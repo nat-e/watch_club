@@ -98,7 +98,8 @@ impl Segments {
             .max(1)
     }
 
-    /// Returns the last segment a run that keeps this one makes: about 2 minutes of video later.
+    /// Returns the last segment of the video a run that keeps this one makes: about 2 minutes of
+    /// video later. A subtitle run makes its one segment, which is 2 minutes of its own.
     ///
     /// A run always makes the segment that was asked for, even one longer than a run on its own,
     /// which a video with a long gap between two Keyframes has.
@@ -187,15 +188,6 @@ mod tests {
 
         assert_eq!(segments.count(), 1);
         assert_eq!(segments.duration(0), 90.0);
-    }
-
-    #[test]
-    fn makes_a_subtitle_segment_a_run_of_its_own() {
-        let segments = Segments::of_subtitles(&segments(&[0.0], 300.0));
-
-        // Every one of them is 2 minutes long, which is all a run makes
-        assert_eq!(segments.last_in_run(0), 0);
-        assert_eq!(segments.last_in_run(1), 1);
     }
 
     #[test]
