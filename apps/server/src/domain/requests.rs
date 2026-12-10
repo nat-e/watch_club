@@ -161,29 +161,31 @@ pub async fn availability_by_content(
     user_id: UserId,
     content_ids: &[ContentId],
 ) -> Result<HashMap<ContentId, Availability>, AvailabilityError> {
-    let facts = ContentFacts::read_for_contents(db, user_id, content_ids).await?;
+    let contents = AvailabilityRow::read_for_contents(db, user_id, content_ids).await?;
     // WatchClub never deletes a Content, so an ID it doesn't have comes from a bug in the app
     let asked_content_ids: HashSet<ContentId> = content_ids.iter().copied().collect();
-    if facts.len() < asked_content_ids.len() {
+    if contents.len() < asked_content_ids.len() {
         return Err(AvailabilityError::UnknownContent);
     }
 
-    // Only the Content Requests the User follows show how far their download got
-    let downloading_ids: Vec<ContentId> = facts
+    // Only the Content Requests the User follows show how far their download got, and only while
+    // their Content isn't in the Library, where the button offers Play instead
+    let downloading_content_ids: Vec<ContentId> = contents
         .iter()
-        .filter(|(_, facts)| facts.shows_download_progress())
+        .filter(|(_, content)| content.followed_request.is_some() && !content.is_in_library)
         .map(|(content_id, _)| *content_id)
         .collect();
-    let furthest_downloads = source_requests::furthest_downloads(db, &downloading_ids).await?;
+    let furthest_downloads =
+        source_requests::furthest_downloads(db, &downloading_content_ids).await?;
 
     let now = Timestamp::now();
-    let availabilities = facts
+    let availabilities = contents
         .into_iter()
-        .map(|(content_id, facts)| {
+        .map(|(content_id, content)| {
             let furthest_download = furthest_downloads.get(&content_id).copied();
             (
                 content_id,
-                facts.decide_availability(furthest_download, now),
+                Availability::decide(now, content, furthest_download),
             )
         })
         .collect();
@@ -202,10 +204,10 @@ pub async fn request_content(
     content_id: ContentId,
 ) -> Result<(), RequestContentError> {
     let db = &context.db;
-    let facts = ContentFacts::read_for_content(db, user_id, content_id)
+    let content_to_request = AvailabilityRow::read_for_content(db, user_id, content_id)
         .await?
         .ok_or(RequestContentError::NotFound)?;
-    if !facts.can_be_requested() {
+    if !can_request_content(content_to_request) {
         return Err(RequestContentError::NotRequestable);
     }
 
@@ -373,12 +375,17 @@ pub async fn list_for_user(
                 is_unseen: row.is_unseen,
             });
         } else {
-            let facts = StatusFacts {
+            let followed_request = FollowedRequest {
                 requested_at: row.requested_at.to_jiff(),
                 is_completed: false,
-                release_date: row.release_date.map(jiff_sqlx::Date::to_jiff),
-                furthest_download: furthest_downloads.get(&row.content_id).copied(),
             };
+            let status = ContentRequestStatus::at(
+                now,
+                followed_request,
+                row.release_date.map(jiff_sqlx::Date::to_jiff),
+                furthest_downloads.get(&row.content_id).copied(),
+            );
+
             let episodes = if row.content_type == ContentType::TvShow {
                 Some(EpisodeCounts {
                     aired: episode_count(row.aired_episode_count)?,
@@ -389,7 +396,7 @@ pub async fn list_for_user(
             };
             my_requests.on_the_way.push(RequestOnTheWay {
                 content,
-                status: facts.status(now),
+                status,
                 is_unseen: row.is_unseen,
                 episodes,
             });
@@ -535,10 +542,9 @@ pub(super) fn publish_availability_changes(context: &AppContext, content_ids: &[
     }
 }
 
-/// What a Content's page shows a User, and whether they can request it, depend on, as the database
-/// has it.
+/// A Content and the Content Request the User follows, as the database has them.
 #[derive(Clone, Copy, Debug)]
-struct ContentFacts {
+struct AvailabilityRow {
     content_type: ContentType,
     /// The day it comes out, when its Metadata Provider knows it
     release_date: Option<Date>,
@@ -548,14 +554,14 @@ struct ContentFacts {
     followed_request: Option<FollowedRequest>,
 }
 
-/// A Content Request that a User follows, as `ContentFacts` reads it.
+/// A Content Request that a User follows: what its status comes from.
 #[derive(Clone, Copy, Debug)]
 struct FollowedRequest {
     requested_at: Timestamp,
     is_completed: bool,
 }
 
-impl ContentFacts {
+impl AvailabilityRow {
     /// Returns what the database has of each of the Contents for the User, by Content. It leaves
     /// out the IDs that aren't Contents.
     async fn read_for_contents(
@@ -587,7 +593,7 @@ impl ContentFacts {
         .await
         .context("failed to read Contents and their Content Requests")?;
 
-        let facts = rows.into_iter().map(|row| {
+        let contents = rows.into_iter().map(|row| {
             let followed_request =
                 row.requested_at
                     .filter(|_| row.is_subscriber)
@@ -595,15 +601,15 @@ impl ContentFacts {
                         requested_at: requested_at.to_jiff(),
                         is_completed: row.completed_at.is_some(),
                     });
-            let facts = Self {
+            let content = Self {
                 content_type: row.content_type,
                 release_date: row.release_date.map(jiff_sqlx::Date::to_jiff),
                 is_in_library: row.is_in_library,
                 followed_request,
             };
-            (row.id, facts)
+            (row.id, content)
         });
-        Ok(facts.collect())
+        Ok(contents.collect())
     }
 
     /// Returns what the database has of the Content for the User, or None when there's no such
@@ -613,93 +619,85 @@ impl ContentFacts {
         user_id: UserId,
         content_id: ContentId,
     ) -> anyhow::Result<Option<Self>> {
-        let mut facts = Self::read_for_contents(db, user_id, &[content_id]).await?;
-        Ok(facts.remove(&content_id))
+        let mut contents = Self::read_for_contents(db, user_id, &[content_id]).await?;
+        Ok(contents.remove(&content_id))
     }
+}
 
-    /// Returns what the Content's Play or Request button offers the User at `now`, from how far
-    /// its download got when they follow its Content Request.
-    fn decide_availability(
-        self,
-        furthest_download: Option<DownloadState>,
+impl Availability {
+    /// Returns what the Content's Play or Request button offers the User at `now`, where
+    /// `furthest_download` is how far the download of the Content Request they follow got.
+    fn decide(
         now: Timestamp,
-    ) -> Availability {
-        if self.is_in_library {
-            return Availability::InLibrary;
+        content: AvailabilityRow,
+        furthest_download: Option<DownloadState>,
+    ) -> Self {
+        if content.is_in_library {
+            return Self::InLibrary;
         }
 
-        if let Some(followed) = self.followed_request {
-            let status_facts = StatusFacts {
-                requested_at: followed.requested_at,
-                is_completed: followed.is_completed,
-                release_date: self.release_date,
+        if let Some(followed_request) = content.followed_request {
+            let status = ContentRequestStatus::at(
+                now,
+                followed_request,
+                content.release_date,
                 furthest_download,
-            };
-            return Availability::Requested {
-                status: status_facts.status(now),
-            };
+            );
+            return Self::Requested { status };
         }
 
-        if self.can_be_requested() {
-            Availability::Requestable
+        if can_request_content(content) {
+            Self::Requestable
         } else {
-            Availability::Unrequestable
+            Self::Unrequestable
         }
-    }
-
-    /// Returns whether the Content's button shows how far its download got: the User follows its
-    /// Content Request, and it isn't in the Library, where the button offers Play instead.
-    const fn shows_download_progress(&self) -> bool {
-        self.followed_request.is_some() && !self.is_in_library
-    }
-
-    /// Returns whether a User can request the Content: one that isn't in the Library, of a type an
-    /// app downloads, Movies, TV Shows and Books.
-    const fn can_be_requested(&self) -> bool {
-        ServarrAppKind::downloader_of_requested(self.content_type).is_some() && !self.is_in_library
     }
 }
 
-/// What a Content Request's status comes from, as the database has it.
-#[derive(Clone, Copy, Debug)]
-struct StatusFacts {
-    requested_at: Timestamp,
-    is_completed: bool,
-    /// The day its Content comes out, when its Metadata Provider knows it
-    release_date: Option<Date>,
-    /// The Download State of its Source Request that got furthest, when a Source shows one
-    furthest_download: Option<DownloadState>,
+/// Returns whether a User can request the Content: one that isn't in the Library, of a type an app
+/// downloads, Movies, TV Shows and Books.
+const fn can_request_content(content: AvailabilityRow) -> bool {
+    ServarrAppKind::downloader_of_requested(content.content_type).is_some()
+        && !content.is_in_library
 }
 
-impl StatusFacts {
-    /// Returns the Content Request Status at `now`: Completed, else from the download that got
-    /// furthest, else Not Released before its Content's release date, else Searching for the first
-    /// 5 minutes of the request, and Not Found after.
-    fn status(&self, now: Timestamp) -> ContentRequestStatus {
-        if self.is_completed {
-            return ContentRequestStatus::Completed;
+impl ContentRequestStatus {
+    /// Returns how far the Content Request got at `now`: Completed, else from the download that
+    /// got furthest, else Not Released before its Content's release date, else Searching for the
+    /// first 5 minutes of the request, and Not Found after.
+    ///
+    /// `release_date` is its Content's, when its Metadata Provider knows it, and
+    /// `furthest_download` the Download State of its Source Request that got furthest.
+    fn at(
+        now: Timestamp,
+        request: FollowedRequest,
+        release_date: Option<Date>,
+        furthest_download: Option<DownloadState>,
+    ) -> Self {
+        if request.is_completed {
+            return Self::Completed;
         }
 
-        match self.furthest_download {
-            Some(DownloadState::Downloaded) => return ContentRequestStatus::Importing,
+        match furthest_download {
+            Some(DownloadState::Downloaded) => return Self::Importing,
             Some(DownloadState::Downloading { percent }) => {
-                return ContentRequestStatus::Downloading { percent };
+                return Self::Downloading { percent };
             }
-            Some(DownloadState::NeedsAttention) => return ContentRequestStatus::Failed,
+            Some(DownloadState::NeedsAttention) => return Self::Failed,
             None => {}
         }
 
         let today = now.to_zoned(TimeZone::UTC).date();
-        if let Some(release_date) = self.release_date
+        if let Some(release_date) = release_date
             && release_date > today
         {
-            return ContentRequestStatus::NotReleased { release_date };
+            return Self::NotReleased { release_date };
         }
 
-        if self.requested_at > now - SEARCHING_FOR {
-            ContentRequestStatus::Searching
+        if request.requested_at > now - SEARCHING_FOR {
+            Self::Searching
         } else {
-            ContentRequestStatus::NotFound
+            Self::NotFound
         }
     }
 }
@@ -710,77 +708,91 @@ mod tests {
 
     const NOW: &str = "2026-12-08T12:00:00Z";
 
-    fn facts(requested_minutes_ago: i64) -> StatusFacts {
-        StatusFacts {
+    /// Returns a Content Request that the User followed that many minutes before `NOW`, which no
+    /// Source downloaded yet.
+    fn request_made(requested_minutes_ago: i64) -> FollowedRequest {
+        FollowedRequest {
             requested_at: NOW.parse::<Timestamp>().unwrap()
                 - SignedDuration::from_mins(requested_minutes_ago),
             is_completed: false,
-            release_date: None,
-            furthest_download: None,
         }
     }
 
-    fn status(facts: StatusFacts) -> ContentRequestStatus {
-        facts.status(NOW.parse().unwrap())
+    /// Returns how far the Content Request got at `NOW`.
+    fn status_now(
+        request: FollowedRequest,
+        release_date: Option<Date>,
+        furthest_download: Option<DownloadState>,
+    ) -> ContentRequestStatus {
+        ContentRequestStatus::at(
+            NOW.parse().unwrap(),
+            request,
+            release_date,
+            furthest_download,
+        )
     }
 
     #[test]
     fn a_new_request_is_searching_for_5_minutes_then_not_found() {
-        assert_eq!(status(facts(4)), ContentRequestStatus::Searching);
-        assert_eq!(status(facts(5)), ContentRequestStatus::NotFound);
+        assert_eq!(
+            status_now(request_made(4), None, None),
+            ContentRequestStatus::Searching
+        );
+        assert_eq!(
+            status_now(request_made(5), None, None),
+            ContentRequestStatus::NotFound
+        );
     }
 
     #[test]
     fn a_request_is_not_released_before_its_release_date() {
-        let release_date = "2026-12-09".parse().unwrap();
-        let tomorrow = StatusFacts {
-            release_date: Some(release_date),
-            ..facts(60)
-        };
-        let today = StatusFacts {
-            release_date: Some("2026-12-08".parse().unwrap()),
-            ..facts(60)
-        };
+        let tomorrow: Date = "2026-12-09".parse().unwrap();
+        let today: Date = "2026-12-08".parse().unwrap();
 
         assert_eq!(
-            status(tomorrow),
-            ContentRequestStatus::NotReleased { release_date }
+            status_now(request_made(60), Some(tomorrow), None),
+            ContentRequestStatus::NotReleased {
+                release_date: tomorrow
+            }
         );
-        assert_eq!(status(today), ContentRequestStatus::NotFound);
+        assert_eq!(
+            status_now(request_made(60), Some(today), None),
+            ContentRequestStatus::NotFound
+        );
     }
 
     #[test]
     fn a_download_decides_the_status_even_before_the_release_date() {
-        let downloading = StatusFacts {
-            release_date: Some("2027-01-01".parse().unwrap()),
-            furthest_download: Some(DownloadState::Downloading { percent: 52 }),
-            ..facts(60)
-        };
-        let downloaded = StatusFacts {
-            furthest_download: Some(DownloadState::Downloaded),
-            ..facts(60)
-        };
-        let stuck = StatusFacts {
-            furthest_download: Some(DownloadState::NeedsAttention),
-            ..facts(1)
-        };
+        let next_year: Date = "2027-01-01".parse().unwrap();
 
         assert_eq!(
-            status(downloading),
+            status_now(
+                request_made(60),
+                Some(next_year),
+                Some(DownloadState::Downloading { percent: 52 })
+            ),
             ContentRequestStatus::Downloading { percent: 52 }
         );
-        assert_eq!(status(downloaded), ContentRequestStatus::Importing);
-        assert_eq!(status(stuck), ContentRequestStatus::Failed);
+        assert_eq!(
+            status_now(request_made(60), None, Some(DownloadState::Downloaded)),
+            ContentRequestStatus::Importing
+        );
+        assert_eq!(
+            status_now(request_made(1), None, Some(DownloadState::NeedsAttention)),
+            ContentRequestStatus::Failed
+        );
     }
 
     #[test]
     fn a_completed_request_stays_completed() {
-        let completed = StatusFacts {
+        let completed = FollowedRequest {
             is_completed: true,
-            furthest_download: Some(DownloadState::NeedsAttention),
-            ..facts(60)
+            ..request_made(60)
         };
 
-        assert_eq!(status(completed), ContentRequestStatus::Completed);
+        assert_eq!(
+            status_now(completed, None, Some(DownloadState::NeedsAttention)),
+            ContentRequestStatus::Completed
+        );
     }
 }
