@@ -7,6 +7,7 @@ use icu_locale::{
         DisplayNamesPreferences, LanguageIdentifierDisplayName,
         LanguageIdentifierDisplayNameOptions,
     },
+    subtags::{Language, Region},
 };
 
 use super::{
@@ -90,10 +91,11 @@ fn preferred_audio_track<'a>(
     preferences: &UserPreferences,
     original_language: Option<&str>,
 ) -> Option<&'a AudioTrack> {
-    let wanted = match preferences.audio_language.track_language() {
-        Some(language) => Some(language.code()),
-        None => original_language,
-    };
+    let wanted = preferences
+        .audio_language
+        .track_language()
+        .map(TrackLanguage::code)
+        .or(original_language);
 
     // A commentary or an audio description only plays when the file holds nothing else
     let dialogue: Vec<&AudioTrack> = tracks
@@ -119,13 +121,12 @@ fn preferred_audio_track<'a>(
         .or_else(|| choices.first().copied())
 }
 
-/// Returns whether the Audio Track is in this language, as ISO 639-1 codes compare: a track whose
+/// Returns whether the Audio Track is in this language, whatever their regions: a track whose
 /// language the file leaves out is in the Content's original language.
 fn speaks(track: &AudioTrack, language: &str, original_language: Option<&str>) -> bool {
     match track.language.as_deref() {
-        Some(track_language) => base_language(track_language) == base_language(language),
-        None => original_language
-            .is_some_and(|original| base_language(original) == base_language(language)),
+        Some(track_language) => same_language(track_language, language),
+        None => original_language.is_some_and(|original| same_language(original, language)),
     }
 }
 
@@ -203,23 +204,28 @@ fn preferred_text_track<'a>(
             .any(|language| same_language(audio, language.code()))
     });
 
-    let in_language = |language: &str, forced: bool| {
+    // The choice the Player starts with among those reading a language: the one of the User's
+    // region, regular or forced
+    let choice_where = |language: &str, is_wanted: fn(&TextTrack) -> bool| {
         let reading: Vec<&TextTrack> = choices
             .iter()
-            .filter(|choice| choice.is_forced == forced && reads(choice, language))
+            .filter(|choice| reads(choice, language) && is_wanted(choice))
             .collect();
         in_the_users_region(&reading, preferences.locale)
     };
+    let regular_in = |language: &str| choice_where(language, |choice| !choice.is_forced);
+    let forced_in = |language: &str| choice_where(language, |choice| choice.is_forced);
+
     if let Some(wanted) = wanted
         && !watches_without_subtitles
-        && let Some(choice) = in_language(wanted, false)
+        && let Some(choice) = regular_in(wanted)
     {
         return Some(choice);
     }
 
     wanted
-        .and_then(|wanted| in_language(wanted, true))
-        .or_else(|| audio_language.and_then(|audio| in_language(audio, true)))
+        .and_then(forced_in)
+        .or_else(|| audio_language.and_then(forced_in))
 }
 
 /// Returns the Text Track the Player starts with among those reading the same language, such as
@@ -231,7 +237,7 @@ fn in_the_users_region<'a>(tracks: &[&'a TextTrack], locale: Locale) -> Option<&
             .language
             .as_deref()
             .and_then(region_of)
-            .is_some_and(|region| region.eq_ignore_ascii_case(locale.country()))
+            .is_some_and(|region| region.as_str() == locale.country())
     });
     let without_a_region = tracks
         .iter()
@@ -244,9 +250,11 @@ fn in_the_users_region<'a>(tracks: &[&'a TextTrack], locale: Locale) -> Option<&
 }
 
 /// Returns the region of a language tag, such as `CA` for `fr-CA`, or None when it names none, as
-/// `fr` and `zh-Hans` do: a region is its two-letter part, after its language and script.
-fn region_of(tag: &str) -> Option<&str> {
-    tag.split(['-', '_']).skip(1).find(|part| part.len() == 2)
+/// `fr` and `zh-Hans` do.
+fn region_of(tag: &str) -> Option<Region> {
+    tag.parse::<LanguageIdentifier>()
+        .ok()
+        .and_then(|tag| tag.region)
 }
 
 /// Returns whether the Player can show the Text Track: its subtitles are text, not pictures.
@@ -291,7 +299,18 @@ fn reads(track: &TextTrack, language: &str) -> bool {
 /// Returns whether the two language tags are the same language, whatever their regions, such as
 /// `fr-CA` and `fr`.
 fn same_language(tag: &str, other: &str) -> bool {
-    base_language(tag) == base_language(other)
+    match (language_of(tag), language_of(other)) {
+        (Some(language), Some(other_language)) => language == other_language,
+        // A tag ICU reads as no language, which a file's wrong metadata gives, is in none
+        _ => false,
+    }
+}
+
+/// Returns the language a tag reads in, without its script and region, such as `fr` for `fr-CA`.
+fn language_of(tag: &str) -> Option<Language> {
+    tag.parse::<LanguageIdentifier>()
+        .ok()
+        .map(|tag| tag.language)
 }
 
 /// Returns the name of the Text Track Choice in the Locale, as the Player's subtitle menu shows
@@ -323,11 +342,6 @@ const fn sdh_name(locale: Locale) -> &'static str {
         Locale::EnUs => "SDH",
         Locale::FrFr => "SME",
     }
-}
-
-/// Returns a language tag without its region or script, such as `fr` for `fr-CA`.
-fn base_language(tag: &str) -> &str {
-    tag.split(['-', '_']).next().unwrap_or(tag)
 }
 
 /// Returns the name of the Audio Track in the Locale, as the Player's audio menu shows it, such as
