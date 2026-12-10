@@ -108,24 +108,31 @@ pub(super) fn qualities(video: &MediaFileVideo) -> Vec<Quality> {
         });
     }
 
-    // Devices that don't decode the Original need H.264: the one Quality every player reads. It
-    // keeps the Original's height, up to 1080p, and twice its bit rate keeps its detail
+    // Devices that don't decode the Original need H.264: the one Quality every player reads, at
+    // the Original's height, up to 1080p
     let plays_as_h264 = original.is_some() && video_track.codec == "h264";
-    let tallest_h264_height = if plays_as_h264 {
-        video_track.height
-    } else {
-        let height = video_track.height.min(MAX_ENCODED_HEIGHT);
-        let bit_rate = source_bit_rate(video_track, video.bit_rate)
+    let encoded_height = video_track.height.min(MAX_ENCODED_HEIGHT);
+    if !plays_as_h264 {
+        let twice_the_original_bit_rate = source_bit_rate(video_track, video.bit_rate)
             .saturating_mul(2)
             .clamp(MIN_ENCODED_BIT_RATE, MAX_ENCODED_BIT_RATE);
-        qualities.push(encoded(video_track, height, bit_rate));
-        height
-    };
+        qualities.push(encoded(
+            video_track,
+            encoded_height,
+            twice_the_original_bit_rate,
+        ));
+    }
 
-    // The lower Qualities, which a player switches down to when its connection slows
-    for (height, bit_rate) in LOWER_QUALITIES {
-        if height < tallest_h264_height {
-            qualities.push(encoded(video_track, height, bit_rate));
+    // The lower Qualities, which a player switches down to when its connection slows: the rungs
+    // below the shortest Quality the file already offers
+    let shortest_quality_height = if plays_as_h264 {
+        video_track.height
+    } else {
+        encoded_height
+    };
+    for (height, target_bit_rate) in LOWER_QUALITIES {
+        if height < shortest_quality_height {
+            qualities.push(encoded(video_track, height, target_bit_rate));
         }
     }
 
