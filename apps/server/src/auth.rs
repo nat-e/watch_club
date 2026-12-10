@@ -8,13 +8,13 @@
 use std::{convert::Infallible, future};
 
 use axum::{
-    extract::{FromRef, FromRequestParts, OptionalFromRequestParts, Path, Query},
+    extract::{FromRef, FromRequestParts, OptionalFromRequestParts, Path},
     http::{StatusCode, request::Parts},
     response::{IntoResponse, Response},
 };
 use axum_extra::{
     extract::{
-        CookieJar,
+        CookieJar, Query,
         cookie::{Cookie, SameSite},
     },
     headers::{Authorization, HeaderMapExt, authorization::Bearer},
@@ -140,7 +140,9 @@ pub(crate) fn mint_stream_token(
 /// the signed-in User it was minted for, the Media File it asks for, and the token itself, which
 /// the playlists write into the URLs they answer with.
 ///
-/// Requests whose token isn't the Media File's, or whose session ended, fail with a 401.
+/// A request without a token, or whose path names no Media File, fails with the API's 400, as any
+/// malformed request does. One whose token isn't the Media File's, or whose session ended, fails
+/// with a 401.
 pub(crate) struct StreamRequest {
     pub(crate) user: CurrentUser,
     pub(crate) media_file_id: MediaFileId,
@@ -155,15 +157,16 @@ where
     type Rejection = Response;
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Response> {
-        // Players show their own error, so a stream request answers without a body
+        // Players show their own error, so a token a stream request can't be served with answers
+        // without a body
         let unauthorized = || StatusCode::UNAUTHORIZED.into_response();
 
         let query = Query::<StreamTokenQuery>::from_request_parts(parts, state)
             .await
-            .map_err(|_| unauthorized())?;
+            .map_err(|rejection| ApiError::from(rejection).into_response())?;
         let path = <Path<StreamMediaFile> as FromRequestParts<S>>::from_request_parts(parts, state)
             .await
-            .map_err(|_| unauthorized())?;
+            .map_err(|rejection| ApiError::from(rejection).into_response())?;
         let key = EncryptionKey::from_ref(state);
         let (session_id, media_file_id) =
             read_stream_token(&key, &query.token).ok_or_else(unauthorized)?;

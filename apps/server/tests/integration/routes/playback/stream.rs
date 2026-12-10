@@ -205,7 +205,7 @@ async fn cuts_a_file_whose_times_start_late_where_its_playlist_says(db: PgPool) 
 }
 
 #[database_test]
-async fn refuses_a_stream_request_without_a_token(db: PgPool) {
+async fn answers_a_stream_request_without_a_token_with_a_bad_request(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
     let (media_file_id, _) = save_video(&db, videos::long_mkv()).await;
@@ -218,7 +218,8 @@ async fn refuses_a_stream_request_without_a_token(db: PgPool) {
         ))
         .await;
 
-    assert_eq!(response.status, StatusCode::UNAUTHORIZED, "{response:?}");
+    assert_eq!(response.status, StatusCode::BAD_REQUEST, "{response:?}");
+    assert_eq!(response.body["code"], "invalid_request", "{response:?}");
 }
 
 #[database_test]
