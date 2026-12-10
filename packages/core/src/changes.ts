@@ -52,6 +52,7 @@ export function listenToChanges(
     silenceTimer = setTimeout(reopenLater, SILENCE_TIMEOUT_MS);
   }
 
+  /** Closes the stream and forgets what it was waiting for. */
   function close() {
     clearTimeout(silenceTimer);
     clearTimeout(retryTimer);
@@ -59,11 +60,17 @@ export function listenToChanges(
     stream = null;
   }
 
+  /** Opens the stream, and reloads what the app shows as it reads from it. */
   function open() {
     if (isStopped) {
       return;
     }
+
     stream = new EventSource(`${baseUrl}${CHANGES_PATH}`, {fetch});
+    // From the attempt on, so that an Instance that takes the request without answering it is
+    // given up on as a silent stream is
+    awaitNextEvent();
+
     stream.addEventListener('open', () => {
       failures = 0;
       // Whatever the app missed while the stream was closed: only what's on screen reloads
@@ -75,8 +82,12 @@ export function listenToChanges(
       reloadChanged(queryClient, String(event.data));
     });
     // The API's sign that the stream is alive, every 15 seconds
-    stream.addEventListener('ping', awaitNextEvent);
-    stream.addEventListener('error', reopenLater);
+    stream.addEventListener('ping', () => {
+      awaitNextEvent();
+    });
+    stream.addEventListener('error', () => {
+      reopenLater();
+    });
   }
 
   open();

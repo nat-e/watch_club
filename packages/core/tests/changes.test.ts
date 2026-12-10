@@ -46,8 +46,12 @@ function fakeChangesApi(): FakeApi {
       });
       answer(new Response(body, {status: 200, headers: {'content-type': 'text/event-stream'}}));
       return {
-        send: event => lines?.enqueue(new TextEncoder().encode(event)),
-        end: () => lines?.close(),
+        send: event => {
+          lines?.enqueue(new TextEncoder().encode(event));
+        },
+        end: () => {
+          lines?.close();
+        },
       };
     },
     async refuseNext(): Promise<void> {
