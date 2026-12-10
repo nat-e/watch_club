@@ -321,13 +321,19 @@ export interface ContentPlaylistChecks {
    * The Playlists the User can add the Content to, theirs first, then the shared ones they can
    * Edit, each with its checkbox
    */
-  playlists: {playlist: api.Playlist; check: HoldToggle}[];
+  playlists: PlaylistCheck[];
   /** Adds the Content to the Playlist, or removes it while the Playlist holds it */
   toggle: (playlistId: string) => void;
 }
 
+/** A Playlist in Add to playlist, and its checkbox. */
+export interface PlaylistCheck {
+  playlist: api.Playlist;
+  check: HoldToggle;
+}
+
 /** A Content as Add to playlist names it, with its ID in WatchClub. */
-interface ContentToCheck extends api.ExternalContentId {
+export interface ContentToCheck extends api.ExternalContentId {
   id: string;
   title: string;
 }
@@ -412,14 +418,10 @@ interface HoldChanges {
   stateOf: (
     playlistId: string,
     content: ContentToHold,
-    heldContentId: string | null | undefined,
+    heldContentId?: string | null,
   ) => HoldToggle;
   /** Adds the Content to the Playlist, or removes it, unless the toggle is disabled */
-  toggle: (
-    playlistId: string,
-    content: ContentToHold,
-    heldContentId: string | null | undefined,
-  ) => void;
+  toggle: (playlistId: string, content: ContentToHold, heldContentId?: string | null) => void;
 }
 
 /** Returns how toggles change whether Playlists hold Contents, one change at a time. */
@@ -461,12 +463,15 @@ function useHoldChange(onFailed: (message: string) => void): HoldChanges {
         return;
       }
       setChange({playlistId, contentKey, adds: true});
+      // Without its title, which the API doesn't take
+      const externalContentId: api.ExternalContentId = {
+        // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+        content_type: content.content_type,
+        external_id: content.external_id,
+        // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+      };
       add.mutate(
-        // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-        {
-          playlistId,
-          content: {content_type: content.content_type, external_id: content.external_id},
-        },
+        {playlistId, content: externalContentId},
         {
           onError: () => {
             onFailed(t($ => $.core.playlists.addFailed, {title: content.title}));
