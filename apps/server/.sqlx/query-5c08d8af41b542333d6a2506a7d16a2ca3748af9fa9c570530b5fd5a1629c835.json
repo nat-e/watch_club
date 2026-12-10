@@ -1,0 +1,63 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT u.id, u.username, a.access AS \"access?\"\n        FROM users u\n        LEFT JOIN playlist_accesses a ON a.playlist_id = $1 AND a.user_id = u.id\n        WHERE u.id <> $2\n        ORDER BY a.access IS NULL, u.username\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "username",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "access?",
+        "type_info": {
+          "Custom": {
+            "name": "playlist_access",
+            "kind": {
+              "Enum": [
+                "view",
+                "edit"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "playlist_accesses",
+            "name": "access"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "5c08d8af41b542333d6a2506a7d16a2ca3748af9fa9c570530b5fd5a1629c835"
+}

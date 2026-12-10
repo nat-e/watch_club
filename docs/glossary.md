@@ -224,6 +224,48 @@ The WatchClub interface where the **Instance Administrator** looks through every
 - A **Text Track** in a video is forced when its title says Forced or Signs, and full when it says Full or Complet. Otherwise, one its file flags forced is forced when it has fewer than 5 lines per minute of the video, a count mkvmerge writes in the file, and without a count, when an **Audio Track** is in its language
 - A **Subtitle File** is full when its name says Full or Complet. When its name says Forced, it's forced if it has fewer than 5 lines per minute of its video, and full otherwise
 
+## Playlists
+
+### Terms
+
+**Playlist**:
+A named collection of **Content** owned by one **User**, private until they share it with other **Users**.
+
+**Playlist Item**:
+One **Content** in a **Playlist**, with who added it and when.
+
+**Add to Playlist**:
+Put a **Content** in one or more **Playlists**.
+
+**Remove from Playlist**:
+Take a **Content** out of a **Playlist**, without deleting the **Content**.
+
+**Share Playlist**:
+The owner of a **Playlist** gives one or more **Users** **Playlist Access** to it.
+
+**Playlist Access**:
+What a **User** can do with a **Playlist** shared with them: View it, or Edit it to also add and remove **Content**.
+
+**Shared Unseen**:
+A **Playlist** shared with a **User** since they last left their Playlists.
+
+### Rules
+
+- A **Playlist** is owned by exactly one **User**, who can own any number of them
+- A **Playlist** other than To Watch has a name of up to 30 characters, chosen by its owner. A **Playlist** shows the poster of its last added **Content**
+- A new **User** starts with one **Playlist**, To Watch, named in their language. They can share or delete it like any other, but not rename it; once deleted, it doesn't come back
+- A **Playlist** is private: only its owner sees it until they **Share Playlist**
+- **Share Playlist** gives each chosen **User** View or Edit **Playlist Access**, and takes it from the others
+- A **User** with View access sees the **Playlist**; with Edit access, they can also **Add to Playlist** and **Remove from Playlist**, whoever added the **Content**
+- Only the owner can **Share Playlist**, rename the **Playlist** or delete it
+- Everyone with **Playlist Access** sees who else has it, and who added each **Content**
+- A **Playlist** shows its **Playlist Items** the last added first
+- A **Playlist** holds a **Content** at most once: adding it again changes nothing
+- A **Playlist** holds whole **Content** of any **Content Type**, in the **Library** or not: a whole **TV Show**, never a **TV Show Episode**
+- **Add to Playlist** saves the **Content** from its **Metadata Provider** first when nobody opened it yet
+- **Share Playlist** makes the **Playlist** **Shared Unseen** for each **User** it gives **Playlist Access** to, until they leave their Playlists; the link to Playlists counts them. Changing a **User**'s **Playlist Access** doesn't make it **Shared Unseen** again
+- Deleting a **User** deletes the **Playlists** they own, for the **Users** they were shared with too, and keeps the **Playlist Items** they added to others, shown as added by a deleted **User**
+
 ## Sources
 
 ### Terms

@@ -18,6 +18,7 @@ mod domain {
     mod contents;
     mod conversations;
     mod library;
+    mod playlists;
     mod requests;
     mod sources;
 }
@@ -73,6 +74,11 @@ mod routes {
     mod password_reset {
         mod check;
         mod reset;
+    }
+    mod playlists {
+        mod access;
+        mod items;
+        mod playlist;
     }
     mod requests {
         mod availability;

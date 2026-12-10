@@ -1,0 +1,105 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH visible AS (\n            SELECT p.id, p.name, p.is_to_watch, p.owner_id, p.inserted_at AS listed_at,\n                false AS is_shared_unseen\n            FROM playlists p\n            WHERE p.owner_id = $1\n            UNION ALL\n            -- Listed by when they were shared with the User\n            SELECT p.id, p.name, p.is_to_watch, p.owner_id, a.inserted_at, a.is_shared_unseen\n            FROM playlist_accesses a\n            JOIN playlists p ON p.id = a.playlist_id\n            WHERE a.user_id = $1\n        )\n        SELECT v.id AS \"id!: PlaylistId\", v.name, v.is_to_watch AS \"is_to_watch!\",\n            v.is_shared_unseen AS \"is_shared_unseen!\", owner.id AS owner_id,\n            owner.username AS owner_username,\n            shares.list AS \"shared_with!: Json<Vec<PlaylistShare>>\",\n            counts.list AS \"content_counts!: Json<Vec<ContentTypeCount>>\",\n            latest.poster AS \"poster?: Json<Image>\"\n        FROM visible v\n        JOIN users owner ON owner.id = v.owner_id\n        CROSS JOIN LATERAL (\n            SELECT coalesce(\n                json_agg(json_build_object(\n                    'user', json_build_object('id', u.id, 'username', u.username),\n                    'access', a.access\n                ) ORDER BY u.username),\n                '[]'\n            ) AS list\n            FROM playlist_accesses a\n            JOIN users u ON u.id = a.user_id\n            WHERE a.playlist_id = v.id\n        ) shares\n        CROSS JOIN LATERAL (\n            SELECT coalesce(\n                json_agg(json_build_object('content_type', content_type, 'count', count)\n                    ORDER BY content_type),\n                '[]'\n            ) AS list\n            FROM (\n                SELECT c.content_type, count(*) AS count\n                FROM playlist_items i\n                JOIN contents c ON c.id = i.content_id\n                WHERE i.playlist_id = v.id\n                GROUP BY c.content_type\n            ) by_type\n        ) counts\n        LEFT JOIN LATERAL (\n            SELECT l.poster\n            FROM playlist_items i\n            JOIN content_localizations l ON l.content_id = i.content_id AND l.locale = $2\n            WHERE i.playlist_id = v.id\n            ORDER BY i.id DESC\n            LIMIT 1\n        ) latest ON true\n        -- The User's own the oldest first, then those shared with them the last shared first\n        ORDER BY v.owner_id <> $1,\n            CASE WHEN v.owner_id = $1 THEN v.listed_at END,\n            v.listed_at DESC,\n            v.id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!: PlaylistId",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "is_to_watch!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "is_shared_unseen!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "owner_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "owner_username",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "shared_with!: Json<Vec<PlaylistShare>>",
+        "type_info": "Json",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "content_counts!: Json<Vec<ContentTypeCount>>",
+        "type_info": "Json",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "poster?: Json<Image>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "content_localizations",
+            "name": "poster"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "locale",
+            "kind": {
+              "Enum": [
+                "en-US",
+                "fr-FR"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      false,
+      false,
+      null,
+      null,
+      true
+    ]
+  },
+  "hash": "3dd39c9ba1e3b69208569a266f0af3d69729ae60a3f67f7c4198a26c2be36c8b"
+}

@@ -1,5 +1,6 @@
 import {useQuery} from '@tanstack/react-query';
 import {unreadCountQuery} from '@watchclub/core/conversations/conversations';
+import {sharedUnseenCountQuery} from '@watchclub/core/playlists/playlists';
 import {unseenCountQuery} from '@watchclub/core/requests/requests';
 import {NativeTabs} from 'expo-router/native-tabs';
 import {useState} from 'react';
@@ -12,9 +13,9 @@ import {TabBarContext} from '@/tab-bar';
 /**
  * The screens of signed-in Users: the app's sections, as the platform's own tabs with its own
  * symbols, SF Symbols on iOS and Material Symbols on Android. Each section stacks its screens under
- * a header with their name. Inbox counts the Conversations with unread Messages, and You holds the
- * pages that have no tab, such as My Requests, whose Unseen Content Requests it counts. A screen
- * can hide the tab bar with `useHiddenTabBar`.
+ * a header with their name. Playlists counts the Shared Unseen Playlists, Inbox the Conversations
+ * with unread Messages, and You holds the pages that have no tab, such as My Requests, whose Unseen
+ * Content Requests it counts. A screen can hide the tab bar with `useHiddenTabBar`.
  */
 export default function SignedInLayout() {
   const {t} = useTranslation(['mobile', 'core']);
@@ -28,6 +29,7 @@ export default function SignedInLayout() {
   const [isTabBarHidden, setTabBarHidden] = useState(false);
   const unseenCount = useQuery(unseenCountQuery).data?.count ?? 0;
   const unreadCount = useQuery(unreadCountQuery).data?.count ?? 0;
+  const sharedUnseenCount = useQuery(sharedUnseenCountQuery).data?.count ?? 0;
   const labels = {
     home: t($ => $.core.home.title),
     browse: t($ => $.core.browse.title),
@@ -67,6 +69,9 @@ export default function SignedInLayout() {
         >
           <NativeTabs.Trigger.Icon sf="list.bullet" md="list" />
           <NativeTabs.Trigger.Label>{labels.playlists}</NativeTabs.Trigger.Label>
+          {sharedUnseenCount > 0 && (
+            <NativeTabs.Trigger.Badge>{String(sharedUnseenCount)}</NativeTabs.Trigger.Badge>
+          )}
         </NativeTabs.Trigger>
         <NativeTabs.Trigger name="(inbox)" accessibilityLabel={iosAccessibilityLabel(labels.inbox)}>
           <NativeTabs.Trigger.Icon sf={{default: 'tray', selected: 'tray.fill'}} md="inbox" />

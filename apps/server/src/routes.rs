@@ -12,6 +12,7 @@ mod library;
 mod me;
 mod media_files;
 mod password_reset;
+mod playlists;
 mod requests;
 mod search;
 mod sources;
@@ -48,6 +49,7 @@ pub(crate) fn routes() -> OpenApiRouter<AppContext> {
         .merge(conversations::routes())
         .merge(library::routes())
         .merge(media_files::routes())
+        .merge(playlists::routes())
         .merge(requests::routes())
         .merge(sources::routes())
         // Unknown API paths aren't found, rather than showing the web app

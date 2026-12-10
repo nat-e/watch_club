@@ -4,6 +4,7 @@ import {type CurrentUser, logoutMutation} from '@watchclub/api';
 import {currentUserQuery, forgetCurrentUser} from '@watchclub/core/accounts/current-user';
 import {unreadCountQuery} from '@watchclub/core/conversations/conversations';
 import {useInstanceName} from '@watchclub/core/instance';
+import {sharedUnseenCountQuery} from '@watchclub/core/playlists/playlists';
 import {unseenCountQuery} from '@watchclub/core/requests/requests';
 import * as icons from 'lucide-react';
 import {type ReactNode, useEffect} from 'react';
@@ -77,6 +78,7 @@ function AppSidebar({user}: {user: CurrentUser}) {
   const instanceName = useInstanceName();
   const {data: unseen} = useQuery(unseenCountQuery);
   const {data: unread} = useQuery(unreadCountQuery);
+  const {data: sharedUnseen} = useQuery(sharedUnseenCountQuery);
   useEffect(
     () =>
       router.subscribe('onResolved', () => {
@@ -112,6 +114,10 @@ function AppSidebar({user}: {user: CurrentUser}) {
                   to="/playlists"
                   icon={icons.ListIcon}
                   label={t($ => $.core.playlists.title)}
+                  count={sharedUnseen?.count}
+                  countLabel={t($ => $.core.playlists.sharedUnseenCount, {
+                    count: sharedUnseen?.count ?? 0,
+                  })}
                 />
                 <SectionLink
                   to="/inbox"
