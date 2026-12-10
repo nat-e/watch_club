@@ -27,11 +27,14 @@ pub(super) fn routes() -> OpenApiRouter<AppContext> {
 }
 
 /// Streams what changes for the signed-in User, so that their app reloads what a Change names.
-/// Each `message` event carries a Change, and a `ping` event every 15 seconds shows that the
-/// stream is alive.
 ///
-/// It ends when the server stops, or when the app falls so far behind that Changes were dropped:
-/// the app then opens another stream, and reloads what it shows.
+/// The response body stays open, as Server-Sent Events: each `message` event carries a Change,
+/// and a `ping` event every 15 seconds shows that the stream is alive. Read it with an SSE
+/// reader, such as `eventsource`, rather than with the generated client, which waits for a whole
+/// response.
+///
+/// The stream ends when the server stops, or when the app falls so far behind that Changes were
+/// dropped: the app then opens another stream, and reloads what it shows.
 #[utoipa::path(
     get,
     path = "/changes",

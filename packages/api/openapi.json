@@ -341,8 +341,8 @@
     },
     "/api/changes": {
       "get": {
-        "summary": "Streams what changes for the signed-in User, so that their app reloads what a Change names.\nEach `message` event carries a Change, and a `ping` event every 15 seconds shows that the\nstream is alive.",
-        "description": "It ends when the server stops, or when the app falls so far behind that Changes were dropped:\nthe app then opens another stream, and reloads what it shows.",
+        "summary": "Streams what changes for the signed-in User, so that their app reloads what a Change names.",
+        "description": "The response body stays open, as Server-Sent Events: each `message` event carries a Change,\nand a `ping` event every 15 seconds shows that the stream is alive. Read it with an SSE\nreader, such as `eventsource`, rather than with the generated client, which waits for a whole\nresponse.\n\nThe stream ends when the server stops, or when the app falls so far behind that Changes were\ndropped: the app then opens another stream, and reloads what it shows.",
         "operationId": "stream_changes",
         "responses": {
           "200": {
@@ -6825,7 +6825,7 @@
             }
           }
         ],
-        "description": "What a Content's page offers a User: Play once it's in the Library, Request while they can\nrequest it, or the Content Request Status of the one they follow."
+        "description": "What a Content's Play or Request button offers a User, on its page or on its poster: Play once\nit's in the Library, Request while they can request it, or the Content Request Status of the\none they follow."
       },
       "Change": {
         "oneOf": [

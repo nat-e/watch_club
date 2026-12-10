@@ -42,8 +42,9 @@ use crate::{
 /// reads Not Found
 const SEARCHING_FOR: SignedDuration = SignedDuration::from_mins(5);
 
-/// What a Content's page offers a User: Play once it's in the Library, Request while they can
-/// request it, or the Content Request Status of the one they follow.
+/// What a Content's Play or Request button offers a User, on its page or on its poster: Play once
+/// it's in the Library, Request while they can request it, or the Content Request Status of the
+/// one they follow.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Availability {
