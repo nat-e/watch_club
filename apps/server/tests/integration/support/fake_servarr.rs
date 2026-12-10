@@ -488,18 +488,27 @@ impl FakeServarr {
         &self,
         common: CommonServarrConfiguration,
     ) -> ServarrConfiguration {
-        match self.app {
-            ServarrAppKind::Radarr => ServarrConfiguration::Radarr(common),
-            ServarrAppKind::Sonarr => ServarrConfiguration::Sonarr(common),
-            ServarrAppKind::Sportarr => ServarrConfiguration::Sportarr(common),
-            ServarrAppKind::Chaptarr => ServarrConfiguration::Chaptarr {
-                common,
-                metadata_profile: MetadataProfile {
-                    id: 2,
-                    name: "Ebook Default".to_owned(),
-                },
+        configuration_of(self.app, common)
+    }
+}
+
+/// Returns the Source Configuration of a Source of the app with what every app's has, and
+/// Chaptarr's `Ebook Default` metadata profile.
+pub fn configuration_of(
+    app: ServarrAppKind,
+    common: CommonServarrConfiguration,
+) -> ServarrConfiguration {
+    match app {
+        ServarrAppKind::Radarr => ServarrConfiguration::Radarr(common),
+        ServarrAppKind::Sonarr => ServarrConfiguration::Sonarr(common),
+        ServarrAppKind::Sportarr => ServarrConfiguration::Sportarr(common),
+        ServarrAppKind::Chaptarr => ServarrConfiguration::Chaptarr {
+            common,
+            metadata_profile: MetadataProfile {
+                id: 2,
+                name: "Ebook Default".to_owned(),
             },
-        }
+        },
     }
 }
 

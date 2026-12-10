@@ -32,8 +32,8 @@ A request is ready once the app has every file it monitors for the Content, and 
 Sonarr has its own rules:
 
 - **WatchClub asks for the whole TV Show**: every season but the specials, and the seasons to come. A TV Show Sonarr already has keeps its own settings and the episodes it monitors, as Radarr keeps a Movie it has.
-- **A TV Show is ready once Sonarr has every aired episode it monitors.** Until then, My Requests shows the share of these episodes that Sonarr has, and each episode can be watched once it's imported. Episodes that air later come in with the imports.
-- **Sonarr decides which episodes there are.** It numbers them like TVDB, which splits some episodes differently from TMDB, so WatchClub counts Sonarr's episodes rather than TMDB's.
+- **A TV Show is ready once Sonarr has every aired episode it monitors.** Until then, My Requests shows how many aired episodes are in the Library, with a bar of the share of Sonarr's episodes it has or downloads, and each episode can be watched once it's imported. Episodes that air later come in with the imports.
+- **Sonarr decides which episodes there are.** It numbers them like TVDB, which splits some episodes differently from TMDB, so a request waits for Sonarr's episodes rather than TMDB's.
 - **A TV Show Sonarr can't complete stays on the way**, such as when no release has some of its episodes. Its page still lets Users watch the episodes WatchClub has.
 
 Chaptarr has its own rules:

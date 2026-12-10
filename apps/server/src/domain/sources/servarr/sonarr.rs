@@ -75,7 +75,7 @@ pub(super) async fn list_import_candidates(
 }
 
 /// Returns Sonarr's ID of the TV Show, after adding it in the Source's quality profile and root
-/// folder, with every season but the specials and those to come, and searching for its aired
+/// folder, with every season but the specials, and those to come, and searching for its aired
 /// episodes, when Sonarr doesn't have it. Fails when Sonarr doesn't know the TV Show.
 ///
 /// A series Sonarr already has keeps its own profile, folder and monitoring, as the Instance
