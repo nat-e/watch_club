@@ -6,6 +6,7 @@ import {useTranslation} from 'react-i18next';
 import {CONTENT_TYPE_ICONS} from '@/components/contents/content-type-icons';
 import {PosterCard} from '@/components/contents/poster-card';
 import {LoadMore} from '@/components/load-more';
+import {PlayOrRequestButton} from '@/components/requests/play-or-request-button';
 import {Button} from '@/components/ui/button';
 import {Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle} from '@/components/ui/empty';
 import {Skeleton} from '@/components/ui/skeleton';
@@ -83,6 +84,7 @@ export function LibraryPosters({
               content={content}
               width={POSTER_WIDTH}
               facts={posterFacts(content, i18n.language)}
+              action={<PlayOrRequestButton content={content} size="poster" />}
             />
           </li>
         ))}

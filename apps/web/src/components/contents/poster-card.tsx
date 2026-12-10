@@ -3,7 +3,7 @@ import type {ExternalContentId, Image} from '@watchclub/api';
 import type {PosterFacts} from '@watchclub/core/contents/content';
 import {cn} from 'cn';
 import {StarIcon} from 'lucide-react';
-import {useId} from 'react';
+import {type ReactNode, useCallback, useEffect, useId, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {contentLink} from '@/components/contents/content-page';
 import {Poster} from '@/components/contents/poster';
@@ -16,26 +16,57 @@ interface PosterCardContent extends ExternalContentId {
 }
 
 /**
+ * Hides the poster that a tap revealed, so that only one shows its title and its action at a time
+ * on a screen that can't hover.
+ */
+let hideRevealedPoster: (() => void) | null = null;
+
+/**
  * A Content's poster that opens its page, as the Phoenix app's poster card: its title shows on
  * hover or focus, over a shade, with its `facts` when given: its rating, original language and
- * year. A new one is ringed, with a New badge. `width` is the widest it shows, in pixels, for the
- * browser to download the smallest sharp size; its parent sets its width.
+ * year, and its `action`, such as its Play or Request button. A new one is ringed, with a New
+ * badge. `width` is the widest it shows, in pixels, for the browser to download the smallest sharp
+ * size; its parent sets its width.
+ *
+ * On a screen that can't hover, the first tap on a card with an action shows them, and the next
+ * one opens the Content or does the action.
  */
 export function PosterCard({
   content,
   width,
   facts,
+  action,
   isNew = false,
 }: {
   content: PosterCardContent;
   width: number;
   facts?: PosterFacts;
+  action?: ReactNode;
   isNew?: boolean;
 }) {
   const {t} = useTranslation('core');
   const badgeId = useId();
+  const [isRevealed, setIsRevealed] = useState(false);
+  const hide = useCallback(() => {
+    setIsRevealed(false);
+  }, []);
+  useEffect(
+    () => () => {
+      if (hideRevealedPoster === hide) {
+        hideRevealedPoster = null;
+      }
+    },
+    [hide],
+  );
+
+  function reveal() {
+    hideRevealedPoster?.();
+    hideRevealedPoster = hide;
+    setIsRevealed(true);
+  }
+
   return (
-    <div className="group relative">
+    <div className="group relative" data-revealed={isRevealed ? '' : undefined}>
       <Poster
         image={content.poster}
         width={width}
@@ -53,7 +84,7 @@ export function PosterCard({
       </span>
       <span
         aria-hidden="true"
-        className="absolute inset-0 flex flex-col justify-end gap-related rounded-lg bg-linear-to-t from-black/90 via-black/60 to-transparent p-related opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100"
+        className="absolute inset-0 flex flex-col justify-end gap-related rounded-lg bg-linear-to-t from-black/90 via-black/60 to-transparent p-related opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100 group-data-revealed:opacity-100"
       >
         <span className="line-clamp-3 text-sm font-semibold text-white">{content.title}</span>
         {facts && <FactsLine facts={facts} />}
@@ -65,6 +96,22 @@ export function PosterCard({
         aria-describedby={isNew ? badgeId : undefined}
         className="absolute inset-0 rounded-lg"
       />
+      {action && (
+        <>
+          {/* Only the action takes clicks, so a disabled one lets them through to the link */}
+          <div className="pointer-events-none absolute inset-0 grid place-items-center opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100 group-data-revealed:opacity-100 [&_button]:pointer-events-auto">
+            {action}
+          </div>
+          {/* Screen readers and the keyboard reach the link and the action themselves */}
+          <button
+            type="button"
+            aria-hidden="true"
+            tabIndex={-1}
+            onClick={reveal}
+            className="absolute inset-0 rounded-lg group-data-revealed:hidden [@media(hover:hover)]:hidden"
+          />
+        </>
+      )}
     </div>
   );
 }
