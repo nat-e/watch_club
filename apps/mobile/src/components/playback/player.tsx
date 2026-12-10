@@ -44,6 +44,8 @@ function Stream({streamUrl, onEnded}: {streamUrl: string; onEnded: () => void}) 
   const retry = useStreamRetry();
 
   const player = useVideoPlayer(streamUrl, video => {
+    // Says where the video is every second, which it only does when asked for an interval
+    video.timeUpdateEventInterval = 1;
     video.play();
   });
 
