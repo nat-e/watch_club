@@ -55,29 +55,39 @@ impl EncryptionKey {
 
     /// Returns the secret encrypted, differently each time.
     pub fn encrypt(&self, secret: &SecretString) -> EncryptedSecret {
-        let nonce = Nonce::generate();
-        let ciphertext = self
-            .0
-            .encrypt(&nonce, secret.expose_secret().as_bytes())
-            .expect("a secret is shorter than the 64 GB that AES-GCM encrypts at once");
-        EncryptedSecret([nonce.as_slice(), &ciphertext].concat())
+        self.encrypt_bytes(secret.expose_secret().as_bytes())
     }
 
     /// Returns the secret that `encrypt` encrypted with this key.
     pub fn decrypt(&self, encrypted: &EncryptedSecret) -> Result<SecretString, DecryptionError> {
+        let secret = self.decrypt_bytes(encrypted)?;
+
+        // `encrypt` only takes text, and the tag proves this key encrypted it
+        let secret = String::from_utf8(secret).map_err(|_| DecryptionError)?;
+        Ok(secret.into())
+    }
+
+    /// Returns the bytes encrypted, differently each time, for what isn't text: a stream token
+    /// seals the IDs it carries this way.
+    pub fn encrypt_bytes(&self, bytes: &[u8]) -> EncryptedSecret {
+        let nonce = Nonce::generate();
+        let ciphertext = self
+            .0
+            .encrypt(&nonce, bytes)
+            .expect("a secret is shorter than the 64 GB that AES-GCM encrypts at once");
+        EncryptedSecret([nonce.as_slice(), &ciphertext].concat())
+    }
+
+    /// Returns the bytes that `encrypt_bytes` encrypted with this key.
+    pub fn decrypt_bytes(&self, encrypted: &EncryptedSecret) -> Result<Vec<u8>, DecryptionError> {
         let (nonce, ciphertext) = encrypted
             .0
             .split_at_checked(NONCE_LENGTH)
             .ok_or(DecryptionError)?;
         let nonce = Nonce::try_from(nonce).expect("the nonce has the length that AES-GCM takes");
-        let secret = self
-            .0
+        self.0
             .decrypt(&nonce, ciphertext)
-            .map_err(|_| DecryptionError)?;
-
-        // `encrypt` only takes text, and the tag proves this key encrypted it
-        let secret = String::from_utf8(secret).map_err(|_| DecryptionError)?;
-        Ok(secret.into())
+            .map_err(|_| DecryptionError)
     }
 }
 

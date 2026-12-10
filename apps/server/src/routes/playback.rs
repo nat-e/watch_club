@@ -7,13 +7,13 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
     ApiContext,
-    auth::{self, CurrentSession, StreamUser},
+    auth::{self, CurrentSession, StreamRequest},
     db::Pool,
     domain::{
         accounts::sessions::SessionToken,
@@ -101,20 +101,18 @@ async fn get_playback(
     responses(
         (status = OK, body = String, content_type = "application/vnd.apple.mpegurl"),
         (status = UNAUTHORIZED, description = "The token isn't this Media File's, or its session ended"),
-        (status = NOT_FOUND, description = "There's no such Media File"),
+        (status = NOT_FOUND, description = "There's no such Media File, or it has no video to play yet"),
     ),
 )]
 async fn get_master_playlist(
     State(db): State<Pool>,
-    StreamUser(current_user): StreamUser,
-    Path(media_file_id): Path<MediaFileId>,
-    stream_token: StreamTokenOfRequest,
-) -> Result<StreamResponse, StreamRequestError> {
+    stream: StreamRequest,
+) -> Result<StreamResponse, StreamFileError> {
     let playlist = playback::get_master_playlist(
         &db,
-        media_file_id,
-        &current_user.preferences,
-        &stream_token.0,
+        stream.media_file_id,
+        &stream.user.preferences,
+        &stream.token,
     )
     .await?;
     Ok(StreamResponse(playlist))
@@ -128,14 +126,20 @@ async fn get_master_playlist(
 /// file an import read again gets a 404, and reloads the stream.
 async fn get_stream_file(
     State(streams): State<Streams>,
-    _: StreamUser,
-    Path((media_file_id, file)): Path<(MediaFileId, String)>,
-    stream_token: StreamTokenOfRequest,
-) -> Result<StreamResponse, StreamRequestError> {
+    stream: StreamRequest,
+    Path(path): Path<StreamFilePath>,
+) -> Result<StreamResponse, StreamFileError> {
     let file = streams
-        .get_shared_file(media_file_id, &file, &stream_token.0)
+        .get_shared_file(stream.media_file_id, &path.file, &stream.token)
         .await?;
     Ok(StreamResponse(file))
+}
+
+/// The file a stream request asks for, under the Media File's stream, such as
+/// `video/{video_track}/720p/12.m4s`.
+#[derive(Deserialize)]
+struct StreamFilePath {
+    file: String,
 }
 
 /// Returns what the Player plays, with a stream URL for each Media File: its master playlist, with
@@ -166,29 +170,6 @@ fn response(
             .collect(),
         previous_media_id: playback.previous_media_id,
         next_media_id: playback.next_media_id,
-    }
-}
-
-/// The stream token of the request, which the files it answers with write into their URLs so that
-/// the player sends it back.
-struct StreamTokenOfRequest(String);
-
-impl<S: Send + Sync> axum::extract::FromRequestParts<S> for StreamTokenOfRequest {
-    type Rejection = Response;
-
-    async fn from_request_parts(
-        parts: &mut axum::http::request::Parts,
-        state: &S,
-    ) -> Result<Self, Response> {
-        #[derive(serde::Deserialize)]
-        struct TokenQuery {
-            token: String,
-        }
-
-        let query = axum::extract::Query::<TokenQuery>::from_request_parts(parts, state)
-            .await
-            .map_err(|_| ApiError::Unauthorized.into_response())?;
-        Ok(Self(query.0.token))
     }
 }
 
@@ -239,14 +220,14 @@ impl IntoResponse for GetPlaybackRequestError {
 /// The failures of a request for a file of a stream, which answer without a body: players show
 /// their own error, and only the status tells them what to do.
 #[derive(Debug, thiserror::Error)]
-enum StreamRequestError {
+enum StreamFileError {
     #[error("no such file in the stream")]
     NotFound,
     #[error(transparent)]
     Internal(#[from] anyhow::Error),
 }
 
-impl From<StreamError> for StreamRequestError {
+impl From<StreamError> for StreamFileError {
     fn from(error: StreamError) -> Self {
         match error {
             StreamError::NotFound => Self::NotFound,
@@ -255,7 +236,7 @@ impl From<StreamError> for StreamRequestError {
     }
 }
 
-impl IntoResponse for StreamRequestError {
+impl IntoResponse for StreamFileError {
     fn into_response(self) -> Response {
         match self {
             // A playlist a player kept after an import read its file again, so it reloads the

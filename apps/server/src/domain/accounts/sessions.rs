@@ -2,7 +2,6 @@
 //! expires.
 
 use anyhow::Context;
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use jiff::SignedDuration;
 use secrecy::SecretString;
 use sqlx::PgExecutor;
@@ -26,19 +25,20 @@ pub struct SessionToken(SecretToken);
 /// The ID of a session, which holds no secret: its token's hash, which the database finds it by.
 /// Stream tokens carry it, so that a player's requests find the User without their session token.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SessionId([u8; 32]);
+pub struct SessionId([u8; SessionId::BYTES]);
 
 impl SessionId {
-    /// Reads a session ID in the form [`encode`](Self::encode) gives, or returns None.
-    pub fn decode(text: &str) -> Option<Self> {
-        let mut bytes = [0_u8; 32];
-        let length = URL_SAFE_NO_PAD.decode_slice(text, &mut bytes).ok()?;
-        (length == bytes.len()).then_some(Self(bytes))
+    /// The number of bytes an ID takes, which a stream token carries
+    pub const BYTES: usize = 32;
+
+    /// Returns its bytes, which a stream token carries.
+    pub const fn as_bytes(&self) -> &[u8; Self::BYTES] {
+        &self.0
     }
 
-    /// Returns the ID as text, which a stream token carries.
-    pub fn encode(&self) -> String {
-        URL_SAFE_NO_PAD.encode(self.0)
+    /// Returns the ID from the bytes [`as_bytes`](Self::as_bytes) gave.
+    pub const fn from_bytes(bytes: [u8; Self::BYTES]) -> Self {
+        Self(bytes)
     }
 }
 

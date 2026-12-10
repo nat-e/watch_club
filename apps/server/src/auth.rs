@@ -8,8 +8,8 @@
 use std::{convert::Infallible, future};
 
 use axum::{
-    extract::{FromRef, FromRequestParts, OptionalFromRequestParts, Query, RawPathParams},
-    http::request::Parts,
+    extract::{FromRef, FromRequestParts, OptionalFromRequestParts, Path, Query},
+    http::{StatusCode, request::Parts},
     response::{IntoResponse, Response},
 };
 use axum_extra::{
@@ -20,9 +20,7 @@ use axum_extra::{
     headers::{Authorization, HeaderMapExt, authorization::Bearer},
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use secrecy::ExposeSecret;
 use serde::Deserialize;
-use uuid::Uuid;
 
 use crate::{
     db::Pool,
@@ -38,10 +36,6 @@ use crate::{
 };
 
 pub(crate) const SESSION_COOKIE: &str = "session";
-
-/// The path parameter that every stream request names its Media File by, which its token must
-/// match
-const MEDIA_FILE_PARAMETER: &str = "media_file_id";
 
 /// Lets endpoints take an `Option<SessionToken>` argument: the request's session token, or None
 /// when it has none. For endpoints that need the token rather than the User, such as sign-out.
@@ -136,15 +130,24 @@ pub(crate) fn mint_stream_token(
     session: &SessionToken,
     media_file_id: MediaFileId,
 ) -> String {
-    let sealed = key.encrypt(&format!("{}:{media_file_id}", session.id().encode()).into());
-    URL_SAFE_NO_PAD.encode(sealed.as_bytes())
+    let mut ids = Vec::with_capacity(SessionId::BYTES + 16);
+    ids.extend_from_slice(session.id().as_bytes());
+    ids.extend_from_slice(media_file_id.as_bytes());
+    URL_SAFE_NO_PAD.encode(key.encrypt_bytes(&ids).as_bytes())
 }
 
-/// The signed-in User of a stream request, from the `token` of its query string, for the Media
-/// File in its path. Requests without a valid token, or whose session ended, fail with a 401.
-pub(crate) struct StreamUser(pub(crate) CurrentUser);
+/// A stream request, which carries its token in its query string rather than a cookie or a header:
+/// the signed-in User it was minted for, the Media File it asks for, and the token itself, which
+/// the playlists write into the URLs they answer with.
+///
+/// Requests whose token isn't the Media File's, or whose session ended, fail with a 401.
+pub(crate) struct StreamRequest {
+    pub(crate) user: CurrentUser,
+    pub(crate) media_file_id: MediaFileId,
+    pub(crate) token: String,
+}
 
-impl<S: Send + Sync> FromRequestParts<S> for StreamUser
+impl<S: Send + Sync> FromRequestParts<S> for StreamRequest
 where
     Pool: FromRef<S>,
     EncryptionKey: FromRef<S>,
@@ -152,22 +155,31 @@ where
     type Rejection = Response;
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Response> {
-        let unauthorized = || ApiError::Unauthorized.into_response();
+        // Players show their own error, so a stream request answers without a body
+        let unauthorized = || StatusCode::UNAUTHORIZED.into_response();
 
-        let token = Query::<StreamTokenQuery>::from_request_parts(parts, state)
+        let query = Query::<StreamTokenQuery>::from_request_parts(parts, state)
+            .await
+            .map_err(|_| unauthorized())?;
+        let path = <Path<StreamMediaFile> as FromRequestParts<S>>::from_request_parts(parts, state)
             .await
             .map_err(|_| unauthorized())?;
         let key = EncryptionKey::from_ref(state);
         let (session_id, media_file_id) =
-            read_stream_token(&key, &token.token).ok_or_else(unauthorized)?;
-        if request_media_file(parts, state).await != Some(media_file_id) {
+            read_stream_token(&key, &query.token).ok_or_else(unauthorized)?;
+        if media_file_id != path.media_file_id {
             return Err(unauthorized());
         }
 
         let user = sessions::get_current_user_by_id(&Pool::from_ref(state), &session_id)
             .await
             .map_err(|error| ApiError::from(error).into_response())?;
-        user.map(Self).ok_or_else(unauthorized)
+        let user = user.ok_or_else(unauthorized)?;
+        Ok(Self {
+            user,
+            media_file_id,
+            token: query.0.token,
+        })
     }
 }
 
@@ -177,28 +189,22 @@ struct StreamTokenQuery {
     token: String,
 }
 
+/// The Media File a stream request asks for, which every stream path names first.
+#[derive(Deserialize)]
+struct StreamMediaFile {
+    media_file_id: MediaFileId,
+}
+
 /// Returns the session and the Media File that a stream token was minted for, or None when another
 /// key sealed it, or nothing did.
 fn read_stream_token(key: &EncryptionKey, token: &str) -> Option<(SessionId, MediaFileId)> {
     let sealed = EncryptedSecret::from_bytes(URL_SAFE_NO_PAD.decode(token).ok()?);
-    let opened = key.decrypt(&sealed).ok()?;
-    let (session_id, media_file_id) = opened.expose_secret().split_once(':')?;
+    let ids = key.decrypt_bytes(&sealed).ok()?;
+    let (session_id, media_file_id) = ids.split_at_checked(SessionId::BYTES)?;
     Some((
-        SessionId::decode(session_id)?,
-        MediaFileId(media_file_id.parse::<Uuid>().ok()?),
+        SessionId::from_bytes(session_id.try_into().ok()?),
+        MediaFileId::from_bytes(media_file_id.try_into().ok()?),
     ))
-}
-
-/// Returns the Media File a stream request asks for, from its path.
-async fn request_media_file<S: Send + Sync>(parts: &mut Parts, state: &S) -> Option<MediaFileId> {
-    let parameters = RawPathParams::from_request_parts(parts, state).await.ok()?;
-    let media_file_id = parameters
-        .iter()
-        .find(|(name, _)| *name == MEDIA_FILE_PARAMETER)?
-        .1
-        .parse::<Uuid>()
-        .ok()?;
-    Some(MediaFileId(media_file_id))
 }
 
 /// The browser's session cookie, which keeps it signed in. Scripts can't read it, and other

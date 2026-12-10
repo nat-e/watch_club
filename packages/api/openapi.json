@@ -4541,7 +4541,7 @@
             "description": "The token isn't this Media File's, or its session ended"
           },
           "404": {
-            "description": "There's no such Media File"
+            "description": "There's no such Media File, or it has no video to play yet"
           },
           "500": {
             "description": "Something went wrong. Try again later.",
