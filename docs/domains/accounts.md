@@ -19,13 +19,13 @@ sequenceDiagram
   Server-->>Web: needs setup, so the web app opens Setup
   Administrator->>Web: chooses a Username and a password
   Web->>Server: POST /api/instance/administrator
-  Server->>Database: saves the Instance Administrator, and starts a session
+  Server->>Database: saves the Instance Administrator, with their To Watch Playlist, and starts a session
   Server-->>Web: signs the Instance Administrator in, with a session cookie
 ```
 
 ## Redeem an Invitation
 
-The Instance Administrator shares an Invitation's link, and a new person creates their User with it. Creating the User, counting the use and starting the session happen at once, and lock the Invitation, so that people who redeem it together don't exceed its Max Uses.
+The Instance Administrator shares an Invitation's link, and a new person creates their User with it. Creating the User, with their To Watch Playlist, counting the use and starting the session happen at once, and lock the Invitation, so that people who redeem it together don't exceed its Max Uses.
 
 ```mermaid
 sequenceDiagram
@@ -43,7 +43,7 @@ sequenceDiagram
   Server->>Database: finds the Invitation
   Person->>Web: chooses a Username and a password
   Web->>Server: POST /api/invitations/redeem
-  Server->>Database: saves the User, counts one use of the Invitation, and starts a session
+  Server->>Database: saves the User and their To Watch Playlist, counts one use of the Invitation, and starts a session
   Server-->>Web: signs the User in, with a session cookie
 ```
 

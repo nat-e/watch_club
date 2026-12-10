@@ -30,7 +30,7 @@ sequenceDiagram
 
 ## Add Content from a Playlist
 
-In a Playlist, Add searches as the search page does, and asks which results the Playlist holds. Adding a result first loads it as its page does, which saves it the first time anyone opens it, then adds it by its ID. A Content's page adds it the same way, from the Playlists that hold it. The mobile app works the same way.
+In a Playlist, Add searches as the search page does, and asks which results the Playlist holds. Adding a result first loads it as its page does, which saves it the first time anyone opens it, then adds it by its ID. On a Content's page, Add to playlist adds it the same way, to any Playlist the User owns or can Edit, and checks those that hold it. The mobile app works the same way.
 
 ```mermaid
 sequenceDiagram
@@ -38,6 +38,7 @@ sequenceDiagram
   participant Web as Web app
   participant Server
   participant Database
+  participant Provider as Metadata Provider
 
   User->>Web: searches in Add, in a Playlist
   Web->>Server: GET /api/search
@@ -45,7 +46,11 @@ sequenceDiagram
   Server-->>Web: the results the Playlist holds, with their IDs
   User->>Web: adds a result
   Web->>Server: GET /api/contents/{content_type}/{external_id}
-  Server-->>Web: the Content, saved from its Metadata Provider the first time
+  alt the first time anyone opens it
+    Server->>Provider: fetches the Content
+    Server->>Database: saves it
+  end
+  Server-->>Web: the Content, with its ID
   Web->>Server: PUT /api/playlists/{id}/items/{content_id}
   Server->>Database: inserts the item, unless the Playlist holds the Content already
   Web->>Server: GET /api/playlists/{id}/items, and the User's Playlists
