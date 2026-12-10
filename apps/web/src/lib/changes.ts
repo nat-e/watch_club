@@ -7,7 +7,7 @@ import {useEffect} from 'react';
 const fetchWithSession: FetchLike = (url, init) => fetch(url, {...init, credentials: 'include'});
 
 /**
- * Follows the stream of Changes while the User is on the signed-in pages, so that what they see
+ * Follows the stream of changes while the User is on the signed-in pages, so that what they see
  * reloads on its own, and stops it once they leave them or sign out.
  */
 export function useChangesStream(): void {
