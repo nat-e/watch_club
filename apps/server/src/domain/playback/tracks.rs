@@ -32,7 +32,7 @@ pub(super) struct PlayerTracks {
 pub(super) struct PlayerTrack {
     /// The stream it plays
     pub(super) stream: StreamId,
-    /// Its name in the User's Locale, such as "French (Forced)"
+    /// Its name in the User's Locale, such as "French (forced)"
     pub(super) name: String,
     /// Its language as a BCP 47 tag, such as `pt-BR`, or none when its file leaves it out
     pub(super) language: Option<String>,
@@ -296,7 +296,7 @@ fn same_language(tag: &str, other: &str) -> bool {
 }
 
 /// Returns the name of the Text Track Choice in the Locale, as the Player's subtitle menu shows
-/// it, such as "French (Forced)" or "English (SDH)": its language, and what it adds to it.
+/// it, such as "French (forced)" or "English (SDH)": its language, and what it adds to it.
 fn text_track_name(track: &TextTrack, locale: Locale) -> String {
     let language = language_name(track.language.as_deref(), locale);
     if track.is_forced {
@@ -312,7 +312,7 @@ fn text_track_name(track: &TextTrack, locale: Locale) -> String {
 /// audio's language doesn't cover.
 const fn forced_name(locale: Locale) -> &'static str {
     match locale {
-        Locale::EnUs => "Forced",
+        Locale::EnUs => "forced",
         Locale::FrFr => "forcés",
     }
 }
@@ -625,7 +625,7 @@ mod tests {
 
         let names = subtitle_names(&film, &subtitle_preferences(None, &[]));
 
-        assert_eq!(names, ["English", "French (Forced)"]);
+        assert_eq!(names, ["English", "French (forced)"]);
         assert_eq!(
             subtitle_names(&film, &french),
             ["Anglais", "Fran\u{e7}ais (forc\u{e9}s)"],
@@ -713,7 +713,7 @@ mod tests {
 
         let preferred = default_subtitles(&film, &preferences);
 
-        assert_eq!(preferred.as_deref(), Some("French (Forced)"));
+        assert_eq!(preferred.as_deref(), Some("French (forced)"));
     }
 
     #[test]
@@ -723,7 +723,7 @@ mod tests {
 
         let preferred = default_subtitles(&film, &preferences);
 
-        assert_eq!(preferred.as_deref(), Some("English (Forced)"));
+        assert_eq!(preferred.as_deref(), Some("English (forced)"));
     }
 
     #[test]

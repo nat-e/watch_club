@@ -248,8 +248,8 @@ A version of a **Media File**'s video that the **Player** can play: the **Origin
 **Original**:
 A **Media File**'s own video, as its file holds it.
 
-**Text Track Choices**:
-The **Text Tracks** a **User** can pick in the **Player**: one per language and region among the **Track Languages** and the **Content**'s original language, and the **Forced Text Track** of each.
+**Text Track Choice**:
+A **Text Track** a **User** can pick in the **Player**. The **Player** offers one per language and region among the **Track Languages** and the **Content**'s original language, and the **Forced Text Track** of each.
 
 **Preferred Audio Track**:
 The **Audio Track** a **Media File** starts with, from its **User**'s **User Preferences**.

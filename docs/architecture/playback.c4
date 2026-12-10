@@ -9,7 +9,7 @@ model {
     }
   }
 
-  watchclub.server.domains.playback -> filesystem 'reads the Media Files it streams, and keeps their segments for 30 minutes' {
+  watchclub.server.domains.playback -> filesystem 'reads the Media Files and Subtitle Files it streams, and keeps their segments for 30 minutes' {
     technology 'file system, ffmpeg'
   }
 }

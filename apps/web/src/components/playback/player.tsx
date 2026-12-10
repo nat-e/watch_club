@@ -10,9 +10,9 @@ import {useTranslation} from 'react-i18next';
 import {Button} from '@/components/ui/button';
 
 /**
- * The Player, where a User watches a Media: the video, Video.js's controls with its audio menu, and
- * a bar with Back and the titles. When an error stops it, it reloads the stream once from where it
- * stopped, then shows the error.
+ * The Player, where a User watches a Media: the video, Video.js's controls with its audio and
+ * subtitle menus, and a bar with Back and the titles. When an error stops it, it reloads the
+ * stream once from where it stopped, then shows the error.
  */
 export function Player({
   mediaId,
