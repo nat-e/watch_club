@@ -170,16 +170,7 @@ impl Streams {
                     _ = every_minute.tick() => (),
                 }
 
-                let folder = self.0.folder.join(stream_path::format_folder_name());
-                let deleted = tokio::task::spawn_blocking(move || {
-                    // Nothing is made until a player asks for a segment
-                    if !folder.exists() {
-                        return Ok(true);
-                    }
-                    delete_old_files(&folder)
-                })
-                .await;
-                if let Ok(Err(error)) = deleted {
+                if let Err(error) = self.delete_old_segments_now().await {
                     tracing::event!(
                         name: "playback.cache.cleanup_failed",
                         Level::WARN,
@@ -190,6 +181,16 @@ impl Streams {
                 self.forget_streams_without_runs();
             }
         });
+    }
+
+    /// Deletes the segments of the format this server serves made over 30 minutes ago.
+    async fn delete_old_segments_now(&self) -> anyhow::Result<()> {
+        // Reading the cache folder is disk work, which would hold up the runtime
+        let folder = self.0.folder.join(stream_path::format_folder_name());
+        tokio::task::spawn_blocking(move || delete_old_segments(&folder))
+            .await
+            .context("the cache folder's cleanup panicked")??;
+        Ok(())
     }
 
     /// Forgets the streams whose runs all ended, so that the server only remembers what's playing.
@@ -216,6 +217,17 @@ fn delete_stale_folders(folder: &Path) -> anyhow::Result<()> {
             let _ = fs::remove_dir_all(entry.path());
         }
     }
+    Ok(())
+}
+
+/// Deletes the segments of a stream folder made over 30 minutes ago, and the folders left empty.
+/// A folder that isn't there is nothing to do: no segment is made until a player asks for one.
+fn delete_old_segments(folder: &Path) -> anyhow::Result<()> {
+    if !folder.exists() {
+        return Ok(());
+    }
+
+    delete_old_files(folder)?;
     Ok(())
 }
 
