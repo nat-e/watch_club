@@ -19,7 +19,8 @@ export default {
     emptyDescription_movie:
       "Request the movies you'd like to watch. We'll look for them and add them here for everyone.",
     emptyDescription_sportsEvent: 'The sports events we add show up here, for everyone.',
-    emptyDescription_tvShow: 'The TV shows we add show up here, for everyone.',
+    emptyDescription_tvShow:
+      "Request the TV shows you'd like to watch. We'll look for them and add them here for everyone.",
     filters: 'Filters',
     genre: 'Genre',
     loadFailed: "We couldn't load the library. Try again in a moment.",
@@ -178,15 +179,19 @@ export default {
   myRequests: {
     browse: 'Browse',
     emptyDescription:
-      "Request the movies and books you'd like. You can follow them here until they're ready.",
+      "Request the movies, TV shows and books you'd like. You can follow them here until they're ready.",
     emptyTitle: 'No requests yet',
+    episodesReady_one: '{{ready}} of {{count}} episode ready',
+    episodesReady_other: '{{ready}} of {{count}} episodes ready',
     navigationLabel: 'Requests',
     new: 'New',
     newRequestLabel: 'New, {{title}}',
+    notFound: "Not found, we'll keep looking for it",
     onTheWay: 'On the way',
     ready: 'Ready',
     stopGettingNotified: 'Stop getting notified',
     stopGettingNotifiedAbout: 'Stop getting notified about {{title}}',
+    stuck: 'The download is stuck. Let the administrator know.',
     title: 'My Requests',
     unseenCount_one: '{{count}} new',
     unseenCount_other: '{{count}} new',

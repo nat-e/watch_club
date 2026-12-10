@@ -336,7 +336,7 @@ model {
         metadata { type 'uuid, foreign key' doc 'the User who made it, null once deleted' }
       }
       completed_at = column 'completed_at' {
-        metadata { type 'timestamptz' doc 'when its Content first had Media Files' }
+        metadata { type 'timestamptz' doc 'when a Source downloaded it and its Content had Media Files' }
       }
     }
     request_subscribers = table 'request_subscribers' {
@@ -352,7 +352,7 @@ model {
       content_id = column 'content_id' { metadata { type 'uuid, primary key, foreign key' } }
       source_id = column 'source_id' { metadata { type 'uuid, primary key, foreign key' } }
       item_id = column 'item_id' {
-        metadata { type 'integer' doc 'the app\'s ID of the Content, such as Radarr\'s of a Movie' }
+        metadata { type 'integer' doc 'the app\'s ID of the Content, such as Radarr\'s of a Movie or Sonarr\'s of a series' }
       }
       download_state = column 'download_state' {
         metadata {

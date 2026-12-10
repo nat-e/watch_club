@@ -1,11 +1,12 @@
 //! Source Requests: the downloads of requested Content that WatchClub asks the Sources for, and
-//! follows. Radarr downloads the Movies, and Chaptarr the Books.
+//! follows. Radarr downloads the Movies, Sonarr the TV Shows, and Chaptarr the Books.
 //!
 //! A Source Request keeps the app's ID of the Content, and the Download State its Source last
 //! showed. A Source that shows nothing of a download, such as a Radarr that briefly loses its
-//! download client, changes nothing, as it can't tell a lost download apart from a hiccup. Once a
-//! Source shows downloads Downloaded, their files come in at once, rather than with the Source's
-//! next Media Import.
+//! download client, changes nothing, as it can't tell a lost download apart from a hiccup. The
+//! files a Source has of the Content come in at each check, rather than with the Source's next
+//! Media Import: a Movie's or a Book's once Downloaded, and a TV Show's episodes until it's
+//! Downloaded.
 
 use std::collections::HashMap;
 
@@ -20,7 +21,9 @@ use crate::{
         contents::{ContentId, ExternalContentId},
         sources::{
             SourceId, SourceType, media_imports,
-            servarr::{DownloadState, ServarrApp, ServarrAppKind, ServarrItemId},
+            servarr::{
+                DownloadState, RequestedDownloads, ServarrApp, ServarrAppKind, ServarrItemId,
+            },
         },
     },
 };
@@ -36,10 +39,10 @@ pub enum DownloadStateKind {
 
 /// Asks each Source of the app that downloads the Content's type, and has no Source Request for it,
 /// to download it, and saves a Source Request for each that accepts: Radarr's Sources for a Movie,
-/// and Chaptarr's for a Book.
+/// Sonarr's for a TV Show, and Chaptarr's for a Book.
 ///
-/// When a Source fails, such as a Radarr that doesn't answer, or a Chaptarr that prepares the
-/// Book's author, the others go on, and it fails, so that its job tries the Sources without a
+/// When a Source fails, such as a Radarr that doesn't answer, a Sonarr that doesn't know the TV
+/// Show, or a Chaptarr that prepares the Book's author, the others go on, and it fails, so that its job tries the Sources without a
 /// Source Request again later.
 #[tracing::instrument(skip_all, fields(content.id = %content_id))]
 pub(super) async fn submit(context: &AppContext, content_id: ContentId) -> anyhow::Result<()> {
@@ -117,13 +120,14 @@ pub(super) async fn submit(context: &AppContext, content_id: ContentId) -> anyho
 }
 
 /// Saves the Download State that each Source shows of the Source Requests to follow: those that
-/// aren't Downloaded, of incomplete Content Requests. Then brings in the files of those it shows
-/// Downloaded for the first time, all the Source's at once.
+/// aren't Downloaded, of incomplete Content Requests. Then brings in the files it has of their
+/// Content, all the Source's at once.
 ///
 /// It asks each Source about all its Source Requests at once, one Source after the other, and asks
 /// none when there's nothing to follow. A Source that fails is logged, and the others go on: the
-/// next refresh asks it again. Files that fail to come in are logged too, and left to the Source's
-/// next Media Import: a Downloaded Source Request isn't followed anymore.
+/// next refresh asks it again. Files that fail to come in are logged too, and left to the next
+/// refresh, or to the Source's next Media Import once the Source Request is Downloaded, as it isn't
+/// followed anymore.
 #[tracing::instrument(skip_all)]
 pub(super) async fn follow(context: &AppContext) -> anyhow::Result<()> {
     let db = &context.db;
@@ -151,11 +155,11 @@ pub(super) async fn follow(context: &AppContext) -> anyhow::Result<()> {
             let servarr_app =
                 ServarrApp::connect(db, &context.encryption_key, &context.http_client, source_id)
                     .await?;
-            let shown = servarr_app.read_download_states(&item_ids).await?;
+            let shown = servarr_app.check_downloads(&item_ids).await?;
             anyhow::Ok((servarr_app, shown))
         }
         .await;
-        let (servarr_app, shown) = match shown {
+        let (servarr_app, RequestedDownloads { states, candidates }) = match shown {
             Ok(shown) => shown,
             Err(error) => {
                 tracing::event!(
@@ -169,7 +173,8 @@ pub(super) async fn follow(context: &AppContext) -> anyhow::Result<()> {
             }
         };
 
-        let mut downloaded = Vec::new();
+        // Saved first, so that an import that fails, or that outlasts the refresh's job, isn't
+        // tried again once Downloaded: a Downloaded Source Request isn't followed anymore
         let mut moved_on = Vec::new();
         for source_request in source_requests {
             let saved = saved_download_state(
@@ -177,30 +182,20 @@ pub(super) async fn follow(context: &AppContext) -> anyhow::Result<()> {
                 source_request.downloaded_percent,
             )?;
             // Nothing shown, or nothing new
-            let Some(&shown) = shown.get(&source_request.item_id) else {
+            let Some(&shown) = states.get(&source_request.item_id) else {
                 continue;
             };
-            if Some(shown) == saved {
-                continue;
-            }
-
-            // Saved first, so that an import that fails, or that outlasts the refresh's job, isn't
-            // tried again: a Downloaded Source Request isn't followed anymore
-            save(db, source_request.content_id, source_id, shown).await?;
-            moved_on.push(source_request.content_id);
-            if shown == DownloadState::Downloaded {
-                downloaded.push(source_request.item_id);
+            if Some(shown) != saved {
+                save(db, source_request.content_id, source_id, shown).await?;
+                moved_on.push(source_request.content_id);
             }
         }
 
         // Their Content Request Status, or how much is downloaded, changed
         super::publish_availability_changes(context, &moved_on);
-        if downloaded.is_empty() {
-            continue;
-        }
 
         let imported =
-            media_imports::import_downloaded_contents(context, &servarr_app, &downloaded).await;
+            media_imports::import_downloaded_files(context, &servarr_app, candidates).await;
         if let Err(error) = imported {
             tracing::event!(
                 name: "requests.import_failed",

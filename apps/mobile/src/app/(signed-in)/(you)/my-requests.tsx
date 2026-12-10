@@ -145,7 +145,7 @@ function OnTheWay({requests}: {requests: RequestOnTheWay[]}) {
                 </Text>
                 {request.is_unseen && <NewBadge />}
               </View>
-              <RequestStatus status={request.status} />
+              <RequestStatus request={request} />
             </View>
           </Pressable>
           <StopGettingNotifiedButton content={request.content} />

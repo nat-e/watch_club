@@ -9,6 +9,10 @@
 @import "@fontsource/oxanium/600.css";
 @import "@fontsource-variable/fira-code";
 
+/* The prototypes, which Tailwind skips as Git ignores them, see .harness/INSTRUCTIONS.md. The dev
+   server restyles new ones, see vite.config.ts */
+@source "../prototypes";
+
 /* WatchClub is dark only, so `<html>` always carries `dark` */
 @custom-variant dark (&:is(.dark *));
 

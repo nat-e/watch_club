@@ -4,9 +4,9 @@
 //! root folders and metadata profiles the Instance Administrator chooses from.
 //!
 //! `ServarrApp` runs every call WatchClub makes to a Source's app, through the app's own module:
-//! `radarr`, `sonarr`, `sportarr` or `chaptarr`. Radarr and Chaptarr also download the Content that
-//! Content Requests ask for, and `download_queue` reads their downloads. `client` calls an app to
-//! set up a Source.
+//! `radarr`, `sonarr`, `sportarr` or `chaptarr`. Radarr, Sonarr and Chaptarr also download the
+//! Content that Content Requests ask for, and `download_queue` reads their downloads. `client` calls
+//! an app to set up a Source.
 
 mod app;
 mod chaptarr;
@@ -29,7 +29,7 @@ use sqlx_otel::QueryAnnotateExt;
 use tracing::Level;
 use utoipa::ToSchema;
 
-pub use self::app::{ServarrApp, ServarrImportCandidate};
+pub use self::app::{RequestedDownloads, ServarrApp, ServarrImportCandidate};
 use self::client::ServarrClient;
 use super::{Source, SourceId, SourceType, UpdateSourceError};
 use crate::{
@@ -105,13 +105,14 @@ impl ServarrAppKind {
         }
     }
 
-    /// Returns the app that downloads requested Content of this type, Radarr for Movies and
-    /// Chaptarr for Books, or None when Users can't request it.
+    /// Returns the app that downloads requested Content of this type, Radarr for Movies, Sonarr
+    /// for TV Shows and Chaptarr for Books, or None when Users can't request it.
     pub const fn downloader_of_requested(content_type: ContentType) -> Option<Self> {
         match content_type {
             ContentType::Movie => Some(Self::Radarr),
+            ContentType::TvShow => Some(Self::Sonarr),
             ContentType::Book => Some(Self::Chaptarr),
-            ContentType::TvShow | ContentType::SportsEvent => None,
+            ContentType::SportsEvent => None,
         }
     }
 }
@@ -276,8 +277,8 @@ pub struct ServarrChoices {
     pub metadata_profiles: Option<Vec<MetadataProfile>>,
 }
 
-/// The ID an app gives a Content it downloads, such as Radarr's ID of a Movie or Chaptarr's of a
-/// Book.
+/// The ID an app gives a Content it downloads, such as Radarr's ID of a Movie, Sonarr's of a series
+/// or Chaptarr's of a Book.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type)]
 #[sqlx(transparent)]
 pub struct ServarrItemId(i32);
@@ -297,12 +298,14 @@ impl Display for ServarrItemId {
 /// What an app shows of the download of a Content WatchClub asked it for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DownloadState {
-    /// In its download client, with how much is done, from 0 to 100
+    /// In its download client, with how much is done, from 0 to 100. For a TV Show, the share of
+    /// its aired episodes that the app has, or downloads
     Downloading { percent: u8 },
-    /// The app has its file
+    /// The app has every file it monitors for the Content: for a TV Show, each aired episode but
+    /// the specials
     Downloaded,
-    /// Stuck, such as when the download failed or the download client can't be reached: the
-    /// Instance Administrator has to look into it
+    /// A download is stuck, and none goes on, such as when it failed or the download client can't
+    /// be reached: the Instance Administrator has to look into it
     NeedsAttention,
 }
 

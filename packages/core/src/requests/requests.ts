@@ -1,6 +1,6 @@
 /**
- * Content Requests: Users request a Movie or a Book that isn't in the Library, and follow it in My
- * Requests until it's ready, as both apps show them.
+ * Content Requests: Users request a Movie, a TV Show or a Book that isn't in the Library, and follow
+ * it in My Requests until it's ready, as both apps show them.
  */
 import {mutationOptions, type QueryClient, queryOptions, useQuery} from '@tanstack/react-query';
 import * as api from '@watchclub/api';
@@ -231,5 +231,32 @@ export function useRequestStatusWords(): (status: api.ContentRequestStatus) => s
       case 'completed':
         return t($ => $.core.requestStatuses.completed);
     }
+  };
+}
+
+/**
+ * Returns the words My Requests shows for a Content Request on the way, as in the Phoenix app: a
+ * longer message when it's not found or stuck, which asks the User to tell the Instance
+ * Administrator, how many of a TV Show's episodes are ready once some are, else its status's words.
+ */
+export function useRequestOnTheWayWords(): (request: api.RequestOnTheWay) => string {
+  const {t} = useTranslation('core');
+  const statusWords = useRequestStatusWords();
+  return request => {
+    if (request.status.kind === 'not_found') {
+      return t($ => $.core.myRequests.notFound);
+    }
+    if (request.status.kind === 'failed') {
+      return t($ => $.core.myRequests.stuck);
+    }
+
+    const episodes = request.episodes;
+    if (episodes !== null && episodes.ready > 0) {
+      return t($ => $.core.myRequests.episodesReady, {
+        ready: episodes.ready,
+        count: episodes.aired,
+      });
+    }
+    return statusWords(request.status);
   };
 }

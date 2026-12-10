@@ -5,7 +5,7 @@
 //! or its folder, and has the Library bring the files in: `library::media_files::import` reads the
 //! new and changed ones, matches the new ones to the Media they hold, and saves them.
 //!
-//! `import_downloaded_contents` brings in the files of some Contents, such as requested Books that
+//! `import_downloaded_files` brings in some files of a Source's app, such as a requested Book that
 //! Chaptarr just downloaded, at once: it doesn't wait for the Source's import, nor stop one from
 //! running. Both give a file of the Content a Source Request names that Content's External ID,
 //! which matching tries first: Chaptarr can name a requested Book by another Hardcover ID than the
@@ -20,7 +20,7 @@ use tracing::Level;
 
 use super::{
     Source, SourceId, filesystem,
-    servarr::{ServarrApp, ServarrImportCandidate, ServarrItemId},
+    servarr::{ServarrApp, ServarrImportCandidate},
 };
 use crate::{
     AppContext,
@@ -152,28 +152,34 @@ pub async fn run(
     imported
 }
 
-/// Brings in the files that the Source's app has for the Content with these IDs, such as requested
-/// Content it just downloaded, without waiting for a Media Import of the Source: Radarr's Movies
-/// and Chaptarr's Books.
+/// Brings in these files of the Source's app, such as those of requested Content it downloaded,
+/// without waiting for a Media Import of the Source. Only the new and changed ones are read, so
+/// bringing in the same files again costs little.
 ///
 /// It leaves the Source's other Media Files alone, so it can run beside a Media Import of the
 /// Source, whose saves take turns with its own.
-#[tracing::instrument(skip_all, fields(import.contents = item_ids.len()))]
-pub async fn import_downloaded_contents(
+#[tracing::instrument(skip_all, fields(source.id = %servarr_app.source_id(), import.listed = candidates.len()))]
+pub async fn import_downloaded_files(
     context: &AppContext,
     servarr_app: &ServarrApp,
-    item_ids: &[ServarrItemId],
+    candidates: Vec<ServarrImportCandidate>,
 ) -> anyhow::Result<()> {
+    if candidates.is_empty() {
+        return Ok(());
+    }
+
     let db = &context.db;
     let source_id = servarr_app.source_id();
-    let candidates = servarr_app
-        .list_downloaded_content_candidates(item_ids)
-        .await?;
     let candidates = identify_requested(db, source_id, candidates).await?;
     let listed_count = candidates.len();
     let folder = Path::new(servarr_app.configuration().common().local_root_folder());
     let counts = media_files::import_some(context, folder, source_id, candidates).await?;
 
+    // A TV Show's files come in again at every check until it's downloaded: only an import that
+    // saved one says so
+    if counts.saved == 0 {
+        return Ok(());
+    }
     tracing::event!(
         name: "sources.content_import.finished",
         Level::INFO,

@@ -19,6 +19,7 @@ async fn lists_the_users_requests_ready_and_on_the_way(db: PgPool) {
             .unwrap();
     }
     support::add_to_library(&db, ready_id).await;
+    support::finish_download(&db, ready_id).await;
     requests::refresh(&support::app_context(&db)).await.unwrap();
     let mut browser = Client::new(&db);
     browser.sign_in(&user).await;
@@ -49,6 +50,7 @@ async fn lists_the_users_requests_ready_and_on_the_way(db: PgPool) {
                 },
                 "status": { "kind": "searching" },
                 "is_unseen": true,
+                "episodes": null,
             }],
         })
     );

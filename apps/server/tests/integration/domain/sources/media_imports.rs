@@ -125,8 +125,8 @@ async fn import(
 }
 
 /// Brings in the files that the Source's app has for the Content of these app IDs, as the refresh
-/// of Content Requests does once they're downloaded.
-async fn import_downloaded_contents(
+/// of Content Requests does.
+async fn import_downloaded_files(
     db: &Pool,
     metadata_providers: &MetadataProviders,
     source_id: SourceId,
@@ -140,10 +140,11 @@ async fn import_downloaded_contents(
     )
     .await?;
     let item_ids: Vec<ServarrItemId> = item_ids.iter().copied().map(ServarrItemId::new).collect();
-    media_imports::import_downloaded_contents(
+    let downloads = servarr_app.check_downloads(&item_ids).await?;
+    media_imports::import_downloaded_files(
         &support::app_context_with(db, metadata_providers.clone()),
         &servarr_app,
-        &item_ids,
+        downloads.candidates,
     )
     .await
 }
@@ -2192,7 +2193,7 @@ async fn gives_a_requested_books_file_the_requested_book_whichever_import_brings
         request_from(&db, requested, source_id, 10).await;
 
         let imported = if downloaded_first {
-            import_downloaded_contents(&db, &hardcover.metadata_providers(), source_id, &[10]).await
+            import_downloaded_files(&db, &hardcover.metadata_providers(), source_id, &[10]).await
         } else {
             import(
                 &db,
@@ -2366,7 +2367,7 @@ async fn does_nothing_when_the_source_was_deleted(db: PgPool) {
 }
 
 #[database_test]
-async fn import_downloaded_contents_brings_in_a_movies_file_and_removes_no_other(db: PgPool) {
+async fn import_downloaded_files_brings_in_a_movies_file_and_removes_no_other(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
@@ -2405,8 +2406,9 @@ async fn import_downloaded_contents_brings_in_a_movies_file_and_removes_no_other
             amelie,
         ))
         .await;
+    radarr.answer_movie_files(&[7]).await;
 
-    import_downloaded_contents(&db, &tmdb.metadata_providers(), source_id, &[7])
+    import_downloaded_files(&db, &tmdb.metadata_providers(), source_id, &[7])
         .await
         .unwrap();
 
@@ -2417,7 +2419,7 @@ async fn import_downloaded_contents_brings_in_a_movies_file_and_removes_no_other
 }
 
 #[database_test]
-async fn import_downloaded_contents_brings_in_nothing_of_a_movie_on_another_quality_profile(
+async fn import_downloaded_files_brings_in_nothing_of_a_movie_on_another_quality_profile(
     db: PgPool,
 ) {
     let db = watch_club::db::instrument(db);
@@ -2429,9 +2431,10 @@ async fn import_downloaded_contents_brings_in_nothing_of_a_movie_on_another_qual
     let mut movie = fake_servarr::movie(7, fake_tmdb::MOVIE_ID, "Amélie", 2001, amelie);
     movie["qualityProfileId"] = json!(1);
     radarr.answer_movie(movie).await;
+    radarr.answer_movie_files(&[7]).await;
     let source_id = create_servarr_source(&db, &radarr, &folder).await;
 
-    import_downloaded_contents(&db, &tmdb.metadata_providers(), source_id, &[7])
+    import_downloaded_files(&db, &tmdb.metadata_providers(), source_id, &[7])
         .await
         .unwrap();
 
