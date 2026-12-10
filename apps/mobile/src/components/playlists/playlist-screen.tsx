@@ -12,6 +12,7 @@ import {
   usePlaylistItems,
 } from '@watchclub/core/playlists/playlists';
 import {
+  useAddedBy,
   useContentCounts,
   useDeleteConfirmation,
   usePlaylistContentFacts,
@@ -28,7 +29,7 @@ import {toast} from 'sonner-native';
 import {useCSSVariable} from 'uniwind';
 import {openContentScreen} from '@/components/contents/content-screen';
 import {Poster} from '@/components/contents/poster';
-import {UserAvatar} from '@/components/conversations/people';
+import {UserAvatar, UserAvatars} from '@/components/conversations/people';
 import {StatusScreen} from '@/components/layouts/status-screen';
 import {Message} from '@/components/message';
 
@@ -94,7 +95,7 @@ export function PlaylistScreen({playlistId}: {playlistId: string}) {
  * except for To Watch, and Delete, which asks first.
  */
 function PlaylistActions({playlist, isOwner}: {playlist: Playlist; isOwner: boolean}) {
-  const {t} = useTranslation(['mobile', 'core']);
+  const {t} = useTranslation('core');
   const playlistName = usePlaylistName();
   const deleteConfirmation = useDeleteConfirmation();
   const deletePlaylist = useMutation(deletePlaylistMutation);
@@ -107,7 +108,7 @@ function PlaylistActions({playlist, isOwner}: {playlist: Playlist; isOwner: bool
       [
         {text: t($ => $.core.controls.cancel), style: 'cancel'},
         {
-          text: t($ => $.mobile.playlists.delete),
+          text: t($ => $.core.playlists.delete),
           style: 'destructive',
           onPress: () => {
             // Back to the Playlists first, which the Playlist leaves once it's deleted, rather than
@@ -210,13 +211,7 @@ function PlaylistFacts({playlist, isOwner}: {playlist: Playlist; isOwner: boolea
         </Fact>
       ) : (
         <Fact>
-          <View className="flex-row">
-            {sharedWith.map((sharedUser, index) => (
-              <View key={sharedUser.id} className={index > 0 ? '-ml-1.5' : undefined}>
-                <UserAvatar user={sharedUser} size="sm" />
-              </View>
-            ))}
-          </View>
+          <UserAvatars users={sharedWith} />
           <Text className="shrink text-sm text-muted-foreground">
             {t($ => $.core.playlists.sharedWithNames, {names: sharedWithNames})}
           </Text>
@@ -253,8 +248,9 @@ function PlaylistItemRow({
   const {t} = useTranslation(['mobile', 'core']);
   const playlistName = usePlaylistName();
   const contentFacts = usePlaylistContentFacts();
+  const addedBy = useAddedBy();
   const remove = useMutation(removeFromPlaylistMutation);
-  const {content, added_by: addedBy} = item;
+  const {content} = item;
   const removeLabel = t($ => $.core.playlists.removeFrom, {playlist: playlistName(playlist)});
 
   const removeContent = () => {
@@ -298,11 +294,11 @@ function PlaylistItemRow({
           {content.title}
         </Text>
         <Text className="text-sm text-muted-foreground">{contentFacts(content)}</Text>
-        {playlist.shared_with.length > 0 && addedBy !== null && (
+        {playlist.shared_with.length > 0 && (
           <View className="flex-row items-center gap-1.5">
-            <UserAvatar user={addedBy} size="sm" />
+            <UserAvatar user={item.added_by} size="sm" />
             <Text numberOfLines={1} className="shrink text-xs text-subtle-foreground">
-              {t($ => $.core.playlists.addedBy, {name: addedBy.username})}
+              {addedBy(item)}
             </Text>
           </View>
         )}

@@ -1,11 +1,9 @@
 import {FieldGroup, ListItem, Text, TextInput, type TextInputRef} from '@expo/ui';
-import {useMutation} from '@tanstack/react-query';
 import type {ContentType, ExternalContentId} from '@watchclub/api';
 import {useCurrentUser} from '@watchclub/core/accounts/current-user';
 import {
-  addToPlaylistMutation,
-  removeFromPlaylistMutation,
-  useContentPlaylists,
+  type ContentToCheck,
+  useContentPlaylistChecks,
   useNewPlaylistFormOptions,
 } from '@watchclub/core/playlists/playlists';
 import {usePlaylistName, useSharingLine} from '@watchclub/core/playlists/words';
@@ -22,11 +20,11 @@ import {Feedback} from '@/components/text';
 /**
  * Add to playlist, which a Content's screen opens over itself: the User's Playlists, and the shared
  * ones they can edit, each checked while it holds the Content, which checking adds and unchecking
- * removes at once. Under them, a New playlist field starts one with the Content, which then shows
- * above, checked.
+ * removes at once, with a toast when that fails. Under them, a New playlist field starts one with
+ * the Content, which then shows above, checked.
  */
 export default function AddToPlaylist() {
-  const {t} = useTranslation(['mobile', 'core']);
+  const {t} = useTranslation('core');
   const primary = String(useCSSVariable('--color-primary'));
   const {contentId, contentType, externalId, title} = useLocalSearchParams<{
     contentId: string;
@@ -36,7 +34,7 @@ export default function AddToPlaylist() {
   }>();
   // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
   const content: ExternalContentId = {content_type: contentType, external_id: externalId};
-  const playlistChecks = usePlaylistChecks({contentId, content, title});
+  const playlistChecks = usePlaylistChecks({...content, id: contentId, title});
   const nameInput = useRef<TextInputRef>(null);
   const form = useAppForm(
     useNewPlaylistFormOptions({
@@ -78,7 +76,7 @@ export default function AddToPlaylist() {
                     onSubmitEditing={createPlaylist}
                   />
                   <ListItem onPress={isSubmitting ? undefined : createPlaylist}>
-                    <Text textStyle={{color: primary}}>{t($ => $.mobile.playlists.create)}</Text>
+                    <Text textStyle={{color: primary}}>{t($ => $.core.playlists.create)}</Text>
                   </ListItem>
                   <FieldGroup.SectionFooter>
                     <Feedback
@@ -100,61 +98,23 @@ export default function AddToPlaylist() {
  * Returns the checks of the Playlists the User can add the Content to, each checked while it holds
  * it, for `checkRows`. A check changes at once, and a toast says when the change failed.
  */
-function usePlaylistChecks({
-  contentId,
-  content,
-  title,
-}: {
-  contentId: string;
-  content: ExternalContentId;
-  title: string;
-}): Checks<string> {
-  const {t} = useTranslation('core');
+function usePlaylistChecks(content: ContentToCheck): Checks<string> {
   const user = useCurrentUser();
   const playlistName = usePlaylistName();
   const sharingLine = useSharingLine();
-  const {editable} = useContentPlaylists(contentId);
-  const add = useMutation(addToPlaylistMutation);
-  const remove = useMutation(removeFromPlaylistMutation);
-  const addingTo = add.isPending ? add.variables.playlistId : undefined;
-  const removingFrom = remove.isPending ? remove.variables.playlistId : undefined;
-  const checkedIds = editable
-    .filter(
-      ({playlist, holdsContent}) =>
-        playlist.id === addingTo || (holdsContent && playlist.id !== removingFrom),
-    )
-    .map(({playlist}) => playlist.id);
-
-  const toggle = (playlistId: string) => {
-    if (checkedIds.includes(playlistId)) {
-      remove.mutate(
-        {playlistId, contentId},
-        {
-          onError: () => {
-            toast.error(t($ => $.core.errors.somethingWentWrong));
-          },
-        },
-      );
-    } else {
-      add.mutate(
-        {playlistId, content},
-        {
-          onError: () => {
-            toast.error(t($ => $.core.playlists.addFailed, {title}));
-          },
-        },
-      );
-    }
-  };
+  const {playlists, toggle} = useContentPlaylistChecks(content, message => {
+    toast.error(message);
+  });
+  const checkedIds = playlists.filter(({check}) => check.isOn).map(({playlist}) => playlist.id);
 
   return {
-    options: editable.map(({playlist}) => ({
+    options: playlists.map(({playlist, check}) => ({
       value: playlist.id,
       label: playlistName(playlist),
       description: sharingLine(playlist, user.id),
+      disabled: check.isDisabled,
     })),
     value: checkedIds,
-    disabled: add.isPending || remove.isPending,
     onChange: picked => {
       // One check changes at a time: the Playlist in either list but not both
       const changed = [...picked, ...checkedIds].find(

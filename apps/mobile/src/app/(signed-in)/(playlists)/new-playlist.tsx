@@ -3,7 +3,6 @@ import {useNewPlaylistFormOptions} from '@watchclub/core/playlists/playlists';
 import {router} from 'expo-router';
 import {useTranslation} from 'react-i18next';
 import {useAppForm} from '@/components/forms/form';
-import {EditScreen} from '@/components/layouts/edit-screen';
 import {openPlaylistScreen} from '@/components/playlists/playlist-row';
 import {Feedback} from '@/components/text';
 
@@ -12,7 +11,7 @@ import {Feedback} from '@/components/text';
  * sheet, private and empty.
  */
 export default function NewPlaylist() {
-  const {t} = useTranslation(['mobile', 'core']);
+  const {t} = useTranslation('core');
   const form = useAppForm(
     useNewPlaylistFormOptions({
       onCreated: playlistId => {
@@ -24,20 +23,11 @@ export default function NewPlaylist() {
 
   // The field wraps the screen, as its sections must be the list's own children
   return (
-    <form.Field name="name">
-      {field => (
-        <form.Subscribe selector={state => state.isSubmitting}>
-          {isSubmitting => (
-            <EditScreen
-              saveLabel={t($ => $.mobile.playlists.create)}
-              save={async () => {
-                await form.handleSubmit();
-                if (!form.state.isSubmitSuccessful) {
-                  throw new Error("the Playlist wasn't created, which the screen shows");
-                }
-              }}
-              isSaving={isSubmitting}
-            >
+    <form.AppForm>
+      <form.Field name="name">
+        {field => (
+          <form.EditScreen saveLabel={t($ => $.core.playlists.create)}>
+            {isSubmitting => (
               <FieldGroup.Section>
                 <TextInput
                   accessibilityLabel={t($ => $.core.playlists.name)}
@@ -59,10 +49,10 @@ export default function NewPlaylist() {
                   />
                 </FieldGroup.SectionFooter>
               </FieldGroup.Section>
-            </EditScreen>
-          )}
-        </form.Subscribe>
-      )}
-    </form.Field>
+            )}
+          </form.EditScreen>
+        )}
+      </form.Field>
+    </form.AppForm>
   );
 }

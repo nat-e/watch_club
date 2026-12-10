@@ -1,5 +1,5 @@
 import {useQueryClient} from '@tanstack/react-query';
-import {markPlaylistsSeen} from '@watchclub/core/playlists/playlists';
+import {markPlaylistsSeen, reloadPlaylists} from '@watchclub/core/playlists/playlists';
 import {Stack, useFocusEffect} from 'expo-router';
 import {useCallback} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -11,21 +11,23 @@ export const unstable_settings = {anchor: 'playlists'};
 
 /**
  * The Playlists, the Playlists that open over them, and their sheets, under a header with their
- * name. Leaving the tab saves that the User saw the Playlists shared with them.
+ * name. They reload each time the tab comes into view, and leaving it saves that the User saw the
+ * Playlists shared with them.
  */
 export default function PlaylistsLayout() {
   const {t} = useTranslation('core');
   const queryClient = useQueryClient();
 
-  // When the User leaves the tab, rather than the list, so that the New badges stay while they open
-  // the Playlists and come back
+  // Native tabs stay loaded while the User is elsewhere, so the Playlists reload when the tab comes
+  // into view. Leaving the tab, rather than the list, saves that the User saw them, so that the New
+  // badges stay while they open the Playlists and come back
   useFocusEffect(
-    useCallback(
-      () => () => {
+    useCallback(() => {
+      void reloadPlaylists(queryClient);
+      return () => {
         void markPlaylistsSeen(queryClient);
-      },
-      [queryClient],
-    ),
+      };
+    }, [queryClient]),
   );
 
   return (

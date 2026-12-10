@@ -130,12 +130,15 @@ function SearchResultLink({result}: {result: SearchResult}) {
 export function SearchResultRow({
   result,
   onPress,
+  disabled = false,
   accessibilityRole = 'button',
   accessibilityState,
   children,
 }: {
   result: SearchResult;
   onPress: () => void;
+  /** Whether it can't be pressed for now, such as while a change it made saves */
+  disabled?: boolean;
   /** Its role for screen readers, such as `checkbox` for a result that toggles */
   accessibilityRole?: AccessibilityRole;
   accessibilityState?: AccessibilityState;
@@ -152,6 +155,7 @@ export function SearchResultRow({
       accessibilityRole={accessibilityRole}
       accessibilityState={accessibilityState}
       onPress={onPress}
+      disabled={disabled}
       className="flex-row items-center gap-4 px-4 py-2 active:bg-pressed focus:bg-accent"
     >
       <Poster image={result.poster} width={56} />

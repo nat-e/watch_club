@@ -1,12 +1,9 @@
-import {useMutation} from '@tanstack/react-query';
 import type {SearchResult} from '@watchclub/api';
 import {DEFAULT_SEARCH_SCOPE, useSearch, useTypedQuery} from '@watchclub/core/contents/search';
 import {
-  addToPlaylistMutation,
-  heldKey,
-  removeFromPlaylistMutation,
-  useHeldContents,
+  type HoldToggle,
   usePlaylist,
+  useSearchResultToggles,
 } from '@watchclub/core/playlists/playlists';
 import {usePlaylistName} from '@watchclub/core/playlists/words';
 import {Stack, useLocalSearchParams} from 'expo-router';
@@ -25,7 +22,8 @@ import {SheetToolbar} from '@/components/layouts/sheet-screen';
 
 /**
  * Add to a Playlist, which a Playlist opens over itself, under its name: the User searches as on
- * search, and each result adds it to the Playlist, or takes it out once it's there.
+ * search, and each result adds it to the Playlist, or takes it out once it's there. A toast says
+ * when a change failed.
  */
 export default function AddToPlaylist() {
   const {t} = useTranslation('core');
@@ -37,7 +35,9 @@ export default function AddToPlaylist() {
   const [scope, setScope] = useState(DEFAULT_SEARCH_SCOPE);
   const query = useTypedQuery(text);
   const search = useSearch(query, scope);
-  const held = useHeldContents(playlistId, search.results);
+  const toggles = useSearchResultToggles(playlistId, search.results, message => {
+    toast.error(message);
+  });
   const name = playlist ? playlistName(playlist) : '';
 
   return (
@@ -64,8 +64,10 @@ export default function AddToPlaylist() {
         renderResult={result => (
           <ResultToggle
             result={result}
-            playlistId={playlistId}
-            heldContentId={held.get(heldKey(result))}
+            toggle={toggles.toggleOf(result)}
+            onToggle={() => {
+              toggles.toggle(result);
+            }}
           />
         )}
       />
@@ -75,76 +77,41 @@ export default function AddToPlaylist() {
 
 /**
  * A search result that adds it to the Playlist, with a plus, or takes it out once the Playlist holds
- * it, with a checkmark. The checkmark changes at once, and a toast says when adding failed.
+ * it, with a checkmark. The checkmark changes at once, and the result can't be pressed while a
+ * change saves.
  */
 function ResultToggle({
   result,
-  playlistId,
-  heldContentId,
+  toggle,
+  onToggle,
 }: {
   result: SearchResult;
-  playlistId: string;
-  /** The ID in WatchClub of the result, when the Playlist holds it, which removing it takes */
-  heldContentId?: string;
+  /** Whether the Playlist holds the result, and whether that can change now */
+  toggle: HoldToggle;
+  onToggle: () => void;
 }) {
-  const {t} = useTranslation('core');
   const [success, mutedForeground] = useCSSVariable([
     '--color-success',
     '--color-muted-foreground',
   ]).map(value => String(value));
-  const add = useMutation(addToPlaylistMutation);
-  const remove = useMutation(removeFromPlaylistMutation);
-  const isPending = add.isPending || remove.isPending;
-  let isHeld = heldContentId !== undefined;
-  if (add.isPending) {
-    isHeld = true;
-  } else if (remove.isPending) {
-    isHeld = false;
-  }
-
-  const toggle = () => {
-    if (isPending) {
-      return;
-    }
-    if (heldContentId !== undefined) {
-      remove.mutate(
-        {playlistId, contentId: heldContentId},
-        {
-          onError: () => {
-            toast.error(t($ => $.core.errors.somethingWentWrong));
-          },
-        },
-      );
-      return;
-    }
-    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-    const content = {content_type: result.content_type, external_id: result.external_id};
-    add.mutate(
-      {playlistId, content},
-      {
-        onError: () => {
-          toast.error(t($ => $.core.playlists.addFailed, {title: result.title}));
-        },
-      },
-    );
-  };
 
   return (
     <SearchResultRow
       result={result}
-      onPress={toggle}
+      onPress={onToggle}
+      disabled={toggle.isDisabled}
       accessibilityRole="checkbox"
-      accessibilityState={{checked: isHeld, busy: isPending}}
+      accessibilityState={{checked: toggle.isOn}}
     >
       {/* Screen readers read whether it's checked instead */}
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <SymbolView
           name={
-            isHeld
+            toggle.isOn
               ? {ios: 'checkmark.circle.fill', android: 'check_circle'}
               : {ios: 'plus.circle', android: 'add_circle'}
           }
-          tintColor={isHeld ? success : mutedForeground}
+          tintColor={toggle.isOn ? success : mutedForeground}
           size={24}
         />
       </View>

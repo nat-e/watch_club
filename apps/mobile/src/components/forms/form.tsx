@@ -10,7 +10,9 @@ import {
   getFormHookHelpers,
   useSelector,
 } from '@tanstack/react-form';
+import type {ReactNode} from 'react';
 import {TextField, type TextFieldProps} from '@/components/forms/text-field';
+import {EditScreen} from '@/components/layouts/edit-screen';
 import {Feedback} from '@/components/text';
 
 const {fieldComponent} = getFormHookHelpers();
@@ -66,10 +68,42 @@ function SubmitButton({children}: {children: string}) {
   );
 }
 
+/**
+ * An `EditScreen` whose Done submits the form: the sheet closes once the form is submitted, and
+ * stays open on the errors the form shows.
+ */
+function FormEditScreen({
+  saveLabel,
+  children,
+}: {
+  /** The label of the button that submits, when it does more than save, such as Recommend */
+  saveLabel?: string;
+  /** Returns the `FieldGroup.Section`s that edit the form, given whether it's submitting */
+  children: (isSubmitting: boolean) => ReactNode;
+}) {
+  const form = useFormContext();
+  const isSubmitting = useSelector(form.atom, state => state.isSubmitting);
+  return (
+    <EditScreen
+      saveLabel={saveLabel}
+      save={async () => {
+        await form.handleSubmit();
+        // Rejects so that the sheet stays open: the form shows why it wasn't submitted
+        if (!form.state.isSubmitSuccessful) {
+          throw new Error("the form wasn't submitted");
+        }
+      }}
+      isSaving={isSubmitting}
+    >
+      {children(isSubmitting)}
+    </EditScreen>
+  );
+}
+
 // biome-ignore-start lint/style/useNamingConvention: the keys name components, as `<form.SubmitButton>`
 const formHook = createFormHook({
   fieldComponents: {TextField: fieldComponent.strict(FormTextField, 'field')},
-  formComponents: {FormFeedback, SubmitButton},
+  formComponents: {EditScreen: FormEditScreen, FormFeedback, SubmitButton},
 });
 // biome-ignore-end lint/style/useNamingConvention: the keys name components
 
@@ -77,6 +111,7 @@ const {useFormContext} = formHook;
 
 /**
  * Returns the form for the options, which draws its fields and buttons with this app's
- * components: `<field.TextField>`, `<form.SubmitButton>` and `<form.FormFeedback>`.
+ * components: `<field.TextField>`, `<form.SubmitButton>`, `<form.FormFeedback>`, and
+ * `<form.EditScreen>` for a form in a sheet. Form components go inside `<form.AppForm>`.
  */
 export const useAppForm = formHook.useAppForm;

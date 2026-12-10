@@ -4,8 +4,6 @@ export default {
     done: 'Done',
   },
   playlists: {
-    create: 'Create',
-    delete: 'Delete',
     remove: 'Remove',
   },
   settings: {

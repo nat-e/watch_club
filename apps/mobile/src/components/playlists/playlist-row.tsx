@@ -8,7 +8,7 @@ import {useTranslation} from 'react-i18next';
 import {Pressable, Text, View} from 'react-native';
 import {useCSSVariable} from 'uniwind';
 import {Poster} from '@/components/contents/poster';
-import {UserAvatar} from '@/components/conversations/people';
+import {UserAvatars} from '@/components/conversations/people';
 import {NewBadge} from '@/components/new-badge';
 
 /** The width of a Playlist's poster in a list, in points */
@@ -21,8 +21,8 @@ export function openPlaylistScreen(playlistId: string): void {
 
 /**
  * A Playlist in a list, on the Playlists tab and on a Content's screen: the poster of its last
- * added Content, its name and what it holds, then the avatars of everyone else who has it, or a
- * lock while it's private. It opens the Playlist's screen.
+ * added Content, or a list while it has none, its name and what it holds, then the avatars of
+ * everyone else who has it, or a lock while it's private. It opens the Playlist's screen.
  */
 export function PlaylistRow({
   playlist,
@@ -57,7 +57,11 @@ export function PlaylistRow({
       }}
       className="flex-row items-center gap-4 px-4 py-2 active:bg-pressed focus:bg-accent"
     >
-      <PlaylistPoster playlist={playlist} />
+      <Poster
+        image={playlist.poster}
+        width={POSTER_WIDTH}
+        placeholderSymbol={{ios: 'list.bullet', android: 'list'}}
+      />
       <View className="flex-1 gap-1">
         <View className="flex-row items-center gap-2">
           <Text numberOfLines={1} className="shrink text-base font-semibold text-foreground">
@@ -71,32 +75,6 @@ export function PlaylistRow({
       </View>
       <WhoHasIt others={others} />
     </Pressable>
-  );
-}
-
-/**
- * A Playlist's poster: the one of its last added Content, or a placeholder with a list while it's
- * empty or its Content has none.
- */
-function PlaylistPoster({playlist}: {playlist: Playlist}) {
-  const subtleForeground = String(useCSSVariable('--color-subtle-foreground'));
-  if (playlist.poster !== null) {
-    return <Poster image={playlist.poster} width={POSTER_WIDTH} />;
-  }
-
-  return (
-    <View
-      className="aspect-2/3 items-center justify-center rounded-lg bg-accent"
-      style={{width: POSTER_WIDTH}}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
-      <SymbolView
-        name={{ios: 'list.bullet', android: 'list'}}
-        tintColor={subtleForeground}
-        size={20}
-      />
-    </View>
   );
 }
 
@@ -115,13 +93,5 @@ function WhoHasIt({others}: {others: readonly UserSummary[]}) {
     );
   }
 
-  return (
-    <View className="flex-row">
-      {others.map((other, index) => (
-        <View key={other.id} className={index > 0 ? '-ml-1.5' : undefined}>
-          <UserAvatar user={other} size="sm" />
-        </View>
-      ))}
-    </View>
-  );
+  return <UserAvatars users={others} />;
 }

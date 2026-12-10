@@ -4,7 +4,6 @@ import {usePlaylist, useRenamePlaylistFormOptions} from '@watchclub/core/playlis
 import {useLocalSearchParams} from 'expo-router';
 import {useTranslation} from 'react-i18next';
 import {useAppForm} from '@/components/forms/form';
-import {EditScreen} from '@/components/layouts/edit-screen';
 import {Feedback} from '@/components/text';
 
 /** Rename playlist, which the owner opens over the Playlist, other than To Watch. */
@@ -25,19 +24,11 @@ function RenameForm({playlist}: {playlist: Playlist}) {
   );
 
   return (
-    <form.Field name="name">
-      {field => (
-        <form.Subscribe selector={state => state.isSubmitting}>
-          {isSubmitting => (
-            <EditScreen
-              save={async () => {
-                await form.handleSubmit();
-                if (!form.state.isSubmitSuccessful) {
-                  throw new Error("the Playlist wasn't renamed, which the screen shows");
-                }
-              }}
-              isSaving={isSubmitting}
-            >
+    <form.AppForm>
+      <form.Field name="name">
+        {field => (
+          <form.EditScreen>
+            {isSubmitting => (
               <FieldGroup.Section>
                 <TextInput
                   accessibilityLabel={t($ => $.core.playlists.name)}
@@ -53,10 +44,10 @@ function RenameForm({playlist}: {playlist: Playlist}) {
                   <Feedback error={field.errors[0]?.message ?? form.state.errors[0]?.message} />
                 </FieldGroup.SectionFooter>
               </FieldGroup.Section>
-            </EditScreen>
-          )}
-        </form.Subscribe>
-      )}
-    </form.Field>
+            )}
+          </form.EditScreen>
+        )}
+      </form.Field>
+    </form.AppForm>
   );
 }
