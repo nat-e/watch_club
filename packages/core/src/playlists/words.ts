@@ -147,7 +147,7 @@ export function useAddToPlaylistHint(contentType: api.ContentType): string {
 }
 
 /** A choice of Share, with its words. */
-export interface ShareOption {
+interface ShareOption {
   value: ShareChoice;
   label: string;
 }

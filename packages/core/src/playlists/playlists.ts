@@ -282,7 +282,7 @@ export function useContentPlaylists(contentId: string): ContentPlaylists {
   return {isLoading, holding};
 }
 
-/** What the User's Playlists have to do with a Content. */
+/** The User's Playlists that hold a Content, and those it can be added to. */
 interface ContentPlaylistFacts extends ContentPlaylists {
   /** The Playlists the User can add it to: theirs, then the shared ones they can Edit */
   editable: api.Playlist[];
@@ -290,7 +290,7 @@ interface ContentPlaylistFacts extends ContentPlaylists {
   holdingIds: readonly string[];
 }
 
-/** Returns what the User's Playlists have to do with the Content. */
+/** Returns the User's Playlists that hold the Content, and those it can be added to. */
 function useContentPlaylistFacts(contentId: string): ContentPlaylistFacts {
   const user = useCurrentUser();
   const {status, owned, shared} = useMyPlaylists();
@@ -316,7 +316,7 @@ export interface HoldToggle {
 }
 
 /** The checkboxes of Add to playlist, on a Content's page. */
-export interface ContentPlaylistChecks {
+interface ContentPlaylistChecks {
   /**
    * The Playlists the User can add the Content to, theirs first, then the shared ones they can
    * Edit, each with its checkbox
@@ -327,7 +327,7 @@ export interface ContentPlaylistChecks {
 }
 
 /** A Playlist in Add to playlist, and its checkbox. */
-export interface PlaylistCheck {
+interface PlaylistCheck {
   playlist: api.Playlist;
   check: HoldToggle;
 }
@@ -366,7 +366,7 @@ export function useContentPlaylistChecks(
 }
 
 /** The search results of a Playlist's Add, as toggles that add or remove their Content. */
-export interface SearchResultToggles {
+interface SearchResultToggles {
   /** Returns the toggle of a search result */
   toggleOf: (result: api.SearchResult) => HoldToggle;
   /**
@@ -463,15 +463,8 @@ function useHoldChange(onFailed: (message: string) => void): HoldChanges {
         return;
       }
       setChange({playlistId, contentKey, adds: true});
-      // Without its title, which the API doesn't take
-      const externalContentId: api.ExternalContentId = {
-        // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
-        content_type: content.content_type,
-        external_id: content.external_id,
-        // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
-      };
       add.mutate(
-        {playlistId, content: externalContentId},
+        {playlistId, content},
         {
           onError: () => {
             onFailed(t($ => $.core.playlists.addFailed, {title: content.title}));
@@ -484,7 +477,7 @@ function useHoldChange(onFailed: (message: string) => void): HoldChanges {
 }
 
 /** The mutation that adds a Content to a Playlist, then reloads what shows it. */
-export const addToPlaylistMutation = mutationOptions({
+const addToPlaylistMutation = mutationOptions({
   mutationFn: async (
     {playlistId, content}: {playlistId: string; content: api.ExternalContentId},
     {client},
@@ -715,7 +708,7 @@ export function playlistAccessQuery(playlistId: string) {
   return queryOptions(api.listPlaylistAccessOptions({path: {playlist_id: playlistId}}));
 }
 
-/** What Share gives a User: no access, or a Playlist Access. */
+/** The choice Share makes for a User: no access, or a Playlist Access. */
 export type ShareChoice = 'none' | api.PlaylistAccess;
 
 /** A User in Share, and what it gives them. */
