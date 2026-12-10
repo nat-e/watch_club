@@ -164,6 +164,7 @@ export async function markRequestsSeen(queryClient: QueryClient): Promise<void> 
     cached === undefined
       ? cached
       : {
+          ...cached,
           // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
           ready: cached.ready.map(request => ({...request, is_unseen: false})),
           on_the_way: cached.on_the_way.map(request => ({...request, is_unseen: false})),

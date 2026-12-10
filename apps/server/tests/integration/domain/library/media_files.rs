@@ -631,6 +631,7 @@ mod match_by_hand {
     #[database_test]
     async fn completes_the_content_request_of_a_downloaded_movie_matched_by_hand(db: PgPool) {
         let db = watch_club::db::instrument(db);
+        support::create_instance_administrator(&db).await;
         let user = support::create_user(&db, "remy").await;
         let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
         let media_file_id = support::create_media_file(&db, source_id, "Amélie.mkv").await;

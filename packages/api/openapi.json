@@ -3461,7 +3461,7 @@
     },
     "/api/me/requests": {
       "get": {
-        "summary": "Returns My Requests: the Content Requests the signed-in User follows, with their Content's title\nand poster in the User's Locale.",
+        "summary": "Returns My Requests: the Content Requests the signed-in User follows, with their Content's title\nand poster in the User's Locale, and the Instance Administrator, whom they tell when a download\nis stuck.",
         "operationId": "list_my_requests",
         "responses": {
           "200": {
@@ -7514,6 +7514,27 @@
         ],
         "description": "The failures of a request to delete a User."
       },
+      "EpisodeCounts": {
+        "type": "object",
+        "description": "How many of a TV Show's episodes have aired, and how many of those have Media Files.",
+        "required": [
+          "aired",
+          "ready"
+        ],
+        "properties": {
+          "aired": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "ready": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The aired episodes with Media Files, which Users can watch",
+            "minimum": 0
+          }
+        }
+      },
       "ErrorBody_ChangePasswordRequestError": {
         "allOf": [
           {
@@ -9727,9 +9748,14 @@
         "description": "The Content Requests a User follows, in My Requests.",
         "required": [
           "ready",
-          "on_the_way"
+          "on_the_way",
+          "instance_administrator"
         ],
         "properties": {
+          "instance_administrator": {
+            "type": "string",
+            "description": "The Instance Administrator's Username, whom Users tell when a download is stuck"
+          },
           "on_the_way": {
             "type": "array",
             "items": {
@@ -10318,11 +10344,23 @@
         "required": [
           "content",
           "status",
-          "is_unseen"
+          "is_unseen",
+          "episodes"
         ],
         "properties": {
           "content": {
             "$ref": "#/components/schemas/RequestedContent"
+          },
+          "episodes": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EpisodeCounts",
+                "description": "A TV Show's aired episodes, and those with Media Files. Null for other Content"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "is_unseen": {
             "type": "boolean",

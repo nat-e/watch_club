@@ -16,6 +16,7 @@ use std::collections::HashMap;
 
 use anyhow::Context;
 use jiff::{SignedDuration, Timestamp, civil::Date, tz::TimeZone};
+use jiff_sqlx::ToSqlx;
 use serde::Serialize;
 use sqlx_otel::QueryAnnotateExt;
 use tracing::Level;
@@ -27,7 +28,7 @@ use crate::{
     api_client::HttpClient,
     db::Pool,
     domain::{
-        accounts::{preferences::Locale, users::UserId},
+        accounts::{instance_administrator, preferences::Locale, users::UserId},
         contents::{ContentId, ContentType, ExternalContentId, Image, metadata::MetadataProviders},
         sources::{
             SourceId,
@@ -83,12 +84,14 @@ pub enum ContentRequestStatus {
 }
 
 /// The Content Requests a User follows, in My Requests.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 pub struct MyRequests {
     /// The Completed ones: the Unseen first, then the last completed first
     pub ready: Vec<ReadyRequest>,
     /// The others: the Unseen first, then the last followed first
     pub on_the_way: Vec<RequestOnTheWay>,
+    /// The Instance Administrator's Username, whom Users tell when a download is stuck
+    pub instance_administrator: String,
 }
 
 /// A Completed Content Request that a User follows.
@@ -106,6 +109,17 @@ pub struct RequestOnTheWay {
     pub status: ContentRequestStatus,
     /// Whether the User hasn't seen it in My Requests since they followed it
     pub is_unseen: bool,
+    /// A TV Show's aired episodes, and those with Media Files. Null for other Content
+    #[schema(required = true)]
+    pub episodes: Option<EpisodeCounts>,
+}
+
+/// How many of a TV Show's episodes have aired, and how many of those have Media Files.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub struct EpisodeCounts {
+    pub aired: u32,
+    /// The aired episodes with Media Files, which Users can watch
+    pub ready: u32,
 }
 
 /// The Content of a Content Request, as My Requests shows it, with its texts in one Locale.
@@ -255,22 +269,46 @@ pub async fn stop_getting_notified(
 }
 
 /// Returns the Content Requests the User is a Request Subscriber of, with their Content's title and
-/// poster in the Locale.
+/// poster in the Locale, and a TV Show's episodes while it's on the way.
 #[tracing::instrument(skip_all)]
 pub async fn list_for_user(
     db: &Pool,
     user_id: UserId,
     locale: Locale,
 ) -> anyhow::Result<MyRequests> {
-    // The Completed ones first, then the others, each in the order `MyRequests` lists them
+    let now = Timestamp::now();
+    let today = now.to_zoned(TimeZone::UTC).date();
+
+    // The Completed ones first, then the others, each in the order `MyRequests` lists them. The
+    // episodes of the TV Shows on the way that aired by today, with those that have Media Files
     let rows = sqlx::query!(
         r#"
+        WITH episodes AS (
+            SELECT m.content_id, count(*) AS aired,
+                count(*) FILTER (
+                    WHERE EXISTS (
+                        SELECT FROM media_parts p
+                        JOIN media_file_parts f ON f.media_part_id = p.id
+                        WHERE p.media_id = m.id
+                    )
+                ) AS ready
+            FROM request_subscribers s
+            JOIN content_requests r ON r.content_id = s.content_id
+            JOIN media m ON m.content_id = s.content_id
+            WHERE s.user_id = $1
+                AND r.completed_at IS NULL
+                AND m.media_type = 'tv_show_episode'
+                AND m.release_date <= $3
+            GROUP BY m.content_id
+        )
         SELECT r.content_id, c.content_type, c.main_external_id, l.title, l.poster, c.release_date,
-            r.inserted_at AS requested_at, r.completed_at, unseen.is_unseen AS "is_unseen!"
+            r.inserted_at AS requested_at, r.completed_at, unseen.is_unseen AS "is_unseen!",
+            e.aired AS "aired_episode_count?", e.ready AS "ready_episode_count?"
         FROM request_subscribers s
         JOIN content_requests r ON r.content_id = s.content_id
         JOIN contents c ON c.id = s.content_id
         JOIN content_localizations l ON l.content_id = s.content_id AND l.locale = $2
+        LEFT JOIN episodes e ON e.content_id = s.content_id
         CROSS JOIN LATERAL (
             SELECT s.last_seen_at IS NULL
                 OR coalesce(r.completed_at > s.last_seen_at, false) AS is_unseen
@@ -281,11 +319,13 @@ pub async fn list_for_user(
         "#,
         user_id as UserId,
         locale as Locale,
+        today.to_sqlx() as jiff_sqlx::Date,
     )
     .with_operation("SELECT", "request_subscribers")
     .fetch_all(db)
     .await
     .context("failed to list a User's Content Requests")?;
+    let instance_administrator = instance_administrator::username(db).await?;
 
     // Only the incomplete ones' status comes from their downloads
     let incomplete_ids: Vec<_> = rows
@@ -294,8 +334,11 @@ pub async fn list_for_user(
         .map(|row| row.content_id)
         .collect();
     let furthest_downloads = source_requests::furthest_downloads(db, &incomplete_ids).await?;
-    let now = Timestamp::now();
-    let mut my_requests = MyRequests::default();
+    let mut my_requests = MyRequests {
+        ready: Vec::new(),
+        on_the_way: Vec::new(),
+        instance_administrator,
+    };
     for row in rows {
         let content = RequestedContent {
             id: row.content_id,
@@ -319,14 +362,28 @@ pub async fn list_for_user(
                 release_date: row.release_date.map(jiff_sqlx::Date::to_jiff),
                 furthest_download: furthest_downloads.get(&row.content_id).copied(),
             };
+            let episodes = if row.content_type == ContentType::TvShow {
+                Some(EpisodeCounts {
+                    aired: episode_count(row.aired_episode_count)?,
+                    ready: episode_count(row.ready_episode_count)?,
+                })
+            } else {
+                None
+            };
             my_requests.on_the_way.push(RequestOnTheWay {
                 content,
                 status: facts.status(now),
                 is_unseen: row.is_unseen,
+                episodes,
             });
         }
     }
     Ok(my_requests)
+}
+
+/// Returns a number of episodes that the database counted, or 0 when it counted none.
+fn episode_count(count: Option<i64>) -> anyhow::Result<u32> {
+    u32::try_from(count.unwrap_or(0)).context("a TV Show has more episodes than WatchClub counts")
 }
 
 /// Saves that the User saw their Content Requests in My Requests, which are no longer Unseen.

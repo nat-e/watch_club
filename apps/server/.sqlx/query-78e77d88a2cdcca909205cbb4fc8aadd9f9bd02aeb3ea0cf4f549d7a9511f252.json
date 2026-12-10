@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE media SET release_date = $2::text::date WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "78e77d88a2cdcca909205cbb4fc8aadd9f9bd02aeb3ea0cf4f549d7a9511f252"
+}

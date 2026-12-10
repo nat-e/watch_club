@@ -55,7 +55,8 @@ async fn get_availability(
 }
 
 /// Returns My Requests: the Content Requests the signed-in User follows, with their Content's title
-/// and poster in the User's Locale.
+/// and poster in the User's Locale, and the Instance Administrator, whom they tell when a download
+/// is stuck.
 #[utoipa::path(
     get,
     path = "/me/requests",

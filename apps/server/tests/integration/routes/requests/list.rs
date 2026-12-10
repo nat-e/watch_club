@@ -9,6 +9,7 @@ use crate::support::{self, Client};
 #[database_test]
 async fn lists_the_users_requests_ready_and_on_the_way(db: PgPool) {
     let db = watch_club::db::instrument(db);
+    support::create_instance_administrator(&db).await;
     let user = support::create_user(&db, "ada").await;
     let ready_id = support::create_content(&db, ContentType::Movie, "1", "Alien", None).await;
     let on_the_way_id =
@@ -57,7 +58,9 @@ async fn lists_the_users_requests_ready_and_on_the_way(db: PgPool) {
                 },
                 "status": { "kind": "searching" },
                 "is_unseen": true,
+                "episodes": null,
             }],
+            "instance_administrator": "admin",
         })
     );
 }

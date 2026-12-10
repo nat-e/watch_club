@@ -25,6 +25,18 @@ pub async fn exists(db: &Pool) -> anyhow::Result<bool> {
     Ok(exists)
 }
 
+/// Returns the Instance Administrator's Username, whom Users tell when something needs them, such
+/// as a stuck download. Fails before Setup created them, when no User can be signed in.
+#[tracing::instrument(skip_all)]
+pub async fn username(db: &Pool) -> anyhow::Result<String> {
+    sqlx::query_scalar!("SELECT username FROM users WHERE is_instance_administrator")
+        .with_operation("SELECT", "users")
+        .fetch_optional(db)
+        .await
+        .context("failed to read the Instance Administrator's Username")?
+        .context("WatchClub has no Instance Administrator yet")
+}
+
 /// The reason the Instance Administrator wasn't created.
 #[derive(Debug, thiserror::Error)]
 pub enum CreateInstanceAdministratorError {
