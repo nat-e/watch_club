@@ -26,6 +26,14 @@ static LONG_MKV: LazyLock<PathBuf> = LazyLock::new(|| make("long-video.mkv", 30,
 /// The same video in an MP4, which indexes its Keyframes in its sample tables
 static LONG_MP4: LazyLock<PathBuf> = LazyLock::new(|| make("long-video.mp4", 30, &[]));
 
+/// The same video, longer than one ffmpeg run of 2 minutes, with AC-3 audio at 44.1 kHz: frames
+/// of 1536 samples, which sit on no AAC frame grid, so two runs' audio only lines up when they
+/// start it on one
+static TWO_RUNS_AC3_MKV: LazyLock<PathBuf> = LazyLock::new(|| {
+    // A Keyframe every 10 seconds, as its Media File's Keyframes say
+    make_with("two-runs.mkv", 130, &[], &["-c:a", "ac3", "-g", "100"])
+});
+
 /// The same video, 30 seconds long, whose times start at 1000 seconds, as a file cut out of a
 /// recording does, with a Keyframe a second
 static STARTS_LATE_MKV: LazyLock<PathBuf> = LazyLock::new(|| {
@@ -112,6 +120,13 @@ pub fn long_mp4() -> &'static Path {
 /// Player could cut it.
 pub fn fragmented_mp4() -> &'static Path {
     &FRAGMENTED_MP4
+}
+
+/// Returns the path of the same video, 130 seconds long, with a Keyframe every 10 seconds and
+/// AC-3 audio at 44.1 kHz: long enough for two ffmpeg runs, in audio frames that fall on no AAC
+/// frame grid of their own.
+pub fn two_runs_ac3_mkv() -> &'static Path {
+    &TWO_RUNS_AC3_MKV
 }
 
 /// Returns the path of the same video, 30 seconds long, whose times start at 1000 seconds, as a
