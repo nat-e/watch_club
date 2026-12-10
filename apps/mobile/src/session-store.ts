@@ -28,6 +28,7 @@ const REQUEST_TIMEOUT_MS = 15_000;
  */
 export class SessionStore {
   private session?: Session = undefined;
+  private token: string | null = null;
   private readonly listeners = new Set<() => void>();
 
   constructor(private readonly queryClient: QueryClient) {}
@@ -35,6 +36,14 @@ export class SessionStore {
   /** Returns the Session, or undefined until `restore` ends: a new object after each change. */
   getSession(): Session | undefined {
     return this.session;
+  }
+
+  /**
+   * Returns the session token, for the requests the API client doesn't send itself, such as the
+   * Changes stream's, or null when the app has none.
+   */
+  getToken(): string | null {
+    return this.token;
   }
 
   /** Calls the listener after each change of the Session, until the returned function is called. */
@@ -102,6 +111,7 @@ export class SessionStore {
   /** Sends the API's requests to the Instance with the token, and tells the listeners. */
   private update(instanceUrl: string | null, token: string | null) {
     configureClient(instanceUrl, token);
+    this.token = token;
     this.session = {instanceUrl, hasToken: token !== null};
     for (const listener of this.listeners) {
       listener();

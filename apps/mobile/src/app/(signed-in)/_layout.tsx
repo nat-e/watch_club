@@ -6,6 +6,7 @@ import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Platform} from 'react-native';
 import {useCSSVariable} from 'uniwind';
+import {useChangesStream} from '@/changes';
 import {TabBarContext} from '@/tab-bar';
 
 /**
@@ -17,6 +18,7 @@ import {TabBarContext} from '@/tab-bar';
  */
 export default function SignedInLayout() {
   const {t} = useTranslation(['mobile', 'core']);
+  useChangesStream();
   const [card, foreground, mutedForeground, selected] = useCSSVariable([
     '--color-card',
     '--color-foreground',
