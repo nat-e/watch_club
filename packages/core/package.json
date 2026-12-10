@@ -21,6 +21,8 @@
     "./l10n": "./src/l10n.ts",
     "./library/browse": "./src/library/browse.ts",
     "./library/media-files": "./src/library/media-files.ts",
+    "./playlists/playlists": "./src/playlists/playlists.ts",
+    "./playlists/words": "./src/playlists/words.ts",
     "./query-client": "./src/query-client.ts",
     "./requests/requests": "./src/requests/requests.ts",
     "./sources/sources": "./src/sources/sources.ts",
