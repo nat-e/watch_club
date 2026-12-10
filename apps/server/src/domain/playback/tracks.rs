@@ -476,6 +476,7 @@ mod tests {
             duration: Duration::from_secs(120),
             bit_rate: 1_000_000,
             keyframe_times: vec![0.0],
+            keyframe_bytes: vec![15_000_000],
             video_track: VideoTrack {
                 id: TrackId::new(Uuid::from_u128(0)),
                 stream_index: 0,

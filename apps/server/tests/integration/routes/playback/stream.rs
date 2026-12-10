@@ -85,6 +85,18 @@ async fn save_video(
     (media_file_id, media_id.to_string())
 }
 
+/// Says that the Media File's video is as tall as a 1080p release, which a clip of 64 × 48 pixels
+/// stands in for: its stream then offers the lower Qualities below its Original.
+async fn save_a_1080p_video_track(db: &watch_club::db::Pool, media_file_id: MediaFileId) {
+    sqlx::query!(
+        "UPDATE video_tracks SET width = 1920, height = 1080 WHERE media_file_id = $1",
+        media_file_id as MediaFileId,
+    )
+    .execute(db)
+    .await
+    .unwrap();
+}
+
 /// Saves a Text Track of the Media File's video, in this language, and returns its ID.
 async fn save_text_track(
     db: &watch_club::db::Pool,
@@ -204,6 +216,10 @@ fn starts_at(header: &[u8], segment: &[u8]) -> f64 {
 /// on
 const AAC_FRAME_SECONDS: f64 = 1024.0 / 48_000.0;
 
+/// How far the segments' times sit from the video's own, which every run adds so that the first
+/// frames of a video aren't shown at a negative time
+const STREAM_TIME_OFFSET: f64 = 10.0;
+
 /// Returns when a segment's audio starts and ends, in seconds of the stream's timeline: the
 /// first packet's time, and where the last one's samples run out.
 fn audio_span(header: &[u8], segment: &[u8]) -> (f64, f64) {
@@ -289,6 +305,57 @@ async fn streams_a_media_file_from_its_master_playlist_to_its_segments(db: PgPoo
     assert_eq!(
         segment.headers.get("content-type").unwrap(),
         "video/iso.segment",
+    );
+}
+
+#[database_test]
+async fn streams_the_lower_qualities_of_a_tall_original(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    let (media_file_id, media_id) = save_video(&db, videos::long_mkv(), 30).await;
+    save_a_1080p_video_track(&db, media_file_id).await;
+    let mut browser = Client::new(&db).await;
+    browser.sign_in(&user).await;
+    let stream_url = stream_url(&mut browser, &media_id).await;
+    let (stream, token) = stream_url.rsplit_once("/main.m3u8?token=").unwrap();
+    let master = browser
+        .get(&stream_url)
+        .await
+        .body
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // A 1080p H.264 Original plays as it is, with the lower Qualities for slower connections
+    assert!(master.contains("original.m3u8"), "{master}");
+    assert!(master.contains("720p.m3u8"), "{master}");
+    assert!(
+        master.contains("BANDWIDTH=1560000,AVERAGE-BANDWIDTH=1560000,RESOLUTION=854x480"),
+        "{master}",
+    );
+
+    let quality = master
+        .lines()
+        .find(|line| line.contains("/480p.m3u8"))
+        .unwrap()
+        .split('?')
+        .next()
+        .unwrap()
+        .trim_end_matches(".m3u8");
+    let encoded = browser
+        .get(&format!("{stream}/{quality}/2.m4s?token={token}"))
+        .await;
+    let header = browser
+        .get(&format!("{stream}/{quality}/init.mp4?token={token}"))
+        .await;
+
+    assert_eq!(encoded.status, StatusCode::OK, "{encoded:?}");
+    // Its third segment starts 20 seconds in, where the Original's does: a player switches
+    // Quality at any segment, so every Quality is cut the same way
+    let starts = starts_at(&header.bytes, &encoded.bytes) - STREAM_TIME_OFFSET;
+    assert!(
+        (starts - 20.0).abs() < 0.05,
+        "the segment starts at {starts}"
     );
 }
 

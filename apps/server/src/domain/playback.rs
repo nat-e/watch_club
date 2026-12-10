@@ -8,6 +8,7 @@
 //! the cache folder.
 
 mod audio;
+mod bit_rates;
 mod observability;
 mod playlists;
 mod qualities;
@@ -211,7 +212,7 @@ pub async fn get_master_playlist(
     let video = store::read_media_file_video(db, media_file_id)
         .await?
         .ok_or(StreamError::NotFound)?;
-    let qualities = qualities(&video.video_track, video.bit_rate);
+    let qualities = qualities(&video);
 
     Ok(StreamFile::playlist(playlists::master_playlist(
         &video,

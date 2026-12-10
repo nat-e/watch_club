@@ -77,10 +77,13 @@ pub(super) fn master_playlist(
         } else {
             format!(",SUBTITLES=\"{SUBTITLES_GROUP}\"")
         };
-        let bandwidth = quality.bandwidth.max(1);
+        // HLS states a bit rate as a positive number of bits per second
+        let bandwidth = quality.bandwidth.peak.max(1);
+        let average_bandwidth = quality.bandwidth.average.max(1);
         let _ = writeln!(
             playlist,
-            "#EXT-X-STREAM-INF:BANDWIDTH={bandwidth},RESOLUTION={}x{}{codecs}{audio}{subtitles}\n{}",
+            "#EXT-X-STREAM-INF:BANDWIDTH={bandwidth},AVERAGE-BANDWIDTH={average_bandwidth},\
+             RESOLUTION={}x{}{codecs}{audio}{subtitles}\n{}",
             quality.width,
             quality.height,
             url(&stream.playlist_path(), stream_token),

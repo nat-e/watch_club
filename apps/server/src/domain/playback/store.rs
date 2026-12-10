@@ -57,6 +57,9 @@ pub(super) struct MediaFileVideo {
     pub(super) bit_rate: i64,
     /// When its Default Video Track can be cut, in seconds from its first frame, in order
     pub(super) keyframe_times: Vec<f64>,
+    /// How many bytes of video each Keyframe holds, up to the next one, which says what the
+    /// Original needs of a connection
+    pub(super) keyframe_bytes: Vec<i64>,
     /// The Default Video Track, the one the Player plays
     pub(super) video_track: VideoTrack,
     pub(super) audio_tracks: Vec<AudioTrack>,
@@ -285,7 +288,7 @@ pub(super) async fn read_media_file_video(
             coalesce(s.local_root_folder_path, s.root_folder_path, s.path) AS "folder!",
             f.path, extract(epoch FROM f.duration)::double precision AS "duration!",
             f.bit_rate AS "bit_rate!", f.keyframe_times AS "keyframe_times!",
-            content.original_language
+            f.keyframe_bytes AS "keyframe_bytes!", content.original_language
         FROM media_files f
         JOIN sources s ON s.id = f.source_id
         -- The Content of its first Part, as a file holds Parts of one Content
@@ -326,6 +329,7 @@ pub(super) async fn read_media_file_video(
         duration: Duration::try_from_secs_f64(file.duration).unwrap_or_default(),
         bit_rate: file.bit_rate,
         keyframe_times: file.keyframe_times,
+        keyframe_bytes: file.keyframe_bytes,
         video_track,
         audio_tracks,
         text_track_choices,
