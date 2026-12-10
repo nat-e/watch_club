@@ -125,11 +125,10 @@ describe('mediaFilePlaying', () => {
     expect(mediaFilePlaying(episode, 'file-1')?.media_file_id).toBe('file-1');
   });
 
-  it('starts a Media on its first Media File when it holds none the Player picked', () => {
+  it('plays the first Media File when the Player picked none of the Media\u2019s', () => {
     const episode = episodePlayback({files: [[1], [2]]});
 
     expect(mediaFilePlaying(episode, null)?.media_file_id).toBe('file-0');
-    // The file of the Episode played before, which this Episode doesn't hold
     expect(mediaFilePlaying(episode, 'another-episodes-file')?.media_file_id).toBe('file-0');
   });
 });

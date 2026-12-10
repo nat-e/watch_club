@@ -83,9 +83,8 @@ export type ToPlay = {kind: 'mediaFile'; mediaFileId: string} | {kind: 'media'; 
 export type PlayerDirection = 'next' | 'previous';
 
 /**
- * Returns the Media File the Player plays: the one its moves picked, else the Media's first. A
- * Media the Player moves to holds none of the files picked before, so it starts at its first, even
- * one the Player played earlier.
+ * Returns the Media File the Player plays: the one its moves picked among the Media's, else the
+ * Media's first.
  */
 export function mediaFilePlaying(
   playback: PlaybackResponse,
@@ -183,8 +182,17 @@ export function usePlayerPlayback(mediaId: string, navigation: PlayerNavigation)
   const {t} = useTranslation('core');
   const playback = useQuery(playbackQuery(mediaId));
 
-  // The Media File the Player's moves picked, among the Media's own
-  const [pickedMediaFileId, setPickedMediaFileId] = useState<string | null>(null);
+  // The Media File the Player's moves picked, forgotten when the app opens another Media: that
+  // Media starts on its first file, even one the Player played before
+  const [picked, setPicked] = useState<{mediaId: string; mediaFileId: string | null}>({
+    mediaId,
+    mediaFileId: null,
+  });
+  if (picked.mediaId !== mediaId) {
+    setPicked({mediaId, mediaFileId: null});
+  }
+  const pickedMediaFileId = picked.mediaId === mediaId ? picked.mediaFileId : null;
+
   const playing =
     playback.data === undefined ? undefined : mediaFilePlaying(playback.data, pickedMediaFileId);
 
@@ -199,7 +207,7 @@ export function usePlayerPlayback(mediaId: string, navigation: PlayerNavigation)
     }
     if (toPlay.kind === 'mediaFile') {
       return () => {
-        setPickedMediaFileId(toPlay.mediaFileId);
+        setPicked({mediaId, mediaFileId: toPlay.mediaFileId});
       };
     }
     return () => {
