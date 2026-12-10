@@ -18,6 +18,7 @@ export function Player({
   /** Leaves the Player, such as when the Media ends */
   onClose: () => void;
 }) {
+  const {t} = useTranslation('core');
   const playback = usePlayerPlayback(mediaId, {close: onClose});
 
   if (playback.stream.status === 'ready') {
@@ -29,7 +30,7 @@ export function Player({
       {playback.stream.status === 'failed' ? (
         <Text className="text-center text-sm text-white/70">{playback.stream.message}</Text>
       ) : (
-        <ActivityIndicator color="white" />
+        <ActivityIndicator color="white" accessibilityLabel={t($ => $.core.contents.loading)} />
       )}
     </View>
   );
@@ -37,7 +38,6 @@ export function Player({
 
 /** The video itself, which expo-video plays from the Media File's master playlist. */
 function Stream({streamUrl, onEnded}: {streamUrl: string; onEnded: () => void}) {
-  const {t} = useTranslation('core');
   const retry = useStreamRetry();
 
   const player = useVideoPlayer(streamUrl, video => {
@@ -80,7 +80,7 @@ function Stream({streamUrl, onEnded}: {streamUrl: string; onEnded: () => void}) 
       />
       {retry.hasFailed ? (
         <Text className="absolute inset-x-0 bottom-24 px-group text-center text-sm text-white">
-          {t($ => $.core.player.playFailed)}
+          {retry.message}
         </Text>
       ) : null}
     </View>

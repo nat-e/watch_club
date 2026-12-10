@@ -120,12 +120,14 @@ export function usePlayerPlayback(mediaId: string, navigation: PlayerNavigation)
 
 /** The Player's one reload after an error stops the video, from `useStreamRetry`. */
 export interface StreamRetry {
-  /** How many times an error made the Player reload the stream: 0, then 1 */
+  /** The number of times an error made the Player reload the stream: 0, then 1 */
   count: number;
-  /** Where the video stopped, in seconds, which a reloaded stream plays from */
+  /** The second the video stopped at, which a reloaded stream plays from */
   resumeAt: number;
   /** Whether the Player shows the error, which a reload didn't get past */
   hasFailed: boolean;
+  /** The message the Player shows once it has failed */
+  message: string;
   /** Remembers where the video is, so that a reload picks it up there */
   handleProgress: (position: number) => void;
   /** Reloads the stream once from where it stopped, then shows the error */
@@ -138,9 +140,10 @@ export interface StreamRetry {
  * up.
  */
 export function useStreamRetry(): StreamRetry {
+  const {t} = useTranslation('core');
   const [reload, setReload] = useState({count: 0, resumeAt: 0});
   const [hasFailed, setHasFailed] = useState(false);
-  // Where the video plays, which changes too often to draw
+  // The video's position, which changes too often to draw
   const position = useRef(0);
   // The reloads, which `handleError` reads: a player that fails twice in a row calls it again
   // before React draws the first reload, and the state would still say none happened
@@ -159,5 +162,11 @@ export function useStreamRetry(): StreamRetry {
     setReload({count: reloads.current, resumeAt: position.current});
   }, []);
 
-  return {...reload, hasFailed, handleProgress, handleError};
+  return {
+    ...reload,
+    hasFailed,
+    message: t($ => $.core.player.playFailed),
+    handleProgress,
+    handleError,
+  };
 }

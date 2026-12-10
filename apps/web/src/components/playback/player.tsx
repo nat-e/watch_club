@@ -33,7 +33,7 @@ export function Player({
         <p className="flex flex-1 items-center justify-center px-group text-center text-sm text-white/70">
           {playback.stream.status === 'failed'
             ? playback.stream.message
-            : t($ => $.core.player.loading)}
+            : t($ => $.core.contents.loading)}
         </p>
       )}
 
@@ -41,7 +41,7 @@ export function Player({
         <Button
           variant="ghost"
           size="icon"
-          aria-label={t($ => $.core.player.back)}
+          aria-label={t($ => $.core.controls.back)}
           onClick={onClose}
           className="pointer-events-auto rounded-full text-white hover:bg-white/20 hover:text-white"
         >
@@ -60,7 +60,6 @@ export function Player({
 
 /** The video itself, which Video.js plays from the Media File's master playlist with hls.js. */
 function Stream({streamUrl, onEnded}: {streamUrl: string; onEnded: () => void}) {
-  const {t} = useTranslation('core');
   // A reload plays the same stream again from where it stopped, with a new player
   const retry = useStreamRetry();
 
@@ -95,7 +94,7 @@ function Stream({streamUrl, onEnded}: {streamUrl: string; onEnded: () => void}) 
           role="alert"
           className="absolute inset-x-0 bottom-24 z-10 px-group text-center text-sm text-white"
         >
-          {t($ => $.core.player.playFailed)}
+          {retry.message}
         </p>
       ) : null}
     </>
