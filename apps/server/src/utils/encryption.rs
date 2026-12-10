@@ -81,6 +81,18 @@ impl EncryptionKey {
     }
 }
 
+impl EncryptedSecret {
+    /// Returns its bytes, which only `EncryptionKey::decrypt` reads: a stream token carries them.
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.0
+    }
+
+    /// Returns the secret from the bytes `as_bytes` gave.
+    pub fn from_bytes(bytes: Vec<u8>) -> Self {
+        Self(bytes)
+    }
+}
+
 /// Leaves the key out, so that it can't reach logs.
 impl Debug for EncryptionKey {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {

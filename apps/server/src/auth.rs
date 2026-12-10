@@ -1,11 +1,14 @@
 //! Finds the signed-in User of an API request from its session token. Browsers send the token in
 //! the `session` cookie, which this module sets and clears; the mobile apps send it in an
 //! `Authorization: Bearer` header.
+//!
+//! Players send neither with the files of a stream, so their URLs carry a stream token instead:
+//! the session's ID and the Media File's, sealed with the Instance's encryption key.
 
 use std::{convert::Infallible, future};
 
 use axum::{
-    extract::{FromRef, FromRequestParts, OptionalFromRequestParts},
+    extract::{FromRef, FromRequestParts, OptionalFromRequestParts, Query, RawPathParams},
     http::request::Parts,
     response::{IntoResponse, Response},
 };
@@ -16,17 +19,29 @@ use axum_extra::{
     },
     headers::{Authorization, HeaderMapExt, authorization::Bearer},
 };
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use secrecy::ExposeSecret;
+use serde::Deserialize;
+use uuid::Uuid;
 
 use crate::{
     db::Pool,
-    domain::accounts::{
-        sessions::{self, SESSION_LIFETIME, SessionToken},
-        users::CurrentUser,
+    domain::{
+        accounts::{
+            sessions::{self, SESSION_LIFETIME, SessionId, SessionToken},
+            users::CurrentUser,
+        },
+        library::media_files::MediaFileId,
     },
     error::ApiError,
+    utils::encryption::{EncryptedSecret, EncryptionKey},
 };
 
 pub(crate) const SESSION_COOKIE: &str = "session";
+
+/// The path parameter that every stream request names its Media File by, which its token must
+/// match
+const MEDIA_FILE_PARAMETER: &str = "media_file_id";
 
 /// Lets endpoints take an `Option<SessionToken>` argument: the request's session token, or None
 /// when it has none. For endpoints that need the token rather than the User, such as sign-out.
@@ -112,6 +127,78 @@ where
         }
         Ok(Self(current_user))
     }
+}
+
+/// Returns a stream token for the session and the Media File: their IDs, sealed with the
+/// encryption key, which every player, `AirPlay` and Chromecast can send in a URL.
+pub(crate) fn mint_stream_token(
+    key: &EncryptionKey,
+    session: &SessionToken,
+    media_file_id: MediaFileId,
+) -> String {
+    let sealed = key.encrypt(&format!("{}:{media_file_id}", session.id().encode()).into());
+    URL_SAFE_NO_PAD.encode(sealed.as_bytes())
+}
+
+/// The signed-in User of a stream request, from the `token` of its query string, for the Media
+/// File in its path. Requests without a valid token, or whose session ended, fail with a 401.
+pub(crate) struct StreamUser(pub(crate) CurrentUser);
+
+impl<S: Send + Sync> FromRequestParts<S> for StreamUser
+where
+    Pool: FromRef<S>,
+    EncryptionKey: FromRef<S>,
+{
+    type Rejection = Response;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Response> {
+        let unauthorized = || ApiError::Unauthorized.into_response();
+
+        let token = Query::<StreamTokenQuery>::from_request_parts(parts, state)
+            .await
+            .map_err(|_| unauthorized())?;
+        let key = EncryptionKey::from_ref(state);
+        let (session_id, media_file_id) =
+            read_stream_token(&key, &token.token).ok_or_else(unauthorized)?;
+        if request_media_file(parts, state).await != Some(media_file_id) {
+            return Err(unauthorized());
+        }
+
+        let user = sessions::get_current_user_by_id(&Pool::from_ref(state), &session_id)
+            .await
+            .map_err(|error| ApiError::from(error).into_response())?;
+        user.map(Self).ok_or_else(unauthorized)
+    }
+}
+
+/// The token that a stream request carries, which its URL came with.
+#[derive(Deserialize)]
+struct StreamTokenQuery {
+    token: String,
+}
+
+/// Returns the session and the Media File that a stream token was minted for, or None when another
+/// key sealed it, or nothing did.
+fn read_stream_token(key: &EncryptionKey, token: &str) -> Option<(SessionId, MediaFileId)> {
+    let sealed = EncryptedSecret::from_bytes(URL_SAFE_NO_PAD.decode(token).ok()?);
+    let opened = key.decrypt(&sealed).ok()?;
+    let (session_id, media_file_id) = opened.expose_secret().split_once(':')?;
+    Some((
+        SessionId::decode(session_id)?,
+        MediaFileId(media_file_id.parse::<Uuid>().ok()?),
+    ))
+}
+
+/// Returns the Media File a stream request asks for, from its path.
+async fn request_media_file<S: Send + Sync>(parts: &mut Parts, state: &S) -> Option<MediaFileId> {
+    let parameters = RawPathParams::from_request_parts(parts, state).await.ok()?;
+    let media_file_id = parameters
+        .iter()
+        .find(|(name, _)| *name == MEDIA_FILE_PARAMETER)?
+        .1
+        .parse::<Uuid>()
+        .ok()?;
+    Some(MediaFileId(media_file_id))
 }
 
 /// The browser's session cookie, which keeps it signed in. Scripts can't read it, and other
