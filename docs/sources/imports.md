@@ -7,7 +7,7 @@ WatchClub brings your videos and ebooks into the Library from Sources: folders o
 The Instance Administrator adds Sources on the Sources page. Each has one Media Type: Movies, TV Show Episodes, Sports Events or Ebooks.
 
 - **A folder on your server**: a Filesystem Source. WatchClub reads what each file holds from its path, as [Folders](folders.md) describes.
-- **An Automation App**: the app lists the files it downloaded and says what each one holds. Radarr and Chaptarr also download the Movies and Books that Users request. See [Automation Apps](automation-apps.md).
+- **An Automation App**: the app lists the files it downloaded and says what each one holds. Radarr, Sonarr and Chaptarr also download the Movies, TV Shows and Books that Users request. See [Automation Apps](automation-apps.md).
 
 Deleting a Source removes its files from WatchClub and leaves them on disk.
 
@@ -24,7 +24,7 @@ When a file's size or modification time changes, WatchClub reads it again, and t
 
 - **Every 15 minutes**, of each Source's new and changed files.
 - **When the Instance Administrator runs one**, of the new and changed files or of all of them, which reads every video again.
-- **When Radarr or Chaptarr downloads a requested Movie or Book**, of its files, at once.
+- **When Radarr, Sonarr or Chaptarr downloads a requested Movie, episode or Book**, of its files, at once.
 
 A Source runs one import at a time. When a file fails, the import goes on with the others, and the next import tries it again. An import that can't list its Source's files stops and removes nothing.
 
