@@ -68,7 +68,6 @@ export function Episodes({contentId}: {contentId: string}) {
  * comes out. Its overview would crowd the list.
  */
 function EpisodeRow({episode}: {episode: Media}) {
-  const {t} = useTranslation('core');
   const facts = useEpisodeFacts(episode);
   const notes = [facts.runtime, facts.releaseNote].filter(note => note !== null);
   return (
@@ -77,11 +76,6 @@ function EpisodeRow({episode}: {episode: Media}) {
       accessible
       focusable
       accessibilityRole={episode.is_in_library ? 'button' : undefined}
-      accessibilityHint={
-        episode.is_in_library
-          ? t($ => $.core.episodes.playEpisode, {number: facts.code})
-          : undefined
-      }
       disabled={!episode.is_in_library}
       onPress={() => {
         router.push({pathname: '/watch/[mediaId]', params: {mediaId: episode.id}});
