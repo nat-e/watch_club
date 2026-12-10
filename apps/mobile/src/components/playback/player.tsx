@@ -52,14 +52,18 @@ function Stream({streamUrl, onEnded}: {streamUrl: string; onEnded: () => void}) 
     }
   });
 
+  // What the player has loaded: the stream, loaded again at every retry
+  const loadedStream = `${streamUrl}#${retry.count}`;
+
   // Android's player starts on the stream's default Audio Track but not on its default subtitles,
-  // so the Player shows them itself, once, leaving whatever the User picks afterwards
-  const hasShownDefaultSubtitles = useRef(false);
+  // so the Player picks them itself, once per stream it loads: what the User picks then stays,
+  // while the next stream starts on its own default again
+  const pickedSubtitlesFor = useRef<string | null>(null);
   useEventListener(player, 'availableSubtitleTracksChange', ({availableSubtitleTracks}) => {
-    if (hasShownDefaultSubtitles.current) {
+    if (pickedSubtitlesFor.current === loadedStream) {
       return;
     }
-    hasShownDefaultSubtitles.current = true;
+    pickedSubtitlesFor.current = loadedStream;
     player.subtitleTrack = availableSubtitleTracks.find(track => track.isDefault) ?? null;
   });
 
