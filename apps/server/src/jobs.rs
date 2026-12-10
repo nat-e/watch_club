@@ -22,7 +22,7 @@ use serde_json::Value;
 use sqlx::PgExecutor;
 use uuid::Uuid;
 
-pub use self::runner::{run, run_available};
+pub use self::runner::{run, run_due_jobs_until_idle};
 use crate::{
     AppContext,
     domain::{

@@ -38,7 +38,7 @@ export function availabilityQuery(contentId: string) {
     // The call is shared: a screen the User leaves doesn't cancel what the others wait for
     queryFn: ({client}) =>
       new Promise<api.Availability>((resolve, reject) => {
-        void availabilityBatcher(client).addItem({contentId, resolve, reject});
+        void getClientAvailabilityBatcher(client).addItem({contentId, resolve, reject});
       }),
   });
 }
@@ -57,7 +57,7 @@ interface AvailabilityRequest {
 const AVAILABILITY_BATCHERS = new WeakMap<QueryClient, AsyncBatcher<AvailabilityRequest>>();
 
 /** Returns the client's batcher, which asks the API about the Contents of one tick in one call. */
-function availabilityBatcher(queryClient: QueryClient): AsyncBatcher<AvailabilityRequest> {
+function getClientAvailabilityBatcher(queryClient: QueryClient): AsyncBatcher<AvailabilityRequest> {
   const batcher = AVAILABILITY_BATCHERS.get(queryClient) ?? createAvailabilityBatcher();
   AVAILABILITY_BATCHERS.set(queryClient, batcher);
   return batcher;
@@ -70,7 +70,7 @@ function availabilityBatcher(queryClient: QueryClient): AsyncBatcher<Availabilit
 function createAvailabilityBatcher(): AsyncBatcher<AvailabilityRequest> {
   return new AsyncBatcher<AvailabilityRequest>(
     async requests => {
-      const {data} = await api.getAvailabilities({
+      const {data} = await api.getAvailabilityByContent({
         // biome-ignore lint/style/useNamingConvention: the API's parameters are snake_case
         query: {content_ids: requests.map(request => request.contentId)},
         throwOnError: true,
@@ -81,7 +81,7 @@ function createAvailabilityBatcher(): AsyncBatcher<AvailabilityRequest> {
       maxSize: CONTENTS_PER_CALL,
       // The same tick: the batch is what the screen asked for while it rendered
       wait: 0,
-      onSuccess: (availabilities: api.GetAvailabilitiesResponse, requests) => {
+      onSuccess: (availabilities: api.GetAvailabilityByContentResponse, requests) => {
         for (const request of requests) {
           const availability = availabilities[request.contentId];
           if (availability) {
@@ -113,7 +113,7 @@ export const unseenCountQuery = queryOptions(api.countUnseenRequestsOptions());
  * Returns the queries to reload once what a Content offers changed: its Play or Request button, My
  * Requests and the number of Unseen ones, which all show its Content Request.
  */
-export function availabilityChangeKeys(contentId: string): QueryKey[] {
+export function queryKeysShowingAvailability(contentId: string): QueryKey[] {
   return [availabilityKey(contentId), myRequestsQuery.queryKey, unseenCountQuery.queryKey];
 }
 
@@ -152,7 +152,9 @@ export const stopNotificationsMutation = mutationOptions({
  */
 async function reloadRequests(queryClient: QueryClient, contentId: string): Promise<void> {
   await Promise.all(
-    availabilityChangeKeys(contentId).map(queryKey => queryClient.invalidateQueries({queryKey})),
+    queryKeysShowingAvailability(contentId).map(queryKey =>
+      queryClient.invalidateQueries({queryKey}),
+    ),
   );
 }
 

@@ -41,7 +41,7 @@ pub use self::{
         HeldPart, MediaFile, MediaFileContent, MediaFilePage, MediaFileQuery, MediaFileSort,
         MediaFileTextTrack, SortDirection, list,
     },
-    store::{MatchByHandError, RemoveMediaFileError, match_by_hand, remove},
+    store::{MatchByHandError, RemoveMediaFileError, delete_media_file, match_by_hand},
 };
 use super::tracks;
 use crate::{
@@ -152,7 +152,7 @@ pub async fn import(
             .collect();
         let gone = disk::find_missing_files(folder, no_longer_listed).await?;
         if !gone.is_empty() {
-            removed = store::delete(context, source_id, &gone).await?;
+            removed = store::delete_source_files_at_paths(context, source_id, &gone).await?;
         }
     }
 

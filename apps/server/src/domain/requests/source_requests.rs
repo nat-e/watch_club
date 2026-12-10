@@ -45,7 +45,10 @@ pub enum DownloadStateKind {
 /// Show, or a Chaptarr that prepares the Book's author, the others go on, and it fails, so that its job tries the Sources without a
 /// Source Request again later.
 #[tracing::instrument(skip_all, fields(content.id = %content_id))]
-pub(super) async fn submit(context: &AppContext, content_id: ContentId) -> anyhow::Result<()> {
+pub(super) async fn submit_to_sources(
+    context: &AppContext,
+    content_id: ContentId,
+) -> anyhow::Result<()> {
     let db = &context.db;
     let requested = sqlx::query!(
         r#"
@@ -129,7 +132,7 @@ pub(super) async fn submit(context: &AppContext, content_id: ContentId) -> anyho
 /// refresh, or to the Source's next Media Import once the Source Request is Downloaded, as it isn't
 /// followed anymore.
 #[tracing::instrument(skip_all)]
-pub(super) async fn follow(context: &AppContext) -> anyhow::Result<()> {
+pub(super) async fn follow_downloads(context: &AppContext) -> anyhow::Result<()> {
     let db = &context.db;
     let to_follow = sqlx::query!(
         r#"

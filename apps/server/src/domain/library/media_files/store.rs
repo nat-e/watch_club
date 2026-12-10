@@ -250,7 +250,7 @@ pub(super) async fn list_saved(
 /// Deletes the Source's Media Files at the paths, with their tracks and Subtitle Files, and returns
 /// how many Media Files and Subtitle Files went. Their Parts stay, as other Sources' files can hold
 /// them.
-pub(super) async fn delete(
+pub(super) async fn delete_source_files_at_paths(
     context: &AppContext,
     source_id: SourceId,
     paths: &[String],
@@ -481,7 +481,7 @@ pub async fn match_by_hand(
 /// Deletes the Media File, with its tracks and Subtitle Files. Its file stays on disk, and the next
 /// Media Import of its Source brings it back.
 #[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
-pub async fn remove(
+pub async fn delete_media_file(
     context: &AppContext,
     media_file_id: MediaFileId,
 ) -> Result<(), RemoveMediaFileError> {

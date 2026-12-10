@@ -1060,7 +1060,7 @@ async fn brings_back_a_removed_video_as_a_new_media_file_matched_again(db: PgPoo
     .await
     .unwrap();
     let removed_id = media_file_id(&db, source_id, &video).await;
-    media_files::remove(&support::app_context(&db), removed_id)
+    media_files::delete_media_file(&support::app_context(&db), removed_id)
         .await
         .unwrap();
 

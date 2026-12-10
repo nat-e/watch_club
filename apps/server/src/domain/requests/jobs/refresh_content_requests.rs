@@ -24,7 +24,7 @@ impl Job for RefreshContentRequests {
     const TIMEOUT: Duration = Duration::from_mins(5);
 
     async fn run(self, context: &AppContext) -> Result<(), JobError> {
-        requests::refresh(context).await?;
+        requests::sync_content_requests_with_sources(context).await?;
         Ok(())
     }
 }

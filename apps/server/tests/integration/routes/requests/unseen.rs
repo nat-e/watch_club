@@ -25,7 +25,9 @@ async fn counts_the_requests_until_the_user_sees_them_then_once_they_complete(db
     let after_seen = browser.get("/api/me/requests/unseen-count").await;
     support::add_to_library(&db, content_id).await;
     support::finish_download(&db, content_id).await;
-    requests::refresh(&support::app_context(&db)).await.unwrap();
+    requests::sync_content_requests_with_sources(&support::app_context(&db))
+        .await
+        .unwrap();
     let completed = browser.get("/api/me/requests/unseen-count").await;
 
     assert_eq!(requested.status, StatusCode::OK, "{requested:?}");

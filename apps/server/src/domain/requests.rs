@@ -3,9 +3,9 @@
 //!
 //! Requesting a Content makes the User a Request Subscriber of its Content Request, which the first
 //! request creates, with a job that has the Sources download the Content: see `source_requests`.
-//! Every 30 seconds, `refresh` saves what the Sources show of the downloads, brings in the files
-//! they have, and completes the Content Requests that a Source downloaded, once their Content has
-//! Media Files. A Content Request Status, and whether a Content Request is Unseen, are worked out
+//! Every 30 seconds, `sync_content_requests_with_sources` saves what the Sources show of the
+//! downloads, brings in the files they have, and completes the Content Requests that a Source
+//! downloaded, once their Content has Media Files. A Content Request Status, and whether a Content Request is Unseen, are worked out
 //! when they're read, from what's saved. Movies, TV Shows and Books can be requested, which Radarr,
 //! Sonarr and Chaptarr download.
 
@@ -162,7 +162,7 @@ pub enum RequestContentError {
 /// Returns what each Content's Play or Request button offers the User, by Content. The apps ask
 /// about the Contents of a screen at once, so one call answers them all.
 #[tracing::instrument(skip_all, fields(content.count = content_ids.len()))]
-pub async fn availabilities(
+pub async fn availability_by_content(
     db: &Pool,
     user_id: UserId,
     content_ids: &[ContentId],
@@ -171,7 +171,7 @@ pub async fn availabilities(
         return Err(AvailabilityError::TooManyContents);
     }
 
-    let facts = ContentFacts::read_all(db, user_id, content_ids).await?;
+    let facts = ContentFacts::read_for_contents(db, user_id, content_ids).await?;
     // WatchClub never deletes a Content, so an ID it doesn't have comes from a bug in the app
     let asked_about: HashSet<ContentId> = content_ids.iter().copied().collect();
     if facts.len() < asked_about.len() {
@@ -191,7 +191,10 @@ pub async fn availabilities(
         .into_iter()
         .map(|(content_id, facts)| {
             let furthest_download = furthest_downloads.get(&content_id).copied();
-            (content_id, facts.availability(furthest_download, now))
+            (
+                content_id,
+                facts.decide_availability(furthest_download, now),
+            )
         })
         .collect();
     Ok(availabilities)
@@ -209,7 +212,7 @@ pub async fn request_content(
     content_id: ContentId,
 ) -> Result<(), RequestContentError> {
     let db = &context.db;
-    let facts = ContentFacts::read(db, user_id, content_id)
+    let facts = ContentFacts::read_for_content(db, user_id, content_id)
         .await?
         .ok_or(RequestContentError::NotFound)?;
     if !facts.can_be_requested() {
@@ -412,7 +415,10 @@ fn episode_count(count: Option<i64>) -> anyhow::Result<u32> {
 
 /// Saves that the User saw their Content Requests in My Requests, which are no longer Unseen.
 #[tracing::instrument(skip_all)]
-pub async fn mark_seen(context: &AppContext, user_id: UserId) -> anyhow::Result<()> {
+pub async fn mark_content_requests_seen(
+    context: &AppContext,
+    user_id: UserId,
+) -> anyhow::Result<()> {
     sqlx::query!(
         r#"
         UPDATE request_subscribers s
@@ -485,15 +491,15 @@ pub async fn requested_contents(
 /// in the files they have, then completes the Content Requests that a Source downloaded, whose
 /// Content has Media Files, which a file brought in completes at once.
 #[tracing::instrument(skip_all)]
-pub async fn refresh(context: &AppContext) -> anyhow::Result<()> {
-    source_requests::follow(context).await?;
-    complete_fulfilled(context).await
+pub async fn sync_content_requests_with_sources(context: &AppContext) -> anyhow::Result<()> {
+    source_requests::follow_downloads(context).await?;
+    complete_downloaded_requests(context).await
 }
 
 /// Completes the Content Requests that a Source shows Downloaded, whose Content has Media Files,
 /// which become Unseen for their Request Subscribers once more. Content that came in another way,
 /// such as from a folder, doesn't complete its Content Request.
-async fn complete_fulfilled(context: &AppContext) -> anyhow::Result<()> {
+async fn complete_downloaded_requests(context: &AppContext) -> anyhow::Result<()> {
     let completed = sqlx::query_scalar!(
         r#"
         UPDATE content_requests r
@@ -562,7 +568,7 @@ struct FollowedRequest {
 impl ContentFacts {
     /// Returns what the database has of each of the Contents for the User, by Content. It leaves
     /// out the IDs that aren't Contents.
-    async fn read_all(
+    async fn read_for_contents(
         db: &Pool,
         user_id: UserId,
         content_ids: &[ContentId],
@@ -612,18 +618,18 @@ impl ContentFacts {
 
     /// Returns what the database has of the Content for the User, or None when there's no such
     /// Content.
-    async fn read(
+    async fn read_for_content(
         db: &Pool,
         user_id: UserId,
         content_id: ContentId,
     ) -> anyhow::Result<Option<Self>> {
-        let mut facts = Self::read_all(db, user_id, &[content_id]).await?;
+        let mut facts = Self::read_for_contents(db, user_id, &[content_id]).await?;
         Ok(facts.remove(&content_id))
     }
 
     /// Returns what the Content's Play or Request button offers the User at `now`, from how far
     /// its download got when they follow its Content Request.
-    fn availability(
+    fn decide_availability(
         self,
         furthest_download: Option<DownloadState>,
         now: Timestamp,

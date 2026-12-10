@@ -19,7 +19,7 @@ impl Job for RefreshContent {
     const KIND: &'static str = "refresh_content";
 
     async fn run(self, context: &AppContext) -> Result<(), JobError> {
-        contents::refresh(context, self.content_id).await?;
+        contents::refresh_from_metadata_provider(context, self.content_id).await?;
         Ok(())
     }
 }

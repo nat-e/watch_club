@@ -41,6 +41,17 @@ pub enum Audience {
     InstanceAdministrator,
 }
 
+impl Audience {
+    /// Returns whether the subscribed User is one of the audience.
+    fn includes(&self, user: &Subscription) -> bool {
+        match self {
+            Self::Everyone => true,
+            Self::User(user_id) => *user_id == user.user_id,
+            Self::InstanceAdministrator => user.is_instance_administrator,
+        }
+    }
+}
+
 /// The changes the server publishes, which every signed-in User's stream reads from. It's part of
 /// `AppContext`, so that any domain can publish one.
 #[derive(Clone, Debug)]
@@ -107,21 +118,14 @@ impl Subscription {
                 published = self.published.recv() => published,
             };
             match published {
-                Ok(published) if self.is_in(published.audience) => return Some(published.change),
+                Ok(published) if published.audience.includes(self) => {
+                    return Some(published.change);
+                }
                 // For other Users
                 Ok(_) => {}
                 // The stream fell behind, and changes were dropped, or the server is stopping
                 Err(_) => return None,
             }
-        }
-    }
-
-    /// Returns whether the User is one of the audience.
-    fn is_in(&self, audience: Audience) -> bool {
-        match audience {
-            Audience::Everyone => true,
-            Audience::User(user_id) => user_id == self.user_id,
-            Audience::InstanceAdministrator => self.is_instance_administrator,
         }
     }
 }

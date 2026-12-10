@@ -5,7 +5,7 @@
 import type {QueryClient, QueryKey} from '@tanstack/react-query';
 import type {Change} from '@watchclub/api';
 import {EventSource, type FetchLike} from 'eventsource';
-import {availabilityChangeKeys} from './requests/requests';
+import {queryKeysShowingAvailability} from './requests/requests';
 
 /** The stream's path on the Instance */
 const CHANGES_PATH = '/api/changes';
@@ -39,21 +39,21 @@ export function listenToChanges(
   let isStopped = false;
 
   /** Opens the stream again later, longer after each failure in a row. */
-  function reopenLater() {
-    close();
+  function reopenStreamLater() {
+    closeStream();
     const delay = RETRY_DELAYS_MS[Math.min(failures, RETRY_DELAYS_MS.length - 1)];
     failures += 1;
-    retryTimer = setTimeout(open, delay);
+    retryTimer = setTimeout(openStream, delay);
   }
 
-  /** Reopens the stream once it has been silent for too long, as a lost connection is. */
-  function awaitNextEvent() {
+  /** Waits for the next event again, and reopens the stream once it has been silent for too long, as a lost connection is. */
+  function restartSilenceTimer() {
     clearTimeout(silenceTimer);
-    silenceTimer = setTimeout(reopenLater, SILENCE_TIMEOUT_MS);
+    silenceTimer = setTimeout(reopenStreamLater, SILENCE_TIMEOUT_MS);
   }
 
   /** Closes the stream and forgets what it was waiting for. */
-  function close() {
+  function closeStream() {
     clearTimeout(silenceTimer);
     clearTimeout(retryTimer);
     stream?.close();
@@ -61,7 +61,7 @@ export function listenToChanges(
   }
 
   /** Opens the stream, and reloads what the app shows as it reads from it. */
-  function open() {
+  function openStream() {
     if (isStopped) {
       return;
     }
@@ -69,49 +69,49 @@ export function listenToChanges(
     stream = new EventSource(`${baseUrl}${CHANGES_PATH}`, {fetch});
     // From the attempt on, so that an Instance that takes the request without answering it is
     // given up on as a silent stream is
-    awaitNextEvent();
+    restartSilenceTimer();
 
     stream.addEventListener('open', () => {
       failures = 0;
       // Whatever the app missed while the stream was closed: only what's on screen reloads
       void queryClient.invalidateQueries();
-      awaitNextEvent();
+      restartSilenceTimer();
     });
     stream.addEventListener('message', event => {
-      awaitNextEvent();
-      reloadChanged(queryClient, String(event.data));
+      restartSilenceTimer();
+      reloadQueriesShowingChange(queryClient, String(event.data));
     });
     // The API's sign that the stream is alive, every 15 seconds
     stream.addEventListener('ping', () => {
-      awaitNextEvent();
+      restartSilenceTimer();
     });
     stream.addEventListener('error', () => {
-      reopenLater();
+      reopenStreamLater();
     });
   }
 
-  open();
+  openStream();
 
   return () => {
     isStopped = true;
-    close();
+    closeStream();
   };
 }
 
 /** Reloads the queries that show the change the API sent. */
-function reloadChanged(queryClient: QueryClient, data: string): void {
+function reloadQueriesShowingChange(queryClient: QueryClient, data: string): void {
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: the API sends the changes its OpenAPI document describes
   const change = JSON.parse(data) as Change;
-  for (const queryKey of keysToReload(change)) {
+  for (const queryKey of queryKeysShowingChange(change)) {
     void queryClient.invalidateQueries({queryKey});
   }
 }
 
 /** Returns the queries a change reloads, which each domain of the app names. */
-function keysToReload(change: Change): QueryKey[] {
+function queryKeysShowingChange(change: Change): QueryKey[] {
   switch (change.kind) {
     case 'availability':
-      return availabilityChangeKeys(change.content_id);
+      return queryKeysShowingAvailability(change.content_id);
   }
   // A kind this version of the app doesn't know yet
   return [];

@@ -73,7 +73,7 @@ pub async fn run(context: AppContext, shutdown: CancellationToken) -> anyhow::Re
 /// Does at once what the runner does over time, for tests: syncs the schedules, runs the
 /// maintenance, then runs the due jobs one at a time, in the order the runner claims them, until
 /// none is left.
-pub async fn run_available(context: &AppContext) -> anyhow::Result<()> {
+pub async fn run_due_jobs_until_idle(context: &AppContext) -> anyhow::Result<()> {
     let db = &context.db;
     schedules::sync_schedules(db).await?;
     schedules::enqueue_due(db).await?;

@@ -421,7 +421,7 @@
     "/api/contents/availability": {
       "get": {
         "summary": "Returns what each Content's Play or Request button offers the signed-in User, by Content ID:\nPlay once it's in the Library, Request while they can request it, or the Content Request Status\nof the one they follow.",
-        "operationId": "get_availabilities",
+        "operationId": "get_availability_by_content",
         "parameters": [
           {
             "name": "content_ids",
@@ -513,7 +513,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorBody_GetAvailabilitiesRequestError"
+                  "$ref": "#/components/schemas/ErrorBody_GetAvailabilityByContentRequestError"
                 }
               }
             }
@@ -8108,7 +8108,7 @@
         ],
         "description": "The body of every error response: the error's `code` and details, and a message."
       },
-      "ErrorBody_GetAvailabilitiesRequestError": {
+      "ErrorBody_GetAvailabilityByContentRequestError": {
         "allOf": [
           {
             "oneOf": [
@@ -8988,7 +8988,7 @@
           "western"
         ]
       },
-      "GetAvailabilitiesRequestError": {
+      "GetAvailabilityByContentRequestError": {
         "oneOf": [
           {
             "type": "object",

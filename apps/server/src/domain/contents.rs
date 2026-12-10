@@ -458,7 +458,10 @@ pub async fn save_if_stale(
 /// longer knows it, such as after deleting a duplicate, the Content stays as it is. Does nothing
 /// when there's no such Content.
 #[tracing::instrument(skip_all, fields(content.id = %content_id))]
-pub async fn refresh(context: &AppContext, content_id: ContentId) -> anyhow::Result<()> {
+pub async fn refresh_from_metadata_provider(
+    context: &AppContext,
+    content_id: ContentId,
+) -> anyhow::Result<()> {
     let db = &context.db;
     let Some(external_content_id) = store::external_content_id(db, content_id).await? else {
         return Ok(());

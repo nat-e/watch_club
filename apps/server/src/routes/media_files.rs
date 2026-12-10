@@ -147,7 +147,7 @@ async fn remove_media_file(
     _: InstanceAdministrator,
     Path(id): Path<MediaFileId>,
 ) -> Result<StatusCode, RemoveMediaFileRequestError> {
-    media_files::remove(&context, id).await?;
+    media_files::delete_media_file(&context, id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

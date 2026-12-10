@@ -1,4 +1,4 @@
-//! Queuing and cancelling jobs, which `jobs::run_available` runs as the runner would.
+//! Queuing and cancelling jobs, which `jobs::run_due_jobs_until_idle` runs as the runner would.
 
 mod runner;
 mod schedules;
@@ -35,7 +35,7 @@ mod enqueue {
         support::expire_sessions(&db, user.id).await;
 
         let id = jobs::enqueue(&db, DeleteExpiredSessions {}).await.unwrap();
-        jobs::run_available(&support::app_context(&db))
+        jobs::run_due_jobs_until_idle(&support::app_context(&db))
             .await
             .unwrap();
 
@@ -74,7 +74,7 @@ mod cancel {
         let id = jobs::enqueue(&db, DeleteExpiredSessions {}).await.unwrap();
 
         let cancelled = jobs::cancel(&db, id).await.unwrap();
-        jobs::run_available(&support::app_context(&db))
+        jobs::run_due_jobs_until_idle(&support::app_context(&db))
             .await
             .unwrap();
 
@@ -86,7 +86,7 @@ mod cancel {
     async fn is_too_late_once_the_job_ran(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let id = jobs::enqueue(&db, DeleteExpiredSessions {}).await.unwrap();
-        jobs::run_available(&support::app_context(&db))
+        jobs::run_due_jobs_until_idle(&support::app_context(&db))
             .await
             .unwrap();
 

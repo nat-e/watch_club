@@ -24,7 +24,7 @@ impl Job for SubmitContentRequest {
     const MAX_ATTEMPTS: i16 = 14;
 
     async fn run(self, context: &AppContext) -> Result<(), JobError> {
-        source_requests::submit(context, self.content_id).await?;
+        source_requests::submit_to_sources(context, self.content_id).await?;
         Ok(())
     }
 }

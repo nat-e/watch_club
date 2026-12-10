@@ -26,7 +26,7 @@ use crate::{
 
 pub(super) fn routes() -> OpenApiRouter<AppContext> {
     OpenApiRouter::new()
-        .routes(routes!(get_availabilities))
+        .routes(routes!(get_availability_by_content))
         .routes(routes!(list_my_requests))
         .routes(routes!(request_content, stop_getting_notified))
         .routes(routes!(mark_my_requests_seen))
@@ -42,17 +42,17 @@ pub(super) fn routes() -> OpenApiRouter<AppContext> {
     params(AvailabilityParams),
     responses(
         (status = OK, body = HashMap<ContentId, Availability>, description = "What each Content offers, by Content ID"),
-        (status = UNPROCESSABLE_ENTITY, body = ErrorBody<GetAvailabilitiesRequestError>, description = "One of the IDs is no Content's"),
+        (status = UNPROCESSABLE_ENTITY, body = ErrorBody<GetAvailabilityByContentRequestError>, description = "One of the IDs is no Content's"),
     ),
     security(("session_cookie" = []), ("session_token" = [])),
 )]
-async fn get_availabilities(
+async fn get_availability_by_content(
     State(db): State<Pool>,
     current_user: CurrentUser,
     Query(params): Query<AvailabilityParams>,
-) -> Result<Json<HashMap<ContentId, Availability>>, GetAvailabilitiesRequestError> {
+) -> Result<Json<HashMap<ContentId, Availability>>, GetAvailabilityByContentRequestError> {
     let availabilities =
-        requests::availabilities(&db, current_user.id, &params.content_ids).await?;
+        requests::availability_by_content(&db, current_user.id, &params.content_ids).await?;
     Ok(Json(availabilities))
 }
 
@@ -138,7 +138,7 @@ async fn mark_my_requests_seen(
     State(context): State<AppContext>,
     current_user: CurrentUser,
 ) -> Result<StatusCode, ApiError> {
-    requests::mark_seen(&context, current_user.id).await?;
+    requests::mark_content_requests_seen(&context, current_user.id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -167,7 +167,7 @@ struct UnseenCount {
 /// The failures of a request for what some Contents offer.
 #[derive(Debug, Serialize, ToSchema, thiserror::Error)]
 #[serde(tag = "code", rename_all = "snake_case")]
-enum GetAvailabilitiesRequestError {
+enum GetAvailabilityByContentRequestError {
     /// One of the IDs is no Content's, which only a bug in the app asks about: WatchClub never
     /// deletes a Content
     #[error("no such Content")]
@@ -182,7 +182,7 @@ enum GetAvailabilitiesRequestError {
     Internal(anyhow::Error),
 }
 
-impl From<AvailabilityError> for GetAvailabilitiesRequestError {
+impl From<AvailabilityError> for GetAvailabilityByContentRequestError {
     fn from(error: AvailabilityError) -> Self {
         match error {
             AvailabilityError::TooManyContents => Self::TooManyContents,
@@ -192,7 +192,7 @@ impl From<AvailabilityError> for GetAvailabilitiesRequestError {
     }
 }
 
-impl IntoResponse for GetAvailabilitiesRequestError {
+impl IntoResponse for GetAvailabilityByContentRequestError {
     fn into_response(self) -> Response {
         let status = match self {
             Self::UnknownContent => StatusCode::UNPROCESSABLE_ENTITY,

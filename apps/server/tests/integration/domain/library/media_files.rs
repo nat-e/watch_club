@@ -124,7 +124,7 @@ async fn match_by_hand(
 /// Saves a Media File and removes it, and returns its ID, which no Media File has anymore.
 async fn removed_media_file(db: &Pool, source_id: SourceId) -> MediaFileId {
     let media_file_id = support::create_media_file(db, source_id, "Gone.mkv").await;
-    media_files::remove(&support::app_context(db), media_file_id)
+    media_files::delete_media_file(&support::app_context(db), media_file_id)
         .await
         .unwrap();
     media_file_id
@@ -728,7 +728,9 @@ mod match_by_hand {
         support::finish_download(&db, amelie_id).await;
 
         match_by_hand(&db, media_file_id, &[amelie]).await.unwrap();
-        requests::refresh(&support::app_context(&db)).await.unwrap();
+        requests::sync_content_requests_with_sources(&support::app_context(&db))
+            .await
+            .unwrap();
 
         let my_requests = requests::list_for_user(&db, user.id, Locale::EnUs)
             .await
@@ -737,7 +739,7 @@ mod match_by_hand {
     }
 }
 
-mod remove {
+mod delete_media_file {
     use super::*;
 
     #[database_test]
@@ -766,7 +768,7 @@ mod remove {
         .await
         .unwrap();
 
-        media_files::remove(&support::app_context(&db), media_file_id)
+        media_files::delete_media_file(&support::app_context(&db), media_file_id)
             .await
             .unwrap();
 
@@ -800,7 +802,7 @@ mod remove {
         let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
         let media_file_id = removed_media_file(&db, source_id).await;
 
-        let error = media_files::remove(&support::app_context(&db), media_file_id).await;
+        let error = media_files::delete_media_file(&support::app_context(&db), media_file_id).await;
 
         assert!(matches!(
             error,
@@ -819,7 +821,9 @@ mod remove {
         support::hold_part(&db, media_file_id, amelie, 1).await;
         let mut changes = Box::pin(context.changes.subscribe(&user));
 
-        media_files::remove(&context, media_file_id).await.unwrap();
+        media_files::delete_media_file(&context, media_file_id)
+            .await
+            .unwrap();
 
         // The Movie has no file left: its Play or Request button offers Request once more
         let change = Change::Availability {
@@ -841,7 +845,9 @@ mod remove {
         support::hold_part(&db, kept, amelie, 1).await;
         let mut changes = Box::pin(context.changes.subscribe(&user));
 
-        media_files::remove(&context, removed).await.unwrap();
+        media_files::delete_media_file(&context, removed)
+            .await
+            .unwrap();
 
         // The Movie keeps a file, but the apps reload what it offers all the same
         let change = Change::Availability {

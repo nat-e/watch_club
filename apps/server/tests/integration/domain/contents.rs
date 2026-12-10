@@ -372,7 +372,7 @@ async fn refresh_saves_what_changed_and_deletes_the_episodes_tmdb_no_longer_list
         .unwrap()
         .unwrap();
 
-    jobs::run_available(&context).await.unwrap();
+    jobs::run_due_jobs_until_idle(&context).await.unwrap();
 
     let content = contents::get_by_external_id(&context, chernobyl(), Locale::EnUs)
         .await
@@ -405,7 +405,9 @@ async fn refresh_keeps_a_content_tmdb_no_longer_knows(db: PgPool) {
 
     let empty_context = support::app_context_with(&db, empty_tmdb.metadata_providers());
 
-    contents::refresh(&empty_context, saved.id).await.unwrap();
+    contents::refresh_from_metadata_provider(&empty_context, saved.id)
+        .await
+        .unwrap();
 
     let content = contents::get_by_external_id(&empty_context, amelie(), Locale::EnUs)
         .await
