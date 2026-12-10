@@ -4,7 +4,7 @@
 //! Each Quality says what the master playlist tells players about it, so they pick one for their
 //! device and connection, and what ffmpeg makes it with.
 
-use super::{runs::AUDIO_BIT_RATE, store::VideoTrack, stream_path::QualityName};
+use super::{audio, store::VideoTrack, stream_path::QualityName};
 use crate::domain::library::tracks::HdrFormat;
 
 /// The tallest H.264 Quality WatchClub re-encodes: a taller Original only plays as it is
@@ -92,7 +92,7 @@ pub(super) fn qualities(video_track: &VideoTrack, file_bit_rate: i64) -> Vec<Qua
             width: video_track.width,
             height: video_track.height,
             codecs: original.codecs.clone(),
-            bandwidth: source_bit_rate(video_track, file_bit_rate) + AUDIO_BIT_RATE,
+            bandwidth: source_bit_rate(video_track, file_bit_rate) + audio::BIT_RATE,
             video: VideoOutput::Copy,
         });
     }
@@ -120,7 +120,7 @@ fn encoded(video_track: &VideoTrack, file_bit_rate: i64, height: i32) -> Quality
         width,
         height,
         codecs: Some(format!("avc1.6400{level:02x}")),
-        bandwidth: bit_rate + AUDIO_BIT_RATE,
+        bandwidth: bit_rate + audio::BIT_RATE,
         video: VideoOutput::Encode(EncodedVideo {
             width,
             height,

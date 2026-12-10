@@ -9,7 +9,7 @@ use crate::support::{self, Client};
 async fn lists_the_invitations_that_can_still_be_redeemed(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let admin = support::create_instance_administrator(&db).await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&admin).await;
     support::create_invitation(&db, "FIRST", None).await;
     let expired = support::create_invitation(&db, "EXPIRED", None).await;
@@ -19,6 +19,7 @@ async fn lists_the_invitations_that_can_still_be_redeemed(db: PgPool) {
         "code": "USED", "username": "ada", "password": "secret password", "locale": "en-US",
     });
     Client::new(&db)
+        .await
         .post("/api/invitations/redeem", redemption)
         .await;
     support::create_invitation(&db, "SECOND", Some(3)).await;
@@ -42,7 +43,7 @@ async fn lists_the_invitations_that_can_still_be_redeemed(db: PgPool) {
 async fn refuses_other_users(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser.get("/api/invitations").await;
@@ -55,7 +56,7 @@ async fn refuses_other_users(db: PgPool) {
 async fn refuses_visitors_who_are_not_signed_in(db: PgPool) {
     let db = watch_club::db::instrument(db);
 
-    let response = Client::new(&db).get("/api/invitations").await;
+    let response = Client::new(&db).await.get("/api/invitations").await;
 
     assert_eq!(response.status, StatusCode::UNAUTHORIZED);
 }

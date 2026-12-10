@@ -13,6 +13,7 @@ fn password_reset(token: &str, password: &str) -> Value {
 async fn sign_in_status(db: &watch_club::db::Pool, username: &str, password: &str) -> StatusCode {
     let credentials = json!({ "username": username, "password": password });
     Client::new(db)
+        .await
         .post("/api/auth/login", credentials)
         .await
         .status
@@ -22,9 +23,9 @@ async fn sign_in_status(db: &watch_club::db::Pool, username: &str, password: &st
 async fn sets_the_password_and_signs_the_user_out_everywhere(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
-    let mut phone = Client::new(&db);
+    let mut phone = Client::new(&db).await;
     phone.sign_in_app(&user).await;
     let token = support::create_password_reset_link(&db, user.id).await;
 
@@ -58,6 +59,7 @@ async fn works_once(db: PgPool) {
     let user = support::create_user(&db, "ada").await;
     let token = support::create_password_reset_link(&db, user.id).await;
     Client::new(&db)
+        .await
         .post(
             "/api/password-reset",
             password_reset(&token, "new password"),
@@ -65,6 +67,7 @@ async fn works_once(db: PgPool) {
         .await;
 
     let response = Client::new(&db)
+        .await
         .post(
             "/api/password-reset",
             password_reset(&token, "other password"),
@@ -88,6 +91,7 @@ async fn refuses_an_expired_or_unknown_link(db: PgPool) {
 
     for token in [expired.as_str(), &"A".repeat(43), "not-a-token"] {
         let response = Client::new(&db)
+            .await
             .post("/api/password-reset", password_reset(token, "new password"))
             .await;
 
@@ -104,6 +108,7 @@ async fn says_which_rule_the_password_breaks(db: PgPool) {
     let token = support::create_password_reset_link(&db, user.id).await;
 
     let response = Client::new(&db)
+        .await
         .post("/api/password-reset", password_reset(&token, "short"))
         .await;
 
@@ -118,6 +123,7 @@ async fn says_which_rule_the_password_breaks(db: PgPool) {
     );
     // The link still works, for a password that follows the rules
     let check = Client::new(&db)
+        .await
         .get(&format!("/api/password-reset?token={token}"))
         .await;
     assert_eq!(check.body["username"], "ada");

@@ -6,6 +6,7 @@
 //! viewer the playlists, headers and segments they share. ffmpeg makes the segments from the file
 //! the first time a player asks for them, about 2 minutes at a time, into the cache folder.
 
+mod audio;
 mod observability;
 mod playlists;
 mod qualities;

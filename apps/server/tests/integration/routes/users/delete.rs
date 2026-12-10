@@ -9,9 +9,9 @@ async fn deletes_the_user_and_signs_them_out(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let admin = support::create_instance_administrator(&db).await;
     let user = support::create_user(&db, "ada").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&admin).await;
-    let mut users_app = Client::new(&db);
+    let mut users_app = Client::new(&db).await;
     users_app.sign_in_app(&user).await;
 
     let response = browser.delete(&format!("/api/users/{}", user.id)).await;
@@ -29,7 +29,7 @@ async fn deletes_the_user_and_signs_them_out(db: PgPool) {
 async fn refuses_to_delete_the_instance_administrator(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let admin = support::create_instance_administrator(&db).await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&admin).await;
 
     let response = browser.delete(&format!("/api/users/{}", admin.id)).await;
@@ -44,7 +44,7 @@ async fn says_when_there_is_no_such_user(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let admin = support::create_instance_administrator(&db).await;
     let user = support::create_user(&db, "ada").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&admin).await;
     let uri = format!("/api/users/{}", user.id);
     browser.delete(&uri).await;
@@ -60,7 +60,7 @@ async fn refuses_other_users(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
     let other = support::create_user(&db, "grace").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser.delete(&format!("/api/users/{}", other.id)).await;

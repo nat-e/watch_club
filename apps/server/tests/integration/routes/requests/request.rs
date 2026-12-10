@@ -11,7 +11,7 @@ async fn requests_a_movie(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
     let content_id = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser
@@ -29,7 +29,7 @@ async fn refuses_a_tv_show(db: PgPool) {
     let user = support::create_user(&db, "ada").await;
     let content_id =
         support::create_content(&db, ContentType::TvShow, "87108", "Chernobyl", None).await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser
@@ -44,7 +44,7 @@ async fn refuses_a_tv_show(db: PgPool) {
 async fn answers_not_found_for_an_unknown_content(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser
@@ -62,6 +62,7 @@ async fn answers_not_found_for_an_unknown_content(db: PgPool) {
 async fn refuses_requests_without_a_session(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let response = Client::new(&db)
+        .await
         .put(
             "/api/me/requests/01a1f51d-b4d0-7612-b428-7d695b6a08c4",
             json!(null),

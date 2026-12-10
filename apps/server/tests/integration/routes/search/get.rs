@@ -32,7 +32,7 @@ async fn returns_a_page_of_movies_and_tv_shows_in_the_users_language(db: PgPool)
         .expect(1)
         .mount(&tmdb.server)
         .await;
-    let mut browser = Client::with_metadata_providers(&db, tmdb.metadata_providers());
+    let mut browser = Client::with_metadata_providers(&db, tmdb.metadata_providers()).await;
     browser.sign_in(&user).await;
 
     let response = browser
@@ -78,7 +78,7 @@ async fn returns_a_page_of_books(db: PgPool) {
     hardcover
         .answer("SearchBooks", fake_hardcover::fixture("search_books"))
         .await;
-    let mut browser = Client::with_metadata_providers(&db, hardcover.metadata_providers());
+    let mut browser = Client::with_metadata_providers(&db, hardcover.metadata_providers()).await;
     browser.sign_in(&user).await;
 
     let response = browser.get("/api/search?query=asterix&scope=books").await;
@@ -118,7 +118,7 @@ async fn returns_the_sports_events_on_one_page(db: PgPool) {
             fake_sportarr::fixture("search_events"),
         )
         .await;
-    let mut browser = Client::with_metadata_providers(&db, sportarr.metadata_providers());
+    let mut browser = Client::with_metadata_providers(&db, sportarr.metadata_providers()).await;
     browser.sign_in(&user).await;
 
     let response = browser
@@ -151,7 +151,7 @@ async fn returns_the_sports_events_on_one_page(db: PgPool) {
 async fn refuses_a_search_without_a_scope(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser.get("/api/search?query=amelie").await;
@@ -173,7 +173,7 @@ async fn returns_the_first_page_by_default(db: PgPool) {
         .expect(1)
         .mount(&tmdb.server)
         .await;
-    let mut browser = Client::with_metadata_providers(&db, tmdb.metadata_providers());
+    let mut browser = Client::with_metadata_providers(&db, tmdb.metadata_providers()).await;
     browser.sign_in(&user).await;
 
     let response = browser
@@ -188,7 +188,7 @@ async fn returns_the_first_page_by_default(db: PgPool) {
 async fn refuses_a_page_below_1(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser
@@ -209,7 +209,7 @@ async fn fails_when_tmdb_does(db: PgPool) {
         .respond_with(ResponseTemplate::new(500))
         .mount(&tmdb.server)
         .await;
-    let mut browser = Client::with_metadata_providers(&db, tmdb.metadata_providers());
+    let mut browser = Client::with_metadata_providers(&db, tmdb.metadata_providers()).await;
     browser.sign_in(&user).await;
 
     let response = browser
@@ -224,6 +224,7 @@ async fn fails_when_tmdb_does(db: PgPool) {
 async fn refuses_requests_without_a_session(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let response = Client::new(&db)
+        .await
         .get("/api/search?query=amelie&scope=movies_and_tv_shows")
         .await;
 

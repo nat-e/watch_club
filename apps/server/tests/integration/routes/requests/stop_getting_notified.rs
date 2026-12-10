@@ -14,7 +14,7 @@ async fn takes_the_request_out_of_the_users_requests(db: PgPool) {
     requests::request_content(&db, user.id, content_id)
         .await
         .unwrap();
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser
@@ -30,6 +30,7 @@ async fn takes_the_request_out_of_the_users_requests(db: PgPool) {
 async fn refuses_requests_without_a_session(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let response = Client::new(&db)
+        .await
         .delete("/api/me/requests/01a1f51d-b4d0-7612-b428-7d695b6a08c4")
         .await;
 

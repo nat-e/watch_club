@@ -113,7 +113,7 @@ async fn streams_a_media_file_from_its_master_playlist_to_its_segments(db: PgPoo
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
     let (_, media_id) = save_video(&db, videos::long_mkv()).await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     let stream_url = stream_url(&mut browser, &media_id).await;
     let (stream, token) = stream_url.rsplit_once("/main.m3u8?token=").unwrap();
@@ -165,7 +165,7 @@ async fn cuts_a_file_whose_times_start_late_where_its_playlist_says(db: PgPool) 
     let user = support::create_user(&db, "ada").await;
     // Its times start at 1000 seconds, where its Keyframes count from its first frame
     let (_, media_id) = save_video(&db, videos::starts_late_mkv()).await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     let stream_url = stream_url(&mut browser, &media_id).await;
     let (stream, token) = stream_url.rsplit_once("/main.m3u8?token=").unwrap();
@@ -209,7 +209,7 @@ async fn answers_a_stream_request_without_a_token_with_a_bad_request(db: PgPool)
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
     let (media_file_id, _) = save_video(&db, videos::long_mkv()).await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser
@@ -229,7 +229,7 @@ async fn refuses_a_token_of_another_media_file(db: PgPool) {
     let (_, media_id) = save_video(&db, videos::long_mkv()).await;
     let other_source = support::create_filesystem_source(&db, MediaType::Movie).await;
     let other_file = support::create_media_file(&db, other_source, "Other (2001).mkv").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     let stream_url = stream_url(&mut browser, &media_id).await;
     let (_, token) = stream_url.split_once("?token=").unwrap();
@@ -248,7 +248,7 @@ async fn refuses_a_token_whose_session_signed_out(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
     let (_, media_id) = save_video(&db, videos::long_mkv()).await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     let stream_url = stream_url(&mut browser, &media_id).await;
 
@@ -263,7 +263,7 @@ async fn answers_not_found_for_a_file_no_stream_has(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
     let (_, media_id) = save_video(&db, videos::long_mkv()).await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     let stream_url = stream_url(&mut browser, &media_id).await;
     let (stream, token) = stream_url.rsplit_once("/main.m3u8?token=").unwrap();

@@ -7,6 +7,7 @@
 use std::fmt::Write;
 
 use super::{
+    audio,
     qualities::Quality,
     segments::Segments,
     store::MediaFileVideo,
@@ -17,9 +18,6 @@ use crate::domain::accounts::preferences::UserPreferences;
 
 /// The group that holds every Audio Track of a Media File, which each Quality plays with
 const AUDIO_GROUP: &str = "audio";
-
-/// Stereo AAC-LC, which every Audio Track plays in, in RFC 6381
-const AUDIO_CODECS: &str = "mp4a.40.2";
 
 /// About how long a segment's two lines are in a media playlist, without its token: enough to
 /// write a long playlist without growing it again
@@ -58,7 +56,8 @@ pub(super) fn master_playlist(
         let _ = writeln!(
             playlist,
             "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"{AUDIO_GROUP}\",NAME=\"{name}\"{language},\
-             DEFAULT={default},AUTOSELECT={default},CHANNELS=\"2\",URI=\"{url}\"",
+             DEFAULT={default},AUTOSELECT={default},CHANNELS=\"{}\",URI=\"{url}\"",
+            audio::CHANNELS,
         );
     }
 
@@ -122,7 +121,7 @@ pub(super) fn media_playlist(stream: StreamId, segments: &Segments, stream_token
 fn stream_codecs(quality: &Quality, has_audio: bool) -> Option<String> {
     let video = quality.codecs.as_deref()?;
     if has_audio {
-        Some(format!("{video},{AUDIO_CODECS}"))
+        Some(format!("{video},{}", audio::CODECS))
     } else {
         Some(video.to_owned())
     }

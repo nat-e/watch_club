@@ -68,7 +68,7 @@ async fn returns_a_page_of_media_files_in_the_administrators_locale(db: PgPool) 
     .execute(&db)
     .await
     .unwrap();
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&admin).await;
 
     let response = browser.get("/api/media-files").await;
@@ -191,7 +191,7 @@ async fn takes_the_search_filters_sort_and_page(db: PgPool) {
 async fn refuses_users_other_than_the_instance_administrator(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
 
     let signed_out = browser.get("/api/media-files").await;
     browser.sign_in(&user).await;

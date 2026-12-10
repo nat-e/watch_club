@@ -16,6 +16,7 @@ async fn says_whether_the_invitation_can_be_redeemed(db: PgPool) {
         "code": "USED", "username": "ada", "password": "secret password", "locale": "en-US",
     });
     Client::new(&db)
+        .await
         .post("/api/invitations/redeem", redemption)
         .await;
 
@@ -26,7 +27,7 @@ async fn says_whether_the_invitation_can_be_redeemed(db: PgPool) {
         ("UNKNOWN", false),
     ] {
         let uri = format!("/api/invitations/redeemable?code={code}");
-        let response = Client::new(&db).get(&uri).await;
+        let response = Client::new(&db).await.get(&uri).await;
 
         assert_eq!(response.status, StatusCode::OK, "{code}");
         assert_eq!(response.body, json!({ "redeemable": redeemable }), "{code}");

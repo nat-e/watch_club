@@ -40,7 +40,7 @@ pub struct Client {
 
 /// Returns the context of an app with the default settings, whose calls to the Metadata Providers
 /// fail, and which encrypts with the tests' `ENCRYPTION_KEY`.
-fn default_context(db: &Pool) -> ApiContext {
+async fn default_context(db: &Pool) -> ApiContext {
     ApiContext {
         db: db.clone(),
         instance_name: "WatchClub".into(),
@@ -51,17 +51,19 @@ fn default_context(db: &Pool) -> ApiContext {
         },
         metadata_providers: unreachable_metadata_providers(),
         encryption_key: encryption_key(),
-        streams: streams(db),
+        streams: streams(db).await,
         http_client: http_client(),
     }
 }
 
 /// Returns the streams of a test, in a cache folder of its own, which the system empties.
-fn streams(db: &Pool) -> Streams {
+async fn streams(db: &Pool) -> Streams {
     static TESTS: AtomicU64 = AtomicU64::new(0);
     let test = TESTS.fetch_add(1, Ordering::Relaxed);
     let folder = std::env::temp_dir().join(format!("watch_club-test-{}-{test}", process::id()));
-    Streams::start_in_cache_folder(db.clone(), &folder).expect("the cache folder opens")
+    Streams::start_in_cache_folder(db.clone(), &folder)
+        .await
+        .expect("the cache folder opens")
 }
 
 /// The API's answer to a request.
@@ -77,31 +79,31 @@ pub struct Response {
 
 impl Client {
     /// Calls an app whose calls to the Metadata Providers fail, as nothing answers them.
-    pub fn new(db: &Pool) -> Self {
-        Self::with_context(default_context(db))
+    pub async fn new(db: &Pool) -> Self {
+        Self::with_context(default_context(db).await)
     }
 
     /// Calls an app that calls these Metadata Providers, such as a `FakeTmdb`'s.
-    pub fn with_metadata_providers(db: &Pool, metadata_providers: MetadataProviders) -> Self {
+    pub async fn with_metadata_providers(db: &Pool, metadata_providers: MetadataProviders) -> Self {
         Self::with_context(ApiContext {
             metadata_providers,
-            ..default_context(db)
+            ..default_context(db).await
         })
     }
 
     /// Calls an app whose host named the Instance.
-    pub fn with_instance_name(db: &Pool, instance_name: &str) -> Self {
+    pub async fn with_instance_name(db: &Pool, instance_name: &str) -> Self {
         Self::with_context(ApiContext {
             instance_name: instance_name.into(),
-            ..default_context(db)
+            ..default_context(db).await
         })
     }
 
     /// Calls an app whose host set these Sentry settings for the apps.
-    pub fn with_apps_sentry(db: &Pool, apps_sentry: AppsSentry) -> Self {
+    pub async fn with_apps_sentry(db: &Pool, apps_sentry: AppsSentry) -> Self {
         Self::with_context(ApiContext {
             apps_sentry,
-            ..default_context(db)
+            ..default_context(db).await
         })
     }
 

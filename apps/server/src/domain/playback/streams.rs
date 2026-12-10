@@ -21,19 +21,16 @@ use std::{
 };
 
 use anyhow::Context;
-use tokio::time;
+use tokio::time::{self, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
 use tracing::Level;
 
 use super::{
     StreamError, StreamFile, store,
-    stream::{PlayingStream, Stream, StreamSource},
+    stream::{PlayingStream, StreamSource},
     stream_path::{self, StreamId, StreamPath},
 };
 use crate::{db::Pool, domain::library::media_files::MediaFileId};
-
-/// The folder the runs write in, which the server empties at every start
-const RUNS_FOLDER: &str = "runs";
 
 /// How long a segment stays in the cache folder after it's made
 const SEGMENT_LIFETIME: Duration = Duration::from_mins(30);
@@ -62,11 +59,17 @@ struct StreamsState {
 impl Streams {
     /// Opens the streams in the cache folder, deletes what runs left there, and starts deleting old
     /// segments every minute.
-    pub fn start_in_cache_folder(db: Pool, cache_folder: &Path) -> anyhow::Result<Self> {
+    pub async fn start_in_cache_folder(db: Pool, cache_folder: &Path) -> anyhow::Result<Self> {
         let folder = cache_folder.join("streams");
-        fs::create_dir_all(&folder)
-            .with_context(|| format!("failed to make the cache folder {}", folder.display()))?;
-        delete_stale_folders(&folder)?;
+        // Making the folder and emptying it are disk work, which would hold up the runtime
+        let opened = folder.clone();
+        tokio::task::spawn_blocking(move || {
+            fs::create_dir_all(&opened)
+                .with_context(|| format!("failed to make the cache folder {}", opened.display()))?;
+            delete_stale_folders(&opened)
+        })
+        .await
+        .context("the cache folder's cleanup panicked")??;
 
         let streams = Self(Arc::new(StreamsState {
             db,
@@ -96,7 +99,7 @@ impl Streams {
         stream_token: &str,
     ) -> Result<StreamFile, StreamError> {
         let path = StreamPath::parse(path).ok_or(StreamError::NotFound)?;
-        let stream = self.stream(media_file_id, path.stream).await?;
+        let stream = self.playing_stream(media_file_id, path.stream).await?;
         tracing::Span::current().record("playback.stream.kind", stream.kind().name());
 
         stream.get_or_make(path.file, stream_token).await
@@ -106,22 +109,6 @@ impl Streams {
     pub fn stop_runs(&self) {
         self.0.shutdown.cancel();
         self.playing().clear();
-    }
-
-    /// Returns the stream, with what it's made from and the runs already making its segments.
-    async fn stream(
-        &self,
-        media_file_id: MediaFileId,
-        id: StreamId,
-    ) -> Result<Stream, StreamError> {
-        let playing = self.playing_stream(media_file_id, id).await?;
-
-        Ok(Stream::new(
-            playing,
-            stream_path::stream_folder(&self.0.folder, media_file_id, id),
-            self.0.folder.join(RUNS_FOLDER),
-            self.0.shutdown.clone(),
-        ))
     }
 
     /// Returns what the server knows of the stream, reading its Media File's video the first time:
@@ -148,7 +135,16 @@ impl Streams {
         let playing = self
             .playing()
             .entry((media_file_id, id))
-            .or_insert_with(|| Arc::new(PlayingStream::new(media_file_id, id, source)))
+            .or_insert_with(|| {
+                Arc::new(PlayingStream::new(
+                    media_file_id,
+                    id,
+                    source,
+                    stream_path::stream_folder(&self.0.folder, media_file_id, id),
+                    stream_path::runs_folder(&self.0.folder),
+                    self.0.shutdown.clone(),
+                ))
+            })
             .clone();
         Ok(playing)
     }
@@ -166,6 +162,8 @@ impl Streams {
     fn delete_old_segments_every_minute(self) {
         tokio::spawn(async move {
             let mut every_minute = time::interval(CLEANUP_INTERVAL);
+            // A cleanup that took longer than a minute doesn't start the next one at once
+            every_minute.set_missed_tick_behavior(MissedTickBehavior::Delay);
             loop {
                 tokio::select! {
                     () = self.0.shutdown.cancelled() => return,
@@ -196,15 +194,14 @@ impl Streams {
 
     /// Forgets the streams whose runs all ended, so that the server only remembers what's playing.
     fn forget_streams_without_runs(&self) {
-        self.playing()
-            .retain(|_, playing| playing.runs.is_running());
+        self.playing().retain(|_, playing| playing.is_running());
     }
 }
 
 /// Deletes what the last server left: the runs' folders, and the segments of older formats, which
 /// this one doesn't serve.
 fn delete_stale_folders(folder: &Path) -> anyhow::Result<()> {
-    let runs = folder.join(RUNS_FOLDER);
+    let runs = stream_path::runs_folder(folder);
     let _ = fs::remove_dir_all(&runs);
     fs::create_dir_all(&runs).with_context(|| format!("failed to make {}", runs.display()))?;
 

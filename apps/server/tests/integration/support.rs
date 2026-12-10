@@ -124,7 +124,7 @@ pub async fn create_instance_administrator(db: &Pool) -> CurrentUser {
 /// Creates the Instance Administrator, and returns a client signed in as them.
 pub async fn admin_browser(db: &Pool) -> Client {
     let admin = create_instance_administrator(db).await;
-    let mut browser = Client::new(db);
+    let mut browser = Client::new(db).await;
     browser.sign_in(&admin).await;
     browser
 }

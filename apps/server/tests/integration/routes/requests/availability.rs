@@ -12,7 +12,7 @@ async fn offers_to_request_a_movie_then_shows_the_status_of_its_request(db: PgPo
     let user = support::create_user(&db, "ada").await;
     let content_id =
         support::create_content(&db, ContentType::Movie, "194", "Amélie", Some("2001-04-25")).await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     let uri = format!("/api/contents/{content_id}/availability");
 
@@ -36,7 +36,7 @@ async fn shows_a_movie_in_the_library(db: PgPool) {
     let user = support::create_user(&db, "ada").await;
     let content_id = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
     support::add_to_library(&db, content_id).await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser
@@ -50,7 +50,7 @@ async fn shows_a_movie_in_the_library(db: PgPool) {
 async fn answers_not_found_for_an_unknown_content(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser
@@ -65,6 +65,7 @@ async fn answers_not_found_for_an_unknown_content(db: PgPool) {
 async fn refuses_requests_without_a_session(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let response = Client::new(&db)
+        .await
         .get("/api/contents/01a1f51d-b4d0-7612-b428-7d695b6a08c4/availability")
         .await;
 

@@ -9,6 +9,7 @@
 
 use std::{
     collections::VecDeque,
+    ffi::OsString,
     path::{Path, PathBuf},
     process::Stdio,
     sync::{
@@ -29,6 +30,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, Level};
 
 use super::{
+    audio,
     observability::{self, StreamKind},
     qualities::EncodedVideo,
     segments::Segments,
@@ -46,11 +48,6 @@ const ERROR_LINES: usize = 10;
 /// How the segments are made, which goes up whenever that changes, so that a server never serves
 /// the segments an older WatchClub left in the cache folder
 pub(super) const FORMAT_VERSION: u32 = 2;
-
-/// What every Audio Track is encoded in: stereo AAC at this rate and bit rate, which keeps one AAC
-/// frame grid whatever the file holds
-const AUDIO_SAMPLE_RATE: u32 = 48_000;
-pub(super) const AUDIO_BIT_RATE: i64 = 160_000;
 
 /// The margin that keeps a Keyframe on the right side of a cut, in seconds: less than a frame
 const CUT_MARGIN: f64 = 0.001;
@@ -76,10 +73,8 @@ pub(super) struct RunPlan {
     pub(super) stream_index: i32,
     pub(super) output: RunOutput,
     pub(super) segments: Segments,
-    /// The segment it starts at, which it throws away unless the stream starts there
-    pub(super) first_segment: usize,
-    /// The last segment it plans to make
-    pub(super) last_segment: usize,
+    /// The segment a player asked for, which the run makes first and keeps
+    pub(super) segment: usize,
     /// Where it writes, which the server deletes once it ends
     pub(super) runs_folder: PathBuf,
     /// Where its finished segments go, which every viewer reads
@@ -168,7 +163,7 @@ impl Run {
         let (progress, _) = watch::channel(RunProgress::default());
         let run = Arc::new(Self {
             kept_from: plan.kept_segment(),
-            last_segment: plan.last_segment,
+            last_segment: plan.last_segment(),
             progress: progress.clone(),
         });
 
@@ -177,8 +172,8 @@ impl Run {
             "playback.run",
             media_file.id = %plan.media_file_id,
             playback.stream.kind = kind.name(),
-            playback.run.first_segment = plan.first_segment,
-            playback.run.last_segment = plan.last_segment,
+            playback.run.first_segment = plan.first_segment(),
+            playback.run.last_segment = plan.last_segment(),
             playback.run.segments_made = tracing::field::Empty,
             playback.run.stopped_by = tracing::field::Empty,
         );
@@ -241,7 +236,7 @@ impl Run {
         });
 
         match time::timeout(timeout, made_or_ended).await {
-            // The run ends as its sender drops, so a closed channel is a run that ended
+            // The run holds the sender while a request waits on it, so the channel can't close
             Ok(Err(_)) => Wait::RunEnded,
             Ok(Ok(progress)) if progress.has_ended => Wait::RunEnded,
             Ok(Ok(_)) => Wait::Made,
@@ -254,14 +249,12 @@ impl Run {
 async fn write_header(plan: &RunPlan, folder: &Path) -> anyhow::Result<()> {
     // One frame is enough for the header, which says what the stream holds, not what's in it
     let frames = match plan.output {
-        RunOutput::Audio => ["-frames:a".to_owned(), "1".to_owned()],
-        RunOutput::CopiedVideo { .. } | RunOutput::EncodedVideo(_) => {
-            ["-frames:v".to_owned(), "1".to_owned()]
-        }
+        RunOutput::Audio => flags(["-frames:a", "1"]),
+        RunOutput::CopiedVideo { .. } | RunOutput::EncodedVideo(_) => flags(["-frames:v", "1"]),
     };
     let arguments = [
         input_arguments(plan),
-        frames.to_vec(),
+        frames,
         output_arguments(plan),
         segment_arguments(plan, folder),
     ]
@@ -290,27 +283,35 @@ async fn write_header(plan: &RunPlan, folder: &Path) -> anyhow::Result<()> {
 }
 
 impl RunPlan {
-    /// Returns the first segment the run keeps: the one asked for, as it throws away the segment it
-    /// starts one earlier on.
+    /// Returns the segment the run starts reading at: the one before the segment asked for, which
+    /// it throws away, so that the decoder and the audio encoder get what came before.
+    const fn first_segment(&self) -> usize {
+        self.segment.saturating_sub(1)
+    }
+
+    /// Returns the first segment the run keeps: the one asked for.
     const fn kept_segment(&self) -> usize {
-        if self.first_segment == 0 {
-            0
-        } else {
-            self.first_segment + 1
-        }
+        self.segment
+    }
+
+    /// Returns the last segment it plans to make: about 2 minutes of video later.
+    fn last_segment(&self) -> usize {
+        self.segments.last_in_run(self.segment)
     }
 
     /// Returns when the run starts reading the file, in seconds from its first frame: the start of
     /// its first segment, which is a Keyframe.
     fn start_time(&self) -> f64 {
-        self.segments.start(self.first_segment).unwrap_or_default()
+        self.segments
+            .start(self.first_segment())
+            .unwrap_or_default()
     }
 
     /// Returns where ffmpeg cuts the segments, in seconds from the run's start: it counts its
     /// times from the first frame it reads.
     fn cut_times(&self) -> Vec<f64> {
         let start = self.start_time();
-        (self.first_segment + 1..self.segments.count())
+        (self.first_segment() + 1..self.segments.count())
             .filter_map(|number| self.segments.start(number))
             .map(|cut| cut - start)
             .collect()
@@ -371,7 +372,7 @@ async fn read_segments(
             made += 1;
             progress.send_modify(|progress| progress.made = Some(number));
         }
-        if number >= plan.last_segment {
+        if number >= plan.last_segment() {
             break StoppedBy::Plan;
         }
     };
@@ -433,11 +434,6 @@ async fn move_in(plan: &RunPlan, folder: &Path, number: usize) -> anyhow::Result
         .with_context(|| format!("failed to keep the segment {number}"))
 }
 
-/// Returns the path as ffmpeg takes it, such as where it writes its segments.
-fn path_argument(path: &Path) -> String {
-    path.to_string_lossy().into_owned()
-}
-
 /// Moves a file the run wrote where viewers read it, once the disk holds all of it.
 async fn move_file(from: &Path, to: &Path) -> anyhow::Result<()> {
     let file = tokio::fs::File::open(from)
@@ -474,7 +470,9 @@ async fn last_error_lines(errors: tokio::process::ChildStderr) -> String {
 
 /// Returns ffmpeg's arguments: it reads the file from the run's first segment, cuts the stream on
 /// the Keyframes the playlists list, and names each segment it finishes on its output.
-fn ffmpeg_arguments(plan: &RunPlan, folder: &Path) -> Vec<String> {
+///
+/// They carry the paths as the filesystem holds them, so that a name no text can hold still opens.
+fn ffmpeg_arguments(plan: &RunPlan, folder: &Path) -> Vec<OsString> {
     [
         input_arguments(plan),
         output_arguments(plan),
@@ -484,32 +482,32 @@ fn ffmpeg_arguments(plan: &RunPlan, folder: &Path) -> Vec<String> {
 }
 
 /// Returns the arguments that read the track from the run's first segment on.
-fn input_arguments(plan: &RunPlan) -> Vec<String> {
-    vec![
-        "-nostdin".to_owned(),
-        "-hide_banner".to_owned(),
-        "-loglevel".to_owned(),
-        "error".to_owned(),
-        "-y".to_owned(),
-        // Times counted from the file's first frame, as the Keyframes are: a file that starts at
-        // 1000 seconds, such as one cut out of a recording, would otherwise be cut elsewhere than
-        // its playlists say. Keeping them makes the segments of every run one timeline
-        "-copyts".to_owned(),
-        "-start_at_zero".to_owned(),
-        "-ss".to_owned(),
-        seconds(plan.start_time()),
-        "-i".to_owned(),
-        plan.file.to_string_lossy().into_owned(),
-        "-map".to_owned(),
-        format!("0:{}", plan.stream_index),
-    ]
+fn input_arguments(plan: &RunPlan) -> Vec<OsString> {
+    let mut arguments = flags(["-nostdin", "-hide_banner", "-loglevel", "error", "-y"]);
+
+    // Times counted from the file's first frame, as the Keyframes are: a file that starts at 1000
+    // seconds, such as one cut out of a recording, would otherwise be cut elsewhere than its
+    // playlists say. Keeping them makes the segments of every run one timeline
+    arguments.extend(flags(["-copyts", "-start_at_zero", "-ss"]));
+    arguments.push(seconds(plan.start_time()).into());
+
+    arguments.push("-i".into());
+    arguments.push(plan.file.clone().into_os_string());
+    arguments.push("-map".into());
+    arguments.push(format!("0:{}", plan.stream_index).into());
+    arguments
+}
+
+/// Returns the flags and the values written beside them, as ffmpeg takes them.
+fn flags<const COUNT: usize>(flags: [&str; COUNT]) -> Vec<OsString> {
+    flags.map(OsString::from).into()
 }
 
 /// Returns the arguments that cut the stream into fMP4 segments where the playlists say, and name
 /// each one on ffmpeg's output as it finishes it.
-fn segment_arguments(plan: &RunPlan, folder: &Path) -> Vec<String> {
+fn segment_arguments(plan: &RunPlan, folder: &Path) -> Vec<OsString> {
     let cuts: Vec<String> = plan.cut_times().iter().map(|cut| seconds(*cut)).collect();
-    let mut arguments: Vec<String> = [
+    let mut arguments = flags([
         "-avoid_negative_ts",
         "disabled",
         "-muxpreload",
@@ -533,41 +531,42 @@ fn segment_arguments(plan: &RunPlan, folder: &Path) -> Vec<String> {
         "-segment_list_flags",
         "+live",
         "-segment_time_delta",
-    ]
-    .map(ToOwned::to_owned)
-    .into();
+    ]);
 
-    arguments.push(seconds(CUT_MARGIN));
+    arguments.push(seconds(CUT_MARGIN).into());
     // Added to the segments' times, not to the cuts, which stay where the playlists say
-    arguments.push("-initial_offset".to_owned());
-    arguments.push(seconds(STREAM_TIME_OFFSET));
-    arguments.push("-segment_times".to_owned());
-    arguments.push(cuts.join(","));
-    arguments.push("-segment_start_number".to_owned());
-    arguments.push(plan.first_segment.to_string());
-    arguments.push("-segment_header_filename".to_owned());
-    arguments.push(path_argument(&stream_path::header_path(folder)));
-    arguments.push(path_argument(&stream_path::segment_pattern(folder)));
+    arguments.push("-initial_offset".into());
+    arguments.push(seconds(STREAM_TIME_OFFSET).into());
+    arguments.push("-segment_times".into());
+    arguments.push(cuts.join(",").into());
+    arguments.push("-segment_start_number".into());
+    arguments.push(plan.first_segment().to_string().into());
+    arguments.push("-segment_header_filename".into());
+    arguments.push(stream_path::header_path(folder).into_os_string());
+    arguments.push(stream_path::segment_pattern(folder).into_os_string());
     arguments
 }
 
 /// Returns what ffmpeg makes of the track: the video copied or re-encoded, or the audio in stereo
 /// AAC.
-fn output_arguments(plan: &RunPlan) -> Vec<String> {
+fn output_arguments(plan: &RunPlan) -> Vec<OsString> {
     match &plan.output {
         RunOutput::CopiedVideo { codec } => {
-            let mut arguments = vec!["-c:v".to_owned(), "copy".to_owned()];
+            let mut arguments = flags(["-c:v", "copy"]);
             // Apple devices only play HEVC in fMP4 under this tag
             if codec == "hevc" {
-                arguments.extend(["-tag:v".to_owned(), "hvc1".to_owned()]);
+                arguments.extend(flags(["-tag:v", "hvc1"]));
             }
             // Drops the frames shown before the run's first segment, which a file indexes after
             // its Keyframe: without them, ffmpeg counts its cuts from the right frame
-            arguments.push("-bsf:v".to_owned());
-            arguments.push(format!(
-                "noise=drop='lt(pts*tb\\,{})'",
-                seconds(plan.start_time() - CUT_MARGIN),
-            ));
+            arguments.push("-bsf:v".into());
+            arguments.push(
+                format!(
+                    "noise=drop='lt(pts*tb\\,{})'",
+                    seconds(plan.start_time() - CUT_MARGIN),
+                )
+                .into(),
+            );
             arguments
         }
         RunOutput::EncodedVideo(EncodedVideo {
@@ -577,44 +576,45 @@ fn output_arguments(plan: &RunPlan) -> Vec<String> {
             level,
         }) => {
             // Every segment starts on a keyframe, at the times the playlists list
-            let keyframes = (plan.first_segment..=plan.last_segment + 1)
+            let keyframes = (plan.first_segment()..=plan.last_segment() + 1)
                 .filter_map(|number| plan.segments.start(number))
                 .map(seconds)
                 .collect::<Vec<_>>()
                 .join(",");
-            vec![
-                "-vf".to_owned(),
-                format!("scale={width}:{height},format=yuv420p,setsar=1"),
-                "-c:v".to_owned(),
-                "libx264".to_owned(),
-                "-preset".to_owned(),
-                "veryfast".to_owned(),
-                "-profile:v".to_owned(),
-                "high".to_owned(),
-                "-level:v".to_owned(),
-                level.to_string(),
-                "-b:v".to_owned(),
-                bit_rate.to_string(),
-                "-maxrate".to_owned(),
-                (bit_rate * 6 / 5).to_string(),
-                "-bufsize".to_owned(),
-                (bit_rate * 2).to_string(),
-                "-force_key_frames".to_owned(),
-                keyframes,
-            ]
+
+            let mut arguments = flags(["-vf"]);
+            arguments.push(format!("scale={width}:{height},format=yuv420p,setsar=1").into());
+            arguments.extend(flags([
+                "-c:v",
+                "libx264",
+                "-preset",
+                "veryfast",
+                "-profile:v",
+                "high",
+                "-level:v",
+            ]));
+            arguments.push(level.to_string().into());
+            arguments.push("-b:v".into());
+            arguments.push(bit_rate.to_string().into());
+            arguments.push("-maxrate".into());
+            arguments.push((bit_rate * 6 / 5).to_string().into());
+            arguments.push("-bufsize".into());
+            arguments.push((bit_rate * 2).to_string().into());
+            arguments.push("-force_key_frames".into());
+            arguments.push(keyframes.into());
+            arguments
         }
         // The audio of a run starts on the frame of the file that holds its first segment's start,
         // so two runs can differ by one frame of the file's audio, which players stitch over
-        RunOutput::Audio => vec![
-            "-ar".to_owned(),
-            AUDIO_SAMPLE_RATE.to_string(),
-            "-c:a".to_owned(),
-            "aac".to_owned(),
-            "-ac".to_owned(),
-            "2".to_owned(),
-            "-b:a".to_owned(),
-            AUDIO_BIT_RATE.to_string(),
-        ],
+        RunOutput::Audio => {
+            let mut arguments = flags(["-ar"]);
+            arguments.push(audio::SAMPLE_RATE.to_string().into());
+            arguments.extend(flags(["-c:a", "aac", "-ac"]));
+            arguments.push(audio::CHANNELS.to_string().into());
+            arguments.push("-b:a".into());
+            arguments.push(audio::BIT_RATE.to_string().into());
+            arguments
+        }
     }
 }
 
@@ -634,15 +634,15 @@ mod tests {
         plan_of(segments, segment, output)
     }
 
-    /// The plan of a run that makes this segment of a video cut here, as `Stream::plan` builds it.
+    /// The plan of a run that makes this segment of a video cut here, as a request for it builds
+    /// it.
     fn plan_of(segments: Segments, segment: usize, output: RunOutput) -> RunPlan {
         RunPlan {
             media_file_id: MediaFileId::from_bytes(*uuid::Uuid::from_u128(1).as_bytes()),
             file: PathBuf::from("/movies/film.mkv"),
             stream_index: 0,
             output,
-            first_segment: segment.saturating_sub(1),
-            last_segment: segments.last_in_run(segment),
+            segment,
             segments,
             runs_folder: PathBuf::from("/cache/runs"),
             stream_folder: PathBuf::from("/cache/stream"),
@@ -653,10 +653,11 @@ mod tests {
     #[test]
     fn keeps_every_segment_after_the_one_it_starts_on() {
         let from_start = plan(0, RunOutput::Audio);
+        assert_eq!(from_start.first_segment(), 0);
         assert_eq!(from_start.kept_segment(), 0);
 
         let after_a_seek = plan(6, RunOutput::Audio);
-        assert_eq!(after_a_seek.first_segment, 5);
+        assert_eq!(after_a_seek.first_segment(), 5);
         assert_eq!(after_a_seek.kept_segment(), 6);
     }
 
@@ -668,7 +669,11 @@ mod tests {
 
         let plan = plan_of(segments, 1, RunOutput::Audio);
 
-        assert!(plan.last_segment >= 1, "{} is segment 1", plan.last_segment);
+        assert!(
+            plan.last_segment() >= 1,
+            "{} is segment 1",
+            plan.last_segment(),
+        );
     }
 
     #[test]
@@ -693,15 +698,5 @@ mod tests {
             "{}",
             plan.start_time()
         );
-    }
-
-    #[test]
-    fn reads_the_segments_ffmpeg_names() {
-        assert_eq!(
-            stream_path::segment_number("/cache/runs/a/12.m4s"),
-            Some(12)
-        );
-        assert_eq!(stream_path::segment_number("12.m4s"), Some(12));
-        assert_eq!(stream_path::segment_number("init.mp4"), None);
     }
 }

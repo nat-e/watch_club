@@ -14,7 +14,7 @@ async fn counts_the_requests_until_the_user_sees_them_then_once_they_complete(db
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
     let content_id = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     browser
         .put(&format!("/api/me/requests/{content_id}"), json!(null))
@@ -44,7 +44,7 @@ async fn counts_the_requests_until_the_user_sees_them_then_once_they_complete(db
 #[database_test]
 async fn refuses_requests_without_a_session(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    let mut client = Client::new(&db);
+    let mut client = Client::new(&db).await;
 
     let count = client.get("/api/me/requests/unseen-count").await;
     let seen = client.post_without_body("/api/me/requests/seen").await;

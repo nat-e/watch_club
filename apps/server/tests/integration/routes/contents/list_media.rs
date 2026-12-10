@@ -11,7 +11,7 @@ async fn lists_the_episodes_of_a_tv_show_in_order(db: PgPool) {
     let user = support::create_user(&db, "ada").await;
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let mut browser = Client::with_metadata_providers(&db, tmdb.metadata_providers());
+    let mut browser = Client::with_metadata_providers(&db, tmdb.metadata_providers()).await;
     browser.sign_in(&user).await;
     let tv_show = browser.get("/api/contents/tv_show/87108").await;
     let content_id = tv_show.body["id"].as_str().unwrap();
@@ -46,7 +46,7 @@ async fn lists_the_episodes_of_a_tv_show_in_order(db: PgPool) {
 async fn lists_nothing_for_a_content_that_isnt_saved(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser
@@ -61,6 +61,7 @@ async fn lists_nothing_for_a_content_that_isnt_saved(db: PgPool) {
 async fn refuses_requests_without_a_session(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let response = Client::new(&db)
+        .await
         .get("/api/contents/01a1f51d-b4d0-7612-b428-7d695b6a08c4/media")
         .await;
 

@@ -10,7 +10,7 @@ use crate::support::Client;
 #[database_test]
 async fn says_the_server_works(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    let response = Client::new(&db).get("/api/health").await;
+    let response = Client::new(&db).await.get("/api/health").await;
 
     assert_eq!(response.status, StatusCode::OK);
     assert_eq!(response.body, Value::Null);
@@ -19,7 +19,7 @@ async fn says_the_server_works(db: PgPool) {
 #[database_test]
 async fn says_the_server_cannot_reach_its_database(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    let mut client = Client::new(&db);
+    let mut client = Client::new(&db).await;
     db.close().await;
 
     let response = client.get("/api/health").await;
@@ -41,7 +41,7 @@ async fn answers_before_docker_gives_up_while_every_connection_is_busy(db: PgPoo
     let db = watch_club::db::instrument(busy);
 
     let started = Instant::now();
-    let response = Client::new(&db).get("/api/health").await;
+    let response = Client::new(&db).await.get("/api/health").await;
 
     assert_eq!(response.status, StatusCode::SERVICE_UNAVAILABLE);
     // The `--timeout` of the Dockerfile's `HEALTHCHECK`

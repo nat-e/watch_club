@@ -25,6 +25,9 @@ use crate::domain::library::media_files::MediaFileId;
 /// The name of a stream's header, the fMP4 box that its segments all need
 const HEADER_FILE_NAME: &str = "init.mp4";
 
+/// The folder the runs write in, which the server empties at every start
+const RUNS_FOLDER: &str = "runs";
+
 /// What every segment's name ends with, the extension of an fMP4 segment
 const SEGMENT_SUFFIX: &str = ".m4s";
 
@@ -179,6 +182,11 @@ pub(super) fn format_folder_name() -> String {
     format!("v{FORMAT_VERSION}")
 }
 
+/// Returns the folder the runs write in, beside the streams they make segments for.
+pub(super) fn runs_folder(streams_folder: &Path) -> PathBuf {
+    streams_folder.join(RUNS_FOLDER)
+}
+
 /// Returns the path of the header in a stream's folder, which ffmpeg writes with its first segment.
 pub(super) fn header_path(folder: &Path) -> PathBuf {
     folder.join(HEADER_FILE_NAME)
@@ -195,10 +203,11 @@ pub(super) fn segment_pattern(folder: &Path) -> PathBuf {
     folder.join(format!("%d{SEGMENT_SUFFIX}"))
 }
 
-/// Returns the number of the segment ffmpeg named on its output, such as 12 for `12.m4s`, or None
-/// for anything else it writes, such as the header.
-pub(super) fn segment_number(line: &str) -> Option<usize> {
-    let name = line.trim().rsplit('/').next()?;
+/// Returns the number a segment's file name holds, such as 12 for `12.m4s`: the name a request
+/// asks for, or the path ffmpeg names on its output. Returns None for any other file, such as a
+/// stream's header.
+pub(super) fn segment_number(path: &str) -> Option<usize> {
+    let name = path.trim().rsplit('/').next()?;
     name.strip_suffix(SEGMENT_SUFFIX)?.parse().ok()
 }
 
@@ -313,6 +322,14 @@ mod tests {
             segment_path(&folder, 12).ends_with("12.m4s"),
             "the segment keeps the name of its URL",
         );
+    }
+
+    #[test]
+    fn reads_the_number_of_a_segment_file() {
+        // The name a request asks for, and the path ffmpeg names on its output
+        assert_eq!(segment_number("12.m4s"), Some(12));
+        assert_eq!(segment_number("/cache/runs/a/12.m4s"), Some(12));
+        assert_eq!(segment_number("init.mp4"), None);
     }
 
     #[test]

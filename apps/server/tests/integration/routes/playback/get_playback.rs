@@ -16,7 +16,7 @@ async fn returns_the_media_file_of_a_movie_with_its_stream_url(db: PgPool) {
     let media_file_id =
         support::create_media_file(&db, source_id, "Amélie (2001)/Amélie (2001).mkv").await;
     support::hold_part(&db, media_file_id, media_id, 1).await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser
@@ -60,7 +60,7 @@ async fn plays_the_copy_that_holds_the_most_parts(db: PgPool) {
     support::hold_part(&db, whole_event, media_id, 2).await;
     let prelims = support::create_media_file(&db, source_id, "UFC 300/UFC 300 - Prelims.mkv").await;
     support::hold_part(&db, prelims, media_id, 1).await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser
@@ -81,7 +81,7 @@ async fn answers_not_found_for_a_media_without_a_media_file(db: PgPool) {
     let movie_id =
         support::create_content(&db, ContentType::Movie, "194", "Amélie", Some("2001-04-25")).await;
     let media_id = support::media_ids(&db, movie_id).await[0];
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser
@@ -95,7 +95,7 @@ async fn answers_not_found_for_a_media_without_a_media_file(db: PgPool) {
 #[database_test]
 async fn refuses_requests_without_a_session(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
 
     let response = browser
         .get("/api/media/01a1f51d-b4d0-7612-b428-7d695b6a08c4/playback")

@@ -48,6 +48,7 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         &config.hardcover_api_token,
     )?;
     let streams = Streams::start_in_cache_folder(db.clone(), &config.cache_dir)
+        .await
         .context("failed to open the cache folder")?;
     let shutdown = CancellationToken::new();
     cancel_on_signals(shutdown.clone()).context("failed to listen for shutdown signals")?;

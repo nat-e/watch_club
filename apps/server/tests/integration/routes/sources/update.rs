@@ -224,7 +224,7 @@ async fn refuses_users_other_than_the_instance_administrator(db: PgPool) {
     )
     .await;
     let user = support::create_user(&db, "ada").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     let configuration =
         json!({ "type": "filesystem", "media_type": "movie", "path": OTHER_FOLDER });
 
