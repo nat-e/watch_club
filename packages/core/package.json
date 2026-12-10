@@ -10,6 +10,7 @@
     "./accounts/passwords": "./src/accounts/passwords.ts",
     "./accounts/sign-in": "./src/accounts/sign-in.ts",
     "./accounts/users": "./src/accounts/users.ts",
+    "./changes": "./src/changes.ts",
     "./contents/content": "./src/contents/content.ts",
     "./contents/media": "./src/contents/media.ts",
     "./contents/search": "./src/contents/search.ts",
@@ -31,18 +32,22 @@
     "test": "vitest run"
   },
   "peerDependencies": {
+    "@tanstack/pacer": "catalog:",
     "@tanstack/react-form": "catalog:",
     "@tanstack/react-query": "catalog:",
     "@watchclub/api": "workspace:*",
+    "eventsource": "catalog:",
     "i18next": "catalog:",
     "react": "catalog:",
     "react-i18next": "catalog:"
   },
   "devDependencies": {
+    "@tanstack/pacer": "catalog:",
     "@tanstack/react-form": "catalog:",
     "@tanstack/react-query": "catalog:",
     "@types/react": "catalog:",
     "@watchclub/api": "workspace:*",
+    "eventsource": "catalog:",
     "i18next": "catalog:",
     "react": "catalog:",
     "react-i18next": "catalog:",
