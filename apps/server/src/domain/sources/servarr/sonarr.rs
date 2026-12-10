@@ -55,7 +55,7 @@ pub(super) async fn list_import_candidates(
                 tracing::event!(
                     name: "sources.sonarr.series_skipped",
                     Level::WARN,
-                    sonarr.series_id = series.id,
+                    servarr.item_id = %series.id,
                     exception.message = %format_args!("{error:#}"),
                     "skipped a series whose episodes Sonarr failed to list",
                 );
@@ -123,10 +123,10 @@ pub(super) async fn find_or_add_series(
     tracing::event!(
         name: "sources.sonarr.series_added",
         Level::INFO,
-        servarr.item_id = added.id,
+        servarr.item_id = %added.id,
         "added a requested TV Show to Sonarr, which searches for its episodes",
     );
-    Ok(ServarrItemId::new(added.id))
+    Ok(added.id)
 }
 
 /// Returns what Sonarr shows of the series with these Sonarr IDs, from the episodes a request waits
@@ -162,14 +162,12 @@ pub(super) async fn check_downloads(
         .map(|episode| episode.id)
         .collect();
     let downloads =
-        download_queue::read_downloads(api, ServarrAppKind::Sonarr, &missing_episode_ids).await?;
+        download_queue::check_downloads(api, ServarrAppKind::Sonarr, &missing_episode_ids).await?;
 
     let mut requested = RequestedDownloads::default();
     for (series, episodes) in all_series {
         if let Some(state) = download_state(&episodes, &downloads, now) {
-            requested
-                .states
-                .insert(ServarrItemId::new(series.id), state);
+            requested.states.insert(series.id, state);
         }
         requested
             .candidates
@@ -179,7 +177,10 @@ pub(super) async fn check_downloads(
 }
 
 /// Returns the episodes of the series with this Sonarr ID, with their files.
-async fn list_episodes(api: &ApiClient, series_id: i32) -> anyhow::Result<Vec<SonarrEpisode>> {
+async fn list_episodes(
+    api: &ApiClient,
+    series_id: ServarrItemId,
+) -> anyhow::Result<Vec<SonarrEpisode>> {
     api.get_required_within(
         "/episode",
         &[],
@@ -248,7 +249,7 @@ fn download_state(
 #[serde(rename_all = "camelCase")]
 struct SonarrSeries {
     /// Sonarr's own ID of the series
-    id: i32,
+    id: ServarrItemId,
     tmdb_id: Option<u32>,
     tvdb_id: Option<u32>,
     imdb_id: Option<String>,
@@ -334,7 +335,7 @@ impl SonarrSeries {
             title: self.title,
             year: self.year.filter(|&year| year > 0),
         };
-        let series_id = ServarrItemId::new(self.id);
+        let series_id = self.id;
         episodes_by_path
             .into_iter()
             .map(|(path, mut episodes)| {
@@ -404,7 +405,7 @@ struct AddOptions {
 /// A series that Sonarr added, from `POST /series`, of which only its ID matters.
 #[derive(Debug, Deserialize)]
 struct SeriesId {
-    id: i32,
+    id: ServarrItemId,
 }
 
 #[cfg(test)]

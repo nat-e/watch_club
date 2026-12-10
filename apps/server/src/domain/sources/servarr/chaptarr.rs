@@ -187,7 +187,7 @@ pub(super) async fn check_downloads(
 
     // Only the Books without a file can be downloading
     let queued =
-        download_queue::read_downloads(api, ServarrAppKind::Chaptarr, &without_file).await?;
+        download_queue::check_downloads(api, ServarrAppKind::Chaptarr, &without_file).await?;
     let mut states: HashMap<ServarrItemId, DownloadState> = queued
         .into_iter()
         .map(|(book_id, download)| (book_id, download.into()))

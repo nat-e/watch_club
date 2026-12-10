@@ -131,7 +131,8 @@ pub(super) async fn check_downloads(
         .partition(|movie_id| with_file.contains(movie_id));
 
     // Only the Movies without a file can be downloading
-    let queued = download_queue::read_downloads(api, ServarrAppKind::Radarr, &without_file).await?;
+    let queued =
+        download_queue::check_downloads(api, ServarrAppKind::Radarr, &without_file).await?;
     let mut states: HashMap<ServarrItemId, DownloadState> = queued
         .into_iter()
         .map(|(movie_id, download)| (movie_id, download.into()))

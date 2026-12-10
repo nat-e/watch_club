@@ -39,7 +39,7 @@ impl From<QueuedDownload> for DownloadState {
 ///
 /// It reads the whole queue in one call, which only holds what the app downloads. An item can have
 /// several downloads, such as a stuck one beside its next try.
-pub(super) async fn read_downloads<Id>(
+pub(super) async fn check_downloads<Id>(
     api: &ApiClient,
     app: ServarrAppKind,
     item_ids: &[Id],
