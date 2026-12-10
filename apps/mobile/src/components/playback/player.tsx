@@ -1,7 +1,7 @@
 import {usePlayerPlayback, useStreamRetry} from '@watchclub/core/playback/player';
 import {useEventListener} from 'expo';
 import {useVideoPlayer, VideoView} from 'expo-video';
-import {useEffect} from 'react';
+import {useEffect, useRef} from 'react';
 import {useTranslation} from 'react-i18next';
 import {ActivityIndicator, Text, View} from 'react-native';
 
@@ -53,11 +53,14 @@ function Stream({streamUrl, onEnded}: {streamUrl: string; onEnded: () => void}) 
   });
 
   // Android's player starts on the stream's default Audio Track but not on its default subtitles,
-  // so the Player shows them itself. Whatever the User picks afterwards stays
+  // so the Player shows them itself, once, leaving whatever the User picks afterwards
+  const hasShownDefaultSubtitles = useRef(false);
   useEventListener(player, 'availableSubtitleTracksChange', ({availableSubtitleTracks}) => {
-    if (player.subtitleTrack === null) {
-      player.subtitleTrack = availableSubtitleTracks.find(track => track.isDefault) ?? null;
+    if (hasShownDefaultSubtitles.current) {
+      return;
     }
+    hasShownDefaultSubtitles.current = true;
+    player.subtitleTrack = availableSubtitleTracks.find(track => track.isDefault) ?? null;
   });
 
   useEventListener(player, 'timeUpdate', ({currentTime}) => {
