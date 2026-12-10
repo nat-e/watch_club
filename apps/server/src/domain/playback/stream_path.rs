@@ -130,7 +130,6 @@ impl StreamId {
             Self::Audio { track } => track.to_string(),
         }
     }
-
 }
 
 impl StreamFileKind {
@@ -156,7 +155,11 @@ impl Quality {
             return Some(Self::Original);
         }
         let height = name.strip_suffix('p')?;
-        height.parse().ok().filter(|&height| height > 0).map(Self::Height)
+        height
+            .parse()
+            .ok()
+            .filter(|&height| height > 0)
+            .map(Self::Height)
     }
 }
 

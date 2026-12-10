@@ -1,6 +1,10 @@
 //! A client for the API's tests, which sends requests to the app's router without a server.
 
-use std::collections::BTreeMap;
+use std::{
+    collections::BTreeMap,
+    process,
+    sync::atomic::{AtomicU64, Ordering},
+};
 
 use axum::{
     Router,
@@ -17,7 +21,9 @@ use tower::ServiceExt;
 use watch_club::{
     ApiContext, AppsSentry,
     db::Pool,
-    domain::{accounts::users::CurrentUser, contents::metadata::MetadataProviders},
+    domain::{
+        accounts::users::CurrentUser, contents::metadata::MetadataProviders, playback::Streams,
+    },
 };
 
 use super::{PASSWORD, encryption_key, http_client, unreachable_metadata_providers};
@@ -45,8 +51,17 @@ fn default_context(db: &Pool) -> ApiContext {
         },
         metadata_providers: unreachable_metadata_providers(),
         encryption_key: encryption_key(),
+        streams: streams(db),
         http_client: http_client(),
     }
+}
+
+/// Returns the streams of a test, in a cache folder of its own, which the system empties.
+fn streams(db: &Pool) -> Streams {
+    static TESTS: AtomicU64 = AtomicU64::new(0);
+    let test = TESTS.fetch_add(1, Ordering::Relaxed);
+    let folder = std::env::temp_dir().join(format!("watch_club-test-{}-{test}", process::id()));
+    Streams::start_in_cache_folder(db.clone(), &folder).expect("the cache folder opens")
 }
 
 /// The API's answer to a request.

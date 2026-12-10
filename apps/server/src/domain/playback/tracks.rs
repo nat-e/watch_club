@@ -4,7 +4,8 @@
 use icu_locale::{
     LanguageIdentifier,
     names::{
-        DisplayNamesPreferences, LanguageIdentifierDisplayName, LanguageIdentifierDisplayNameOptions,
+        DisplayNamesPreferences, LanguageIdentifierDisplayName,
+        LanguageIdentifierDisplayNameOptions,
     },
 };
 
@@ -57,7 +58,8 @@ pub(super) fn preferred_audio_track<'a>(
 fn speaks(track: &AudioTrack, language: &str, original_language: Option<&str>) -> bool {
     match track.language.as_deref() {
         Some(track_language) => base_language(track_language) == base_language(language),
-        None => original_language.is_some_and(|original| base_language(original) == base_language(language)),
+        None => original_language
+            .is_some_and(|original| base_language(original) == base_language(language)),
     }
 }
 
@@ -154,12 +156,9 @@ mod tests {
     fn counts_a_track_without_a_language_as_the_original() {
         let tracks = [track(1, Some("de")), track(2, None)];
 
-        let preferred = preferred_audio_track(
-            &tracks,
-            &preferences(AudioLanguage::Original),
-            Some("en"),
-        )
-        .unwrap();
+        let preferred =
+            preferred_audio_track(&tracks, &preferences(AudioLanguage::Original), Some("en"))
+                .unwrap();
 
         assert_eq!(preferred.stream_index, 2);
     }
@@ -175,9 +174,12 @@ mod tests {
         assert_eq!(preferred.stream_index, 2);
 
         let only_commentary = [tracks[0].clone()];
-        let preferred =
-            preferred_audio_track(&only_commentary, &preferences(AudioLanguage::En), Some("en"))
-                .unwrap();
+        let preferred = preferred_audio_track(
+            &only_commentary,
+            &preferences(AudioLanguage::En),
+            Some("en"),
+        )
+        .unwrap();
         assert_eq!(preferred.stream_index, 1);
     }
 

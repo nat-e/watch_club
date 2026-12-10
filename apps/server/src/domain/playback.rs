@@ -274,7 +274,10 @@ mod tests {
         let media_files = media_files_to_play(&parts);
 
         assert_eq!(media_files.len(), 2);
-        assert_eq!(media_files[0].media_file_id.to_string(), Uuid::from_u128(1).to_string());
+        assert_eq!(
+            media_files[0].media_file_id.to_string(),
+            Uuid::from_u128(1).to_string()
+        );
         assert_eq!(media_files[1].parts[0].number, 2);
     }
 }

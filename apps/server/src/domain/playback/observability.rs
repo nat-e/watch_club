@@ -4,8 +4,7 @@
 use std::{sync::LazyLock, time::Duration};
 
 use opentelemetry::{
-    KeyValue,
-    global,
+    KeyValue, global,
     metrics::{Histogram, UpDownCounter},
 };
 

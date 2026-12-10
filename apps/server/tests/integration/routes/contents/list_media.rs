@@ -37,6 +37,7 @@ async fn lists_the_episodes_of_a_tv_show_in_order(db: PgPool) {
             "title": "1:23:45",
             "release_date": "2019-05-06",
             "runtime_seconds": 3660,
+            "is_in_library": false,
         })
     );
 }

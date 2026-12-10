@@ -100,12 +100,14 @@ pub(super) async fn read_media(
         r#"
         SELECT m.id AS "media_id: MediaId", ml.title AS media_title, m.group_number,
             m.number_in_group, c.id AS "content_id: ContentId", c.content_type,
-            c.main_external_id, cl.title AS content_title
+            c.main_external_id,
+            coalesce(cl.title, c.original_title) AS "content_title!"
         FROM media_in_library i
         JOIN media m ON m.id = i.media_id
-        JOIN media_localizations ml ON ml.media_id = m.id AND ml.locale = $2
         JOIN contents c ON c.id = m.content_id
-        JOIN content_localizations cl ON cl.content_id = c.id AND cl.locale = $2
+        -- A Media or a Content whose texts a refresh didn't save in the Locale still plays
+        LEFT JOIN media_localizations ml ON ml.media_id = m.id AND ml.locale = $2
+        LEFT JOIN content_localizations cl ON cl.content_id = c.id AND cl.locale = $2
         WHERE i.media_id = $1
         "#,
         media_id as MediaId,

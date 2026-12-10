@@ -83,11 +83,7 @@ pub(super) fn master_playlist(
 
 /// Returns the media playlist of the stream: its segments, which exist once a player asks for
 /// them, with the header they all need.
-pub(super) fn media_playlist(
-    stream: StreamId,
-    segments: &Segments,
-    stream_token: &str,
-) -> String {
+pub(super) fn media_playlist(stream: StreamId, segments: &Segments, stream_token: &str) -> String {
     let folder = stream.segments_folder_name();
     let mut playlist = format!(
         "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-TARGETDURATION:{}\n\

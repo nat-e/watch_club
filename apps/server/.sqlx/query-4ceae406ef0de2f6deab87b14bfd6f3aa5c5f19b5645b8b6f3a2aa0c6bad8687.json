@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT m.id AS \"media_id: MediaId\", ml.title AS media_title, m.group_number,\n            m.number_in_group, c.id AS \"content_id: ContentId\", c.content_type,\n            c.main_external_id, cl.title AS content_title\n        FROM media_in_library i\n        JOIN media m ON m.id = i.media_id\n        JOIN media_localizations ml ON ml.media_id = m.id AND ml.locale = $2\n        JOIN contents c ON c.id = m.content_id\n        JOIN content_localizations cl ON cl.content_id = c.id AND cl.locale = $2\n        WHERE i.media_id = $1\n        ",
+  "query": "\n        SELECT m.id AS \"media_id: MediaId\", ml.title AS media_title, m.group_number,\n            m.number_in_group, c.id AS \"content_id: ContentId\", c.content_type,\n            c.main_external_id,\n            coalesce(cl.title, c.original_title) AS \"content_title!\"\n        FROM media_in_library i\n        JOIN media m ON m.id = i.media_id\n        JOIN contents c ON c.id = m.content_id\n        -- A Media or a Content whose texts a refresh didn't save in the Locale still plays\n        LEFT JOIN media_localizations ml ON ml.media_id = m.id AND ml.locale = $2\n        LEFT JOIN content_localizations cl ON cl.content_id = c.id AND cl.locale = $2\n        WHERE i.media_id = $1\n        ",
   "describe": {
     "columns": [
       {
@@ -94,14 +94,9 @@
       },
       {
         "ordinal": 7,
-        "name": "content_title",
+        "name": "content_title!",
         "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "content_localizations",
-            "name": "title"
-          }
-        }
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -128,8 +123,8 @@
       false,
       false,
       false,
-      false
+      null
     ]
   },
-  "hash": "4f4b75d307a92a4dddd9ae7986b60880718401ae88353be4fbf44d172a063a0c"
+  "hash": "4ceae406ef0de2f6deab87b14bfd6f3aa5c5f19b5645b8b6f3a2aa0c6bad8687"
 }

@@ -210,7 +210,6 @@ impl Run {
         };
         time::timeout(timeout, wait).await.unwrap_or(Wait::TimedOut)
     }
-
 }
 
 /// Runs ffmpeg on one frame of the file, and moves the header it writes into the stream's folder.
@@ -285,7 +284,10 @@ impl RunPlan {
 
 /// Runs ffmpeg and moves every segment it finishes into the stream's folder, until it has made the
 /// segments it planned, stops making any, or ends.
-async fn make_segments(plan: &RunPlan, progress: &watch::Sender<RunProgress>) -> anyhow::Result<()> {
+async fn make_segments(
+    plan: &RunPlan,
+    progress: &watch::Sender<RunProgress>,
+) -> anyhow::Result<()> {
     let folder = plan.runs_folder.join(run_folder_name());
     tokio::fs::create_dir_all(&folder)
         .await

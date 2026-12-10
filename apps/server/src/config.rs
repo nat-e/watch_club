@@ -190,8 +190,7 @@ fn encryption_key() -> anyhow::Result<EncryptionKey> {
 /// Returns the folder the segments of the streams being played go in, from `CACHE_DIR`, or
 /// `watch_club` in the system's temporary folder. The Docker image sets it to `/cache`, a volume.
 fn cache_dir() -> PathBuf {
-    optional_var("CACHE_DIR")
-        .map_or_else(|| env::temp_dir().join("watch_club"), PathBuf::from)
+    optional_var("CACHE_DIR").map_or_else(|| env::temp_dir().join("watch_club"), PathBuf::from)
 }
 
 /// Returns whether `OTEL_{signal}_EXPORTER` turns the signal on.

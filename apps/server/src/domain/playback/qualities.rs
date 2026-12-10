@@ -190,8 +190,8 @@ fn source_bit_rate(video_track: &VideoTrack, file_bit_rate: i64) -> i64 {
 /// H.264 needs.
 fn scaled_width(video_track: &VideoTrack, height: i32) -> i32 {
     let source_height = i64::from(video_track.height.max(1));
-    let width = (i64::from(video_track.width) * i64::from(height) + source_height / 2)
-        / source_height;
+    let width =
+        (i64::from(video_track.width) * i64::from(height) + source_height / 2) / source_height;
     let width = i32::try_from(width).unwrap_or(video_track.width);
     width + width % 2
 }

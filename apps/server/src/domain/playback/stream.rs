@@ -149,10 +149,16 @@ impl Stream {
             return Err(StreamError::NotFound);
         }
         let asked_at = Instant::now();
-        let path = self.folder.join(super::stream_path::segment_file_name(number));
+        let path = self
+            .folder
+            .join(super::stream_path::segment_file_name(number));
 
         if let Some(segment) = read_file(&path).await? {
-            observability::segment_served(self.source.kind, SegmentSource::Cache, asked_at.elapsed());
+            observability::segment_served(
+                self.source.kind,
+                SegmentSource::Cache,
+                asked_at.elapsed(),
+            );
             return Ok(StreamFile::segment(segment));
         }
 

@@ -115,14 +115,7 @@ impl Streams {
             .join(format!("v{FORMAT_VERSION}"))
             .join(media_file_id.to_string())
             .join(path.stream.segments_path());
-        let runs = Arc::clone(
-            self.0
-                .runs
-                .lock()
-                .await
-                .entry(folder.clone())
-                .or_default(),
-        );
+        let runs = Arc::clone(self.0.runs.lock().await.entry(folder.clone()).or_default());
 
         Ok(Stream {
             id: path.stream,
@@ -177,13 +170,13 @@ impl Streams {
 /// this one doesn't serve.
 fn delete_stale_folders(folder: &Path) -> anyhow::Result<()> {
     let runs = folder.join("runs");
-    fs::remove_dir_all(&runs)
-        .with_context(|| format!("failed to empty {}", runs.display()))?;
-    fs::create_dir_all(&runs)
-        .with_context(|| format!("failed to make {}", runs.display()))?;
+    fs::remove_dir_all(&runs).with_context(|| format!("failed to empty {}", runs.display()))?;
+    fs::create_dir_all(&runs).with_context(|| format!("failed to make {}", runs.display()))?;
 
     let current = format!("v{FORMAT_VERSION}");
-    for entry in fs::read_dir(folder).with_context(|| format!("failed to read {}", folder.display()))? {
+    for entry in
+        fs::read_dir(folder).with_context(|| format!("failed to read {}", folder.display()))?
+    {
         let entry = entry.context("failed to read the cache folder")?;
         let name = entry.file_name();
         let name = name.to_string_lossy();
@@ -208,10 +201,14 @@ fn delete_old_segments(folder: &Path) -> anyhow::Result<()> {
 /// subfolders left empty. Returns whether the folder is now empty.
 fn delete_old_files(folder: &Path) -> anyhow::Result<bool> {
     let mut is_empty = true;
-    for entry in fs::read_dir(folder).with_context(|| format!("failed to read {}", folder.display()))? {
+    for entry in
+        fs::read_dir(folder).with_context(|| format!("failed to read {}", folder.display()))?
+    {
         let entry = entry.context("failed to read a folder of the cache")?;
         let path = entry.path();
-        let metadata = entry.metadata().context("failed to read a file of the cache")?;
+        let metadata = entry
+            .metadata()
+            .context("failed to read a file of the cache")?;
 
         if metadata.is_dir() {
             if delete_old_files(&path)? && fs::remove_dir(&path).is_ok() {
