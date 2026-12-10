@@ -7075,7 +7075,7 @@
           },
           {
             "type": "object",
-            "description": "A Source downloaded its file, which WatchClub hasn't imported yet",
+            "description": "A Source downloaded it, and WatchClub hasn't imported its files yet",
             "required": [
               "kind"
             ],
@@ -7105,7 +7105,7 @@
           },
           {
             "type": "object",
-            "description": "Its Content has had Media Files",
+            "description": "A Source downloaded it, and its Content then had Media Files",
             "required": [
               "kind"
             ],
@@ -8477,7 +8477,7 @@
               },
               {
                 "type": "object",
-                "description": "It's in the Library, or it's neither a Movie nor a Book",
+                "description": "It's in the Library, or its Content Type can't be requested yet",
                 "required": [
                   "code"
                 ],
@@ -10296,7 +10296,7 @@
           },
           {
             "type": "object",
-            "description": "It's in the Library, or it's neither a Movie nor a Book",
+            "description": "It's in the Library, or its Content Type can't be requested yet",
             "required": [
               "code"
             ],

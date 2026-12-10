@@ -315,6 +315,32 @@ pub async fn add_to_library(db: &Pool, content_id: ContentId) {
     .unwrap();
 }
 
+/// Has a Source show the Content's Content Request Downloaded, as Radarr does once it has the
+/// Movie's file, so that the refresh of Content Requests completes it once the Content is in the
+/// Library.
+pub async fn finish_download(db: &Pool, content_id: ContentId) {
+    sqlx::query!(
+        r#"
+        WITH source AS (
+            INSERT INTO sources (source_type, media_type, path)
+            SELECT 'filesystem', media_type, '/downloads'
+            FROM media
+            WHERE content_id = $1
+            ORDER BY group_number, number_in_group
+            LIMIT 1
+            RETURNING id
+        )
+        INSERT INTO source_requests (content_id, source_id, item_id, download_state)
+        SELECT $1, source.id, 1, 'downloaded'
+        FROM source
+        "#,
+        content_id as ContentId,
+    )
+    .execute(db)
+    .await
+    .unwrap();
+}
+
 /// Creates a Source of the fake app, and returns its ID.
 pub async fn create_app_source(db: &Pool, app: &FakeServarr) -> SourceId {
     watch_club::domain::sources::servarr::create(

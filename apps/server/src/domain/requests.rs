@@ -3,10 +3,11 @@
 //!
 //! Requesting a Content makes the User a Request Subscriber of its Content Request, which the first
 //! request creates, with a job that has the Sources download the Content: see `source_requests`.
-//! Every 30 seconds, `refresh` saves what the Sources show of the downloads, brings in the files of
-//! those just downloaded, and completes the Content Requests whose Content has Media Files. A
-//! Content Request Status, and whether a Content Request is Unseen, are worked out when they're
-//! read, from what's saved. Movies and Books can be requested, which Radarr and Chaptarr download.
+//! Every 30 seconds, `refresh` saves what the Sources show of the downloads, brings in the files
+//! they have, and completes the Content Requests that a Source downloaded, once their Content has
+//! Media Files. A Content Request Status, and whether a Content Request is Unseen, are worked out
+//! when they're read, from what's saved. Movies, TV Shows and Books can be requested, which Radarr,
+//! Sonarr and Chaptarr download.
 
 pub mod jobs;
 mod source_requests;
@@ -73,11 +74,11 @@ pub enum ContentRequestStatus {
         /// How much is done, from 0 to 100
         percent: u8,
     },
-    /// A Source downloaded its file, which WatchClub hasn't imported yet
+    /// A Source downloaded it, and WatchClub hasn't imported its files yet
     Importing,
     /// Its download is stuck, which the Instance Administrator has to look into
     Failed,
-    /// Its Content has had Media Files
+    /// A Source downloaded it, and its Content then had Media Files
     Completed,
 }
 
@@ -123,7 +124,7 @@ pub struct RequestedContent {
 pub enum RequestContentError {
     #[error("no such Content")]
     NotFound,
-    /// It's in the Library, or it's neither a Movie nor a Book
+    /// It's in the Library, or its Content Type can't be requested yet
     #[error("the Content can't be requested")]
     NotRequestable,
     #[error(transparent)]
@@ -400,8 +401,8 @@ pub async fn requested_contents(
 }
 
 /// Brings the Content Requests up to date: saves what the Sources show of their downloads, brings
-/// in the files of those just downloaded, then completes the Content Requests whose Content has
-/// Media Files, which a file brought in completes at once.
+/// in the files they have, then completes the Content Requests that a Source downloaded, whose
+/// Content has Media Files, which a file brought in completes at once.
 #[tracing::instrument(skip_all)]
 pub async fn refresh(
     db: &Pool,
@@ -413,14 +414,19 @@ pub async fn refresh(
     complete_fulfilled(db).await
 }
 
-/// Completes the Content Requests whose Content has Media Files, which become Unseen for their
-/// Request Subscribers once more.
+/// Completes the Content Requests that a Source shows Downloaded, whose Content has Media Files,
+/// which become Unseen for their Request Subscribers once more. Content that came in another way,
+/// such as from a folder, doesn't complete its Content Request.
 async fn complete_fulfilled(db: &Pool) -> anyhow::Result<()> {
     let completed = sqlx::query!(
         r#"
         UPDATE content_requests r
         SET completed_at = now()
         WHERE r.completed_at IS NULL
+            AND EXISTS (
+                SELECT FROM source_requests s
+                WHERE s.content_id = r.content_id AND s.download_state = 'downloaded'
+            )
             AND EXISTS (
                 SELECT FROM media m
                 JOIN media_parts p ON p.media_id = m.id
@@ -514,7 +520,7 @@ impl ContentFacts {
     }
 
     /// Returns whether a User can request the Content: one that isn't in the Library, of a type an
-    /// app downloads, Movies and Books.
+    /// app downloads, Movies, TV Shows and Books.
     const fn can_be_requested(&self) -> bool {
         ServarrAppKind::downloader_of_requested(self.content_type).is_some() && !self.is_in_library
     }

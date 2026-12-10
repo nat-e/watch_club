@@ -251,9 +251,10 @@ async fn lists_the_files_of_downloaded_books_that_are_the_sources(db: PgPool) {
 
     let candidates = connect(&db, source_id)
         .await
-        .list_downloaded_content_candidates(&[ServarrItemId::new(10), ServarrItemId::new(30)])
+        .check_downloads(&[ServarrItemId::new(10), ServarrItemId::new(30)])
         .await
-        .unwrap();
+        .unwrap()
+        .candidates;
 
     assert_eq!(
         candidates,

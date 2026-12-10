@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH source AS (\n            INSERT INTO sources (source_type, media_type, path)\n            SELECT 'filesystem', media_type, '/downloads'\n            FROM media\n            WHERE content_id = $1\n            ORDER BY group_number, number_in_group\n            LIMIT 1\n            RETURNING id\n        )\n        INSERT INTO source_requests (content_id, source_id, item_id, download_state)\n        SELECT $1, source.id, 1, 'downloaded'\n        FROM source\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "85d999d2d3c6aba797aabb10725b5ac027b33c27e7b7806f13ed69be9f85c6ad"
+}

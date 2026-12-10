@@ -1,6 +1,6 @@
 //! A fake Radarr, Sonarr, Sportarr or Chaptarr app, which answers the calls that setting up a Source
-//! makes, the libraries that imports list, and the calls that Content Requests make to Radarr and
-//! Chaptarr when told.
+//! makes, the libraries that imports list, and the calls that Content Requests make to Radarr,
+//! Sonarr and Chaptarr when told.
 
 use secrecy::SecretString;
 use serde_json::{Value, json};
@@ -22,6 +22,9 @@ pub const API_KEY: &str = "servarr-api-key";
 
 /// The root folder a fake app downloads to
 pub const ROOT_FOLDER: &str = "/movies";
+
+/// Chernobyl's TVDB ID, which Sonarr's lookup gives
+pub const CHERNOBYL_TVDB_ID: u32 = 360_893;
 
 /// The versions of the fake apps: those the dev catalog runs
 const RADARR_VERSION: &str = "6.2.1.10461";
@@ -262,6 +265,55 @@ impl FakeServarr {
             .await;
     }
 
+    /// Answers `GET /series/{id}` with this series, such as `series`'s, by its `id`.
+    pub async fn answer_one_series(&self, series: Value) {
+        Mock::given(method("GET"))
+            .and(path(format!("/api/v3/series/{}", series["id"])))
+            .and(header("x-api-key", self.api_key))
+            .respond_with(ResponseTemplate::new(200).set_body_json(series))
+            .mount(&self.server)
+            .await;
+    }
+
+    /// Answers `GET /series/lookup?term=tmdb:…` for this TMDB ID with Chernobyl, which Sonarr has
+    /// with this Sonarr ID, or doesn't have without one.
+    pub async fn answer_series_lookup(&self, tmdb_id: u32, series_id: Option<i32>) {
+        let mut series = json!({
+            "title": "Chernobyl",
+            "tvdbId": CHERNOBYL_TVDB_ID,
+            "tmdbId": tmdb_id,
+            "seasons": [{ "seasonNumber": 0, "monitored": false }, { "seasonNumber": 1, "monitored": true }],
+            "monitored": true,
+            "qualityProfileId": 0,
+        });
+        if let Some(series_id) = series_id {
+            series["id"] = json!(series_id);
+        }
+        self.answer_series_lookup_with(tmdb_id, vec![series]).await;
+    }
+
+    /// Answers `GET /series/lookup?term=tmdb:…` for this TMDB ID with these series, such as none
+    /// when Sonarr doesn't know it.
+    pub async fn answer_series_lookup_with(&self, tmdb_id: u32, series: Vec<Value>) {
+        Mock::given(method("GET"))
+            .and(path("/api/v3/series/lookup"))
+            .and(query_param("term", format!("tmdb:{tmdb_id}")))
+            .and(header("x-api-key", self.api_key))
+            .respond_with(ResponseTemplate::new(200).set_body_json(series))
+            .mount(&self.server)
+            .await;
+    }
+
+    /// Answers `POST /series` with the new series, which gets this Sonarr ID.
+    pub async fn accept_new_series(&self, series_id: i32) {
+        Mock::given(method("POST"))
+            .and(path("/api/v3/series"))
+            .and(header("x-api-key", self.api_key))
+            .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "id": series_id })))
+            .mount(&self.server)
+            .await;
+    }
+
     /// Answers `GET /episode` for the series with this Sonarr ID with these episodes, with their
     /// files.
     pub async fn answer_episodes(&self, series_id: i32, episodes: Vec<Value>) {
@@ -492,6 +544,20 @@ pub fn queue_entry(movie_id: i32, status: &str, size_left: u32) -> Value {
     json!({ "movieId": movie_id, "status": status, "size": 1000, "sizeleft": size_left })
 }
 
+/// Returns an entry of Sonarr's download queue, which downloads the episode of this Sonarr ID, in
+/// this status, such as `downloading` or `warning`, with this many bytes left of 1000.
+pub fn episode_queue_entry(episode_id: i32, status: &str, size_left: u32) -> Value {
+    json!({
+        "seriesId": 1,
+        "episodeId": episode_id,
+        "seasonNumber": 1,
+        "status": status,
+        "trackedDownloadStatus": "ok",
+        "size": 1000,
+        "sizeleft": size_left,
+    })
+}
+
 /// Returns an entry of Chaptarr's download queue, which downloads the Book of this Chaptarr ID, in
 /// this status, such as `downloading` or `warning`, with this many bytes left of 1000.
 pub fn book_queue_entry(book_id: i32, status: &str, size_left: u32) -> Value {
@@ -594,18 +660,26 @@ pub fn series(id: i32, tmdb_id: u32, title: &str) -> Value {
     })
 }
 
-/// Returns an episode of a Sonarr series, downloaded to `file` under `ROOT_FOLDER`, or not
-/// downloaded without one.
+/// Returns an episode of a Sonarr series, which Sonarr monitors, aired in 2019, downloaded to
+/// `file` under `ROOT_FOLDER`, or not downloaded without one. Its Sonarr ID is `episode_id`'s.
 pub fn episode(season: i32, number: i32, title: &str, file: Option<&str>) -> Value {
     let episode_file = file.map(|file| json!({"path": format!("{ROOT_FOLDER}/{file}")}));
     json!({
+        "id": episode_id(season, number),
         "seasonNumber": season,
         "episodeNumber": number,
         "title": title,
         "airDate": "2019-05-06",
+        "airDateUtc": "2019-05-07T01:00:00Z",
+        "monitored": true,
         "hasFile": file.is_some(),
         "episodeFile": episode_file,
     })
+}
+
+/// Returns the Sonarr ID of the episode with this number in this season, which `episode` gives it.
+pub const fn episode_id(season: i32, number: i32) -> i32 {
+    season * 100 + number
 }
 
 /// Returns a Sports Event of a Sportarr library with this sportarr.net ID, on the `HD-1080p`

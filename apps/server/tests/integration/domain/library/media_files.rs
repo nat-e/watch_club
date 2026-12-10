@@ -629,7 +629,7 @@ mod match_by_hand {
     }
 
     #[database_test]
-    async fn completes_the_content_request_of_a_movie_matched_by_hand(db: PgPool) {
+    async fn completes_the_content_request_of_a_downloaded_movie_matched_by_hand(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "remy").await;
         let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
@@ -638,6 +638,8 @@ mod match_by_hand {
         requests::request_content(&db, user.id, amelie_id)
             .await
             .unwrap();
+        // A Source downloaded it, and its file came in Unmatched
+        support::finish_download(&db, amelie_id).await;
 
         match_by_hand(&db, media_file_id, &[amelie]).await.unwrap();
         requests::refresh(

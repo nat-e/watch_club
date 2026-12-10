@@ -19,6 +19,7 @@ async fn lists_the_users_requests_ready_and_on_the_way(db: PgPool) {
             .unwrap();
     }
     support::add_to_library(&db, ready_id).await;
+    support::finish_download(&db, ready_id).await;
     requests::refresh(
         &db,
         &support::unreachable_metadata_providers(),
