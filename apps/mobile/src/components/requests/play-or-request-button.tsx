@@ -49,7 +49,9 @@ export function PlayOrRequestButton({content}: {content: Content | RecommendedCo
           onPress={
             mediaToPlay === undefined
               ? undefined
-              : () => router.push({pathname: '/watch/[mediaId]', params: {mediaId: mediaToPlay.id}})
+              : () => {
+                  router.push({pathname: '/watch/[mediaId]', params: {mediaId: mediaToPlay.id}});
+                }
           }
         />
       );

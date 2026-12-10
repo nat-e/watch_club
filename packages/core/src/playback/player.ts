@@ -52,10 +52,8 @@ export function useMediaToPlay(content: Content | RecommendedContent): Media | u
   return media.find(item => item.is_in_library);
 }
 
-/** What the app does when the Player moves to another Media or closes. */
+/** The moves the Player leaves to the app, which knows its screens. */
 export interface PlayerNavigation {
-  /** Opens another Media in the Player, such as the next TV Show Episode */
-  openMedia: (mediaId: string) => void;
   /** Leaves the Player, such as when the Media ends */
   close: () => void;
 }
@@ -65,7 +63,7 @@ export type PlayerStream =
   | {status: 'loading'}
   | {
       status: 'failed';
-      /** What the Player says when it can't play the Media */
+      /** The message the Player shows when it can't play the Media */
       message: string;
     }
   | {
@@ -74,7 +72,7 @@ export type PlayerStream =
       url: string;
     };
 
-/** What the Player shows and does, from `usePlayerPlayback`. */
+/** The Player's stream, titles and moves, from `usePlayerPlayback`. */
 export interface PlayerPlayback {
   /** The stream to play, while it loads, once it's ready, and when it can't be played */
   stream: PlayerStream;
@@ -88,8 +86,8 @@ export interface PlayerPlayback {
 
 /**
  * Returns what the Player shows and does while it plays the Media: the Media File playing, its
- * stream URL and titles, and what happens when it ends. The app passes how it opens another Media
- * and closes the Player, and only draws the rest.
+ * stream URL and titles, and what happens when it ends. The app passes how it closes the Player,
+ * and only draws the rest.
  */
 export function usePlayerPlayback(mediaId: string, navigation: PlayerNavigation): PlayerPlayback {
   const {t} = useTranslation('core');
@@ -120,7 +118,7 @@ export function usePlayerPlayback(mediaId: string, navigation: PlayerNavigation)
   };
 }
 
-/** What the Player does after an error stops the video, from `useStreamRetry`. */
+/** The Player's one reload after an error stops the video, from `useStreamRetry`. */
 export interface StreamRetry {
   /** How many times an error made the Player reload the stream: 0, then 1 */
   count: number;
@@ -144,6 +142,8 @@ export function useStreamRetry(): StreamRetry {
   const [hasFailed, setHasFailed] = useState(false);
   // Where the video plays, which changes too often to draw
   const position = useRef(0);
+  // The reloads, which `handleError` reads: a player that fails twice in a row calls it again
+  // before React draws the first reload, and the state would still say none happened
   const reloads = useRef(0);
 
   const handleProgress = useCallback((seconds: number) => {

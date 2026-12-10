@@ -32,9 +32,6 @@ function Watch() {
           void navigate({to: '/'});
         }
       }}
-      onOpenMedia={nextMediaId => {
-        void navigate({to: '/watch/$id', params: {id: nextMediaId}, replace: true});
-      }}
     />
   );
 }

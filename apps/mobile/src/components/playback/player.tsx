@@ -13,15 +13,12 @@ import {ActivityIndicator, Text, View} from 'react-native';
 export function Player({
   mediaId,
   onClose,
-  onOpenMedia,
 }: {
   mediaId: string;
   /** Leaves the Player, such as when the Media ends */
   onClose: () => void;
-  /** Opens another Media, such as the next TV Show Episode */
-  onOpenMedia: (mediaId: string) => void;
 }) {
-  const playback = usePlayerPlayback(mediaId, {openMedia: onOpenMedia, close: onClose});
+  const playback = usePlayerPlayback(mediaId, {close: onClose});
 
   if (playback.stream.status === 'ready') {
     return <Stream streamUrl={playback.stream.url} onEnded={playback.handleMediaFileEnded} />;

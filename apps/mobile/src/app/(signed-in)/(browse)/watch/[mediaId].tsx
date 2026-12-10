@@ -20,9 +20,6 @@ export default function WatchScreen() {
             router.replace('/');
           }
         }}
-        onOpenMedia={nextMediaId =>
-          router.replace({pathname: '/watch/[mediaId]', params: {mediaId: nextMediaId}})
-        }
       />
     </>
   );

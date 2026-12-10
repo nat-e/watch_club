@@ -17,16 +17,13 @@ import {Button} from '@/components/ui/button';
 export function Player({
   mediaId,
   onClose,
-  onOpenMedia,
 }: {
   mediaId: string;
   /** Leaves the Player, such as when the Media ends */
   onClose: () => void;
-  /** Opens another Media, such as the next TV Show Episode */
-  onOpenMedia: (mediaId: string) => void;
 }) {
   const {t} = useTranslation('core');
-  const playback = usePlayerPlayback(mediaId, {openMedia: onOpenMedia, close: onClose});
+  const playback = usePlayerPlayback(mediaId, {close: onClose});
 
   return (
     <div className="relative flex h-dvh w-full flex-col bg-black text-white">
@@ -78,7 +75,9 @@ function Stream({streamUrl, onEnded}: {streamUrl: string; onEnded: () => void}) 
               autoPlay
               playsInline
               className="h-full w-full"
-              onTimeUpdate={event => retry.handleProgress(event.currentTarget.currentTime)}
+              onTimeUpdate={event => {
+                retry.handleProgress(event.currentTarget.currentTime);
+              }}
               onLoadedMetadata={event => {
                 if (retry.resumeAt > 0) {
                   event.currentTarget.currentTime = retry.resumeAt;
