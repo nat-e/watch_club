@@ -28,6 +28,7 @@ async fn returns_the_media_file_of_a_movie_with_its_stream_url(db: PgPool) {
     assert_eq!(response.body["content"]["content_type"], "movie");
     assert_eq!(response.body["media"]["id"], media_id.to_string());
     assert_eq!(response.body["previous_media_id"], serde_json::Value::Null);
+    assert_eq!(response.body["next_media_id"], serde_json::Value::Null);
     let media_files = response.body["media_files"].as_array().unwrap();
     assert_eq!(media_files.len(), 1);
     assert_eq!(media_files[0]["media_file_id"], media_file_id.to_string());
@@ -72,6 +73,126 @@ async fn plays_the_copy_that_holds_the_most_parts(db: PgPool) {
     assert_eq!(media_files.len(), 1, "{media_files:?}");
     assert_eq!(media_files[0]["media_file_id"], whole_event.to_string());
     assert_eq!(media_files[0]["parts"].as_array().unwrap().len(), 2);
+}
+
+#[database_test]
+async fn plays_the_tv_show_episodes_in_the_library_around_the_one_playing(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    let source_id = support::create_filesystem_source(&db, MediaType::TvShowEpisode).await;
+    let tv_show_id = support::create_content(
+        &db,
+        ContentType::TvShow,
+        "1668",
+        "Friends",
+        Some("1994-09-22"),
+    )
+    .await;
+    let episodes = support::add_episodes(
+        &db,
+        tv_show_id,
+        &[
+            (1, 1, "The Pilot"),
+            (1, 2, "The Sonogram at the End"),
+            (1, 3, "The Thumb"),
+            (1, 4, "The East German Laundry Detergent"),
+        ],
+    )
+    .await;
+    // The third Episode has no Media File, so the Player skips it
+    for (number, episode) in [(1, episodes[0]), (2, episodes[1]), (4, episodes[3])] {
+        let media_file_id =
+            support::create_media_file(&db, source_id, &format!("Friends/S01E0{number}.mkv")).await;
+        support::hold_part(&db, media_file_id, episode, 1).await;
+    }
+    let mut browser = Client::new(&db).await;
+    browser.sign_in(&user).await;
+
+    let response = browser
+        .get(&format!("/api/media/{}/playback", episodes[1]))
+        .await;
+
+    assert_eq!(response.status, StatusCode::OK, "{response:?}");
+    assert_eq!(response.body["previous_media_id"], episodes[0].to_string());
+    assert_eq!(response.body["next_media_id"], episodes[3].to_string());
+}
+
+#[database_test]
+async fn plays_the_next_tv_show_episode_that_the_media_files_playing_dont_hold(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    let source_id = support::create_filesystem_source(&db, MediaType::TvShowEpisode).await;
+    let tv_show_id = support::create_content(
+        &db,
+        ContentType::TvShow,
+        "1668",
+        "Friends",
+        Some("1994-09-22"),
+    )
+    .await;
+    let episodes = support::add_episodes(
+        &db,
+        tv_show_id,
+        &[
+            (1, 1, "The Pilot"),
+            (1, 2, "The Sonogram"),
+            (1, 3, "The Thumb"),
+        ],
+    )
+    .await;
+    let first_two = support::create_media_file(&db, source_id, "Friends/S01E01-E02.mkv").await;
+    support::hold_part(&db, first_two, episodes[0], 1).await;
+    support::hold_part(&db, first_two, episodes[1], 1).await;
+    let third = support::create_media_file(&db, source_id, "Friends/S01E03.mkv").await;
+    support::hold_part(&db, third, episodes[2], 1).await;
+    let mut browser = Client::new(&db).await;
+    browser.sign_in(&user).await;
+
+    let response = browser
+        .get(&format!("/api/media/{}/playback", episodes[0]))
+        .await;
+
+    assert_eq!(response.status, StatusCode::OK, "{response:?}");
+    assert_eq!(response.body["previous_media_id"], serde_json::Value::Null);
+    assert_eq!(response.body["next_media_id"], episodes[2].to_string());
+}
+
+#[database_test]
+async fn plays_the_specials_after_the_seasons(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    let source_id = support::create_filesystem_source(&db, MediaType::TvShowEpisode).await;
+    let tv_show_id = support::create_content(
+        &db,
+        ContentType::TvShow,
+        "1668",
+        "Friends",
+        Some("1994-09-22"),
+    )
+    .await;
+    let episodes = support::add_episodes(
+        &db,
+        tv_show_id,
+        &[(0, 1, "The Making Of"), (1, 1, "The Pilot")],
+    )
+    .await;
+    for (path, episode) in [
+        ("Friends/S00E01.mkv", episodes[0]),
+        ("Friends/S01E01.mkv", episodes[1]),
+    ] {
+        let media_file_id = support::create_media_file(&db, source_id, path).await;
+        support::hold_part(&db, media_file_id, episode, 1).await;
+    }
+    let mut browser = Client::new(&db).await;
+    browser.sign_in(&user).await;
+
+    let response = browser
+        .get(&format!("/api/media/{}/playback", episodes[1]))
+        .await;
+
+    assert_eq!(response.status, StatusCode::OK, "{response:?}");
+    assert_eq!(response.body["previous_media_id"], serde_json::Value::Null);
+    assert_eq!(response.body["next_media_id"], episodes[0].to_string());
 }
 
 #[database_test]

@@ -38,6 +38,13 @@ pub(super) struct HeldPartRow {
     pub(super) part_name: Option<String>,
 }
 
+/// The TV Show Episodes in the Library the Player moves to from the one it plays.
+#[derive(Default)]
+pub(super) struct EpisodesAround {
+    pub(super) previous_media_id: Option<MediaId>,
+    pub(super) next_media_id: Option<MediaId>,
+}
+
 /// A Media File's video, as the Player streams it: where it is on disk, how long it plays, where it
 /// can be cut, and the tracks it holds.
 pub(super) struct MediaFileVideo {
@@ -188,6 +195,62 @@ pub(super) async fn read_held_parts(
             part_name: row.part_name,
         })
         .collect())
+}
+
+/// Returns the TV Show Episodes in the Library before and after the Media, leaving out those that
+/// the Media Files playing hold too, such as the second Episode of a file of two: the Player has
+/// played it by the time it moves on. Both are None for a Movie or a Sports Event.
+pub(super) async fn read_episodes_around(
+    db: &Pool,
+    media_id: MediaId,
+    media_files_playing: &[MediaFileId],
+) -> anyhow::Result<EpisodesAround> {
+    let row = sqlx::query!(
+        r#"
+        WITH playing AS (
+            SELECT content_id FROM media WHERE id = $1 AND media_type = 'tv_show_episode'
+        ),
+        episodes AS (
+            SELECT m.id,
+                lag(m.id) OVER in_watching_order AS previous_media_id,
+                lead(m.id) OVER in_watching_order AS next_media_id
+            FROM media m
+            JOIN playing ON playing.content_id = m.content_id
+            JOIN media_in_library i ON i.media_id = m.id
+            WHERE m.media_type = 'tv_show_episode'
+                AND (
+                    m.id = $1
+                    OR NOT EXISTS (
+                        SELECT
+                        FROM media_parts p
+                        JOIN media_file_parts fp ON fp.media_part_id = p.id
+                        WHERE p.media_id = m.id AND fp.media_file_id = ANY($2)
+                    )
+                )
+            -- Specials, which are season 0, play after the seasons
+            WINDOW in_watching_order AS (
+                ORDER BY m.group_number = 0, m.group_number, m.number_in_group
+            )
+        )
+        SELECT previous_media_id AS "previous_media_id: MediaId",
+            next_media_id AS "next_media_id: MediaId"
+        FROM episodes
+        WHERE id = $1
+        "#,
+        media_id as MediaId,
+        media_files_playing as &[MediaFileId],
+    )
+    .with_operation("SELECT", "media")
+    .fetch_optional(db)
+    .await
+    .context("failed to read the TV Show Episodes around the Media")?;
+
+    Ok(
+        row.map_or_else(EpisodesAround::default, |row| EpisodesAround {
+            previous_media_id: row.previous_media_id,
+            next_media_id: row.next_media_id,
+        }),
+    )
 }
 
 /// Returns the Media File's video, with its tracks and Keyframes, or None when there's no such

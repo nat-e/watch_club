@@ -143,7 +143,7 @@ impl StreamFile {
 }
 
 /// Returns what the Player plays for the Media, with its texts in the Locale: the Media Files that
-/// hold its Parts, in watching order.
+/// hold its Parts, in watching order, and the TV Show Episodes it moves to.
 ///
 /// Of several copies of a Part, it plays the one holding the most Parts of the Media, then the
 /// oldest, so that a file of two Parts plays instead of their separate files.
@@ -157,6 +157,14 @@ pub async fn get_playback(
         .await?
         .ok_or(GetPlaybackError::NotInLibrary)?;
     let held_parts = store::read_held_parts(db, media_id).await?;
+    let media_files = media_files_to_play(&held_parts);
+
+    // The Episodes the Player moves to, which depend on what the files playing already hold
+    let media_files_playing: Vec<MediaFileId> = media_files
+        .iter()
+        .map(|media_file| media_file.media_file_id)
+        .collect();
+    let episodes_around = store::read_episodes_around(db, media_id, &media_files_playing).await?;
 
     Ok(Playback {
         content: PlaybackContent {
@@ -170,10 +178,9 @@ pub async fn get_playback(
             group_number: media.group_number,
             number_in_group: media.number_in_group,
         },
-        media_files: media_files_to_play(&held_parts),
-        // The Episodes around it come with TV Shows
-        previous_media_id: None,
-        next_media_id: None,
+        media_files,
+        previous_media_id: episodes_around.previous_media_id,
+        next_media_id: episodes_around.next_media_id,
     })
 }
 
