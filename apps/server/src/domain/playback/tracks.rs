@@ -76,7 +76,7 @@ fn speaks(track: &AudioTrack, language: &str, original_language: Option<&str>) -
 
 /// Returns the language the audio plays in, which the Preferred Text Track follows: the Audio
 /// Track's, else the Content's original language, which a track without a language is in.
-pub(super) fn audio_language<'a>(
+pub(super) fn audio_track_language<'a>(
     track: Option<&'a AudioTrack>,
     original_language: Option<&'a str>,
 ) -> Option<&'a str> {
@@ -109,27 +109,20 @@ pub(super) fn text_track_choices<'a>(
             .filter(|track| track.language.as_deref() == Some(language))
             .collect();
 
-        let full: Vec<&TextTrack> = in_language
-            .iter()
-            .copied()
-            .filter(|track| !track.is_forced)
-            .collect();
-        let choice = full
-            .iter()
-            .copied()
-            .find(|track| !track.is_sdh)
-            .or_else(|| full.first().copied());
-        let forced = in_language.iter().copied().find(|track| track.is_forced);
+        let track_where = |is_wanted: fn(&TextTrack) -> bool| {
+            in_language.iter().copied().find(|track| is_wanted(track))
+        };
+        let regular = track_where(|track| !track.is_forced && !track.is_sdh);
+        let sdh = track_where(|track| !track.is_forced && track.is_sdh);
+        let forced = track_where(|track| track.is_forced);
 
-        choices.extend(
-            choice
-                .into_iter()
-                .chain(forced)
-                .map(|track| TextTrackChoice {
-                    track,
-                    name: text_track_name(track, locale),
-                }),
-        );
+        // A regular Text Track reads better than an SDH one, which also describes sounds
+        for track in regular.or(sdh).into_iter().chain(forced) {
+            choices.push(TextTrackChoice {
+                track,
+                name: text_track_name(track, locale),
+            });
+        }
     }
 
     choices.sort_by(|choice, other| choice.name.cmp(&other.name));
@@ -151,7 +144,7 @@ pub(super) fn preferred_text_track<'a>(
     let watches_without_subtitles = preferences
         .languages_without_subtitles
         .iter()
-        .any(|language| audio_language.is_some_and(|audio| is_in(audio, language.code())));
+        .any(|language| audio_language.is_some_and(|audio| same_language(audio, language.code())));
 
     let in_language = |language: &str, forced: bool| {
         choices
@@ -186,7 +179,7 @@ fn is_offered(track: &TextTrack, original_language: Option<&str>) -> bool {
         .iter()
         .map(|offered| offered.code())
         .chain(original_language)
-        .any(|offered| is_in(language, offered))
+        .any(|offered| same_language(language, offered))
 }
 
 /// Returns the languages of the Text Tracks, with their regions, each once, in the file's order.
@@ -205,13 +198,13 @@ fn reads(track: &TextTrack, language: &str) -> bool {
     track
         .language
         .as_deref()
-        .is_some_and(|track_language| is_in(track_language, language))
+        .is_some_and(|track_language| same_language(track_language, language))
 }
 
 /// Returns whether the two language tags are the same language, whatever their regions, such as
 /// `fr-CA` and `fr`.
-fn is_in(tag: &str, language: &str) -> bool {
-    base_language(tag) == base_language(language)
+fn same_language(tag: &str, other: &str) -> bool {
+    base_language(tag) == base_language(other)
 }
 
 /// Returns the name of the Text Track Choice in the Locale, as the Player's subtitle menu shows

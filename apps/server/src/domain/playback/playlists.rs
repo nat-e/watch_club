@@ -14,7 +14,7 @@ use super::{
     store::MediaFileVideo,
     stream_path::StreamId,
     tracks::{
-        audio_language, audio_track_name, preferred_audio_track, preferred_text_track,
+        audio_track_language, audio_track_name, preferred_audio_track, preferred_text_track,
         text_track_choices,
     },
 };
@@ -60,7 +60,7 @@ pub(super) fn master_playlist(
     let preferred_text = preferred_text_track(
         &choices,
         preferences,
-        audio_language(preferred, original_language),
+        audio_track_language(preferred, original_language),
     );
     for choice in &choices {
         let stream = StreamId::Subtitles {

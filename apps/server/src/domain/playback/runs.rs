@@ -399,8 +399,9 @@ async fn make_subtitle_segment(
     .await?;
 
     progress.send_modify(|progress| progress.made = Some(plan.segment));
-    tracing::Span::current().record("playback.run.segments_made", 1);
-    tracing::Span::current().record("playback.run.stopped_by", StoppedBy::Plan.name());
+    let span = tracing::Span::current();
+    span.record("playback.run.segments_made", 1);
+    span.record("playback.run.stopped_by", StoppedBy::Plan.name());
     Ok(())
 }
 
