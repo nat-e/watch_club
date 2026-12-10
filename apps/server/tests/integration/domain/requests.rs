@@ -59,12 +59,12 @@ async fn create_frankenstein(db: &Pool) -> ContentId {
     .await
 }
 
-/// Returns what the Content's page offers the User.
+/// Returns what the Content's Play or Request button offers the User.
 async fn availability(db: &Pool, user: &CurrentUser, content_id: ContentId) -> Availability {
-    requests::availability(db, user.id, content_id)
+    let mut availabilities = requests::availabilities(db, user.id, &[content_id])
         .await
-        .unwrap()
-        .unwrap()
+        .unwrap();
+    availabilities.remove(&content_id).unwrap()
 }
 
 /// Returns what the Content's page shows the User who follows its Content Request.
@@ -216,6 +216,33 @@ mod availability {
             availability(&db, &user, content_id).await,
             Availability::Requestable
         );
+    }
+
+    #[database_test]
+    async fn reads_what_several_contents_offer_at_once(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let user = support::create_user(&db, "remy").await;
+        let requested_id = create_amelie(&db).await;
+        let in_library_id = create_frankenstein(&db).await;
+        support::add_to_library(&db, in_library_id).await;
+        let requestable_id =
+            support::create_content(&db, ContentType::Movie, "68", "Brazil", None).await;
+        request(&db, &user, requested_id).await;
+
+        let availabilities =
+            requests::availabilities(&db, user.id, &[requested_id, in_library_id, requestable_id])
+                .await
+                .unwrap();
+
+        assert_eq!(availabilities.len(), 3);
+        assert_eq!(
+            availabilities[&requested_id],
+            Availability::Requested {
+                status: ContentRequestStatus::Searching,
+            }
+        );
+        assert_eq!(availabilities[&in_library_id], Availability::InLibrary);
+        assert_eq!(availabilities[&requestable_id], Availability::Requestable);
     }
 
     #[database_test]

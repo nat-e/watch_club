@@ -418,27 +418,40 @@
         ]
       }
     },
-    "/api/contents/{content_id}/availability": {
+    "/api/contents/availability": {
       "get": {
-        "summary": "Returns what the Content's page offers the signed-in User: Play once it's in the Library,\nRequest while they can request it, or the Content Request Status of the one they follow.",
-        "operationId": "get_availability",
+        "summary": "Returns what each Content's Play or Request button offers the signed-in User, by Content ID:\nPlay once it's in the Library, Request while they can request it, or the Content Request Status\nof the one they follow.",
+        "operationId": "get_availabilities",
         "parameters": [
           {
-            "name": "content_id",
-            "in": "path",
-            "description": "The Content's ID in WatchClub",
+            "name": "content_ids",
+            "in": "query",
+            "description": "The Contents' IDs in WatchClub, such as\n`content_ids=01a1f51d-b4d0-7612-b428-7d695b6a08c4&content_ids=…`",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/ContentId"
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ContentId"
+              },
+              "maxItems": 100
             }
           }
         ],
         "responses": {
           "200": {
+            "description": "What each Content offers, by Content ID",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Availability"
+                  "type": "object",
+                  "additionalProperties": {
+                    "$ref": "#/components/schemas/Availability"
+                  },
+                  "propertyNames": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The unique ID of a Content in WatchClub. Actions take it rather than an External ID, which a\nMetadata Provider can change."
+                  }
                 }
               }
             }
@@ -495,12 +508,12 @@
               }
             }
           },
-          "404": {
-            "description": "There's no such Content",
+          "422": {
+            "description": "One of the IDs is no Content's",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorBody_GetAvailabilityRequestError"
+                  "$ref": "#/components/schemas/ErrorBody_GetAvailabilitiesRequestError"
                 }
               }
             }
@@ -8074,12 +8087,13 @@
         ],
         "description": "The body of every error response: the error's `code` and details, and a message."
       },
-      "ErrorBody_GetAvailabilityRequestError": {
+      "ErrorBody_GetAvailabilitiesRequestError": {
         "allOf": [
           {
             "oneOf": [
               {
                 "type": "object",
+                "description": "One of the IDs is no Content's, which only a bug in the app asks about: WatchClub never\ndeletes a Content",
                 "required": [
                   "code"
                 ],
@@ -8087,13 +8101,13 @@
                   "code": {
                     "type": "string",
                     "enum": [
-                      "not_found"
+                      "unknown_content"
                     ]
                   }
                 }
               }
             ],
-            "description": "The failures of a request for what a Content's page offers."
+            "description": "The failures of a request for what some Contents offer."
           },
           {
             "type": "object",
@@ -8953,10 +8967,11 @@
           "western"
         ]
       },
-      "GetAvailabilityRequestError": {
+      "GetAvailabilitiesRequestError": {
         "oneOf": [
           {
             "type": "object",
+            "description": "One of the IDs is no Content's, which only a bug in the app asks about: WatchClub never\ndeletes a Content",
             "required": [
               "code"
             ],
@@ -8964,13 +8979,13 @@
               "code": {
                 "type": "string",
                 "enum": [
-                  "not_found"
+                  "unknown_content"
                 ]
               }
             }
           }
         ],
-        "description": "The failures of a request for what a Content's page offers."
+        "description": "The failures of a request for what some Contents offer."
       },
       "GetContentRequestError": {
         "oneOf": [
@@ -9329,7 +9344,7 @@
       },
       "LibraryPage": {
         "type": "object",
-        "description": "A page of Browse: 60 Contents at most.",
+        "description": "A page of Browse: 40 Contents at most.",
         "required": [
           "contents",
           "next_after"

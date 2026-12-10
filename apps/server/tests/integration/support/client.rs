@@ -224,8 +224,7 @@ impl EventStream {
                 .expect("the stream sent nothing");
             let frame = frame?.unwrap();
             let data = frame.into_data().expect("a stream only sends data");
-            self.unread
-                .push_str(&String::from_utf8(data.to_vec()).unwrap());
+            self.unread.push_str(str::from_utf8(&data).unwrap());
         }
     }
 

@@ -1,13 +1,15 @@
 //! Content Requests: what a Content's page offers the signed-in User, requesting it, and My
 //! Requests, with how the API sends them.
 
+use std::collections::HashMap;
+
 use axum::{
     extract::State,
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use serde::Serialize;
-use utoipa::ToSchema;
+use serde::{Deserialize, Serialize};
+use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
@@ -16,43 +18,56 @@ use crate::{
     domain::{
         accounts::users::CurrentUser,
         contents::ContentId,
-        requests::{self, Availability, MyRequests, RequestContentError},
+        requests::{self, Availability, AvailabilityError, MyRequests, RequestContentError},
     },
     error::{self, ApiError, ErrorBody},
-    routes::{Json, Path},
+    routes::{Json, Path, Query},
 };
 
 pub(super) fn routes() -> OpenApiRouter<AppContext> {
     OpenApiRouter::new()
-        .routes(routes!(get_availability))
+        .routes(routes!(get_availabilities))
         .routes(routes!(list_my_requests))
         .routes(routes!(request_content, stop_getting_notified))
         .routes(routes!(mark_my_requests_seen))
         .routes(routes!(count_unseen_requests))
 }
 
-/// Returns what the Content's page offers the signed-in User: Play once it's in the Library,
-/// Request while they can request it, or the Content Request Status of the one they follow.
+/// Returns what each Content's Play or Request button offers the signed-in User, by Content ID:
+/// Play once it's in the Library, Request while they can request it, or the Content Request Status
+/// of the one they follow.
 #[utoipa::path(
     get,
-    path = "/contents/{content_id}/availability",
-    params(("content_id" = ContentId, Path, description = "The Content's ID in WatchClub")),
+    path = "/contents/availability",
+    params(AvailabilityParams),
     responses(
-        (status = OK, body = Availability),
-        (status = NOT_FOUND, body = ErrorBody<GetAvailabilityRequestError>, description = "There's no such Content"),
+        (status = OK, body = HashMap<ContentId, Availability>, description = "What each Content offers, by Content ID"),
+        (status = UNPROCESSABLE_ENTITY, body = ErrorBody<GetAvailabilitiesRequestError>, description = "One of the IDs is no Content's"),
     ),
     security(("session_cookie" = []), ("session_token" = [])),
 )]
-async fn get_availability(
+async fn get_availabilities(
     State(db): State<Pool>,
     current_user: CurrentUser,
-    Path(content_id): Path<ContentId>,
-) -> Result<Json<Availability>, GetAvailabilityRequestError> {
-    let availability = requests::availability(&db, current_user.id, content_id)
-        .await?
-        .ok_or(GetAvailabilityRequestError::NotFound)?;
-    Ok(Json(availability))
+    Query(params): Query<AvailabilityParams>,
+) -> Result<Json<HashMap<ContentId, Availability>>, GetAvailabilitiesRequestError> {
+    let availabilities =
+        requests::availabilities(&db, current_user.id, &params.content_ids).await?;
+    Ok(Json(availabilities))
 }
+
+/// The Contents to read, which repeat the parameter, as Browse's filters do.
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct AvailabilityParams {
+    /// The Contents' IDs in WatchClub, such as
+    /// `content_ids=01a1f51d-b4d0-7612-b428-7d695b6a08c4&content_ids=…`
+    #[param(max_items = 100)]
+    content_ids: Vec<ContentId>,
+}
+
+// The apps read the limit from this document, so it has to be the one the API keeps to
+const _: () = assert!(requests::MAX_AVAILABILITY_CONTENTS == 100);
 
 /// Returns My Requests: the Content Requests the signed-in User follows, with their Content's title
 /// and poster in the User's Locale.
@@ -149,21 +164,41 @@ struct UnseenCount {
     count: i64,
 }
 
-/// The failures of a request for what a Content's page offers.
+/// The failures of a request for what some Contents offer.
 #[derive(Debug, Serialize, ToSchema, thiserror::Error)]
 #[serde(tag = "code", rename_all = "snake_case")]
-enum GetAvailabilityRequestError {
+enum GetAvailabilitiesRequestError {
+    /// One of the IDs is no Content's, which only a bug in the app asks about: WatchClub never
+    /// deletes a Content
     #[error("no such Content")]
-    NotFound,
+    UnknownContent,
+    /// More Contents than one call takes, which the API's 400 answers: the OpenAPI document gives
+    /// the limit as the parameter's `maxItems`
+    #[error("at most {max} Contents at a time", max = requests::MAX_AVAILABILITY_CONTENTS)]
+    #[serde(skip)]
+    TooManyContents,
     #[error(transparent)]
     #[serde(skip)]
-    Internal(#[from] anyhow::Error),
+    Internal(anyhow::Error),
 }
 
-impl IntoResponse for GetAvailabilityRequestError {
+impl From<AvailabilityError> for GetAvailabilitiesRequestError {
+    fn from(error: AvailabilityError) -> Self {
+        match error {
+            AvailabilityError::TooManyContents => Self::TooManyContents,
+            AvailabilityError::UnknownContent => Self::UnknownContent,
+            AvailabilityError::Internal(error) => Self::Internal(error),
+        }
+    }
+}
+
+impl IntoResponse for GetAvailabilitiesRequestError {
     fn into_response(self) -> Response {
         let status = match self {
-            Self::NotFound => StatusCode::NOT_FOUND,
+            Self::UnknownContent => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::TooManyContents => {
+                return ApiError::InvalidRequest(self.to_string()).into_response();
+            }
             Self::Internal(error) => return ApiError::from(error).into_response(),
         };
         error::response(status, &self)

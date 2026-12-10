@@ -11,7 +11,7 @@
 pub mod jobs;
 mod source_requests;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use anyhow::Context;
 use jiff::{SignedDuration, Timestamp, civil::Date, tz::TimeZone};
@@ -118,6 +118,21 @@ pub struct RequestedContent {
     pub poster: Option<Image>,
 }
 
+/// The most Contents one call can ask the Availability of. The apps bundle what a screen shows
+/// into one call, and the limit keeps its query and its URL short
+pub const MAX_AVAILABILITY_CONTENTS: usize = 100;
+
+/// The reason the Availability of some Contents wasn't read.
+#[derive(Debug, thiserror::Error)]
+pub enum AvailabilityError {
+    #[error("at most {MAX_AVAILABILITY_CONTENTS} Contents at a time")]
+    TooManyContents,
+    #[error("no such Content")]
+    UnknownContent,
+    #[error(transparent)]
+    Internal(#[from] anyhow::Error),
+}
+
 /// The reason a Content wasn't requested.
 #[derive(Debug, thiserror::Error)]
 pub enum RequestContentError {
@@ -130,36 +145,42 @@ pub enum RequestContentError {
     Internal(#[from] anyhow::Error),
 }
 
-/// Returns what the Content's page offers the User, or None when there's no such Content.
-#[tracing::instrument(skip_all, fields(content.id = %content_id))]
-pub async fn availability(
+/// Returns what each Content's Play or Request button offers the User, by Content. The apps ask
+/// about the Contents of a screen at once, so one call answers them all.
+#[tracing::instrument(skip_all, fields(content.count = content_ids.len()))]
+pub async fn availabilities(
     db: &Pool,
     user_id: UserId,
-    content_id: ContentId,
-) -> anyhow::Result<Option<Availability>> {
-    let Some(facts) = ContentFacts::read(db, user_id, content_id).await? else {
-        return Ok(None);
-    };
+    content_ids: &[ContentId],
+) -> Result<HashMap<ContentId, Availability>, AvailabilityError> {
+    if content_ids.len() > MAX_AVAILABILITY_CONTENTS {
+        return Err(AvailabilityError::TooManyContents);
+    }
 
-    let availability = if facts.is_in_library {
-        Availability::InLibrary
-    } else if let Some(followed) = facts.followed_request {
-        let furthest_downloads = source_requests::furthest_downloads(db, &[content_id]).await?;
-        let status_facts = StatusFacts {
-            requested_at: followed.requested_at,
-            is_completed: followed.is_completed,
-            release_date: facts.release_date,
-            furthest_download: furthest_downloads.get(&content_id).copied(),
-        };
-        Availability::Requested {
-            status: status_facts.status(Timestamp::now()),
-        }
-    } else if facts.can_be_requested() {
-        Availability::Requestable
-    } else {
-        Availability::Unrequestable
-    };
-    Ok(Some(availability))
+    let facts = ContentFacts::read_all(db, user_id, content_ids).await?;
+    // WatchClub never deletes a Content, so an ID it doesn't have comes from a bug in the app
+    let asked_about: HashSet<ContentId> = content_ids.iter().copied().collect();
+    if facts.len() < asked_about.len() {
+        return Err(AvailabilityError::UnknownContent);
+    }
+
+    // Only the Content Requests the User follows show how far their download got
+    let followed_ids: Vec<ContentId> = facts
+        .iter()
+        .filter(|(_, facts)| facts.has_followed_request())
+        .map(|(content_id, _)| *content_id)
+        .collect();
+    let furthest_downloads = source_requests::furthest_downloads(db, &followed_ids).await?;
+
+    let now = Timestamp::now();
+    let availabilities = facts
+        .into_iter()
+        .map(|(content_id, facts)| {
+            let furthest_download = furthest_downloads.get(&content_id).copied();
+            (content_id, facts.availability(furthest_download, now))
+        })
+        .collect();
+    Ok(availabilities)
 }
 
 /// Makes the User a Request Subscriber of the Content's Content Request, after creating it, and
@@ -482,16 +503,17 @@ struct FollowedRequest {
 }
 
 impl ContentFacts {
-    /// Returns what the database has of the Content for the User, or None when there's no such
-    /// Content.
-    async fn read(
+    /// Returns what the database has of each of the Contents for the User, by Content. It leaves
+    /// out the IDs that aren't Contents.
+    async fn read_all(
         db: &Pool,
         user_id: UserId,
-        content_id: ContentId,
-    ) -> anyhow::Result<Option<Self>> {
-        let row = sqlx::query!(
+        content_ids: &[ContentId],
+    ) -> anyhow::Result<HashMap<ContentId, Self>> {
+        let rows = sqlx::query!(
             r#"
-            SELECT c.content_type, c.release_date, r.inserted_at AS "requested_at?",
+            SELECT c.id AS "id!: ContentId", c.content_type AS "content_type!: ContentType",
+                c.release_date, r.inserted_at AS "requested_at?",
                 r.completed_at, s.user_id IS NOT NULL AS "is_subscriber!",
                 EXISTS (
                     SELECT FROM media m
@@ -502,17 +524,17 @@ impl ContentFacts {
             FROM contents c
             LEFT JOIN content_requests r ON r.content_id = c.id
             LEFT JOIN request_subscribers s ON s.content_id = c.id AND s.user_id = $2
-            WHERE c.id = $1
+            WHERE c.id = ANY($1)
             "#,
-            content_id as ContentId,
+            content_ids as &[ContentId],
             user_id as UserId,
         )
         .with_operation("SELECT", "contents")
-        .fetch_optional(db)
+        .fetch_all(db)
         .await
-        .context("failed to read a Content and its Content Request")?;
+        .context("failed to read Contents and their Content Requests")?;
 
-        Ok(row.map(|row| {
+        let facts = rows.into_iter().map(|row| {
             let followed_request =
                 row.requested_at
                     .filter(|_| row.is_subscriber)
@@ -520,13 +542,61 @@ impl ContentFacts {
                         requested_at: requested_at.to_jiff(),
                         is_completed: row.completed_at.is_some(),
                     });
-            Self {
+            let facts = Self {
                 content_type: row.content_type,
                 release_date: row.release_date.map(jiff_sqlx::Date::to_jiff),
                 is_in_library: row.is_in_library,
                 followed_request,
-            }
-        }))
+            };
+            (row.id, facts)
+        });
+        Ok(facts.collect())
+    }
+
+    /// Returns what the database has of the Content for the User, or None when there's no such
+    /// Content.
+    async fn read(
+        db: &Pool,
+        user_id: UserId,
+        content_id: ContentId,
+    ) -> anyhow::Result<Option<Self>> {
+        let mut facts = Self::read_all(db, user_id, &[content_id]).await?;
+        Ok(facts.remove(&content_id))
+    }
+
+    /// Returns what the Content's Play or Request button offers the User at `now`, from how far
+    /// its download got when they follow its Content Request.
+    fn availability(
+        self,
+        furthest_download: Option<DownloadState>,
+        now: Timestamp,
+    ) -> Availability {
+        if self.is_in_library {
+            return Availability::InLibrary;
+        }
+
+        if let Some(followed) = self.followed_request {
+            let status_facts = StatusFacts {
+                requested_at: followed.requested_at,
+                is_completed: followed.is_completed,
+                release_date: self.release_date,
+                furthest_download,
+            };
+            return Availability::Requested {
+                status: status_facts.status(now),
+            };
+        }
+
+        if self.can_be_requested() {
+            Availability::Requestable
+        } else {
+            Availability::Unrequestable
+        }
+    }
+
+    /// Returns whether the User follows the Content's Content Request, which shows its status.
+    const fn has_followed_request(&self) -> bool {
+        self.followed_request.is_some() && !self.is_in_library
     }
 
     /// Returns whether a User can request the Content: one that isn't in the Library, of a type an

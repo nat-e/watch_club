@@ -33,15 +33,32 @@ export function needsFrequentRefresh(status: api.ContentRequestStatus): boolean 
   }
 }
 
+/** Returns the key of the query of what a Content's Play or Request button offers. */
+export function availabilityKey(contentId: string) {
+  return ['availability', contentId] as const;
+}
+
 /**
- * Returns the query of what a Content's page offers the User: Play once it's in the Library,
- * Request, or the status of the Content Request they follow, which it reloads every 10 seconds while
- * it's in progress.
+ * Returns the query of what a Content's Play or Request button offers the User: Play once it's in
+ * the Library, Request, or the status of the Content Request they follow, which it reloads every 10
+ * seconds while it's in progress.
  */
 export function availabilityQuery(contentId: string) {
   return queryOptions({
-    // biome-ignore lint/style/useNamingConvention: the API's path parameters are snake_case
-    ...api.getAvailabilityOptions({path: {content_id: contentId}}),
+    queryKey: availabilityKey(contentId),
+    queryFn: async ({signal}): Promise<api.Availability> => {
+      const {data} = await api.getAvailabilities({
+        // biome-ignore lint/style/useNamingConvention: the API's parameters are snake_case
+        query: {content_ids: [contentId]},
+        signal,
+        throwOnError: true,
+      });
+      const availability = data[contentId];
+      if (!availability) {
+        throw new Error('The API answered about another Content');
+      }
+      return availability;
+    },
     refetchInterval: query => {
       const availability = query.state.data;
       const isRefreshing =
@@ -109,7 +126,7 @@ export const stopNotificationsMutation = mutationOptions({
  */
 async function reloadRequests(queryClient: QueryClient, contentId: string): Promise<void> {
   await Promise.all([
-    queryClient.invalidateQueries({queryKey: availabilityQuery(contentId).queryKey}),
+    queryClient.invalidateQueries({queryKey: availabilityKey(contentId)}),
     queryClient.invalidateQueries({queryKey: myRequestsQuery.queryKey}),
     queryClient.invalidateQueries({queryKey: unseenCountQuery.queryKey}),
   ]);
