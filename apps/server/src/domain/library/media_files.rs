@@ -437,8 +437,7 @@ mod tests {
             "Dune.txt",
             "cover.jpg",
             "metadata.opf",
-            // A video, which a Source of Ebooks brings in no more than a Source of videos brings
-            // in an ebook
+            // A video, which an Ebook Source leaves out
             "Dune.mkv",
         ] {
             assert!(
