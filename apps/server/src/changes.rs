@@ -22,7 +22,7 @@ use crate::domain::{
 
 /// The number of changes a stream can fall behind by before it ends. A burst publishes one per
 /// Content, such as a Media Import that brings in a season of a TV Show
-const CAPACITY: usize = 256;
+const MAX_CHANGES_BEHIND: usize = 256;
 
 /// Something that changed, which the apps reload: its kind, and the ID of what it's about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
@@ -56,7 +56,7 @@ impl Audience {
 /// `AppContext`, so that any domain can publish one.
 #[derive(Clone, Debug)]
 pub struct Changes {
-    published: broadcast::Sender<PublishedChange>,
+    published_changes: broadcast::Sender<PublishedChange>,
     /// Ends the streams when the server stops, which graceful shutdown waits for
     shutdown: CancellationToken,
 }
@@ -64,7 +64,7 @@ pub struct Changes {
 impl Changes {
     pub fn new(shutdown: CancellationToken) -> Self {
         Self {
-            published: broadcast::Sender::new(CAPACITY),
+            published_changes: broadcast::Sender::new(MAX_CHANGES_BEHIND),
             shutdown,
         }
     }
@@ -73,7 +73,9 @@ impl Changes {
     /// that an app that reloads at once reads it.
     pub fn publish(&self, change: Change, audience: Audience) {
         // Nobody listening is the common case: no app is open
-        let _ = self.published.send(PublishedChange { change, audience });
+        let _ = self
+            .published_changes
+            .send(PublishedChange { change, audience });
     }
 
     /// Returns the changes for the User, from now on.
@@ -82,7 +84,7 @@ impl Changes {
     /// dropped: its app then opens another, and reloads what it shows.
     pub fn subscribe(&self, current_user: &CurrentUser) -> impl Stream<Item = Change> + use<> {
         let subscription = Subscription {
-            published: self.published.subscribe(),
+            published_changes: self.published_changes.subscribe(),
             shutdown: self.shutdown.clone(),
             user_id: current_user.id,
             is_instance_administrator: current_user.is_instance_administrator,
@@ -103,7 +105,7 @@ struct PublishedChange {
 
 /// A User's place in the changes, which their stream reads one by one.
 struct Subscription {
-    published: broadcast::Receiver<PublishedChange>,
+    published_changes: broadcast::Receiver<PublishedChange>,
     shutdown: CancellationToken,
     user_id: UserId,
     is_instance_administrator: bool,
@@ -113,13 +115,13 @@ impl Subscription {
     /// Returns the next change for the User, or None once the stream ends.
     async fn next(&mut self) -> Option<Change> {
         loop {
-            let published = tokio::select! {
+            let received_change = tokio::select! {
                 () = self.shutdown.cancelled() => return None,
-                published = self.published.recv() => published,
+                received_change = self.published_changes.recv() => received_change,
             };
-            match published {
-                Ok(published) if published.audience.includes(self) => {
-                    return Some(published.change);
+            match received_change {
+                Ok(published_change) if published_change.audience.includes(self) => {
+                    return Some(published_change.change);
                 }
                 // For other Users
                 Ok(_) => {}

@@ -757,7 +757,7 @@ async fn save_parts(
     // Two Sources can bring the same Media, so their imports must take it in one order, here by
     // ID, or they deadlock. The lock holds them until the transaction ends, so a Media deleted
     // meanwhile is left out of everything below, and the files don't get its Parts
-    let found = sqlx::query!(
+    let locked_media = sqlx::query!(
         "SELECT id, content_id FROM media WHERE id = ANY($1) ORDER BY id FOR KEY SHARE",
         &matched_media_ids as &[MediaId],
     )
@@ -824,9 +824,9 @@ async fn save_parts(
     // Whatever the files hold a Part of is in the Library, whether it joined it just now or was
     // already in it
     let contents_in_library: HashSet<ContentId> =
-        found.iter().map(|media| media.content_id).collect();
+        locked_media.iter().map(|media| media.content_id).collect();
     Ok(SavedParts {
-        found_media: found.iter().map(|media| media.id).collect(),
+        found_media: locked_media.iter().map(|media| media.id).collect(),
         contents_in_library: contents_in_library.into_iter().collect(),
     })
 }

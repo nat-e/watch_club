@@ -3,7 +3,11 @@ import {type Availability, client} from '@watchclub/api';
 import openApiDocument from '@watchclub/api/openapi.json' with {type: 'json'};
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {createQueryClient} from '../../src/query-client';
-import {availabilityQuery, CONTENTS_PER_CALL, downloadedPercent} from '../../src/requests/requests';
+import {
+  availabilityQuery,
+  downloadedPercent,
+  MAX_CONTENTS_PER_CALL,
+} from '../../src/requests/requests';
 
 client.setConfig({baseUrl: 'https://watchclub.example.com'});
 
@@ -74,7 +78,7 @@ describe('availabilityQuery', () => {
   });
 
   it('asks about no more Contents than the API accepts', () => {
-    expect(CONTENTS_PER_CALL).toBeLessThanOrEqual(maxContentsPerCall());
+    expect(MAX_CONTENTS_PER_CALL).toBeLessThanOrEqual(maxContentsPerCall());
   });
 
   it('fails every Content of a call the API refused', async () => {

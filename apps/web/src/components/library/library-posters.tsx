@@ -84,7 +84,7 @@ export function LibraryPosters({
               content={content}
               width={POSTER_WIDTH}
               facts={posterFacts(content, i18n.language)}
-              action={<PlayOrRequestButton content={content} size="poster" />}
+              actionButton={<PlayOrRequestButton content={content} size="poster" />}
             />
           </li>
         ))}

@@ -27,36 +27,36 @@ interface PlayOrRequestLook {
   /** What the button itself takes */
   button: {size: 'lg' | 'default' | 'icon' | 'icon-lg'; className?: string};
   /** The shape behind it, which keeps a poster from showing through a disabled button */
-  frame: string;
+  frameClassName: string;
   /** The shape of the Content Request's progress, which takes the button's spot */
-  progress: string;
+  progressClassName: string;
 }
 
 /** Everything each size decides, read once, so no other place asks which size it is. */
-const LOOKS: Record<PlayOrRequestSize, PlayOrRequestLook> = {
+const LOOKS_BY_SIZE: Record<PlayOrRequestSize, PlayOrRequestLook> = {
   lg: {
     isRound: false,
     button: {size: 'lg', className: 'w-full'},
-    frame: 'rounded-control',
-    progress: 'h-control-lg w-full rounded-control px-cluster text-base',
+    frameClassName: 'rounded-control',
+    progressClassName: 'h-control-lg w-full rounded-control px-cluster text-base',
   },
   default: {
     isRound: false,
     button: {size: 'default'},
-    frame: 'rounded-control',
-    progress: 'h-control-md rounded-control px-group text-sm',
+    frameClassName: 'rounded-control',
+    progressClassName: 'h-control-md rounded-control px-group text-sm',
   },
   icon: {
     isRound: true,
     button: {size: 'icon', className: 'rounded-full!'},
-    frame: 'rounded-full has-disabled:bg-background',
-    progress: 'size-control-md',
+    frameClassName: 'rounded-full has-disabled:bg-background',
+    progressClassName: 'size-control-md',
   },
   poster: {
     isRound: true,
     button: {size: 'icon-lg', className: 'rounded-full!'},
-    frame: 'rounded-full shadow-overlay has-disabled:bg-background',
-    progress: 'size-control-lg shadow-overlay',
+    frameClassName: 'rounded-full shadow-overlay has-disabled:bg-background',
+    progressClassName: 'size-control-lg shadow-overlay',
   },
 };
 
@@ -73,7 +73,7 @@ export function PlayOrRequestButton({
   size?: PlayOrRequestSize;
 }) {
   const offer = usePlayOrRequest(content);
-  const look = LOOKS[size];
+  const look = LOOKS_BY_SIZE[size];
 
   if (offer.kind === 'requested') {
     return <RequestProgress offer={offer} look={look} />;
@@ -82,7 +82,7 @@ export function PlayOrRequestButton({
   const {action} = offer;
   return (
     // On a solid shape, so a poster doesn't show through the button while it's disabled
-    <span className={cn('flex', look.frame)}>
+    <span className={cn('flex', look.frameClassName)}>
       <Button
         {...look.button}
         {...labelProps(offer, look.isRound)}
@@ -117,8 +117,8 @@ function labelProps(offer: PlayOffer | RequestOffer, isRound: boolean) {
 }
 
 /** Requests the Content, and tells the User that it's on its way or that it failed. */
-function sendRequest(request: OfferAction): void {
-  void request().then(({isSent, text}) => {
+function sendRequest(requestContent: OfferAction): void {
+  void requestContent().then(({isSent, text}) => {
     if (isSent) {
       toast.success(text);
     } else {
@@ -141,7 +141,7 @@ function RequestProgress({offer, look}: {offer: RequestedOffer; look: PlayOrRequ
       aria-label={offer.labelWithTitle}
       className={cn(
         'relative flex items-center justify-center overflow-hidden border border-primary-border bg-primary-subtle font-semibold text-foreground',
-        look.progress,
+        look.progressClassName,
       )}
     >
       {offer.percent !== null && (
@@ -175,7 +175,7 @@ function ProgressRing({offer, look}: {offer: RequestedOffer; look: PlayOrRequest
       title={offer.words}
       className={cn(
         'relative flex items-center justify-center rounded-full text-xs font-semibold text-foreground',
-        look.progress,
+        look.progressClassName,
         isStuck ? 'bg-secondary' : 'bg-background/80',
       )}
     >

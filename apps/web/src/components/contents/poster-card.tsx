@@ -62,7 +62,7 @@ function useTapToReveal(): TapToReveal {
 /**
  * A Content's poster that opens its page, as the Phoenix app's poster card: its title shows on
  * hover or focus, over a shade, with its `facts` when given: its rating, original language and
- * year, and its `action`, such as its Play or Request button. A new one is ringed, with a New
+ * year, and its `actionButton`, such as its Play or Request button. A new one is ringed, with a New
  * badge. `width` is the widest it shows, in pixels, for the browser to download the smallest sharp
  * size; its parent sets its width.
  *
@@ -73,13 +73,13 @@ export function PosterCard({
   content,
   width,
   facts,
-  action,
+  actionButton,
   isNew = false,
 }: {
   content: PosterCardContent;
   width: number;
   facts?: PosterFacts;
-  action?: ReactNode;
+  actionButton?: ReactNode;
   isNew?: boolean;
 }) {
   const {t} = useTranslation('core');
@@ -117,11 +117,11 @@ export function PosterCard({
         aria-describedby={isNew ? badgeId : undefined}
         className="absolute inset-0 rounded-lg"
       />
-      {action && (
+      {actionButton && (
         <>
           {/* Only the action takes clicks, so a disabled one lets them through to the link */}
           <div className="pointer-events-none absolute inset-0 grid place-items-center opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100 group-data-revealed:opacity-100 [&_button]:pointer-events-auto">
-            {action}
+            {actionButton}
           </div>
           {/* Screen readers and the keyboard reach the link and the action themselves */}
           <button

@@ -139,8 +139,8 @@ function ActionSymbol({offer, content}: {offer: PlayOrRequest; content: Requesta
 }
 
 /** Requests the Content, and tells the User that it's on its way or that it failed. */
-function sendRequest(request: OfferAction): void {
-  void request().then(({isSent, text}) => {
+function sendRequest(requestContent: OfferAction): void {
+  void requestContent().then(({isSent, text}) => {
     if (isSent) {
       toast.success(text);
     } else {
@@ -212,8 +212,8 @@ function RequestProgress({offer}: {offer: RequestedOffer}) {
  * downloads it, full once it's almost ready, and its symbol in a grey circle once it's stuck.
  */
 function ProgressRing({offer}: {offer: RequestedOffer}) {
-  const [border, primary] = useCSSVariable(['--color-input', '--color-primary']).map(value =>
-    String(value),
+  const [borderColor, primaryColor] = useCSSVariable(['--color-input', '--color-primary']).map(
+    value => String(value),
   );
   const {percent, percentText, status, isStuck} = offer;
   const radius = (CIRCLE_SIZE - RING_WIDTH) / 2;
@@ -248,7 +248,7 @@ function ProgressRing({offer}: {offer: RequestedOffer}) {
             cy={CIRCLE_SIZE / 2}
             r={radius}
             fill="none"
-            stroke={border}
+            stroke={borderColor}
             strokeWidth={RING_WIDTH}
           />
           {percent !== null && percent > 0 && (
@@ -257,7 +257,7 @@ function ProgressRing({offer}: {offer: RequestedOffer}) {
               cy={CIRCLE_SIZE / 2}
               r={radius}
               fill="none"
-              stroke={primary}
+              stroke={primaryColor}
               strokeWidth={RING_WIDTH}
               strokeLinecap="round"
               strokeDasharray={`${(circumference * percent) / 100} ${circumference}`}

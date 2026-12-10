@@ -20,7 +20,7 @@ import {longDate, usePlayLabel} from '../contents/content';
  * keeps the URL around 2.4 kB, and splits a burst, such as a page of posters, into calls of the
  * same size.
  */
-export const CONTENTS_PER_CALL = 50;
+export const MAX_CONTENTS_PER_CALL = 50;
 
 /** Returns the key of the query of what a Content's Play or Request button offers. */
 export function availabilityKey(contentId: string) {
@@ -70,15 +70,15 @@ function getClientAvailabilityBatcher(queryClient: QueryClient): AsyncBatcher<Av
 function createAvailabilityBatcher(): AsyncBatcher<AvailabilityRequest> {
   return new AsyncBatcher<AvailabilityRequest>(
     async requests => {
-      const {data} = await api.getAvailabilityByContent({
+      const {data: availabilityByContent} = await api.getAvailabilityByContent({
         // biome-ignore lint/style/useNamingConvention: the API's parameters are snake_case
         query: {content_ids: requests.map(request => request.contentId)},
         throwOnError: true,
       });
-      return data;
+      return availabilityByContent;
     },
     {
-      maxSize: CONTENTS_PER_CALL,
+      maxSize: MAX_CONTENTS_PER_CALL,
       // The same tick: the batch is what the screen asked for while it rendered
       wait: 0,
       onSuccess: (availabilities: api.GetAvailabilityByContentResponse, requests) => {

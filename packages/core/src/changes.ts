@@ -35,14 +35,14 @@ export function listenToChanges(
   let stream: EventSource | null = null;
   let silenceTimer: ReturnType<typeof setTimeout> | undefined;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
-  let failures = 0;
+  let consecutiveFailures = 0;
   let isStopped = false;
 
   /** Opens the stream again later, longer after each failure in a row. */
   function reopenStreamLater() {
     closeStream();
-    const delay = RETRY_DELAYS_MS[Math.min(failures, RETRY_DELAYS_MS.length - 1)];
-    failures += 1;
+    const delay = RETRY_DELAYS_MS[Math.min(consecutiveFailures, RETRY_DELAYS_MS.length - 1)];
+    consecutiveFailures += 1;
     retryTimer = setTimeout(openStream, delay);
   }
 
@@ -72,7 +72,7 @@ export function listenToChanges(
     restartSilenceTimer();
 
     stream.addEventListener('open', () => {
-      failures = 0;
+      consecutiveFailures = 0;
       // Whatever the app missed while the stream was closed: only what's on screen reloads
       void queryClient.invalidateQueries();
       restartSilenceTimer();
@@ -99,9 +99,9 @@ export function listenToChanges(
 }
 
 /** Reloads the queries that show the change the API sent. */
-function reloadQueriesShowingChange(queryClient: QueryClient, data: string): void {
+function reloadQueriesShowingChange(queryClient: QueryClient, changeJson: string): void {
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: the API sends the changes its OpenAPI document describes
-  const change = JSON.parse(data) as Change;
+  const change = JSON.parse(changeJson) as Change;
   for (const queryKey of queryKeysShowingChange(change)) {
     void queryClient.invalidateQueries({queryKey});
   }

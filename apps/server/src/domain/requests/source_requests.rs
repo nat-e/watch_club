@@ -50,7 +50,7 @@ pub(super) async fn submit_to_sources(
     content_id: ContentId,
 ) -> anyhow::Result<()> {
     let db = &context.db;
-    let requested = sqlx::query!(
+    let requested_content = sqlx::query!(
         r#"
         SELECT c.content_type, c.main_external_id, c.original_title
         FROM content_requests r
@@ -64,14 +64,16 @@ pub(super) async fn submit_to_sources(
     .await
     .context("failed to find the Content Request to submit")?;
     // Nothing to submit: its Content was deleted meanwhile
-    let Some(requested) = requested else {
+    let Some(requested_content) = requested_content else {
         return Ok(());
     };
-    let Some(app) = ServarrAppKind::downloader_of_requested(requested.content_type) else {
+    let Some(app) = ServarrAppKind::downloader_of_requested(requested_content.content_type) else {
         bail!("no app downloads requested Content of this type");
     };
-    let external_content_id =
-        ExternalContentId::from_saved(requested.content_type, &requested.main_external_id)?;
+    let external_content_id = ExternalContentId::from_saved(
+        requested_content.content_type,
+        &requested_content.main_external_id,
+    )?;
 
     let source_ids = sqlx::query_scalar!(
         r#"
@@ -93,16 +95,16 @@ pub(super) async fn submit_to_sources(
 
     let mut failed_count = 0;
     for source_id in source_ids {
-        let requested = async {
+        let submitted_download = async {
             let servarr_app =
                 ServarrApp::connect(db, &context.encryption_key, &context.http_client, source_id)
                     .await?;
             servarr_app
-                .request_download(&external_content_id, &requested.original_title)
+                .request_download(&external_content_id, &requested_content.original_title)
                 .await
         }
         .await;
-        match requested {
+        match submitted_download {
             Ok(item_id) => insert(db, content_id, source_id, item_id).await?,
             Err(error) => {
                 failed_count += 1;
@@ -178,7 +180,7 @@ pub(super) async fn follow_downloads(context: &AppContext) -> anyhow::Result<()>
 
         // Saved first, so that an import that fails, or that outlasts the refresh's job, isn't
         // tried again once Downloaded: a Downloaded Source Request isn't followed anymore
-        let mut moved_on = Vec::new();
+        let mut moved_on_content_ids = Vec::new();
         for source_request in source_requests {
             let saved = saved_download_state(
                 source_request.download_state,
@@ -190,12 +192,12 @@ pub(super) async fn follow_downloads(context: &AppContext) -> anyhow::Result<()>
             };
             if Some(shown) != saved {
                 save(db, source_request.content_id, source_id, shown).await?;
-                moved_on.push(source_request.content_id);
+                moved_on_content_ids.push(source_request.content_id);
             }
         }
 
         // Their Content Request Status, or how much is downloaded, changed
-        super::publish_availability_changes(context, &moved_on);
+        super::publish_availability_changes(context, &moved_on_content_ids);
 
         let imported =
             media_imports::import_downloaded_files(context, &servarr_app, candidates).await;

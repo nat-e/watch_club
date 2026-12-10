@@ -163,8 +163,8 @@ pub async fn availability_by_content(
 ) -> Result<HashMap<ContentId, Availability>, AvailabilityError> {
     let facts = ContentFacts::read_for_contents(db, user_id, content_ids).await?;
     // WatchClub never deletes a Content, so an ID it doesn't have comes from a bug in the app
-    let asked_about: HashSet<ContentId> = content_ids.iter().copied().collect();
-    if facts.len() < asked_about.len() {
+    let asked_content_ids: HashSet<ContentId> = content_ids.iter().copied().collect();
+    if facts.len() < asked_content_ids.len() {
         return Err(AvailabilityError::UnknownContent);
     }
 
@@ -490,7 +490,7 @@ pub async fn sync_content_requests_with_sources(context: &AppContext) -> anyhow:
 /// which become Unseen for their Request Subscribers once more. Content that came in another way,
 /// such as from a folder, doesn't complete its Content Request.
 async fn complete_downloaded_requests(context: &AppContext) -> anyhow::Result<()> {
-    let completed = sqlx::query_scalar!(
+    let completed_content_ids = sqlx::query_scalar!(
         r#"
         UPDATE content_requests r
         SET completed_at = now()
@@ -513,12 +513,12 @@ async fn complete_downloaded_requests(context: &AppContext) -> anyhow::Result<()
     .await
     .context("failed to complete the fulfilled Content Requests")?;
 
-    publish_availability_changes(context, &completed);
-    if !completed.is_empty() {
+    publish_availability_changes(context, &completed_content_ids);
+    if !completed_content_ids.is_empty() {
         tracing::event!(
             name: "requests.completed",
             Level::INFO,
-            request.completed = completed.len(),
+            request.completed = completed_content_ids.len(),
             "completed Content Requests, which their Request Subscribers can now watch",
         );
     }
