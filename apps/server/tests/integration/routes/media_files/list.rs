@@ -14,9 +14,13 @@ use crate::support::{self, Client};
 async fn returns_a_page_of_media_files_in_the_administrators_locale(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let admin = support::create_instance_administrator(&db).await;
-    preferences::save(&db, admin.id, &UserPreferences::new(Locale::FrFr))
-        .await
-        .unwrap();
+    preferences::save(
+        &support::app_context(&db),
+        admin.id,
+        &UserPreferences::new(Locale::FrFr),
+    )
+    .await
+    .unwrap();
     let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
     let amelie_id =
         support::create_content(&db, ContentType::Movie, "194", "Amélie", Some("2001-04-25")).await;

@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use tracing::Level;
 
 use crate::{
+    AppContext,
     domain::{
         library::media_files::ImportScope,
         sources::{
@@ -11,7 +12,7 @@ use crate::{
             media_imports::{self, QueueImportError},
         },
     },
-    jobs::{Job, JobContext, JobError},
+    jobs::{Job, JobError},
 };
 
 /// The round of imports that keeps the Library current, until Sources tell WatchClub what changed.
@@ -22,12 +23,12 @@ impl Job for QueueMediaImports {
     const KIND: &'static str = "queue_media_imports";
     const SCHEDULE: Option<&'static str> = Some("*/15 * * * *");
 
-    async fn run(self, context: &JobContext) -> Result<(), JobError> {
+    async fn run(self, context: &AppContext) -> Result<(), JobError> {
         let sources = sources::list(&context.db).await?;
 
         let mut queued = 0;
         for source in &sources {
-            match media_imports::queue(&context.db, source.id(), ImportScope::NewAndChanged).await {
+            match media_imports::queue(context, source.id(), ImportScope::NewAndChanged).await {
                 Ok(()) => queued += 1,
                 // The Source is already importing, or was deleted since it was listed
                 Err(QueueImportError::AlreadyImporting | QueueImportError::NotFound) => {}

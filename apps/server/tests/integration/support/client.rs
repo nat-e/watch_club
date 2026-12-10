@@ -15,12 +15,12 @@ use http_body_util::BodyExt;
 use serde_json::Value;
 use tower::ServiceExt;
 use watch_club::{
-    ApiContext, AppsSentry,
+    AppContext, AppsSentry,
     db::Pool,
     domain::{accounts::users::CurrentUser, contents::metadata::MetadataProviders},
 };
 
-use super::{PASSWORD, encryption_key, http_client, unreachable_metadata_providers};
+use super::{PASSWORD, app_context};
 
 /// A browser or app calling the API. Like a browser, it keeps the cookies the API sets; like an
 /// app, it can send a session token instead. A clone sends the same cookies and token, as if
@@ -30,23 +30,6 @@ pub struct Client {
     router: Router,
     cookies: BTreeMap<String, String>,
     headers: HeaderMap,
-}
-
-/// Returns the context of an app with the default settings, whose calls to the Metadata Providers
-/// fail, and which encrypts with the tests' `ENCRYPTION_KEY`.
-fn default_context(db: &Pool) -> ApiContext {
-    ApiContext {
-        db: db.clone(),
-        instance_name: "WatchClub".into(),
-        apps_sentry: AppsSentry {
-            web_dsn: None,
-            mobile_dsn: None,
-            environment: "production".into(),
-        },
-        metadata_providers: unreachable_metadata_providers(),
-        encryption_key: encryption_key(),
-        http_client: http_client(),
-    }
 }
 
 /// The API's answer to a request.
@@ -61,34 +44,35 @@ pub struct Response {
 impl Client {
     /// Calls an app whose calls to the Metadata Providers fail, as nothing answers them.
     pub fn new(db: &Pool) -> Self {
-        Self::with_context(default_context(db))
+        Self::with_context(app_context(db))
     }
 
     /// Calls an app that calls these Metadata Providers, such as a `FakeTmdb`'s.
     pub fn with_metadata_providers(db: &Pool, metadata_providers: MetadataProviders) -> Self {
-        Self::with_context(ApiContext {
+        Self::with_context(AppContext {
             metadata_providers,
-            ..default_context(db)
+            ..app_context(db)
         })
     }
 
     /// Calls an app whose host named the Instance.
     pub fn with_instance_name(db: &Pool, instance_name: &str) -> Self {
-        Self::with_context(ApiContext {
+        Self::with_context(AppContext {
             instance_name: instance_name.into(),
-            ..default_context(db)
+            ..app_context(db)
         })
     }
 
     /// Calls an app whose host set these Sentry settings for the apps.
     pub fn with_apps_sentry(db: &Pool, apps_sentry: AppsSentry) -> Self {
-        Self::with_context(ApiContext {
+        Self::with_context(AppContext {
             apps_sentry,
-            ..default_context(db)
+            ..app_context(db)
         })
     }
 
-    fn with_context(context: ApiContext) -> Self {
+    /// Calls an app that runs with this context, such as one whose Changes a test watches.
+    pub fn with_context(context: AppContext) -> Self {
         Self {
             router: watch_club::router(context),
             cookies: BTreeMap::new(),

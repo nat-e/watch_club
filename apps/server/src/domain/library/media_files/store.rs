@@ -19,6 +19,7 @@ use uuid::Uuid;
 
 use super::{MediaFileId, disk::FileStamp};
 use crate::{
+    AppContext,
     db::{Pool, Transaction},
     domain::{
         contents::{MediaId, MediaType, matching::MatchedPart},
@@ -287,11 +288,15 @@ pub(super) async fn delete(
 /// Two imports of the Source can run at once, and save the same files: their batches take turns,
 /// as they could otherwise change the same rows in different orders, and deadlock.
 pub(super) async fn save(
-    db: &Pool,
+    context: &AppContext,
     source_id: SourceId,
     files: &[MediaFileToSave],
 ) -> anyhow::Result<u64> {
-    let mut transaction = db.begin().await.context("failed to start a transaction")?;
+    let mut transaction = context
+        .db
+        .begin()
+        .await
+        .context("failed to start a transaction")?;
 
     // Held until the batch commits, so another batch of the Source waits for it. Unlike FOR UPDATE,
     // it doesn't hold up new rows that reference the Source, such as a Source Request, whose
@@ -359,12 +364,16 @@ const FIRST_PART_NUMBER: i32 = 1;
     fields(media_file.id = %media_file_id, media.count = media_ids.len()),
 )]
 pub async fn match_by_hand(
-    db: &Pool,
+    context: &AppContext,
     media_file_id: MediaFileId,
     media_ids: &BTreeSet<MediaId>,
 ) -> Result<(), MatchByHandError> {
     let media_ids: Vec<MediaId> = media_ids.iter().copied().collect();
-    let mut transaction = db.begin().await.context("failed to start a transaction")?;
+    let mut transaction = context
+        .db
+        .begin()
+        .await
+        .context("failed to start a transaction")?;
     let media_type = lock_source_of(&mut transaction, media_file_id)
         .await?
         .ok_or(MatchByHandError::MediaFileNotFound)?;
@@ -441,8 +450,15 @@ pub async fn match_by_hand(
 /// Deletes the Media File, with its tracks and Subtitle Files. Its file stays on disk, and the next
 /// Media Import of its Source brings it back.
 #[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
-pub async fn remove(db: &Pool, media_file_id: MediaFileId) -> Result<(), RemoveMediaFileError> {
-    let mut transaction = db.begin().await.context("failed to start a transaction")?;
+pub async fn remove(
+    context: &AppContext,
+    media_file_id: MediaFileId,
+) -> Result<(), RemoveMediaFileError> {
+    let mut transaction = context
+        .db
+        .begin()
+        .await
+        .context("failed to start a transaction")?;
     lock_source_of(&mut transaction, media_file_id)
         .await?
         .ok_or(RemoveMediaFileError::MediaFileNotFound)?;

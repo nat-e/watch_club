@@ -23,17 +23,16 @@ use utoipa::ToSchema;
 use self::jobs::SubmitContentRequest;
 pub use self::source_requests::DownloadStateKind;
 use crate::{
-    api_client::HttpClient,
+    AppContext,
     db::Pool,
     domain::{
         accounts::{preferences::Locale, users::UserId},
-        contents::{ContentId, ContentType, ExternalContentId, Image, metadata::MetadataProviders},
+        contents::{ContentId, ContentType, ExternalContentId, Image},
         sources::{
             SourceId,
             servarr::{DownloadState, ServarrAppKind, ServarrItemId},
         },
     },
-    utils::encryption::EncryptionKey,
 };
 
 /// The time a new Content Request reads Searching, while no Source shows its download, before it
@@ -169,10 +168,11 @@ pub async fn availability(
 /// it again changes nothing.
 #[tracing::instrument(skip_all, fields(content.id = %content_id))]
 pub async fn request_content(
-    db: &Pool,
+    context: &AppContext,
     user_id: UserId,
     content_id: ContentId,
 ) -> Result<(), RequestContentError> {
+    let db = &context.db;
     let facts = ContentFacts::read(db, user_id, content_id)
         .await?
         .ok_or(RequestContentError::NotFound)?;
@@ -237,7 +237,7 @@ pub async fn request_content(
 /// nothing when they're not one.
 #[tracing::instrument(skip_all, fields(content.id = %content_id))]
 pub async fn stop_getting_notified(
-    db: &Pool,
+    context: &AppContext,
     user_id: UserId,
     content_id: ContentId,
 ) -> anyhow::Result<()> {
@@ -247,7 +247,7 @@ pub async fn stop_getting_notified(
         user_id as UserId,
     )
     .with_operation("DELETE", "request_subscribers")
-    .execute(db)
+    .execute(&context.db)
     .await
     .context("failed to remove a Request Subscriber")?;
     Ok(())
@@ -330,7 +330,7 @@ pub async fn list_for_user(
 
 /// Saves that the User saw their Content Requests in My Requests, which are no longer Unseen.
 #[tracing::instrument(skip_all)]
-pub async fn mark_seen(db: &Pool, user_id: UserId) -> anyhow::Result<()> {
+pub async fn mark_seen(context: &AppContext, user_id: UserId) -> anyhow::Result<()> {
     sqlx::query!(
         r#"
         UPDATE request_subscribers s
@@ -343,7 +343,7 @@ pub async fn mark_seen(db: &Pool, user_id: UserId) -> anyhow::Result<()> {
         user_id as UserId,
     )
     .with_operation("UPDATE", "request_subscribers")
-    .execute(db)
+    .execute(&context.db)
     .await
     .context("failed to save that a User saw their Content Requests")?;
     Ok(())
@@ -403,19 +403,14 @@ pub async fn requested_contents(
 /// in the files of those just downloaded, then completes the Content Requests whose Content has
 /// Media Files, which a file brought in completes at once.
 #[tracing::instrument(skip_all)]
-pub async fn refresh(
-    db: &Pool,
-    metadata_providers: &MetadataProviders,
-    encryption_key: &EncryptionKey,
-    http_client: &HttpClient,
-) -> anyhow::Result<()> {
-    source_requests::follow(db, metadata_providers, encryption_key, http_client).await?;
-    complete_fulfilled(db).await
+pub async fn refresh(context: &AppContext) -> anyhow::Result<()> {
+    source_requests::follow(context).await?;
+    complete_fulfilled(context).await
 }
 
 /// Completes the Content Requests whose Content has Media Files, which become Unseen for their
 /// Request Subscribers once more.
-async fn complete_fulfilled(db: &Pool) -> anyhow::Result<()> {
+async fn complete_fulfilled(context: &AppContext) -> anyhow::Result<()> {
     let completed = sqlx::query!(
         r#"
         UPDATE content_requests r
@@ -430,7 +425,7 @@ async fn complete_fulfilled(db: &Pool) -> anyhow::Result<()> {
         "#
     )
     .with_operation("UPDATE", "content_requests")
-    .execute(db)
+    .execute(&context.db)
     .await
     .context("failed to complete the fulfilled Content Requests")?;
 

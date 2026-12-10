@@ -11,7 +11,7 @@ async fn takes_the_request_out_of_the_users_requests(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
     let content_id = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
-    requests::request_content(&db, user.id, content_id)
+    requests::request_content(&support::app_context(&db), user.id, content_id)
         .await
         .unwrap();
     let mut browser = Client::new(&db);

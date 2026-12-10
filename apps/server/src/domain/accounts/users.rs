@@ -23,7 +23,10 @@ use super::{
     sessions::SessionToken,
     token::SecretToken,
 };
-use crate::db::{Pool, Transaction};
+use crate::{
+    AppContext,
+    db::{Pool, Transaction},
+};
 
 /// The time a Password Reset Link works for, from its creation.
 const PASSWORD_RESET_LINK_LIFETIME: SignedDuration = SignedDuration::from_hours(24 * 3);
@@ -259,7 +262,8 @@ pub enum DeleteUserError {
 
 /// Deletes the User, which signs them out on every device.
 #[tracing::instrument(skip_all, fields(user.id = %user_id))]
-pub async fn delete(db: &Pool, user_id: UserId) -> Result<(), DeleteUserError> {
+pub async fn delete(context: &AppContext, user_id: UserId) -> Result<(), DeleteUserError> {
+    let db = &context.db;
     // Deletes the User unless they're the Instance Administrator, and returns them as they were
     let target = sqlx::query!(
         r#"
@@ -351,12 +355,13 @@ pub enum ChangePasswordError {
 /// device but the current session's. Their Password Reset Link stops working.
 #[tracing::instrument(skip_all, fields(user.id = %user_id))]
 pub async fn change_password(
-    db: &Pool,
+    context: &AppContext,
     user_id: UserId,
     current_session: &SessionToken,
     current_password: SecretString,
     new_password: Password,
 ) -> Result<(), ChangePasswordError> {
+    let db = &context.db;
     let password_hash = sqlx::query_scalar!(
         "SELECT password_hash FROM users WHERE id = $1",
         user_id as UserId,
@@ -428,9 +433,10 @@ pub enum CreatePasswordResetLinkError {
 /// stops working.
 #[tracing::instrument(skip_all, fields(user.id = %user_id))]
 pub async fn create_password_reset_link(
-    db: &Pool,
+    context: &AppContext,
     user_id: UserId,
 ) -> Result<SecretString, CreatePasswordResetLinkError> {
+    let db = &context.db;
     let token =
         SecretToken::random().context("failed to generate a Password Reset Link's token")?;
     // The database's clock, which resetting checks the expiry against
@@ -500,10 +506,11 @@ pub enum ResetPasswordError {
 /// every device: they then sign in with the new password. The link stops working.
 #[tracing::instrument(skip_all)]
 pub async fn reset_password(
-    db: &Pool,
+    context: &AppContext,
     token: &str,
     password: Password,
 ) -> Result<(), ResetPasswordError> {
+    let db = &context.db;
     let Some(token) = SecretToken::decode(token) else {
         return Err(ResetPasswordError::LinkNoLongerWorks);
     };

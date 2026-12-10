@@ -57,7 +57,7 @@ mod run_available {
     #[database_test]
     async fn schedules_the_next_run_without_queuing_the_job(db: PgPool) {
         let db = watch_club::db::instrument(db);
-        jobs::run_available(&support::job_context(&db))
+        jobs::run_available(&support::app_context(&db))
             .await
             .unwrap();
 
@@ -68,12 +68,12 @@ mod run_available {
     #[database_test]
     async fn queues_the_job_once_when_its_run_comes(db: PgPool) {
         let db = watch_club::db::instrument(db);
-        jobs::run_available(&support::job_context(&db))
+        jobs::run_available(&support::app_context(&db))
             .await
             .unwrap();
         set_next_run_from_now(&db, "-1 minute").await;
 
-        let context = support::job_context(&db);
+        let context = support::app_context(&db);
         let runs = tokio::join!(jobs::run_available(&context), jobs::run_available(&context));
 
         runs.0.unwrap();
@@ -85,12 +85,12 @@ mod run_available {
     #[database_test]
     async fn queues_the_job_once_after_missing_several_runs(db: PgPool) {
         let db = watch_club::db::instrument(db);
-        jobs::run_available(&support::job_context(&db))
+        jobs::run_available(&support::app_context(&db))
             .await
             .unwrap();
         set_next_run_from_now(&db, "-3 weeks").await;
 
-        jobs::run_available(&support::job_context(&db))
+        jobs::run_available(&support::app_context(&db))
             .await
             .unwrap();
 
@@ -101,7 +101,7 @@ mod run_available {
     #[database_test]
     async fn moves_the_next_run_when_the_cron_expression_changes(db: PgPool) {
         let db = watch_club::db::instrument(db);
-        jobs::run_available(&support::job_context(&db))
+        jobs::run_available(&support::app_context(&db))
             .await
             .unwrap();
         sqlx::query!(
@@ -115,7 +115,7 @@ mod run_available {
         .await
         .unwrap();
 
-        jobs::run_available(&support::job_context(&db))
+        jobs::run_available(&support::app_context(&db))
             .await
             .unwrap();
 
@@ -142,7 +142,7 @@ mod run_available {
         .await
         .unwrap();
 
-        jobs::run_available(&support::job_context(&db))
+        jobs::run_available(&support::app_context(&db))
             .await
             .unwrap();
 
@@ -164,7 +164,7 @@ mod run_available {
     #[database_test]
     async fn skips_a_run_while_the_last_one_waits(db: PgPool) {
         let db = watch_club::db::instrument(db);
-        jobs::run_available(&support::job_context(&db))
+        jobs::run_available(&support::app_context(&db))
             .await
             .unwrap();
         // The last run waits for a retry
@@ -179,7 +179,7 @@ mod run_available {
         .unwrap();
         set_next_run_from_now(&db, "-1 minute").await;
 
-        jobs::run_available(&support::job_context(&db))
+        jobs::run_available(&support::app_context(&db))
             .await
             .unwrap();
 
@@ -190,7 +190,7 @@ mod run_available {
     #[database_test]
     async fn runs_a_schedule_with_seconds_on_its_seconds(db: PgPool) {
         let db = watch_club::db::instrument(db);
-        jobs::run_available(&support::job_context(&db))
+        jobs::run_available(&support::app_context(&db))
             .await
             .unwrap();
         sqlx::query!(
@@ -203,7 +203,7 @@ mod run_available {
         .await
         .unwrap();
 
-        jobs::run_available(&support::job_context(&db))
+        jobs::run_available(&support::app_context(&db))
             .await
             .unwrap();
 

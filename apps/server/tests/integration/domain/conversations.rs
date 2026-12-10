@@ -35,9 +35,15 @@ async fn recommend(
 ) -> ConversationId {
     let recipient_ids: Vec<UserId> = recipients.iter().map(|recipient| recipient.id).collect();
     let text = text.map(|text| MessageText::parse(text).unwrap());
-    conversations::recommend_content(db, sender.id, content_id, &recipient_ids, text)
-        .await
-        .unwrap()
+    conversations::recommend_content(
+        &support::app_context(db),
+        sender.id,
+        content_id,
+        &recipient_ids,
+        text,
+    )
+    .await
+    .unwrap()
 }
 
 async fn post(
@@ -47,7 +53,7 @@ async fn post(
     text: &str,
 ) -> MessageId {
     conversations::post_message(
-        db,
+        &support::app_context(db),
         author.id,
         conversation_id,
         MessageText::parse(text).unwrap(),
@@ -79,9 +85,14 @@ async fn mark_read(
     conversation_id: ConversationId,
     message_id: MessageId,
 ) {
-    conversations::mark_read(db, user.id, conversation_id, message_id)
-        .await
-        .unwrap();
+    conversations::mark_read(
+        &support::app_context(db),
+        user.id,
+        conversation_id,
+        message_id,
+    )
+    .await
+    .unwrap();
 }
 
 fn summary(user: &CurrentUser) -> UserSummary {
@@ -176,9 +187,22 @@ mod recommend_content {
         let ada = support::create_user(&db, "ada").await;
         let content_id = create_amelie(&db).await;
 
-        let to_herself =
-            conversations::recommend_content(&db, ada.id, content_id, &[ada.id], None).await;
-        let to_nobody = conversations::recommend_content(&db, ada.id, content_id, &[], None).await;
+        let to_herself = conversations::recommend_content(
+            &support::app_context(&db),
+            ada.id,
+            content_id,
+            &[ada.id],
+            None,
+        )
+        .await;
+        let to_nobody = conversations::recommend_content(
+            &support::app_context(&db),
+            ada.id,
+            content_id,
+            &[],
+            None,
+        )
+        .await;
 
         assert!(matches!(
             to_herself,
@@ -197,10 +221,18 @@ mod recommend_content {
         let ada = support::create_user(&db, "ada").await;
         let remy = support::create_user(&db, "remy").await;
         let content_id = create_amelie(&db).await;
-        users::delete(&db, remy.id).await.unwrap();
+        users::delete(&support::app_context(&db), remy.id)
+            .await
+            .unwrap();
 
-        let result =
-            conversations::recommend_content(&db, ada.id, content_id, &[remy.id], None).await;
+        let result = conversations::recommend_content(
+            &support::app_context(&db),
+            ada.id,
+            content_id,
+            &[remy.id],
+            None,
+        )
+        .await;
 
         assert!(matches!(
             result,
@@ -220,8 +252,14 @@ mod recommend_content {
             .await
             .unwrap();
 
-        let result =
-            conversations::recommend_content(&db, ada.id, content_id, &[remy.id], None).await;
+        let result = conversations::recommend_content(
+            &support::app_context(&db),
+            ada.id,
+            content_id,
+            &[remy.id],
+            None,
+        )
+        .await;
 
         assert!(matches!(
             result,
@@ -350,14 +388,19 @@ mod get {
 
         let opened = conversations::get(&db, zoe.id, conversation_id, Locale::EnUs).await;
         let posted = conversations::post_message(
-            &db,
+            &support::app_context(&db),
             zoe.id,
             conversation_id,
             MessageText::parse("Hi").unwrap(),
         )
         .await;
-        let marked =
-            conversations::mark_read(&db, zoe.id, conversation_id, recommendation_id).await;
+        let marked = conversations::mark_read(
+            &support::app_context(&db),
+            zoe.id,
+            conversation_id,
+            recommendation_id,
+        )
+        .await;
 
         assert!(matches!(opened, Err(ConversationAccessError::NotFound)));
         assert!(matches!(posted, Err(ConversationAccessError::NotFound)));
@@ -466,7 +509,9 @@ mod deletions {
         let conversation_id =
             recommend(&db, &ada, content_id, &[&remy, &zoe], Some("Watch it")).await;
 
-        users::delete(&db, ada.id).await.unwrap();
+        users::delete(&support::app_context(&db), ada.id)
+            .await
+            .unwrap();
 
         let conversation = open(&db, &remy, conversation_id).await;
         assert_eq!(

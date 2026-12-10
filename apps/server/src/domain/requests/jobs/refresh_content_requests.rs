@@ -5,8 +5,9 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    AppContext,
     domain::requests,
-    jobs::{Job, JobContext, JobError},
+    jobs::{Job, JobError},
 };
 
 /// The job that brings the Content Requests up to date, every 30 seconds.
@@ -22,14 +23,8 @@ impl Job for RefreshContentRequests {
     /// reads it with ffprobe. The next run waits for this one
     const TIMEOUT: Duration = Duration::from_mins(5);
 
-    async fn run(self, context: &JobContext) -> Result<(), JobError> {
-        requests::refresh(
-            &context.db,
-            &context.metadata_providers,
-            &context.encryption_key,
-            &context.http_client,
-        )
-        .await?;
+    async fn run(self, context: &AppContext) -> Result<(), JobError> {
+        requests::refresh(context).await?;
         Ok(())
     }
 }

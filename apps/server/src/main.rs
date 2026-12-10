@@ -1,7 +1,7 @@
 //! Runs the server: reads the environment, connects to the database, and serves the app and runs
 //! its jobs until it's asked to stop.
 
-use std::{io, net::Ipv4Addr, sync::Arc, time::Duration};
+use std::{io, net::Ipv4Addr, time::Duration};
 
 use anyhow::Context;
 use secrecy::ExposeSecret;
@@ -13,15 +13,7 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 use tracing::Level;
-use watch_club::{
-    ApiContext, AppsSentry,
-    api_client::HttpClient,
-    config::Config,
-    db,
-    domain::contents::metadata::MetadataProviders,
-    jobs::{self, JobContext},
-    observability,
-};
+use watch_club::{AppContext, api_client::HttpClient, config::Config, db, jobs, observability};
 
 fn main() -> anyhow::Result<()> {
     let config = Config::from_env()?;
@@ -42,44 +34,21 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         .await
         .with_context(|| format!("failed to listen on port {}", config.port))?;
     let http_client = HttpClient::new()?;
-    let metadata_providers = MetadataProviders::new(
-        &http_client,
-        &config.tmdb_api_token,
-        &config.hardcover_api_token,
-    )?;
     let shutdown = CancellationToken::new();
     cancel_on_signals(shutdown.clone()).context("failed to listen for shutdown signals")?;
 
-    let jobs_context = JobContext {
-        db: db.clone(),
-        metadata_providers: metadata_providers.clone(),
-        encryption_key: config.encryption_key.clone(),
-        http_client: http_client.clone(),
-    };
-    let runner = tokio::spawn(jobs::run(jobs_context, shutdown.clone()));
+    let port = config.port;
+    let context = AppContext::new(config, db.clone(), http_client)?;
+    let runner = tokio::spawn(jobs::run(context.clone(), shutdown.clone()));
     tracing::event!(
         name: "server.started",
         Level::INFO,
         service.version = %env!("CARGO_PKG_VERSION"),
-        server.port = config.port,
+        server.port = port,
         "listening for requests",
     );
-    let server = axum::serve(
-        listener,
-        watch_club::router(ApiContext {
-            db: db.clone(),
-            instance_name: config.instance_name.into(),
-            apps_sentry: AppsSentry {
-                web_dsn: config.observability.web_sentry_dsn.map(Arc::from),
-                mobile_dsn: config.observability.mobile_sentry_dsn.map(Arc::from),
-                environment: config.observability.sentry_environment.into(),
-            },
-            metadata_providers,
-            encryption_key: config.encryption_key,
-            http_client,
-        }),
-    )
-    .with_graceful_shutdown(shutdown.clone().cancelled_owned());
+    let server = axum::serve(listener, watch_club::router(context))
+        .with_graceful_shutdown(shutdown.clone().cancelled_owned());
     // Whichever stops first stops the other, so the server exits when the runner fails
     let (serve_result, run_result) = tokio::join!(
         async {

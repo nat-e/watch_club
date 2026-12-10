@@ -6,13 +6,13 @@ use axum::{extract::State, http::StatusCode};
 use tokio::time;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
-use crate::{ApiContext, db::Pool};
+use crate::{AppContext, db::Pool};
 
 /// The longest the check waits for a connection: less than the 5 s Docker waits for an answer, so
 /// that a server whose connections are all busy answers 503 rather than nothing
 const CHECK_TIMEOUT: Duration = Duration::from_secs(3);
 
-pub(super) fn routes() -> OpenApiRouter<ApiContext> {
+pub(super) fn routes() -> OpenApiRouter<AppContext> {
     OpenApiRouter::new().routes(routes!(check_health))
 }
 

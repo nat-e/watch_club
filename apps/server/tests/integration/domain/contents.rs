@@ -129,13 +129,13 @@ async fn get_by_external_id_saves_a_movie_the_first_time_and_reads_it_after(db: 
         .expect(1)
         .mount(&tmdb.server)
         .await;
-    let providers = tmdb.metadata_providers();
+    let context = support::app_context_with(&db, tmdb.metadata_providers());
 
-    let first = contents::get_by_external_id(&db, &providers, amelie(), Locale::FrFr)
+    let first = contents::get_by_external_id(&context, amelie(), Locale::FrFr)
         .await
         .unwrap()
         .unwrap();
-    let second = contents::get_by_external_id(&db, &providers, amelie(), Locale::FrFr)
+    let second = contents::get_by_external_id(&context, amelie(), Locale::FrFr)
         .await
         .unwrap()
         .unwrap();
@@ -153,13 +153,13 @@ async fn get_by_external_id_returns_the_texts_in_the_locale_or_else_in_english(d
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let providers = tmdb.metadata_providers();
+    let context = support::app_context_with(&db, tmdb.metadata_providers());
 
-    let english = contents::get_by_external_id(&db, &providers, amelie(), Locale::EnUs)
+    let english = contents::get_by_external_id(&context, amelie(), Locale::EnUs)
         .await
         .unwrap()
         .unwrap();
-    let french = contents::get_by_external_id(&db, &providers, chernobyl(), Locale::FrFr)
+    let french = contents::get_by_external_id(&context, chernobyl(), Locale::FrFr)
         .await
         .unwrap()
         .unwrap();
@@ -181,14 +181,14 @@ async fn get_by_external_id_queues_a_refresh_of_a_content_saved_over_a_day_ago(d
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let providers = tmdb.metadata_providers();
-    let saved = contents::get_by_external_id(&db, &providers, amelie(), Locale::EnUs)
+    let context = support::app_context_with(&db, tmdb.metadata_providers());
+    let saved = contents::get_by_external_id(&context, amelie(), Locale::EnUs)
         .await
         .unwrap()
         .unwrap();
     make_stale(&db, saved.id).await;
 
-    let content = contents::get_by_external_id(&db, &providers, amelie(), Locale::EnUs)
+    let content = contents::get_by_external_id(&context, amelie(), Locale::EnUs)
         .await
         .unwrap()
         .unwrap();
@@ -202,22 +202,20 @@ async fn get_by_external_id_returns_a_saved_content_when_tmdb_is_down(db: PgPool
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let saved =
-        contents::get_by_external_id(&db, &tmdb.metadata_providers(), amelie(), Locale::EnUs)
-            .await
-            .unwrap()
-            .unwrap();
-    make_stale(&db, saved.id).await;
-
-    let content = contents::get_by_external_id(
-        &db,
-        &support::unreachable_metadata_providers(),
+    let saved = contents::get_by_external_id(
+        &support::app_context_with(&db, tmdb.metadata_providers()),
         amelie(),
         Locale::EnUs,
     )
     .await
     .unwrap()
     .unwrap();
+    make_stale(&db, saved.id).await;
+
+    let content = contents::get_by_external_id(&support::app_context(&db), amelie(), Locale::EnUs)
+        .await
+        .unwrap()
+        .unwrap();
 
     assert_eq!(content, saved);
 }
@@ -227,8 +225,8 @@ async fn get_by_external_id_returns_a_saved_content_when_its_refresh_cant_be_que
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let providers = tmdb.metadata_providers();
-    let saved = contents::get_by_external_id(&db, &providers, amelie(), Locale::EnUs)
+    let context = support::app_context_with(&db, tmdb.metadata_providers());
+    let saved = contents::get_by_external_id(&context, amelie(), Locale::EnUs)
         .await
         .unwrap()
         .unwrap();
@@ -236,7 +234,7 @@ async fn get_by_external_id_returns_a_saved_content_when_its_refresh_cant_be_que
     // Queuing then fails, as the database has no jobs table
     sqlx::raw_sql("DROP TABLE jobs").execute(&db).await.unwrap();
 
-    let content = contents::get_by_external_id(&db, &providers, amelie(), Locale::EnUs)
+    let content = contents::get_by_external_id(&context, amelie(), Locale::EnUs)
         .await
         .unwrap()
         .unwrap();
@@ -250,10 +248,13 @@ async fn get_by_external_id_is_none_when_tmdb_has_no_such_content(db: PgPool) {
     // Answers 404 to every request
     let tmdb = FakeTmdb::start().await;
 
-    let content =
-        contents::get_by_external_id(&db, &tmdb.metadata_providers(), amelie(), Locale::EnUs)
-            .await
-            .unwrap();
+    let content = contents::get_by_external_id(
+        &support::app_context_with(&db, tmdb.metadata_providers()),
+        amelie(),
+        Locale::EnUs,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(content, None);
 }
@@ -269,19 +270,22 @@ async fn get_by_external_id_saves_a_sports_event_and_a_book(db: PgPool) {
     hardcover
         .answer("Book", fake_hardcover::fixture("book"))
         .await;
-    let providers = MetadataProviders {
-        tmdb: fake_tmdb::unreachable(),
-        sportarr: sportarr.client(),
-        hardcover: hardcover.client(),
-    };
+    let context = support::app_context_with(
+        &db,
+        MetadataProviders {
+            tmdb: fake_tmdb::unreachable(),
+            sportarr: sportarr.client(),
+            hardcover: hardcover.client(),
+        },
+    );
     let event_id = ExternalContentId::SportsEvent(SportarrId::new("ev-575969"));
     let book_id = ExternalContentId::Book(HardcoverId::new(442_623));
 
-    let event = contents::get_by_external_id(&db, &providers, event_id, Locale::FrFr)
+    let event = contents::get_by_external_id(&context, event_id, Locale::FrFr)
         .await
         .unwrap()
         .unwrap();
-    let book = contents::get_by_external_id(&db, &providers, book_id, Locale::FrFr)
+    let book = contents::get_by_external_id(&context, book_id, Locale::FrFr)
         .await
         .unwrap()
         .unwrap();
@@ -297,11 +301,14 @@ async fn list_media_lists_the_episodes_in_order_with_their_texts_in_the_locale(d
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let tv_show =
-        contents::get_by_external_id(&db, &tmdb.metadata_providers(), chernobyl(), Locale::EnUs)
-            .await
-            .unwrap()
-            .unwrap();
+    let tv_show = contents::get_by_external_id(
+        &support::app_context_with(&db, tmdb.metadata_providers()),
+        chernobyl(),
+        Locale::EnUs,
+    )
+    .await
+    .unwrap()
+    .unwrap();
 
     let episodes = contents::list_media(&db, tv_show.id, Locale::FrFr)
         .await
@@ -330,11 +337,14 @@ async fn refresh_saves_what_changed_and_deletes_the_episodes_tmdb_no_longer_list
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let tv_show =
-        contents::get_by_external_id(&db, &tmdb.metadata_providers(), chernobyl(), Locale::EnUs)
-            .await
-            .unwrap()
-            .unwrap();
+    let tv_show = contents::get_by_external_id(
+        &support::app_context_with(&db, tmdb.metadata_providers()),
+        chernobyl(),
+        Locale::EnUs,
+    )
+    .await
+    .unwrap()
+    .unwrap();
     make_stale(&db, tv_show.id).await;
     let mut details = fixture("tv_details");
     details["name"] = json!("Tchernobyl");
@@ -356,19 +366,18 @@ async fn refresh_saves_what_changed_and_deletes_the_episodes_tmdb_no_longer_list
     refreshed_tmdb
         .answer_in("/tv/87108", Locale::FrFr, french)
         .await;
-    let context = support::job_context_with(&db, refreshed_tmdb.metadata_providers());
-    contents::get_by_external_id(&db, &context.metadata_providers, chernobyl(), Locale::EnUs)
+    let context = support::app_context_with(&db, refreshed_tmdb.metadata_providers());
+    contents::get_by_external_id(&context, chernobyl(), Locale::EnUs)
         .await
         .unwrap()
         .unwrap();
 
     jobs::run_available(&context).await.unwrap();
 
-    let content =
-        contents::get_by_external_id(&db, &context.metadata_providers, chernobyl(), Locale::EnUs)
-            .await
-            .unwrap()
-            .unwrap();
+    let content = contents::get_by_external_id(&context, chernobyl(), Locale::EnUs)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(content.id, tv_show.id);
     assert_eq!(content.title, "Tchernobyl");
     let episodes = contents::list_media(&db, tv_show.id, Locale::EnUs)
@@ -383,27 +392,25 @@ async fn refresh_keeps_a_content_tmdb_no_longer_knows(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let saved =
-        contents::get_by_external_id(&db, &tmdb.metadata_providers(), amelie(), Locale::EnUs)
-            .await
-            .unwrap()
-            .unwrap();
-    // Answers 404 to every request
-    let empty_tmdb = FakeTmdb::start().await;
-
-    contents::refresh(&db, &empty_tmdb.metadata_providers(), saved.id)
-        .await
-        .unwrap();
-
-    let content = contents::get_by_external_id(
-        &db,
-        &empty_tmdb.metadata_providers(),
+    let saved = contents::get_by_external_id(
+        &support::app_context_with(&db, tmdb.metadata_providers()),
         amelie(),
         Locale::EnUs,
     )
     .await
     .unwrap()
     .unwrap();
+    // Answers 404 to every request
+    let empty_tmdb = FakeTmdb::start().await;
+
+    let empty_context = support::app_context_with(&db, empty_tmdb.metadata_providers());
+
+    contents::refresh(&empty_context, saved.id).await.unwrap();
+
+    let content = contents::get_by_external_id(&empty_context, amelie(), Locale::EnUs)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(content, saved);
 }
 
@@ -414,23 +421,17 @@ async fn save_if_stale_saves_a_content_nobody_opened_yet(db: PgPool) {
     tmdb.answer_fixtures().await;
 
     let content_id = contents::save_if_stale(
-        &db,
-        &tmdb.metadata_providers(),
+        &support::app_context_with(&db, tmdb.metadata_providers()),
         &amelie(),
         SignedDuration::from_mins(15),
     )
     .await
     .unwrap();
 
-    let saved = contents::get_by_external_id(
-        &db,
-        &support::unreachable_metadata_providers(),
-        amelie(),
-        Locale::EnUs,
-    )
-    .await
-    .unwrap()
-    .unwrap();
+    let saved = contents::get_by_external_id(&support::app_context(&db), amelie(), Locale::EnUs)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(content_id, Some(saved.id));
 }
 
@@ -440,19 +441,18 @@ async fn save_if_stale_leaves_a_content_saved_in_the_last_max_age_alone(db: PgPo
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
     let max_age = SignedDuration::from_mins(15);
-    let saved = contents::save_if_stale(&db, &tmdb.metadata_providers(), &amelie(), max_age)
-        .await
-        .unwrap();
-
-    // TMDB isn't called again: nothing answers these Metadata Providers
-    let content_id = contents::save_if_stale(
-        &db,
-        &support::unreachable_metadata_providers(),
+    let saved = contents::save_if_stale(
+        &support::app_context_with(&db, tmdb.metadata_providers()),
         &amelie(),
         max_age,
     )
     .await
     .unwrap();
+
+    // TMDB isn't called again: nothing answers these Metadata Providers
+    let content_id = contents::save_if_stale(&support::app_context(&db), &amelie(), max_age)
+        .await
+        .unwrap();
 
     assert_eq!(content_id, saved);
 }
@@ -462,15 +462,15 @@ async fn save_if_stale_saves_a_content_saved_over_max_age_ago_again(db: PgPool) 
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let providers = tmdb.metadata_providers();
+    let context = support::app_context_with(&db, tmdb.metadata_providers());
     let max_age = SignedDuration::from_mins(15);
-    let saved = contents::save_if_stale(&db, &providers, &amelie(), max_age)
+    let saved = contents::save_if_stale(&context, &amelie(), max_age)
         .await
         .unwrap()
         .unwrap();
     make_stale(&db, saved).await;
 
-    let content_id = contents::save_if_stale(&db, &providers, &amelie(), max_age)
+    let content_id = contents::save_if_stale(&context, &amelie(), max_age)
         .await
         .unwrap();
 
@@ -485,8 +485,7 @@ async fn save_if_stale_is_none_when_its_metadata_provider_doesnt_know_it(db: PgP
     let tmdb = FakeTmdb::start().await;
 
     let content_id = contents::save_if_stale(
-        &db,
-        &tmdb.metadata_providers(),
+        &support::app_context_with(&db, tmdb.metadata_providers()),
         &amelie(),
         SignedDuration::from_mins(15),
     )

@@ -42,7 +42,7 @@ mod create {
     async fn gives_them_subtitles_in_their_language_except_when_the_audio_is_in_it(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let (admin, _) = instance_administrator::create(
-            &db,
+            &support::app_context(&db),
             Username::parse("ada").unwrap(),
             Password::parse("secret password".into()).unwrap(),
             Locale::FrFr,
@@ -65,7 +65,7 @@ mod create {
     async fn creates_the_instance_administrator_and_signs_them_in(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let (admin, token) = instance_administrator::create(
-            &db,
+            &support::app_context(&db),
             Username::parse("ada").unwrap(),
             Password::parse("secret password".into()).unwrap(),
             Locale::FrFr,
@@ -77,9 +77,10 @@ mod create {
         assert_eq!(admin.preferences.locale, Locale::FrFr);
         let current_user = sessions::get_current_user(&db, &token).await.unwrap();
         assert_eq!(current_user.as_ref(), Some(&admin));
-        let (signed_in, _) = sessions::sign_in(&db, "ada", "secret password".into())
-            .await
-            .unwrap();
+        let (signed_in, _) =
+            sessions::sign_in(&support::app_context(&db), "ada", "secret password".into())
+                .await
+                .unwrap();
         assert_eq!(signed_in, admin);
     }
 
@@ -89,7 +90,7 @@ mod create {
         support::create_instance_administrator(&db).await;
 
         let created = instance_administrator::create(
-            &db,
+            &support::app_context(&db),
             Username::parse("ada").unwrap(),
             Password::parse("secret password".into()).unwrap(),
             Locale::EnUs,
@@ -108,7 +109,7 @@ mod create {
         let admin = support::create_instance_administrator(&db).await;
 
         let created = instance_administrator::create(
-            &db,
+            &support::app_context(&db),
             Username::parse(&admin.username).unwrap(),
             Password::parse("secret password".into()).unwrap(),
             Locale::EnUs,

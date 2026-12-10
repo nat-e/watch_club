@@ -4,8 +4,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    AppContext,
     domain::contents::{self, ContentId},
-    jobs::{Job, JobContext, JobError},
+    jobs::{Job, JobError},
 };
 
 /// The refresh of a Content's metadata, so that its next views show what changed.
@@ -17,8 +18,8 @@ pub struct RefreshContent {
 impl Job for RefreshContent {
     const KIND: &'static str = "refresh_content";
 
-    async fn run(self, context: &JobContext) -> Result<(), JobError> {
-        contents::refresh(&context.db, &context.metadata_providers, self.content_id).await?;
+    async fn run(self, context: &AppContext) -> Result<(), JobError> {
+        contents::refresh(context, self.content_id).await?;
         Ok(())
     }
 }

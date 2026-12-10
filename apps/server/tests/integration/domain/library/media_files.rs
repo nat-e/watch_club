@@ -116,13 +116,15 @@ async fn match_by_hand(
     media_ids: &[MediaId],
 ) -> Result<(), MatchByHandError> {
     let media_ids: BTreeSet<MediaId> = media_ids.iter().copied().collect();
-    media_files::match_by_hand(db, media_file_id, &media_ids).await
+    media_files::match_by_hand(&support::app_context(db), media_file_id, &media_ids).await
 }
 
 /// Saves a Media File and removes it, and returns its ID, which no Media File has anymore.
 async fn removed_media_file(db: &Pool, source_id: SourceId) -> MediaFileId {
     let media_file_id = support::create_media_file(db, source_id, "Gone.mkv").await;
-    media_files::remove(db, media_file_id).await.unwrap();
+    media_files::remove(&support::app_context(db), media_file_id)
+        .await
+        .unwrap();
     media_file_id
 }
 
@@ -635,19 +637,12 @@ mod match_by_hand {
         let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
         let media_file_id = support::create_media_file(&db, source_id, "Amélie.mkv").await;
         let (amelie_id, amelie) = create_movie(&db, 194, "Amélie").await;
-        requests::request_content(&db, user.id, amelie_id)
+        requests::request_content(&support::app_context(&db), user.id, amelie_id)
             .await
             .unwrap();
 
         match_by_hand(&db, media_file_id, &[amelie]).await.unwrap();
-        requests::refresh(
-            &db,
-            &support::unreachable_metadata_providers(),
-            &support::encryption_key(),
-            &support::http_client(),
-        )
-        .await
-        .unwrap();
+        requests::refresh(&support::app_context(&db)).await.unwrap();
 
         let my_requests = requests::list_for_user(&db, user.id, Locale::EnUs)
             .await
@@ -685,7 +680,9 @@ mod remove {
         .await
         .unwrap();
 
-        media_files::remove(&db, media_file_id).await.unwrap();
+        media_files::remove(&support::app_context(&db), media_file_id)
+            .await
+            .unwrap();
 
         let page = page(&db, &every_file(), 1).await;
         assert_eq!(
@@ -717,7 +714,7 @@ mod remove {
         let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
         let media_file_id = removed_media_file(&db, source_id).await;
 
-        let error = media_files::remove(&db, media_file_id).await;
+        let error = media_files::remove(&support::app_context(&db), media_file_id).await;
 
         assert!(matches!(
             error,

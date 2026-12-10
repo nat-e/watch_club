@@ -29,13 +29,13 @@ mod enqueue {
     async fn queues_the_job_for_the_runner(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "ada").await;
-        sessions::sign_in(&db, "ada", PASSWORD.into())
+        sessions::sign_in(&support::app_context(&db), "ada", PASSWORD.into())
             .await
             .unwrap();
         support::expire_sessions(&db, user.id).await;
 
         let id = jobs::enqueue(&db, DeleteExpiredSessions {}).await.unwrap();
-        jobs::run_available(&support::job_context(&db))
+        jobs::run_available(&support::app_context(&db))
             .await
             .unwrap();
 
@@ -74,7 +74,7 @@ mod cancel {
         let id = jobs::enqueue(&db, DeleteExpiredSessions {}).await.unwrap();
 
         let cancelled = jobs::cancel(&db, id).await.unwrap();
-        jobs::run_available(&support::job_context(&db))
+        jobs::run_available(&support::app_context(&db))
             .await
             .unwrap();
 
@@ -86,7 +86,7 @@ mod cancel {
     async fn is_too_late_once_the_job_ran(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let id = jobs::enqueue(&db, DeleteExpiredSessions {}).await.unwrap();
-        jobs::run_available(&support::job_context(&db))
+        jobs::run_available(&support::app_context(&db))
             .await
             .unwrap();
 

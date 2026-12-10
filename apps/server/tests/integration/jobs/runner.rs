@@ -38,7 +38,7 @@ mod run_available {
         .await
         .unwrap();
 
-        jobs::run_available(&support::job_context(&db))
+        jobs::run_available(&support::app_context(&db))
             .await
             .unwrap();
 
@@ -61,7 +61,7 @@ mod run_available {
         .await
         .unwrap();
 
-        jobs::run_available(&support::job_context(&db))
+        jobs::run_available(&support::app_context(&db))
             .await
             .unwrap();
 
@@ -75,7 +75,7 @@ mod run_available {
             enqueue(&db).await;
         }
 
-        let context = support::job_context(&db);
+        let context = support::app_context(&db);
         let runs = tokio::join!(
             jobs::run_available(&context),
             jobs::run_available(&context),
@@ -129,7 +129,7 @@ mod run_available {
         let db = watch_club::db::instrument(db);
         let id = enqueue_failing(&db, 3).await;
 
-        jobs::run_available(&support::job_context(&db))
+        jobs::run_available(&support::app_context(&db))
             .await
             .unwrap();
 
@@ -150,7 +150,7 @@ mod run_available {
         let db = watch_club::db::instrument(db);
         let id = enqueue_failing(&db, 1).await;
 
-        jobs::run_available(&support::job_context(&db))
+        jobs::run_available(&support::app_context(&db))
             .await
             .unwrap();
 
@@ -171,7 +171,7 @@ mod run_available {
         .await
         .unwrap();
 
-        jobs::run_available(&support::job_context(&db))
+        jobs::run_available(&support::app_context(&db))
             .await
             .unwrap();
 
@@ -201,7 +201,7 @@ mod run_available {
         let id = enqueue(&db).await;
         leave_running(&db, id, 1, "61 minutes").await;
 
-        jobs::run_available(&support::job_context(&db))
+        jobs::run_available(&support::app_context(&db))
             .await
             .unwrap();
 
@@ -214,7 +214,7 @@ mod run_available {
         let id = enqueue(&db).await;
         leave_running(&db, id, 1, "59 minutes").await;
 
-        jobs::run_available(&support::job_context(&db))
+        jobs::run_available(&support::app_context(&db))
             .await
             .unwrap();
 
@@ -227,7 +227,7 @@ mod run_available {
         let id = enqueue(&db).await;
         leave_running(&db, id, 3, "61 minutes").await;
 
-        jobs::run_available(&support::job_context(&db))
+        jobs::run_available(&support::app_context(&db))
             .await
             .unwrap();
 
@@ -260,7 +260,7 @@ mod run_available {
         let recent = enqueue(&db).await;
         finish(&db, recent, JobState::Completed, "6 days").await;
 
-        jobs::run_available(&support::job_context(&db))
+        jobs::run_available(&support::app_context(&db))
             .await
             .unwrap();
 

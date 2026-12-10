@@ -74,13 +74,13 @@ async fn status(db: &Pool, user: &CurrentUser, content_id: ContentId) -> Content
 }
 
 async fn request(db: &Pool, user: &CurrentUser, content_id: ContentId) {
-    requests::request_content(db, user.id, content_id)
+    requests::request_content(&support::app_context(db), user.id, content_id)
         .await
         .unwrap();
 }
 
 async fn run_jobs(db: &Pool) {
-    jobs::run_available(&support::job_context(db))
+    jobs::run_available(&support::app_context(db))
         .await
         .unwrap();
 }
@@ -92,14 +92,9 @@ async fn refresh(db: &Pool) {
 /// Brings the Content Requests up to date, finding the Content of the files it brings in at these
 /// Metadata Providers.
 async fn refresh_with(db: &Pool, metadata_providers: &MetadataProviders) {
-    requests::refresh(
-        db,
-        metadata_providers,
-        &support::encryption_key(),
-        &support::http_client(),
-    )
-    .await
-    .unwrap();
+    requests::refresh(&support::app_context_with(db, metadata_providers.clone()))
+        .await
+        .unwrap();
 }
 
 /// Returns the states and attempts of the jobs that submit Content Requests.
@@ -285,7 +280,9 @@ mod request_content {
 
         request(&db, &user, content_id).await;
         let before = requests::count_unseen(&db, user.id).await.unwrap();
-        requests::mark_seen(&db, user.id).await.unwrap();
+        requests::mark_seen(&support::app_context(&db), user.id)
+            .await
+            .unwrap();
         let after = requests::count_unseen(&db, user.id).await.unwrap();
 
         assert_eq!((before, after), (1, 0));
@@ -302,7 +299,8 @@ mod request_content {
             support::create_content(&db, ContentType::TvShow, "87108", "Chernobyl", None).await;
 
         for content_id in [movie_id, tv_show_id] {
-            let result = requests::request_content(&db, user.id, content_id).await;
+            let result =
+                requests::request_content(&support::app_context(&db), user.id, content_id).await;
 
             assert!(
                 matches!(result, Err(RequestContentError::NotRequestable)),
@@ -443,14 +441,9 @@ mod refresh {
         let configuration = radarr
             .source_configuration_in(folder.path().to_str().unwrap())
             .await;
-        sources::servarr::create(
-            db,
-            &support::encryption_key(),
-            configuration,
-            &radarr.api_key(),
-        )
-        .await
-        .unwrap();
+        sources::servarr::create(&support::app_context(db), configuration, &radarr.api_key())
+            .await
+            .unwrap();
         radarr.answer_movie_lookup(TMDB_ID, None).await;
         radarr.accept_new_movies(MOVIE_ID).await;
         let content_id = create_amelie(db).await;
@@ -595,8 +588,7 @@ mod refresh {
             .source_configuration_in(folder.path().to_str().unwrap())
             .await;
         sources::servarr::create(
-            &db,
-            &support::encryption_key(),
+            &support::app_context(&db),
             configuration,
             &chaptarr.api_key(),
         )
@@ -675,7 +667,9 @@ mod refresh {
         request(&db, &requester, content_id).await;
         request(&db, &subscriber, content_id).await;
         for user in [&requester, &subscriber] {
-            requests::mark_seen(&db, user.id).await.unwrap();
+            requests::mark_seen(&support::app_context(&db), user.id)
+                .await
+                .unwrap();
         }
         support::add_to_library(&db, content_id).await;
 
@@ -746,7 +740,9 @@ mod my_requests {
         let user = support::create_user(&db, "remy").await;
         let alien = support::create_content(&db, ContentType::Movie, "1", "Alien", None).await;
         request(&db, &user, alien).await;
-        requests::mark_seen(&db, user.id).await.unwrap();
+        requests::mark_seen(&support::app_context(&db), user.id)
+            .await
+            .unwrap();
         let brazil = support::create_content(&db, ContentType::Movie, "2", "Brazil", None).await;
         request(&db, &user, brazil).await;
 
@@ -769,7 +765,9 @@ mod my_requests {
         support::add_to_library(&db, content_id).await;
         refresh(&db).await;
 
-        requests::mark_seen(&db, user.id).await.unwrap();
+        requests::mark_seen(&support::app_context(&db), user.id)
+            .await
+            .unwrap();
 
         assert_eq!(requests::count_unseen(&db, user.id).await.unwrap(), 0);
         assert!(!list(&db, &user).await.ready[0].is_unseen);
@@ -784,7 +782,7 @@ mod my_requests {
         request(&db, &requester, content_id).await;
         request(&db, &subscriber, content_id).await;
 
-        requests::stop_getting_notified(&db, requester.id, content_id)
+        requests::stop_getting_notified(&support::app_context(&db), requester.id, content_id)
             .await
             .unwrap();
 

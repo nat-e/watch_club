@@ -12,7 +12,7 @@ use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
-    ApiContext,
+    AppContext,
     auth::InstanceAdministrator,
     db::Pool,
     domain::accounts::users::{
@@ -23,7 +23,7 @@ use crate::{
     routes::{Json, Path},
 };
 
-pub(super) fn routes() -> OpenApiRouter<ApiContext> {
+pub(super) fn routes() -> OpenApiRouter<AppContext> {
     OpenApiRouter::new()
         .routes(routes!(list_users))
         .routes(routes!(delete_user))
@@ -57,11 +57,11 @@ async fn list_users(
     security(("session_cookie" = ["instance_administrator"]), ("session_token" = ["instance_administrator"])),
 )]
 async fn delete_user(
-    State(db): State<Pool>,
+    State(context): State<AppContext>,
     _: InstanceAdministrator,
     Path(user_id): Path<UserId>,
 ) -> Result<StatusCode, DeleteUserRequestError> {
-    users::delete(&db, user_id).await?;
+    users::delete(&context, user_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -112,11 +112,11 @@ impl IntoResponse for DeleteUserRequestError {
     security(("session_cookie" = ["instance_administrator"]), ("session_token" = ["instance_administrator"])),
 )]
 async fn create_password_reset_link(
-    State(db): State<Pool>,
+    State(context): State<AppContext>,
     _: InstanceAdministrator,
     Path(user_id): Path<UserId>,
 ) -> Result<(StatusCode, Json<PasswordResetLink>), CreatePasswordResetLinkRequestError> {
-    let token = users::create_password_reset_link(&db, user_id).await?;
+    let token = users::create_password_reset_link(&context, user_id).await?;
     let link = PasswordResetLink {
         token: token.expose_secret().to_owned(),
     };

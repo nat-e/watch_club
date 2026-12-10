@@ -11,7 +11,7 @@ use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
-    ApiContext,
+    AppContext,
     db::Pool,
     domain::{
         accounts::users::CurrentUser,
@@ -22,7 +22,7 @@ use crate::{
     routes::{Json, Path},
 };
 
-pub(super) fn routes() -> OpenApiRouter<ApiContext> {
+pub(super) fn routes() -> OpenApiRouter<AppContext> {
     OpenApiRouter::new()
         .routes(routes!(get_availability))
         .routes(routes!(list_my_requests))
@@ -85,11 +85,11 @@ async fn list_my_requests(
     security(("session_cookie" = []), ("session_token" = [])),
 )]
 async fn request_content(
-    State(db): State<Pool>,
+    State(context): State<AppContext>,
     current_user: CurrentUser,
     Path(content_id): Path<ContentId>,
 ) -> Result<StatusCode, RequestContentRequestError> {
-    requests::request_content(&db, current_user.id, content_id).await?;
+    requests::request_content(&context, current_user.id, content_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -103,11 +103,11 @@ async fn request_content(
     security(("session_cookie" = []), ("session_token" = [])),
 )]
 async fn stop_getting_notified(
-    State(db): State<Pool>,
+    State(context): State<AppContext>,
     current_user: CurrentUser,
     Path(content_id): Path<ContentId>,
 ) -> Result<StatusCode, ApiError> {
-    requests::stop_getting_notified(&db, current_user.id, content_id).await?;
+    requests::stop_getting_notified(&context, current_user.id, content_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -120,10 +120,10 @@ async fn stop_getting_notified(
     security(("session_cookie" = []), ("session_token" = [])),
 )]
 async fn mark_my_requests_seen(
-    State(db): State<Pool>,
+    State(context): State<AppContext>,
     current_user: CurrentUser,
 ) -> Result<StatusCode, ApiError> {
-    requests::mark_seen(&db, current_user.id).await?;
+    requests::mark_seen(&context, current_user.id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
