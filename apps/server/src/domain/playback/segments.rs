@@ -1,12 +1,13 @@
 //! Where a Media File's video is cut into segments, which every one of its streams shares, so that
-//! players can switch Quality and audio at any segment.
+//! players can switch Quality and audio at any segment. Subtitles are cut into 2-minute segments
+//! of their own, which Apple allows: text needs no Keyframe.
 
 use std::time::Duration;
 
 /// How long a segment lasts, before the next Keyframe rounds it up. Apple asks for about 6 seconds
 const TARGET_SEGMENT_SECONDS: f64 = 6.0;
 
-/// How much of the video one ffmpeg run makes
+/// How much of the video one ffmpeg run makes, and how long a subtitle segment lasts
 const RUN_SECONDS: f64 = 120.0;
 
 /// Where a Media File's video is cut: it starts on its first Keyframe, and each segment after that
@@ -40,6 +41,23 @@ impl Segments {
                 next_cut = (time / TARGET_SEGMENT_SECONDS).floor() * TARGET_SEGMENT_SECONDS
                     + TARGET_SEGMENT_SECONDS;
             }
+        }
+
+        Self { starts, end }
+    }
+
+    /// Returns where a Text Track is cut: every 2 minutes over the stretch the video plays, which
+    /// one ffmpeg run converts to WebVTT at a time.
+    pub(super) fn of_subtitles(keyframe_times: &[f64], duration: Duration) -> Self {
+        let end = duration.as_secs_f64();
+        // Subtitles start where the video does, so that both playlists cover the same stretch
+        let first = keyframe_times.first().copied().unwrap_or_default().max(0.0);
+        let mut starts = vec![first];
+
+        let mut next = first + RUN_SECONDS;
+        while next < end {
+            starts.push(next);
+            next += RUN_SECONDS;
         }
 
         Self { starts, end }
@@ -147,6 +165,26 @@ mod tests {
         assert_eq!(segments.last_in_run(0), 19);
         assert_eq!(segments.last_in_run(50), 69);
         assert_eq!(segments.last_in_run(99), 99);
+    }
+
+    #[test]
+    fn cuts_subtitles_every_two_minutes_over_the_video() {
+        let segments = Segments::of_subtitles(&[0.5, 6.0], Duration::from_secs_f64(300.0));
+
+        // The video plays from its first Keyframe, and its subtitles with it
+        assert_eq!(segments.count(), 3);
+        assert_eq!(segments.start(0), Some(0.5));
+        assert_eq!(segments.start(1), Some(120.5));
+        assert_eq!(segments.end(2), 300.0);
+        assert_eq!(segments.target_duration(), 120);
+    }
+
+    #[test]
+    fn cuts_subtitles_shorter_than_two_minutes_into_one_segment() {
+        let segments = Segments::of_subtitles(&[0.0], Duration::from_secs_f64(90.0));
+
+        assert_eq!(segments.count(), 1);
+        assert_eq!(segments.duration(0), 90.0);
     }
 
     #[test]

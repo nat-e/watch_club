@@ -2,9 +2,10 @@
 //!
 //! `get_playback` says what the Player plays for a Media: the Media Files that hold its Parts, in
 //! order. Its player then reads each file's streams: `get_master_playlist` gives the User the
-//! Qualities and Audio Tracks they can play, named in their Locale, and `Streams` gives every
-//! viewer the playlists, headers and segments they share. ffmpeg makes the segments from the file
-//! the first time a player asks for them, about 2 minutes at a time, into the cache folder.
+//! Qualities, Audio Tracks and Text Track Choices they can play, named in their Locale, and
+//! `Streams` gives every viewer the playlists, headers and segments they share. ffmpeg makes the
+//! segments from the file the first time a player asks for them, about 2 minutes at a time, into
+//! the cache folder.
 
 mod audio;
 mod observability;
@@ -138,6 +139,13 @@ impl StreamFile {
             content_type: "video/iso.segment",
         }
     }
+
+    fn subtitles(bytes: Vec<u8>) -> Self {
+        Self {
+            bytes,
+            content_type: "text/vtt",
+        }
+    }
 }
 
 /// Returns what the Player plays for the Media, with its texts in the Locale: the Media Files that
@@ -175,8 +183,9 @@ pub async fn get_playback(
     })
 }
 
-/// Returns the User's master playlist of the Media File: its Qualities and Audio Tracks, named in
-/// their Locale, with their Preferred Audio Track as the default.
+/// Returns the User's master playlist of the Media File: its Qualities, Audio Tracks and Text
+/// Track Choices, named in their Locale, with their Preferred Audio Track and Preferred Text Track
+/// as the defaults.
 ///
 /// Every URL it writes carries the stream token, which the player sends back with its next
 /// requests.

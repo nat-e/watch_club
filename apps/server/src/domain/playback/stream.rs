@@ -1,5 +1,6 @@
-//! One stream of a Media File: a Quality of its video, or one of its Audio Tracks. It knows where
-//! it's cut, where its files are in the cache folder, and which runs are making more segments.
+//! One stream of a Media File: a Quality of its video, one of its Audio Tracks, or one of its Text
+//! Track Choices. It knows where it's cut, where its files are in the cache folder, and which runs
+//! are making more segments.
 //!
 //! Every viewer of the Media File shares its streams, whatever their language: a segment is made
 //! once, by the first player that asks for it.
@@ -22,6 +23,7 @@ use super::{
     segments::Segments,
     store::MediaFileVideo,
     stream_path::{self, StreamFileKind, StreamId},
+    tracks,
 };
 use crate::domain::library::media_files::MediaFileId;
 
@@ -47,9 +49,10 @@ pub(super) struct PlayingStream {
     shutdown: CancellationToken,
 }
 
-/// What a stream is made from: the video on disk, where it's cut, and what ffmpeg makes of it.
+/// What a stream is made from: the file on disk, where it's cut, and what ffmpeg makes of it.
 #[derive(Debug)]
 pub(super) struct StreamSource {
+    /// The video, or the Subtitle File a Text Track is in
     file: PathBuf,
     /// The track's place among the file's streams
     stream_index: i32,
@@ -122,6 +125,20 @@ impl StreamSource {
                     stream_index: audio.stream_index,
                     output: RunOutput::Audio,
                     segments,
+                })
+            }
+            // A picture-based Text Track has no stream: no playlist offers it, as only OCR could
+            // turn it into WebVTT
+            StreamId::Subtitles { track } => {
+                let text = video
+                    .text_tracks
+                    .iter()
+                    .find(|text| text.id == track && tracks::is_text(text))?;
+                Some(Self {
+                    file: text.path.clone(),
+                    stream_index: text.stream_index,
+                    output: RunOutput::Subtitles,
+                    segments: Segments::of_subtitles(&video.keyframe_times, video.duration),
                 })
             }
         }
@@ -204,11 +221,11 @@ impl PlayingStream {
             return Err(StreamError::NotFound);
         }
         let asked_at = Instant::now();
-        let path = stream_path::segment_path(&self.folder, number);
+        let path = stream_path::segment_path(self.id, &self.folder, number);
 
         if let Some(segment) = read_file(&path).await? {
             observability::segment_served(self.kind(), SegmentSource::Cache, asked_at.elapsed());
-            return Ok(StreamFile::segment(segment));
+            return Ok(self.segment_file(segment));
         }
 
         for _ in 0..ATTEMPTS {
@@ -219,7 +236,7 @@ impl PlayingStream {
             }
             if let Some(segment) = read_file(&path).await? {
                 observability::segment_served(self.kind(), SegmentSource::Run, asked_at.elapsed());
-                return Ok(StreamFile::segment(segment));
+                return Ok(self.segment_file(segment));
             }
         }
 
@@ -229,11 +246,22 @@ impl PlayingStream {
         )))
     }
 
+    /// Returns one of its segments as the request answers with it: an fMP4 segment of video or
+    /// audio, or a WebVTT segment of subtitles.
+    fn segment_file(&self, bytes: Vec<u8>) -> StreamFile {
+        match self.id {
+            StreamId::Video { .. } | StreamId::Audio { .. } => StreamFile::segment(bytes),
+            StreamId::Subtitles { .. } => StreamFile::subtitles(bytes),
+        }
+    }
+
     /// Returns what a run that makes this segment does: it starts one segment earlier, unless the
-    /// stream starts there, and stops after about 2 minutes of video.
+    /// stream starts there, and stops after about 2 minutes of video. A subtitle run makes its one
+    /// segment.
     fn plan(&self, segment: usize) -> RunPlan {
         RunPlan {
             media_file_id: self.media_file_id,
+            stream: self.id,
             file: self.source.file.clone(),
             stream_index: self.source.stream_index,
             output: self.source.output.clone(),

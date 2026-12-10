@@ -6,6 +6,8 @@
 //! video/{video_track}/{quality}/init.mp4      its header, then {n}.m4s for its segments
 //! audio/{audio_track}.m3u8                    an Audio Track's media playlist
 //! audio/{audio_track}/init.mp4                its header, then {n}.m4s for its segments
+//! subtitles/{text_track}.m3u8                 a Text Track Choice's media playlist
+//! subtitles/{text_track}/{n}.vtt              its segments, which need no header
 //! ```
 //!
 //! The cache folder keeps each stream's files under the path of its segments, below the version of
@@ -28,8 +30,11 @@ const HEADER_FILE_NAME: &str = "init.mp4";
 /// The folder the runs write in, which the server empties at every start
 const RUNS_FOLDER: &str = "runs";
 
-/// What every segment's name ends with, the extension of an fMP4 segment
+/// What the name of a video or audio segment ends with, the extension of an fMP4 segment
 const SEGMENT_SUFFIX: &str = ".m4s";
+
+/// What the name of a subtitle segment ends with, the extension of a WebVTT file
+const SUBTITLE_SEGMENT_SUFFIX: &str = ".vtt";
 
 /// The ID of a Video or Audio Track, which an import gives again whenever it reads its file, so
 /// that a changed file never reuses the stream files of its old tracks.
@@ -48,8 +53,8 @@ impl Display for TrackId {
     }
 }
 
-/// One stream of a Media File: a Quality of its video, or one of its Audio Tracks. Every viewer of
-/// the Media File shares it.
+/// One stream of a Media File: a Quality of its video, one of its Audio Tracks, or one of its Text
+/// Track Choices. Every viewer of the Media File shares it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum StreamId {
     Video {
@@ -57,6 +62,9 @@ pub(super) enum StreamId {
         quality: QualityName,
     },
     Audio {
+        track: TrackId,
+    },
+    Subtitles {
         track: TrackId,
     },
 }
@@ -118,6 +126,19 @@ impl StreamPath {
                 },
                 file: StreamFileKind::parse(file)?,
             }),
+            ["subtitles", playlist] => Some(Self {
+                stream: StreamId::Subtitles {
+                    track: parse_track(playlist.strip_suffix(".m3u8")?)?,
+                },
+                file: StreamFileKind::Playlist,
+            }),
+            // Subtitles are WebVTT, which needs no header
+            ["subtitles", track, file] => Some(Self {
+                stream: StreamId::Subtitles {
+                    track: parse_track(track)?,
+                },
+                file: StreamFileKind::Segment(file_number(file, SUBTITLE_SEGMENT_SUFFIX)?),
+            }),
             _ => None,
         }
     }
@@ -130,20 +151,29 @@ impl StreamId {
         match self {
             Self::Video { track, quality } => format!("video/{track}/{quality}.m3u8"),
             Self::Audio { track } => format!("audio/{track}.m3u8"),
+            Self::Subtitles { track } => format!("subtitles/{track}.m3u8"),
         }
     }
 
-    /// Returns the URL of its header, relative to its media playlist.
-    pub(super) fn header_url(self) -> String {
-        format!("{}/{HEADER_FILE_NAME}", self.segments_folder_name())
+    /// Returns the URL of its header, relative to its media playlist, or None for subtitles, whose
+    /// WebVTT segments need none.
+    pub(super) fn header_url(self) -> Option<String> {
+        match self {
+            Self::Video { .. } | Self::Audio { .. } => Some(format!(
+                "{}/{HEADER_FILE_NAME}",
+                self.segments_folder_name(),
+            )),
+            Self::Subtitles { .. } => None,
+        }
     }
 
     /// Returns the URL of one of its segments, relative to its media playlist.
     pub(super) fn segment_url(self, number: usize) -> String {
         format!(
-            "{}/{}",
+            "{}/{}{}",
             self.segments_folder_name(),
-            segment_file_name(number),
+            number,
+            self.segment_suffix(),
         )
     }
 
@@ -152,6 +182,7 @@ impl StreamId {
         match self {
             Self::Video { track, quality } => format!("video/{track}/{quality}"),
             Self::Audio { track } => format!("audio/{track}"),
+            Self::Subtitles { track } => format!("subtitles/{track}"),
         }
     }
 
@@ -159,7 +190,16 @@ impl StreamId {
     fn segments_folder_name(self) -> String {
         match self {
             Self::Video { quality, .. } => quality.to_string(),
-            Self::Audio { track } => track.to_string(),
+            Self::Audio { track } | Self::Subtitles { track } => track.to_string(),
+        }
+    }
+
+    /// Returns what the names of its segments end with: fMP4 for video and audio, WebVTT for
+    /// subtitles.
+    const fn segment_suffix(self) -> &'static str {
+        match self {
+            Self::Video { .. } | Self::Audio { .. } => SEGMENT_SUFFIX,
+            Self::Subtitles { .. } => SUBTITLE_SEGMENT_SUFFIX,
         }
     }
 }
@@ -192,9 +232,9 @@ pub(super) fn header_path(folder: &Path) -> PathBuf {
     folder.join(HEADER_FILE_NAME)
 }
 
-/// Returns the path of a segment in a stream's folder.
-pub(super) fn segment_path(folder: &Path, number: usize) -> PathBuf {
-    folder.join(segment_file_name(number))
+/// Returns the path of one of the stream's segments in its folder.
+pub(super) fn segment_path(stream: StreamId, folder: &Path, number: usize) -> PathBuf {
+    folder.join(format!("{number}{}", stream.segment_suffix()))
 }
 
 /// Returns the pattern that names the segments ffmpeg writes in the folder, which the server then
@@ -203,17 +243,17 @@ pub(super) fn segment_pattern(folder: &Path) -> PathBuf {
     folder.join(format!("%d{SEGMENT_SUFFIX}"))
 }
 
-/// Returns the number a segment's file name holds, such as 12 for `12.m4s`: the name a request
-/// asks for, or the path ffmpeg names on its output. Returns None for any other file, such as a
-/// stream's header.
+/// Returns the number an fMP4 segment's file name holds, such as 12 for `12.m4s`: the name a
+/// request asks for, or the path ffmpeg names on its output. Returns None for any other file, such
+/// as a stream's header.
 pub(super) fn segment_number(path: &str) -> Option<usize> {
-    let name = path.trim().rsplit('/').next()?;
-    name.strip_suffix(SEGMENT_SUFFIX)?.parse().ok()
+    file_number(path, SEGMENT_SUFFIX)
 }
 
-/// Returns the name of a segment in its stream's folder.
-fn segment_file_name(number: usize) -> String {
-    format!("{number}{SEGMENT_SUFFIX}")
+/// Returns the number a file's name holds before this extension, such as 12 for `12.vtt`.
+fn file_number(path: &str, suffix: &str) -> Option<usize> {
+    let name = path.trim().rsplit('/').next()?;
+    name.strip_suffix(suffix)?.parse().ok()
 }
 
 impl StreamFileKind {
@@ -274,6 +314,7 @@ mod tests {
                 quality: QualityName::Height(720),
             },
             StreamId::Audio { track: track() },
+            StreamId::Subtitles { track: track() },
         ];
 
         for stream in streams {
@@ -293,10 +334,12 @@ mod tests {
                 .unwrap()
                 .0
                 .to_owned();
-            for (url, file) in [
-                (stream.header_url(), StreamFileKind::Header),
-                (stream.segment_url(12), StreamFileKind::Segment(12)),
-            ] {
+            let header = stream
+                .header_url()
+                .map(|url| (url, StreamFileKind::Header))
+                .into_iter();
+            for (url, file) in header.chain([(stream.segment_url(12), StreamFileKind::Segment(12))])
+            {
                 assert_eq!(
                     StreamPath::parse(&format!("{folder}/{url}")),
                     Some(StreamPath { stream, file }),
@@ -319,8 +362,15 @@ mod tests {
             folder.display(),
         );
         assert!(
-            segment_path(&folder, 12).ends_with("12.m4s"),
+            segment_path(stream, &folder, 12).ends_with("12.m4s"),
             "the segment keeps the name of its URL",
+        );
+
+        let subtitles = StreamId::Subtitles { track: track() };
+        let folder = stream_folder(Path::new("/cache/streams"), media_file_id, subtitles);
+        assert!(
+            segment_path(subtitles, &folder, 12).ends_with("12.vtt"),
+            "a subtitle segment is a WebVTT file",
         );
     }
 
@@ -338,7 +388,8 @@ mod tests {
             "",
             "video",
             "video/12/720p/12.m4s",
-            "subtitles/00000000-0000-0000-0000-000000000001.m3u8",
+            "subtitles/00000000-0000-0000-0000-000000000001/init.mp4",
+            "subtitles/00000000-0000-0000-0000-000000000001/12.m4s",
             "audio/00000000-0000-0000-0000-000000000001/12.ts",
             "video/00000000-0000-0000-0000-000000000001/720/12.m4s",
             "video/00000000-0000-0000-0000-000000000001/0p/12.m4s",

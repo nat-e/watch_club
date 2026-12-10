@@ -73,6 +73,78 @@ async fn save_video(db: &watch_club::db::Pool, video: &Path) -> (MediaFileId, St
     (media_file_id, media_id.to_string())
 }
 
+/// Saves a Text Track of the Media File's video, in this language, and returns its ID.
+async fn save_text_track(
+    db: &watch_club::db::Pool,
+    media_file_id: MediaFileId,
+    stream_index: i32,
+    codec: &str,
+    language: &str,
+) -> String {
+    sqlx::query_scalar!(
+        r#"
+        INSERT INTO text_tracks (
+            media_file_id, stream_index, codec, language, is_default, is_forced, is_sdh
+        )
+        VALUES ($1, $2, $3, $4, false, false, false)
+        RETURNING id
+        "#,
+        media_file_id as MediaFileId,
+        stream_index,
+        codec,
+        language,
+    )
+    .fetch_one(db)
+    .await
+    .unwrap()
+    .to_string()
+}
+
+/// Writes a Subtitle File beside the video, with one line of its own, and returns its name.
+fn write_subtitle_file(video: &Path) -> String {
+    let name = format!("{}.en.srt", video.file_stem().unwrap().to_string_lossy());
+    let subtitles = "1\n00:00:00,000 --> 00:00:02,000\nFrom the Subtitle File\n";
+    std::fs::write(video.with_file_name(&name), subtitles).unwrap();
+    name
+}
+
+/// Saves a Subtitle File of the Media File with its one Text Track, and returns the track's ID.
+async fn save_subtitle_file_track(
+    db: &watch_club::db::Pool,
+    media_file_id: MediaFileId,
+    path: &str,
+) -> String {
+    let subtitle_file_id = sqlx::query_scalar!(
+        r#"
+        INSERT INTO subtitle_files (media_file_id, path, size, modified_at, changed_at)
+        VALUES ($1, $2, 100, now(), now())
+        RETURNING id
+        "#,
+        media_file_id as MediaFileId,
+        path,
+    )
+    .fetch_one(db)
+    .await
+    .unwrap();
+
+    sqlx::query_scalar!(
+        r#"
+        INSERT INTO text_tracks (
+            media_file_id, subtitle_file_id, stream_index, codec, language, is_default, is_forced,
+            is_sdh
+        )
+        VALUES ($1, $2, 0, 'subrip', 'en', false, false, false)
+        RETURNING id
+        "#,
+        media_file_id as MediaFileId,
+        subtitle_file_id,
+    )
+    .fetch_one(db)
+    .await
+    .unwrap()
+    .to_string()
+}
+
 /// Returns when the segment's first frame shows, in seconds of the stream's timeline, which
 /// ffprobe reads from the header and the segment together, as a player does.
 fn starts_at(header: &[u8], segment: &[u8]) -> f64 {
@@ -202,6 +274,100 @@ async fn cuts_a_file_whose_times_start_late_where_its_playlist_says(db: PgPool) 
     // Its playlist lists two segments of 10 seconds before the third
     let between = starts_at(&header.bytes, &third.bytes) - starts_at(&header.bytes, &first.bytes);
     assert!((between - 20.0).abs() < 0.2, "{between} seconds apart");
+}
+
+#[database_test]
+async fn streams_a_text_track_as_webvtt_segments(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    let (media_file_id, media_id) = save_video(&db, videos::with_subtitles()).await;
+    // Its first subtitle stream, which holds one line at the start of the video
+    let track = save_text_track(&db, media_file_id, 2, "subrip", "en").await;
+    let mut browser = Client::new(&db).await;
+    browser.sign_in(&user).await;
+    let stream_url = stream_url(&mut browser, &media_id).await;
+    let (stream, token) = stream_url.rsplit_once("/main.m3u8?token=").unwrap();
+
+    let master = browser
+        .get(&stream_url)
+        .await
+        .body
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    assert!(
+        master.contains(
+            "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subtitles\",NAME=\"English\",LANGUAGE=\"en\"",
+        ),
+        "{master}",
+    );
+    assert!(master.contains("SUBTITLES=\"subtitles\""), "{master}");
+
+    let playlist = browser
+        .get(&format!("{stream}/subtitles/{track}.m3u8?token={token}"))
+        .await;
+    assert_eq!(playlist.status, StatusCode::OK, "{playlist:?}");
+    let playlist = playlist.body.as_str().unwrap().to_owned();
+    // A 30-second video gives one 2-minute segment, and WebVTT needs no header
+    assert!(playlist.contains("#EXTINF:30.000,"), "{playlist}");
+    assert!(!playlist.contains("#EXT-X-MAP"), "{playlist}");
+
+    let segment = browser
+        .get(&format!("{stream}/subtitles/{track}/0.vtt?token={token}"))
+        .await;
+
+    assert_eq!(segment.status, StatusCode::OK, "{segment:?}");
+    assert_eq!(segment.headers.get("content-type").unwrap(), "text/vtt");
+    let webvtt = segment.body.as_str().unwrap();
+    assert!(
+        webvtt.starts_with("WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:00.000\n"),
+        "{webvtt}",
+    );
+    assert!(webvtt.contains("Line 1"), "{webvtt}");
+}
+
+#[database_test]
+async fn streams_a_text_track_of_a_subtitle_file(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    let video = videos::with_subtitles();
+    let (media_file_id, media_id) = save_video(&db, video).await;
+    let subtitle_file = write_subtitle_file(video);
+    let track = save_subtitle_file_track(&db, media_file_id, &subtitle_file).await;
+    let mut browser = Client::new(&db).await;
+    browser.sign_in(&user).await;
+    let stream_url = stream_url(&mut browser, &media_id).await;
+    let (stream, token) = stream_url.rsplit_once("/main.m3u8?token=").unwrap();
+
+    let segment = browser
+        .get(&format!("{stream}/subtitles/{track}/0.vtt?token={token}"))
+        .await;
+
+    assert_eq!(segment.status, StatusCode::OK, "{segment:?}");
+    let webvtt = segment.body.as_str().unwrap();
+    assert!(webvtt.contains("From the Subtitle File"), "{webvtt}");
+}
+
+#[database_test]
+async fn never_streams_a_picture_based_text_track(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    let (media_file_id, media_id) = save_video(&db, videos::with_subtitles()).await;
+    let track = save_text_track(&db, media_file_id, 2, "hdmv_pgs_subtitle", "en").await;
+    let mut browser = Client::new(&db).await;
+    browser.sign_in(&user).await;
+    let stream_url = stream_url(&mut browser, &media_id).await;
+    let (stream, token) = stream_url.rsplit_once("/main.m3u8?token=").unwrap();
+
+    let master = browser.get(&stream_url).await;
+    let playlist = browser
+        .get(&format!("{stream}/subtitles/{track}.m3u8?token={token}"))
+        .await;
+
+    let master = master.body.as_str().unwrap();
+    assert!(!master.contains("TYPE=SUBTITLES"), "{master}");
+    assert_eq!(playlist.status, StatusCode::NOT_FOUND, "{playlist:?}");
 }
 
 #[database_test]
