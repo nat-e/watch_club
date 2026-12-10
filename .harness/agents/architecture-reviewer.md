@@ -1,11 +1,8 @@
 ---
 name: architecture-reviewer
 description: Reviews whether a change's code matches its plan, the LikeC4 model in docs/architecture and the domain pages in docs/domains.
-claude-code:
-  model: opus
-  effort: high
 pi:
-  model: openai/gpt-6.1-sol
+  model: openai/gpt-6.2-sol
   thinking: high
 ---
 

@@ -25,7 +25,6 @@ dist/
 # it's created, see .config/wt.toml
 /apps/web/prototypes/
 # Generated from .harness by .harness/internal/generate_harness.py
-/.claude/agents/
 /.pi/agents/
 __pycache__/
 # Design plans, which the user reviews before they go to Linear: the repository is public

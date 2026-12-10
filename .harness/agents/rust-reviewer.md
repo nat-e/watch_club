@@ -1,13 +1,8 @@
 ---
 name: rust-reviewer
 description: Reviews the Rust in a change against the rust skill, the axum, utoipa and SQLx versions we use and the Pragmatic Rust Guidelines.
-claude-code:
-  model: opus
-  effort: high
-  skills:
-    - rust
 pi:
-  model: openai/gpt-6.1-sol
+  model: openai/gpt-6.2-sol
   thinking: high
 ---
 
