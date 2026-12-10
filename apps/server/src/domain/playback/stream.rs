@@ -95,6 +95,9 @@ impl StreamSource {
     /// Returns what the stream of this Media File is made from, or None when it has no such track
     /// or Quality, such as after an import read its file again.
     pub(super) fn of(video: &MediaFileVideo, stream: StreamId) -> Option<Self> {
+        // Where the video is cut, which its audio shares and its subtitles are cut over
+        let video_segments = Segments::of_keyframes(&video.keyframe_times, video.duration);
+
         match stream {
             StreamId::Video { track, quality } => {
                 if video.video_track.id != track {
@@ -113,7 +116,7 @@ impl StreamSource {
                     file: video.path.clone(),
                     stream_index: video.video_track.stream_index,
                     output,
-                    segments: video_segments(video),
+                    segments: video_segments,
                 })
             }
             StreamId::Audio { track } => {
@@ -122,7 +125,7 @@ impl StreamSource {
                     file: video.path.clone(),
                     stream_index: audio.stream_index,
                     output: RunOutput::Audio,
-                    segments: video_segments(video),
+                    segments: video_segments,
                 })
             }
             StreamId::Subtitles { track } => {
@@ -134,7 +137,7 @@ impl StreamSource {
                     file: text.path.clone(),
                     stream_index: text.stream_index,
                     output: RunOutput::Subtitles,
-                    segments: Segments::of_subtitles(&video_segments(video)),
+                    segments: Segments::of_subtitles(&video_segments),
                 })
             }
         }
@@ -222,7 +225,7 @@ impl PlayingStream {
 
         if let Some(segment) = read_file(&path).await? {
             observability::segment_served(self.kind(), SegmentSource::Cache, asked_at.elapsed());
-            return Ok(StreamFile::segment(segment, format.content_type()));
+            return Ok(StreamFile::segment(segment, format));
         }
 
         for _ in 0..ATTEMPTS {
@@ -233,7 +236,7 @@ impl PlayingStream {
             }
             if let Some(segment) = read_file(&path).await? {
                 observability::segment_served(self.kind(), SegmentSource::Run, asked_at.elapsed());
-                return Ok(StreamFile::segment(segment, format.content_type()));
+                return Ok(StreamFile::segment(segment, format));
             }
         }
 
@@ -260,12 +263,6 @@ impl PlayingStream {
             shutdown: self.shutdown.clone(),
         }
     }
-}
-
-/// Returns where the Media File's video is cut, which its video and audio streams share, and its
-/// subtitle streams are cut over.
-fn video_segments(video: &MediaFileVideo) -> Segments {
-    Segments::of_keyframes(&video.keyframe_times, video.duration)
 }
 
 /// Reads a file of the cache folder, or returns None when it isn't there, such as a segment no run

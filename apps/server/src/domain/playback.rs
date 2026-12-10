@@ -25,7 +25,7 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 pub use self::streams::Streams;
-use self::{qualities::qualities, store::HeldPartRow};
+use self::{qualities::qualities, store::HeldPartRow, stream_path::SegmentFormat};
 use crate::{
     db::Pool,
     domain::{
@@ -134,10 +134,10 @@ impl StreamFile {
     }
 
     /// A segment as its stream's format is served: an fMP4 segment, or a WebVTT one.
-    fn segment(bytes: Vec<u8>, content_type: &'static str) -> Self {
+    fn segment(bytes: Vec<u8>, format: SegmentFormat) -> Self {
         Self {
             bytes,
-            content_type,
+            content_type: format.content_type(),
         }
     }
 }
