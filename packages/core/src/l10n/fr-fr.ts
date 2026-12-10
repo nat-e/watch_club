@@ -215,6 +215,11 @@ export default {
     tooShort: 'Le mot de passe doit contenir au moins {{min}} caractères',
     wrongCurrentPassword: 'Mot de passe actuel incorrect',
   },
+  player: {
+    back: 'Retour',
+    loading: 'Chargement…',
+    playFailed: 'On ne peut pas lire ça pour le moment. Réessaie dans un instant.',
+  },
   playlists: {
     title: 'Playlists',
   },

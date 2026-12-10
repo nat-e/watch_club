@@ -19,6 +19,7 @@
     "./conversations/words": "./src/conversations/words.ts",
     "./instance": "./src/instance.ts",
     "./l10n": "./src/l10n.ts",
+    "./playback/player": "./src/playback/player.ts",
     "./library/browse": "./src/library/browse.ts",
     "./library/media-files": "./src/library/media-files.ts",
     "./query-client": "./src/query-client.ts",

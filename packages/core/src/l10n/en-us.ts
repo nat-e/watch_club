@@ -207,6 +207,11 @@ export default {
     tooShort: 'Password must be at least {{min}} characters',
     wrongCurrentPassword: 'Wrong current password',
   },
+  player: {
+    back: 'Back',
+    loading: 'Loading…',
+    playFailed: "We can't play this right now. Try again in a moment.",
+  },
   playlists: {
     title: 'Playlists',
   },
