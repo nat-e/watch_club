@@ -1,28 +1,26 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id FROM media WHERE id = ANY($1) ORDER BY id FOR KEY SHARE",
+  "query": "SELECT id AS \"id: ContentId\" FROM contents",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "id",
+        "name": "id: ContentId",
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "media",
+            "table": "contents",
             "name": "id"
           }
         }
       }
     ],
     "parameters": {
-      "Left": [
-        "UuidArray"
-      ]
+      "Left": []
     },
     "nullable": [
       false
     ]
   },
-  "hash": "e14b7ebe99c66db1b4ba212cf6cdefb04e138fc6391f19757614af0a4ab7491b"
+  "hash": "d154452df7e5d8d731e385336d607f925cde74bfb09c66be604756c15a02905f"
 }

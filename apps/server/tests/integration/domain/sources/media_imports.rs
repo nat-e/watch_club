@@ -5,10 +5,12 @@
 
 use std::{fs, path::Path};
 
+use futures_util::StreamExt as _;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tempfile::TempDir;
 use watch_club::{
+    changes::Change,
     db::Pool,
     domain::{
         contents::{ContentId, ContentType, MediaId, MediaType, metadata::MetadataProviders},
@@ -1263,6 +1265,46 @@ async fn removes_the_media_files_that_are_gone_from_disk(db: PgPool) {
 
     assert_eq!(media_files(&db, source_id).await, [(kept, true)]);
     assert_eq!(subtitle_files(&db, source_id).await, Vec::<String>::new());
+}
+
+#[database_test]
+async fn tells_every_app_that_a_content_left_the_library(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    tmdb.answer_fixtures().await;
+    answer_empty_search(&tmdb).await;
+    let folder = SourceFolder::new();
+    let deleted = amelie("Am\u{e9}lie (2001)");
+    folder.write_video(&deleted, videos::short());
+    // A file the Source still lists, so that the import looks for the ones gone from disk
+    folder.write_video("Home video (2024).mkv", videos::short());
+    let source_id = create_folder_source(&db, &folder).await;
+    let context = support::app_context_with(&db, tmdb.metadata_providers());
+    media_imports::run(&context, source_id, ImportScope::NewAndChanged)
+        .await
+        .unwrap();
+    let amelie_id = only_content(&db).await;
+    let user = support::create_user(&db, "ada").await;
+    let mut changes = Box::pin(context.changes.subscribe(&user));
+
+    folder.delete(&deleted);
+    media_imports::run(&context, source_id, ImportScope::NewAndChanged)
+        .await
+        .unwrap();
+
+    // The Movie has no file left: its Play or Request button offers Request once more
+    let change = Change::Availability {
+        content_id: amelie_id,
+    };
+    assert_eq!(changes.next().await, Some(change));
+}
+
+/// Returns the ID of the one saved Content.
+async fn only_content(db: &Pool) -> ContentId {
+    sqlx::query_scalar!(r#"SELECT id AS "id: ContentId" FROM contents"#)
+        .fetch_one(db)
+        .await
+        .unwrap()
 }
 
 #[database_test]

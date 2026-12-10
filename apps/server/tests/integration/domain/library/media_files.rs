@@ -7,7 +7,7 @@ use std::{collections::BTreeSet, num::NonZeroU32};
 use futures_util::StreamExt as _;
 use sqlx::PgPool;
 use watch_club::{
-    changes::Change,
+    changes::{Audience, Change},
     db::Pool,
     domain::{
         accounts::preferences::Locale,
@@ -523,6 +523,29 @@ mod match_by_hand {
     }
 
     #[database_test]
+    async fn tells_every_app_about_a_content_that_was_in_the_library_already(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let context = support::app_context(&db);
+        let user = support::create_user(&db, "ada").await;
+        let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
+        let media_file_id = support::create_media_file(&db, source_id, "Am\u{e9}lie 4K.mkv").await;
+        let (amelie_id, amelie) = create_movie(&db, 194, "Am\u{e9}lie").await;
+        // Another file brought it into the Library, so it only gets its date once
+        support::add_to_library(&db, amelie_id).await;
+        let mut changes = Box::pin(context.changes.subscribe(&user));
+
+        media_files::match_by_hand(&context, media_file_id, &BTreeSet::from([amelie]))
+            .await
+            .unwrap();
+
+        // What it offers changed all the same: another file plays it now
+        let change = Change::Availability {
+            content_id: amelie_id,
+        };
+        assert_eq!(changes.next().await, Some(change));
+    }
+
+    #[database_test]
     async fn matches_a_video_to_two_tv_show_episodes(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let source_id = support::create_filesystem_source(&db, MediaType::TvShowEpisode).await;
@@ -745,5 +768,49 @@ mod remove {
             error,
             Err(RemoveMediaFileError::MediaFileNotFound)
         ));
+    }
+
+    #[database_test]
+    async fn tells_every_app_that_a_content_left_the_library(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let context = support::app_context(&db);
+        let user = support::create_user(&db, "ada").await;
+        let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
+        let media_file_id = support::create_media_file(&db, source_id, "Am\u{e9}lie.mkv").await;
+        let (amelie_id, amelie) = create_movie(&db, 194, "Am\u{e9}lie").await;
+        support::hold_part(&db, media_file_id, amelie, 1).await;
+        let mut changes = Box::pin(context.changes.subscribe(&user));
+
+        media_files::remove(&context, media_file_id).await.unwrap();
+
+        // The Movie has no file left: its Play or Request button offers Request once more
+        let change = Change::Availability {
+            content_id: amelie_id,
+        };
+        assert_eq!(changes.next().await, Some(change));
+    }
+
+    #[database_test]
+    async fn says_nothing_while_another_file_holds_the_content(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let context = support::app_context(&db);
+        let user = support::create_user(&db, "ada").await;
+        let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
+        let removed = support::create_media_file(&db, source_id, "Am\u{e9}lie.mkv").await;
+        let kept = support::create_media_file(&db, source_id, "Am\u{e9}lie 4K.mkv").await;
+        let (_, amelie) = create_movie(&db, 194, "Am\u{e9}lie").await;
+        support::hold_part(&db, removed, amelie, 1).await;
+        support::hold_part(&db, kept, amelie, 1).await;
+        let (zodiac_id, _) = create_movie(&db, 1_949, "Zodiac").await;
+        let mut changes = Box::pin(context.changes.subscribe(&user));
+
+        media_files::remove(&context, removed).await.unwrap();
+
+        // The Movie stays in the Library: the stream only has the Change published after it
+        let next_change = Change::Availability {
+            content_id: zodiac_id,
+        };
+        context.changes.publish(next_change, Audience::Everyone);
+        assert_eq!(changes.next().await, Some(next_change));
     }
 }

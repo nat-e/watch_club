@@ -152,7 +152,7 @@ pub async fn import(
             .collect();
         let gone = disk::find_missing_files(folder, no_longer_listed).await?;
         if !gone.is_empty() {
-            removed = store::delete(&context.db, source_id, &gone).await?;
+            removed = store::delete(context, source_id, &gone).await?;
         }
     }
 
