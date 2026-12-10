@@ -6,6 +6,8 @@ Playback says what the Player plays for a Media, and streams its Media Files in 
 
 Play on a Movie's page opens the Player, which asks what to play and gets the Media File with the URL of its stream. Its player then reads the master playlist, which is the User's: it names the Audio Tracks and Text Track Choices in their Locale and marks their Preferred Audio Track and Preferred Text Track as the defaults. Everything below the master playlist belongs to the Media File, and every viewer shares it. The stream's URLs carry a token tied to the User's session, as players send no cookie or header.
 
+The master playlist also says what each Quality needs of a connection, so that the player picks one and switches as the connection changes: the Original's peak comes from the bytes of video its Keyframes hold, which the import read, and a re-encoded Quality's from the rate ffmpeg caps it at.
+
 ```mermaid
 sequenceDiagram
   actor User
