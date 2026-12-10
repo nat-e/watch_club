@@ -36,8 +36,13 @@ function absoluteStreamUrl(path: string): string {
 
 /** Returns the query of what the Player plays for a Media: its Media Files, with their stream URLs. */
 export function playbackQuery(mediaId: string) {
-  // biome-ignore lint/style/useNamingConvention: the API's path parameters are snake_case
-  return queryOptions(getPlaybackOptions({path: {media_id: mediaId}}));
+  return queryOptions({
+    // biome-ignore lint/style/useNamingConvention: the API's path parameters are snake_case
+    ...getPlaybackOptions({path: {media_id: mediaId}}),
+    // Read when the Player opens the Media, and kept while it plays it: each answer carries its own
+    // stream tokens, and reading it again would start the Media File over
+    staleTime: Number.POSITIVE_INFINITY,
+  });
 }
 
 /**
