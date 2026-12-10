@@ -14,7 +14,7 @@ One call per Content would mean forty calls for a page of Browse. Instead, the q
 
 Downloads move on while a User looks at a screen, and other Users request Content. Rather than ask the API again and again, each app opens `GET /api/changes` once, a stream of Server-Sent Events, and keeps it open: the web app while the User is on a signed-in page, the mobile app while it's in front of them.
 
-The server sends a Change for what moved: a kind and an ID, never the data itself, such as "what this Content offers changed". It sends every Change to those it concerns, which is everyone for a download, and one User for the Content Requests they follow. A `ping` every fifteen seconds shows the stream is alive.
+The server sends a Change for what moved: a kind and an ID, never the data itself, such as "what this Content offers changed". It sends every Change to those it concerns: everyone when a download moves on, or when a Content joins or leaves the Library, and one User when they start or stop following a Content Request. A `ping` every fifteen seconds shows the stream is alive.
 
 ## From a Change to a reload
 

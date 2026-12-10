@@ -55,7 +55,7 @@ sequenceDiagram
     Server->>Database: completes the Content Requests that a Source downloaded, whose Content has Media Files, which become Unseen again
     Server-)Web: a Change for each Content whose status moved on, over the Changes stream
   end
-  Web->>Server: GET /api/me/requests/unseen-count, when a Change names a Content
+  Web->>Server: GET /api/me/requests/unseen-count, when WatchClub opens and on each Change
   Server->>Database: counts the User's Unseen Content Requests
   Server-->>Web: the count, beside the link to My Requests
   User->>Web: opens My Requests

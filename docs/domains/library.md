@@ -37,7 +37,7 @@ sequenceDiagram
 
 ## Browse the Library
 
-A User looks through the Library's Content of one Content Type, filtered and sorted. Each page starts after the last Content of the page before, whose place in the order the server reads itself. The web app's URL holds the filters, the sort and the number of pages loaded, which it loads again on Back and reload, so the User lands on the same poster.
+A User looks through the Library's Content of one Content Type, filtered and sorted. Each page starts after the last Content of the page before, whose place in the order the server reads itself. Each poster shows the Play or Request button, which the app reads for the whole page in one call, as [data loading](../data-loading.md) describes. The web app's URL holds the filters, the sort and the number of pages loaded, which it loads again on Back and reload, so the User lands on the same poster.
 
 ```mermaid
 sequenceDiagram
@@ -48,8 +48,9 @@ sequenceDiagram
 
   User->>App: opens Browse, picks a Content Type, filters and a sort
   App->>Server: GET /api/library
-  Server->>Database: reads the first 60 Contents of the type in the Library that match, in the sort's order
+  Server->>Database: reads the first 40 Contents of the type in the Library that match, in the sort's order
   Server-->>App: the page, and the Content the next page starts after
+  App->>Server: GET /api/contents/availability, for the page's Contents
   User->>App: scrolls to the end
   App->>Server: GET /api/library?after={last Content}
   User->>App: opens the filters
