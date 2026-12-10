@@ -3,14 +3,27 @@
  * draw it and leave the rules here.
  */
 import {queryOptions, useQuery} from '@tanstack/react-query';
-import {client, getPlaybackOptions, type Media} from '@watchclub/api';
+import {
+  type Content,
+  type ContentType,
+  client,
+  getPlaybackOptions,
+  type Media,
+  type RecommendedContent,
+} from '@watchclub/api';
+import {useCallback, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
+import {mediaQuery} from '../contents/media';
+import {availabilityQuery} from '../requests/requests';
+
+/** The Content Types the Player plays. TV Shows and Sports Events come with their own tickets */
+const PLAYABLE_CONTENT_TYPES: readonly ContentType[] = ['movie'];
 
 /**
  * Returns the URL a player streams the Media File from: the API's, as the mobile app's player
  * only takes whole URLs, where the web app's reads the server's own path.
  */
-function streamUrl(path: string): string {
+function absoluteStreamUrl(path: string): string {
   const instanceUrl = client.getConfig().baseUrl;
   return instanceUrl === undefined ? path : new URL(path, instanceUrl).toString();
 }
@@ -22,14 +35,16 @@ export function playbackQuery(mediaId: string) {
 }
 
 /**
- * Returns the Media that Play starts from a Content's page: its only one, or a TV Show's first
- * Episode in the Library, specials last. None when the Content has none in the Library.
+ * Returns the Media that Play opens for the Content, or undefined while it loads, for a Content
+ * the Player doesn't play yet, and for one no Media File holds a Part of.
  */
-export function mediaToPlay(media: readonly Media[]): Media | undefined {
-  const inLibrary = media.filter(item => item.is_in_library);
-  // Specials are season 0, which the API lists first
-  const seasons = inLibrary.filter(item => item.group_number !== 0);
-  return seasons[0] ?? inLibrary[0];
+export function useMediaToPlay(content: Content | RecommendedContent): Media | undefined {
+  const {data: availability} = useQuery(availabilityQuery(content.id));
+  const isPlayable =
+    PLAYABLE_CONTENT_TYPES.includes(content.content_type) && availability?.kind === 'in_library';
+  const {data: media} = useQuery({...mediaQuery(content.id), enabled: isPlayable});
+
+  return media === undefined ? undefined : media.find(item => item.is_in_library);
 }
 
 /** What the app does when the Player moves to another Media or closes. */
@@ -40,17 +55,28 @@ export interface PlayerNavigation {
   close: () => void;
 }
 
+/** The stream of the Media File playing: how far it got, and what the Player draws of it. */
+export type PlayerStream =
+  | {status: 'loading'}
+  | {
+      status: 'failed';
+      /** What the Player says when it can't play the Media */
+      message: string;
+    }
+  | {
+      status: 'ready';
+      /** The master playlist of the Media File playing, with its token */
+      url: string;
+    };
+
 /** What the Player shows and does, from `usePlayerPlayback`. */
 export interface PlayerPlayback {
-  status: 'loading' | 'failed' | 'ready';
-  /** The master playlist of the Media File playing, with its token. None until it loads */
-  streamUrl?: string;
+  /** The stream to play, while it loads, once it's ready, and when it can't be played */
+  stream: PlayerStream;
   /** Such as "Friends" */
   title: string;
   /** Such as "S06E15 · Part 2", or none for a Movie */
   subtitle: string | null;
-  /** What the Player says when it can't play the Media */
-  errorMessage: string;
   /** Plays what comes after the Media File that ended, or closes the Player */
   handleMediaFileEnded: () => void;
 }
@@ -66,12 +92,67 @@ export function usePlayerPlayback(mediaId: string, navigation: PlayerNavigation)
   const mediaFile = playback.data?.media_files[0];
 
   return {
-    status: playback.isPending ? 'loading' : mediaFile ? 'ready' : 'failed',
-    streamUrl: mediaFile && streamUrl(mediaFile.stream_url),
+    stream: playerStream(
+      playback.isPending,
+      t($ => $.core.player.playFailed),
+      mediaFile === undefined ? undefined : absoluteStreamUrl(mediaFile.stream_url),
+    ),
     title: playback.data?.content.title ?? '',
     subtitle: null,
-    errorMessage: t($ => $.core.player.playFailed),
     // A Movie plays as one file: the Player closes when it ends
     handleMediaFileEnded: navigation.close,
   };
+}
+
+/**
+ * Returns the stream the Player draws: the Media File's once the Playback names it, and the error
+ * when it names none, such as a Media no Media File holds a Part of.
+ */
+function playerStream(isLoading: boolean, failureMessage: string, url?: string): PlayerStream {
+  if (isLoading) {
+    return {status: 'loading'};
+  }
+  return url === undefined ? {status: 'failed', message: failureMessage} : {status: 'ready', url};
+}
+
+/** What the Player does after an error stops the video, from `useStreamRetry`. */
+export interface StreamRetry {
+  /** How many times an error made the Player reload the stream: 0, then 1 */
+  count: number;
+  /** Where the video stopped, in seconds, which a reloaded stream plays from */
+  resumeAt: number;
+  /** Whether the Player shows the error, which a reload didn't get past */
+  hasFailed: boolean;
+  /** Remembers where the video is, so that a reload picks it up there */
+  handleProgress: (position: number) => void;
+  /** Reloads the stream once from where it stopped, then shows the error */
+  handleError: () => void;
+}
+
+/**
+ * Returns what the Player does when an error stops the video: it reloads the stream once from
+ * where it stopped, then shows the error. The app only reloads its own player, when `count` goes
+ * up.
+ */
+export function useStreamRetry(): StreamRetry {
+  const [reload, setReload] = useState({count: 0, resumeAt: 0});
+  const [hasFailed, setHasFailed] = useState(false);
+  // Where the video plays, which changes too often to draw
+  const position = useRef(0);
+  const reloads = useRef(0);
+
+  const handleProgress = useCallback((seconds: number) => {
+    position.current = seconds;
+  }, []);
+
+  const handleError = useCallback(() => {
+    if (reloads.current > 0) {
+      setHasFailed(true);
+      return;
+    }
+    reloads.current += 1;
+    setReload({count: reloads.current, resumeAt: position.current});
+  }, []);
+
+  return {...reload, hasFailed, handleProgress, handleError};
 }

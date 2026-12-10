@@ -1,7 +1,8 @@
-import {usePlayerPlayback} from '@watchclub/core/playback/player';
+import {usePlayerPlayback, useStreamRetry} from '@watchclub/core/playback/player';
 import {useEventListener} from 'expo';
 import {useVideoPlayer, VideoView} from 'expo-video';
-import {useEffect, useRef, useState} from 'react';
+import {useEffect} from 'react';
+import {useTranslation} from 'react-i18next';
 import {ActivityIndicator, Text, View} from 'react-native';
 
 /**
@@ -22,72 +23,52 @@ export function Player({
 }) {
   const playback = usePlayerPlayback(mediaId, {openMedia: onOpenMedia, close: onClose});
 
-  if (playback.streamUrl === undefined) {
-    return (
-      <View className="flex-1 items-center justify-center bg-black px-group">
-        {playback.status === 'failed' ? (
-          <Text className="text-center text-sm text-white/70">{playback.errorMessage}</Text>
-        ) : (
-          <ActivityIndicator color="white" />
-        )}
-      </View>
-    );
+  if (playback.stream.status === 'ready') {
+    return <Stream streamUrl={playback.stream.url} onEnded={playback.handleMediaFileEnded} />;
   }
 
   return (
-    <Stream
-      streamUrl={playback.streamUrl}
-      errorMessage={playback.errorMessage}
-      onEnded={playback.handleMediaFileEnded}
-    />
+    <View className="flex-1 items-center justify-center bg-black px-group">
+      {playback.stream.status === 'failed' ? (
+        <Text className="text-center text-sm text-white/70">{playback.stream.message}</Text>
+      ) : (
+        <ActivityIndicator color="white" />
+      )}
+    </View>
   );
 }
 
 /** The video itself, which expo-video plays from the Media File's master playlist. */
-function Stream({
-  streamUrl,
-  errorMessage,
-  onEnded,
-}: {
-  streamUrl: string;
-  errorMessage: string;
-  onEnded: () => void;
-}) {
-  const [hasFailed, setHasFailed] = useState(false);
-  // A reload plays the stream again from where it stopped, which an error gets one of
-  const hasReloaded = useRef(false);
-  const stoppedAt = useRef(0);
+function Stream({streamUrl, onEnded}: {streamUrl: string; onEnded: () => void}) {
+  const {t} = useTranslation('core');
+  const retry = useStreamRetry();
 
   const player = useVideoPlayer(streamUrl, video => {
     video.play();
   });
 
-  useEventListener(player, 'statusChange', ({status, error}) => {
-    if (status !== 'error') {
-      return;
+  useEventListener(player, 'statusChange', ({status}) => {
+    if (status === 'error') {
+      retry.handleError();
     }
-    if (hasReloaded.current) {
-      setHasFailed(true);
-      return;
-    }
-    hasReloaded.current = true;
-    stoppedAt.current = player.currentTime;
-    player.replaceAsync(streamUrl).then(
-      () => {
-        player.currentTime = stoppedAt.current;
-        player.play();
-      },
-      () => setHasFailed(true),
-    );
-    console.warn('the Player reloads the stream', error?.message);
+  });
+
+  useEventListener(player, 'timeUpdate', ({currentTime}) => {
+    retry.handleProgress(currentTime);
   });
 
   useEventListener(player, 'playToEnd', onEnded);
 
+  // A reload plays the stream again from where it stopped, which an error gets one of
   useEffect(() => {
-    // The audio and subtitle menus only hold the tracks the stream names, which it loads first
-    player.audioMixingMode = 'auto';
-  }, [player]);
+    if (retry.count === 0) {
+      return;
+    }
+    player.replaceAsync(streamUrl).then(() => {
+      player.currentTime = retry.resumeAt;
+      player.play();
+    }, retry.handleError);
+  }, [player, streamUrl, retry.count, retry.resumeAt, retry.handleError]);
 
   return (
     <View className="flex-1 bg-black">
@@ -98,11 +79,11 @@ function Stream({
         allowsPictureInPicture={false}
         contentFit="contain"
       />
-      {hasFailed && (
+      {retry.hasFailed ? (
         <Text className="absolute inset-x-0 bottom-24 px-group text-center text-sm text-white">
-          {errorMessage}
+          {t($ => $.core.player.playFailed)}
         </Text>
-      )}
+      ) : null}
     </View>
   );
 }

@@ -2,8 +2,7 @@ import {useMutation, useQuery} from '@tanstack/react-query';
 import {Link} from '@tanstack/react-router';
 import type {Content, ContentRequestStatus, RecommendedContent} from '@watchclub/api';
 import {usePlayLabel} from '@watchclub/core/contents/content';
-import {mediaQuery} from '@watchclub/core/contents/media';
-import {mediaToPlay} from '@watchclub/core/playback/player';
+import {useMediaToPlay} from '@watchclub/core/playback/player';
 import {
   availabilityQuery,
   contentRequestMutation,
@@ -37,11 +36,7 @@ export function PlayOrRequestButton({
 }) {
   const {t} = useTranslation('core');
   const {data: availability} = useQuery(availabilityQuery(content.id));
-  // The Media to play, which only a Content in the Library has
-  const {data: media} = useQuery({
-    ...mediaQuery(content.id),
-    enabled: availability?.kind === 'in_library' && content.content_type !== 'book',
-  });
+  const mediaToPlay = useMediaToPlay(content);
   const request = useMutation(contentRequestMutation);
   const playLabel = usePlayLabel(content.content_type);
   const requestSentMessage = useRequestSentMessage(content.title, content.content_type);
@@ -55,9 +50,8 @@ export function PlayOrRequestButton({
     case 'requested':
       return <RequestProgress title={content.title} status={availability.status} size={size} />;
     case 'in_library': {
-      // Reading a Book isn't built yet, and a Content whose Media are still loading can't play
-      const toPlay = media === undefined ? undefined : mediaToPlay(media);
-      if (content.content_type === 'book' || toPlay === undefined) {
+      // Reading a Book isn't built yet, and only a Movie plays so far
+      if (mediaToPlay === undefined) {
         return (
           <Button {...buttonProps} {...labelOfIcon(playLabel)} emphasis disabled>
             {content.content_type === 'book' ? <BookOpenIcon /> : <PlayIcon />}
@@ -70,7 +64,7 @@ export function PlayOrRequestButton({
           {...buttonProps}
           {...labelOfIcon(playLabel)}
           emphasis
-          render={<Link to="/watch/$id" params={{id: toPlay.id}} />}
+          render={<Link to="/watch/$id" params={{id: mediaToPlay.id}} />}
         >
           <PlayIcon />
           {size !== 'icon' && playLabel}

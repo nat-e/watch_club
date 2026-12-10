@@ -8,8 +8,7 @@ import {
 import {useMutation, useQuery} from '@tanstack/react-query';
 import type {Content, ContentRequestStatus, RecommendedContent} from '@watchclub/api';
 import {usePlayLabel} from '@watchclub/core/contents/content';
-import {mediaQuery} from '@watchclub/core/contents/media';
-import {mediaToPlay} from '@watchclub/core/playback/player';
+import {useMediaToPlay} from '@watchclub/core/playback/player';
 import {
   availabilityQuery,
   contentRequestMutation,
@@ -34,11 +33,7 @@ import {RequestStatusSymbol} from '@/components/requests/request-status';
 export function PlayOrRequestButton({content}: {content: Content | RecommendedContent}) {
   const {t} = useTranslation('core');
   const {data: availability} = useQuery(availabilityQuery(content.id));
-  // The Media to play, which only a Content in the Library has
-  const {data: media} = useQuery({
-    ...mediaQuery(content.id),
-    enabled: availability?.kind === 'in_library' && content.content_type !== 'book',
-  });
+  const mediaToPlay = useMediaToPlay(content);
   const request = useMutation(contentRequestMutation);
   const playLabel = usePlayLabel(content.content_type);
   const requestSentMessage = useRequestSentMessage(content.title, content.content_type);
@@ -46,19 +41,18 @@ export function PlayOrRequestButton({content}: {content: Content | RecommendedCo
   switch (availability?.kind) {
     case 'requested':
       return <RequestProgress title={content.title} status={availability.status} />;
-    case 'in_library': {
-      // Reading a Book isn't built yet, and a Content whose Media are still loading can't play
-      const toPlay = content.content_type === 'book' || !media ? undefined : mediaToPlay(media);
+    case 'in_library':
+      // Reading a Book isn't built yet, and only a Movie plays so far
       return (
         <MainButton
           label={playLabel}
           onPress={
-            toPlay &&
-            (() => router.push({pathname: '/watch/[mediaId]', params: {mediaId: toPlay.id}}))
+            mediaToPlay === undefined
+              ? undefined
+              : () => router.push({pathname: '/watch/[mediaId]', params: {mediaId: mediaToPlay.id}})
           }
         />
       );
-    }
     case 'requestable':
       return (
         <MainButton
