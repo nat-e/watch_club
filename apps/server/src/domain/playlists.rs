@@ -8,6 +8,10 @@
 //!
 //! Each User starts with To Watch, a Playlist without a name, which the apps name in the User's
 //! language: the server holds no interface text.
+//!
+//! A rare race is accepted rather than prevented with row locks: a User whose access changes in the
+//! moment between its check and their change of the Playlist's Contents still makes that change.
+//! Sharing locks the Playlist, so that two shares at once each replace the whole set in turn.
 
 use std::{
     collections::HashMap,
@@ -751,6 +755,19 @@ pub async fn share(
     let (user_ids, levels): (Vec<UserId>, Vec<PlaylistAccess>) = accesses.into_iter().unzip();
 
     let mut transaction = db.begin().await.context("failed to start a transaction")?;
+    // Until the commit, so that another share waits for this one rather than mixing with it
+    let locked = sqlx::query!(
+        "SELECT FROM playlists WHERE id = $1 FOR UPDATE",
+        playlist_id as PlaylistId,
+    )
+    .with_operation("SELECT", "playlists")
+    .fetch_optional(&mut transaction)
+    .await
+    .context("failed to lock a Playlist")?;
+    if locked.is_none() {
+        return Err(SharePlaylistError::PlaylistNotFound);
+    }
+
     sqlx::query!(
         "DELETE FROM playlist_accesses WHERE playlist_id = $1 AND NOT (user_id = ANY($2))",
         playlist_id as PlaylistId,
@@ -761,7 +778,7 @@ pub async fn share(
     .await
     .context("failed to take away a Playlist Access")?;
 
-    // The foreign keys reject an unknown User, or a Playlist deleted meanwhile
+    // The foreign key rejects an unknown User
     let shared = sqlx::query!(
         r#"
         INSERT INTO playlist_accesses (playlist_id, user_id, access)
@@ -781,11 +798,6 @@ pub async fn share(
             if error.constraint() == Some("playlist_accesses_user_id_fkey") =>
         {
             return Err(SharePlaylistError::UnknownUser);
-        }
-        Err(sqlx::Error::Database(error))
-            if error.constraint() == Some("playlist_accesses_playlist_id_fkey") =>
-        {
-            return Err(SharePlaylistError::PlaylistNotFound);
         }
         other => other.context("failed to give a Playlist Access")?,
     };
