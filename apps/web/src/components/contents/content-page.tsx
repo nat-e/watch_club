@@ -6,7 +6,7 @@ import {
   creditedPeople,
   initials,
   LONG_OVERVIEW_LENGTH,
-  useContentFacts,
+  useContentDetails,
   useCreditedPeopleHeading,
   useCreditRole,
   useGenreNames,
@@ -193,7 +193,7 @@ function BackLink() {
 }
 
 /**
- * The poster, the title, its facts, its genres, the overview and the actions, on the dimmed
+ * The poster, the title, its details, its genres, the overview and the actions, on the dimmed
  * backdrop, which runs under the bar. Centered on phones, beside the poster on wide screens.
  */
 function ContentHeader({
@@ -222,7 +222,7 @@ function ContentHeader({
             >
               {content.title}
             </h1>
-            <Facts content={content} />
+            <Details content={content} />
           </div>
           {content.genres.length > 0 && (
             <ul className="flex flex-wrap justify-center gap-1 @3xl:justify-start">
@@ -254,46 +254,46 @@ function ContentHeader({
  * rating, which opens the Content on TMDB. A Sports Event shows its day and league: "April 13,
  * 2024 · Sports event · UFC".
  */
-function Facts({content}: {content: Content}) {
+function Details({content}: {content: Content}) {
   const {t} = useTranslation('core');
-  const facts = useContentFacts(content);
-  const languageLabel = facts.originalLanguage
-    ? t($ => $.core.contents.originalLanguage, {language: facts.originalLanguage.name})
+  const details = useContentDetails(content);
+  const languageLabel = details.originalLanguage
+    ? t($ => $.core.contents.originalLanguage, {language: details.originalLanguage.name})
     : '';
 
   const items: ReactNode[] = [];
-  if (facts.originalLanguage || facts.date) {
+  if (details.originalLanguage || details.date) {
     items.push(
       <span className="inline-flex items-center gap-1">
-        {facts.originalLanguage && (
+        {details.originalLanguage && (
           <span
             role="img"
             aria-label={languageLabel}
             title={languageLabel}
             className="text-base leading-none"
           >
-            {facts.originalLanguage.flag}
+            {details.originalLanguage.flag}
           </span>
         )}
-        {facts.date}
+        {details.date}
       </span>,
     );
   }
-  items.push(<span>{facts.contentType}</span>);
-  if (facts.detail) {
-    items.push(<span>{facts.detail}</span>);
+  items.push(<span>{details.contentType}</span>);
+  if (details.detail) {
+    items.push(<span>{details.detail}</span>);
   }
-  if (facts.rating) {
+  if (details.rating) {
     const rating = (
       <span className="inline-flex items-center gap-1 font-semibold">
         <StarIcon className="size-4 fill-current text-warning" />
-        {facts.rating}
+        {details.rating}
       </span>
     );
     items.push(
-      facts.ratingUrl ? (
+      details.ratingUrl ? (
         <a
-          href={facts.ratingUrl}
+          href={details.ratingUrl}
           target="_blank"
           rel="noopener noreferrer"
           title={t($ => $.core.contents.seeOnTmdb)}
@@ -311,7 +311,7 @@ function Facts({content}: {content: Content}) {
   return (
     <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-sm text-muted-foreground @3xl:justify-start">
       {items.map((item, index) => (
-        // The facts keep their order, and have no ID
+        // The details keep their order, and have no ID
         // biome-ignore lint/suspicious/noArrayIndexKey: see above
         <Fragment key={index}>
           {/* i18next-instrument-ignore: a separator, the same in every language */}

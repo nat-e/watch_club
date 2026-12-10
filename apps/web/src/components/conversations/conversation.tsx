@@ -15,7 +15,7 @@ import {
 import {
   isGroup,
   useRecommendedBy,
-  useRecommendedContentFacts,
+  useRecommendedContentDetails,
   useUserName,
 } from '@watchclub/core/conversations/words';
 import {formatRelativeTime} from '@watchclub/core/l10n';
@@ -185,7 +185,7 @@ function Hero({
   playRef: RefObject<HTMLSpanElement | null>;
 }) {
   const {t, i18n} = useTranslation('core');
-  const contentFacts = useRecommendedContentFacts();
+  const contentDetails = useRecommendedContentDetails();
   const {content} = conversation;
   const {recommendation} = thread;
 
@@ -221,7 +221,9 @@ function Hero({
               {content.title}
             </Link>
           </h2>
-          <span className="text-sm text-muted-foreground">{contentFacts(content).join(' · ')}</span>
+          <span className="text-sm text-muted-foreground">
+            {contentDetails(content).join(' · ')}
+          </span>
         </div>
         {recommendation.text !== null && (
           <RecommendationText text={recommendation.text} className="max-w-readable text-lg" />

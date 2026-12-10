@@ -1,6 +1,6 @@
 import {Link} from '@tanstack/react-router';
 import type {ExternalContentId, Image} from '@watchclub/api';
-import type {PosterFacts} from '@watchclub/core/contents/content';
+import type {PosterDetails} from '@watchclub/core/contents/content';
 import {cn} from 'cn';
 import {StarIcon} from 'lucide-react';
 import {type ReactNode, useCallback, useEffect, useId, useState} from 'react';
@@ -61,7 +61,7 @@ function useTapToReveal(): TapToReveal {
 
 /**
  * A Content's poster that opens its page, as the Phoenix app's poster card: its title shows on
- * hover or focus, over a shade, with its `facts` when given: its rating, original language and
+ * hover or focus, over a shade, with its `details` when given: its rating, original language and
  * year, and its `actionButton`, such as its Play or Request button. A new one is ringed, with a New
  * badge. `width` is the widest it shows, in pixels, for the browser to download the smallest sharp
  * size; its parent sets its width.
@@ -72,13 +72,13 @@ function useTapToReveal(): TapToReveal {
 export function PosterCard({
   content,
   width,
-  facts,
+  details,
   actionButton,
   isNew = false,
 }: {
   content: PosterCardContent;
   width: number;
-  facts?: PosterFacts;
+  details?: PosterDetails;
   actionButton?: ReactNode;
   isNew?: boolean;
 }) {
@@ -108,7 +108,7 @@ export function PosterCard({
         className="absolute inset-0 flex flex-col justify-end gap-related rounded-lg bg-linear-to-t from-black/90 via-black/60 to-transparent p-related opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100 group-data-revealed:opacity-100"
       >
         <span className="line-clamp-3 text-sm font-semibold text-white">{content.title}</span>
-        {facts && <FactsLine facts={facts} />}
+        {details && <DetailsLine details={details} />}
       </span>
       {/* The link reads the badge */}
       <Link
@@ -137,28 +137,28 @@ export function PosterCard({
   );
 }
 
-/** "★ 7.9 🇫🇷 2001", each fact when the Content has it, on the shade. */
-function FactsLine({facts}: {facts: PosterFacts}) {
+/** "★ 7.9 🇫🇷 2001", each detail when the Content has it, on the shade. */
+function DetailsLine({details}: {details: PosterDetails}) {
   const {t} = useTranslation('core');
   return (
     <span className="flex items-center gap-related text-xs text-white/80">
-      {facts.rating && (
+      {details.rating && (
         <span className="inline-flex items-center gap-tight font-semibold text-white">
           <StarIcon className="size-3.5 fill-current text-warning" />
-          {facts.rating}
+          {details.rating}
         </span>
       )}
-      {facts.originalLanguage && (
+      {details.originalLanguage && (
         <span
           title={t($ => $.core.contents.originalLanguage, {
-            language: facts.originalLanguage.name,
+            language: details.originalLanguage.name,
           })}
           className="text-base leading-none"
         >
-          {facts.originalLanguage.flag}
+          {details.originalLanguage.flag}
         </span>
       )}
-      {facts.date && <span>{facts.date}</span>}
+      {details.date && <span>{details.date}</span>}
     </span>
   );
 }

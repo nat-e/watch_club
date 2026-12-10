@@ -124,7 +124,7 @@ export function useSearchHint(scope: SearchScope): string {
 }
 
 /**
- * Returns the facts a search result shows after its Content Type, when it has them: a Sports
+ * Returns the details a search result shows after its Content Type, when it has them: a Sports
  * Event's day, as `language`, such as `fr-FR`, writes it, or the year of other Content, then its
  * creators, such as a Book's authors or a Sports Event's league.
  */

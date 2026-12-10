@@ -1,5 +1,5 @@
 import type {ContentType} from '@watchclub/api';
-import {posterFacts} from '@watchclub/core/contents/content';
+import {posterDetails} from '@watchclub/core/contents/content';
 import {type Library, useEmptyLibraryText} from '@watchclub/core/library/browse';
 import {FunnelXIcon, TriangleAlertIcon} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
@@ -83,7 +83,7 @@ export function LibraryPosters({
             <PosterCard
               content={content}
               width={POSTER_WIDTH}
-              facts={posterFacts(content, i18n.language)}
+              details={posterDetails(content, i18n.language)}
               actionButton={<PlayOrRequestButton content={content} size="poster" />}
             />
           </li>

@@ -13,7 +13,7 @@ import {
 } from '@watchclub/core/conversations/thread';
 import {
   isGroup,
-  useRecommendedContentFacts,
+  useRecommendedContentDetails,
   useUserName,
 } from '@watchclub/core/conversations/words';
 import {Stack} from 'expo-router';
@@ -180,7 +180,7 @@ function RecommendationHeader({
   thread: Thread;
 }) {
   const {t, i18n} = useTranslation('core');
-  const contentFacts = useRecommendedContentFacts();
+  const contentDetails = useRecommendedContentDetails();
   const {content} = conversation;
   const {recommendation} = thread;
 
@@ -229,7 +229,7 @@ function RecommendationHeader({
           </Text>
         </Pressable>
         <Text className="text-center text-sm text-muted-foreground">
-          {contentFacts(content).join(' · ')}
+          {contentDetails(content).join(' · ')}
         </Text>
       </View>
       {recommendation.text !== null && (

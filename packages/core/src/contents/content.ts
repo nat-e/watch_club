@@ -40,10 +40,10 @@ export function useContentTypeNames(): Record<ContentType, string> {
 }
 
 /**
- * The facts a Content's poster shows when the User points at it, as the app's language writes them,
- * or null when the Content doesn't have them.
+ * The details a Content's poster shows when the User points at it, as the app's language writes
+ * them, or null when the Content doesn't have them.
  */
-export interface PosterFacts {
+export interface PosterDetails {
   /** Its original language's name, and the flag of the country that speaks it most */
   originalLanguage: LanguageFacts | null;
   /** The year it came out, or the day a Sports Event takes place */
@@ -53,10 +53,10 @@ export interface PosterFacts {
 }
 
 /**
- * The facts a Content's page shows under its title, as the app's language writes them, or null
+ * The details a Content's page shows under its title, as the app's language writes them, or null
  * when the Content doesn't have them: its poster's, and more.
  */
-export interface ContentFacts extends PosterFacts {
+export interface ContentDetails extends PosterDetails {
   contentType: string;
   /** A Movie's runtime, a TV Show's number of seasons, or a Sports Event's league */
   detail: string | null;
@@ -64,8 +64,8 @@ export interface ContentFacts extends PosterFacts {
   ratingUrl: string | null;
 }
 
-/** A Content, as its poster's facts come from it. */
-interface PosterFactsContent {
+/** A Content, as its poster's details come from it. */
+interface PosterDetailsContent {
   // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
   content_type: ContentType;
   release_date: string | null;
@@ -74,8 +74,8 @@ interface PosterFactsContent {
   // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
 }
 
-/** Returns the facts a Content's poster shows, in `language`, such as `fr-FR`. */
-export function posterFacts(content: PosterFactsContent, language: string): PosterFacts {
+/** Returns the details a Content's poster shows, in `language`, such as `fr-FR`. */
+export function posterDetails(content: PosterDetailsContent, language: string): PosterDetails {
   return {
     originalLanguage:
       content.original_language === null
@@ -89,8 +89,8 @@ export function posterFacts(content: PosterFactsContent, language: string): Post
   };
 }
 
-/** Returns the facts a Content's page shows under its title. */
-export function useContentFacts(content: Content): ContentFacts {
+/** Returns the details a Content's page shows under its title. */
+export function useContentDetails(content: Content): ContentDetails {
   const {t, i18n} = useTranslation('core');
   const contentTypeNames = useContentTypeNames();
   const formatRuntime = useFormatRuntime();
@@ -106,7 +106,7 @@ export function useContentFacts(content: Content): ContentFacts {
   }
 
   return {
-    ...posterFacts(content, language),
+    ...posterDetails(content, language),
     contentType: contentTypeNames[content.content_type],
     detail,
     ratingUrl: tmdbUrl(content),
@@ -149,7 +149,7 @@ export function useGenreNames(): Record<Genre, string> {
 
 /**
  * Returns the people of a Content's credits, which its page shows in a row: a Movie's or a TV
- * Show's cast, or a Book's authors. A Sports Event's league is in its facts instead.
+ * Show's cast, or a Book's authors. A Sports Event's league is in its details instead.
  */
 export function creditedPeople(credits: readonly Credit[]): Credit[] {
   return credits.filter(credit => credit.kind !== 'league');
@@ -181,7 +181,7 @@ export function useCreditRole(): (credit: Credit) => string | null {
         return t($ => $.core.contents.creditKinds.narrator);
       case 'artist':
         return t($ => $.core.contents.creditKinds.artist);
-      // In a Sports Event's facts, rather than in a row
+      // In a Sports Event's details, rather than in a row
       case 'league':
         return null;
     }
