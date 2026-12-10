@@ -66,7 +66,7 @@ struct AvailabilityParams {
     content_ids: Vec<ContentId>,
 }
 
-// The apps read the limit from this document, so it has to be the one the API keeps to
+// The apps check what they ask for against this document's limit, so it has to be the API's
 const _: () = assert!(requests::MAX_AVAILABILITY_CONTENTS == 100);
 
 /// Returns My Requests: the Content Requests the signed-in User follows, with their Content's title

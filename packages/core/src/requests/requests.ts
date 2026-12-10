@@ -15,14 +15,12 @@ import * as api from '@watchclub/api';
 import {useTranslation} from 'react-i18next';
 import {longDate, usePlayLabel} from '../contents/content';
 
-/** The most Contents the API answers about in one call: it refuses a longer one. */
-export const MAX_AVAILABILITIES_PER_CALL = 100;
-
 /**
- * The Contents one call asks about: half of what the API allows, which keeps its URL around 2.4 kB
- * and splits a burst, such as a page of posters, into calls of the same size.
+ * The Contents one call asks about, under the limit the API's document gives `content_ids`: it
+ * keeps the URL around 2.4 kB, and splits a burst, such as a page of posters, into calls of the
+ * same size.
  */
-const CONTENTS_PER_CALL = MAX_AVAILABILITIES_PER_CALL / 2;
+export const CONTENTS_PER_CALL = 50;
 
 /** Returns the key of the query of what a Content's Play or Request button offers. */
 export function availabilityKey(contentId: string) {
@@ -65,6 +63,10 @@ function availabilityBatcher(queryClient: QueryClient): AsyncBatcher<Availabilit
   return batcher;
 }
 
+/**
+ * Returns a batcher that asks the API about the Contents of one tick in one call, and hands each
+ * button waiting for one its own answer, or the call's failure.
+ */
 function createAvailabilityBatcher(): AsyncBatcher<AvailabilityRequest> {
   return new AsyncBatcher<AvailabilityRequest>(
     async requests => {
@@ -165,6 +167,9 @@ export interface RequestableContent {
 /** What a Content's Play or Request button offers the User. */
 export type PlayOrRequest = PlayOffer | RequestOffer | RequestedOffer;
 
+/** What a Play or Request button does when the User presses it, and what to tell them after. */
+export type OfferAction = () => Promise<RequestMessage>;
+
 /** Play the Content, which is in the Library, or Read it for a Book. */
 export interface PlayOffer {
   kind: 'play';
@@ -172,6 +177,8 @@ export interface PlayOffer {
   label: string;
   /** The action and the Content's title, for a button that shows only its icon */
   labelWithTitle: string;
+  /** Null until Users can play Media, so the button shows as disabled */
+  action: null;
 }
 
 /** Request the Content, or nothing to do while the app loads what it offers. */
@@ -186,7 +193,7 @@ export interface RequestOffer {
    * Content offers, while it's sending the request, and for the Content Types nobody can request
    * yet: the button then shows as disabled.
    */
-  request: (() => Promise<RequestMessage>) | null;
+  action: OfferAction | null;
 }
 
 /** How far the Content Request the User follows got. */
@@ -200,6 +207,8 @@ export interface RequestedOffer {
   labelWithTitle: string;
   /** How much is downloaded, from 0 to 100, or null while there's nothing to show */
   percent: number | null;
+  /** The percentage as the User reads it, such as "52%", while a Source downloads it */
+  percentText: string | null;
   /** Whether it stopped on its own: the download failed, or the Content isn't out yet */
   isStuck: boolean;
 }
@@ -227,7 +236,8 @@ export function usePlayOrRequest(content: RequestableContent): PlayOrRequest {
     t($ => $.core.contents.actionOnContent, {action, title: content.title});
 
   if (availability?.kind === 'in_library') {
-    return {kind: 'play', label: playLabel, labelWithTitle: withTitle(playLabel)};
+    // Playing is WC-167: the button has nothing to do yet
+    return {kind: 'play', label: playLabel, labelWithTitle: withTitle(playLabel), action: null};
   }
 
   if (availability?.kind === 'requested') {
@@ -240,6 +250,10 @@ export function usePlayOrRequest(content: RequestableContent): PlayOrRequest {
       labelWithTitle: t($ => $.core.contents.requestStatus, {title: content.title, status: words}),
       // Full while WatchClub imports it: the download is over
       percent: status.kind === 'importing' ? 100 : downloadedPercent(status),
+      percentText:
+        status.kind === 'downloading'
+          ? t($ => $.core.contents.percent, {percent: status.percent})
+          : null,
       isStuck: status.kind === 'failed' || status.kind === 'not_released',
     };
   }
@@ -250,14 +264,14 @@ export function usePlayOrRequest(content: RequestableContent): PlayOrRequest {
     kind: 'request',
     label: requestLabel,
     labelWithTitle: withTitle(requestLabel),
-    request: canRequest
+    action: canRequest
       ? async () => {
           try {
             await requestContent.mutateAsync(content.id);
-            return {isSent: true, text: sentMessage};
           } catch {
             return {isSent: false, text: t($ => $.core.contents.requestFailed)};
           }
+          return {isSent: true, text: sentMessage};
         }
       : null,
   };
