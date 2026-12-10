@@ -13,9 +13,11 @@ use std::process::Command;
 
 use secrecy::ExposeSecret;
 use sqlx::postgres::PgBindIterExt;
+use tokio_util::sync::CancellationToken;
 use watch_club::{
     AppContext, AppsSentry,
     api_client::HttpClient,
+    changes::Changes,
     db::Pool,
     domain::{
         accounts::{
@@ -106,6 +108,7 @@ pub fn app_context_with(db: &Pool, metadata_providers: MetadataProviders) -> App
         metadata_providers,
         encryption_key: encryption_key(),
         http_client: http_client(),
+        changes: Changes::new(CancellationToken::new()),
     }
 }
 

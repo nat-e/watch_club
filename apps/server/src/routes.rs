@@ -2,6 +2,7 @@
 //! on every other path.
 
 mod auth;
+mod changes;
 mod contents;
 mod conversations;
 mod health;
@@ -42,6 +43,7 @@ pub(crate) fn routes() -> OpenApiRouter<AppContext> {
         .merge(invitations::routes())
         .merge(password_reset::routes())
         .merge(search::routes())
+        .merge(changes::routes())
         .merge(contents::routes())
         .merge(conversations::routes())
         .merge(library::routes())

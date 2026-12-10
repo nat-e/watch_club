@@ -1,0 +1,63 @@
+//! The Changes stream, which tells an app what to reload, as Server-Sent Events.
+
+use std::{convert::Infallible, time::Duration};
+
+use axum::{
+    extract::State,
+    response::{
+        IntoResponse,
+        sse::{Event, KeepAlive, Sse},
+    },
+};
+use futures_util::StreamExt as _;
+use utoipa_axum::{router::OpenApiRouter, routes};
+
+use crate::{
+    AppContext,
+    changes::{Change, Changes},
+    domain::accounts::users::CurrentUser,
+};
+
+/// The time without a Change after which the stream sends a `ping`, which the apps' watchdog waits
+/// for to tell a quiet stream from a broken one
+const PING_EVERY: Duration = Duration::from_secs(15);
+
+pub(super) fn routes() -> OpenApiRouter<AppContext> {
+    OpenApiRouter::new().routes(routes!(stream_changes))
+}
+
+/// Streams what changes for the signed-in User, so that their app reloads what a Change names.
+/// Each `message` event carries a Change, and a `ping` event every 15 seconds shows that the
+/// stream is alive.
+///
+/// It ends when the server stops, or when the app falls so far behind that Changes were dropped:
+/// the app then opens another stream, and reloads what it shows.
+#[utoipa::path(
+    get,
+    path = "/changes",
+    responses(
+        (status = OK, body = Change, content_type = "text/event-stream", description = "The Changes for the User, one `message` event each, until the stream ends"),
+    ),
+    security(("session_cookie" = []), ("session_token" = [])),
+)]
+async fn stream_changes(
+    State(changes): State<Changes>,
+    current_user: CurrentUser,
+) -> impl IntoResponse {
+    let events = changes.subscribe(&current_user).map(|change| {
+        let event = Event::default()
+            .json_data(change)
+            .expect("a Change is JSON");
+        Ok::<_, Infallible>(event)
+    });
+    // A `ping` event rather than the comment EventSource keeps to itself
+    let ping = KeepAlive::new()
+        .interval(PING_EVERY)
+        .event(Event::default().event("ping").data(""));
+
+    // Asks nginx, which self-hosters often put in front of the server, to send each event as it
+    // comes rather than buffer the response. Nothing compresses the stream either: Android's
+    // `expo/fetch` holds small compressed chunks back
+    let headers = [("x-accel-buffering", "no")];
+    (headers, Sse::new(events).keep_alive(ping))
+}

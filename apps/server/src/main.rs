@@ -38,7 +38,7 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     cancel_on_signals(shutdown.clone()).context("failed to listen for shutdown signals")?;
 
     let port = config.port;
-    let context = AppContext::new(config, db.clone(), http_client)?;
+    let context = AppContext::new(config, db.clone(), http_client, shutdown.clone())?;
     let runner = tokio::spawn(jobs::run(context.clone(), shutdown.clone()));
     tracing::event!(
         name: "server.started",

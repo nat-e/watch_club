@@ -22,8 +22,9 @@ use crate::{
     AppContext,
     db::{Pool, Transaction},
     domain::{
-        contents::{MediaId, MediaType, matching::MatchedPart},
+        contents::{ContentId, MediaId, MediaType, matching::MatchedPart},
         library::tracks::{HdrFormat, TextTrack, VideoContents},
+        requests,
         sources::SourceId,
     },
 };
@@ -335,7 +336,7 @@ pub(super) async fn save(
                 .map(move |part| (file_id, part))
         })
         .collect();
-    save_parts(&mut transaction, &new_parts).await?;
+    let saved_parts = save_parts(&mut transaction, &new_parts).await?;
     save_tracks(&mut transaction, &saved).await?;
     let subtitle_files_removed = save_subtitle_files(&mut transaction, &saved).await?;
 
@@ -343,6 +344,9 @@ pub(super) async fn save(
         .commit()
         .await
         .context("failed to save the Media Files")?;
+
+    // Their Play or Request button now offers Play
+    requests::publish_availability_changes(context, &saved_parts.contents_joining_library);
     Ok(subtitle_files_removed)
 }
 
@@ -410,9 +414,12 @@ pub async fn match_by_hand(
         .iter()
         .map(|part| (media_file_id, part))
         .collect();
-    let found = save_parts(&mut transaction, &file_parts).await?;
+    let saved_parts = save_parts(&mut transaction, &file_parts).await?;
     // A Media deleted since the check, which the file can't hold
-    if media_ids.iter().any(|media_id| !found.contains(media_id)) {
+    if media_ids
+        .iter()
+        .any(|media_id| !saved_parts.found_media.contains(media_id))
+    {
         return Err(MatchByHandError::UnsuitableMedia);
     }
     sqlx::query!(
@@ -436,6 +443,8 @@ pub async fn match_by_hand(
         .commit()
         .await
         .context("failed to match the Media File by hand")?;
+
+    requests::publish_availability_changes(context, &saved_parts.contents_joining_library);
     // So that a wrong match can be traced back
     tracing::event!(
         name: "library.media_file.matched_by_hand",
@@ -645,16 +654,23 @@ async fn save_files(
     Ok(saved.into_iter().map(|row| (row.path, row.id)).collect())
 }
 
+/// What saving the Parts the Media Files hold did: the Media it found, which leave out those
+/// deleted meanwhile, and the Contents that joined the Library.
+#[derive(Debug, Default)]
+struct SavedParts {
+    found_media: HashSet<MediaId>,
+    contents_joining_library: Vec<ContentId>,
+}
+
 /// Links the Media Files to the Parts they hold, which it inserts unless they exist, besides the
 /// Parts they already hold. A Part without a name gets one that a file gives, and keeps it. The
-/// Contents that join the Library get their date. Returns the Media it found, which leave out
-/// those deleted meanwhile.
+/// Contents that join the Library get their date.
 async fn save_parts(
     transaction: &mut Transaction,
     parts: &[FilePart<'_>],
-) -> anyhow::Result<HashSet<MediaId>> {
+) -> anyhow::Result<SavedParts> {
     if parts.is_empty() {
-        return Ok(HashSet::new());
+        return Ok(SavedParts::default());
     }
     let mut file_ids = Vec::with_capacity(parts.len());
     let mut media_ids = Vec::with_capacity(parts.len());
@@ -678,7 +694,7 @@ async fn save_parts(
     // Dates the Contents that join the Library. Before locking their Media, as saving a Content
     // locks its row then its Media: taking them in the same order can't deadlock, and nor can two
     // imports, which lock the rows by ID
-    sqlx::query!(
+    let joined_library = sqlx::query_scalar!(
         r#"
         WITH joining AS (
             SELECT id
@@ -692,11 +708,12 @@ async fn save_parts(
         SET added_to_library_at = now()
         FROM joining
         WHERE c.id = joining.id
+        RETURNING c.id
         "#,
         &matched_media_ids as &[MediaId],
     )
     .with_operation("UPDATE", "contents")
-    .execute(&mut *transaction)
+    .fetch_all(&mut *transaction)
     .await
     .context("failed to date the Contents that join the Library")?;
 
@@ -767,7 +784,10 @@ async fn save_parts(
     .await
     .context("failed to save the Parts the Media Files hold")?;
 
-    Ok(found.into_iter().collect())
+    Ok(SavedParts {
+        found_media: found.into_iter().collect(),
+        contents_joining_library: joined_library,
+    })
 }
 
 /// Replaces the Video and Audio Tracks of the files whose video was read, and the Text Tracks in

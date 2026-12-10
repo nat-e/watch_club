@@ -170,6 +170,7 @@ pub(super) async fn follow(context: &AppContext) -> anyhow::Result<()> {
         };
 
         let mut downloaded = Vec::new();
+        let mut moved_on = Vec::new();
         for source_request in source_requests {
             let saved = saved_download_state(
                 source_request.download_state,
@@ -186,10 +187,14 @@ pub(super) async fn follow(context: &AppContext) -> anyhow::Result<()> {
             // Saved first, so that an import that fails, or that outlasts the refresh's job, isn't
             // tried again: a Downloaded Source Request isn't followed anymore
             save(db, source_request.content_id, source_id, shown).await?;
+            moved_on.push(source_request.content_id);
             if shown == DownloadState::Downloaded {
                 downloaded.push(source_request.item_id);
             }
         }
+
+        // Their Content Request Status, or how much is downloaded, changed
+        super::publish_availability_changes(context, &moved_on);
         if downloaded.is_empty() {
             continue;
         }

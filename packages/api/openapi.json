@@ -339,6 +339,85 @@
         ]
       }
     },
+    "/api/changes": {
+      "get": {
+        "summary": "Streams what changes for the signed-in User, so that their app reloads what a Change names.\nEach `message` event carries a Change, and a `ping` event every 15 seconds shows that the\nstream is alive.",
+        "description": "It ends when the server stops, or when the app falls so far behind that Changes were dropped:\nthe app then opens another stream, and reloads what it shows.",
+        "operationId": "stream_changes",
+        "responses": {
+          "200": {
+            "description": "The Changes for the User, one `message` event each, until the stream ends",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/Change"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
     "/api/contents/{content_id}/availability": {
       "get": {
         "summary": "Returns what the Content's page offers the signed-in User: Play once it's in the Library,\nRequest while they can request it, or the Content Request Status of the one they follow.",
@@ -6734,6 +6813,30 @@
           }
         ],
         "description": "What a Content's page offers a User: Play once it's in the Library, Request while they can\nrequest it, or the Content Request Status of the one they follow."
+      },
+      "Change": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "What the Content's Play or Request button offers changed",
+            "required": [
+              "content_id",
+              "kind"
+            ],
+            "properties": {
+              "content_id": {
+                "$ref": "#/components/schemas/ContentId"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "availability"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Something that changed, which the apps reload: its kind, and the ID of what it's about."
       },
       "ChangePasswordRequestError": {
         "oneOf": [

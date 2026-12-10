@@ -24,6 +24,7 @@ use self::jobs::SubmitContentRequest;
 pub use self::source_requests::DownloadStateKind;
 use crate::{
     AppContext,
+    changes::{Audience, Change},
     db::Pool,
     domain::{
         accounts::{preferences::Locale, users::UserId},
@@ -224,6 +225,10 @@ pub async fn request_content(
         .await
         .context("failed to request a Content")?;
 
+    // Only this User's Play or Request button changes: the others could already Get Notified
+    context
+        .changes
+        .publish(Change::Availability { content_id }, Audience::User(user_id));
     tracing::event!(
         name: "requests.requested",
         Level::INFO,
@@ -250,6 +255,10 @@ pub async fn stop_getting_notified(
     .execute(&context.db)
     .await
     .context("failed to remove a Request Subscriber")?;
+
+    context
+        .changes
+        .publish(Change::Availability { content_id }, Audience::User(user_id));
     Ok(())
 }
 
@@ -411,7 +420,7 @@ pub async fn refresh(context: &AppContext) -> anyhow::Result<()> {
 /// Completes the Content Requests whose Content has Media Files, which become Unseen for their
 /// Request Subscribers once more.
 async fn complete_fulfilled(context: &AppContext) -> anyhow::Result<()> {
-    let completed = sqlx::query!(
+    let completed = sqlx::query_scalar!(
         r#"
         UPDATE content_requests r
         SET completed_at = now()
@@ -422,22 +431,34 @@ async fn complete_fulfilled(context: &AppContext) -> anyhow::Result<()> {
                 JOIN media_file_parts f ON f.media_part_id = p.id
                 WHERE m.content_id = r.content_id
             )
+        RETURNING r.content_id
         "#
     )
     .with_operation("UPDATE", "content_requests")
-    .execute(&context.db)
+    .fetch_all(&context.db)
     .await
     .context("failed to complete the fulfilled Content Requests")?;
 
-    if completed.rows_affected() > 0 {
+    publish_availability_changes(context, &completed);
+    if !completed.is_empty() {
         tracing::event!(
             name: "requests.completed",
             Level::INFO,
-            request.completed = completed.rows_affected(),
+            request.completed = completed.len(),
             "completed Content Requests, which their Request Subscribers can now watch",
         );
     }
     Ok(())
+}
+
+/// Tells every app that these Contents' Play or Request button changed, such as when a download
+/// moves on: whoever follows their Content Request sees its status.
+pub(super) fn publish_availability_changes(context: &AppContext, content_ids: &[ContentId]) {
+    for &content_id in content_ids {
+        context
+            .changes
+            .publish(Change::Availability { content_id }, Audience::Everyone);
+    }
 }
 
 /// What a Content's page shows a User, and whether they can request it, depend on, as the database

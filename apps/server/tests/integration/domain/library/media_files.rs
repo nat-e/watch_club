@@ -4,8 +4,10 @@
 
 use std::{collections::BTreeSet, num::NonZeroU32};
 
+use futures_util::StreamExt as _;
 use sqlx::PgPool;
 use watch_club::{
+    changes::Change,
     db::Pool,
     domain::{
         accounts::preferences::Locale,
@@ -497,6 +499,27 @@ mod match_by_hand {
         .await
         .unwrap();
         assert!(joined_today);
+    }
+
+    #[database_test]
+    async fn tells_every_app_that_a_content_joined_the_library(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let context = support::app_context(&db);
+        let user = support::create_user(&db, "ada").await;
+        let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
+        let media_file_id = support::create_media_file(&db, source_id, "Amélie.mkv").await;
+        let (amelie_id, amelie) = create_movie(&db, 194, "Amélie").await;
+        let mut changes = Box::pin(context.changes.subscribe(&user));
+
+        media_files::match_by_hand(&context, media_file_id, &BTreeSet::from([amelie]))
+            .await
+            .unwrap();
+
+        // Its Play or Request button now offers Play, to every User
+        let change = Change::Availability {
+            content_id: amelie_id,
+        };
+        assert_eq!(changes.next().await, Some(change));
     }
 
     #[database_test]

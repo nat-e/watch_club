@@ -4,9 +4,11 @@
 
 use std::fs;
 
+use futures_util::StreamExt as _;
 use sqlx::PgPool;
 use tempfile::TempDir;
 use watch_club::{
+    changes::Change,
     db::Pool,
     domain::{
         accounts::{preferences::Locale, users::CurrentUser},
@@ -290,6 +292,27 @@ mod request_content {
     }
 
     #[database_test]
+    async fn tells_the_users_apps_what_the_content_offers_now(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let context = support::app_context(&db);
+        let user = support::create_user(&db, "remy").await;
+        let content_id = create_amelie(&db).await;
+        let mut changes = Box::pin(context.changes.subscribe(&user));
+
+        requests::request_content(&context, user.id, content_id)
+            .await
+            .unwrap();
+        requests::stop_getting_notified(&context, user.id, content_id)
+            .await
+            .unwrap();
+
+        // Requesting, then stopping, changes what their Play or Request button offers
+        let change = Change::Availability { content_id };
+        assert_eq!(changes.next().await, Some(change));
+        assert_eq!(changes.next().await, Some(change));
+    }
+
+    #[database_test]
     async fn refuses_a_movie_in_the_library_and_a_tv_show(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "remy").await;
@@ -489,6 +512,28 @@ mod refresh {
         assert_eq!(
             status(&db, &user, content_id).await,
             ContentRequestStatus::Downloading { percent: 52 }
+        );
+    }
+
+    #[database_test]
+    async fn tells_every_app_that_a_download_moved_on(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let context = support::app_context(&db);
+        let user = support::create_user(&db, "remy").await;
+        let onlooker = support::create_user(&db, "colette").await;
+        let (content_id, radarr) = request_amelie_from_radarr(&db, &user).await;
+        radarr.answer_movie_files(&[]).await;
+        radarr
+            .answer_queue(vec![queue_entry(MOVIE_ID, "downloading", 480)])
+            .await;
+        // A User who doesn't follow the Content Request: every app reloads what it shows of it
+        let mut changes = Box::pin(context.changes.subscribe(&onlooker));
+
+        requests::refresh(&context).await.unwrap();
+
+        assert_eq!(
+            changes.next().await,
+            Some(Change::Availability { content_id })
         );
     }
 

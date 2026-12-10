@@ -1,6 +1,6 @@
 //! A client for the API's tests, which sends requests to the app's router without a server.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, time::Duration};
 
 use axum::{
     Router,
@@ -31,6 +31,9 @@ pub struct Client {
     cookies: BTreeMap<String, String>,
     headers: HeaderMap,
 }
+
+/// The time a test waits for an event of an open stream before it gives up
+const EVENT_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The API's answer to a request.
 #[derive(Debug)]
@@ -126,31 +129,24 @@ impl Client {
         self.headers.insert(AUTHORIZATION, authorization);
     }
 
-    async fn send(&mut self, method: Method, uri: &str, body: Option<Value>) -> Response {
-        let mut request = Request::builder().method(method).uri(uri);
-        for (name, value) in &self.headers {
-            request = request.header(name, value);
+    /// Opens a stream the API keeps open, such as the Changes stream, whose events the test reads
+    /// one by one. Unlike the other requests, it doesn't wait for the body.
+    pub async fn open_stream(&self, uri: &str) -> EventStream {
+        let request = self.build_request(Method::GET, uri, None);
+        let response = self.router.clone().oneshot(request).await.unwrap();
+        EventStream {
+            status: response.status(),
+            headers: response.headers().clone(),
+            body: response.into_body(),
+            unread: String::new(),
         }
-        if !self.cookies.is_empty() {
-            let cookies: Vec<_> = self
-                .cookies
-                .iter()
-                .map(|(name, value)| format!("{name}={value}"))
-                .collect();
-            request = request.header(COOKIE, cookies.join("; "));
-        }
-        let body = match body {
-            Some(json) => {
-                request = request.header(CONTENT_TYPE, "application/json");
-                Body::from(json.to_string())
-            }
-            None => Body::empty(),
-        };
+    }
 
+    async fn send(&mut self, method: Method, uri: &str, body: Option<Value>) -> Response {
         let response = self
             .router
             .clone()
-            .oneshot(request.body(body).unwrap())
+            .oneshot(self.build_request(method, uri, body))
             .await
             .unwrap();
 
@@ -178,5 +174,66 @@ impl Client {
             headers,
             body,
         }
+    }
+
+    /// Returns the request to send, with the client's headers and cookies.
+    fn build_request(&self, method: Method, uri: &str, body: Option<Value>) -> Request<Body> {
+        let mut request = Request::builder().method(method).uri(uri);
+        for (name, value) in &self.headers {
+            request = request.header(name, value);
+        }
+        if !self.cookies.is_empty() {
+            let cookies: Vec<_> = self
+                .cookies
+                .iter()
+                .map(|(name, value)| format!("{name}={value}"))
+                .collect();
+            request = request.header(COOKIE, cookies.join("; "));
+        }
+        let body = match body {
+            Some(json) => {
+                request = request.header(CONTENT_TYPE, "application/json");
+                Body::from(json.to_string())
+            }
+            None => Body::empty(),
+        };
+        request.body(body).unwrap()
+    }
+}
+
+/// A stream of Server-Sent Events the API keeps open, with the response that opened it.
+pub struct EventStream {
+    pub status: StatusCode,
+    pub headers: HeaderMap,
+    body: Body,
+    /// What came in after the last event read
+    unread: String,
+}
+
+impl EventStream {
+    /// Returns the next event, as its lines, or None once the stream ends. Panics when nothing
+    /// comes within `EVENT_TIMEOUT`, rather than let the test hang.
+    pub async fn next_event(&mut self) -> Option<String> {
+        loop {
+            if let Some(event) = self.take_event() {
+                return Some(event);
+            }
+
+            let frame = tokio::time::timeout(EVENT_TIMEOUT, self.body.frame())
+                .await
+                .expect("the stream sent nothing");
+            let frame = frame?.unwrap();
+            let data = frame.into_data().expect("a stream only sends data");
+            self.unread
+                .push_str(&String::from_utf8(data.to_vec()).unwrap());
+        }
+    }
+
+    /// Takes the first whole event out of what came in, if there's one.
+    fn take_event(&mut self) -> Option<String> {
+        let end = self.unread.find("\n\n")?;
+        let event = self.unread[..end].to_owned();
+        self.unread = self.unread[end + 2..].to_owned();
+        Some(event)
     }
 }

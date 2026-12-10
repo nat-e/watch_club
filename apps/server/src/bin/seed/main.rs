@@ -14,6 +14,7 @@ use std::{
 
 use anyhow::Context;
 use secrecy::{ExposeSecret, SecretString};
+use tokio_util::sync::CancellationToken;
 use watch_club::{
     AppContext,
     api_client::HttpClient,
@@ -44,7 +45,8 @@ const PASSWORD: &str = "passw0rd";
 async fn main() -> anyhow::Result<()> {
     let config = Config::from_env()?;
     let db = db::connect(config.database_url.expose_secret()).await?;
-    let context = AppContext::new(config, db, HttpClient::new()?)?;
+    // The seed publishes no Changes, and nothing listens to them
+    let context = AppContext::new(config, db, HttpClient::new()?, CancellationToken::new())?;
 
     seed_instance_administrator(&context).await?;
     seed_catalog_sources(&context).await?;

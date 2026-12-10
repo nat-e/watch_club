@@ -3,12 +3,14 @@
 use std::sync::Arc;
 
 use axum::{Router, extract::FromRef};
+use tokio_util::sync::CancellationToken;
 
 // Lets the paths in `sqlx.toml` start with `::watch_club` here too, as in the binaries and tests
 extern crate self as watch_club;
 
 pub mod api_client;
 mod auth;
+pub mod changes;
 pub mod config;
 pub mod db;
 pub mod domain;
@@ -35,15 +37,21 @@ pub struct AppContext {
     pub encryption_key: utils::encryption::EncryptionKey,
     /// The connections that the calls to Sources' apps share
     pub http_client: api_client::HttpClient,
+    /// The Changes the domains publish, which the apps' streams read
+    pub changes: changes::Changes,
 }
 
 impl AppContext {
     /// Builds the context from the host's settings, with the database and the connections to other
     /// services it shares.
+    ///
+    /// The Changes streams it hands out end when `shutdown` is cancelled, so that the server stops
+    /// rather than wait for them.
     pub fn new(
         config: config::Config,
         db: db::Pool,
         http_client: api_client::HttpClient,
+        shutdown: CancellationToken,
     ) -> anyhow::Result<Self> {
         let metadata_providers = domain::contents::metadata::MetadataProviders::new(
             &http_client,
@@ -61,6 +69,7 @@ impl AppContext {
             metadata_providers,
             encryption_key: config.encryption_key,
             http_client,
+            changes: changes::Changes::new(shutdown),
         })
     }
 }
