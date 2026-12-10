@@ -2,36 +2,27 @@
  * Content Requests: Users request a Movie, a TV Show or a Book that isn't in the Library, and follow
  * it in My Requests until it's ready, as both apps show them.
  */
-import {mutationOptions, type QueryClient, queryOptions, useQuery} from '@tanstack/react-query';
+import {AsyncBatcher} from '@tanstack/pacer';
+import {
+  mutationOptions,
+  type QueryClient,
+  type QueryKey,
+  queryOptions,
+  useMutation,
+  useQuery,
+} from '@tanstack/react-query';
 import * as api from '@watchclub/api';
 import {useTranslation} from 'react-i18next';
-import {longDate} from '../contents/content';
+import {longDate, usePlayLabel} from '../contents/content';
 
-/** The time between two reloads of a screen that shows a Content Request in progress */
-const REFRESH_INTERVAL_MS = 10_000;
-
-/** The time between two reloads of the number of Unseen Content Requests */
-const UNSEEN_COUNT_REFRESH_INTERVAL_MS = 60_000;
+/** The most Contents the API answers about in one call: it refuses a longer one. */
+export const MAX_AVAILABILITIES_PER_CALL = 100;
 
 /**
- * Returns whether the screens that show a Content Request Status reload it every 10 seconds: while
- * a Source looks for its Content for the first minutes, downloads it, or WatchClub imports it. The
- * other statuses change rarely, such as Not Found while the Sources keep looking, and reload with
- * the screen.
+ * The Contents one call asks about: half of what the API allows, which keeps its URL around 2.4 kB
+ * and splits a burst, such as a page of posters, into calls of the same size.
  */
-export function needsFrequentRefresh(status: api.ContentRequestStatus): boolean {
-  switch (status.kind) {
-    case 'searching':
-    case 'downloading':
-    case 'importing':
-      return true;
-    case 'not_found':
-    case 'not_released':
-    case 'failed':
-    case 'completed':
-      return false;
-  }
-}
+const CONTENTS_PER_CALL = MAX_AVAILABILITIES_PER_CALL / 2;
 
 /** Returns the key of the query of what a Content's Play or Request button offers. */
 export function availabilityKey(contentId: string) {
@@ -40,56 +31,89 @@ export function availabilityKey(contentId: string) {
 
 /**
  * Returns the query of what a Content's Play or Request button offers the User: Play once it's in
- * the Library, Request, or the status of the Content Request they follow, which it reloads every 10
- * seconds while it's in progress.
+ * the Library, Request, or the status of the Content Request they follow. Each Content has its own
+ * query, and the buttons that ask in the same tick share one call to the API.
  */
 export function availabilityQuery(contentId: string) {
   return queryOptions({
     queryKey: availabilityKey(contentId),
-    queryFn: async ({signal}): Promise<api.Availability> => {
-      const {data} = await api.getAvailabilities({
-        // biome-ignore lint/style/useNamingConvention: the API's parameters are snake_case
-        query: {content_ids: [contentId]},
-        signal,
-        throwOnError: true,
-      });
-      const availability = data[contentId];
-      if (!availability) {
-        throw new Error('The API answered about another Content');
-      }
-      return availability;
-    },
-    refetchInterval: query => {
-      const availability = query.state.data;
-      const isRefreshing =
-        availability?.kind === 'requested' && needsFrequentRefresh(availability.status);
-      return isRefreshing ? REFRESH_INTERVAL_MS : false;
-    },
+    // The call is shared: a screen the User leaves doesn't cancel what the others wait for
+    queryFn: ({client}) =>
+      new Promise<api.Availability>((resolve, reject) => {
+        void availabilityBatcher(client).addItem({contentId, resolve, reject});
+      }),
   });
 }
 
+/** One button's wait for a Content's Availability, which its batch's answer ends. */
+interface AvailabilityRequest {
+  contentId: string;
+  resolve: (availability: api.Availability) => void;
+  reject: (error: Error) => void;
+}
+
 /**
- * The query of My Requests: the Content Requests the User follows, which it reloads every 10
- * seconds while one on the way is in progress.
+ * The batcher of each query client, so that a batch never outlives the client that started it,
+ * such as over a sign-out.
  */
-export const myRequestsQuery = queryOptions({
-  ...api.listMyRequestsOptions(),
-  refetchInterval: query => {
-    const onTheWay = query.state.data?.on_the_way ?? [];
-    const isRefreshing = onTheWay.some(request => needsFrequentRefresh(request.status));
-    return isRefreshing ? REFRESH_INTERVAL_MS : false;
-  },
-});
+const AVAILABILITY_BATCHERS = new WeakMap<QueryClient, AsyncBatcher<AvailabilityRequest>>();
+
+/** Returns the client's batcher, which asks the API about the Contents of one tick in one call. */
+function availabilityBatcher(queryClient: QueryClient): AsyncBatcher<AvailabilityRequest> {
+  const batcher = AVAILABILITY_BATCHERS.get(queryClient) ?? createAvailabilityBatcher();
+  AVAILABILITY_BATCHERS.set(queryClient, batcher);
+  return batcher;
+}
+
+function createAvailabilityBatcher(): AsyncBatcher<AvailabilityRequest> {
+  return new AsyncBatcher<AvailabilityRequest>(
+    async requests => {
+      const {data} = await api.getAvailabilities({
+        // biome-ignore lint/style/useNamingConvention: the API's parameters are snake_case
+        query: {content_ids: requests.map(request => request.contentId)},
+        throwOnError: true,
+      });
+      return data;
+    },
+    {
+      maxSize: CONTENTS_PER_CALL,
+      // The same tick: the batch is what the screen asked for while it rendered
+      wait: 0,
+      onSuccess: (availabilities: api.GetAvailabilitiesResponse, requests) => {
+        for (const request of requests) {
+          const availability = availabilities[request.contentId];
+          if (availability) {
+            request.resolve(availability);
+          } else {
+            request.reject(new Error('The API answered about other Contents'));
+          }
+        }
+      },
+      onError: (error, requests) => {
+        for (const request of requests) {
+          request.reject(error);
+        }
+      },
+    },
+  );
+}
+
+/** The query of My Requests: the Content Requests the User follows. */
+export const myRequestsQuery = queryOptions(api.listMyRequestsOptions());
 
 /**
  * The query of the number of the User's Unseen Content Requests, those they followed or that
- * completed since they last opened My Requests, which its link shows. It reloads every minute, so
- * that the link shows a Content Request that completed while the User looks at another screen.
+ * completed since they last opened My Requests, which its link shows.
  */
-export const unseenCountQuery = queryOptions({
-  ...api.countUnseenRequestsOptions(),
-  refetchInterval: UNSEEN_COUNT_REFRESH_INTERVAL_MS,
-});
+export const unseenCountQuery = queryOptions(api.countUnseenRequestsOptions());
+
+/**
+ * Returns the queries to reload once what a Content offers changed: its Play or Request button, My
+ * Requests and the number of Unseen ones, which all show its Content Request.
+ */
+export function availabilityChangeKeys(contentId: string): QueryKey[] {
+  return [availabilityKey(contentId), myRequestsQuery.queryKey, unseenCountQuery.queryKey];
+}
 
 /**
  * The mutation that requests a Content for the User: Request Content, or Get Notified once somebody
@@ -125,11 +149,118 @@ export const stopNotificationsMutation = mutationOptions({
  * changed what they follow.
  */
 async function reloadRequests(queryClient: QueryClient, contentId: string): Promise<void> {
-  await Promise.all([
-    queryClient.invalidateQueries({queryKey: availabilityKey(contentId)}),
-    queryClient.invalidateQueries({queryKey: myRequestsQuery.queryKey}),
-    queryClient.invalidateQueries({queryKey: unseenCountQuery.queryKey}),
-  ]);
+  await Promise.all(
+    availabilityChangeKeys(contentId).map(queryKey => queryClient.invalidateQueries({queryKey})),
+  );
+}
+
+/** A Content as a Play or Request button knows it, from any screen that shows one. */
+export interface RequestableContent {
+  id: string;
+  title: string;
+  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+  content_type: api.ContentType;
+}
+
+/** What a Content's Play or Request button offers the User. */
+export type PlayOrRequest = PlayOffer | RequestOffer | RequestedOffer;
+
+/** Play the Content, which is in the Library, or Read it for a Book. */
+export interface PlayOffer {
+  kind: 'play';
+  /** The action, "Play" or "Read" */
+  label: string;
+  /** The action and the Content's title, for a button that shows only its icon */
+  labelWithTitle: string;
+}
+
+/** Request the Content, or nothing to do while the app loads what it offers. */
+export interface RequestOffer {
+  kind: 'request';
+  /** The action, "Request" */
+  label: string;
+  /** The action and the Content's title, for a button that shows only its icon */
+  labelWithTitle: string;
+  /**
+   * Requests the Content and returns what to tell the User. Null while the app loads what the
+   * Content offers, while it's sending the request, and for the Content Types nobody can request
+   * yet: the button then shows as disabled.
+   */
+  request: (() => Promise<RequestMessage>) | null;
+}
+
+/** How far the Content Request the User follows got. */
+export interface RequestedOffer {
+  kind: 'requested';
+  /** The Content Request's status, for its icon */
+  status: api.ContentRequestStatus;
+  /** Its words, such as "52% downloaded" */
+  words: string;
+  /** The Content's title and the words, for a button that shows only its icon */
+  labelWithTitle: string;
+  /** How much is downloaded, from 0 to 100, or null while there's nothing to show */
+  percent: number | null;
+  /** Whether it stopped on its own: the download failed, or the Content isn't out yet */
+  isStuck: boolean;
+}
+
+/** What to tell the User once they asked for a Content. */
+export interface RequestMessage {
+  /** Whether the API took the request */
+  isSent: boolean;
+  /** The message to show them */
+  text: string;
+}
+
+/**
+ * Returns what a Content's Play or Request button offers the User and what it does, as its page,
+ * its Conversations and Browse's posters all show it. Each app only draws it.
+ */
+export function usePlayOrRequest(content: RequestableContent): PlayOrRequest {
+  const {t} = useTranslation('core');
+  const {data: availability} = useQuery(availabilityQuery(content.id));
+  const requestContent = useMutation(contentRequestMutation);
+  const playLabel = usePlayLabel(content.content_type);
+  const sentMessage = useRequestSentMessage(content.title, content.content_type);
+  const statusWords = useRequestStatusWords();
+  const withTitle = (action: string) =>
+    t($ => $.core.contents.actionOnContent, {action, title: content.title});
+
+  if (availability?.kind === 'in_library') {
+    return {kind: 'play', label: playLabel, labelWithTitle: withTitle(playLabel)};
+  }
+
+  if (availability?.kind === 'requested') {
+    const {status} = availability;
+    const words = statusWords(status);
+    return {
+      kind: 'requested',
+      status,
+      words,
+      labelWithTitle: t($ => $.core.contents.requestStatus, {title: content.title, status: words}),
+      // Full while WatchClub imports it: the download is over
+      percent: status.kind === 'importing' ? 100 : downloadedPercent(status),
+      isStuck: status.kind === 'failed' || status.kind === 'not_released',
+    };
+  }
+
+  const requestLabel = t($ => $.core.contents.request);
+  const canRequest = availability?.kind === 'requestable' && !requestContent.isPending;
+  return {
+    kind: 'request',
+    label: requestLabel,
+    labelWithTitle: withTitle(requestLabel),
+    request: canRequest
+      ? async () => {
+          try {
+            await requestContent.mutateAsync(content.id);
+            return {isSent: true, text: sentMessage};
+          } catch {
+            return {isSent: false, text: t($ => $.core.contents.requestFailed)};
+          }
+        }
+      : null,
+  };
 }
 
 /** My Requests, as its screen shows them. */
