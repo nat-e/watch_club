@@ -180,15 +180,15 @@ describe('playerSubtitle', () => {
     expect(playerSubtitle(episode, fileOf(episode, 1), namePart)).toBe('S06E15 · Part 2');
   });
 
-  it('names every Part of a Media File that holds several', () => {
-    const movie = moviePlayback([[1, 2]]);
+  it('names every Part a Media File holds', () => {
+    const movie = moviePlayback([[1, 2], [3]]);
 
-    expect(playerSubtitle(movie, fileOf(movie, 0), namePart)).toBe('Part 1 · Part 2');
+    expect(playerSubtitle(movie, fileOf(movie, 0), namePart)).toBe('Part 1, Part 2');
   });
 
-  it('leaves out the Part of a Media that has only one', () => {
+  it('names no Part when the Media File playing holds them all', () => {
     const episode = episodePlayback({});
-    const movie = moviePlayback([[1]]);
+    const movie = moviePlayback([[1, 2]]);
 
     expect(playerSubtitle(episode, fileOf(episode, 0), namePart)).toBe('S06E15');
     expect(playerSubtitle(movie, fileOf(movie, 0), namePart)).toBeNull();

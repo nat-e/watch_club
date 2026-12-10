@@ -118,8 +118,8 @@ export function toPlayBeside(
 
 /**
  * Returns the line under the Player's title, such as "S06E15 · Part 2": the TV Show Episode's code,
- * then the Parts the Media File playing holds, which a Media of one Part leaves out. `partName`
- * names a Part in the app's language. A Movie has none.
+ * then the Parts the Media File playing holds, unless it holds every Part of the Media. `partName`
+ * names a Part in the app's language. A Movie in one file has none.
  */
 export function playerSubtitle(
   playback: PlaybackResponse,
@@ -131,9 +131,11 @@ export function playerSubtitle(
     names.push(episodeCode(playback.media));
   }
 
-  const parts = playback.media_files.flatMap(mediaFile => mediaFile.parts);
-  if (parts.length > 1) {
-    names.push(...playing.parts.map(part => partName(part)));
+  // The Media's Parts, which its Media Files hold once each: a file holding them all needs no name
+  const partsOfTheMedia = playback.media_files.flatMap(mediaFile => mediaFile.parts);
+  if (playing.parts.length < partsOfTheMedia.length) {
+    // i18next-instrument-ignore: a separator, the same in every language
+    names.push(playing.parts.map(part => partName(part)).join(', '));
   }
 
   // i18next-instrument-ignore: a separator, the same in every language
@@ -160,7 +162,7 @@ export interface PlayerPlayback {
   stream: PlayerStream;
   /** Such as "Friends" */
   title: string;
-  /** Such as "S06E15 · Part 2", or none for a Movie */
+  /** Such as "S06E15 · Part 2", or none for a Movie in one Media File */
   subtitle: string | null;
   /** Plays the next Media File, else the next TV Show Episode, or none after the last of both */
   playNext?: () => void;
