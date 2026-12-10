@@ -125,6 +125,14 @@ model {
     technology 'JSON over HTTP, client generated from OpenAPI'
     description 'Bearer token'
   }
+  watchclub.web -> watchclub.server.api 'listens to the Changes stream of' {
+    technology 'Server-sent events'
+    description 'Reloads what a Change names, instead of asking again and again'
+  }
+  watchclub.mobile -> watchclub.server.api 'listens to the Changes stream of' {
+    technology 'Server-sent events'
+    description 'Reloads what a Change names, while the app is open'
+  }
 
   watchclub.server.api -> watchclub.server.domains 'calls use cases'
   watchclub.server.jobs -> watchclub.server.domains 'calls use cases'

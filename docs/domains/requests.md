@@ -15,8 +15,8 @@ sequenceDiagram
   participant Apps as Radarr or Chaptarr
 
   User->>Web: opens the page of a Movie that isn't in the Library
-  Web->>Server: GET /api/contents/{content_id}/availability
-  Server->>Database: reads whether the Content has Media Files, and the Content Request the User follows
+  Web->>Server: GET /api/contents/availability, for the Contents on the screen
+  Server->>Database: reads whether each Content has Media Files, and the Content Requests the User follows
   Server-->>Web: Requestable, so the page shows Request
   User->>Web: requests the Movie
   Web->>Server: PUT /api/me/requests/{content_id}
@@ -31,7 +31,7 @@ sequenceDiagram
 
 ## Follow a Content Request
 
-Every 30 seconds, a job brings the Content Requests up to date. It asks each Radarr or Chaptarr Source about all its requested Content at once, and saves what it shows of their downloads. Once the app has downloaded some, the job brings their files in at once, all of the Source's together, then completes the Content Requests whose Content has Media Files, from any Source. When the file fails to come in, the next [Media Import](sources.md#run-a-media-import) of its Source tries again. The link to My Requests counts the Unseen ones, and My Requests asks for them again every 10 seconds while one is Searching, Downloading or Importing. The mobile app works the same way.
+Every 30 seconds, a job brings the Content Requests up to date. It asks each Radarr or Chaptarr Source about all its requested Content at once, and saves what it shows of their downloads. Once the app has downloaded some, the job brings their files in at once, all of the Source's together, then completes the Content Requests whose Content has Media Files, from any Source. When the file fails to come in, the next [Media Import](sources.md#run-a-media-import) of its Source tries again. Each step that changes what a Content offers publishes a Change, which the apps' Changes stream carries: they reload that Content and My Requests rather than ask again and again. The mobile app works the same way.
 
 ```mermaid
 sequenceDiagram
@@ -54,12 +54,11 @@ sequenceDiagram
       end
     end
     Server->>Database: completes the Content Requests whose Content has Media Files, which become Unseen again
+    Server-)Web: a Change for each Content whose status moved on, over the Changes stream
   end
-  loop once WatchClub opens, then every minute
-    Web->>Server: GET /api/me/requests/unseen-count
-    Server->>Database: counts the User's Unseen Content Requests
-    Server-->>Web: the count, beside the link to My Requests
-  end
+  Web->>Server: GET /api/me/requests/unseen-count, when a Change names a Content
+  Server->>Database: counts the User's Unseen Content Requests
+  Server-->>Web: the count, beside the link to My Requests
   User->>Web: opens My Requests
   Web->>Server: GET /api/me/requests
   Server->>Database: reads the Content Requests the User follows, with their Content and Source Requests
