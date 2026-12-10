@@ -1,6 +1,6 @@
 import type {Image} from '@watchclub/api';
 import {cn} from 'cn';
-import {ImageIcon, type LucideIcon} from 'lucide-react';
+import {ImageIcon} from 'lucide-react';
 import {SizedImage} from '@/components/contents/sized-image';
 
 /**
@@ -12,13 +12,10 @@ export function Poster({
   image,
   width,
   className,
-  placeholderIcon: PlaceholderIcon = ImageIcon,
 }: {
   image: Image | null;
   width: number;
   className: string;
-  /** The icon of the placeholder, a picture by default */
-  placeholderIcon?: LucideIcon;
 }) {
   return (
     <div
@@ -34,7 +31,7 @@ export function Poster({
           className="absolute inset-0 size-full object-cover"
         />
       ) : (
-        <PlaceholderIcon className="size-1/3" />
+        <ImageIcon className="size-1/3" />
       )}
     </div>
   );

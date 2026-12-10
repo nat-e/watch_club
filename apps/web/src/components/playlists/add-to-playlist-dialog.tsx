@@ -99,7 +99,12 @@ function PlaylistCheckbox({
       htmlFor={id}
       className="flex cursor-pointer items-center gap-related rounded-md p-2 transition-colors hover:bg-accent has-aria-disabled:cursor-progress has-data-checked:bg-selected"
     >
-      <PlaylistSummary playlist={playlist} line={sharingLine(playlist, user.id)} />
+      {/* The dialog is on the raised surface: the tile goes a step darker */}
+      <PlaylistSummary
+        playlist={playlist}
+        line={sharingLine(playlist, user.id)}
+        tileClassName="bg-card"
+      />
       <Checkbox
         id={id}
         checked={check.isOn}

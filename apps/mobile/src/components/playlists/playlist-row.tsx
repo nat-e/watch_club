@@ -7,12 +7,12 @@ import {SymbolView} from 'expo-symbols';
 import {useTranslation} from 'react-i18next';
 import {Pressable, Text, View} from 'react-native';
 import {useCSSVariable} from 'uniwind';
-import {Poster} from '@/components/contents/poster';
+import {SizedImage} from '@/components/contents/sized-image';
 import {UserAvatars} from '@/components/conversations/people';
 import {NewBadge} from '@/components/new-badge';
 
-/** The width of a Playlist's poster in a list, in points */
-const POSTER_WIDTH = 48;
+/** The side of a Playlist's tile in a list, in points */
+const TILE_SIZE = 44;
 
 /** Opens the Playlist's screen, in the Playlists tab, which holds the Playlists. */
 export function openPlaylistScreen(playlistId: string): void {
@@ -20,8 +20,8 @@ export function openPlaylistScreen(playlistId: string): void {
 }
 
 /**
- * A Playlist in a list, on the Playlists tab and on a Content's screen: the poster of its last
- * added Content, or a list while it has none, its name and what it holds, then the avatars of
+ * A Playlist in a list, on the Playlists tab and on a Content's screen: its tile, its name and what
+ * it holds, then the avatars of
  * everyone else who has it, or a lock while it's private. It opens the Playlist's screen.
  */
 export function PlaylistRow({
@@ -57,11 +57,7 @@ export function PlaylistRow({
       }}
       className="flex-row items-center gap-4 px-4 py-2 active:bg-pressed focus:bg-accent"
     >
-      <Poster
-        image={playlist.poster}
-        width={POSTER_WIDTH}
-        placeholderSymbol={{ios: 'list.bullet', android: 'list'}}
-      />
+      <PlaylistTile playlist={playlist} />
       <View className="flex-1 gap-1">
         <View className="flex-row items-center gap-2">
           <Text numberOfLines={1} className="shrink text-base font-semibold text-foreground">
@@ -75,6 +71,32 @@ export function PlaylistRow({
       </View>
       <WhoHasIt others={others} />
     </Pressable>
+  );
+}
+
+/**
+ * A Playlist's square tile, as the web app's: the last added Content's poster, cropped, where the
+ * Phoenix app showed the Playlist's icon, or a list while there's none. Screen readers skip it.
+ */
+function PlaylistTile({playlist}: {playlist: Playlist}) {
+  const mutedForeground = String(useCSSVariable('--color-muted-foreground'));
+  return (
+    <View
+      className="items-center justify-center overflow-hidden rounded-lg bg-secondary"
+      style={{width: TILE_SIZE, height: TILE_SIZE}}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {playlist.poster === null ? (
+        <SymbolView
+          name={{ios: 'list.bullet', android: 'list'}}
+          tintColor={mutedForeground}
+          size={20}
+        />
+      ) : (
+        <SizedImage image={playlist.poster} style={{width: TILE_SIZE, height: TILE_SIZE}} />
+      )}
+    </View>
   );
 }
 
