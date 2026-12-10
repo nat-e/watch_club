@@ -397,7 +397,8 @@ async fn read_segments(
 }
 
 /// Stops ffmpeg, and returns how it failed, or None when it did what it was asked for. A run the
-/// server stops once it has its segments isn't a failure.
+/// server kills, once it has its segments or because it made none, isn't a failure: the request
+/// starts another run, and a stall is only worth a warning.
 async fn stop(ffmpeg: &mut Child, stopped_by: StoppedBy) -> Option<String> {
     if stopped_by == StoppedBy::Ffmpeg {
         let status = ffmpeg.wait().await.ok()?;
@@ -405,7 +406,7 @@ async fn stop(ffmpeg: &mut Child, stopped_by: StoppedBy) -> Option<String> {
     }
 
     let _ = ffmpeg.kill().await;
-    (stopped_by == StoppedBy::Silence).then(|| "made no segment for 20 seconds".to_owned())
+    None
 }
 
 /// Moves a finished segment into the stream's folder, with the header its segments need, so that
