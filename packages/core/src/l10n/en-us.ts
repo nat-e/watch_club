@@ -210,6 +210,7 @@ export default {
   player: {
     back: 'Back',
     loading: 'Loading…',
+    notFound: "We couldn't find this video.",
     playFailed: "We couldn't play this video. Try again in a moment.",
   },
   playlists: {

@@ -8,6 +8,7 @@ import {
   type ContentType,
   client,
   getPlaybackOptions,
+  hasCode,
   type Media,
   type RecommendedContent,
 } from '@watchclub/api';
@@ -44,7 +45,11 @@ export function useMediaToPlay(content: Content | RecommendedContent): Media | u
     PLAYABLE_CONTENT_TYPES.includes(content.content_type) && availability?.kind === 'in_library';
   const {data: media} = useQuery({...mediaQuery(content.id), enabled: isPlayable});
 
-  return media === undefined ? undefined : media.find(item => item.is_in_library);
+  // A Content the Player doesn't play has nothing to play, even once its Media are in the cache
+  if (!isPlayable || media === undefined) {
+    return undefined;
+  }
+  return media.find(item => item.is_in_library);
 }
 
 /** What the app does when the Player moves to another Media or closes. */
@@ -89,30 +94,30 @@ export interface PlayerPlayback {
 export function usePlayerPlayback(mediaId: string, navigation: PlayerNavigation): PlayerPlayback {
   const {t} = useTranslation('core');
   const playback = useQuery(playbackQuery(mediaId));
-  const mediaFile = playback.data?.media_files[0];
+  const streamUrl = playback.data?.media_files[0]?.stream_url;
+
+  let stream: PlayerStream;
+  if (playback.isPending) {
+    stream = {status: 'loading'};
+  } else if (streamUrl === undefined) {
+    // A Playback that names no Media File, like a Media that left the Library, is a video we
+    // don't have. Anything else that stopped the request is worth trying again
+    const isMissing = playback.isSuccess || hasCode(playback.error, 'not_in_library');
+    stream = {
+      status: 'failed',
+      message: isMissing ? t($ => $.core.player.notFound) : t($ => $.core.player.playFailed),
+    };
+  } else {
+    stream = {status: 'ready', url: absoluteStreamUrl(streamUrl)};
+  }
 
   return {
-    stream: playerStream(
-      playback.isPending,
-      t($ => $.core.player.playFailed),
-      mediaFile === undefined ? undefined : absoluteStreamUrl(mediaFile.stream_url),
-    ),
+    stream,
     title: playback.data?.content.title ?? '',
     subtitle: null,
     // A Movie plays as one file: the Player closes when it ends
     handleMediaFileEnded: navigation.close,
   };
-}
-
-/**
- * Returns the stream the Player draws: the Media File's once the Playback names it, and the error
- * when it names none, such as a Media no Media File holds a Part of.
- */
-function playerStream(isLoading: boolean, failureMessage: string, url?: string): PlayerStream {
-  if (isLoading) {
-    return {status: 'loading'};
-  }
-  return url === undefined ? {status: 'failed', message: failureMessage} : {status: 'ready', url};
 }
 
 /** What the Player does after an error stops the video, from `useStreamRetry`. */

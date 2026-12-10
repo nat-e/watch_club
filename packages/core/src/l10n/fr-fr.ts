@@ -218,6 +218,7 @@ export default {
   player: {
     back: 'Retour',
     loading: 'Chargement…',
+    notFound: "On n'a pas trouvé cette vidéo.",
     playFailed: "On n'a pas pu lire cette vidéo. Réessaie dans un instant.",
   },
   playlists: {

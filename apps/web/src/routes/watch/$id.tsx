@@ -12,7 +12,8 @@ export const Route = createFileRoute('/watch/$id')({
       throw redirect({to: '/sign-in', search: {return_to: location.href}});
     }
   },
-  loader: ({context, params}) => context.queryClient.ensureQueryData(playbackQuery(params.id)),
+  // Prefetched rather than awaited: the Player shows its own message when the Playback fails
+  loader: ({context, params}) => context.queryClient.prefetchQuery(playbackQuery(params.id)),
   component: Watch,
 });
 
