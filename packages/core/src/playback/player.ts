@@ -10,15 +10,20 @@ import {
   getPlaybackOptions,
   hasCode,
   type Media,
+  type PlaybackPart,
+  type PlaybackResponse,
   type RecommendedContent,
 } from '@watchclub/api';
 import {useCallback, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {mediaQuery} from '../contents/media';
+import {episodeCode, mediaQuery} from '../contents/media';
 import {availabilityQuery} from '../requests/requests';
 
-/** The Content Types the Player plays. TV Shows and Sports Events come with their own tickets */
-const PLAYABLE_CONTENT_TYPES: readonly ContentType[] = ['movie'];
+/** The Content Types the Player plays: every one but a Book, which Users read instead */
+const PLAYABLE_CONTENT_TYPES: readonly ContentType[] = ['movie', 'tv_show', 'sports_event'];
+
+/** The season a TV Show's specials are in, which play after its other seasons */
+const SPECIALS_SEASON = 0;
 
 /**
  * Returns the URL a player streams the Media File from: the API's, as the mobile app's player
@@ -36,8 +41,8 @@ export function playbackQuery(mediaId: string) {
 }
 
 /**
- * Returns the Media that Play opens for the Content, or undefined while it loads, for a Content
- * the Player doesn't play yet, and for one no Media File holds a Part of.
+ * Returns the Media that Play opens for the Content, or undefined while it loads, for a Book,
+ * which Users read instead, and for a Content no Media File holds a Part of.
  */
 export function useMediaToPlay(content: Content | RecommendedContent): Media | undefined {
   const {data: availability} = useQuery(availabilityQuery(content.id));
@@ -49,13 +54,81 @@ export function useMediaToPlay(content: Content | RecommendedContent): Media | u
   if (!isPlayable || media === undefined) {
     return undefined;
   }
-  return media.find(item => item.is_in_library);
+  return firstMediaToPlay(media);
+}
+
+/**
+ * Returns the Media that Play opens among a Content's Media, which the API lists in watching
+ * order: the first one in the Library, such as a TV Show's first Episode, and a special only when
+ * no season has one.
+ */
+export function firstMediaToPlay(media: readonly Media[]): Media | undefined {
+  const inLibrary = media.filter(item => item.is_in_library);
+  // Specials are season 0, which the API lists before the seasons
+  return inLibrary.find(item => item.group_number !== SPECIALS_SEASON) ?? inLibrary[0];
 }
 
 /** The moves the Player leaves to the app, which knows its screens. */
 export interface PlayerNavigation {
+  /** Opens another Media in the Player, such as the next TV Show Episode */
+  openMedia: (mediaId: string) => void;
   /** Leaves the Player, such as when the Media ends */
   close: () => void;
+}
+
+/** What the Player plays when it moves: another Media File of the Media, or another Media. */
+export type ToPlay =
+  | {
+      kind: 'mediaFile';
+      /** Its place among the Playback's Media Files */
+      index: number;
+    }
+  | {kind: 'media'; mediaId: string};
+
+/** The way the Player moves from the Media File it plays. */
+export type PlayerDirection = 'next' | 'previous';
+
+/**
+ * Returns what the Player plays on either side of the Media File at `playingIndex`: the Media File
+ * beside it, else the TV Show Episode beside the Media, or nothing at the ends.
+ */
+export function toPlay(
+  playback: PlaybackResponse,
+  playingIndex: number,
+  direction: PlayerDirection,
+): ToPlay | undefined {
+  const besideIndex = direction === 'next' ? playingIndex + 1 : playingIndex - 1;
+  if (besideIndex >= 0 && besideIndex < playback.media_files.length) {
+    return {kind: 'mediaFile', index: besideIndex};
+  }
+
+  const episodeId = direction === 'next' ? playback.next_media_id : playback.previous_media_id;
+  return episodeId === null ? undefined : {kind: 'media', mediaId: episodeId};
+}
+
+/**
+ * Returns the line under the Player's title, such as "S06E15 · Part 2": the TV Show Episode's code,
+ * then the Parts the Media File playing holds, which a Media of one Part leaves out. `partName`
+ * names a Part in the app's language. A Movie has none.
+ */
+export function playerSubtitle(
+  playback: PlaybackResponse,
+  playingIndex: number,
+  partName: (part: PlaybackPart) => string,
+): string | null {
+  const names: string[] = [];
+  if (playback.media.number_in_group !== null) {
+    names.push(episodeCode(playback.media));
+  }
+
+  const parts = playback.media_files.flatMap(mediaFile => mediaFile.parts);
+  if (parts.length > 1) {
+    const partsPlaying = playback.media_files[playingIndex]?.parts ?? [];
+    names.push(...partsPlaying.map(part => partName(part)));
+  }
+
+  // i18next-instrument-ignore: a separator, the same in every language
+  return names.length === 0 ? null : names.join(' · ');
 }
 
 /** The stream of the Media File playing: how far it got, and what the Player draws of it. */
@@ -80,19 +153,44 @@ export interface PlayerPlayback {
   title: string;
   /** Such as "S06E15 · Part 2", or none for a Movie */
   subtitle: string | null;
+  /** Plays the next or previous Media File, else TV Show Episode, or none when there's neither */
+  playNext?: () => void;
+  playPrevious?: () => void;
   /** Plays what comes after the Media File that ended, or closes the Player */
   handleMediaFileEnded: () => void;
 }
 
 /**
  * Returns what the Player shows and does while it plays the Media: the Media File playing, its
- * stream URL and titles, and what happens when it ends. The app passes how it closes the Player,
- * and only draws the rest.
+ * stream URL and titles, and the moves to the Media Files and TV Show Episodes around it. The app
+ * passes how it opens another Media and closes the Player, and only draws the rest.
  */
 export function usePlayerPlayback(mediaId: string, navigation: PlayerNavigation): PlayerPlayback {
   const {t} = useTranslation('core');
   const playback = useQuery(playbackQuery(mediaId));
-  const streamUrl = playback.data?.media_files[0]?.stream_url;
+
+  // The Media File playing, which the Player's moves change. Another Media starts over at its first
+  const [playing, setPlaying] = useState({mediaId, index: 0});
+  const playingIndex = playing.mediaId === mediaId ? playing.index : 0;
+  const streamUrl = playback.data?.media_files[playingIndex]?.stream_url;
+
+  /** Returns what the Player does to move that way, or nothing when it has nowhere to go. */
+  const move = (direction: PlayerDirection): (() => void) | undefined => {
+    const toPlayNow =
+      playback.data === undefined ? undefined : toPlay(playback.data, playingIndex, direction);
+    if (toPlayNow === undefined) {
+      return undefined;
+    }
+    if (toPlayNow.kind === 'mediaFile') {
+      return () => {
+        setPlaying({mediaId, index: toPlayNow.index});
+      };
+    }
+    return () => {
+      navigation.openMedia(toPlayNow.mediaId);
+    };
+  };
+  const playNext = move('next');
 
   let stream: PlayerStream;
   if (playback.isPending) {
@@ -109,12 +207,18 @@ export function usePlayerPlayback(mediaId: string, navigation: PlayerNavigation)
     stream = {status: 'ready', url: absoluteStreamUrl(streamUrl)};
   }
 
+  const namePart = (part: PlaybackPart) =>
+    part.name ?? t($ => $.core.player.part, {number: part.number});
+
   return {
     stream,
     title: playback.data?.content.title ?? '',
-    subtitle: null,
-    // A Movie plays as one file: the Player closes when it ends
-    handleMediaFileEnded: navigation.close,
+    subtitle:
+      playback.data === undefined ? null : playerSubtitle(playback.data, playingIndex, namePart),
+    playNext,
+    playPrevious: move('previous'),
+    // After the last Media File and TV Show Episode, the Player closes
+    handleMediaFileEnded: playNext ?? navigation.close,
   };
 }
 
