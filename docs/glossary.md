@@ -250,7 +250,7 @@ One run that brings a **Source**'s files into WatchClub: it lists them, saves th
 - An **Automation App**'s **Source** needs it at a version WatchClub works with: Radarr 5.3, Sonarr 4.0.10, Sportarr 4.1.12, Chaptarr 0.9.1000, or later. Setting one up with an older app fails
 - A Filesystem **Source** of **Ebooks** brings in its EPUB, MOBI, AZW, AZW3 and PDF files. Unlike videos, it doesn't skip the files whose names end like a sample or an extra
 - A Chaptarr **Source** brings in the ebook files of the **Books** whose author is on its quality profile and in its root folder, with the extensions a Filesystem **Source** of **Ebooks** brings in. It leaves out Chaptarr's audiobooks
-- A file of the **Content** that a **Source Request** asked a Radarr or Chaptarr **Source** for holds that **Content**: a **Media Import** finds it by that **Content**'s ID before any other step, whatever ID the app gives it
+- A file of the **Content** that a **Source Request** asked a Radarr, Sonarr or Chaptarr **Source** for holds that **Content**: a **Media Import** finds it by that **Content**'s ID before any other step, whatever ID the app gives it
 - Deleting a **Source** removes its **Media Files** from WatchClub, but leaves them on disk
 - The **Instance Administrator** runs a **Media Import** for a **Source**, of its new and changed files or of all its files. Every 15 minutes, WatchClub runs one for every **Source**, of its new and changed files
 - A **Source** has one **Media Import** at a time: a new one can't start while another waits or runs
@@ -290,10 +290,10 @@ A **Request Subscriber** stops being one, so the **Content Request** leaves thei
 WatchClub's record of asking one **Source** to download the **Content** of a **Content Request**, with the last **Download State** the **Source** showed.
 
 **Download State**:
-What a **Source** shows of a **Source Request**'s download: Downloading, with how much is done, Downloaded, or Needs Attention, such as when the download is stuck. None until it shows one.
+What a **Source** shows of a **Source Request**'s download: Downloading, with how much is done, Downloaded, once it has every file it monitors for the **Content**, or Needs Attention, when a download is stuck and none goes on. None until it shows one. A **TV Show** is Downloaded once the **Source** has every aired episode it monitors but its specials, and how much is done counts those episodes.
 
 **Completed Content Request**:
-A **Content Request** whose **Content** has had **Media Files**.
+A **Content Request** that a **Source** downloaded, whose **Content** then had **Media Files**.
 
 **Content Request Status**:
 How far a **Content Request** got: Searching, Not Found, Not Released, Downloading, Importing, Failed or Completed. Importing means that a **Source** downloaded the file, which WatchClub hasn't imported yet.
@@ -306,15 +306,15 @@ The WatchClub interface where a **User** follows the **Content Requests** they'r
 
 ### Rules
 
-- Only a **Movie** or a **Book** that isn't in the **Library** can be requested, for now
+- Only a **Movie**, a **TV Show** or a **Book** that isn't in the **Library** can be requested, for now
 - A **Content** has at most one **Content Request**, made by the first **User** who requests it
 - Request does **Request Content** while the **Content** has no **Content Request**, and **Get Notified** once it has one
 - The **User** who makes a **Content Request** becomes its first **Request Subscriber**. Any **Request Subscriber** can **Stop Getting Notified**
 - Only **Request Subscribers** see a **Content Request**'s **Content Request Status**: other **Users** see its **Content** like any other **Content** that isn't in the **Library**
 - Nobody can cancel or delete a **Content Request**
-- **Request Content** asks every Radarr **Source** to download the **Movie** in its quality profile and root folder, or to keep the one it has, and every Chaptarr **Source** to download the **Book**'s ebook, adding its author in its quality profile, root folder and metadata profile unless Chaptarr has the author. Each **Source** that accepts gets a **Source Request**, and those that fail are asked again a few times. A **Source** added after that gets none for the existing **Content Requests**
-- Every 30 seconds, WatchClub saves the **Download State** that each **Source** shows of its **Source Requests** that aren't Downloaded, of incomplete **Content Requests**. A **Source** that shows nothing, such as when it briefly loses its download client, changes nothing. Once a **Source** shows a **Source Request** Downloaded, WatchClub brings in its **Content**'s files from that **Source** at once, and the next **Media Import** tries again when that fails
-- A **Content Request** is Completed once its **Content** has **Media Files**, from any **Source**, and stays Completed
+- **Request Content** asks every Radarr **Source** to download the **Movie** in its quality profile and root folder, or to keep the one it has, every Sonarr **Source** to download the **TV Show**, every season but the specials, and those to come, or to keep the one it has, and every Chaptarr **Source** to download the **Book**'s ebook, adding its author in its quality profile, root folder and metadata profile unless Chaptarr has the author. Each **Source** that accepts gets a **Source Request**, and those that fail are asked again for about a day. A **Source** added after that gets none for the existing **Content Requests**
+- Every 30 seconds, WatchClub saves the **Download State** that each **Source** shows of its **Source Requests** that aren't Downloaded, of incomplete **Content Requests**. A **Source** that shows nothing, such as when it briefly loses its download client, changes nothing. Each check brings in the files the **Source** has of the **Content**: a **Movie**'s or a **Book**'s once Downloaded, a **TV Show**'s episodes at each check until it's Downloaded. The next **Media Import** tries again when that fails
+- A **Content Request** is Completed once a **Source** shows it Downloaded and its **Content** has **Media Files**, and stays Completed. **Content** that comes in another way doesn't complete it
 - A **Content Request** is **Unseen** for a **Request Subscriber** from when they follow it until they open **My Requests**, and again once it's completed, until they open it again. The link to **My Requests** counts the **Unseen** ones. Its other changes of **Content Request Status** don't make it **Unseen**
 - A **Completed Content Request**'s **Content Request Status** is Completed. Another's comes from its **Source Request** that got furthest: Importing when it's Downloaded, Downloading, or Failed when it Needs Attention. Without one, it's Not Released before the **Content**'s release date, else Searching for the first 5 minutes of the request, and Not Found after
 - Deleting a **User** keeps their **Content Requests**, and ends their place among the **Request Subscribers**

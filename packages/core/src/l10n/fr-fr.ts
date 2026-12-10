@@ -20,7 +20,8 @@ export default {
       'Demande les films que tu aimerais regarder. On les cherche et on les ajoute ici pour tout le monde.',
     emptyDescription_sportsEvent:
       "Les événements sportifs qu'on ajoute apparaissent ici, pour tout le monde.",
-    emptyDescription_tvShow: "Les séries qu'on ajoute apparaissent ici, pour tout le monde.",
+    emptyDescription_tvShow:
+      'Demande les séries que tu aimerais regarder. On les cherche et on les ajoute ici pour tout le monde.',
     filters: 'Filtres',
     genre: 'Genre',
     loadFailed: "On n'a pas pu charger la bibliothèque. Réessaie dans un instant.",
@@ -184,15 +185,20 @@ export default {
   myRequests: {
     browse: 'Parcourir',
     emptyDescription:
-      "Demande les films et les livres que tu aimerais. Tu peux suivre leur avancement ici jusqu'à ce qu'ils soient prêts.",
+      "Demande les films, les séries et les livres que tu aimerais. Tu peux suivre leur avancement ici jusqu'à ce qu'ils soient prêts.",
     emptyTitle: 'Aucune demande pour le moment',
+    episodesReady_one: '{{ready}} sur {{count}} épisode prêt',
+    episodesReady_many: '{{ready}} sur {{count}} épisodes prêts',
+    episodesReady_other: '{{ready}} sur {{count}} épisodes prêts',
     navigationLabel: 'Demandes',
     new: 'Nouveau',
     newRequestLabel: 'Nouveau, {{title}}',
+    notFound: 'Introuvable, on continue à chercher',
     onTheWay: 'En route',
     ready: 'Prêts',
     stopGettingNotified: 'Ne plus me prévenir',
     stopGettingNotifiedAbout: 'Ne plus me prévenir pour {{title}}',
+    stuck: "Le téléchargement est bloqué. Préviens l'administrateur.",
     title: 'Mes demandes',
     unseenCount_one: '{{count}} nouvelle',
     unseenCount_many: '{{count}} nouvelles',

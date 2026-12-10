@@ -24,11 +24,11 @@ async fn requests_a_movie(db: PgPool) {
 }
 
 #[database_test]
-async fn refuses_a_tv_show(db: PgPool) {
+async fn refuses_a_sports_event(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
     let content_id =
-        support::create_content(&db, ContentType::TvShow, "87108", "Chernobyl", None).await;
+        support::create_content(&db, ContentType::SportsEvent, "ufc-309", "UFC 309", None).await;
     let mut browser = Client::new(&db);
     browser.sign_in(&user).await;
 

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT r.content_id, c.content_type, c.main_external_id, l.title, l.poster, c.release_date,\n            r.inserted_at AS requested_at, r.completed_at, unseen.is_unseen AS \"is_unseen!\"\n        FROM request_subscribers s\n        JOIN content_requests r ON r.content_id = s.content_id\n        JOIN contents c ON c.id = s.content_id\n        JOIN content_localizations l ON l.content_id = s.content_id AND l.locale = $2\n        CROSS JOIN LATERAL (\n            SELECT s.last_seen_at IS NULL\n                OR coalesce(r.completed_at > s.last_seen_at, false) AS is_unseen\n        ) unseen\n        WHERE s.user_id = $1\n        ORDER BY r.completed_at IS NULL, unseen.is_unseen DESC, r.completed_at DESC,\n            s.inserted_at DESC, s.content_id\n        ",
+  "query": "\n        WITH episodes AS (\n            SELECT m.content_id, count(*) AS aired,\n                count(*) FILTER (\n                    WHERE EXISTS (\n                        SELECT FROM media_parts p\n                        JOIN media_file_parts f ON f.media_part_id = p.id\n                        WHERE p.media_id = m.id\n                    )\n                ) AS ready\n            FROM request_subscribers s\n            JOIN content_requests r ON r.content_id = s.content_id\n            JOIN media m ON m.content_id = s.content_id\n            WHERE s.user_id = $1\n                AND r.completed_at IS NULL\n                AND m.media_type = 'tv_show_episode'\n                AND m.release_date <= $3\n            GROUP BY m.content_id\n        )\n        SELECT r.content_id, c.content_type, c.main_external_id, l.title, l.poster, c.release_date,\n            r.inserted_at AS requested_at, r.completed_at, unseen.is_unseen AS \"is_unseen!\",\n            e.aired AS \"aired_episode_count?\", e.ready AS \"ready_episode_count?\"\n        FROM request_subscribers s\n        JOIN content_requests r ON r.content_id = s.content_id\n        JOIN contents c ON c.id = s.content_id\n        JOIN content_localizations l ON l.content_id = s.content_id AND l.locale = $2\n        LEFT JOIN episodes e ON e.content_id = s.content_id\n        CROSS JOIN LATERAL (\n            SELECT s.last_seen_at IS NULL\n                OR coalesce(r.completed_at > s.last_seen_at, false) AS is_unseen\n        ) unseen\n        WHERE s.user_id = $1\n        ORDER BY r.completed_at IS NULL, unseen.is_unseen DESC, r.completed_at DESC,\n            s.inserted_at DESC, s.content_id\n        ",
   "describe": {
     "columns": [
       {
@@ -108,6 +108,18 @@
         "name": "is_unseen!",
         "type_info": "Bool",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "aired_episode_count?",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "ready_episode_count?",
+        "type_info": "Int8",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -123,7 +135,8 @@
               ]
             }
           }
-        }
+        },
+        "Date"
       ]
     },
     "nullable": [
@@ -135,8 +148,10 @@
       true,
       false,
       true,
+      null,
+      null,
       null
     ]
   },
-  "hash": "f3f9d071ec9c741f879f6ad739a718807334200f5aa7223b12443a7bff4580a5"
+  "hash": "aa2abd05ffaae51c0112452da223beeeb25fe59088b00c043f67a0884b2929e7"
 }
