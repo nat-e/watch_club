@@ -1,4 +1,4 @@
-use std::{path::Path, process::Command};
+use std::{io::Write, path::Path, process::Command};
 
 use axum::http::StatusCode;
 use sqlx::PgPool;
@@ -16,7 +16,7 @@ use crate::support::{self, Client, videos};
 async fn save_video(
     db: &watch_club::db::Pool,
     video: &Path,
-    seconds: i32,
+    seconds: u32,
 ) -> (MediaFileId, String) {
     let folder = video.parent().unwrap().to_string_lossy().into_owned();
     let name = video.file_name().unwrap().to_string_lossy().into_owned();
@@ -159,27 +159,45 @@ async fn save_subtitle_file_track(
     .to_string()
 }
 
-/// Returns when the segment's first frame shows, in seconds of the stream's timeline, which
-/// ffprobe reads from the header and the segment together, as a player does.
-fn starts_at(header: &[u8], segment: &[u8]) -> f64 {
+/// Returns what ffprobe reads from the header and the segment together, as a player does: one
+/// line of comma-separated values per packet of the stream and entries the arguments name.
+fn probe_packets(header: &[u8], segment: &[u8], probe_args: &[&str]) -> Vec<String> {
+    // A temporary file, which goes away when it drops, even if the test panics
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("segments");
     std::fs::create_dir_all(&folder).unwrap();
-    let path = folder.join(format!("{}-{:p}.mp4", std::process::id(), segment.as_ptr()));
-    std::fs::write(&path, [header, segment].concat()).unwrap();
+    let mut file = tempfile::Builder::new()
+        .suffix(".mp4")
+        .tempfile_in(&folder)
+        .unwrap();
+    file.write_all(header).unwrap();
+    file.write_all(segment).unwrap();
+    file.flush().unwrap();
 
     let output = Command::new("ffprobe")
         .args(["-hide_banner", "-loglevel", "error"])
-        .args(["-select_streams", "v:0"])
-        .args(["-show_entries", "packet=pts_time", "-of", "csv=p=0"])
-        .arg(&path)
+        .args(probe_args)
+        .args(["-of", "csv=p=0"])
+        .arg(file.path())
         .output()
         .expect("ffprobe runs, as mise installs it");
-    std::fs::remove_file(&path).unwrap();
     assert!(output.status.success(), "ffprobe failed");
 
-    let times = String::from_utf8_lossy(&output.stdout);
-    let first = times.lines().next().expect("the segment holds frames");
-    first.trim_end_matches(',').parse().unwrap()
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(|line| line.trim_end_matches(',').to_owned())
+        .collect()
+}
+
+/// Returns when the segment's first frame shows, in seconds of the stream's timeline.
+fn starts_at(header: &[u8], segment: &[u8]) -> f64 {
+    let times = probe_packets(
+        header,
+        segment,
+        &["-select_streams", "v:0", "-show_entries", "packet=pts_time"],
+    );
+
+    let first = times.first().expect("the segment holds frames");
+    first.parse().unwrap()
 }
 
 /// How long one AAC frame lasts, in seconds: the 1024 samples at 48 kHz every run's audio starts
@@ -187,33 +205,22 @@ fn starts_at(header: &[u8], segment: &[u8]) -> f64 {
 const AAC_FRAME_SECONDS: f64 = 1024.0 / 48_000.0;
 
 /// Returns when a segment's audio starts and ends, in seconds of the stream's timeline: the
-/// first packet's time, and where the last one's samples run out, which ffprobe reads from the
-/// header and the segment together, as a player does.
+/// first packet's time, and where the last one's samples run out.
 fn audio_span(header: &[u8], segment: &[u8]) -> (f64, f64) {
-    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("segments");
-    std::fs::create_dir_all(&folder).unwrap();
-    let path = folder.join(format!("{}-{:p}.mp4", std::process::id(), segment.as_ptr()));
-    std::fs::write(&path, [header, segment].concat()).unwrap();
-
-    let output = Command::new("ffprobe")
-        .args(["-hide_banner", "-loglevel", "error"])
-        .args(["-select_streams", "a:0"])
-        .args([
+    let packets = probe_packets(
+        header,
+        segment,
+        &[
+            "-select_streams",
+            "a:0",
             "-show_entries",
             "packet=pts_time,duration_time",
-            "-of",
-            "csv=p=0",
-        ])
-        .arg(&path)
-        .output()
-        .expect("ffprobe runs, as mise installs it");
-    std::fs::remove_file(&path).unwrap();
-    assert!(output.status.success(), "ffprobe failed");
+        ],
+    );
 
-    let packets = String::from_utf8_lossy(&output.stdout);
     let times: Vec<(f64, f64)> = packets
-        .lines()
-        .filter_map(|line| line.trim_end_matches(',').split_once(','))
+        .iter()
+        .filter_map(|line| line.split_once(','))
         .map(|(start, duration)| (start.parse().unwrap(), duration.parse().unwrap()))
         .collect();
 
