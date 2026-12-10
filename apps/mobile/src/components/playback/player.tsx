@@ -7,8 +7,8 @@ import {ActivityIndicator, Text, View} from 'react-native';
 
 /**
  * The Player, where a User watches a Media: the video with the phone's or the TV's own controls,
- * which hold its audio menu. When an error stops it, it reloads the stream once from where it
- * stopped, then shows the error.
+ * which hold its audio and subtitle menus. When an error stops it, it reloads the stream once from
+ * where it stopped, then shows the error.
  */
 export function Player({
   mediaId,
@@ -49,6 +49,14 @@ function Stream({streamUrl, onEnded}: {streamUrl: string; onEnded: () => void}) 
   useEventListener(player, 'statusChange', ({status}) => {
     if (status === 'error') {
       retry.handleError();
+    }
+  });
+
+  // Android's player starts on the stream's default Audio Track but not on its default subtitles,
+  // so the Player shows them itself. Whatever the User picks afterwards stays
+  useEventListener(player, 'availableSubtitleTracksChange', ({availableSubtitleTracks}) => {
+    if (player.subtitleTrack === null) {
+      player.subtitleTrack = availableSubtitleTracks.find(track => track.isDefault) ?? null;
     }
   });
 
