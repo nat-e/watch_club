@@ -245,12 +245,12 @@ pub(super) async fn read_episodes_around(
     .await
     .context("failed to read the TV Show Episodes around the Media")?;
 
-    Ok(
-        row.map_or_else(EpisodesAround::default, |row| EpisodesAround {
-            previous_media_id: row.previous_media_id,
-            next_media_id: row.next_media_id,
-        }),
-    )
+    // No row for a Movie or a Sports Event, which no Episode follows
+    let episodes = row.map(|row| EpisodesAround {
+        previous_media_id: row.previous_media_id,
+        next_media_id: row.next_media_id,
+    });
+    Ok(episodes.unwrap_or_default())
 }
 
 /// Returns the Media File's video, with its tracks and Keyframes, or None when there's no such
