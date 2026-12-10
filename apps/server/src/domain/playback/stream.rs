@@ -187,6 +187,7 @@ impl PlayingStream {
             return Ok(StreamFile::header(header));
         }
 
+        // Every run writes the same header, so this one reads from the stream's first segment
         Run::make_header(self.plan(0))
             .await
             .map_err(StreamError::Internal)?;

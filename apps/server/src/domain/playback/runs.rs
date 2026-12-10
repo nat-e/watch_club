@@ -162,7 +162,7 @@ impl Run {
     pub(super) fn start(plan: RunPlan) -> Arc<Self> {
         let (progress, _) = watch::channel(RunProgress::default());
         let run = Arc::new(Self {
-            kept_from: plan.kept_segment(),
+            kept_from: plan.segment,
             last_segment: plan.last_segment(),
             progress: progress.clone(),
         });
@@ -249,10 +249,12 @@ impl Run {
 async fn write_header(plan: &RunPlan, folder: &Path) -> anyhow::Result<()> {
     // One frame is enough for the header, which says what the stream holds, not what's in it
     let frames = match plan.output {
-        RunOutput::Audio => flags(["-frames:a", "1"]),
-        RunOutput::CopiedVideo { .. } | RunOutput::EncodedVideo(_) => flags(["-frames:v", "1"]),
+        RunOutput::Audio => arguments(["-frames:a", "1"]),
+        RunOutput::CopiedVideo { .. } | RunOutput::EncodedVideo(_) => {
+            arguments(["-frames:v", "1"])
+        }
     };
-    let arguments = [
+    let header_arguments = [
         input_arguments(plan),
         frames,
         output_arguments(plan),
@@ -261,7 +263,7 @@ async fn write_header(plan: &RunPlan, folder: &Path) -> anyhow::Result<()> {
     .concat();
 
     let ffmpeg = Command::new("ffmpeg")
-        .args(&arguments)
+        .args(&header_arguments)
         .stdin(Stdio::null())
         .kill_on_drop(true)
         .output()
@@ -287,11 +289,6 @@ impl RunPlan {
     /// it throws away, so that the decoder and the audio encoder get what came before.
     const fn first_segment(&self) -> usize {
         self.segment.saturating_sub(1)
-    }
-
-    /// Returns the first segment the run keeps: the one asked for.
-    const fn kept_segment(&self) -> usize {
-        self.segment
     }
 
     /// Returns the last segment it plans to make: about 2 minutes of video later.
@@ -340,9 +337,9 @@ async fn read_segments(
     folder: &Path,
     progress: &watch::Sender<RunProgress>,
 ) -> anyhow::Result<()> {
-    let arguments = ffmpeg_arguments(plan, folder);
+    let run_arguments = ffmpeg_arguments(plan, folder);
     let mut ffmpeg = Command::new("ffmpeg")
-        .args(&arguments)
+        .args(&run_arguments)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -367,7 +364,7 @@ async fn read_segments(
         let Some(number) = stream_path::segment_number(&line) else {
             continue;
         };
-        if number >= plan.kept_segment() {
+        if number >= plan.segment {
             move_in(plan, folder, number).await?;
             made += 1;
             progress.send_modify(|progress| progress.made = Some(number));
@@ -483,31 +480,32 @@ fn ffmpeg_arguments(plan: &RunPlan, folder: &Path) -> Vec<OsString> {
 
 /// Returns the arguments that read the track from the run's first segment on.
 fn input_arguments(plan: &RunPlan) -> Vec<OsString> {
-    let mut arguments = flags(["-nostdin", "-hide_banner", "-loglevel", "error", "-y"]);
+    let mut input = arguments(["-nostdin", "-hide_banner", "-loglevel", "error", "-y"]);
 
     // Times counted from the file's first frame, as the Keyframes are: a file that starts at 1000
     // seconds, such as one cut out of a recording, would otherwise be cut elsewhere than its
     // playlists say. Keeping them makes the segments of every run one timeline
-    arguments.extend(flags(["-copyts", "-start_at_zero", "-ss"]));
-    arguments.push(seconds(plan.start_time()).into());
+    input.extend(arguments(["-copyts", "-start_at_zero", "-ss"]));
+    input.push(seconds(plan.start_time()).into());
 
-    arguments.push("-i".into());
-    arguments.push(plan.file.clone().into_os_string());
-    arguments.push("-map".into());
-    arguments.push(format!("0:{}", plan.stream_index).into());
-    arguments
+    input.push("-i".into());
+    input.push(plan.file.clone().into_os_string());
+    input.push("-map".into());
+    input.push(format!("0:{}", plan.stream_index).into());
+    input
 }
 
-/// Returns the flags and the values written beside them, as ffmpeg takes them.
-fn flags<const COUNT: usize>(flags: [&str; COUNT]) -> Vec<OsString> {
-    flags.map(OsString::from).into()
+/// Returns ffmpeg's arguments as it takes them: flags, each followed by the values it's written
+/// with.
+fn arguments<const COUNT: usize>(flags_and_values: [&str; COUNT]) -> Vec<OsString> {
+    flags_and_values.map(OsString::from).into()
 }
 
 /// Returns the arguments that cut the stream into fMP4 segments where the playlists say, and name
 /// each one on ffmpeg's output as it finishes it.
 fn segment_arguments(plan: &RunPlan, folder: &Path) -> Vec<OsString> {
     let cuts: Vec<String> = plan.cut_times().iter().map(|cut| seconds(*cut)).collect();
-    let mut arguments = flags([
+    let mut segments = arguments([
         "-avoid_negative_ts",
         "disabled",
         "-muxpreload",
@@ -533,18 +531,18 @@ fn segment_arguments(plan: &RunPlan, folder: &Path) -> Vec<OsString> {
         "-segment_time_delta",
     ]);
 
-    arguments.push(seconds(CUT_MARGIN).into());
+    segments.push(seconds(CUT_MARGIN).into());
     // Added to the segments' times, not to the cuts, which stay where the playlists say
-    arguments.push("-initial_offset".into());
-    arguments.push(seconds(STREAM_TIME_OFFSET).into());
-    arguments.push("-segment_times".into());
-    arguments.push(cuts.join(",").into());
-    arguments.push("-segment_start_number".into());
-    arguments.push(plan.first_segment().to_string().into());
-    arguments.push("-segment_header_filename".into());
-    arguments.push(stream_path::header_path(folder).into_os_string());
-    arguments.push(stream_path::segment_pattern(folder).into_os_string());
-    arguments
+    segments.push("-initial_offset".into());
+    segments.push(seconds(STREAM_TIME_OFFSET).into());
+    segments.push("-segment_times".into());
+    segments.push(cuts.join(",").into());
+    segments.push("-segment_start_number".into());
+    segments.push(plan.first_segment().to_string().into());
+    segments.push("-segment_header_filename".into());
+    segments.push(stream_path::header_path(folder).into_os_string());
+    segments.push(stream_path::segment_pattern(folder).into_os_string());
+    segments
 }
 
 /// Returns what ffmpeg makes of the track: the video copied or re-encoded, or the audio in stereo
@@ -552,22 +550,22 @@ fn segment_arguments(plan: &RunPlan, folder: &Path) -> Vec<OsString> {
 fn output_arguments(plan: &RunPlan) -> Vec<OsString> {
     match &plan.output {
         RunOutput::CopiedVideo { codec } => {
-            let mut arguments = flags(["-c:v", "copy"]);
+            let mut copied = arguments(["-c:v", "copy"]);
             // Apple devices only play HEVC in fMP4 under this tag
             if codec == "hevc" {
-                arguments.extend(flags(["-tag:v", "hvc1"]));
+                copied.extend(arguments(["-tag:v", "hvc1"]));
             }
             // Drops the frames shown before the run's first segment, which a file indexes after
             // its Keyframe: without them, ffmpeg counts its cuts from the right frame
-            arguments.push("-bsf:v".into());
-            arguments.push(
+            copied.push("-bsf:v".into());
+            copied.push(
                 format!(
                     "noise=drop='lt(pts*tb\\,{})'",
                     seconds(plan.start_time() - CUT_MARGIN),
                 )
                 .into(),
             );
-            arguments
+            copied
         }
         RunOutput::EncodedVideo(EncodedVideo {
             width,
@@ -582,9 +580,9 @@ fn output_arguments(plan: &RunPlan) -> Vec<OsString> {
                 .collect::<Vec<_>>()
                 .join(",");
 
-            let mut arguments = flags(["-vf"]);
-            arguments.push(format!("scale={width}:{height},format=yuv420p,setsar=1").into());
-            arguments.extend(flags([
+            let mut encoded = arguments(["-vf"]);
+            encoded.push(format!("scale={width}:{height},format=yuv420p,setsar=1").into());
+            encoded.extend(arguments([
                 "-c:v",
                 "libx264",
                 "-preset",
@@ -593,27 +591,27 @@ fn output_arguments(plan: &RunPlan) -> Vec<OsString> {
                 "high",
                 "-level:v",
             ]));
-            arguments.push(level.to_string().into());
-            arguments.push("-b:v".into());
-            arguments.push(bit_rate.to_string().into());
-            arguments.push("-maxrate".into());
-            arguments.push((bit_rate * 6 / 5).to_string().into());
-            arguments.push("-bufsize".into());
-            arguments.push((bit_rate * 2).to_string().into());
-            arguments.push("-force_key_frames".into());
-            arguments.push(keyframes.into());
-            arguments
+            encoded.push(level.to_string().into());
+            encoded.push("-b:v".into());
+            encoded.push(bit_rate.to_string().into());
+            encoded.push("-maxrate".into());
+            encoded.push((bit_rate * 6 / 5).to_string().into());
+            encoded.push("-bufsize".into());
+            encoded.push((bit_rate * 2).to_string().into());
+            encoded.push("-force_key_frames".into());
+            encoded.push(keyframes.into());
+            encoded
         }
         // The audio of a run starts on the frame of the file that holds its first segment's start,
         // so two runs can differ by one frame of the file's audio, which players stitch over
         RunOutput::Audio => {
-            let mut arguments = flags(["-ar"]);
-            arguments.push(audio::SAMPLE_RATE.to_string().into());
-            arguments.extend(flags(["-c:a", "aac", "-ac"]));
-            arguments.push(audio::CHANNELS.to_string().into());
-            arguments.push("-b:a".into());
-            arguments.push(audio::BIT_RATE.to_string().into());
-            arguments
+            let mut aac = arguments(["-ar"]);
+            aac.push(audio::SAMPLE_RATE.to_string().into());
+            aac.extend(arguments(["-c:a", "aac", "-ac"]));
+            aac.push(audio::CHANNELS.to_string().into());
+            aac.push("-b:a".into());
+            aac.push(audio::BIT_RATE.to_string().into());
+            aac
         }
     }
 }
@@ -654,11 +652,11 @@ mod tests {
     fn keeps_every_segment_after_the_one_it_starts_on() {
         let from_start = plan(0, RunOutput::Audio);
         assert_eq!(from_start.first_segment(), 0);
-        assert_eq!(from_start.kept_segment(), 0);
+        assert_eq!(from_start.segment, 0);
 
         let after_a_seek = plan(6, RunOutput::Audio);
         assert_eq!(after_a_seek.first_segment(), 5);
-        assert_eq!(after_a_seek.kept_segment(), 6);
+        assert_eq!(after_a_seek.segment, 6);
     }
 
     #[test]
