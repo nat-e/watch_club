@@ -215,6 +215,11 @@ pub(super) async fn furthest_downloads(
     db: &Pool,
     content_ids: &[ContentId],
 ) -> anyhow::Result<HashMap<ContentId, DownloadState>> {
+    // Screens where nobody follows a Content Request, such as Browse's posters, ask about none
+    if content_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+
     let rows = sqlx::query!(
         r#"
         SELECT content_id, download_state AS "download_state!", downloaded_percent
