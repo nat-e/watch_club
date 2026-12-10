@@ -18,8 +18,8 @@ const MAX_ENCODED_BIT_RATE: i64 = 6_500_000;
 /// What a Matroska file that states no bit rate for its video counts as, in bits per second
 const DEFAULT_SOURCE_BIT_RATE: i64 = 2_500_000;
 
-/// The H.264 profiles that browsers and TVs decode, with the RFC 6381 profile and constraint bytes
-/// of each
+/// The H.264 profiles WatchClub can name in RFC 6381, with the profile and constraint bytes of
+/// each. A video in another profile plays with no codecs named, as an HEVC or AV1 one does
 const H264_PROFILES: [(&str, &str); 4] = [
     ("Constrained Baseline", "42e0"),
     ("Baseline", "4200"),
@@ -144,14 +144,15 @@ fn playable_original(video_track: &VideoTrack) -> Option<PlayableOriginal> {
     match video_track.codec.as_str() {
         // 10-bit H.264, which Blu-ray rips and anime releases use, decodes almost nowhere
         "h264" if video_track.bit_depth.is_none_or(|depth| depth <= 8) => {
-            let profile = H264_PROFILES
+            let profile_bytes = H264_PROFILES
                 .iter()
                 .find(|(name, _)| *name == profile)
-                .map(|(_, bytes)| *bytes)?;
-            let level = video_track.level?;
-            Some(PlayableOriginal {
-                codecs: Some(format!("avc1.{profile}{level:02x}")),
-            })
+                .map(|(_, bytes)| *bytes);
+            // Players read a profile or a level WatchClub can't name from the first segment
+            let codecs = profile_bytes
+                .zip(video_track.level)
+                .map(|(bytes, level)| format!("avc1.{bytes}{level:02x}"));
+            Some(PlayableOriginal { codecs })
         }
         "hevc" => {
             let hdr_fallback = matches!(
@@ -273,6 +274,17 @@ mod tests {
 
         assert_eq!(qualities[1].name, QualityName::Height(1080));
         assert_eq!(qualities[1].width, 1920);
+    }
+
+    #[test]
+    fn copies_an_h264_video_whose_codecs_it_cant_name() {
+        // A profile or a level WatchClub doesn't know: players read the codecs from the first
+        // segment, as they do for AV1
+        let qualities = qualities(&video_track("h264", Some("High 4:2:2"), 1080), 5_000_000);
+
+        assert_eq!(qualities.len(), 1);
+        assert_eq!(qualities[0].name, QualityName::Original);
+        assert_eq!(qualities[0].codecs, None);
     }
 
     #[test]
