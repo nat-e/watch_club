@@ -591,6 +591,44 @@ mod match_by_hand {
     }
 
     #[database_test]
+    async fn tells_every_app_that_the_former_content_left_the_library(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let context = support::app_context(&db);
+        let user = support::create_user(&db, "ada").await;
+        let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
+        let media_file_id = support::create_media_file(&db, source_id, "Brazil.mkv").await;
+        let (amelie_id, amelie) = create_movie(&db, 194, "Amélie").await;
+        let (brazil_id, brazil) = create_movie(&db, 68, "Brazil").await;
+        let (zodiac_id, _) = create_movie(&db, 1_949, "Zodiac").await;
+        // The only file the first Movie had, which the match gives to the other one
+        support::hold_part(&db, media_file_id, amelie, 1).await;
+        let changes = Box::pin(context.changes.subscribe(&user));
+
+        media_files::match_by_hand(&context, media_file_id, &BTreeSet::from([brazil]))
+            .await
+            .unwrap();
+
+        // A change of our own ends the stream, so a missing one fails rather than waits for it
+        let last_change = Change::Availability {
+            content_id: zodiac_id,
+        };
+        context.changes.publish(last_change, Audience::Everyone);
+        let published: Vec<Change> = changes
+            .take_while(|change| std::future::ready(*change != last_change))
+            .collect()
+            .await;
+
+        // One Movie plays now, the other offers Request once more
+        assert_eq!(published.len(), 2);
+        assert!(published.contains(&Change::Availability {
+            content_id: brazil_id,
+        }));
+        assert!(published.contains(&Change::Availability {
+            content_id: amelie_id,
+        }));
+    }
+
+    #[database_test]
     async fn creates_the_first_part_of_a_sports_event_that_has_none(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let source_id = support::create_filesystem_source(&db, MediaType::SportsEvent).await;

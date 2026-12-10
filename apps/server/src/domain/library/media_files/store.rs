@@ -293,9 +293,9 @@ pub(super) async fn delete(
     })
 }
 
-/// Tells every app that the Contents without a Media File left, among those a removal unlinked
-/// from theirs, are out of the Library: their Play or Request button offers Request once more.
-/// Call it once the removal is committed.
+/// Tells every app that the Contents without a Media File left, among those a file was unlinked
+/// from, are out of the Library: their Play or Request button offers Request once more. Call it
+/// once the unlinking is committed.
 async fn publish_contents_leaving_library(
     context: &AppContext,
     unlinked_content_ids: &[ContentId],
@@ -467,20 +467,28 @@ pub async fn match_by_hand(
     {
         return Err(MatchByHandError::UnsuitableMedia);
     }
-    sqlx::query!(
+    // The Contents whose Parts it held until now, which lose it: one of them may have no file left
+    let unlinked_contents = sqlx::query_scalar!(
         r#"
-        DELETE FROM media_file_parts
-        WHERE media_file_id = $1
-            AND media_part_id NOT IN (
-                SELECT id FROM media_parts WHERE media_id = ANY($2) AND number = $3
-            )
+        WITH unlinked AS (
+            DELETE FROM media_file_parts
+            WHERE media_file_id = $1
+                AND media_part_id NOT IN (
+                    SELECT id FROM media_parts WHERE media_id = ANY($2) AND number = $3
+                )
+            RETURNING media_part_id
+        )
+        SELECT DISTINCT m.content_id
+        FROM unlinked
+        JOIN media_parts p ON p.id = unlinked.media_part_id
+        JOIN media m ON m.id = p.media_id
         "#,
         media_file_id as MediaFileId,
         &media_ids as &[MediaId],
         FIRST_PART_NUMBER,
     )
     .with_operation("DELETE", "media_file_parts")
-    .execute(&mut transaction)
+    .fetch_all(&mut transaction)
     .await
     .context("failed to unlink the Media File from its former Parts")?;
 
@@ -490,6 +498,7 @@ pub async fn match_by_hand(
         .context("failed to match the Media File by hand")?;
 
     requests::publish_availability_changes(context, &saved_parts.contents_in_library);
+    publish_contents_leaving_library(context, &unlinked_contents).await?;
     // So that a wrong match can be traced back
     tracing::event!(
         name: "library.media_file.matched_by_hand",
