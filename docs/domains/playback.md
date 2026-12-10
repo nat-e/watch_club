@@ -25,9 +25,9 @@ sequenceDiagram
   Server-->>App: every segment of each stream, cut on the Keyframes
 ```
 
-## Move to the next Media File or TV Show Episode
+## Play a TV Show, then move through its Episodes
 
-What the Player plays also holds the TV Show Episodes in the Library before and after the Media, without those that the Media Files playing hold: after a file of Episodes 1 and 2 comes Episode 3. The Player streams the next Media File from what it already has, and asks again for an Episode.
+Play on a TV Show reads its Episodes and opens the first one in the Library. What the Player plays then holds the Episodes around it: the one before it, and the next one the Media Files playing don't hold, so that after a file of Episodes 1 and 2 comes Episode 3. The Player streams the next Media File from what it already has, and asks again for an Episode.
 
 ```mermaid
 sequenceDiagram
@@ -37,7 +37,10 @@ sequenceDiagram
   participant Database
 
   User->>App: plays a TV Show
-  App->>Server: GET /api/media/{first Episode in the Library}/playback
+  App->>Server: GET /api/contents/{content_id}/media
+  Server-->>App: its Episodes, in watching order, each saying whether it's in the Library
+  Note over App: opens the first Episode in the Library
+  App->>Server: GET /api/media/{media_id}/playback
   Server->>Database: reads its Media Files, then the Episodes around it
   Server-->>App: the Media Files to play, and the Episodes before and after
   Note over App: a Media File ends, or the User asks for the next one

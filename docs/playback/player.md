@@ -15,7 +15,7 @@ When a file ends, the Player plays the next one, then the next Episode in the Li
 
 ## Controls
 
-- **On the web**: Back, the titles, play, seek, the audio and subtitle menus, and previous and next, which go to the previous or next Part, else Episode.
+- **On the web**: Back, the titles, play, seek, the audio and subtitle menus, and previous and next, which go to the previous or next file, else Episode.
 - **In the mobile app**: the phone's or the TV's own controls, with their audio and subtitle menus.
 
 ## Audio
