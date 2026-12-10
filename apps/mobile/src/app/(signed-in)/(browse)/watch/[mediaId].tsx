@@ -1,4 +1,4 @@
-import {router, Stack, useLocalSearchParams} from 'expo-router';
+import {router, useLocalSearchParams} from 'expo-router';
 import {StatusBar} from 'expo-status-bar';
 import {Player} from '@/components/playback/player';
 import {useHiddenTabBar} from '@/tab-bar';
@@ -10,7 +10,6 @@ export default function WatchScreen() {
 
   return (
     <>
-      <Stack.Screen options={{headerShown: false}} />
       <StatusBar hidden />
       <Player
         mediaId={mediaId}

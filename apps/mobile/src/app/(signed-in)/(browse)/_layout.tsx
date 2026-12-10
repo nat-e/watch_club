@@ -28,6 +28,7 @@ export default function BrowseLayout() {
         <Stack.Screen name="books/[id]" options={{title: ''}} />
         <Stack.Screen name="episodes/[contentId]" options={{title: '', presentation: 'modal'}} />
         <Stack.Screen name="recommend/[contentId]" options={{title: '', presentation: 'modal'}} />
+        <Stack.Screen name="watch/[mediaId]" options={{headerShown: false}} />
       </Stack>
     </BrowseQueryProvider>
   );

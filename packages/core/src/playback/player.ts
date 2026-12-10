@@ -3,8 +3,17 @@
  * draw it and leave the rules here.
  */
 import {queryOptions, useQuery} from '@tanstack/react-query';
-import {getPlaybackOptions, type Media} from '@watchclub/api';
+import {client, getPlaybackOptions, type Media} from '@watchclub/api';
 import {useTranslation} from 'react-i18next';
+
+/**
+ * Returns the URL a player streams the Media File from: the API's, as the mobile app's player
+ * only takes whole URLs, where the web app's reads the server's own path.
+ */
+function streamUrl(path: string): string {
+  const instanceUrl = client.getConfig().baseUrl;
+  return instanceUrl === undefined ? path : new URL(path, instanceUrl).toString();
+}
 
 /** Returns the query of what the Player plays for a Media: its Media Files, with their stream URLs. */
 export function playbackQuery(mediaId: string) {
@@ -58,7 +67,7 @@ export function usePlayerPlayback(mediaId: string, navigation: PlayerNavigation)
 
   return {
     status: playback.isPending ? 'loading' : mediaFile ? 'ready' : 'failed',
-    streamUrl: mediaFile?.stream_url,
+    streamUrl: mediaFile && streamUrl(mediaFile.stream_url),
     title: playback.data?.content.title ?? '',
     subtitle: null,
     errorMessage: t($ => $.core.player.playFailed),

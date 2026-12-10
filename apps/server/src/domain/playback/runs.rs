@@ -43,13 +43,17 @@ const ERROR_LINES: usize = 10;
 /// the segments an older WatchClub left in the cache folder
 pub(super) const FORMAT_VERSION: u32 = 1;
 
-/// The samples an AAC frame holds, and the rate every Audio Track is encoded at. An audio run
-/// starts on a frame of that grid, so that every run of a stream encodes the same frames
-const AAC_FRAME_SAMPLES: f64 = 1024.0;
-const AAC_SAMPLE_RATE: f64 = 48_000.0;
+/// The rate every Audio Track is encoded at, which keeps one AAC frame grid whatever the file holds
+const AUDIO_SAMPLE_RATE: u32 = 48_000;
 
 /// The margin that keeps a Keyframe on the right side of a cut, in seconds: less than a frame
 const CUT_MARGIN: f64 = 0.001;
+
+/// How far every segment's times sit from the video's own, in seconds. A video's first frames are
+/// decoded before they're shown, so the first segment's times would otherwise be negative, which
+/// players read as a huge number. The same offset on every run keeps the segments of any two runs
+/// on one timeline
+const STREAM_TIME_OFFSET: f64 = 10.0;
 
 /// The options of the fMP4 segments: fragments that hold the file's own times, with headers that
 /// every run writes the same way, so that players join the segments of any two runs.
@@ -214,13 +218,20 @@ impl Run {
 
 /// Runs ffmpeg on one frame of the file, and moves the header it writes into the stream's folder.
 async fn write_header(plan: &RunPlan, folder: &Path) -> anyhow::Result<()> {
-    let mut arguments = ffmpeg_arguments(plan, folder);
     // One frame is enough for the header, which says what the stream holds, not what's in it
     let frames = match plan.output {
         RunOutput::Audio => "-frames:a",
         RunOutput::CopiedVideo { .. } | RunOutput::EncodedVideo(_) => "-frames:v",
     };
-    arguments.splice(0..0, [frames.to_owned(), "1".to_owned()]);
+    let mut arguments = ffmpeg_arguments(plan, folder);
+    let output_start = arguments
+        .iter()
+        .position(|argument| argument == "-f")
+        .unwrap_or(arguments.len());
+    arguments.splice(
+        output_start..output_start,
+        [frames.to_owned(), "1".to_owned()],
+    );
 
     let ffmpeg = Command::new("ffmpeg")
         .args(&arguments)
@@ -258,17 +269,9 @@ impl RunPlan {
     }
 
     /// Returns when the run starts reading the file, in seconds from its first frame: the start of
-    /// its first segment, on the AAC frame grid for audio, so that every run encodes the same
-    /// frames.
+    /// its first segment, which is a Keyframe.
     fn start_time(&self) -> f64 {
-        let start = self.segments.start(self.first_segment).unwrap_or_default();
-        match self.output {
-            RunOutput::Audio => {
-                let frame = AAC_FRAME_SAMPLES / AAC_SAMPLE_RATE;
-                (start / frame).floor() * frame
-            }
-            RunOutput::CopiedVideo { .. } | RunOutput::EncodedVideo(_) => start,
-        }
+        self.segments.start(self.first_segment).unwrap_or_default()
     }
 
     /// Returns where ffmpeg cuts the segments, in seconds from the run's start: it counts its
@@ -488,6 +491,9 @@ fn ffmpeg_arguments(plan: &RunPlan, folder: &Path) -> Vec<String> {
         .map(ToOwned::to_owned),
     );
     arguments.push(seconds(CUT_MARGIN));
+    // Added to the segments' times, not to the cuts, which stay where the playlists say
+    arguments.push("-initial_offset".to_owned());
+    arguments.push(seconds(STREAM_TIME_OFFSET));
     arguments.push("-segment_times".to_owned());
     arguments.push(
         cuts.iter()
@@ -557,10 +563,11 @@ fn output_arguments(plan: &RunPlan, start: f64) -> Vec<String> {
         }
         // A Quality the Qualities never ask for, which would make a stream nobody can play
         RunOutput::EncodedVideo(VideoOutput::Copy) => vec!["-c:v".to_owned(), "copy".to_owned()],
+        // The audio of a run starts on the frame of the file that holds its first segment's start,
+        // so two runs can differ by one frame of the file's audio, which players stitch over
         RunOutput::Audio => vec![
-            // Starts the encoder on the AAC frame grid, so that every run makes the same frames
-            "-af".to_owned(),
-            format!("aresample=48000,atrim=start={}", seconds(start)),
+            "-ar".to_owned(),
+            AUDIO_SAMPLE_RATE.to_string(),
             "-c:a".to_owned(),
             "aac".to_owned(),
             "-ac".to_owned(),
@@ -617,23 +624,23 @@ mod tests {
 
         let cuts = plan.cut_times();
 
-        // The run starts at 30 s, on the AAC frame before it, and cuts every 6 seconds after
+        // The run starts at 30 s, and cuts every 6 seconds after it
         assert_eq!(cuts.len(), 14);
-        assert!((cuts[0] - 6.0).abs() < 0.03, "{} is about 6 s", cuts[0]);
+        assert!((cuts[0] - 6.0).abs() < 1e-9, "{} is 6 s", cuts[0]);
     }
 
     #[test]
-    fn starts_audio_on_the_aac_frame_grid() {
-        let keyframes = [0.0, 7.3];
+    fn starts_on_the_keyframe_of_its_first_segment() {
+        let keyframes = [0.0, 7.3, 14.0];
         let segments = Segments::of_keyframes(&keyframes, Duration::from_secs(20));
         let mut plan = plan(1, RunOutput::Audio);
         plan.segments = segments;
 
-        let start = plan.start_time();
-
-        let frames = start * AAC_SAMPLE_RATE / AAC_FRAME_SAMPLES;
-        assert!((frames - frames.round()).abs() < 1e-9, "{start} is a frame");
-        assert!(start <= 7.3 && start > 7.2, "{start} is just before 7.3");
+        assert!(
+            (plan.start_time() - 7.3).abs() < 1e-9,
+            "{}",
+            plan.start_time()
+        );
     }
 
     #[test]

@@ -9,9 +9,13 @@ const TARGET_SEGMENT_SECONDS: f64 = 6.0;
 /// How much of the video one ffmpeg run makes
 const RUN_SECONDS: f64 = 120.0;
 
-/// Where a Media File's video is cut: each segment starts on the first Keyframe at or after a
-/// multiple of 6 seconds, so that every run cuts it the same way and the playlists list every
-/// segment before any exists.
+/// Where a Media File's video is cut: it starts on its first Keyframe, and each segment after that
+/// on the first Keyframe at or after a multiple of 6 seconds, so that every run cuts it the same
+/// way and the playlists list every segment before any exists.
+///
+/// Cuts are Keyframes, never times between them: ffmpeg counts the cuts of a run from the frame it
+/// starts reading, so a run that started between two Keyframes would cut elsewhere than the
+/// playlists say.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Segments {
     /// When each segment starts, in seconds from the video's first frame, in order
@@ -24,13 +28,14 @@ impl Segments {
     /// Returns where the video is cut, from the Keyframes of its Default Video Track.
     pub(super) fn of_keyframes(keyframe_times: &[f64], duration: Duration) -> Self {
         let end = duration.as_secs_f64();
-        // The first segment holds the video's start, whether or not a Keyframe sits there
-        let mut starts = vec![0.0];
+        // The video plays from its first Keyframe, which is its first frame in almost every file
+        let first = keyframe_times.first().copied().unwrap_or_default().max(0.0);
+        let mut starts = vec![first];
         let mut next_cut = TARGET_SEGMENT_SECONDS;
 
         for &time in keyframe_times {
             // A Keyframe past the end only comes from a duration the file understates
-            if time >= next_cut && time < end {
+            if time >= next_cut && time > first && time < end {
                 starts.push(time);
                 next_cut = (time / TARGET_SEGMENT_SECONDS).floor() * TARGET_SEGMENT_SECONDS
                     + TARGET_SEGMENT_SECONDS;
@@ -107,11 +112,13 @@ mod tests {
     }
 
     #[test]
-    fn starts_at_zero_when_the_first_keyframe_comes_late() {
-        let segments = segments(&[1.5, 8.0], 20.0);
+    fn starts_on_the_first_keyframe() {
+        // A file whose first frame comes a frame after its start, such as a 24 fps video
+        let segments = segments(&[0.042, 8.0], 20.0);
 
-        assert_eq!(segments.start(0), Some(0.0));
+        assert_eq!(segments.start(0), Some(0.042));
         assert_eq!(segments.start(1), Some(8.0));
+        assert!((segments.duration(0) - 7.958).abs() < 1e-9);
     }
 
     #[test]
