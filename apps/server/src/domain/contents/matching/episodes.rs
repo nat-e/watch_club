@@ -189,6 +189,7 @@ mod tests {
             image: None,
             release_date: Some(date(2007, 10, day)),
             runtime_seconds: None,
+            is_in_library: false,
         }
     }
 

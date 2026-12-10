@@ -315,6 +315,8 @@ pub struct Media {
     pub release_date: Option<Date>,
     #[schema(required = true)]
     pub runtime_seconds: Option<i32>,
+    /// Whether a Media File holds one of its Parts, which the Player plays
+    pub is_in_library: bool,
 }
 
 /// A Content that matches a search, with its texts in the User's language when its Metadata

@@ -217,6 +217,7 @@ The WatchClub interface where the **Instance Administrator** looks through every
 
 - Every **User** sees the whole **Library** in **Browse**, one **Content Type** at a time, **Movies** first
 - A **Content** joins the **Library** when a **Media File** first holds a **Part** of one of its **Media**. Its later **Media Files**, such as new **TV Show Episodes** or a better file, don't make it new again
+- A **Media** is in the **Library** when a **Media File** holds one of its **Parts**
 - A **Media** can exist without a **Media File**, such as a **TV Show Episode** that isn't out yet
 - A **Media File** can hold **Parts** of several **Media**, such as a video of two **TV Show Episodes**
 - Only the **Instance Administrator** uses the **Media Browser**, which shows the **Media Files** of every **Source**
@@ -230,6 +231,34 @@ The WatchClub interface where the **Instance Administrator** looks through every
 - A **Text Track** gets its language and region as an **Audio Track** does, from its **Subtitle File**'s name when it's in one, such as `fr` in `The Kid (1921).fr.srt`. It's an **SDH Text Track** when its file flags it, or its title or name says SDH, CC or HI, unless HI is its language, Hindi
 - A **Text Track** in a video is forced when its title says Forced or Signs, and full when it says Full or Complet. Otherwise, one its file flags forced is forced when it has fewer than 5 lines per minute of the video, a count mkvmerge writes in the file, and without a count, when an **Audio Track** is in its language
 - A **Subtitle File** is full when its name says Full or Complet. When its name says Forced, it's forced if it has fewer than 5 lines per minute of its video, and full otherwise
+
+## Playback
+
+### Terms
+
+**Play**:
+A **User** watches a **Media** in the **Player**.
+
+**Player**:
+The WatchClub interface where a **User** watches a **Media**, one **Media File** after the other.
+
+**Quality**:
+A version of a **Media File**'s video that the **Player** can play: the **Original**, or the video re-encoded in H.264 at a height, such as 720p. The **Player** picks one for its device and connection.
+
+**Original**:
+A **Media File**'s own video, as its file holds it.
+
+**Preferred Audio Track**:
+The **Audio Track** a **Media File** starts with, from its **User**'s **User Preferences**.
+
+### Rules
+
+- Any **User** can **Play** any **Media** in the **Library**
+- **Play** on a **Movie** plays its **Media**
+- The **Original** plays on the devices that decode it, when it's H.264, HEVC or AV1. A **Media File** whose **Original** they don't decode also has a **Quality** in H.264 at its height, up to 1080p. A **Quality** is made only while someone plays it
+- Audio plays in stereo, from any **Audio Track**
+- A **Media File** starts with its **Preferred Audio Track**. The **User** can switch to any **Audio Track** until the **Media File** ends
+- The **Preferred Audio Track** is in the **Preferred Audio Language**, else in the **Content**'s original language, else the file's default **Audio Track**. It's never a commentary or an audio description unless the file has nothing else. An **Audio Track** without a language counts as in the **Content**'s original language
 
 ## Sources
 

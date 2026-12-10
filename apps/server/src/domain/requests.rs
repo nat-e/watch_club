@@ -421,12 +421,7 @@ async fn complete_fulfilled(db: &Pool) -> anyhow::Result<()> {
         UPDATE content_requests r
         SET completed_at = now()
         WHERE r.completed_at IS NULL
-            AND EXISTS (
-                SELECT FROM media m
-                JOIN media_parts p ON p.media_id = m.id
-                JOIN media_file_parts f ON f.media_part_id = p.id
-                WHERE m.content_id = r.content_id
-            )
+            AND EXISTS (SELECT FROM media_in_library i WHERE i.content_id = r.content_id)
         "#
     )
     .with_operation("UPDATE", "content_requests")
@@ -478,10 +473,7 @@ impl ContentFacts {
             SELECT c.content_type, c.release_date, r.inserted_at AS "requested_at?",
                 r.completed_at, s.user_id IS NOT NULL AS "is_subscriber!",
                 EXISTS (
-                    SELECT FROM media m
-                    JOIN media_parts p ON p.media_id = m.id
-                    JOIN media_file_parts f ON f.media_part_id = p.id
-                    WHERE m.content_id = c.id
+                    SELECT FROM media_in_library i WHERE i.content_id = c.id
                 ) AS "is_in_library!"
             FROM contents c
             LEFT JOIN content_requests r ON r.content_id = c.id
