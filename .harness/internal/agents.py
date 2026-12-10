@@ -20,7 +20,6 @@ SOURCES = Path(".harness/agents")
 
 # Where each harness reads its subagents
 FOLDERS = {
-    Harness.CLAUDE_CODE: Path(".claude/agents"),
     Harness.PI: Path(".pi/agents"),
 }
 
@@ -70,8 +69,6 @@ def _load(source: Path, harnesses: list[Harness]) -> _Agent:
 def _render(agent: _Agent, harness: Harness) -> str:
     settings = agent.settings[harness]
     match harness:
-        case Harness.CLAUDE_CODE:
-            fields = {"name": agent.name, "description": agent.description, **settings}
         case Harness.PI:
             # Pi names an agent after its file
             fields = {"description": agent.description, **settings}

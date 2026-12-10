@@ -11,7 +11,6 @@ PATH = Path(".harness/config.toml")
 class Harness(StrEnum):
     """A coding agent that the generated files set up, by its name in the config and the sources."""
 
-    CLAUDE_CODE = "claude-code"
     PI = "pi"
 
 

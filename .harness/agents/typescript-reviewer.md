@@ -1,13 +1,8 @@
 ---
 name: typescript-reviewer
 description: Reviews the TypeScript in a change against the typescript skill and the Google TypeScript Style Guide.
-claude-code:
-  model: opus
-  effort: high
-  skills:
-    - typescript
 pi:
-  model: openai/gpt-6.1-sol
+  model: openai/gpt-6.2-sol
   thinking: high
 ---
 

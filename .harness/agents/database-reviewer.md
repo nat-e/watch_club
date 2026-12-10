@@ -1,13 +1,8 @@
 ---
 name: database-reviewer
 description: Reviews the queries, transactions, indexes and migrations in a change against the database skill.
-claude-code:
-  model: opus
-  effort: high
-  skills:
-    - database
 pi:
-  model: openai/gpt-6.1-sol
+  model: openai/gpt-6.2-sol
   thinking: high
 ---
 
