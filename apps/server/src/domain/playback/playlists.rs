@@ -7,10 +7,10 @@
 use std::fmt::Write;
 
 use super::{
-    qualities::QualityVariant,
+    qualities::Quality,
     segments::Segments,
     store::MediaFileVideo,
-    stream_path::{INIT_FILE_NAME, StreamId, segment_file_name},
+    stream_path::StreamId,
     tracks::{audio_track_name, preferred_audio_track},
 };
 use crate::domain::accounts::preferences::UserPreferences;
@@ -21,11 +21,15 @@ const AUDIO_GROUP: &str = "audio";
 /// Stereo AAC-LC, which every Audio Track plays in, in RFC 6381
 const AUDIO_CODECS: &str = "mp4a.40.2";
 
+/// About how long a segment's two lines are in a media playlist, without its token: enough to
+/// write a long playlist without growing it again
+const SEGMENT_LINES_LENGTH: usize = 80;
+
 /// Returns the User's master playlist of the Media File: its Qualities and Audio Tracks, named in
 /// their Locale, with their Preferred Audio Track as the default.
 pub(super) fn master_playlist(
     video: &MediaFileVideo,
-    qualities: &[QualityVariant],
+    qualities: &[Quality],
     preferences: &UserPreferences,
     stream_token: &str,
 ) -> String {
@@ -39,11 +43,11 @@ pub(super) fn master_playlist(
     for track in &video.audio_tracks {
         let stream = StreamId::Audio { track: track.id };
         let is_default = preferred.is_some_and(|preferred| preferred.id == track.id);
-        let name = quoted(&audio_track_name(track, preferences.locale));
+        let name = attribute_text(&audio_track_name(track, preferences.locale));
         let language = track
             .language
             .as_deref()
-            .map(|language| format!(",LANGUAGE=\"{}\"", quoted(language)))
+            .map(|language| format!(",LANGUAGE=\"{}\"", attribute_text(language)))
             .unwrap_or_default();
         let default = if is_default { "YES" } else { "NO" };
         let url = url(&stream.playlist_path(), stream_token);
@@ -58,7 +62,7 @@ pub(super) fn master_playlist(
     for quality in qualities {
         let stream = StreamId::Video {
             track: video.video_track.id,
-            quality: quality.quality,
+            quality: quality.name,
         };
         let codecs = stream_codecs(quality, has_audio)
             .map(|codecs| format!(",CODECS=\"{codecs}\""))
@@ -84,23 +88,24 @@ pub(super) fn master_playlist(
 /// Returns the media playlist of the stream: its segments, which exist once a player asks for
 /// them, with the header they all need.
 pub(super) fn media_playlist(stream: StreamId, segments: &Segments, stream_token: &str) -> String {
-    let folder = stream.segments_folder_name();
-    let mut playlist = format!(
+    let header = format!(
         "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-TARGETDURATION:{}\n\
          #EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-MAP:URI=\"{}\"\n",
         segments.target_duration(),
-        url(&format!("{folder}/{INIT_FILE_NAME}"), stream_token),
+        url(&stream.header_url(), stream_token),
     );
+    // Each segment takes a line of its length and a line of its URL, which the token lengthens
+    let mut playlist = String::with_capacity(
+        header.len() + segments.count() * (SEGMENT_LINES_LENGTH + stream_token.len()),
+    );
+    playlist.push_str(&header);
 
     for number in 0..segments.count() {
         let _ = writeln!(
             playlist,
             "#EXTINF:{:.3},\n{}",
             segments.duration(number),
-            url(
-                &format!("{folder}/{}", segment_file_name(number)),
-                stream_token,
-            ),
+            url(&stream.segment_url(number), stream_token),
         );
     }
 
@@ -110,7 +115,7 @@ pub(super) fn media_playlist(stream: StreamId, segments: &Segments, stream_token
 
 /// Returns the codecs of a Quality's video with the audio it plays with, or None when WatchClub
 /// can't name the video's, which players then read from its first segment.
-fn stream_codecs(quality: &QualityVariant, has_audio: bool) -> Option<String> {
+fn stream_codecs(quality: &Quality, has_audio: bool) -> Option<String> {
     let video = quality.codecs.as_deref()?;
     if has_audio {
         Some(format!("{video},{AUDIO_CODECS}"))
@@ -125,7 +130,7 @@ fn url(path: &str, stream_token: &str) -> String {
     format!("{path}?token={stream_token}")
 }
 
-/// Returns the text without the quotes and line breaks that would break the playlist's attributes.
-fn quoted(text: &str) -> String {
+/// Returns the text without the quotes and line breaks that would break the attribute it goes in.
+fn attribute_text(text: &str) -> String {
     text.replace(['"', '\r', '\n'], "")
 }

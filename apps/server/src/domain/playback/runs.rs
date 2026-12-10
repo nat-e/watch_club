@@ -8,6 +8,7 @@
 //! same Keyframes.
 
 use std::{
+    collections::VecDeque,
     path::{Path, PathBuf},
     process::Stdio,
     sync::{
@@ -18,7 +19,6 @@ use std::{
 };
 
 use anyhow::Context;
-use opentelemetry::KeyValue;
 use tokio::{
     io::{AsyncBufReadExt, BufReader},
     process::{Child, Command},
@@ -29,8 +29,12 @@ use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, Level};
 
 use super::{
-    observability, qualities::VideoOutput, segments::Segments, stream_path::INIT_FILE_NAME,
+    observability::{self, StreamKind},
+    qualities::EncodedVideo,
+    segments::Segments,
+    stream_path,
 };
+use crate::domain::library::media_files::MediaFileId;
 
 /// How long a run can make nothing before the server kills it: less than the 30 seconds players
 /// hold ahead, so that a stuck run costs one short wait
@@ -43,8 +47,10 @@ const ERROR_LINES: usize = 10;
 /// the segments an older WatchClub left in the cache folder
 pub(super) const FORMAT_VERSION: u32 = 2;
 
-/// The rate every Audio Track is encoded at, which keeps one AAC frame grid whatever the file holds
+/// What every Audio Track is encoded in: stereo AAC at this rate and bit rate, which keeps one AAC
+/// frame grid whatever the file holds
 const AUDIO_SAMPLE_RATE: u32 = 48_000;
+pub(super) const AUDIO_BIT_RATE: i64 = 160_000;
 
 /// The margin that keeps a Keyframe on the right side of a cut, in seconds: less than a frame
 const CUT_MARGIN: f64 = 0.001;
@@ -62,6 +68,8 @@ const MP4_OPTIONS: &str = "movflags=+frag_custom+delay_moov+default_base_moof+em
 
 /// What one ffmpeg run makes: a stretch of one stream of a Media File.
 pub(super) struct RunPlan {
+    /// The Media File it reads, which its trace names
+    pub(super) media_file_id: MediaFileId,
     /// The video on disk
     pub(super) file: PathBuf,
     /// The track's place among the file's streams
@@ -76,8 +84,6 @@ pub(super) struct RunPlan {
     pub(super) runs_folder: PathBuf,
     /// Where its finished segments go, which every viewer reads
     pub(super) stream_folder: PathBuf,
-    /// What the stream makes, for traces and metrics: original, encoded or audio
-    pub(super) kind: &'static str,
     /// Stops the run when the server stops
     pub(super) shutdown: CancellationToken,
 }
@@ -91,9 +97,41 @@ pub(super) enum RunOutput {
         codec: String,
     },
     /// The video re-encoded in H.264
-    EncodedVideo(VideoOutput),
+    EncodedVideo(EncodedVideo),
     /// One Audio Track, in stereo AAC
     Audio,
+}
+
+impl RunOutput {
+    /// Returns what the stream it makes holds, which its traces and metrics name.
+    pub(super) const fn kind(&self) -> StreamKind {
+        match self {
+            Self::CopiedVideo { .. } => StreamKind::Original,
+            Self::EncodedVideo(_) => StreamKind::Encoded,
+            Self::Audio => StreamKind::Audio,
+        }
+    }
+}
+
+/// Why a run stopped, which its trace names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum StoppedBy {
+    /// ffmpeg ended, having read the file to its end or failed
+    Ffmpeg,
+    /// It made no segment for 20 seconds, so the server killed it
+    Silence,
+    /// It made the segments it planned
+    Plan,
+}
+
+impl StoppedBy {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Ffmpeg => "ffmpeg",
+            Self::Silence => "silence",
+            Self::Plan => "plan",
+        }
+    }
 }
 
 /// An ffmpeg run in progress, which requests for the segments it makes wait on.
@@ -134,9 +172,11 @@ impl Run {
             progress: progress.clone(),
         });
 
+        let kind = plan.output.kind();
         let span = tracing::info_span!(
             "playback.run",
-            playback.stream.kind = plan.kind,
+            media_file.id = %plan.media_file_id,
+            playback.stream.kind = kind.name(),
             playback.run.first_segment = plan.first_segment,
             playback.run.last_segment = plan.last_segment,
             playback.run.segments_made = tracing::field::Empty,
@@ -144,20 +184,20 @@ impl Run {
         );
         tokio::spawn(
             async move {
-                observability::run_started(plan.kind);
+                observability::run_started(kind);
                 let shutdown = plan.shutdown.clone();
                 // Dropping the run kills its ffmpeg, which `kill_on_drop` takes care of
                 let result = tokio::select! {
                     () = shutdown.cancelled() => Ok(()),
                     result = make_segments(&plan, &progress) => result,
                 };
-                observability::run_ended(plan.kind);
+                observability::run_ended(kind);
                 if let Err(error) = result {
                     tracing::event!(
                         name: "playback.run.failed",
                         Level::ERROR,
-                        playback.stream.kind = plan.kind,
-                        error = format!("{error:#}"),
+                        playback.stream.kind = kind.name(),
+                        exception.message = %format_args!("{error:#}"),
                         "an ffmpeg run failed, so a player waits for its segments",
                     );
                 }
@@ -196,23 +236,17 @@ impl Run {
     /// Waits until the run makes the segment, ends without it, or takes longer than players do.
     pub(super) async fn wait_for(&self, segment: usize, timeout: Duration) -> Wait {
         let mut progress = self.progress.subscribe();
-        let wait = async {
-            loop {
-                {
-                    let current = *progress.borrow_and_update();
-                    if current.made.is_some_and(|made| made >= segment) {
-                        return Wait::Made;
-                    }
-                    if current.has_ended {
-                        return Wait::RunEnded;
-                    }
-                }
-                if progress.changed().await.is_err() {
-                    return Wait::RunEnded;
-                }
-            }
-        };
-        time::timeout(timeout, wait).await.unwrap_or(Wait::TimedOut)
+        let made_or_ended = progress.wait_for(|progress| {
+            progress.made.is_some_and(|made| made >= segment) || progress.has_ended
+        });
+
+        match time::timeout(timeout, made_or_ended).await {
+            // The run ends as its sender drops, so a closed channel is a run that ended
+            Ok(Err(_)) => Wait::RunEnded,
+            Ok(Ok(progress)) if progress.has_ended => Wait::RunEnded,
+            Ok(Ok(_)) => Wait::Made,
+            Err(_) => Wait::TimedOut,
+        }
     }
 }
 
@@ -220,24 +254,22 @@ impl Run {
 async fn write_header(plan: &RunPlan, folder: &Path) -> anyhow::Result<()> {
     // One frame is enough for the header, which says what the stream holds, not what's in it
     let frames = match plan.output {
-        RunOutput::Audio => "-frames:a",
-        RunOutput::CopiedVideo { .. } | RunOutput::EncodedVideo(_) => "-frames:v",
+        RunOutput::Audio => ["-frames:a".to_owned(), "1".to_owned()],
+        RunOutput::CopiedVideo { .. } | RunOutput::EncodedVideo(_) => {
+            ["-frames:v".to_owned(), "1".to_owned()]
+        }
     };
-    let mut arguments = ffmpeg_arguments(plan, folder);
-    let output_start = arguments
-        .iter()
-        .position(|argument| argument == "-f")
-        .unwrap_or(arguments.len());
-    arguments.splice(
-        output_start..output_start,
-        [frames.to_owned(), "1".to_owned()],
-    );
+    let arguments = [
+        input_arguments(plan),
+        frames.to_vec(),
+        output_arguments(plan),
+        segment_arguments(plan, folder),
+    ]
+    .concat();
 
     let ffmpeg = Command::new("ffmpeg")
         .args(&arguments)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
         .kill_on_drop(true)
         .output()
         .await
@@ -251,8 +283,8 @@ async fn write_header(plan: &RunPlan, folder: &Path) -> anyhow::Result<()> {
         .await
         .context("failed to make the stream's folder")?;
     move_file(
-        &folder.join(INIT_FILE_NAME),
-        &plan.stream_folder.join(INIT_FILE_NAME),
+        &stream_path::header_path(folder),
+        &stream_path::header_path(&plan.stream_folder),
     )
     .await
 }
@@ -326,12 +358,12 @@ async fn read_segments(
     let stopped_by = loop {
         let line = match time::timeout(SILENCE_TIMEOUT, finished.next_line()).await {
             Ok(Ok(Some(line))) => line,
-            Ok(Ok(None)) => break "ffmpeg",
+            Ok(Ok(None)) => break StoppedBy::Ffmpeg,
             Ok(Err(error)) => return Err(error).context("failed to read what ffmpeg finished"),
-            Err(_) => break "silence",
+            Err(_) => break StoppedBy::Silence,
         };
 
-        let Some(number) = segment_number(&line) else {
+        let Some(number) = stream_path::segment_number(&line) else {
             continue;
         };
         if number >= plan.kept_segment() {
@@ -340,20 +372,20 @@ async fn read_segments(
             progress.send_modify(|progress| progress.made = Some(number));
         }
         if number >= plan.last_segment {
-            break "plan";
+            break StoppedBy::Plan;
         }
     };
 
     let failure = stop(&mut ffmpeg, stopped_by).await;
     let span = tracing::Span::current();
     span.record("playback.run.segments_made", made);
-    span.record("playback.run.stopped_by", stopped_by);
+    span.record("playback.run.stopped_by", stopped_by.name());
 
-    if stopped_by == "silence" {
+    if stopped_by == StoppedBy::Silence {
         tracing::event!(
             name: "playback.run.stalled",
             Level::WARN,
-            playback.stream.kind = plan.kind,
+            playback.stream.kind = plan.output.kind().name(),
             "an ffmpeg run made no segment for 20 seconds, so the server stopped it",
         );
     }
@@ -366,14 +398,14 @@ async fn read_segments(
 
 /// Stops ffmpeg, and returns how it failed, or None when it did what it was asked for. A run the
 /// server stops once it has its segments isn't a failure.
-async fn stop(ffmpeg: &mut Child, stopped_by: &str) -> Option<String> {
-    if stopped_by == "ffmpeg" {
+async fn stop(ffmpeg: &mut Child, stopped_by: StoppedBy) -> Option<String> {
+    if stopped_by == StoppedBy::Ffmpeg {
         let status = ffmpeg.wait().await.ok()?;
         return (!status.success()).then(|| format!("exited with {status}"));
     }
 
     let _ = ffmpeg.kill().await;
-    (stopped_by == "silence").then(|| "made no segment for 20 seconds".to_owned())
+    (stopped_by == StoppedBy::Silence).then(|| "made no segment for 20 seconds".to_owned())
 }
 
 /// Moves a finished segment into the stream's folder, with the header its segments need, so that
@@ -389,15 +421,20 @@ async fn move_in(plan: &RunPlan, folder: &Path, number: usize) -> anyhow::Result
         })?;
 
     // The header comes with the run's first segment, and every run writes the same one
-    let header = plan.stream_folder.join(INIT_FILE_NAME);
+    let header = stream_path::header_path(&plan.stream_folder);
     if !tokio::fs::try_exists(&header).await.unwrap_or(false) {
-        let _ = move_file(&folder.join(INIT_FILE_NAME), &header).await;
+        let _ = move_file(&stream_path::header_path(folder), &header).await;
     }
 
-    let name = super::stream_path::segment_file_name(number);
-    move_file(&folder.join(&name), &plan.stream_folder.join(&name))
+    let segment = stream_path::segment_path(&plan.stream_folder, number);
+    move_file(&stream_path::segment_path(folder, number), &segment)
         .await
-        .with_context(|| format!("failed to keep the segment {name}"))
+        .with_context(|| format!("failed to keep the segment {number}"))
+}
+
+/// Returns the path as ffmpeg takes it, such as where it writes its segments.
+fn path_argument(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
 }
 
 /// Moves a file the run wrote where viewers read it, once the disk holds all of it.
@@ -418,34 +455,36 @@ async fn move_file(from: &Path, to: &Path) -> anyhow::Result<()> {
 /// Returns the name of a folder no other run writes in, which this server deletes when it starts.
 fn run_folder_name() -> String {
     static RUNS: AtomicU64 = AtomicU64::new(0);
-    format!("{}", RUNS.fetch_add(1, Ordering::Relaxed))
-}
-
-/// Returns the number of the segment ffmpeg named, such as 12 for `12.m4s`.
-fn segment_number(line: &str) -> Option<usize> {
-    let name = line.trim().rsplit('/').next()?;
-    name.strip_suffix(".m4s")?.parse().ok()
+    RUNS.fetch_add(1, Ordering::Relaxed).to_string()
 }
 
 /// Returns the last lines ffmpeg wrote about an error.
 async fn last_error_lines(errors: tokio::process::ChildStderr) -> String {
     let mut lines = BufReader::new(errors).lines();
-    let mut last = Vec::new();
+    let mut last: VecDeque<String> = VecDeque::with_capacity(ERROR_LINES + 1);
     while let Ok(Some(line)) = lines.next_line().await {
-        last.push(line);
+        last.push_back(line);
         if last.len() > ERROR_LINES {
-            last.remove(0);
+            last.pop_front();
         }
     }
-    last.join("; ")
+    Vec::from(last).join("; ")
 }
 
 /// Returns ffmpeg's arguments: it reads the file from the run's first segment, cuts the stream on
 /// the Keyframes the playlists list, and names each segment it finishes on its output.
 fn ffmpeg_arguments(plan: &RunPlan, folder: &Path) -> Vec<String> {
-    let start = plan.start_time();
-    let cuts = plan.cut_times();
-    let mut arguments = vec![
+    [
+        input_arguments(plan),
+        output_arguments(plan),
+        segment_arguments(plan, folder),
+    ]
+    .concat()
+}
+
+/// Returns the arguments that read the track from the run's first segment on.
+fn input_arguments(plan: &RunPlan) -> Vec<String> {
+    vec![
         "-nostdin".to_owned(),
         "-hide_banner".to_owned(),
         "-loglevel".to_owned(),
@@ -457,64 +496,63 @@ fn ffmpeg_arguments(plan: &RunPlan, folder: &Path) -> Vec<String> {
         "-copyts".to_owned(),
         "-start_at_zero".to_owned(),
         "-ss".to_owned(),
-        seconds(start),
+        seconds(plan.start_time()),
         "-i".to_owned(),
         plan.file.to_string_lossy().into_owned(),
         "-map".to_owned(),
         format!("0:{}", plan.stream_index),
-    ];
-    arguments.extend(output_arguments(plan, start));
+    ]
+}
 
-    arguments.extend(
-        [
-            "-avoid_negative_ts",
-            "disabled",
-            "-muxpreload",
-            "0",
-            "-muxdelay",
-            "0",
-            "-f",
-            "segment",
-            "-segment_format",
-            "mp4",
-            "-segment_format_options",
-            MP4_OPTIONS,
-            "-individual_header_trailer",
-            "0",
-            "-segment_list",
-            "pipe:1",
-            "-segment_list_type",
-            "flat",
-            // Names each segment as it finishes it, rather than at the end. The pipe also stops a
-            // run that outlives the server, which closes it
-            "-segment_list_flags",
-            "+live",
-            "-segment_time_delta",
-        ]
-        .map(ToOwned::to_owned),
-    );
+/// Returns the arguments that cut the stream into fMP4 segments where the playlists say, and name
+/// each one on ffmpeg's output as it finishes it.
+fn segment_arguments(plan: &RunPlan, folder: &Path) -> Vec<String> {
+    let cuts: Vec<String> = plan.cut_times().iter().map(|cut| seconds(*cut)).collect();
+    let mut arguments: Vec<String> = [
+        "-avoid_negative_ts",
+        "disabled",
+        "-muxpreload",
+        "0",
+        "-muxdelay",
+        "0",
+        "-f",
+        "segment",
+        "-segment_format",
+        "mp4",
+        "-segment_format_options",
+        MP4_OPTIONS,
+        "-individual_header_trailer",
+        "0",
+        "-segment_list",
+        "pipe:1",
+        "-segment_list_type",
+        "flat",
+        // Names each segment as it finishes it, rather than at the end. The pipe also stops a
+        // run that outlives the server, which closes it
+        "-segment_list_flags",
+        "+live",
+        "-segment_time_delta",
+    ]
+    .map(ToOwned::to_owned)
+    .into();
+
     arguments.push(seconds(CUT_MARGIN));
     // Added to the segments' times, not to the cuts, which stay where the playlists say
     arguments.push("-initial_offset".to_owned());
     arguments.push(seconds(STREAM_TIME_OFFSET));
     arguments.push("-segment_times".to_owned());
-    arguments.push(
-        cuts.iter()
-            .map(|cut| seconds(*cut))
-            .collect::<Vec<_>>()
-            .join(","),
-    );
+    arguments.push(cuts.join(","));
     arguments.push("-segment_start_number".to_owned());
     arguments.push(plan.first_segment.to_string());
     arguments.push("-segment_header_filename".to_owned());
-    arguments.push(folder.join(INIT_FILE_NAME).to_string_lossy().into_owned());
-    arguments.push(folder.join("%d.m4s").to_string_lossy().into_owned());
+    arguments.push(path_argument(&stream_path::header_path(folder)));
+    arguments.push(path_argument(&stream_path::segment_pattern(folder)));
     arguments
 }
 
 /// Returns what ffmpeg makes of the track: the video copied or re-encoded, or the audio in stereo
 /// AAC.
-fn output_arguments(plan: &RunPlan, start: f64) -> Vec<String> {
+fn output_arguments(plan: &RunPlan) -> Vec<String> {
     match &plan.output {
         RunOutput::CopiedVideo { codec } => {
             let mut arguments = vec!["-c:v".to_owned(), "copy".to_owned()];
@@ -527,11 +565,11 @@ fn output_arguments(plan: &RunPlan, start: f64) -> Vec<String> {
             arguments.push("-bsf:v".to_owned());
             arguments.push(format!(
                 "noise=drop='lt(pts*tb\\,{})'",
-                seconds(start - CUT_MARGIN),
+                seconds(plan.start_time() - CUT_MARGIN),
             ));
             arguments
         }
-        RunOutput::EncodedVideo(VideoOutput::Encode {
+        RunOutput::EncodedVideo(EncodedVideo {
             width,
             height,
             bit_rate,
@@ -564,8 +602,6 @@ fn output_arguments(plan: &RunPlan, start: f64) -> Vec<String> {
                 keyframes,
             ]
         }
-        // A Quality the Qualities never ask for, which would make a stream nobody can play
-        RunOutput::EncodedVideo(VideoOutput::Copy) => vec!["-c:v".to_owned(), "copy".to_owned()],
         // The audio of a run starts on the frame of the file that holds its first segment's start,
         // so two runs can differ by one frame of the file's audio, which players stitch over
         RunOutput::Audio => vec![
@@ -576,7 +612,7 @@ fn output_arguments(plan: &RunPlan, start: f64) -> Vec<String> {
             "-ac".to_owned(),
             "2".to_owned(),
             "-b:a".to_owned(),
-            super::qualities::AUDIO_BIT_RATE.to_string(),
+            AUDIO_BIT_RATE.to_string(),
         ],
     }
 }
@@ -584,11 +620,6 @@ fn output_arguments(plan: &RunPlan, start: f64) -> Vec<String> {
 /// Returns the time in seconds, as ffmpeg's options take it.
 fn seconds(time: f64) -> String {
     format!("{time:.6}")
-}
-
-/// The attributes of a run's metrics: what its stream makes.
-pub(super) fn kind_attributes(kind: &'static str) -> [KeyValue; 1] {
-    [KeyValue::new("playback.stream.kind", kind)]
 }
 
 #[cfg(test)]
@@ -605,6 +636,7 @@ mod tests {
     /// The plan of a run that makes this segment of a video cut here, as `Stream::plan` builds it.
     fn plan_of(segments: Segments, segment: usize, output: RunOutput) -> RunPlan {
         RunPlan {
+            media_file_id: MediaFileId::from_bytes(*uuid::Uuid::from_u128(1).as_bytes()),
             file: PathBuf::from("/movies/film.mkv"),
             stream_index: 0,
             output,
@@ -613,7 +645,6 @@ mod tests {
             segments,
             runs_folder: PathBuf::from("/cache/runs"),
             stream_folder: PathBuf::from("/cache/stream"),
-            kind: "original",
             shutdown: CancellationToken::new(),
         }
     }
@@ -665,8 +696,11 @@ mod tests {
 
     #[test]
     fn reads_the_segments_ffmpeg_names() {
-        assert_eq!(segment_number("/cache/runs/a/12.m4s"), Some(12));
-        assert_eq!(segment_number("12.m4s"), Some(12));
-        assert_eq!(segment_number("init.mp4"), None);
+        assert_eq!(
+            stream_path::segment_number("/cache/runs/a/12.m4s"),
+            Some(12)
+        );
+        assert_eq!(stream_path::segment_number("12.m4s"), Some(12));
+        assert_eq!(stream_path::segment_number("init.mp4"), None);
     }
 }

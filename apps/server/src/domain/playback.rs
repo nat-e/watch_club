@@ -240,7 +240,7 @@ mod tests {
 
     fn held(media_file: u128, part_number: i32) -> HeldPartRow {
         HeldPartRow {
-            media_file_id: MediaFileId(Uuid::from_u128(media_file)),
+            media_file_id: MediaFileId::from_bytes(*Uuid::from_u128(media_file).as_bytes()),
             part_number,
             part_name: None,
         }

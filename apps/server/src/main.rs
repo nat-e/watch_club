@@ -97,7 +97,7 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         },
     );
     // The runs would go on making segments nobody waits for
-    streams.stop_runs().await;
+    streams.stop_runs();
     serve_result.context("failed to serve")?;
     run_result
         .context("the job runner panicked")?

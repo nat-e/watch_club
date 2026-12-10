@@ -169,7 +169,13 @@ async fn cuts_a_file_whose_times_start_late_where_its_playlist_says(db: PgPool) 
     browser.sign_in(&user).await;
     let stream_url = stream_url(&mut browser, &media_id).await;
     let (stream, token) = stream_url.rsplit_once("/main.m3u8?token=").unwrap();
-    let master = browser.get(&stream_url).await.body.as_str().unwrap().to_owned();
+    let master = browser
+        .get(&stream_url)
+        .await
+        .body
+        .as_str()
+        .unwrap()
+        .to_owned();
     let quality = master
         .lines()
         .find(|line| line.starts_with("video/"))

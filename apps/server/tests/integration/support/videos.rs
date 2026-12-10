@@ -34,14 +34,7 @@ static STARTS_LATE_MKV: LazyLock<PathBuf> = LazyLock::new(|| {
         30,
         &[],
         // The last `-c:v` wins, so its video is H.264 with a Keyframe every 10 frames
-        &[
-            "-c:v",
-            "libx264",
-            "-g",
-            "10",
-            "-output_ts_offset",
-            "1000",
-        ],
+        &["-c:v", "libx264", "-g", "10", "-output_ts_offset", "1000"],
     )
 });
 

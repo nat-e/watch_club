@@ -1,5 +1,5 @@
-//! The paths of a stream's files, which the playlists write and the requests carry, so that the
-//! layout of a Media File's stream lives in one place:
+//! Where a stream's files are: the URLs its playlists write, the paths the requests carry, and the
+//! folders they're kept in, so that the layout of a Media File's stream lives in one place.
 //!
 //! ```text
 //! video/{video_track}/{quality}.m3u8          a Quality's media playlist
@@ -8,15 +8,25 @@
 //! audio/{audio_track}/init.mp4                its header, then {n}.m4s for its segments
 //! ```
 //!
-//! A stream's folder in the cache has the path of its segments, so that one layout serves the URLs
-//! and the disk.
+//! The cache folder keeps each stream's files under the path of its segments, below the version of
+//! the format they were made in: `v{format}/{media_file}/audio/{audio_track}/12.m4s`. A media
+//! playlist sits beside that folder, so the URLs it writes start with the folder's name.
 
-use std::fmt::{self, Display, Formatter};
+use std::{
+    fmt::{self, Display, Formatter},
+    path::{Path, PathBuf},
+};
 
 use uuid::Uuid;
 
+use super::runs::FORMAT_VERSION;
+use crate::domain::library::media_files::MediaFileId;
+
 /// The name of a stream's header, the fMP4 box that its segments all need
-pub(super) const INIT_FILE_NAME: &str = "init.mp4";
+const HEADER_FILE_NAME: &str = "init.mp4";
+
+/// What every segment's name ends with, the extension of an fMP4 segment
+const SEGMENT_SUFFIX: &str = ".m4s";
 
 /// The ID of a Video or Audio Track, which an import gives again whenever it reads its file, so
 /// that a changed file never reuses the stream files of its old tracks.
@@ -39,24 +49,29 @@ impl Display for TrackId {
 /// the Media File shares it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum StreamId {
-    Video { track: TrackId, quality: Quality },
-    Audio { track: TrackId },
+    Video {
+        track: TrackId,
+        quality: QualityName,
+    },
+    Audio {
+        track: TrackId,
+    },
 }
 
-/// A version of a Media File's video that the Player can play: its own video, copied, or the video
-/// re-encoded in H.264 at a height.
+/// The name a Quality goes by in the URLs of a stream: the Media File's own video, or the height
+/// it's re-encoded at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(super) enum Quality {
+pub(super) enum QualityName {
     Original,
     /// Named after its height, such as 720p
     Height(i32),
 }
 
-/// A file of a stream: its media playlist, its header or one of its segments.
+/// A file of a stream: its media playlist, the header its segments need, or one of its segments.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum StreamFileKind {
     Playlist,
-    Init,
+    Header,
     /// Its number, from 0
     Segment(usize),
 }
@@ -77,14 +92,14 @@ impl StreamPath {
             ["video", track, playlist] => Some(Self {
                 stream: StreamId::Video {
                     track: parse_track(track)?,
-                    quality: Quality::parse(playlist.strip_suffix(".m3u8")?)?,
+                    quality: QualityName::parse(playlist.strip_suffix(".m3u8")?)?,
                 },
                 file: StreamFileKind::Playlist,
             }),
             ["video", track, quality, file] => Some(Self {
                 stream: StreamId::Video {
                     track: parse_track(track)?,
-                    quality: Quality::parse(quality)?,
+                    quality: QualityName::parse(quality)?,
                 },
                 file: StreamFileKind::parse(file)?,
             }),
@@ -106,7 +121,8 @@ impl StreamPath {
 }
 
 impl StreamId {
-    /// Returns the path of its media playlist, under the Media File's stream.
+    /// Returns the path of its media playlist, under the Media File's stream, which the master
+    /// playlist writes.
     pub(super) fn playlist_path(self) -> String {
         match self {
             Self::Video { track, quality } => format!("video/{track}/{quality}.m3u8"),
@@ -114,17 +130,30 @@ impl StreamId {
         }
     }
 
-    /// Returns the path of its segments' folder, under the Media File's stream. Its media playlist
-    /// sits beside that folder, so the URLs it writes start with the folder's name.
-    pub(super) fn segments_path(self) -> String {
+    /// Returns the URL of its header, relative to its media playlist.
+    pub(super) fn header_url(self) -> String {
+        format!("{}/{HEADER_FILE_NAME}", self.segments_folder_name())
+    }
+
+    /// Returns the URL of one of its segments, relative to its media playlist.
+    pub(super) fn segment_url(self, number: usize) -> String {
+        format!(
+            "{}/{}",
+            self.segments_folder_name(),
+            segment_file_name(number),
+        )
+    }
+
+    /// Returns the path of its segments, under the Media File's stream.
+    fn segments_path(self) -> String {
         match self {
             Self::Video { track, quality } => format!("video/{track}/{quality}"),
             Self::Audio { track } => format!("audio/{track}"),
         }
     }
 
-    /// Returns the name of its segments' folder, which the URLs of its media playlist start with.
-    pub(super) fn segments_folder_name(self) -> String {
+    /// Returns the name of the folder its segments are in, which its media playlist sits beside.
+    fn segments_folder_name(self) -> String {
         match self {
             Self::Video { quality, .. } => quality.to_string(),
             Self::Audio { track } => track.to_string(),
@@ -132,23 +161,63 @@ impl StreamId {
     }
 }
 
+/// Returns the folder of the Media File's stream in the cache, under the version of the format its
+/// segments are made in: a WatchClub that makes them differently serves none of them.
+pub(super) fn stream_folder(
+    streams_folder: &Path,
+    media_file_id: MediaFileId,
+    stream: StreamId,
+) -> PathBuf {
+    streams_folder
+        .join(format_folder_name())
+        .join(media_file_id.to_string())
+        .join(stream.segments_path())
+}
+
+/// Returns the name of the folder that holds every stream made in this format.
+pub(super) fn format_folder_name() -> String {
+    format!("v{FORMAT_VERSION}")
+}
+
+/// Returns the path of the header in a stream's folder, which ffmpeg writes with its first segment.
+pub(super) fn header_path(folder: &Path) -> PathBuf {
+    folder.join(HEADER_FILE_NAME)
+}
+
+/// Returns the path of a segment in a stream's folder.
+pub(super) fn segment_path(folder: &Path, number: usize) -> PathBuf {
+    folder.join(segment_file_name(number))
+}
+
+/// Returns the pattern that names the segments ffmpeg writes in the folder, which the server then
+/// moves into the stream's folder under the same names.
+pub(super) fn segment_pattern(folder: &Path) -> PathBuf {
+    folder.join(format!("%d{SEGMENT_SUFFIX}"))
+}
+
+/// Returns the number of the segment ffmpeg named on its output, such as 12 for `12.m4s`, or None
+/// for anything else it writes, such as the header.
+pub(super) fn segment_number(line: &str) -> Option<usize> {
+    let name = line.trim().rsplit('/').next()?;
+    name.strip_suffix(SEGMENT_SUFFIX)?.parse().ok()
+}
+
+/// Returns the name of a segment in its stream's folder.
+fn segment_file_name(number: usize) -> String {
+    format!("{number}{SEGMENT_SUFFIX}")
+}
+
 impl StreamFileKind {
     /// Reads the name of a stream file: its header, or a segment such as `12.m4s`.
     fn parse(file: &str) -> Option<Self> {
-        if file == INIT_FILE_NAME {
-            return Some(Self::Init);
+        if file == HEADER_FILE_NAME {
+            return Some(Self::Header);
         }
-        let number = file.strip_suffix(".m4s")?;
-        number.parse().ok().map(Self::Segment)
+        segment_number(file).map(Self::Segment)
     }
 }
 
-/// Returns the name of a segment in its stream's folder, which is also how ffmpeg names it.
-pub(super) fn segment_file_name(number: usize) -> String {
-    format!("{number}.m4s")
-}
-
-impl Quality {
+impl QualityName {
     /// Reads a Quality's name, such as `original` or `720p`.
     fn parse(name: &str) -> Option<Self> {
         if name == "original" {
@@ -163,7 +232,7 @@ impl Quality {
     }
 }
 
-impl Display for Quality {
+impl Display for QualityName {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         match self {
             Self::Original => formatter.write_str("original"),
@@ -189,11 +258,11 @@ mod tests {
         let streams = [
             StreamId::Video {
                 track: track(),
-                quality: Quality::Original,
+                quality: QualityName::Original,
             },
             StreamId::Video {
                 track: track(),
-                quality: Quality::Height(720),
+                quality: QualityName::Height(720),
             },
             StreamId::Audio { track: track() },
         ];
@@ -208,15 +277,42 @@ mod tests {
                 }),
             );
 
-            let segment = format!("{}/{}", stream.segments_path(), segment_file_name(12));
-            assert_eq!(
-                StreamPath::parse(&segment),
-                Some(StreamPath {
-                    stream,
-                    file: StreamFileKind::Segment(12),
-                }),
-            );
+            // Its header and segments sit under the folder beside its playlist
+            let folder = stream
+                .playlist_path()
+                .rsplit_once('/')
+                .unwrap()
+                .0
+                .to_owned();
+            for (url, file) in [
+                (stream.header_url(), StreamFileKind::Header),
+                (stream.segment_url(12), StreamFileKind::Segment(12)),
+            ] {
+                assert_eq!(
+                    StreamPath::parse(&format!("{folder}/{url}")),
+                    Some(StreamPath { stream, file }),
+                    "{folder}/{url}",
+                );
+            }
         }
+    }
+
+    #[test]
+    fn keeps_a_streams_files_where_its_urls_say() {
+        let stream = StreamId::Audio { track: track() };
+        let media_file_id = MediaFileId::from_bytes(*Uuid::from_u128(2).as_bytes());
+
+        let folder = stream_folder(Path::new("/cache/streams"), media_file_id, stream);
+
+        assert!(
+            folder.ends_with(format!("audio/{}", track())),
+            "{}",
+            folder.display(),
+        );
+        assert!(
+            segment_path(&folder, 12).ends_with("12.m4s"),
+            "the segment keeps the name of its URL",
+        );
     }
 
     #[test]

@@ -4,11 +4,8 @@
 //! Each Quality says what the master playlist tells players about it, so they pick one for their
 //! device and connection, and what ffmpeg makes it with.
 
-use super::{store::VideoTrack, stream_path::Quality};
+use super::{runs::AUDIO_BIT_RATE, store::VideoTrack, stream_path::QualityName};
 use crate::domain::library::tracks::HdrFormat;
-
-/// Stereo AAC, which every Audio Track plays in, in bits per second
-pub(super) const AUDIO_BIT_RATE: i64 = 160_000;
 
 /// The tallest H.264 Quality WatchClub re-encodes: a taller Original only plays as it is
 const MAX_ENCODED_HEIGHT: i32 = 1080;
@@ -47,8 +44,9 @@ const H264_LEVELS: [(i32, i64, i64); 10] = [
 
 /// A Quality the Player can play, as the master playlist lists it and ffmpeg makes it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct QualityVariant {
-    pub(super) quality: Quality,
+pub(super) struct Quality {
+    /// What its URLs call it: `original`, or a height such as `720p`
+    pub(super) name: QualityName,
     pub(super) width: i32,
     pub(super) height: i32,
     /// Its RFC 6381 codecs, such as `avc1.640028`, or None when WatchClub can't name the Original's
@@ -63,16 +61,20 @@ pub(super) struct QualityVariant {
 pub(super) enum VideoOutput {
     /// The file's own video, copied
     Copy,
-    /// The video re-encoded in H.264 at this size and bit rate, for the devices and connections
-    /// that the Original is too much for
-    Encode {
-        width: i32,
-        height: i32,
-        /// In bits per second
-        bit_rate: i64,
-        /// Such as 40 for level 4.0
-        level: i32,
-    },
+    /// The video re-encoded in H.264
+    Encode(EncodedVideo),
+}
+
+/// The H.264 video a run encodes, for the devices and connections that the Original is too much
+/// for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct EncodedVideo {
+    pub(super) width: i32,
+    pub(super) height: i32,
+    /// In bits per second
+    pub(super) bit_rate: i64,
+    /// Such as 40 for level 4.0
+    pub(super) level: i32,
 }
 
 /// Returns the Qualities of a Media File's video, the best first: its Original when devices decode
@@ -80,13 +82,13 @@ pub(super) enum VideoOutput {
 ///
 /// A file always offers at least one Quality, so that every video plays somewhere. The lower
 /// Qualities of a tall Original come later.
-pub(super) fn qualities(video_track: &VideoTrack, file_bit_rate: i64) -> Vec<QualityVariant> {
+pub(super) fn qualities(video_track: &VideoTrack, file_bit_rate: i64) -> Vec<Quality> {
     let mut qualities = Vec::new();
 
     let original = playable_original(video_track);
     if let Some(original) = &original {
-        qualities.push(QualityVariant {
-            quality: Quality::Original,
+        qualities.push(Quality {
+            name: QualityName::Original,
             width: video_track.width,
             height: video_track.height,
             codecs: original.codecs.clone(),
@@ -106,25 +108,25 @@ pub(super) fn qualities(video_track: &VideoTrack, file_bit_rate: i64) -> Vec<Qua
 }
 
 /// Returns the H.264 Quality that re-encodes the video at this height.
-fn encoded(video_track: &VideoTrack, file_bit_rate: i64, height: i32) -> QualityVariant {
+fn encoded(video_track: &VideoTrack, file_bit_rate: i64, height: i32) -> Quality {
     let width = scaled_width(video_track, height);
     let bit_rate = source_bit_rate(video_track, file_bit_rate)
         .saturating_mul(2)
         .clamp(MIN_ENCODED_BIT_RATE, MAX_ENCODED_BIT_RATE);
     let level = h264_level(width, height, video_track.frame_rate);
 
-    QualityVariant {
-        quality: Quality::Height(height),
+    Quality {
+        name: QualityName::Height(height),
         width,
         height,
         codecs: Some(format!("avc1.6400{level:02x}")),
         bandwidth: bit_rate + AUDIO_BIT_RATE,
-        video: VideoOutput::Encode {
+        video: VideoOutput::Encode(EncodedVideo {
             width,
             height,
             bit_rate,
             level,
-        },
+        }),
     }
 }
 
@@ -242,7 +244,7 @@ mod tests {
         let qualities = qualities(&video_track("h264", Some("High"), 1080), 5_000_000);
 
         assert_eq!(qualities.len(), 1);
-        assert_eq!(qualities[0].quality, Quality::Original);
+        assert_eq!(qualities[0].name, QualityName::Original);
         assert_eq!(qualities[0].codecs.as_deref(), Some("avc1.640028"));
         assert_eq!(qualities[0].video, VideoOutput::Copy);
     }
@@ -252,9 +254,9 @@ mod tests {
         let qualities = qualities(&video_track("hevc", Some("Main 10"), 720), 5_000_000);
 
         assert_eq!(qualities.len(), 2);
-        assert_eq!(qualities[0].quality, Quality::Original);
+        assert_eq!(qualities[0].name, QualityName::Original);
         assert_eq!(qualities[0].codecs.as_deref(), Some("hvc1.2.4.L40.B0"));
-        assert_eq!(qualities[1].quality, Quality::Height(720));
+        assert_eq!(qualities[1].name, QualityName::Height(720));
     }
 
     #[test]
@@ -262,14 +264,14 @@ mod tests {
         let qualities = qualities(&video_track("mpeg2video", Some("Main"), 576), 5_000_000);
 
         assert_eq!(qualities.len(), 1);
-        assert_eq!(qualities[0].quality, Quality::Height(576));
+        assert_eq!(qualities[0].name, QualityName::Height(576));
     }
 
     #[test]
     fn re_encodes_a_tall_original_up_to_1080p() {
         let qualities = qualities(&video_track("hevc", Some("Main"), 2160), 20_000_000);
 
-        assert_eq!(qualities[1].quality, Quality::Height(1080));
+        assert_eq!(qualities[1].name, QualityName::Height(1080));
         assert_eq!(qualities[1].width, 1920);
     }
 
@@ -281,6 +283,6 @@ mod tests {
         let qualities = qualities(&track, 5_000_000);
 
         assert_eq!(qualities.len(), 1);
-        assert_eq!(qualities[0].quality, Quality::Height(720));
+        assert_eq!(qualities[0].name, QualityName::Height(720));
     }
 }

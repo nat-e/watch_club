@@ -27,6 +27,30 @@ static RUNS: LazyLock<UpDownCounter<i64>> = LazyLock::new(|| {
         .build()
 });
 
+/// What a stream makes, which its traces and metrics name: the Media File's own video, the video
+/// re-encoded in H.264, or one of its Audio Tracks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum StreamKind {
+    Original,
+    Encoded,
+    Audio,
+}
+
+impl StreamKind {
+    pub(super) const fn name(self) -> &'static str {
+        match self {
+            Self::Original => "original",
+            Self::Encoded => "encoded",
+            Self::Audio => "audio",
+        }
+    }
+
+    /// Returns what its traces and metrics are grouped by.
+    fn attributes(self) -> [KeyValue; 1] {
+        [KeyValue::new("playback.stream.kind", self.name())]
+    }
+}
+
 /// Where a segment came from: the cache folder, or the run that had to make it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum SegmentSource {
@@ -44,20 +68,20 @@ impl SegmentSource {
 }
 
 /// Records how long a player waited for a segment.
-pub(super) fn segment_served(kind: &'static str, source: SegmentSource, waited: Duration) {
+pub(super) fn segment_served(kind: StreamKind, source: SegmentSource, waited: Duration) {
     SEGMENT_WAIT.record(
         waited.as_secs_f64(),
         &[
-            KeyValue::new("playback.stream.kind", kind),
+            KeyValue::new("playback.stream.kind", kind.name()),
             KeyValue::new("playback.segment.source", source.name()),
         ],
     );
 }
 
-pub(super) fn run_started(kind: &'static str) {
-    RUNS.add(1, &super::runs::kind_attributes(kind));
+pub(super) fn run_started(kind: StreamKind) {
+    RUNS.add(1, &kind.attributes());
 }
 
-pub(super) fn run_ended(kind: &'static str) {
-    RUNS.add(-1, &super::runs::kind_attributes(kind));
+pub(super) fn run_ended(kind: StreamKind) {
+    RUNS.add(-1, &kind.attributes());
 }
