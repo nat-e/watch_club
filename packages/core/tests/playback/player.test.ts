@@ -104,13 +104,13 @@ describe('firstMediaToPlay', () => {
     expect(firstMediaToPlay(episodes)?.id).toBe('2');
   });
 
-  it('plays a special only when no season has an Episode in the Library', () => {
-    const special = media({id: 'special', season: 0, numberInSeason: 1, isInLibrary: true});
+  it('plays a special only when no season has an Episode in the Library, as the API lists them last', () => {
     const pilot = media({id: '1', season: 1, numberInSeason: 1, isInLibrary: true});
     const pilotOutOfTheLibrary = media({id: '1', season: 1, numberInSeason: 1});
+    const special = media({id: 'special', season: 0, numberInSeason: 1, isInLibrary: true});
 
-    expect(firstMediaToPlay([special, pilot])?.id).toBe('1');
-    expect(firstMediaToPlay([special, pilotOutOfTheLibrary])?.id).toBe('special');
+    expect(firstMediaToPlay([pilot, special])?.id).toBe('1');
+    expect(firstMediaToPlay([pilotOutOfTheLibrary, special])?.id).toBe('special');
   });
 
   it('plays nothing when no Media File holds a Part', () => {

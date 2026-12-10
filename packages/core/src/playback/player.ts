@@ -23,9 +23,6 @@ import {availabilityQuery} from '../requests/requests';
 /** The Content Types the Player plays: every one but a Book, which Users read instead */
 const PLAYABLE_CONTENT_TYPES: readonly ContentType[] = ['movie', 'tv_show', 'sports_event'];
 
-/** The season a TV Show's specials are in, which play after its other seasons */
-const SPECIALS_SEASON = 0;
-
 /**
  * Returns the URL a player streams the Media File from: the API's, as the mobile app's player
  * only takes whole URLs, where the web app's reads the server's own path.
@@ -64,14 +61,11 @@ export function useMediaToPlay(content: Content | RecommendedContent): Media | u
 }
 
 /**
- * Returns the Media that Play opens among a Content's Media, which the API lists in watching
- * order: the first one in the Library, such as a TV Show's first Episode, and a special only when
- * no season has one.
+ * Returns the Media that Play opens among a Content's Media: the first one in the Library, such as
+ * a TV Show's first Episode, which the API lists in watching order, its specials last.
  */
 export function firstMediaToPlay(media: readonly Media[]): Media | undefined {
-  const inLibrary = media.filter(item => item.is_in_library);
-  // Specials are season 0, which the API lists before the seasons
-  return inLibrary.find(item => item.group_number !== SPECIALS_SEASON) ?? inLibrary[0];
+  return media.find(item => item.is_in_library);
 }
 
 /** The moves the Player leaves to the app, which knows its screens. */

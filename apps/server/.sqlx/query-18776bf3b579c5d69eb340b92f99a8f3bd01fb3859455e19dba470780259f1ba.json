@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT m.id, m.group_number, m.number_in_group, l.title, l.overview, m.image,\n            m.release_date, m.runtime_seconds,\n            EXISTS (\n                SELECT FROM media_in_library i WHERE i.media_id = m.id\n            ) AS \"is_in_library!\"\n        FROM media m\n        JOIN media_localizations l ON l.media_id = m.id AND l.locale = $2\n        WHERE m.content_id = $1\n        ORDER BY m.group_number, m.number_in_group\n        ",
+  "query": "\n        SELECT m.id, m.group_number, m.number_in_group, l.title, l.overview, m.image,\n            m.release_date, m.runtime_seconds,\n            EXISTS (\n                SELECT FROM media_in_library i WHERE i.media_id = m.id\n            ) AS \"is_in_library!\"\n        FROM media m\n        JOIN media_localizations l ON l.media_id = m.id AND l.locale = $2\n        WHERE m.content_id = $1\n        -- Specials, which are season 0, come after the seasons. A Movie's and a Sports Event's\n        -- Media have no season, and come as they are\n        ORDER BY m.group_number IS NOT DISTINCT FROM 0, m.group_number, m.number_in_group\n        ",
   "describe": {
     "columns": [
       {
@@ -126,5 +126,5 @@
       null
     ]
   },
-  "hash": "31660ed4bc069485314f6237d3ad149abbb347f40a50ab564cbb88d8ebb38bb9"
+  "hash": "18776bf3b579c5d69eb340b92f99a8f3bd01fb3859455e19dba470780259f1ba"
 }

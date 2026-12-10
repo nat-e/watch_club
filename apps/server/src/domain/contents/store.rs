@@ -176,8 +176,9 @@ pub(super) async fn find_one_media_id(
     Ok(media_id)
 }
 
-/// Returns the Content's Media in order, such as a TV Show's Episodes by season and episode, with
-/// their texts in the Locale. Returns none when there's no such Content.
+/// Returns the Content's Media in watching order, such as a TV Show's Episodes by season and
+/// episode, its specials last, with their texts in the Locale. Returns none when there's no such
+/// Content.
 #[tracing::instrument(skip_all, fields(content.id = %content_id))]
 pub async fn list_media(
     db: &Pool,
@@ -194,7 +195,9 @@ pub async fn list_media(
         FROM media m
         JOIN media_localizations l ON l.media_id = m.id AND l.locale = $2
         WHERE m.content_id = $1
-        ORDER BY m.group_number, m.number_in_group
+        -- Specials, which are season 0, come after the seasons. A Movie's and a Sports Event's
+        -- Media have no season, and come as they are
+        ORDER BY m.group_number IS NOT DISTINCT FROM 0, m.group_number, m.number_in_group
         "#,
         content_id as ContentId,
         locale as Locale,
