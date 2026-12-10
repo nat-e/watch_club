@@ -4,7 +4,7 @@ The Player offers each User a short list of subtitles, named after their languag
 
 ## The list
 
-The Player lists one subtitle track per language and region among English, French and the Content's original language. It names each in the User's language, such as English or French (Canada), and also lists its forced track, such as English (Forced), when the file has one.
+The Player lists one subtitle track per language and region among English, French and the Content's original language. It names each in the User's language, such as English or Canadian French, and also lists its forced track, such as English (Forced), when the file has one.
 
 For each language, the Player lists a regular track, else an SDH track, such as English (SDH), which also describes sounds for deaf and hard of hearing viewers. It leaves out picture subtitles, such as PGS and VobSub.
 

@@ -4,7 +4,7 @@ Playback says what the Player plays for a Media, and streams its Media Files in 
 
 ## Play a Movie
 
-Play on a Movie's page opens the Player, which asks what to play and gets the Media File with the URL of its stream. Its player then reads the master playlist, which is the User's: it names the Audio Tracks in their Locale and marks their Preferred Audio Track as the default. Everything below the master playlist belongs to the Media File, and every viewer shares it. The stream's URLs carry a token tied to the User's session, as players send no cookie or header.
+Play on a Movie's page opens the Player, which asks what to play and gets the Media File with the URL of its stream. Its player then reads the master playlist, which is the User's: it names the Audio Tracks and Text Track Choices in their Locale and marks their Preferred Audio Track and Preferred Text Track as the defaults. Everything below the master playlist belongs to the Media File, and every viewer shares it. The stream's URLs carry a token tied to the User's session, as players send no cookie or header.
 
 ```mermaid
 sequenceDiagram
@@ -19,15 +19,15 @@ sequenceDiagram
   Server-->>App: the Media File to play, with its stream URL
   App->>Server: GET …/stream/main.m3u8?token=…
   Server->>Database: finds the session's User, then the file's tracks and bit rates
-  Server-->>App: the Qualities and Audio Tracks, named in the User's Locale
-  App->>Server: GET the playlists of a Quality and of the default Audio Track
+  Server-->>App: the Qualities, Audio Tracks and Text Track Choices, in the User's Locale
+  App->>Server: GET the playlists of a Quality, the default Audio Track and its subtitles
   Server->>Database: reads the file's Keyframes
   Server-->>App: every segment of each stream, cut on the Keyframes
 ```
 
 ## Make the segments a player asks for
 
-A segment exists once a player asks for it. The request serves it from the cache folder, or starts an ffmpeg run that makes about 2 minutes of that stream and keeps going while the player watches. A run starts one segment earlier than the one asked for and throws that segment away, so that the frames it keeps are the ones a run from anywhere else would make. The server deletes the segments it made over 30 minutes ago.
+A segment exists once a player asks for it. The request serves it from the cache folder, or starts an ffmpeg run that makes about 2 minutes of that stream and keeps going while the player watches. A run starts one segment earlier than the one asked for and throws that segment away, so that the frames it keeps are the ones a run from anywhere else would make. A subtitle run makes its one 2-minute segment instead: text keeps no state from one to the next. The server deletes the segments it made over 30 minutes ago.
 
 ```mermaid
 sequenceDiagram
