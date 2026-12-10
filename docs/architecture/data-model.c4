@@ -135,6 +135,15 @@ model {
       }
     }
 
+    media_in_library = table 'media_in_library' {
+      metadata {
+        domain 'library'
+        doc 'View: the Media that a Media File holds a Part of, which says what\'s in the Library'
+      }
+      media_id = column 'media_id' { metadata { type 'uuid' } }
+      content_id = column 'content_id' { metadata { type 'uuid' } }
+    }
+
     media_files = table 'media_files' {
       metadata { domain 'library' doc 'A Media File is unique by its Source and path' }
       id = column 'id' { metadata { type 'uuid, primary key' } }
@@ -411,6 +420,8 @@ model {
   watchclub.database.media.content_id -> watchclub.database.contents.id
   watchclub.database.media_localizations.media_id -> watchclub.database.media.id
   watchclub.database.media_parts.media_id -> watchclub.database.media.id
+  watchclub.database.media_in_library.media_id -> watchclub.database.media.id
+  watchclub.database.media_in_library.content_id -> watchclub.database.contents.id
   watchclub.database.media_files.source_id -> watchclub.database.sources.id
   watchclub.database.media_file_parts.media_file_id -> watchclub.database.media_files.id
   watchclub.database.media_file_parts.media_part_id -> watchclub.database.media_parts.id

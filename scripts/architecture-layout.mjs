@@ -297,13 +297,13 @@ function serverComponents() {
   const domainsFrameX = serverX + PADDING;
   const column = i => domainsFrameX + PADDING + i * (WIDTH + columnsGap);
   // Sources last, next to the systems it imports from
-  const [contents, accounts, conversations, requests, library, serverSources] = [
-    0, 1, 2, 3, 4, 5,
+  const [contents, accounts, conversations, requests, library, playback, serverSources] = [
+    0, 1, 2, 3, 4, 5, 6,
   ].map(i => box(column(i), domainsRow));
   const domains = {
     x: domainsFrameX,
     y: domainsFrameY,
-    width: 6 * WIDTH + 5 * columnsGap + 2 * PADDING,
+    width: 7 * WIDTH + 6 * columnsGap + 2 * PADDING,
     height: domainsRow + HEIGHT + PADDING - domainsFrameY,
   };
   const jobs = box(contents.x, entryRow);
@@ -345,6 +345,7 @@ function serverComponents() {
       'watchclub.server.domains.conversations': conversations,
       'watchclub.server.domains.requests': requests,
       'watchclub.server.domains.library': library,
+      'watchclub.server.domains.playback': playback,
       'watchclub.server.domains.sources': serverSources,
       'watchclub.database': database,
       filesystem,
@@ -413,6 +414,15 @@ function serverComponents() {
           [center(library), bottom(library)],
           [center(library), filesystemMiddle],
           [filesystem.x, filesystemMiddle],
+        ],
+        'right',
+      ),
+      // Down below the database, then into the Filesystem's left side, under the Library's arrow
+      'watchclub.server.domains.playback->filesystem': route(
+        [
+          [center(playback), bottom(playback)],
+          [center(playback), filesystemMiddle + 40],
+          [filesystem.x, filesystemMiddle + 40],
         ],
         'right',
       ),
