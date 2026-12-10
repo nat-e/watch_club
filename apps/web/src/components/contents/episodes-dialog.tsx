@@ -131,7 +131,7 @@ function EpisodeRow({episode}: {episode: Media}) {
   const {t} = useTranslation('core');
   const facts = useEpisodeFacts(episode);
   // The labels name the Episode by its number in its season, as its row shows it
-  const playLabel = t($ => $.core.episodes.playEpisode, {number: episode.number_in_group});
+  const playLabel = t($ => $.core.episodes.playEpisode, {number: facts.number});
   return (
     <li className="flex items-start gap-4 py-2">
       <div
@@ -182,7 +182,7 @@ function EpisodeRow({episode}: {episode: Media}) {
           size="icon"
           disabled
           aria-pressed={false}
-          aria-label={t($ => $.core.episodes.watchedEpisode, {number: episode.number_in_group})}
+          aria-label={t($ => $.core.episodes.watchedEpisode, {number: facts.number})}
         >
           <CircleIcon />
         </Button>

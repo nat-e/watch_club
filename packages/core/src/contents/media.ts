@@ -79,6 +79,8 @@ export function useEpisodes(contentId: string): Episodes {
 export interface EpisodeFacts {
   /** Its season and number, such as "S01E02" */
   code: string;
+  /** Its number in its season, which its labels name, such as 2 */
+  number: number;
   runtime: string | null;
   /** When it comes out, while it isn't out yet, such as "Out on June 3, 2026" */
   releaseNote: string | null;
@@ -103,6 +105,7 @@ export function useEpisodeFacts(episode: Media): EpisodeFacts {
   }
   return {
     code: episodeCode(episode),
+    number: episode.number_in_group ?? 0,
     runtime: episode.runtime_seconds === null ? null : formatRuntime(episode.runtime_seconds),
     releaseNote,
     isOut,
