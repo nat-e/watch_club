@@ -133,17 +133,11 @@ impl StreamFile {
         }
     }
 
-    fn segment(bytes: Vec<u8>) -> Self {
+    /// A segment as its stream's format is served: an fMP4 segment, or a WebVTT one.
+    fn segment(bytes: Vec<u8>, content_type: &'static str) -> Self {
         Self {
             bytes,
-            content_type: "video/iso.segment",
-        }
-    }
-
-    fn subtitles(bytes: Vec<u8>) -> Self {
-        Self {
-            bytes,
-            content_type: "text/vtt",
+            content_type,
         }
     }
 }

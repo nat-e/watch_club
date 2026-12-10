@@ -95,7 +95,6 @@ impl StreamSource {
     /// Returns what the stream of this Media File is made from, or None when it has no such track
     /// or Quality, such as after an import read its file again.
     pub(super) fn of(video: &MediaFileVideo, stream: StreamId) -> Option<Self> {
-        let segments = Segments::of_keyframes(&video.keyframe_times, video.duration);
         match stream {
             StreamId::Video { track, quality } => {
                 if video.video_track.id != track {
@@ -114,7 +113,7 @@ impl StreamSource {
                     file: video.path.clone(),
                     stream_index: video.video_track.stream_index,
                     output,
-                    segments,
+                    segments: video_segments(video),
                 })
             }
             StreamId::Audio { track } => {
@@ -123,7 +122,7 @@ impl StreamSource {
                     file: video.path.clone(),
                     stream_index: audio.stream_index,
                     output: RunOutput::Audio,
-                    segments,
+                    segments: video_segments(video),
                 })
             }
             // Only a Text Track Choice has a stream, which is what the file's Text Tracks are
@@ -133,7 +132,7 @@ impl StreamSource {
                     file: text.path.clone(),
                     stream_index: text.stream_index,
                     output: RunOutput::Subtitles,
-                    segments: Segments::of_subtitles(&video.keyframe_times, video.duration),
+                    segments: Segments::of_subtitles(&video_segments(video)),
                 })
             }
         }
@@ -216,11 +215,12 @@ impl PlayingStream {
             return Err(StreamError::NotFound);
         }
         let asked_at = Instant::now();
-        let path = stream_path::segment_path(self.id, &self.folder, number);
+        let format = self.id.format();
+        let path = stream_path::segment_path(format, &self.folder, number);
 
         if let Some(segment) = read_file(&path).await? {
             observability::segment_served(self.kind(), SegmentSource::Cache, asked_at.elapsed());
-            return Ok(self.segment_file(segment));
+            return Ok(StreamFile::segment(segment, format.content_type()));
         }
 
         for _ in 0..ATTEMPTS {
@@ -231,7 +231,7 @@ impl PlayingStream {
             }
             if let Some(segment) = read_file(&path).await? {
                 observability::segment_served(self.kind(), SegmentSource::Run, asked_at.elapsed());
-                return Ok(self.segment_file(segment));
+                return Ok(StreamFile::segment(segment, format.content_type()));
             }
         }
 
@@ -241,22 +241,12 @@ impl PlayingStream {
         )))
     }
 
-    /// Returns one of its segments as the request answers with it: an fMP4 segment of video or
-    /// audio, or a WebVTT segment of subtitles.
-    fn segment_file(&self, bytes: Vec<u8>) -> StreamFile {
-        match self.id {
-            StreamId::Video { .. } | StreamId::Audio { .. } => StreamFile::segment(bytes),
-            StreamId::Subtitles { .. } => StreamFile::subtitles(bytes),
-        }
-    }
-
     /// Returns what a run that makes this segment does: it starts one segment earlier, unless the
     /// stream starts there, and stops after about 2 minutes of video. A subtitle run makes its one
     /// segment.
     fn plan(&self, segment: usize) -> RunPlan {
         RunPlan {
             media_file_id: self.media_file_id,
-            stream: self.id,
             file: self.source.file.clone(),
             stream_index: self.source.stream_index,
             output: self.source.output.clone(),
@@ -267,6 +257,12 @@ impl PlayingStream {
             shutdown: self.shutdown.clone(),
         }
     }
+}
+
+/// Returns where the Media File's video is cut, which its video and audio streams share, and its
+/// subtitle streams are cut over.
+fn video_segments(video: &MediaFileVideo) -> Segments {
+    Segments::of_keyframes(&video.keyframe_times, video.duration)
 }
 
 /// Reads a file of the cache folder, or returns None when it isn't there, such as a segment no run

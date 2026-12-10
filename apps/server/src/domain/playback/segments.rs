@@ -48,10 +48,12 @@ impl Segments {
 
     /// Returns where a Text Track is cut: every 2 minutes over the stretch the video plays, which
     /// one ffmpeg run converts to WebVTT at a time.
-    pub(super) fn of_subtitles(keyframe_times: &[f64], duration: Duration) -> Self {
-        let end = duration.as_secs_f64();
-        // Subtitles start where the video does, so that both playlists cover the same stretch
-        let first = keyframe_times.first().copied().unwrap_or_default().max(0.0);
+    ///
+    /// Subtitles run from the video's own start to its end, so that both playlists cover the same
+    /// stretch, but need no Keyframe of their own: text can be cut anywhere.
+    pub(super) fn of_subtitles(video: &Self) -> Self {
+        let end = video.end;
+        let first = video.start(0).unwrap_or_default();
         let mut starts = vec![first];
 
         let mut next = first + RUN_SECONDS;
@@ -169,7 +171,7 @@ mod tests {
 
     #[test]
     fn cuts_subtitles_every_two_minutes_over_the_video() {
-        let segments = Segments::of_subtitles(&[0.5, 6.0], Duration::from_secs_f64(300.0));
+        let segments = Segments::of_subtitles(&segments(&[0.5, 6.0], 300.0));
 
         // The video plays from its first Keyframe, and its subtitles with it
         assert_eq!(segments.count(), 3);
@@ -181,10 +183,19 @@ mod tests {
 
     #[test]
     fn cuts_subtitles_shorter_than_two_minutes_into_one_segment() {
-        let segments = Segments::of_subtitles(&[0.0], Duration::from_secs_f64(90.0));
+        let segments = Segments::of_subtitles(&segments(&[0.0], 90.0));
 
         assert_eq!(segments.count(), 1);
         assert_eq!(segments.duration(0), 90.0);
+    }
+
+    #[test]
+    fn makes_a_subtitle_segment_a_run_of_its_own() {
+        let segments = Segments::of_subtitles(&segments(&[0.0], 300.0));
+
+        // Every one of them is 2 minutes long, which is all a run makes
+        assert_eq!(segments.last_in_run(0), 0);
+        assert_eq!(segments.last_in_run(1), 1);
     }
 
     #[test]
