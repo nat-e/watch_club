@@ -21,6 +21,44 @@ interface PosterCardContent extends ExternalContentId {
  */
 let hideRevealedPoster: (() => void) | null = null;
 
+/** A poster that a tap reveals, and the tap that reveals it. */
+interface TapToReveal {
+  /** Whether this poster shows its title and its action */
+  isRevealed: boolean;
+  /** Reveals it, and hides the poster that a tap revealed before */
+  reveal: () => void;
+}
+
+/**
+ * Reveals a poster's title and action on the first tap, where the User can't hover, and hides the
+ * one another poster revealed: only one shows them at a time.
+ */
+function useTapToReveal(): TapToReveal {
+  const [isRevealed, setIsRevealed] = useState(false);
+  const hide = useCallback(() => {
+    setIsRevealed(false);
+  }, []);
+
+  // A poster that leaves the screen while revealed leaves nothing to hide behind
+  useEffect(
+    () => () => {
+      if (hideRevealedPoster === hide) {
+        hideRevealedPoster = null;
+      }
+    },
+    [hide],
+  );
+
+  return {
+    isRevealed,
+    reveal: () => {
+      hideRevealedPoster?.();
+      hideRevealedPoster = hide;
+      setIsRevealed(true);
+    },
+  };
+}
+
 /**
  * A Content's poster that opens its page, as the Phoenix app's poster card: its title shows on
  * hover or focus, over a shade, with its `facts` when given: its rating, original language and
@@ -46,24 +84,7 @@ export function PosterCard({
 }) {
   const {t} = useTranslation('core');
   const badgeId = useId();
-  const [isRevealed, setIsRevealed] = useState(false);
-  const hide = useCallback(() => {
-    setIsRevealed(false);
-  }, []);
-  useEffect(
-    () => () => {
-      if (hideRevealedPoster === hide) {
-        hideRevealedPoster = null;
-      }
-    },
-    [hide],
-  );
-
-  function reveal() {
-    hideRevealedPoster?.();
-    hideRevealedPoster = hide;
-    setIsRevealed(true);
-  }
+  const {isRevealed, reveal} = useTapToReveal();
 
   return (
     <div className="group relative" data-revealed={isRevealed ? '' : undefined}>

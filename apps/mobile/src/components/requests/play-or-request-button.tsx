@@ -6,14 +6,13 @@ import {
   background as swiftUiBackground,
 } from '@expo/ui/swift-ui/modifiers';
 import {
+  type OfferAction,
   type PlayOrRequest,
   type RequestableContent,
   type RequestedOffer,
-  type RequestMessage,
   usePlayOrRequest,
 } from '@watchclub/core/requests/requests';
 import {SymbolView} from 'expo-symbols';
-import {useTranslation} from 'react-i18next';
 import {Pressable, Text, View} from 'react-native';
 import {Circle, Svg} from 'react-native-svg';
 import {toast} from 'sonner-native';
@@ -37,16 +36,16 @@ export function PlayOrRequestButton({content}: {content: RequestableContent}) {
   if (offer.kind === 'requested') {
     return <RequestProgress offer={offer} />;
   }
-  // Play stays disabled until Users can play Media
-  const request = offer.kind === 'request' ? offer.request : null;
+  // Play has no action until Users can play Media, so its button shows as disabled
+  const {action} = offer;
   return (
     <MainButton
       label={offer.label}
       onPress={
-        request === null
+        action === null
           ? undefined
           : () => {
-              sendRequest(request);
+              sendRequest(action);
             }
       }
     />
@@ -63,18 +62,18 @@ export function PlayOrRequestCircle({content}: {content: RequestableContent}) {
   if (offer.kind === 'requested') {
     return <ProgressRing offer={offer} />;
   }
-  const request = offer.kind === 'request' ? offer.request : null;
+  const {action} = offer;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={offer.labelWithTitle}
-      accessibilityState={{disabled: request === null}}
-      disabled={request === null}
+      accessibilityState={{disabled: action === null}}
+      disabled={action === null}
       onPress={
-        request === null
+        action === null
           ? undefined
           : () => {
-              sendRequest(request);
+              sendRequest(action);
             }
       }
       // On the screen's background, so the poster doesn't show through it while it's disabled
@@ -83,7 +82,7 @@ export function PlayOrRequestCircle({content}: {content: RequestableContent}) {
     >
       <View
         style={{width: CIRCLE_SIZE, height: CIRCLE_SIZE}}
-        className={`items-center justify-center rounded-full bg-primary ${request === null ? 'opacity-40' : ''}`}
+        className={`items-center justify-center rounded-full bg-primary ${action === null ? 'opacity-40' : ''}`}
       >
         <ActionSymbol offer={offer} content={content} />
       </View>
@@ -94,19 +93,22 @@ export function PlayOrRequestCircle({content}: {content: RequestableContent}) {
 /** Play, Read or Request, as the platform's symbol. */
 function ActionSymbol({offer, content}: {offer: PlayOrRequest; content: RequestableContent}) {
   const primaryForeground = String(useCSSVariable('--color-primary-foreground'));
-  const symbol = () => {
+
+  /** Returns the symbol of the offer's action, on each platform. */
+  function symbolName() {
     if (offer.kind !== 'play') {
       return {ios: 'arrow.down', android: 'download'} as const;
     }
     return content.content_type === 'book'
       ? ({ios: 'book', android: 'book_2'} as const)
       : ({ios: 'play.fill', android: 'play_arrow'} as const);
-  };
-  return <SymbolView name={symbol()} tintColor={primaryForeground} size={SYMBOL_SIZE} />;
+  }
+
+  return <SymbolView name={symbolName()} tintColor={primaryForeground} size={SYMBOL_SIZE} />;
 }
 
 /** Requests the Content, and tells the User that it's on its way or that it failed. */
-function sendRequest(request: () => Promise<RequestMessage>): void {
+function sendRequest(request: OfferAction): void {
   void request().then(({isSent, text}) => {
     if (isSent) {
       toast.success(text);
@@ -179,11 +181,10 @@ function RequestProgress({offer}: {offer: RequestedOffer}) {
  * downloads it, full once it's almost ready, and its symbol in a grey circle once it's stuck.
  */
 function ProgressRing({offer}: {offer: RequestedOffer}) {
-  const {t} = useTranslation('core');
   const [border, primary] = useCSSVariable(['--color-input', '--color-primary']).map(value =>
     String(value),
   );
-  const {percent, status, isStuck} = offer;
+  const {percent, percentText, status, isStuck} = offer;
   const radius = (CIRCLE_SIZE - RING_WIDTH) / 2;
   const circumference = 2 * Math.PI * radius;
 
@@ -198,12 +199,10 @@ function ProgressRing({offer}: {offer: RequestedOffer}) {
       style={{width: CIRCLE_SIZE, height: CIRCLE_SIZE}}
       className={`items-center justify-center rounded-full ${isStuck ? 'bg-secondary' : 'bg-background'}`}
     >
-      {isStuck || status.kind !== 'downloading' ? (
+      {isStuck || percentText === null ? (
         <RequestStatusSymbol status={status} size={SYMBOL_SIZE} />
       ) : (
-        <Text className="font-semibold text-foreground text-xs">
-          {t($ => $.core.contents.percent, {percent: status.percent})}
-        </Text>
+        <Text className="font-semibold text-foreground text-xs">{percentText}</Text>
       )}
       {!isStuck && (
         <Svg

@@ -1,15 +1,14 @@
 import {
+  type OfferAction,
   type PlayOffer,
   type PlayOrRequest,
   type RequestableContent,
   type RequestedOffer,
-  type RequestMessage,
   type RequestOffer,
   usePlayOrRequest,
 } from '@watchclub/core/requests/requests';
 import {cn} from 'cn';
 import {BookOpenIcon, DownloadIcon, PlayIcon} from 'lucide-react';
-import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
 import {RequestStatusIcon} from '@/components/requests/request-status';
 import {Button} from '@/components/ui/button';
@@ -20,6 +19,46 @@ import {Button} from '@/components/ui/button';
  * would squeeze the bar. `poster`: a larger circle, over a poster.
  */
 type PlayOrRequestSize = 'lg' | 'default' | 'icon' | 'poster';
+
+/** How a Play or Request button shows at one size, in its three shapes. */
+interface PlayOrRequestLook {
+  /** Whether it's a circle with only its icon, whose label goes to screen readers */
+  isRound: boolean;
+  /** What the button itself takes */
+  button: {size: 'lg' | 'default' | 'icon' | 'icon-lg'; className?: string};
+  /** The shape behind it, which keeps a poster from showing through a disabled button */
+  frame: string;
+  /** The shape of the Content Request's progress, which takes the button's spot */
+  progress: string;
+}
+
+/** Everything each size decides, read once, so no other place asks which size it is. */
+const LOOKS: Record<PlayOrRequestSize, PlayOrRequestLook> = {
+  lg: {
+    isRound: false,
+    button: {size: 'lg', className: 'w-full'},
+    frame: 'rounded-control',
+    progress: 'h-control-lg w-full rounded-control px-cluster text-base',
+  },
+  default: {
+    isRound: false,
+    button: {size: 'default'},
+    frame: 'rounded-control',
+    progress: 'h-control-md rounded-control px-group text-sm',
+  },
+  icon: {
+    isRound: true,
+    button: {size: 'icon', className: 'rounded-full!'},
+    frame: 'rounded-full has-disabled:bg-background',
+    progress: 'size-control-md',
+  },
+  poster: {
+    isRound: true,
+    button: {size: 'icon-lg', className: 'rounded-full!'},
+    frame: 'rounded-full shadow-overlay has-disabled:bg-background',
+    progress: 'size-control-lg shadow-overlay',
+  },
+};
 
 /**
  * A Content's main action, as in the Phoenix app: Play once it's in the Library, or Read for a
@@ -34,49 +73,35 @@ export function PlayOrRequestButton({
   size?: PlayOrRequestSize;
 }) {
   const offer = usePlayOrRequest(content);
-  const isRound = size === 'icon' || size === 'poster';
+  const look = LOOKS[size];
 
   if (offer.kind === 'requested') {
-    return <RequestProgress offer={offer} size={size} />;
+    return <RequestProgress offer={offer} look={look} />;
   }
-  // Play stays disabled until Users can play Media
-  const request = offer.kind === 'request' ? offer.request : null;
+  // Play has no action until Users can play Media, so its button shows as disabled
+  const {action} = offer;
   return (
-    // On a solid circle, so a poster doesn't show through the button while it's disabled
-    <span
-      className={cn(
-        'flex',
-        isRound ? 'rounded-full has-disabled:bg-background' : 'rounded-control',
-        size === 'poster' && 'shadow-overlay',
-      )}
-    >
+    // On a solid shape, so a poster doesn't show through the button while it's disabled
+    <span className={cn('flex', look.frame)}>
       <Button
-        {...BUTTON_PROPS[size]}
-        {...labelProps(offer, isRound)}
-        emphasis={offer.kind === 'play' && !isRound}
-        disabled={request === null}
+        {...look.button}
+        {...labelProps(offer, look.isRound)}
+        emphasis={offer.kind === 'play' && !look.isRound}
+        disabled={action === null}
         onClick={
-          request === null
+          action === null
             ? undefined
             : () => {
-                sendRequest(request);
+                sendRequest(action);
               }
         }
       >
         <ActionIcon offer={offer} content={content} />
-        {!isRound && offer.label}
+        {!look.isRound && offer.label}
       </Button>
     </span>
   );
 }
-
-/** The button's size and shape at each of the action's sizes. */
-const BUTTON_PROPS = {
-  lg: {size: 'lg', className: 'w-full'},
-  default: {size: 'default'},
-  icon: {size: 'icon', className: 'rounded-full!'},
-  poster: {size: 'icon-lg', className: 'rounded-full!'},
-} as const;
 
 /** Play, Read or Request, in one icon. */
 function ActionIcon({offer, content}: {offer: PlayOrRequest; content: RequestableContent}) {
@@ -92,7 +117,7 @@ function labelProps(offer: PlayOffer | RequestOffer, isRound: boolean) {
 }
 
 /** Requests the Content, and tells the User that it's on its way or that it failed. */
-function sendRequest(request: () => Promise<RequestMessage>): void {
+function sendRequest(request: OfferAction): void {
   void request().then(({isSent, text}) => {
     if (isSent) {
       toast.success(text);
@@ -106,9 +131,9 @@ function sendRequest(request: () => Promise<RequestMessage>): void {
  * How far the Content Request got, in the button's spot: its words over a pink fill from the left
  * where the button is wide, and a ring around its icon where it's a circle.
  */
-function RequestProgress({offer, size}: {offer: RequestedOffer; size: PlayOrRequestSize}) {
-  if (size === 'icon' || size === 'poster') {
-    return <ProgressRing offer={offer} size={size} />;
+function RequestProgress({offer, look}: {offer: RequestedOffer; look: PlayOrRequestLook}) {
+  if (look.isRound) {
+    return <ProgressRing offer={offer} look={look} />;
   }
   return (
     <div
@@ -116,8 +141,7 @@ function RequestProgress({offer, size}: {offer: RequestedOffer; size: PlayOrRequ
       aria-label={offer.labelWithTitle}
       className={cn(
         'relative flex items-center justify-center overflow-hidden border border-primary-border bg-primary-subtle font-semibold text-foreground',
-        size === 'lg' && 'h-control-lg w-full rounded-control px-cluster text-base',
-        size === 'default' && 'h-control-md rounded-control px-group text-sm',
+        look.progress,
       )}
     >
       {offer.percent !== null && (
@@ -143,27 +167,24 @@ function RequestProgress({offer, size}: {offer: RequestedOffer; size: PlayOrRequ
  * once it's almost ready, and empty while it has none. Once it's stuck, its icon in a grey circle
  * instead, which the tooltip explains, as in the Phoenix app.
  */
-function ProgressRing({offer, size}: {offer: RequestedOffer; size: 'icon' | 'poster'}) {
-  const {t} = useTranslation('core');
-  const {percent, status, isStuck} = offer;
+function ProgressRing({offer, look}: {offer: RequestedOffer; look: PlayOrRequestLook}) {
+  const {percent, percentText, status, isStuck} = offer;
   return (
     <div
       {...ringRole(offer)}
       title={offer.words}
       className={cn(
         'relative flex items-center justify-center rounded-full text-xs font-semibold text-foreground',
-        size === 'poster' ? 'size-control-lg shadow-overlay' : 'size-control-md',
+        look.progress,
         isStuck ? 'bg-secondary' : 'bg-background/80',
       )}
     >
       {isStuck && <RequestStatusIcon status={status} className="size-icon" />}
       {!isStuck &&
-        (status.kind === 'downloading' ? (
-          <span aria-hidden="true">
-            {t($ => $.core.contents.percent, {percent: status.percent})}
-          </span>
-        ) : (
+        (percentText === null ? (
           <RequestStatusIcon status={status} className="size-icon-sm text-muted-foreground!" />
+        ) : (
+          <span aria-hidden="true">{percentText}</span>
         ))}
       {!isStuck && <RingTrack percent={percent} />}
     </div>

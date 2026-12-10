@@ -9,12 +9,15 @@ import {forgetCurrentUser, setCurrentUser} from '@watchclub/core/accounts/curren
 import {getBundleOrigin} from 'expo/internal/bundle-origin';
 import * as secureStore from 'expo-secure-store';
 
-/** The Instance the app talks to, and whether the app has a session token for it. */
+/** The Instance the app talks to, and the session token it has for it. */
 export interface Session {
   /** The base URL of the Instance the User last signed in to, or null before they first do */
   readonly instanceUrl: string | null;
-  /** Whether the app has a session token for the Instance, which the API may no longer accept */
-  readonly hasToken: boolean;
+  /**
+   * The token of the session on the Instance, which the API client sends and which the Instance
+   * may no longer accept, or null when the app has none
+   */
+  readonly token: string | null;
 }
 
 const INSTANCE_URL_KEY = 'instance-url';
@@ -28,7 +31,6 @@ const REQUEST_TIMEOUT_MS = 15_000;
  */
 export class SessionStore {
   private session?: Session = undefined;
-  private token: string | null = null;
   private readonly listeners = new Set<() => void>();
 
   constructor(private readonly queryClient: QueryClient) {}
@@ -36,14 +38,6 @@ export class SessionStore {
   /** Returns the Session, or undefined until `restore` ends: a new object after each change. */
   getSession(): Session | undefined {
     return this.session;
-  }
-
-  /**
-   * Returns the session token, for the requests the API client doesn't send itself, such as the
-   * Changes stream's, or null when the app has none.
-   */
-  getToken(): string | null {
-    return this.token;
   }
 
   /** Calls the listener after each change of the Session, until the returned function is called. */
@@ -95,7 +89,8 @@ export class SessionStore {
 
   /** Forgets the session token once the API refuses it, as when the session ended elsewhere. */
   async forgetToken(): Promise<void> {
-    if (this.session?.hasToken) {
+    const token = this.session?.token ?? null;
+    if (token !== null) {
       await this.deleteToken();
     }
   }
@@ -111,8 +106,7 @@ export class SessionStore {
   /** Sends the API's requests to the Instance with the token, and tells the listeners. */
   private update(instanceUrl: string | null, token: string | null) {
     configureClient(instanceUrl, token);
-    this.token = token;
-    this.session = {instanceUrl, hasToken: token !== null};
+    this.session = {instanceUrl, token};
     for (const listener of this.listeners) {
       listener();
     }

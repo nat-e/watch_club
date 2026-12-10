@@ -8,7 +8,7 @@ import type {FetchLike} from 'eventsource';
 import {fetch as streamingFetch} from 'expo/fetch';
 import {useEffect, useState} from 'react';
 import {AppState} from 'react-native';
-import {useSession, useSessionStore} from '@/session';
+import {useSession} from '@/session';
 
 installMessageEvent();
 
@@ -18,19 +18,17 @@ installMessageEvent();
  */
 export function useChangesStream(): void {
   const queryClient = useQueryClient();
-  const sessionStore = useSessionStore();
   const {session, user} = useSession();
-  const {instanceUrl} = session;
+  const {instanceUrl, token} = session;
   const isSignedIn = user !== null;
   const isInForeground = useIsInForeground();
 
   useEffect(() => {
-    const token = sessionStore.getToken();
     if (!isSignedIn || !isInForeground || instanceUrl === null || token === null) {
       return;
     }
     return listenToChanges(queryClient, instanceUrl, fetchWithToken(token));
-  }, [isSignedIn, isInForeground, instanceUrl, queryClient, sessionStore]);
+  }, [isSignedIn, isInForeground, instanceUrl, token, queryClient]);
 }
 
 /** Returns whether the app is the one the User sees, and renders again when that changes. */
