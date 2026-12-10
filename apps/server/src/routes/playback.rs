@@ -42,16 +42,18 @@ pub(super) fn routes() -> OpenApiRouter<ApiContext> {
 }
 
 /// What the Player plays for a Media, as the API sends it: each Media File comes with the URL its
-/// player streams it from.
+/// player streams it from, and the TV Show Episodes it moves to.
 #[derive(Debug, Serialize, ToSchema)]
 struct PlaybackResponse {
     content: PlaybackContent,
     media: PlaybackMedia,
     /// Each Part of the Media once, in watching order
     media_files: Vec<PlaybackMediaFileResponse>,
-    /// The TV Show Episodes in the Library before and after it, which the Player plays next
+    /// The TV Show Episode in the Library before it, which Previous goes to
     #[schema(required = true)]
     previous_media_id: Option<MediaId>,
+    /// The next TV Show Episode in the Library that its Media Files don't hold, which Next and the
+    /// end of its last Media File go to
     #[schema(required = true)]
     next_media_id: Option<MediaId>,
 }
@@ -66,8 +68,8 @@ struct PlaybackMediaFileResponse {
 }
 
 /// Returns what the Player plays for the Media: the Media Files that hold its Parts, in watching
-/// order, each with the URL its player streams it from, and its texts in the signed-in User's
-/// Locale.
+/// order, each with the URL its player streams it from, the TV Show Episodes it moves to, and its
+/// texts in the signed-in User's Locale.
 #[utoipa::path(
     get,
     path = "/media/{media_id}/playback",

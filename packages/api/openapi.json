@@ -4574,7 +4574,7 @@
     },
     "/api/media/{media_id}/playback": {
       "get": {
-        "summary": "Returns what the Player plays for the Media: the Media Files that hold its Parts, in watching\norder, each with the URL its player streams it from, and its texts in the signed-in User's\nLocale.",
+        "summary": "Returns what the Player plays for the Media: the Media Files that hold its Parts, in watching\norder, each with the URL its player streams it from, the TV Show Episodes it moves to, and its\ntexts in the signed-in User's Locale.",
         "operationId": "get_playback",
         "parameters": [
           {
@@ -10279,7 +10279,7 @@
       },
       "PlaybackResponse": {
         "type": "object",
-        "description": "What the Player plays for a Media, as the API sends it: each Media File comes with the URL its\nplayer streams it from.",
+        "description": "What the Player plays for a Media, as the API sends it: each Media File comes with the URL its\nplayer streams it from, and the TV Show Episodes it moves to.",
         "required": [
           "content",
           "media",
@@ -10304,7 +10304,8 @@
           "next_media_id": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/MediaId"
+                "$ref": "#/components/schemas/MediaId",
+                "description": "The next TV Show Episode in the Library that its Media Files don't hold, which Next and the\nend of its last Media File go to"
               },
               {
                 "type": "null"
@@ -10315,7 +10316,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/MediaId",
-                "description": "The TV Show Episodes in the Library before and after it, which the Player plays next"
+                "description": "The TV Show Episode in the Library before it, which Previous goes to"
               },
               {
                 "type": "null"

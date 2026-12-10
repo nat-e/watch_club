@@ -42,9 +42,11 @@ pub struct Playback {
     pub media: PlaybackMedia,
     /// Each Part of the Media once, in watching order
     pub media_files: Vec<PlaybackMediaFile>,
-    /// The TV Show Episodes in the Library before and after it, which the Player plays next
+    /// The TV Show Episode in the Library before it, which Previous goes to
     #[schema(required = true)]
     pub previous_media_id: Option<MediaId>,
+    /// The next TV Show Episode in the Library that its Media Files don't hold, which Next and the
+    /// end of its last Media File go to
     #[schema(required = true)]
     pub next_media_id: Option<MediaId>,
 }
