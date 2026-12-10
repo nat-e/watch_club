@@ -591,7 +591,7 @@ mod match_by_hand {
     }
 
     #[database_test]
-    async fn tells_every_app_that_the_former_content_left_the_library(db: PgPool) {
+    async fn tells_every_app_about_the_content_the_file_leaves(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let context = support::app_context(&db);
         let user = support::create_user(&db, "ada").await;
@@ -618,7 +618,7 @@ mod match_by_hand {
             .collect()
             .await;
 
-        // One Movie plays now, the other offers Request once more
+        // One Movie plays now, the other has no file left: both buttons changed
         assert_eq!(published.len(), 2);
         assert!(published.contains(&Change::Availability {
             content_id: brazil_id,
@@ -829,26 +829,24 @@ mod remove {
     }
 
     #[database_test]
-    async fn says_nothing_while_another_file_holds_the_content(db: PgPool) {
+    async fn tells_every_app_about_the_content_even_when_another_file_holds_it(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let context = support::app_context(&db);
         let user = support::create_user(&db, "ada").await;
         let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
         let removed = support::create_media_file(&db, source_id, "Am\u{e9}lie.mkv").await;
         let kept = support::create_media_file(&db, source_id, "Am\u{e9}lie 4K.mkv").await;
-        let (_, amelie) = create_movie(&db, 194, "Am\u{e9}lie").await;
+        let (amelie_id, amelie) = create_movie(&db, 194, "Am\u{e9}lie").await;
         support::hold_part(&db, removed, amelie, 1).await;
         support::hold_part(&db, kept, amelie, 1).await;
-        let (zodiac_id, _) = create_movie(&db, 1_949, "Zodiac").await;
         let mut changes = Box::pin(context.changes.subscribe(&user));
 
         media_files::remove(&context, removed).await.unwrap();
 
-        // The Movie stays in the Library: the stream only has the change published after it
-        let next_change = Change::Availability {
-            content_id: zodiac_id,
+        // The Movie keeps a file, but the apps reload what it offers all the same
+        let change = Change::Availability {
+            content_id: amelie_id,
         };
-        context.changes.publish(next_change, Audience::Everyone);
-        assert_eq!(changes.next().await, Some(next_change));
+        assert_eq!(changes.next().await, Some(change));
     }
 }

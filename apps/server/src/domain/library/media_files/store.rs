@@ -286,45 +286,12 @@ pub(super) async fn delete(
     .await
     .context("failed to delete the Source's Media Files")?;
 
-    publish_contents_leaving_library(context, &deleted.unlinked_contents).await?;
+    // Their Play or Request button changed: one of them may have no file left to play
+    requests::publish_availability_changes(context, &deleted.unlinked_contents);
     Ok(RemovedCounts {
         media_files: u64::try_from(deleted.media_files).unwrap_or(0),
         subtitle_files: u64::try_from(deleted.subtitle_files).unwrap_or(0),
     })
-}
-
-/// Tells every app that the Contents without a Media File left, among those a file was unlinked
-/// from, are out of the Library: their Play or Request button offers Request once more. Call it
-/// once the unlinking is committed.
-async fn publish_contents_leaving_library(
-    context: &AppContext,
-    unlinked_content_ids: &[ContentId],
-) -> anyhow::Result<()> {
-    if unlinked_content_ids.is_empty() {
-        return Ok(());
-    }
-
-    let left_library = sqlx::query_scalar!(
-        r#"
-        SELECT c.id
-        FROM contents c
-        WHERE c.id = ANY($1)
-            AND NOT EXISTS (
-                SELECT FROM media m
-                JOIN media_parts p ON p.media_id = m.id
-                JOIN media_file_parts f ON f.media_part_id = p.id
-                WHERE m.content_id = c.id
-            )
-        "#,
-        unlinked_content_ids as &[ContentId],
-    )
-    .with_operation("SELECT", "contents")
-    .fetch_all(&context.db)
-    .await
-    .context("failed to read the Contents that left the Library")?;
-
-    requests::publish_availability_changes(context, &left_library);
-    Ok(())
 }
 
 /// Saves a batch of the Source's files as Media Files, as each one's `FileUpdate` says, with
@@ -467,7 +434,7 @@ pub async fn match_by_hand(
     {
         return Err(MatchByHandError::UnsuitableMedia);
     }
-    // The Contents whose Parts it held until now, which lose it: one of them may have no file left
+    // The Contents whose Parts it held until now, which it leaves
     let unlinked_contents = sqlx::query_scalar!(
         r#"
         WITH unlinked AS (
@@ -497,8 +464,9 @@ pub async fn match_by_hand(
         .await
         .context("failed to match the Media File by hand")?;
 
+    // The Contents it plays now, and those it left, whose Play or Request button changed
     requests::publish_availability_changes(context, &saved_parts.contents_in_library);
-    publish_contents_leaving_library(context, &unlinked_contents).await?;
+    requests::publish_availability_changes(context, &unlinked_contents);
     // So that a wrong match can be traced back
     tracing::event!(
         name: "library.media_file.matched_by_hand",
@@ -552,7 +520,8 @@ pub async fn remove(
         .await
         .context("failed to remove the Media File")?;
 
-    publish_contents_leaving_library(context, &unlinked_contents).await?;
+    // Their Play or Request button changed: one of them may have no file left to play
+    requests::publish_availability_changes(context, &unlinked_contents);
     tracing::event!(
         name: "library.media_file.removed",
         Level::INFO,
