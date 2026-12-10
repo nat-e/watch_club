@@ -37,11 +37,13 @@ The mobile app runs in a development build made with `expo-dev-client`, not in E
 
 ## Dev catalog
 
-The repo comes with an optional catalog of free-licensed clips to try the app with: movies, TV shows and sports events in many codecs and formats, and a few public-domain ebooks. `pnpm catalog` downloads them from Git LFS (about 800 MB), and runs Radarr, Sonarr and Sportarr with them, at `localhost:4103`, `4104` and `4105`.
+The repo comes with an optional catalog of free-licensed clips to try the app with: movies, TV shows and sports events in many codecs and formats, and a few public-domain ebooks. `pnpm catalog` downloads them from Git LFS (about 800 MB), and runs Radarr, Sonarr, Sportarr and Chaptarr with them, at `localhost:4103`, `4104`, `4105` and `4106`.
 
 The worktrees share the catalog, so a change made in one worktree shows in all of them. `pnpm catalog:reset` undoes every change.
 
-The three apps start from a snapshot, which for now comes from the Phoenix app's `mix dev.catalog.seed`. WatchClub's seed, `pnpm --filter server seed`, adds the three apps and the catalog's folders of movies, TV shows, sports events and ebooks as Sources, and imports their files.
+The apps start from a snapshot, which for Radarr, Sonarr and Sportarr comes from the Phoenix app's `mix dev.catalog.seed`. WatchClub's seed, `pnpm --filter server seed`, adds the four apps and the catalog's folders of movies, TV shows, sports events and ebooks as Sources, and imports their files.
+
+Chaptarr's snapshot was made by hand. To make it again, start an empty Chaptarr with the catalog at `/media`, and add `/media/chaptarr` as its ebook root folder, on its E-Book quality profile and Ebook Default metadata profile: Chaptarr adds the folder's authors and matches their files. Match the files it leaves unmapped in its Wanted > Manual Import, then copy its `/config`, without `MediaCover` and `logs`, to the `watch_club_rs_chaptarr_snapshot` volume, and put its API key in the seed's `catalog.rs`.
 
 ## End-to-end tests
 

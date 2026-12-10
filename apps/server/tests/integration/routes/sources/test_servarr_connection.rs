@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use watch_club_test_macros::database_test;
 
-use watch_club::domain::sources::servarr::ServarrApp;
+use watch_club::domain::sources::servarr::ServarrAppKind;
 
 use crate::support::{self, Client, FakeServarr, fake_servarr::API_KEY};
 
@@ -33,11 +33,13 @@ async fn create_source(browser: &mut Client, configuration: Value) -> String {
     )
 }
 
-/// Returns the quality profiles and root folders of every fake app.
+/// Returns the quality profiles and root folders of every fake app but Chaptarr, which has
+/// metadata profiles too.
 fn fake_apps_choices() -> Value {
     json!({
         "quality_profiles": [{ "id": 1, "name": "Any" }, { "id": 4, "name": "HD-1080p" }],
         "root_folders": ["/movies"],
+        "metadata_profiles": null,
     })
 }
 
@@ -53,6 +55,23 @@ async fn returns_the_quality_profiles_and_root_folders_of_a_new_sources_app(db: 
 
     assert_eq!(response.status, StatusCode::OK, "{response:?}");
     assert_eq!(response.body, fake_apps_choices());
+}
+
+#[database_test]
+async fn returns_chaptarrs_metadata_profiles_too(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let chaptarr = FakeServarr::chaptarr().await;
+    let mut browser = support::admin_browser(&db).await;
+
+    let response = browser
+        .post(URI, connection("chaptarr", &chaptarr.url(), API_KEY))
+        .await;
+
+    assert_eq!(response.status, StatusCode::OK, "{response:?}");
+    assert_eq!(
+        response.body["metadata_profiles"],
+        json!([{ "id": 2, "name": "Ebook Default" }, { "id": 3, "name": "None" }])
+    );
 }
 
 #[database_test]
@@ -130,7 +149,7 @@ async fn answers_that_the_app_is_too_old_with_its_version_and_the_oldest_watchcl
     db: PgPool,
 ) {
     let db = watch_club::db::instrument(db);
-    let old_radarr = FakeServarr::at_version(ServarrApp::Radarr, "5.2.6.8376").await;
+    let old_radarr = FakeServarr::at_version(ServarrAppKind::Radarr, "5.2.6.8376").await;
     let mut browser = support::admin_browser(&db).await;
 
     let response = browser
@@ -167,7 +186,7 @@ async fn answers_not_found_for_sources_that_arent_apps(db: PgPool) {
         assert_eq!(response.status, StatusCode::NOT_FOUND, "{uri}");
         assert_eq!(
             response.body,
-            json!({ "code": "not_found", "message": "no such Radarr, Sonarr or Sportarr Source" }),
+            json!({ "code": "not_found", "message": "no such Automation App Source" }),
             "{uri}"
         );
     }

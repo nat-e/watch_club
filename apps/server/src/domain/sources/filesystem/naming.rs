@@ -35,9 +35,6 @@ const VIDEO_EXTENSIONS: &[&str] = &[
     "wtv", "xvid",
 ];
 
-/// The extensions of the ebook files an import brings in
-const EBOOK_EXTENSIONS: &[&str] = &["azw", "azw3", "djvu", "epub", "fb2", "mobi", "pdf"];
-
 /// What separates the parts of a Book's file name, such as its author's name and its title
 const BOOK_PART_SEPARATOR: &str = " - ";
 
@@ -354,6 +351,7 @@ pub(super) fn book_identity(folder: &Path, path: &Path) -> BookIdentity {
         .collect();
 
     BookIdentity {
+        hardcover_id: None,
         title: (!parts.is_empty()).then(|| parts.join(BOOK_PART_SEPARATOR)),
         author,
     }
@@ -605,11 +603,6 @@ fn imdb_id_in(text: &str) -> Option<String> {
 /// Returns whether the file is a video an import brings in, from its name.
 pub(super) fn is_video(file_name: &str) -> bool {
     extension(file_name).is_some_and(|extension| VIDEO_EXTENSIONS.contains(&extension.as_str()))
-}
-
-/// Returns whether the file is an ebook an import brings in, from its name.
-pub(super) fn is_ebook(file_name: &str) -> bool {
-    extension(file_name).is_some_and(|extension| EBOOK_EXTENSIONS.contains(&extension.as_str()))
 }
 
 /// Returns whether an import skips the file, such as a sample or a trailer.
@@ -1189,16 +1182,6 @@ mod tests {
     }
 
     #[test]
-    fn brings_in_ebooks_but_not_other_files() {
-        assert!(is_ebook("Dune.epub"));
-        assert!(is_ebook("Dune.PDF"));
-        assert!(is_ebook("Dune.azw3"));
-        assert!(!is_ebook("Dune.cbz"));
-        assert!(!is_ebook("cover.jpg"));
-        assert!(!is_ebook("metadata.opf"));
-    }
-
-    #[test]
     fn reads_what_an_ebooks_path_says_of_its_book() {
         let folder = Path::new("/books");
         let paths = [
@@ -1250,6 +1233,7 @@ mod tests {
             assert_eq!(
                 book_identity(folder, Path::new(path)),
                 BookIdentity {
+                    hardcover_id: None,
                     title: title.map(str::to_owned),
                     author: author.map(str::to_owned),
                 },

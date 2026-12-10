@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT s.id, s.source_type, s.media_type, s.path, s.url, s.quality_profile_id,\n            s.quality_profile_name, s.root_folder_path, s.local_root_folder_path,\n            -- An import waits or runs when it was queued after the last one finished and less\n            -- than an hour ago: an import job stops after 59 minutes, so an older one crashed\n            coalesce(\n                s.last_import_queued_at > coalesce(s.last_import_finished_at, '-infinity')\n                    AND s.last_import_queued_at > now() - interval '1 hour',\n                false\n            ) AS \"is_importing!\",\n            files.count AS \"file_count!\",\n            files.unmatched AS \"unmatched_file_count!\"\n        FROM sources s\n        CROSS JOIN LATERAL (\n            SELECT count(*) AS count,\n                count(*) FILTER (\n                    WHERE NOT EXISTS (\n                        SELECT FROM media_file_parts p WHERE p.media_file_id = f.id\n                    )\n                ) AS unmatched\n            FROM media_files f\n            WHERE f.source_id = s.id\n        ) files\n        ORDER BY s.inserted_at, s.id\n        ",
+  "query": "\n        SELECT s.id, s.source_type, s.media_type, s.path, s.url, s.quality_profile_id,\n            s.quality_profile_name, s.root_folder_path, s.local_root_folder_path,\n            s.metadata_profile_id, s.metadata_profile_name,\n            -- An import waits or runs when it was queued after the last one finished and less\n            -- than an hour ago: an import job stops after 59 minutes, so an older one crashed\n            coalesce(\n                s.last_import_queued_at > coalesce(s.last_import_finished_at, '-infinity')\n                    AND s.last_import_queued_at > now() - interval '1 hour',\n                false\n            ) AS \"is_importing!\",\n            files.count AS \"file_count!\",\n            files.unmatched AS \"unmatched_file_count!\"\n        FROM sources s\n        CROSS JOIN LATERAL (\n            SELECT count(*) AS count,\n                count(*) FILTER (\n                    WHERE NOT EXISTS (\n                        SELECT FROM media_file_parts p WHERE p.media_file_id = f.id\n                    )\n                ) AS unmatched\n            FROM media_files f\n            WHERE f.source_id = s.id\n        ) files\n        ORDER BY s.inserted_at, s.id\n        ",
   "describe": {
     "columns": [
       {
@@ -25,7 +25,8 @@
                 "filesystem",
                 "radarr",
                 "sonarr",
-                "sportarr"
+                "sportarr",
+                "chaptarr"
               ]
             }
           }
@@ -128,18 +129,40 @@
       },
       {
         "ordinal": 9,
+        "name": "metadata_profile_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "sources",
+            "name": "metadata_profile_id"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "metadata_profile_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sources",
+            "name": "metadata_profile_name"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
         "name": "is_importing!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 10,
+        "ordinal": 12,
         "name": "file_count!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 11,
+        "ordinal": 13,
         "name": "unmatched_file_count!",
         "type_info": "Int8",
         "origin": "Expression"
@@ -158,10 +181,12 @@
       true,
       true,
       true,
+      true,
+      true,
       null,
       null,
       null
     ]
   },
-  "hash": "d313eeedd937fa20580cccf7dcb0bda5b4054134bd76d24579b3f9e07862f770"
+  "hash": "f76b1ea9379c3f809efe53fc102bf53216b21664543fa05e7863cf506b72b499"
 }

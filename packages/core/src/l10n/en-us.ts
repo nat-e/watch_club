@@ -14,7 +14,8 @@ export default {
     empty_movie: 'No movies yet',
     empty_sportsEvent: 'No sports events yet',
     empty_tvShow: 'No TV shows yet',
-    emptyDescription_book: 'The books we add show up here, for everyone.',
+    emptyDescription_book:
+      "Request the books you'd like to read. We'll look for them and add them here for everyone.",
     emptyDescription_movie:
       "Request the movies you'd like to watch. We'll look for them and add them here for everyone.",
     emptyDescription_sportsEvent: 'The sports events we add show up here, for everyone.',
@@ -74,6 +75,7 @@ export default {
     request: 'Request',
     requestFailed: "Couldn't send the request. Try again in a moment.",
     requestSent: "Request sent. We'll let you know when you can watch {{title}}.",
+    requestSent_book: "Request sent. We'll let you know when {{title}} arrives.",
     requestStatus: '{{title}}: {{status}}',
     runtime: '{{hours}} hr {{minutes}} min',
     runtime_hours: '{{hours}} hr',
@@ -176,13 +178,13 @@ export default {
   myRequests: {
     browse: 'Browse',
     emptyDescription:
-      "Request the movies you'd like to watch. You can follow them here until they're ready.",
+      "Request the movies and books you'd like. You can follow them here until they're ready.",
     emptyTitle: 'No requests yet',
     navigationLabel: 'Requests',
     new: 'New',
     newRequestLabel: 'New, {{title}}',
     onTheWay: 'On the way',
-    readyToWatch: 'Ready to watch',
+    ready: 'Ready',
     stopGettingNotified: 'Stop getting notified',
     stopGettingNotifiedAbout: 'Stop getting notified about {{title}}',
     title: 'My Requests',

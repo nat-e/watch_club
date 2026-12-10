@@ -176,7 +176,7 @@ impl IntoResponse for GetAvailabilityRequestError {
 enum RequestContentRequestError {
     #[error("no such Content")]
     NotFound,
-    /// It's in the Library, or its Content Type can't be requested yet
+    /// It's in the Library, or it's neither a Movie nor a Book
     #[error("the Content can't be requested")]
     NotRequestable,
     #[error(transparent)]

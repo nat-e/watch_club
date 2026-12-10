@@ -1,6 +1,8 @@
-//! Radarr, Sonarr and Sportarr Sources: creating and updating them, without calling the app, and
-//! the API key they keep encrypted. `connection` tests the connection to the apps, which calls them.
+//! Automation App Sources: creating and updating them, without calling the app, and the API key
+//! they keep encrypted. `connection` tests the connection to the apps, `downloads` the downloads
+//! that Content Requests ask Radarr and Chaptarr for, and `chaptarr` Chaptarr's own calls.
 
+mod chaptarr;
 mod connection;
 mod downloads;
 
@@ -9,7 +11,7 @@ use watch_club::{
     db::Pool,
     domain::sources::{
         self, Source,
-        servarr::{self, QualityProfile, ServarrApp},
+        servarr::{self, MetadataProfile, QualityProfile, ServarrConfiguration},
     },
     utils::filesystem::AbsoluteFolder,
 };
@@ -56,11 +58,15 @@ mod create {
                 SourceType::Sportarr,
                 MediaType::SportsEvent,
             ),
+            (
+                FakeServarr::chaptarr().await,
+                SourceType::Chaptarr,
+                MediaType::Ebook,
+            ),
         ] {
             let source = servarr::create(
                 &db,
                 &support::encryption_key(),
-                fake.app(),
                 fake.source_configuration(),
                 &fake.api_key(),
             )
@@ -71,7 +77,6 @@ mod create {
                 source,
                 Source::Servarr {
                     id: source.id(),
-                    app: fake.app(),
                     configuration: fake.source_configuration(),
                 }
             );
@@ -81,7 +86,7 @@ mod create {
             // The connection test checked the app before
             assert_eq!(request_count(&fake).await, 0);
         }
-        assert_eq!(sources::list(&db).await.unwrap().len(), 3);
+        assert_eq!(sources::list(&db).await.unwrap().len(), 4);
     }
 }
 
@@ -98,12 +103,13 @@ mod update {
         let db = watch_club::db::instrument(db);
         let radarr = FakeServarr::radarr().await;
         let source = create_app_source(&db, &radarr).await;
-        let mut configuration = radarr.source_configuration();
-        configuration.quality_profile = QualityProfile {
+        let mut common = radarr.source_configuration().common().clone();
+        common.quality_profile = QualityProfile {
             id: 1,
             name: "Any".to_owned(),
         };
-        configuration.local_root_folder_path = Some(AbsoluteFolder::parse(FOLDER).await.unwrap());
+        common.local_root_folder_path = Some(AbsoluteFolder::parse(FOLDER).await.unwrap());
+        let configuration = ServarrConfiguration::Radarr(common);
 
         let updated = servarr::update(
             &db,
@@ -117,11 +123,41 @@ mod update {
 
         let expected = Source::Servarr {
             id: source.id(),
-            app: ServarrApp::Radarr,
             configuration,
         };
         assert_eq!(updated, expected);
         assert_eq!(saved_api_key(&db, &updated).await, "new-api-key");
+        assert_eq!(sources::list(&db).await.unwrap(), [expected]);
+    }
+
+    #[database_test]
+    async fn changes_chaptarrs_metadata_profile(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let chaptarr = FakeServarr::chaptarr().await;
+        let source = create_app_source(&db, &chaptarr).await;
+        let configuration = ServarrConfiguration::Chaptarr {
+            common: chaptarr.source_configuration().common().clone(),
+            metadata_profile: MetadataProfile {
+                id: 3,
+                name: "None".to_owned(),
+            },
+        };
+
+        let updated = servarr::update(
+            &db,
+            &support::encryption_key(),
+            source.id(),
+            configuration.clone(),
+            None,
+        )
+        .await
+        .unwrap();
+
+        let expected = Source::Servarr {
+            id: source.id(),
+            configuration,
+        };
+        assert_eq!(updated, expected);
         assert_eq!(sources::list(&db).await.unwrap(), [expected]);
     }
 
@@ -147,13 +183,14 @@ mod update {
     }
 
     #[database_test]
-    async fn updates_only_an_apps_source(db: PgPool) {
+    async fn updates_only_a_source_of_the_configurations_app(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let radarr = FakeServarr::radarr().await;
         let folder = create_movies_folder(&db, FOLDER).await;
+        let sonarr = create_app_source(&db, &FakeServarr::sonarr().await).await;
         let deleted = deleted_source_id(&db).await;
 
-        for id in [folder.id(), deleted] {
+        for id in [folder.id(), sonarr.id(), deleted] {
             let result = servarr::update(
                 &db,
                 &support::encryption_key(),
@@ -168,6 +205,6 @@ mod update {
                 "{result:?}"
             );
         }
-        assert_eq!(sources::list(&db).await.unwrap(), [folder]);
+        assert_eq!(sources::list(&db).await.unwrap(), [folder, sonarr]);
     }
 }

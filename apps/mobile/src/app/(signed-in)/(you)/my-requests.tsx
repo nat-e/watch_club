@@ -85,7 +85,7 @@ function ReadyToWatch({requests}: {requests: ReadyRequest[]}) {
   return (
     <View className="gap-3">
       <Text accessibilityRole="header" className="px-4 font-heading text-xl text-foreground">
-        {t($ => $.core.myRequests.readyToWatch)}
+        {t($ => $.core.myRequests.ready)}
       </Text>
       <ScrollRow contentContainerClassName="gap-4 px-4">
         {requests.map(({content, is_unseen: isNew}) => (

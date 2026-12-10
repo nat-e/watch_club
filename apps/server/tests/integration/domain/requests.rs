@@ -1,5 +1,6 @@
 //! Content Requests, through `domain::requests`: requesting a Content and what its page offers, My
-//! Requests, and the jobs that submit Content Requests to Radarr and bring them up to date.
+//! Requests, and the jobs that submit Content Requests to Radarr and Chaptarr and bring them up to
+//! date.
 
 use std::fs;
 
@@ -18,8 +19,8 @@ use watch_club::{
 use watch_club_test_macros::database_test;
 
 use crate::support::{
-    self, FakeServarr, FakeTmdb,
-    fake_servarr::{self, queue_entry},
+    self, FakeHardcover, FakeServarr, FakeTmdb, fake_hardcover,
+    fake_servarr::{self, looked_up_book, queue_entry},
     videos,
 };
 
@@ -37,6 +38,21 @@ async fn create_amelie(db: &Pool) -> ContentId {
         &TMDB_ID.to_string(),
         "Amélie",
         Some("2001-04-25"),
+    )
+    .await
+}
+
+/// Frankenstein's Hardcover ID
+const HARDCOVER_ID: i32 = 28722;
+
+/// Saves Frankenstein, a Book that isn't in the Library, and returns its ID.
+async fn create_frankenstein(db: &Pool) -> ContentId {
+    support::create_content(
+        db,
+        ContentType::Book,
+        &HARDCOVER_ID.to_string(),
+        "Frankenstein",
+        Some("1818-01-01"),
     )
     .await
 }
@@ -127,7 +143,7 @@ async fn source_requests(db: &Pool, content_id: ContentId) -> Vec<(SourceId, i32
 /// Movie's ID.
 async fn request_amelie_from_radarr(db: &Pool, user: &CurrentUser) -> (ContentId, FakeServarr) {
     let radarr = FakeServarr::radarr().await;
-    support::create_radarr_source(db, &radarr).await;
+    support::create_app_source(db, &radarr).await;
     radarr.answer_movie_lookup(TMDB_ID, None).await;
     radarr.accept_new_movies(MOVIE_ID).await;
     radarr.accept_commands().await;
@@ -190,6 +206,18 @@ mod availability {
         assert_eq!(
             availability(&db, &user, content_id).await,
             Availability::InLibrary
+        );
+    }
+
+    #[database_test]
+    async fn is_requestable_for_a_book_that_isnt_in_the_library(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let user = support::create_user(&db, "remy").await;
+        let content_id = create_frankenstein(&db).await;
+
+        assert_eq!(
+            availability(&db, &user, content_id).await,
+            Availability::Requestable
         );
     }
 
@@ -294,7 +322,7 @@ mod submit {
         let mut radarrs = Vec::new();
         for movie_id in [MOVIE_ID, 8] {
             let radarr = FakeServarr::radarr().await;
-            let source_id = support::create_radarr_source(&db, &radarr).await;
+            let source_id = support::create_app_source(&db, &radarr).await;
             radarr.answer_movie_lookup(TMDB_ID, None).await;
             radarr.accept_new_movies(movie_id).await;
             radarrs.push((source_id, movie_id, radarr));
@@ -316,16 +344,74 @@ mod submit {
     }
 
     #[database_test]
+    async fn has_every_chaptarr_source_add_the_book_and_no_radarr_source(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let user = support::create_user(&db, "remy").await;
+        let radarr = FakeServarr::radarr().await;
+        support::create_app_source(&db, &radarr).await;
+        let mut expected = Vec::new();
+        let mut chaptarrs = Vec::new();
+        for book_id in [10, 11] {
+            let chaptarr = FakeServarr::chaptarr().await;
+            let source_id = support::create_app_source(&db, &chaptarr).await;
+            // One has the Book already, which it names by another Hardcover ID
+            let has_book = (book_id == 11).then_some(book_id);
+            chaptarr
+                .answer_book_lookup(
+                    HARDCOVER_ID,
+                    Some(looked_up_book("Frankenstein", 23293, has_book, true)),
+                )
+                .await;
+            chaptarr.accept_new_books(book_id).await;
+            expected.push((source_id, book_id));
+            chaptarrs.push(chaptarr);
+        }
+        let content_id = create_frankenstein(&db).await;
+        request(&db, &user, content_id).await;
+
+        run_jobs(&db).await;
+
+        expected.sort_by_key(|(source_id, _)| source_id.to_string());
+        let mut saved = source_requests(&db, content_id).await;
+        saved.sort_by_key(|(source_id, _)| source_id.to_string());
+        assert_eq!(saved, expected);
+        assert_eq!(submit_jobs(&db).await, [("completed".to_owned(), 1)]);
+        assert_eq!(radarr.server.received_requests().await.unwrap().len(), 0);
+    }
+
+    #[database_test]
+    async fn tries_again_while_chaptarr_prepares_the_author(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let user = support::create_user(&db, "remy").await;
+        let chaptarr = FakeServarr::chaptarr().await;
+        support::create_app_source(&db, &chaptarr).await;
+        chaptarr
+            .answer_book_lookup(
+                HARDCOVER_ID,
+                Some(looked_up_book("Frankenstein", 23293, None, false)),
+            )
+            .await;
+        chaptarr.prepare_new_authors().await;
+        let content_id = create_frankenstein(&db).await;
+        request(&db, &user, content_id).await;
+
+        run_jobs(&db).await;
+
+        assert_eq!(source_requests(&db, content_id).await, []);
+        assert_eq!(submit_jobs(&db).await, [("available".to_owned(), 1)]);
+    }
+
+    #[database_test]
     async fn tries_again_the_sources_that_failed(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "remy").await;
         let working = FakeServarr::radarr().await;
-        let working_id = support::create_radarr_source(&db, &working).await;
+        let working_id = support::create_app_source(&db, &working).await;
         working.answer_movie_lookup(TMDB_ID, None).await;
         working.accept_new_movies(MOVIE_ID).await;
         // Refuses to add the Movie
         let failing = FakeServarr::radarr().await;
-        support::create_radarr_source(&db, &failing).await;
+        support::create_app_source(&db, &failing).await;
         failing.answer_movie_lookup(TMDB_ID, None).await;
         let content_id = create_amelie(&db).await;
         request(&db, &user, content_id).await;
@@ -360,7 +446,6 @@ mod refresh {
         sources::servarr::create(
             db,
             &support::encryption_key(),
-            radarr.app(),
             configuration,
             &radarr.api_key(),
         )
@@ -441,7 +526,7 @@ mod refresh {
     async fn asks_radarr_nothing_without_a_request_to_follow(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let radarr = FakeServarr::radarr().await;
-        support::create_radarr_source(&db, &radarr).await;
+        support::create_app_source(&db, &radarr).await;
 
         refresh(&db).await;
 
@@ -492,6 +577,91 @@ mod refresh {
             ContentRequestStatus::Importing
         );
         assert_eq!(movie_reads(&radarr).await, 1);
+    }
+
+    #[database_test]
+    async fn brings_in_the_books_chaptarr_downloaded_together_and_completes_their_requests(
+        db: PgPool,
+    ) {
+        let db = watch_club::db::instrument(db);
+        let hardcover = FakeHardcover::start().await;
+        hardcover
+            .answer("Book", fake_hardcover::fixture("book"))
+            .await;
+        let user = support::create_user(&db, "remy").await;
+        let folder = TempDir::new().unwrap();
+        let chaptarr = FakeServarr::chaptarr().await;
+        let configuration = chaptarr
+            .source_configuration_in(folder.path().to_str().unwrap())
+            .await;
+        sources::servarr::create(
+            &db,
+            &support::encryption_key(),
+            configuration,
+            &chaptarr.api_key(),
+        )
+        .await
+        .unwrap();
+        // Chaptarr has both Books, which it names by other Hardcover IDs
+        let mut content_ids = Vec::new();
+        let mut files = Vec::new();
+        for (hardcover_id, book_id, title) in [
+            (28722, 10, "Frankenstein"),
+            (379_647, 11, "Pride and Prejudice"),
+        ] {
+            chaptarr
+                .answer_book_lookup(
+                    hardcover_id,
+                    Some(looked_up_book(title, book_id * 1000, Some(book_id), true)),
+                )
+                .await;
+            let content_id = support::create_content(
+                &db,
+                ContentType::Book,
+                &hardcover_id.to_string(),
+                title,
+                None,
+            )
+            .await;
+            request(&db, &user, content_id).await;
+            content_ids.push(content_id);
+            let file = format!("Author/{title}/{title}.epub");
+            fs::create_dir_all(folder.path().join(format!("Author/{title}"))).unwrap();
+            fs::write(folder.path().join(&file), "an ebook").unwrap();
+            files.push(fake_servarr::book_file(book_id, 1, &file));
+        }
+        run_jobs(&db).await;
+        chaptarr
+            .answer_ebooks(
+                vec![fake_servarr::author(1, "Author", 2)],
+                vec![
+                    fake_servarr::book(10, 1, "Frankenstein", Some(10_000)),
+                    fake_servarr::book(11, 1, "Pride and Prejudice", Some(11_000)),
+                ],
+                files,
+            )
+            .await;
+
+        refresh_with(&db, &hardcover.metadata_providers()).await;
+
+        for content_id in content_ids {
+            assert_eq!(
+                availability(&db, &user, content_id).await,
+                Availability::InLibrary
+            );
+        }
+        let my_requests = requests::list_for_user(&db, user.id, Locale::EnUs)
+            .await
+            .unwrap();
+        assert_eq!(my_requests.ready.len(), 2);
+        // One import, which lists Chaptarr's authors once
+        assert_eq!(
+            chaptarr
+                .received_queries("GET", "/ebook/api/v1/author")
+                .await
+                .len(),
+            1
+        );
     }
 
     #[database_test]

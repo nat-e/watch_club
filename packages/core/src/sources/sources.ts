@@ -1,6 +1,7 @@
 /**
  * Sources: where WatchClub imports Media Files from, which the Instance Administrator manages. A
- * Filesystem Source is a folder on the server; the others are a Radarr, Sonarr or Sportarr app.
+ * Filesystem Source is a folder on the server; the others are an Automation App: Radarr, Sonarr,
+ * Sportarr or Chaptarr.
  */
 import {mutationOptions, queryOptions} from '@tanstack/react-query';
 import * as api from '@watchclub/api';
@@ -9,7 +10,13 @@ import * as api from '@watchclub/api';
 export type SourceType = api.Source['type'];
 
 /** The Source Types, in the order screens show them. */
-export const SOURCE_TYPES: readonly SourceType[] = ['filesystem', 'radarr', 'sonarr', 'sportarr'];
+export const SOURCE_TYPES: readonly SourceType[] = [
+  'filesystem',
+  'radarr',
+  'sonarr',
+  'sportarr',
+  'chaptarr',
+];
 
 /** The Media Types a Filesystem Source can bring, in the order screens list them. */
 export const FILESYSTEM_MEDIA_TYPES: readonly api.MediaType[] = [
@@ -22,10 +29,10 @@ export const FILESYSTEM_MEDIA_TYPES: readonly api.MediaType[] = [
 /** A Filesystem Source: a folder on the server. */
 export type FilesystemSource = Extract<api.Source, {type: 'filesystem'}>;
 
-/** A Radarr, Sonarr or Sportarr Source. */
-export type ServarrSource = Extract<api.Source, {type: api.ServarrApp}>;
+/** A Automation App Source: Radarr, Sonarr, Sportarr or Chaptarr. */
+export type ServarrSource = Extract<api.Source, {type: api.ServarrAppKind}>;
 
-/** Returns whether the Source is a Radarr, Sonarr or Sportarr app, rather than a folder. */
+/** Returns whether the Source is an Automation App, rather than a folder. */
 export function isServarrSource(source: api.Source): source is ServarrSource {
   return source.type !== 'filesystem';
 }
@@ -51,7 +58,7 @@ export interface SourceLabel {
  */
 export function sourceLabels(
   sources: readonly api.Source[],
-  appNames: Record<api.ServarrApp, string>,
+  appNames: Record<api.ServarrAppKind, string>,
 ): SourceLabel[] {
   const sorted = sources.toSorted(
     (one, other) =>
@@ -121,8 +128,8 @@ export class InvalidFilesystemConfigurationError extends Error {
 }
 
 /**
- * The failure of a save whose Radarr, Sonarr or Sportarr Source Configuration has an error the
- * Instance Administrator can fix.
+ * The failure of a save whose Automation App Source Configuration has an error the Instance
+ * Administrator can fix.
  */
 export class InvalidServarrConfigurationError extends Error {
   override readonly name = 'InvalidServarrConfigurationError';
@@ -133,11 +140,11 @@ export class InvalidServarrConfigurationError extends Error {
 }
 
 /**
- * Tests the connection to a Radarr, Sonarr or Sportarr app, for a new Source: returns its quality
- * profiles and root folders once the server checked that the app is at the URL, takes the API key
- * and is recent enough. Throws a `ConnectionRefusedError` when it isn't or doesn't, and the API's
- * error for other failures. Named apart from the API client's `testNewSourceServarrConnection`,
- * which doesn't turn its errors into these.
+ * Tests the connection to an Automation App, for a new Source: returns its quality profiles and
+ * root folders, and Chaptarr's metadata profiles, once the server checked that the app is at the
+ * URL, takes the API key and is recent enough. Throws a `ConnectionRefusedError` when it isn't or
+ * doesn't, and the API's error for other failures. Named apart from the API client's
+ * `testNewSourceServarrConnection`, which doesn't turn its errors into these.
  */
 export async function testAppConnection(
   connection: api.ServarrConnection,
@@ -150,8 +157,8 @@ export async function testAppConnection(
 }
 
 /**
- * Tests the connection to the app of the Radarr, Sonarr or Sportarr Source with `id`, with the
- * connection's API key, or else the Source's saved one when it has none. Returns and throws like
+ * Tests the connection to the app of the Automation App Source with `id`, with the connection's API
+ * key, or else the Source's saved one when it has none. Returns and throws like
  * `testAppConnection`.
  */
 export async function testSourceAppConnection(

@@ -146,6 +146,7 @@ function SourceChips({
     radarr: sourceTypeTexts.radarr.name,
     sonarr: sourceTypeTexts.sonarr.name,
     sportarr: sourceTypeTexts.sportarr.name,
+    chaptarr: sourceTypeTexts.chaptarr.name,
   });
   const chipClasses = cn(toggleVariants({variant: 'chip', size: 'sm'}), 'shrink-0 snap-start');
 
