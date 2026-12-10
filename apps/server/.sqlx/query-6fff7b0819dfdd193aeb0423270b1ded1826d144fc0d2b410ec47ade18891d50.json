@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO playlist_items (playlist_id, content_id, added_by_id)\n        VALUES ($1, $2, $3)\n        ON CONFLICT (playlist_id, content_id) DO NOTHING\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6fff7b0819dfdd193aeb0423270b1ded1826d144fc0d2b410ec47ade18891d50"
+}
