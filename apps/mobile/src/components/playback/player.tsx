@@ -12,17 +12,27 @@ import {ActivityIndicator, Text, View} from 'react-native';
  */
 export function Player({
   mediaId,
+  onOpenMedia,
   onClose,
 }: {
   mediaId: string;
+  /** Opens another Media in the Player, such as the next TV Show Episode */
+  onOpenMedia: (mediaId: string) => void;
   /** Leaves the Player, such as when the Media ends */
   onClose: () => void;
 }) {
   const {t} = useTranslation('core');
-  const playback = usePlayerPlayback(mediaId, {close: onClose});
+  const playback = usePlayerPlayback(mediaId, {openMedia: onOpenMedia, close: onClose});
 
   if (playback.stream.status === 'ready') {
-    return <Stream streamUrl={playback.stream.url} onEnded={playback.handleMediaFileEnded} />;
+    return (
+      // A new player for each Media File, which starts it on its own tracks
+      <Stream
+        key={playback.stream.url}
+        streamUrl={playback.stream.url}
+        onEnded={playback.handleMediaFileEnded}
+      />
+    );
   }
 
   return (

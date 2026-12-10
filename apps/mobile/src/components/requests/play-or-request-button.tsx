@@ -42,7 +42,8 @@ export function PlayOrRequestButton({content}: {content: Content | RecommendedCo
     case 'requested':
       return <RequestProgress title={content.title} status={availability.status} />;
     case 'in_library':
-      // Reading a Book isn't built yet, and only a Movie plays so far
+      // Reading a Book isn't built yet, and a TV Show whose Episodes left the Library plays
+      // nothing either
       return (
         <MainButton
           label={playLabel}
