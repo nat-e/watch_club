@@ -1,6 +1,9 @@
 use axum::http::StatusCode;
 use sqlx::PgPool;
-use watch_club::domain::contents::{ContentType, MediaType};
+use watch_club::{
+    db::Pool,
+    domain::contents::{ContentType, MediaId, MediaType},
+};
 use watch_club_test_macros::database_test;
 
 use crate::support::{self, Client};
@@ -121,9 +124,44 @@ async fn plays_the_tv_show_episodes_in_the_library_around_the_one_playing(db: Pg
 async fn plays_the_next_tv_show_episode_that_the_media_files_playing_dont_hold(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let source_id = support::create_filesystem_source(&db, MediaType::TvShowEpisode).await;
+    let episodes = add_friends_with_a_file_of_two_episodes(&db).await;
+    let mut browser = Client::new(&db).await;
+    browser.sign_in(&user).await;
+
+    // Episode 2 plays from the file of Episodes 2 and 3
+    let response = browser
+        .get(&format!("/api/media/{}/playback", episodes[1]))
+        .await;
+
+    assert_eq!(response.status, StatusCode::OK, "{response:?}");
+    assert_eq!(response.body["previous_media_id"], episodes[0].to_string());
+    assert_eq!(response.body["next_media_id"], episodes[3].to_string());
+}
+
+#[database_test]
+async fn plays_back_the_tv_show_episode_before_it_even_when_the_file_playing_holds_it(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    let episodes = add_friends_with_a_file_of_two_episodes(&db).await;
+    let mut browser = Client::new(&db).await;
+    browser.sign_in(&user).await;
+
+    // Episode 3 plays from the file of Episodes 2 and 3, which Previous goes back into
+    let response = browser
+        .get(&format!("/api/media/{}/playback", episodes[2]))
+        .await;
+
+    assert_eq!(response.status, StatusCode::OK, "{response:?}");
+    assert_eq!(response.body["previous_media_id"], episodes[1].to_string());
+    assert_eq!(response.body["next_media_id"], episodes[3].to_string());
+}
+
+/// Saves Friends with its first four Episodes in the Library, one file holding Episodes 2 and 3,
+/// and returns the Episodes' IDs in order.
+async fn add_friends_with_a_file_of_two_episodes(db: &Pool) -> Vec<MediaId> {
+    let source_id = support::create_filesystem_source(db, MediaType::TvShowEpisode).await;
     let tv_show_id = support::create_content(
-        &db,
+        db,
         ContentType::TvShow,
         "1668",
         "Friends",
@@ -131,30 +169,30 @@ async fn plays_the_next_tv_show_episode_that_the_media_files_playing_dont_hold(d
     )
     .await;
     let episodes = support::add_episodes(
-        &db,
+        db,
         tv_show_id,
         &[
             (1, 1, "The Pilot"),
             (1, 2, "The Sonogram"),
             (1, 3, "The Thumb"),
+            (1, 4, "The East German Laundry Detergent"),
         ],
     )
     .await;
-    let first_two = support::create_media_file(&db, source_id, "Friends/S01E01-E02.mkv").await;
-    support::hold_part(&db, first_two, episodes[0], 1).await;
-    support::hold_part(&db, first_two, episodes[1], 1).await;
-    let third = support::create_media_file(&db, source_id, "Friends/S01E03.mkv").await;
-    support::hold_part(&db, third, episodes[2], 1).await;
-    let mut browser = Client::new(&db).await;
-    browser.sign_in(&user).await;
 
-    let response = browser
-        .get(&format!("/api/media/{}/playback", episodes[0]))
-        .await;
+    let second_and_third =
+        support::create_media_file(db, source_id, "Friends/S01E02-E03.mkv").await;
+    support::hold_part(db, second_and_third, episodes[1], 1).await;
+    support::hold_part(db, second_and_third, episodes[2], 1).await;
+    for (path, episode) in [
+        ("Friends/S01E01.mkv", episodes[0]),
+        ("Friends/S01E04.mkv", episodes[3]),
+    ] {
+        let media_file_id = support::create_media_file(db, source_id, path).await;
+        support::hold_part(db, media_file_id, episode, 1).await;
+    }
 
-    assert_eq!(response.status, StatusCode::OK, "{response:?}");
-    assert_eq!(response.body["previous_media_id"], serde_json::Value::Null);
-    assert_eq!(response.body["next_media_id"], episodes[2].to_string());
+    episodes
 }
 
 #[database_test]

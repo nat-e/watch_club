@@ -41,7 +41,9 @@ pub(super) struct HeldPartRow {
 /// The TV Show Episodes in the Library the Player moves to from the one it plays.
 #[derive(Default)]
 pub(super) struct EpisodesAround {
+    /// The Episode before it, which Previous goes to
     pub(super) previous_media_id: Option<MediaId>,
+    /// The next Episode its Media Files don't hold, which Next and the end of its last file go to
     pub(super) next_media_id: Option<MediaId>,
 }
 
@@ -197,45 +199,54 @@ pub(super) async fn read_held_parts(
         .collect())
 }
 
-/// Returns the TV Show Episodes in the Library before and after the Media, leaving out those that
-/// the Media Files playing hold too, such as the second Episode of a file of two: the Player has
-/// played it by the time it moves on. Both are None for a Movie or a Sports Event.
+/// Returns the TV Show Episodes in the Library the Player moves to from the Media: the one before
+/// it, and the next one that the Media Files playing don't hold, such as Episode 3 after a file of
+/// Episodes 1 and 2. Both are None for a Movie or a Sports Event.
 pub(super) async fn read_episodes_around(
     db: &Pool,
     media_id: MediaId,
     media_files_playing: &[MediaFileId],
 ) -> anyhow::Result<EpisodesAround> {
-    let row = sqlx::query!(
+    let episodes = sqlx::query_as!(
+        EpisodesAround,
         r#"
         WITH playing AS (
             SELECT content_id FROM media WHERE id = $1 AND media_type = 'tv_show_episode'
         ),
         episodes AS (
             SELECT m.id,
-                lag(m.id) OVER in_watching_order AS previous_media_id,
-                lead(m.id) OVER in_watching_order AS next_media_id
+                row_number() OVER (
+                    -- Specials, which are season 0, play after the seasons
+                    ORDER BY m.group_number IS NOT DISTINCT FROM 0,
+                        m.group_number, m.number_in_group
+                ) AS watching_order,
+                EXISTS (
+                    SELECT
+                    FROM media_parts p
+                    JOIN media_file_parts fp ON fp.media_part_id = p.id
+                    WHERE p.media_id = m.id AND fp.media_file_id = ANY($2)
+                ) AS is_in_the_files_playing
             FROM media m
             JOIN playing ON playing.content_id = m.content_id
             JOIN media_in_library i ON i.media_id = m.id
             WHERE m.media_type = 'tv_show_episode'
-                AND (
-                    m.id = $1
-                    OR NOT EXISTS (
-                        SELECT
-                        FROM media_parts p
-                        JOIN media_file_parts fp ON fp.media_part_id = p.id
-                        WHERE p.media_id = m.id AND fp.media_file_id = ANY($2)
-                    )
-                )
-            -- Specials, which are season 0, play after the seasons
-            WINDOW in_watching_order AS (
-                ORDER BY m.group_number = 0, m.group_number, m.number_in_group
-            )
+        ),
+        -- Previous goes back one Episode, whatever the files playing hold
+        previous_episode AS (
+            SELECT id, lag(id) OVER (ORDER BY watching_order) AS media_id
+            FROM episodes
+        ),
+        -- Next leaves out the Episodes the files playing hold: they're watched by then
+        next_episode AS (
+            SELECT id, lead(id) OVER (ORDER BY watching_order) AS media_id
+            FROM episodes
+            WHERE id = $1 OR NOT is_in_the_files_playing
         )
-        SELECT previous_media_id AS "previous_media_id: MediaId",
-            next_media_id AS "next_media_id: MediaId"
-        FROM episodes
-        WHERE id = $1
+        SELECT previous_episode.media_id AS "previous_media_id: MediaId",
+            next_episode.media_id AS "next_media_id: MediaId"
+        FROM previous_episode
+        JOIN next_episode ON next_episode.id = previous_episode.id
+        WHERE previous_episode.id = $1
         "#,
         media_id as MediaId,
         media_files_playing as &[MediaFileId],
@@ -246,10 +257,6 @@ pub(super) async fn read_episodes_around(
     .context("failed to read the TV Show Episodes around the Media")?;
 
     // No row for a Movie or a Sports Event, which no Episode follows
-    let episodes = row.map(|row| EpisodesAround {
-        previous_media_id: row.previous_media_id,
-        next_media_id: row.next_media_id,
-    });
     Ok(episodes.unwrap_or_default())
 }
 
