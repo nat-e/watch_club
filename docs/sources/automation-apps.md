@@ -1,6 +1,6 @@
 # Automation Apps
 
-Automation Apps, often called \*arr apps, download and organize one kind of Content each: Radarr for Movies, Sonarr for TV Shows, Sportarr for Sports Events and Chaptarr for Books. WatchClub imports the files they download, and has Radarr and Chaptarr download the Movies and Books that Users request. The app says what each file holds, so the files' names don't matter.
+Automation Apps, often called \*arr apps, download and organize one kind of Content each: Radarr for Movies, Sonarr for TV Shows, Sportarr for Sports Events and Chaptarr for Books. WatchClub imports the files they download, and has Radarr, Sonarr and Chaptarr download the Movies, TV Shows and Books that Users request. The app says what each file holds, so the files' names don't matter.
 
 ## Set up
 
@@ -23,9 +23,18 @@ WatchClub then finds the Content at its Metadata Provider, as [Matching](matchin
 
 ## Requests
 
-A User requests a Movie or a Book from its page, when it isn't in the Library. Every Radarr Source adds the Movie, and every Chaptarr Source the Book's ebook, and searches for it, in its quality profile and root folder. The Users who want it follow it in My Requests, which shows whether the app is searching for it, downloading it or failed, until it's in the Library.
+A User requests a Movie, a TV Show or a Book from its page, when it isn't in the Library. Every Radarr Source adds the Movie, every Sonarr Source the TV Show, and every Chaptarr Source the Book's ebook, and searches for it, in its quality profile and root folder. The Users who want it follow it in My Requests, which shows whether the app is searching for it, downloading it or failed, until it's ready.
 
-Every 30 seconds, WatchClub asks Radarr and Chaptarr how the downloads are going. Once one has downloaded a Movie or a Book, WatchClub imports it at once, without waiting for the next import.
+Every 30 seconds, WatchClub asks Radarr, Sonarr and Chaptarr how the downloads are going. Once one has downloaded a Movie, a Book or an episode, WatchClub imports it then, without waiting for the next import.
+
+A request is ready once the app has every file it monitors for the Content, and the Content is in the Library. Content that comes in another way, such as from a folder, doesn't complete the request.
+
+Sonarr has its own rules:
+
+- **WatchClub asks for the whole TV Show**: every season but the specials, and the seasons to come. A TV Show Sonarr already has keeps its own settings and the episodes it monitors, as Radarr keeps a Movie it has.
+- **A TV Show is ready once Sonarr has every aired episode it monitors.** Until then, My Requests shows the share of these episodes that Sonarr has, and each episode can be watched once it's imported. Episodes that air later come in with the imports.
+- **Sonarr decides which episodes there are.** It numbers them like TVDB, which splits some episodes differently from TMDB, so WatchClub counts Sonarr's episodes rather than TMDB's.
+- **A TV Show Sonarr can't complete stays on the way**, such as when no release has some of its episodes. Its page still lets Users watch the episodes WatchClub has.
 
 Chaptarr has its own rules:
 
@@ -36,6 +45,7 @@ Chaptarr has its own rules:
 
 ## Not supported yet
 
-- Requesting TV Shows and Sports Events
+- Requesting Sports Events
+- Choosing which seasons of a TV Show to request, or requesting the missing seasons of a TV Show in the Library
 - Chaptarr's audiobooks
 - Readarr, which Chaptarr forks, and Bookshelf: Readarr is archived, so their libraries come in through Filesystem Sources
