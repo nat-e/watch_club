@@ -50,7 +50,8 @@ export function PlayOrRequestButton({
     case 'requested':
       return <RequestProgress title={content.title} status={availability.status} size={size} />;
     case 'in_library': {
-      // Reading a Book isn't built yet, and only a Movie plays so far
+      // Reading a Book isn't built yet, and a TV Show whose Episodes left the Library plays
+      // nothing either
       if (mediaToPlay === undefined) {
         return (
           <Button {...buttonProps} {...labelOfIcon(playLabel)} emphasis disabled>

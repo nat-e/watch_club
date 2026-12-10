@@ -4,7 +4,7 @@ import {HlsJsVideo} from '@videojs/react/media/hlsjs-video';
 import {VideoPlayer, VideoSkin} from '@videojs/react/video';
 import '@videojs/react/video/skin.css';
 import {usePlayerPlayback, useStreamRetry} from '@watchclub/core/playback/player';
-import {ArrowLeftIcon} from 'lucide-react';
+import {ArrowLeftIcon, SkipBackIcon, SkipForwardIcon} from 'lucide-react';
 import {useEffect} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Button} from '@/components/ui/button';
@@ -16,19 +16,27 @@ import {Button} from '@/components/ui/button';
  */
 export function Player({
   mediaId,
+  onOpenMedia,
   onClose,
 }: {
   mediaId: string;
+  /** Opens another Media in the Player, such as the next TV Show Episode */
+  onOpenMedia: (mediaId: string) => void;
   /** Leaves the Player, such as when the Media ends */
   onClose: () => void;
 }) {
   const {t} = useTranslation('core');
-  const playback = usePlayerPlayback(mediaId, {close: onClose});
+  const playback = usePlayerPlayback(mediaId, {openMedia: onOpenMedia, close: onClose});
 
   return (
     <div className="relative flex h-dvh w-full flex-col bg-black text-white">
       {playback.stream.status === 'ready' ? (
-        <Stream streamUrl={playback.stream.url} onEnded={playback.handleMediaFileEnded} />
+        // A new player for each Media File, which starts it on its own tracks
+        <Stream
+          key={playback.stream.url}
+          streamUrl={playback.stream.url}
+          onEnded={playback.handleMediaFileEnded}
+        />
       ) : (
         <p className="flex flex-1 items-center justify-center px-group text-center text-sm text-white/70">
           {playback.stream.status === 'failed'
@@ -47,14 +55,54 @@ export function Player({
         >
           <ArrowLeftIcon />
         </Button>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h1 className="truncate font-semibold text-base sm:text-xl">{playback.title}</h1>
           {playback.subtitle === null ? null : (
             <p className="truncate text-sm text-white/70">{playback.subtitle}</p>
           )}
         </div>
+
+        {/* The moves to the Parts and TV Show Episodes around, which only show where they lead */}
+        {playback.playPrevious && (
+          <PlayerMove
+            label={t($ => $.core.player.previous)}
+            icon={<SkipBackIcon />}
+            onClick={playback.playPrevious}
+          />
+        )}
+        {playback.playNext && (
+          <PlayerMove
+            label={t($ => $.core.player.next)}
+            icon={<SkipForwardIcon />}
+            onClick={playback.playNext}
+          />
+        )}
       </header>
     </div>
+  );
+}
+
+/** A button of the Player's bar that plays another Media File or TV Show Episode. */
+function PlayerMove({
+  label,
+  icon,
+  onClick,
+}: {
+  label: string;
+  icon: React.ReactNode;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className="pointer-events-auto rounded-full text-white hover:bg-white/20 hover:text-white"
+    >
+      {icon}
+    </Button>
   );
 }
 
