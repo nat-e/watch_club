@@ -210,7 +210,7 @@ export default {
   player: {
     back: 'Back',
     loading: 'Loading…',
-    playFailed: "We can't play this right now. Try again in a moment.",
+    playFailed: "We couldn't play this video. Try again in a moment.",
   },
   playlists: {
     title: 'Playlists',

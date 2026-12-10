@@ -70,8 +70,15 @@ fn base_language(tag: &str) -> &str {
 
 /// Returns the name of the Audio Track in the Locale, as the Player's audio menu shows it, such as
 /// "French (VFQ)": its language, with what its file calls it.
-pub(super) fn audio_track_name(track: &AudioTrack, locale: Locale) -> String {
-    let language = language_name(track.language.as_deref(), locale);
+///
+/// A track without a language is named after the Content's original language, which it counts as
+/// being in.
+pub(super) fn audio_track_name(
+    track: &AudioTrack,
+    locale: Locale,
+    original_language: Option<&str>,
+) -> String {
+    let language = language_name(track.language.as_deref().or(original_language), locale);
     match &track.title {
         Some(title) if !title.trim().is_empty() => format!("{language} ({})", title.trim()),
         _ => language,
@@ -80,6 +87,9 @@ pub(super) fn audio_track_name(track: &AudioTrack, locale: Locale) -> String {
 
 /// Returns the name of the language in the Locale, such as "Portuguese (Brazil)" or "Portugais
 /// (Brésil)", and CLDR's name for an unknown language when a track has none.
+///
+/// It starts with a capital, as the Phoenix app's names do: French names a language in lower case,
+/// where the Player shows it as a label of its own.
 fn language_name(language: Option<&str>, locale: Locale) -> String {
     let language_id: LanguageIdentifier = language
         .and_then(|language| language.parse().ok())
@@ -88,9 +98,20 @@ fn language_name(language: Option<&str>, locale: Locale) -> String {
     let options = LanguageIdentifierDisplayNameOptions::default();
 
     // Its data covers the languages of releases; a rarer one falls back to its tag, such as `sme`
-    match LanguageIdentifierDisplayName::try_new_light(preferences, language_id, options) {
+    let name = match LanguageIdentifierDisplayName::try_new_light(preferences, language_id, options)
+    {
         Ok(name) => name.as_borrowed().to_string(),
         Err(_) => language.unwrap_or_default().to_owned(),
+    };
+    capitalized(&name)
+}
+
+/// Returns the text with its first letter in upper case, which starts a name in the Player.
+fn capitalized(text: &str) -> String {
+    let mut characters = text.chars();
+    match characters.next() {
+        Some(first) => first.to_uppercase().chain(characters).collect(),
+        None => String::new(),
     }
 }
 
@@ -186,20 +207,27 @@ mod tests {
     #[test]
     fn names_a_track_in_the_locale() {
         let mut french = track(1, Some("fr-CA"));
-        assert_eq!(audio_track_name(&french, Locale::EnUs), "Canadian French");
-        assert_eq!(audio_track_name(&french, Locale::FrFr), "français canadien");
+        let name = |track: &AudioTrack, locale| audio_track_name(track, locale, Some("en"));
+
+        assert_eq!(name(&french, Locale::EnUs), "Canadian French");
+        // French names a language in lower case, where the Player shows it as a label of its own
+        assert_eq!(name(&french, Locale::FrFr), "Français canadien");
 
         french.title = Some("VFQ".to_owned());
-        assert_eq!(
-            audio_track_name(&french, Locale::EnUs),
-            "Canadian French (VFQ)",
-        );
+        assert_eq!(name(&french, Locale::EnUs), "Canadian French (VFQ)");
     }
 
     #[test]
-    fn names_a_track_without_a_language() {
-        let name = audio_track_name(&track(1, None), Locale::EnUs);
+    fn names_a_track_without_a_language_after_the_original() {
+        let track = track(1, None);
 
-        assert_eq!(name, "Unknown language");
+        assert_eq!(
+            audio_track_name(&track, Locale::EnUs, Some("ja")),
+            "Japanese"
+        );
+        assert_eq!(
+            audio_track_name(&track, Locale::EnUs, None),
+            "Unknown language",
+        );
     }
 }

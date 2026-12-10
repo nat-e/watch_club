@@ -43,7 +43,11 @@ pub(super) fn master_playlist(
     for track in &video.audio_tracks {
         let stream = StreamId::Audio { track: track.id };
         let is_default = preferred.is_some_and(|preferred| preferred.id == track.id);
-        let name = attribute_text(&audio_track_name(track, preferences.locale));
+        let name = attribute_text(&audio_track_name(
+            track,
+            preferences.locale,
+            video.original_language.as_deref(),
+        ));
         let language = track
             .language
             .as_deref()

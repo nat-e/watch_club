@@ -218,7 +218,7 @@ export default {
   player: {
     back: 'Retour',
     loading: 'Chargement…',
-    playFailed: 'On ne peut pas lire ça pour le moment. Réessaie dans un instant.',
+    playFailed: "On n'a pas pu lire cette vidéo. Réessaie dans un instant.",
   },
   playlists: {
     title: 'Playlists',
