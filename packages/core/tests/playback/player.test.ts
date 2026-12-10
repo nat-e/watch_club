@@ -1,55 +1,91 @@
-import type {Media, PlaybackPart, PlaybackResponse} from '@watchclub/api';
+import type {
+  Media,
+  PlaybackMediaFileResponse,
+  PlaybackPart,
+  PlaybackResponse,
+} from '@watchclub/api';
 import {describe, expect, it} from 'vitest';
-import {firstMediaToPlay, playerSubtitle, toPlay} from '../../src/playback/player';
+import {
+  firstMediaToPlay,
+  mediaFilePlaying,
+  playerSubtitle,
+  toPlayBeside,
+} from '../../src/playback/player';
 
-/** Returns a Media of a Content, in the Library or not, and nothing else. */
-function media(
-  id: string,
-  season: number | null,
-  numberInGroup: number | null,
-  isInLibrary: boolean,
-): Media {
+/** Returns a Media of a Content, such as a TV Show Episode, with only what the Player reads. */
+function media(options: {
+  id: string;
+  /** Its season, or none for a Movie's one Media */
+  season?: number | null;
+  numberInSeason?: number | null;
+  isInLibrary?: boolean;
+}): Media {
   return {
     // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
-    id,
-    group_number: season,
-    number_in_group: numberInGroup,
+    id: options.id,
+    group_number: options.season ?? null,
+    number_in_group: options.numberInSeason ?? null,
     title: null,
     overview: null,
     image: null,
     release_date: null,
     runtime_seconds: null,
-    is_in_library: isInLibrary,
+    is_in_library: options.isInLibrary ?? false,
     // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
   };
 }
 
-/** Returns what the Player plays for a TV Show Episode, its Media Files holding the Parts given. */
-function playback(options: {
-  parts?: number[][];
-  numberInGroup?: number | null;
-  previousMediaId?: string | null;
-  nextMediaId?: string | null;
+/**
+ * Returns what the Player plays for S06E15 of Friends, its Media Files holding the Part numbers
+ * given, one file per list.
+ */
+function episodePlayback(options: {
+  files?: number[][];
+  previousMediaId?: string;
+  nextMediaId?: string;
 }): PlaybackResponse {
-  const parts = options.parts ?? [[1]];
   return {
     // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
     content: {id: 'content', content_type: 'tv_show', external_id: '1668', title: 'Friends'},
-    media: {
-      id: 'media',
-      title: 'The One',
-      group_number: 6,
-      number_in_group: options.numberInGroup === undefined ? 15 : options.numberInGroup,
-    },
-    media_files: parts.map((fileParts, index) => ({
-      media_file_id: `file-${index}`,
-      stream_url: `/api/media-files/file-${index}/stream/main.m3u8?token=t`,
-      parts: fileParts.map(number => ({number, name: null})),
-    })),
+    media: {id: 'media', title: 'The One', group_number: 6, number_in_group: 15},
+    media_files: mediaFiles(options.files ?? [[1]]),
     previous_media_id: options.previousMediaId ?? null,
     next_media_id: options.nextMediaId ?? null,
     // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
   };
+}
+
+/** Returns what the Player plays for a Movie, its Media Files holding the Part numbers given. */
+function moviePlayback(files: number[][]): PlaybackResponse {
+  return {
+    // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+    content: {id: 'content', content_type: 'movie', external_id: '550', title: 'Fight Club'},
+    media: {id: 'media', title: null, group_number: null, number_in_group: null},
+    media_files: mediaFiles(files),
+    previous_media_id: null,
+    next_media_id: null,
+    // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+  };
+}
+
+/** Returns a Media File per list of Part numbers, named after its place: `file-0`, `file-1`… */
+function mediaFiles(files: number[][]): PlaybackMediaFileResponse[] {
+  return files.map((parts, index) => ({
+    // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+    media_file_id: `file-${index}`,
+    stream_url: `/api/media-files/file-${index}/stream/main.m3u8?token=t`,
+    // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+    parts: parts.map(number => ({number, name: null})),
+  }));
+}
+
+/** Returns the Media File at this place among the Playback's, which the test knows is there. */
+function fileOf(playback: PlaybackResponse, index: number): PlaybackMediaFileResponse {
+  const file = playback.media_files[index];
+  if (file === undefined) {
+    throw new Error(`this Playback has no Media File ${index}`);
+  }
+  return file;
 }
 
 /** Names a Part as the Player's English does. */
@@ -59,65 +95,102 @@ function namePart(part: PlaybackPart): string {
 
 describe('firstMediaToPlay', () => {
   it('plays the first Media in the Library, such as a TV Show Episode', () => {
-    const episodes = [media('1', 1, 1, false), media('2', 1, 2, true), media('3', 1, 3, true)];
+    const episodes = [
+      media({id: '1', season: 1, numberInSeason: 1}),
+      media({id: '2', season: 1, numberInSeason: 2, isInLibrary: true}),
+      media({id: '3', season: 1, numberInSeason: 3, isInLibrary: true}),
+    ];
 
     expect(firstMediaToPlay(episodes)?.id).toBe('2');
   });
 
   it('plays a special only when no season has an Episode in the Library', () => {
-    const special = media('special', 0, 1, true);
+    const special = media({id: 'special', season: 0, numberInSeason: 1, isInLibrary: true});
+    const pilot = media({id: '1', season: 1, numberInSeason: 1, isInLibrary: true});
+    const pilotOutOfTheLibrary = media({id: '1', season: 1, numberInSeason: 1});
 
-    expect(firstMediaToPlay([special, media('1', 1, 1, true)])?.id).toBe('1');
-    expect(firstMediaToPlay([special, media('1', 1, 1, false)])?.id).toBe('special');
+    expect(firstMediaToPlay([special, pilot])?.id).toBe('1');
+    expect(firstMediaToPlay([special, pilotOutOfTheLibrary])?.id).toBe('special');
   });
 
   it('plays nothing when no Media File holds a Part', () => {
-    expect(firstMediaToPlay([media('1', 1, 1, false)])).toBeUndefined();
+    expect(firstMediaToPlay([media({id: '1', season: 1, numberInSeason: 1})])).toBeUndefined();
   });
 });
 
-describe('toPlay', () => {
-  it('plays the Media File beside the one playing', () => {
-    const parts = playback({parts: [[1], [2]]});
+describe('mediaFilePlaying', () => {
+  it('plays the Media File the Player picked', () => {
+    const episode = episodePlayback({files: [[1], [2]]});
 
-    expect(toPlay(parts, 0, 'next')).toEqual({kind: 'mediaFile', index: 1});
-    expect(toPlay(parts, 1, 'previous')).toEqual({kind: 'mediaFile', index: 0});
+    expect(mediaFilePlaying(episode, 'file-1')?.media_file_id).toBe('file-1');
+  });
+
+  it('starts a Media on its first Media File when it holds none the Player picked', () => {
+    const episode = episodePlayback({files: [[1], [2]]});
+
+    expect(mediaFilePlaying(episode, null)?.media_file_id).toBe('file-0');
+    // The file of the Episode played before, which this Episode doesn't hold
+    expect(mediaFilePlaying(episode, 'another-episodes-file')?.media_file_id).toBe('file-0');
+  });
+});
+
+describe('toPlayBeside', () => {
+  it('plays the Media File beside the one playing', () => {
+    const episode = episodePlayback({files: [[1], [2]]});
+
+    expect(toPlayBeside(episode, fileOf(episode, 0), 'next')).toEqual({
+      kind: 'mediaFile',
+      mediaFileId: 'file-1',
+    });
+    expect(toPlayBeside(episode, fileOf(episode, 1), 'previous')).toEqual({
+      kind: 'mediaFile',
+      mediaFileId: 'file-0',
+    });
   });
 
   it('plays the TV Show Episode beside the Media after its last Media File', () => {
-    const episode = playback({
-      parts: [[1], [2]],
+    const episode = episodePlayback({
+      files: [[1], [2]],
       previousMediaId: 'before',
       nextMediaId: 'after',
     });
 
-    expect(toPlay(episode, 1, 'next')).toEqual({kind: 'media', mediaId: 'after'});
-    expect(toPlay(episode, 0, 'previous')).toEqual({kind: 'media', mediaId: 'before'});
+    expect(toPlayBeside(episode, fileOf(episode, 1), 'next')).toEqual({
+      kind: 'media',
+      mediaId: 'after',
+    });
+    expect(toPlayBeside(episode, fileOf(episode, 0), 'previous')).toEqual({
+      kind: 'media',
+      mediaId: 'before',
+    });
   });
 
   it('plays nothing at the ends of the Library', () => {
-    const movie = playback({});
+    const episode = episodePlayback({});
 
-    expect(toPlay(movie, 0, 'next')).toBeUndefined();
-    expect(toPlay(movie, 0, 'previous')).toBeUndefined();
+    expect(toPlayBeside(episode, fileOf(episode, 0), 'next')).toBeUndefined();
+    expect(toPlayBeside(episode, fileOf(episode, 0), 'previous')).toBeUndefined();
   });
 });
 
 describe('playerSubtitle', () => {
   it('names the TV Show Episode and the Part playing', () => {
-    const episode = playback({parts: [[1], [2]]});
+    const episode = episodePlayback({files: [[1], [2]]});
 
-    expect(playerSubtitle(episode, 1, namePart)).toBe('S06E15 · Part 2');
+    expect(playerSubtitle(episode, fileOf(episode, 1), namePart)).toBe('S06E15 · Part 2');
   });
 
   it('names every Part of a Media File that holds several', () => {
-    const event = playback({parts: [[1, 2]], numberInGroup: null});
+    const movie = moviePlayback([[1, 2]]);
 
-    expect(playerSubtitle(event, 0, namePart)).toBe('Part 1 · Part 2');
+    expect(playerSubtitle(movie, fileOf(movie, 0), namePart)).toBe('Part 1 · Part 2');
   });
 
   it('leaves out the Part of a Media that has only one', () => {
-    expect(playerSubtitle(playback({}), 0, namePart)).toBe('S06E15');
-    expect(playerSubtitle(playback({numberInGroup: null}), 0, namePart)).toBeNull();
+    const episode = episodePlayback({});
+    const movie = moviePlayback([[1]]);
+
+    expect(playerSubtitle(episode, fileOf(episode, 0), namePart)).toBe('S06E15');
+    expect(playerSubtitle(movie, fileOf(movie, 0), namePart)).toBeNull();
   });
 });

@@ -10,6 +10,7 @@ import {
   getPlaybackOptions,
   hasCode,
   type Media,
+  type PlaybackMediaFileResponse,
   type PlaybackPart,
   type PlaybackResponse,
   type RecommendedContent,
@@ -82,29 +83,39 @@ export interface PlayerNavigation {
 }
 
 /** What the Player plays when it moves: another Media File of the Media, or another Media. */
-export type ToPlay =
-  | {
-      kind: 'mediaFile';
-      /** Its place among the Playback's Media Files */
-      index: number;
-    }
-  | {kind: 'media'; mediaId: string};
+export type ToPlay = {kind: 'mediaFile'; mediaFileId: string} | {kind: 'media'; mediaId: string};
 
 /** The way the Player moves from the Media File it plays. */
 export type PlayerDirection = 'next' | 'previous';
 
 /**
- * Returns what the Player plays on either side of the Media File at `playingIndex`: the Media File
- * beside it, else the TV Show Episode beside the Media, or nothing at the ends.
+ * Returns the Media File the Player plays: the one its moves picked, else the Media's first. A
+ * Media the Player moves to holds none of the files picked before, so it starts at its first, even
+ * one the Player played earlier.
  */
-export function toPlay(
+export function mediaFilePlaying(
   playback: PlaybackResponse,
-  playingIndex: number,
+  pickedMediaFileId: string | null,
+): PlaybackMediaFileResponse | undefined {
+  const picked = playback.media_files.find(file => file.media_file_id === pickedMediaFileId);
+  return picked ?? playback.media_files[0];
+}
+
+/**
+ * Returns what the Player plays on either side of the Media File it plays: the Media File beside
+ * it, else the TV Show Episode beside the Media, or nothing at the ends.
+ */
+export function toPlayBeside(
+  playback: PlaybackResponse,
+  playing: PlaybackMediaFileResponse,
   direction: PlayerDirection,
 ): ToPlay | undefined {
-  const besideIndex = direction === 'next' ? playingIndex + 1 : playingIndex - 1;
-  if (besideIndex >= 0 && besideIndex < playback.media_files.length) {
-    return {kind: 'mediaFile', index: besideIndex};
+  const playingIndex = playback.media_files.findIndex(
+    file => file.media_file_id === playing.media_file_id,
+  );
+  const beside = playback.media_files[direction === 'next' ? playingIndex + 1 : playingIndex - 1];
+  if (beside !== undefined) {
+    return {kind: 'mediaFile', mediaFileId: beside.media_file_id};
   }
 
   const episodeId = direction === 'next' ? playback.next_media_id : playback.previous_media_id;
@@ -118,7 +129,7 @@ export function toPlay(
  */
 export function playerSubtitle(
   playback: PlaybackResponse,
-  playingIndex: number,
+  playing: PlaybackMediaFileResponse,
   partName: (part: PlaybackPart) => string,
 ): string | null {
   const names: string[] = [];
@@ -128,8 +139,7 @@ export function playerSubtitle(
 
   const parts = playback.media_files.flatMap(mediaFile => mediaFile.parts);
   if (parts.length > 1) {
-    const partsPlaying = playback.media_files[playingIndex]?.parts ?? [];
-    names.push(...partsPlaying.map(part => partName(part)));
+    names.push(...playing.parts.map(part => partName(part)));
   }
 
   // i18next-instrument-ignore: a separator, the same in every language
@@ -158,8 +168,9 @@ export interface PlayerPlayback {
   title: string;
   /** Such as "S06E15 · Part 2", or none for a Movie */
   subtitle: string | null;
-  /** Plays the next or previous Media File, else TV Show Episode, or none when there's neither */
+  /** Plays the next Media File, else the next TV Show Episode, or none after the last of both */
   playNext?: () => void;
+  /** Plays the previous Media File, else the previous TV Show Episode, or none before the first */
   playPrevious?: () => void;
   /** Plays what comes after the Media File that ended, or closes the Player */
   handleMediaFileEnded: () => void;
@@ -174,33 +185,39 @@ export function usePlayerPlayback(mediaId: string, navigation: PlayerNavigation)
   const {t} = useTranslation('core');
   const playback = useQuery(playbackQuery(mediaId));
 
-  // The Media File playing, which the Player's moves change. Another Media starts over at its first
-  const [playing, setPlaying] = useState({mediaId, index: 0});
-  const playingIndex = playing.mediaId === mediaId ? playing.index : 0;
-  const streamUrl = playback.data?.media_files[playingIndex]?.stream_url;
+  // The Media File the Player's moves picked, among the Media's own
+  const [pickedMediaFileId, setPickedMediaFileId] = useState<string | null>(null);
+  const playing =
+    playback.data === undefined ? undefined : mediaFilePlaying(playback.data, pickedMediaFileId);
 
   /** Returns what the Player does to move that way, or nothing when it has nowhere to go. */
-  const move = (direction: PlayerDirection): (() => void) | undefined => {
-    const toPlayNow =
-      playback.data === undefined ? undefined : toPlay(playback.data, playingIndex, direction);
-    if (toPlayNow === undefined) {
+  const moveHandler = (direction: PlayerDirection): (() => void) | undefined => {
+    if (playback.data === undefined || playing === undefined) {
       return undefined;
     }
-    if (toPlayNow.kind === 'mediaFile') {
+    const toPlay = toPlayBeside(playback.data, playing, direction);
+    if (toPlay === undefined) {
+      return undefined;
+    }
+    if (toPlay.kind === 'mediaFile') {
       return () => {
-        setPlaying({mediaId, index: toPlayNow.index});
+        setPickedMediaFileId(toPlay.mediaFileId);
       };
     }
     return () => {
-      navigation.openMedia(toPlayNow.mediaId);
+      navigation.openMedia(toPlay.mediaId);
     };
   };
-  const playNext = move('next');
+
+  /** Plays the next Media File, else the next TV Show Episode */
+  const playNext = moveHandler('next');
+  /** Plays the previous Media File, else the previous TV Show Episode */
+  const playPrevious = moveHandler('previous');
 
   let stream: PlayerStream;
   if (playback.isPending) {
     stream = {status: 'loading'};
-  } else if (streamUrl === undefined) {
+  } else if (playing === undefined) {
     // A Playback that names no Media File, like a Media that left the Library, is a video we
     // don't have. Anything else that stopped the request is worth trying again
     const isMissing = playback.isSuccess || hasCode(playback.error, 'not_in_library');
@@ -209,7 +226,7 @@ export function usePlayerPlayback(mediaId: string, navigation: PlayerNavigation)
       message: isMissing ? t($ => $.core.player.notFound) : t($ => $.core.player.playFailed),
     };
   } else {
-    stream = {status: 'ready', url: absoluteStreamUrl(streamUrl)};
+    stream = {status: 'ready', url: absoluteStreamUrl(playing.stream_url)};
   }
 
   const namePart = (part: PlaybackPart) =>
@@ -219,9 +236,11 @@ export function usePlayerPlayback(mediaId: string, navigation: PlayerNavigation)
     stream,
     title: playback.data?.content.title ?? '',
     subtitle:
-      playback.data === undefined ? null : playerSubtitle(playback.data, playingIndex, namePart),
+      playback.data === undefined || playing === undefined
+        ? null
+        : playerSubtitle(playback.data, playing, namePart),
     playNext,
-    playPrevious: move('previous'),
+    playPrevious,
     // After the last Media File and TV Show Episode, the Player closes
     handleMediaFileEnded: playNext ?? navigation.close,
   };
