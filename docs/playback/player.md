@@ -11,7 +11,7 @@ Users watch Movies, TV Show Episodes and Sports Events in the Player, on the web
 
 The Player plays a Media's Parts in order, such as a UFC event's Prelims, then its Main Card. When one file holds several Parts or Episodes, it plays that file. Of several copies, it plays the one that holds the most Parts, then the oldest.
 
-When a file ends, the Player plays the next one, then the next Episode in the Library. After the last, it closes.
+When a file ends, the Player plays the next one, then the next Episode in the Library it hasn't played: after a file of Episodes 1 and 2 comes Episode 3. After the last, it closes.
 
 ## Controls
 

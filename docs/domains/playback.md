@@ -25,6 +25,26 @@ sequenceDiagram
   Server-->>App: every segment of each stream, cut on the Keyframes
 ```
 
+## Move to the next Media File or TV Show Episode
+
+What the Player plays also holds the TV Show Episodes in the Library before and after the Media, without those that the Media Files playing hold: after a file of Episodes 1 and 2 comes Episode 3. The Player streams the next Media File from what it already has, and asks again for an Episode.
+
+```mermaid
+sequenceDiagram
+  actor User
+  participant App as Web or mobile app
+  participant Server
+  participant Database
+
+  User->>App: plays a TV Show
+  App->>Server: GET /api/media/{first Episode in the Library}/playback
+  Server->>Database: reads its Media Files, then the Episodes around it
+  Server-->>App: the Media Files to play, and the Episodes before and after
+  Note over App: a Media File ends, or the User asks for the next one
+  App->>Server: GET /api/media/{next Episode}/playback
+  Server-->>App: its Media Files, and the Episodes around it
+```
+
 ## Make the segments a player asks for
 
 A segment exists once a player asks for it. The request serves it from the cache folder, or starts an ffmpeg run that makes about 2 minutes of that stream and keeps going while the player watches. A run starts one segment earlier than the one asked for and throws that segment away, so that the frames it keeps are the ones a run from anywhere else would make. A subtitle run makes its one 2-minute segment instead: text keeps no state from one to the next. The server deletes the segments it made over 30 minutes ago.
