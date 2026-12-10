@@ -5,7 +5,7 @@ import {VideoPlayer, VideoSkin} from '@videojs/react/video';
 import '@videojs/react/video/skin.css';
 import {usePlayerPlayback, useStreamRetry} from '@watchclub/core/playback/player';
 import {ArrowLeftIcon, SkipBackIcon, SkipForwardIcon} from 'lucide-react';
-import {useEffect} from 'react';
+import {type ReactNode, useEffect} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Button} from '@/components/ui/button';
 
@@ -33,7 +33,7 @@ export function Player({
       {playback.stream.status === 'ready' ? (
         // A new player for each Media File, which starts it on its own tracks
         <Stream
-          key={playback.stream.url}
+          key={playback.stream.mediaFileId}
           streamUrl={playback.stream.url}
           onEnded={playback.handleMediaFileEnded}
         />
@@ -46,15 +46,9 @@ export function Player({
       )}
 
       <header className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center gap-related bg-gradient-to-b from-black/70 to-transparent p-group">
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={t($ => $.core.controls.back)}
-          onClick={onClose}
-          className="pointer-events-auto rounded-full text-white hover:bg-white/20 hover:text-white"
-        >
+        <PlayerBarButton label={t($ => $.core.controls.back)} onClick={onClose}>
           <ArrowLeftIcon />
-        </Button>
+        </PlayerBarButton>
         <div className="min-w-0 flex-1">
           <h1 className="truncate font-semibold text-base sm:text-xl">{playback.title}</h1>
           {playback.subtitle === null ? null : (
@@ -64,33 +58,29 @@ export function Player({
 
         {/* The moves to the Parts and TV Show Episodes around, which only show where they lead */}
         {playback.playPrevious && (
-          <PlayerMove
-            label={t($ => $.core.player.previous)}
-            icon={<SkipBackIcon />}
-            onClick={playback.playPrevious}
-          />
+          <PlayerBarButton label={t($ => $.core.player.previous)} onClick={playback.playPrevious}>
+            <SkipBackIcon />
+          </PlayerBarButton>
         )}
         {playback.playNext && (
-          <PlayerMove
-            label={t($ => $.core.player.next)}
-            icon={<SkipForwardIcon />}
-            onClick={playback.playNext}
-          />
+          <PlayerBarButton label={t($ => $.core.player.next)} onClick={playback.playNext}>
+            <SkipForwardIcon />
+          </PlayerBarButton>
         )}
       </header>
     </div>
   );
 }
 
-/** A button of the Player's bar that plays another Media File or TV Show Episode. */
-function PlayerMove({
+/** A round button of the Player's bar, over the video, such as Back, previous and next. */
+function PlayerBarButton({
   label,
-  icon,
   onClick,
+  children,
 }: {
   label: string;
-  icon: React.ReactNode;
   onClick: () => void;
+  children: ReactNode;
 }) {
   return (
     <Button
@@ -101,7 +91,7 @@ function PlayerMove({
       onClick={onClick}
       className="pointer-events-auto rounded-full text-white hover:bg-white/20 hover:text-white"
     >
-      {icon}
+      {children}
     </Button>
   );
 }

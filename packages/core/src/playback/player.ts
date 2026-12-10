@@ -152,7 +152,9 @@ export type PlayerStream =
     }
   | {
       status: 'ready';
-      /** The master playlist of the Media File playing, with its token */
+      /** The Media File playing, which each app keys its player on */
+      mediaFileId: string;
+      /** Its master playlist, with the stream token */
       url: string;
     };
 
@@ -222,7 +224,11 @@ export function usePlayerPlayback(mediaId: string, navigation: PlayerNavigation)
       message: isMissing ? t($ => $.core.player.notFound) : t($ => $.core.player.playFailed),
     };
   } else {
-    stream = {status: 'ready', url: absoluteStreamUrl(playing.stream_url)};
+    stream = {
+      status: 'ready',
+      mediaFileId: playing.media_file_id,
+      url: absoluteStreamUrl(playing.stream_url),
+    };
   }
 
   const namePart = (part: PlaybackPart) =>

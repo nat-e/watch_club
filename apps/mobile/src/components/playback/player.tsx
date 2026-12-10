@@ -28,7 +28,7 @@ export function Player({
     return (
       // A new player for each Media File, which starts it on its own tracks
       <Stream
-        key={playback.stream.url}
+        key={playback.stream.mediaFileId}
         streamUrl={playback.stream.url}
         onEnded={playback.handleMediaFileEnded}
       />

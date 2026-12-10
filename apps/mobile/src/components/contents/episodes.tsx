@@ -70,13 +70,14 @@ export function Episodes({contentId}: {contentId: string}) {
 function EpisodeRow({episode}: {episode: Media}) {
   const facts = useEpisodeFacts(episode);
   const notes = [facts.runtime, facts.releaseNote].filter(note => note !== null);
+  const canPlay = episode.is_in_library;
   return (
     // One stop for a TV's remote and for screen readers, which read it whole
     <Pressable
       accessible
       focusable
-      accessibilityRole={episode.is_in_library ? 'button' : undefined}
-      disabled={!episode.is_in_library}
+      accessibilityRole={canPlay ? 'button' : undefined}
+      disabled={!canPlay}
       onPress={() => {
         router.push({pathname: '/watch/[mediaId]', params: {mediaId: episode.id}});
       }}
@@ -88,7 +89,7 @@ function EpisodeRow({episode}: {episode: Media}) {
         }`}
       >
         {episode.image && <SizedImage image={episode.image} style={{flex: 1}} />}
-        {episode.is_in_library && (
+        {canPlay && (
           <View className="absolute inset-0 items-center justify-center">
             <SymbolView
               name={{ios: 'play.circle.fill', android: 'play_circle'}}
