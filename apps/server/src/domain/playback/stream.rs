@@ -201,14 +201,14 @@ impl Stream {
     /// Returns what a run that makes this segment does: it starts one segment earlier, unless the
     /// stream starts there, and stops after about 2 minutes of video.
     fn plan(&self, number: usize) -> RunPlan {
-        let first_segment = number.saturating_sub(1);
         RunPlan {
             file: self.source.file.clone(),
             stream_index: self.source.stream_index,
             output: self.source.output.clone(),
             segments: self.source.segments.clone(),
-            first_segment,
-            last_segment: self.source.segments.last_in_run(first_segment),
+            // It reads from the segment before, and throws that one away
+            first_segment: number.saturating_sub(1),
+            last_segment: self.source.segments.last_in_run(number),
             runs_folder: self.runs_folder.clone(),
             stream_folder: self.folder.clone(),
             kind: self.source.kind,

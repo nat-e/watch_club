@@ -78,14 +78,16 @@ impl Segments {
             .max(1)
     }
 
-    /// Returns the last segment of a run that starts at this one: about 2 minutes of video later,
-    /// and at least one segment.
-    pub(super) fn last_in_run(&self, first: usize) -> usize {
-        let start = self.start(first).unwrap_or_default();
-        let last = (first..self.count())
+    /// Returns the last segment a run that keeps this one makes: about 2 minutes of video later.
+    ///
+    /// A run always makes the segment that was asked for, even one longer than a run on its own,
+    /// which a video with a long gap between two Keyframes has.
+    pub(super) fn last_in_run(&self, kept: usize) -> usize {
+        let start = self.start(kept).unwrap_or_default();
+        (kept..self.count())
             .take_while(|&number| self.end(number) - start <= RUN_SECONDS)
-            .last();
-        last.unwrap_or(first).max(first)
+            .last()
+            .unwrap_or(kept)
     }
 }
 
@@ -145,5 +147,14 @@ mod tests {
         assert_eq!(segments.last_in_run(0), 19);
         assert_eq!(segments.last_in_run(50), 69);
         assert_eq!(segments.last_in_run(99), 99);
+    }
+
+    #[test]
+    fn makes_a_segment_longer_than_a_run_on_its_own() {
+        // A video whose first Keyframes are 3 minutes apart, which a long still gives
+        let segments = segments(&[0.0, 180.0, 186.0], 200.0);
+
+        assert_eq!(segments.last_in_run(0), 0);
+        assert_eq!(segments.last_in_run(1), 2);
     }
 }
