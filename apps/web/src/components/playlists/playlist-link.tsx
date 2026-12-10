@@ -1,53 +1,32 @@
 /**
  * A Playlist in a list, on the Playlists page and on a Content's page, as in the Phoenix app: its
- * tile, its name, what it holds, and whether it's private or who else has it.
+ * poster, its name, what it holds, and whether it's private or who else has it.
  */
 import {Link} from '@tanstack/react-router';
 import type {Playlist} from '@watchclub/api';
 import {useCurrentUser} from '@watchclub/core/accounts/current-user';
 import {othersWithPlaylist} from '@watchclub/core/playlists/playlists';
 import {useContentCounts, usePlaylistName} from '@watchclub/core/playlists/words';
-import {cn} from 'cn';
 import {ListIcon, LockIcon} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
-import {SizedImage} from '@/components/contents/sized-image';
+import {Poster} from '@/components/contents/poster';
 import {UserAvatars} from '@/components/conversations/people';
 import {Badge} from '@/components/ui/badge';
 
 /**
- * A Playlist's tile, then its name and a line under it, such as what it holds. The tile is the
- * last added Content's poster, cropped to a square, where the Phoenix app showed the Playlist's
- * icon, or a list while there's none. `tileClassName` sets the list's background, which must differ
- * from the surface it's on.
+ * A Playlist's poster, which is its last added Content's, or a list while it's empty, then its name
+ * and a line under it, such as what it holds.
  */
-export function PlaylistSummary({
-  playlist,
-  line,
-  tileClassName = 'bg-secondary',
-}: {
-  playlist: Playlist;
-  line: string;
-  tileClassName?: string;
-}) {
+export function PlaylistSummary({playlist, line}: {playlist: Playlist; line: string}) {
   const playlistName = usePlaylistName();
   return (
     <>
-      <span
-        className={cn(
-          'relative grid size-control-sm shrink-0 place-items-center overflow-hidden rounded-control text-muted-foreground',
-          tileClassName,
-        )}
-      >
-        {playlist.poster ? (
-          <SizedImage
-            image={playlist.poster}
-            width={32}
-            className="absolute inset-0 size-full object-cover"
-          />
-        ) : (
-          <ListIcon aria-hidden="true" className="size-icon-sm" />
-        )}
-      </span>
+      <Poster
+        image={playlist.poster}
+        width={32}
+        placeholderIcon={ListIcon}
+        className="w-8 rounded-md"
+      />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-semibold">{playlistName(playlist)}</span>
         <span className="truncate text-xs text-muted-foreground">{line}</span>
