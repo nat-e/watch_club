@@ -71,6 +71,8 @@ pub struct Response {
     pub headers: HeaderMap,
     /// The JSON body, or `Null` when there's none
     pub body: Value,
+    /// The body as it came, which the files of a stream answer with
+    pub bytes: Vec<u8>,
 }
 
 impl Client {
@@ -208,6 +210,7 @@ impl Client {
             status,
             headers,
             body,
+            bytes: bytes.to_vec(),
         }
     }
 }

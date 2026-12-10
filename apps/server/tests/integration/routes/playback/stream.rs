@@ -1,3 +1,5 @@
+use std::{path::Path, process::Command};
+
 use axum::http::StatusCode;
 use sqlx::PgPool;
 use watch_club::domain::{
@@ -9,10 +11,9 @@ use watch_club_test_macros::database_test;
 
 use crate::support::{self, Client, videos};
 
-/// Saves a Media File of the test's video, 30 seconds long, with one Audio Track and the Keyframes
-/// ffmpeg wrote it with, and returns the ID and the Media it holds the only Part of.
-async fn save_video(db: &watch_club::db::Pool) -> (MediaFileId, String) {
-    let video = videos::long_mkv();
+/// Saves a Media File of the video, 30 seconds long, with one Audio Track and a Keyframe every 10
+/// seconds, and returns the ID and the Media it holds the only Part of.
+async fn save_video(db: &watch_club::db::Pool, video: &Path) -> (MediaFileId, String) {
     let folder = video.parent().unwrap().to_string_lossy().into_owned();
     let name = video.file_name().unwrap().to_string_lossy().into_owned();
     let source_id = sqlx::query_scalar!(
@@ -72,6 +73,29 @@ async fn save_video(db: &watch_club::db::Pool) -> (MediaFileId, String) {
     (media_file_id, media_id.to_string())
 }
 
+/// Returns when the segment's first frame shows, in seconds of the stream's timeline, which
+/// ffprobe reads from the header and the segment together, as a player does.
+fn starts_at(header: &[u8], segment: &[u8]) -> f64 {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("segments");
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join(format!("{}-{:p}.mp4", std::process::id(), segment.as_ptr()));
+    std::fs::write(&path, [header, segment].concat()).unwrap();
+
+    let output = Command::new("ffprobe")
+        .args(["-hide_banner", "-loglevel", "error"])
+        .args(["-select_streams", "v:0"])
+        .args(["-show_entries", "packet=pts_time", "-of", "csv=p=0"])
+        .arg(&path)
+        .output()
+        .expect("ffprobe runs, as mise installs it");
+    std::fs::remove_file(&path).unwrap();
+    assert!(output.status.success(), "ffprobe failed");
+
+    let times = String::from_utf8_lossy(&output.stdout);
+    let first = times.lines().next().expect("the segment holds frames");
+    first.trim_end_matches(',').parse().unwrap()
+}
+
 /// Returns the stream URL of the Media's only Media File, which carries the User's stream token.
 async fn stream_url(browser: &mut Client, media_id: &str) -> String {
     let playback = browser
@@ -88,7 +112,7 @@ async fn stream_url(browser: &mut Client, media_id: &str) -> String {
 async fn streams_a_media_file_from_its_master_playlist_to_its_segments(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let (_, media_id) = save_video(&db).await;
+    let (_, media_id) = save_video(&db, videos::long_mkv()).await;
     let mut browser = Client::new(&db);
     browser.sign_in(&user).await;
     let stream_url = stream_url(&mut browser, &media_id).await;
@@ -136,10 +160,49 @@ async fn streams_a_media_file_from_its_master_playlist_to_its_segments(db: PgPoo
 }
 
 #[database_test]
+async fn cuts_a_file_whose_times_start_late_where_its_playlist_says(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    // Its times start at 1000 seconds, where its Keyframes count from its first frame
+    let (_, media_id) = save_video(&db, videos::starts_late_mkv()).await;
+    let mut browser = Client::new(&db);
+    browser.sign_in(&user).await;
+    let stream_url = stream_url(&mut browser, &media_id).await;
+    let (stream, token) = stream_url.rsplit_once("/main.m3u8?token=").unwrap();
+    let master = browser.get(&stream_url).await.body.as_str().unwrap().to_owned();
+    let quality = master
+        .lines()
+        .find(|line| line.starts_with("video/"))
+        .unwrap()
+        .split('?')
+        .next()
+        .unwrap()
+        .trim_end_matches(".m3u8");
+
+    // The third segment, which a run that seeks into the file makes, then the first, which a run
+    // from the start makes
+    let third = browser
+        .get(&format!("{stream}/{quality}/2.m4s?token={token}"))
+        .await;
+    let first = browser
+        .get(&format!("{stream}/{quality}/0.m4s?token={token}"))
+        .await;
+    let header = browser
+        .get(&format!("{stream}/{quality}/init.mp4?token={token}"))
+        .await;
+
+    assert_eq!(third.status, StatusCode::OK, "{third:?}");
+    assert_eq!(first.status, StatusCode::OK, "{first:?}");
+    // Its playlist lists two segments of 10 seconds before the third
+    let between = starts_at(&header.bytes, &third.bytes) - starts_at(&header.bytes, &first.bytes);
+    assert!((between - 20.0).abs() < 0.2, "{between} seconds apart");
+}
+
+#[database_test]
 async fn refuses_a_stream_request_without_a_token(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let (media_file_id, _) = save_video(&db).await;
+    let (media_file_id, _) = save_video(&db, videos::long_mkv()).await;
     let mut browser = Client::new(&db);
     browser.sign_in(&user).await;
 
@@ -156,7 +219,7 @@ async fn refuses_a_stream_request_without_a_token(db: PgPool) {
 async fn refuses_a_token_of_another_media_file(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let (_, media_id) = save_video(&db).await;
+    let (_, media_id) = save_video(&db, videos::long_mkv()).await;
     let other_source = support::create_filesystem_source(&db, MediaType::Movie).await;
     let other_file = support::create_media_file(&db, other_source, "Other (2001).mkv").await;
     let mut browser = Client::new(&db);
@@ -177,7 +240,7 @@ async fn refuses_a_token_of_another_media_file(db: PgPool) {
 async fn refuses_a_token_whose_session_signed_out(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let (_, media_id) = save_video(&db).await;
+    let (_, media_id) = save_video(&db, videos::long_mkv()).await;
     let mut browser = Client::new(&db);
     browser.sign_in(&user).await;
     let stream_url = stream_url(&mut browser, &media_id).await;
@@ -192,7 +255,7 @@ async fn refuses_a_token_whose_session_signed_out(db: PgPool) {
 async fn answers_not_found_for_a_file_no_stream_has(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let (_, media_id) = save_video(&db).await;
+    let (_, media_id) = save_video(&db, videos::long_mkv()).await;
     let mut browser = Client::new(&db);
     browser.sign_in(&user).await;
     let stream_url = stream_url(&mut browser, &media_id).await;

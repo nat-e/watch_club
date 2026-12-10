@@ -41,7 +41,7 @@ const ERROR_LINES: usize = 10;
 
 /// How the segments are made, which goes up whenever that changes, so that a server never serves
 /// the segments an older WatchClub left in the cache folder
-pub(super) const FORMAT_VERSION: u32 = 1;
+pub(super) const FORMAT_VERSION: u32 = 2;
 
 /// The rate every Audio Track is encoded at, which keeps one AAC frame grid whatever the file holds
 const AUDIO_SAMPLE_RATE: u32 = 48_000;
@@ -451,8 +451,11 @@ fn ffmpeg_arguments(plan: &RunPlan, folder: &Path) -> Vec<String> {
         "-loglevel".to_owned(),
         "error".to_owned(),
         "-y".to_owned(),
-        // The file's own times, which make the segments of every run one timeline
+        // Times counted from the file's first frame, as the Keyframes are: a file that starts at
+        // 1000 seconds, such as one cut out of a recording, would otherwise be cut elsewhere than
+        // its playlists say. Keeping them makes the segments of every run one timeline
         "-copyts".to_owned(),
+        "-start_at_zero".to_owned(),
         "-ss".to_owned(),
         seconds(start),
         "-i".to_owned(),
@@ -592,15 +595,21 @@ pub(super) fn kind_attributes(kind: &'static str) -> [KeyValue; 1] {
 mod tests {
     use super::*;
 
-    fn plan(first_segment: usize, output: RunOutput) -> RunPlan {
+    /// The plan of a run that makes this segment of a video cut every 6 seconds.
+    fn plan(segment: usize, output: RunOutput) -> RunPlan {
         let keyframes: Vec<f64> = (0..20).map(|number| f64::from(number) * 6.0).collect();
         let segments = Segments::of_keyframes(&keyframes, Duration::from_secs(120));
+        plan_of(segments, segment, output)
+    }
+
+    /// The plan of a run that makes this segment of a video cut here, as `Stream::plan` builds it.
+    fn plan_of(segments: Segments, segment: usize, output: RunOutput) -> RunPlan {
         RunPlan {
             file: PathBuf::from("/movies/film.mkv"),
             stream_index: 0,
             output,
-            first_segment,
-            last_segment: segments.last_in_run(first_segment),
+            first_segment: segment.saturating_sub(1),
+            last_segment: segments.last_in_run(segment),
             segments,
             runs_folder: PathBuf::from("/cache/runs"),
             stream_folder: PathBuf::from("/cache/stream"),
@@ -614,13 +623,25 @@ mod tests {
         let from_start = plan(0, RunOutput::Audio);
         assert_eq!(from_start.kept_segment(), 0);
 
-        let after_a_seek = plan(5, RunOutput::Audio);
+        let after_a_seek = plan(6, RunOutput::Audio);
+        assert_eq!(after_a_seek.first_segment, 5);
         assert_eq!(after_a_seek.kept_segment(), 6);
     }
 
     #[test]
+    fn makes_the_segment_it_was_asked_for_after_a_longer_one() {
+        // A video whose first Keyframes are 3 minutes apart, so its first segment is a run of its
+        // own: the run of the second one still makes it
+        let segments = Segments::of_keyframes(&[0.0, 180.0, 186.0], Duration::from_secs(200));
+
+        let plan = plan_of(segments, 1, RunOutput::Audio);
+
+        assert!(plan.last_segment >= 1, "{} is segment 1", plan.last_segment);
+    }
+
+    #[test]
     fn cuts_the_segments_the_playlist_lists() {
-        let plan = plan(5, RunOutput::Audio);
+        let plan = plan(6, RunOutput::Audio);
 
         let cuts = plan.cut_times();
 
@@ -631,10 +652,9 @@ mod tests {
 
     #[test]
     fn starts_on_the_keyframe_of_its_first_segment() {
-        let keyframes = [0.0, 7.3, 14.0];
-        let segments = Segments::of_keyframes(&keyframes, Duration::from_secs(20));
-        let mut plan = plan(1, RunOutput::Audio);
-        plan.segments = segments;
+        let segments = Segments::of_keyframes(&[0.0, 7.3, 14.0], Duration::from_secs(20));
+
+        let plan = plan_of(segments, 2, RunOutput::Audio);
 
         assert!(
             (plan.start_time() - 7.3).abs() < 1e-9,

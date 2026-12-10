@@ -26,6 +26,25 @@ static LONG_MKV: LazyLock<PathBuf> = LazyLock::new(|| make("long-video.mkv", 30,
 /// The same video in an MP4, which indexes its Keyframes in its sample tables
 static LONG_MP4: LazyLock<PathBuf> = LazyLock::new(|| make("long-video.mp4", 30, &[]));
 
+/// The same video, 30 seconds long, whose times start at 1000 seconds, as a file cut out of a
+/// recording does, with a Keyframe a second
+static STARTS_LATE_MKV: LazyLock<PathBuf> = LazyLock::new(|| {
+    make_with(
+        "starts-late.mkv",
+        30,
+        &[],
+        // The last `-c:v` wins, so its video is H.264 with a Keyframe every 10 frames
+        &[
+            "-c:v",
+            "libx264",
+            "-g",
+            "10",
+            "-output_ts_offset",
+            "1000",
+        ],
+    )
+});
+
 /// The same video in an MP4 in fragments, which indexes none of its Keyframes
 static FRAGMENTED_MP4: LazyLock<PathBuf> = LazyLock::new(|| {
     make_with(
@@ -100,6 +119,12 @@ pub fn long_mp4() -> &'static Path {
 /// Player could cut it.
 pub fn fragmented_mp4() -> &'static Path {
     &FRAGMENTED_MP4
+}
+
+/// Returns the path of the same video, 30 seconds long, whose times start at 1000 seconds, as a
+/// file cut out of a recording with `-copyts` does, with a Keyframe a second.
+pub fn starts_late_mkv() -> &'static Path {
+    &STARTS_LATE_MKV
 }
 
 /// Returns an SRT subtitle file's text, with this number of lines, one a second.
