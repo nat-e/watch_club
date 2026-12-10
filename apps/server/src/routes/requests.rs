@@ -51,6 +51,10 @@ async fn get_availability_by_content(
     current_user: CurrentUser,
     Query(params): Query<AvailabilityParams>,
 ) -> Result<Json<HashMap<ContentId, Availability>>, GetAvailabilityByContentRequestError> {
+    if params.content_ids.len() > MAX_CONTENTS_PER_AVAILABILITY_CALL {
+        return Err(GetAvailabilityByContentRequestError::TooManyContents);
+    }
+
     let availabilities =
         requests::availability_by_content(&db, current_user.id, &params.content_ids).await?;
     Ok(Json(availabilities))
@@ -66,8 +70,12 @@ struct AvailabilityParams {
     content_ids: Vec<ContentId>,
 }
 
+/// The most Contents one call can ask the Availability of. The apps bundle what a screen shows
+/// into one call, and the limit keeps its query and its URL short
+const MAX_CONTENTS_PER_AVAILABILITY_CALL: usize = 100;
+
 // The apps check what they ask for against this document's limit, so it has to be the API's
-const _: () = assert!(requests::MAX_AVAILABILITY_CONTENTS == 100);
+const _: () = assert!(MAX_CONTENTS_PER_AVAILABILITY_CALL == 100);
 
 /// Returns My Requests: the Content Requests the signed-in User follows, with their Content's title
 /// and poster in the User's Locale.
@@ -174,7 +182,7 @@ enum GetAvailabilityByContentRequestError {
     UnknownContent,
     /// More Contents than one call takes, which the API's 400 answers: the OpenAPI document gives
     /// the limit as the parameter's `maxItems`
-    #[error("at most {max} Contents at a time", max = requests::MAX_AVAILABILITY_CONTENTS)]
+    #[error("at most {MAX_CONTENTS_PER_AVAILABILITY_CALL} Contents at a time")]
     #[serde(skip)]
     TooManyContents,
     #[error(transparent)]
@@ -185,7 +193,6 @@ enum GetAvailabilityByContentRequestError {
 impl From<AvailabilityError> for GetAvailabilityByContentRequestError {
     fn from(error: AvailabilityError) -> Self {
         match error {
-            AvailabilityError::TooManyContents => Self::TooManyContents,
             AvailabilityError::UnknownContent => Self::UnknownContent,
             AvailabilityError::Internal(error) => Self::Internal(error),
         }

@@ -132,15 +132,9 @@ pub struct RequestedContent {
     pub poster: Option<Image>,
 }
 
-/// The most Contents one call can ask the Availability of. The apps bundle what a screen shows
-/// into one call, and the limit keeps its query and its URL short
-pub const MAX_AVAILABILITY_CONTENTS: usize = 100;
-
 /// The reason the Availability of some Contents wasn't read.
 #[derive(Debug, thiserror::Error)]
 pub enum AvailabilityError {
-    #[error("at most {MAX_AVAILABILITY_CONTENTS} Contents at a time")]
-    TooManyContents,
     #[error("no such Content")]
     UnknownContent,
     #[error(transparent)]
@@ -167,10 +161,6 @@ pub async fn availability_by_content(
     user_id: UserId,
     content_ids: &[ContentId],
 ) -> Result<HashMap<ContentId, Availability>, AvailabilityError> {
-    if content_ids.len() > MAX_AVAILABILITY_CONTENTS {
-        return Err(AvailabilityError::TooManyContents);
-    }
-
     let facts = ContentFacts::read_for_contents(db, user_id, content_ids).await?;
     // WatchClub never deletes a Content, so an ID it doesn't have comes from a bug in the app
     let asked_about: HashSet<ContentId> = content_ids.iter().copied().collect();
