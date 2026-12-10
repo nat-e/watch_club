@@ -50,10 +50,11 @@ async fn stream_changes(
             .expect("a Change is JSON");
         Ok::<_, Infallible>(event)
     });
-    // A `ping` event rather than the comment EventSource keeps to itself
+    // A `ping` event rather than the comment EventSource keeps to itself. Its data is only there
+    // because EventSource drops an event without any
     let ping = KeepAlive::new()
         .interval(PING_EVERY)
-        .event(Event::default().event("ping").data(""));
+        .event(Event::default().event("ping").data("alive"));
 
     // Asks nginx, which self-hosters often put in front of the server, to send each event as it
     // comes rather than buffer the response. Nothing compresses the stream either: Android's
