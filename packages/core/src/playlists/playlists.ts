@@ -10,26 +10,28 @@
 import {formOptions} from '@tanstack/react-form';
 import {
   infiniteQueryOptions,
-  keepPreviousData,
   mutationOptions,
   type QueryClient,
   queryOptions,
   useInfiniteQuery,
   useMutation,
+  useQueries,
   useQuery,
 } from '@tanstack/react-query';
 import * as api from '@watchclub/api';
-import {useCallback} from 'react';
+import {useCallback, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useCurrentUser} from '../accounts/current-user';
 import {contentQuery} from '../contents/content';
-import {useNameList} from '../conversations/words';
 
 /** The most characters a Playlist's name has, without the spaces around it */
-export const PLAYLIST_NAME_MAX_LENGTH = 30;
+const PLAYLIST_NAME_MAX_LENGTH = 30;
 
 /** The time after which the count of Shared Unseen Playlists reloads, in milliseconds */
 const UNSEEN_COUNT_REFRESH_INTERVAL_MS = 60_000;
+
+/** The most search results one question about which a Playlist holds asks about: a page of them */
+const HELD_QUESTION_SIZE = 20;
 
 /** The item the first page of a Playlist starts after: none */
 const FIRST_PAGE_AFTER: string | null = null;
@@ -51,7 +53,7 @@ export const sharedUnseenCountQuery = queryOptions({
 });
 
 /** Returns whether the User owns the Playlist, which lets them rename, share and delete it. */
-export function ownsPlaylist(playlist: api.Playlist, userId: string): boolean {
+function ownsPlaylist(playlist: api.Playlist, userId: string): boolean {
   return playlist.owner.id === userId;
 }
 
@@ -59,7 +61,7 @@ export function ownsPlaylist(playlist: api.Playlist, userId: string): boolean {
  * Returns whether the User can add Content to the Playlist and remove it: as its owner, or with
  * Edit access.
  */
-export function canEditPlaylist(playlist: api.Playlist, userId: string): boolean {
+function canEditPlaylist(playlist: api.Playlist, userId: string): boolean {
   return (
     ownsPlaylist(playlist, userId) ||
     playlist.shared_with.some(share => share.user.id === userId && share.access === 'edit')
@@ -140,7 +142,7 @@ export function usePlaylist(playlistId: string): PlaylistScreen {
 /** Returns the query of a Playlist's Contents, the last added first, loaded 40 at a time. */
 export function playlistItemsQuery(playlistId: string) {
   // biome-ignore lint/style/useNamingConvention: the API's path parameters are snake_case
-  const options = {path: {playlist_id: playlistId}};
+  const options: api.Options<api.ListPlaylistItemsData> = {path: {playlist_id: playlistId}};
   return infiniteQueryOptions({
     queryKey: api.listPlaylistItemsInfiniteQueryKey(options),
     queryFn: async ({pageParam, signal}) => {
@@ -208,69 +210,88 @@ export function usePlaylistItems(playlistId: string): PlaylistItems {
   };
 }
 
-/**
- * Returns the query of which of the search results the Playlist holds, with their IDs in WatchClub.
- * It keeps the previous answer while it loads for new results, so the results it knew don't flicker.
- */
-export function heldContentsQuery(playlistId: string, results: readonly api.ExternalContentId[]) {
-  return queryOptions({
-    ...api.listHeldContentsOptions({
+/** Returns the query of which of the search results the Playlist holds, with their IDs in WatchClub. */
+function heldContentsQuery(playlistId: string, results: readonly api.ExternalContentId[]) {
+  return queryOptions(
+    api.listHeldContentsOptions({
       // biome-ignore lint/style/useNamingConvention: the API's path parameters are snake_case
       path: {playlist_id: playlistId},
       query: {ids: results.map(result => `${result.content_type}:${result.external_id}`)},
     }),
-    enabled: results.length > 0,
-    placeholderData: keepPreviousData,
-  });
+  );
 }
 
 /**
- * Returns the ID in WatchClub of each search result the Playlist holds, which removing it takes,
- * by `heldKey`.
+ * Returns whether the Playlist holds each search result: its ID in WatchClub when it does, which
+ * removing it takes, null when it doesn't, and undefined until that's known. It asks about 20
+ * results at a time, so the results it knows stay known while more results load.
  */
-export function useHeldContents(
+function useHeldContents(
   playlistId: string,
   results: readonly api.ExternalContentId[],
-): ReadonlyMap<string, string> {
-  const {data: held = []} = useQuery(heldContentsQuery(playlistId, results));
-  return new Map(held.map(content => [heldKey(content), content.content_id]));
+): (result: api.ExternalContentId) => string | null | undefined {
+  const questions: api.ExternalContentId[][] = [];
+  for (let start = 0; start < results.length; start += HELD_QUESTION_SIZE) {
+    questions.push(results.slice(start, start + HELD_QUESTION_SIZE));
+  }
+  const answers = useQueries({
+    queries: questions.map(question => heldContentsQuery(playlistId, question)),
+  });
+
+  const known = new Map<string, string | null>();
+  questions.forEach((question, index) => {
+    const held = answers[index]?.data;
+    if (held === undefined) {
+      return;
+    }
+    for (const result of question) {
+      known.set(heldKey(result), null);
+    }
+    for (const content of held) {
+      known.set(heldKey(content), content.content_id);
+    }
+  });
+  return result => known.get(heldKey(result));
 }
 
-/** Returns the key of a search result in `useHeldContents`. */
-export function heldKey(content: api.ExternalContentId): string {
+/** Returns the key of a Content in `useHeldContents`, by its External Content ID. */
+function heldKey(content: api.ExternalContentId): string {
   return `${content.content_type}/${content.external_id}`;
 }
 
 /** Returns the query of the IDs of the User's Playlists that hold the Content. */
-export function contentPlaylistsQuery(contentId: string) {
+function contentPlaylistsQuery(contentId: string) {
   // biome-ignore lint/style/useNamingConvention: the API's path parameters are snake_case
   return queryOptions(api.listPlaylistsHoldingContentOptions({path: {content_id: contentId}}));
 }
 
-/** A Playlist the User can add a Content to, and whether it holds it. */
-export interface EditablePlaylist {
-  playlist: api.Playlist;
-  holdsContent: boolean;
-}
-
-/** The User's Playlists, as a Content's page shows them. */
+/** The User's Playlists that hold a Content, as its page shows them. */
 export interface ContentPlaylists {
   /**
    * Whether they're still loading, which In playlists waits for, rather than saying that none holds
    * the Content
    */
   isLoading: boolean;
-  /** The User's Playlists that hold the Content, theirs first, which In playlists lists */
+  /** The User's Playlists that hold the Content, theirs first */
   holding: api.Playlist[];
-  /**
-   * The Playlists the User can add it to or remove it from, which Add to playlist checks: theirs,
-   * then the shared ones they can Edit
-   */
-  editable: EditablePlaylist[];
 }
 
-/** Returns the User's Playlists for the Content's page, from their Playlists. */
+/** Returns the User's Playlists that hold the Content, from their Playlists. */
 export function useContentPlaylists(contentId: string): ContentPlaylists {
+  const {isLoading, holding} = useContentPlaylistFacts(contentId);
+  return {isLoading, holding};
+}
+
+/** What the User's Playlists have to do with a Content. */
+interface ContentPlaylistFacts extends ContentPlaylists {
+  /** The Playlists the User can add it to: theirs, then the shared ones they can Edit */
+  editable: api.Playlist[];
+  /** The IDs of the User's Playlists that hold it */
+  holdingIds: readonly string[];
+}
+
+/** Returns what the User's Playlists have to do with the Content. */
+function useContentPlaylistFacts(contentId: string): ContentPlaylistFacts {
   const user = useCurrentUser();
   const {status, owned, shared} = useMyPlaylists();
   const {data: holdingIds = [], isPending} = useQuery(contentPlaylistsQuery(contentId));
@@ -278,9 +299,182 @@ export function useContentPlaylists(contentId: string): ContentPlaylists {
   return {
     isLoading: status === 'loading' || isPending,
     holding: visible.filter(playlist => holdingIds.includes(playlist.id)),
-    editable: visible
-      .filter(playlist => canEditPlaylist(playlist, user.id))
-      .map(playlist => ({playlist, holdsContent: holdingIds.includes(playlist.id)})),
+    editable: visible.filter(playlist => canEditPlaylist(playlist, user.id)),
+    holdingIds,
+  };
+}
+
+/** A Playlist's checkbox in Add to playlist, or a search result's toggle in a Playlist's Add. */
+export interface HoldToggle {
+  /** Whether the Playlist holds the Content, or will once the change in progress saves */
+  isOn: boolean;
+  /**
+   * Whether it can't change now: while a change saves, as one change saves at a time, or until
+   * whether the Playlist holds the Content is known
+   */
+  isDisabled: boolean;
+}
+
+/** The checkboxes of Add to playlist, on a Content's page. */
+export interface ContentPlaylistChecks {
+  /**
+   * The Playlists the User can add the Content to, theirs first, then the shared ones they can
+   * Edit, each with its checkbox
+   */
+  playlists: {playlist: api.Playlist; check: HoldToggle}[];
+  /** Adds the Content to the Playlist, or removes it while the Playlist holds it */
+  toggle: (playlistId: string) => void;
+}
+
+/** A Content as Add to playlist names it, with its ID in WatchClub. */
+interface ContentToCheck extends api.ExternalContentId {
+  id: string;
+  title: string;
+}
+
+/**
+ * Returns the checkboxes of Add to playlist on the Content's page. `onFailed` gets the words of a
+ * change that failed, for a toast.
+ */
+export function useContentPlaylistChecks(
+  content: ContentToCheck,
+  onFailed: (message: string) => void,
+): ContentPlaylistChecks {
+  const {isLoading, editable, holdingIds} = useContentPlaylistFacts(content.id);
+  const holdChange = useHoldChange(onFailed);
+  const heldContentId = (playlistId: string): string | null | undefined => {
+    if (isLoading) {
+      return undefined;
+    }
+    return holdingIds.includes(playlistId) ? content.id : null;
+  };
+  return {
+    playlists: editable.map(playlist => ({
+      playlist,
+      check: holdChange.stateOf(playlist.id, content, heldContentId(playlist.id)),
+    })),
+    toggle: playlistId => {
+      holdChange.toggle(playlistId, content, heldContentId(playlistId));
+    },
+  };
+}
+
+/** The search results of a Playlist's Add, as toggles that add or remove their Content. */
+export interface SearchResultToggles {
+  /** Returns the toggle of a search result */
+  toggleOf: (result: api.SearchResult) => HoldToggle;
+  /**
+   * Adds the result's Content to the Playlist, after saving it as opening its page does, or removes
+   * it while the Playlist holds it
+   */
+  toggle: (result: api.SearchResult) => void;
+}
+
+/**
+ * Returns the toggles of the search results in the Playlist's Add. `onFailed` gets the words of a
+ * change that failed, for a toast.
+ */
+export function useSearchResultToggles(
+  playlistId: string,
+  results: readonly api.SearchResult[],
+  onFailed: (message: string) => void,
+): SearchResultToggles {
+  const heldContentId = useHeldContents(playlistId, results);
+  const holdChange = useHoldChange(onFailed);
+  return {
+    toggleOf: result => holdChange.stateOf(playlistId, result, heldContentId(result)),
+    toggle: result => {
+      holdChange.toggle(playlistId, result, heldContentId(result));
+    },
+  };
+}
+
+/** A change of whether a Playlist holds a Content, while it saves. */
+interface HoldChange {
+  playlistId: string;
+  /** The Content's `heldKey` */
+  contentKey: string;
+  /** Whether it adds the Content, rather than removing it */
+  adds: boolean;
+}
+
+/** A Content that a toggle adds to a Playlist or removes, by its External Content ID. */
+interface ContentToHold extends api.ExternalContentId {
+  title: string;
+}
+
+/** The changes of whether Playlists hold Contents, which the checkboxes and toggles make. */
+interface HoldChanges {
+  /**
+   * Returns a toggle's state, from the ID of its Content while the Playlist holds it, null while it
+   * doesn't, or undefined until that's known
+   */
+  stateOf: (
+    playlistId: string,
+    content: ContentToHold,
+    heldContentId: string | null | undefined,
+  ) => HoldToggle;
+  /** Adds the Content to the Playlist, or removes it, unless the toggle is disabled */
+  toggle: (
+    playlistId: string,
+    content: ContentToHold,
+    heldContentId: string | null | undefined,
+  ) => void;
+}
+
+/** Returns how toggles change whether Playlists hold Contents, one change at a time. */
+function useHoldChange(onFailed: (message: string) => void): HoldChanges {
+  const {t} = useTranslation('core');
+  const add = useMutation(addToPlaylistMutation);
+  const remove = useMutation(removeFromPlaylistMutation);
+  const [change, setChange] = useState<HoldChange>();
+  const clearChange = () => {
+    setChange(undefined);
+  };
+
+  const stateOf: HoldChanges['stateOf'] = (playlistId, content, heldContentId) => {
+    const isChanging = change?.playlistId === playlistId && change.contentKey === heldKey(content);
+    return {
+      isOn: isChanging ? change.adds : heldContentId !== null && heldContentId !== undefined,
+      isDisabled: change !== undefined || heldContentId === undefined,
+    };
+  };
+
+  return {
+    stateOf,
+    toggle: (playlistId, content, heldContentId) => {
+      if (stateOf(playlistId, content, heldContentId).isDisabled) {
+        return;
+      }
+      const contentKey = heldKey(content);
+      if (heldContentId !== null && heldContentId !== undefined) {
+        setChange({playlistId, contentKey, adds: false});
+        remove.mutate(
+          {playlistId, contentId: heldContentId},
+          {
+            onError: () => {
+              onFailed(t($ => $.core.errors.somethingWentWrong));
+            },
+            onSettled: clearChange,
+          },
+        );
+        return;
+      }
+      setChange({playlistId, contentKey, adds: true});
+      add.mutate(
+        // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+        {
+          playlistId,
+          content: {content_type: content.content_type, external_id: content.external_id},
+        },
+        {
+          onError: () => {
+            onFailed(t($ => $.core.playlists.addFailed, {title: content.title}));
+          },
+          onSettled: clearChange,
+        },
+      );
+    },
   };
 }
 
@@ -423,7 +617,8 @@ const newPlaylistMutation = mutationOptions({
     }
     return data.id;
   },
-  onSuccess: async (_playlistId, _variables, _onMutateResult, {client}) => {
+  // Also when adding the Content failed, which leaves the new Playlist, empty
+  onSettled: async (_playlistId, _error, _variables, _onMutateResult, {client}) => {
     await client.invalidateQueries({queryKey: myPlaylistsQuery.queryKey});
   },
 });
@@ -585,36 +780,6 @@ const shareMutation = mutationOptions({
 });
 
 /**
- * Returns the words under Share's Users: who can edit and who can view, such as "lea can edit. vinz
- * and remy can view.", or that the Playlist stays private.
- */
-export function useShareSummary(): (choices: readonly UserShareChoice[]) => string {
-  const {t} = useTranslation('core');
-  const nameList = useNameList();
-  return choices => {
-    const namesOf = (access: api.PlaylistAccess) =>
-      choices.filter(({choice}) => choice === access).map(({user}) => user.username);
-    const editors = namesOf('edit');
-    const viewers = namesOf('view');
-    if (editors.length === 0 && viewers.length === 0) {
-      return t($ => $.core.playlists.privateOnlyYou);
-    }
-    const sentences: string[] = [];
-    if (editors.length > 0) {
-      sentences.push(
-        t($ => $.core.playlists.canEditNames, {count: editors.length, names: nameList(editors)}),
-      );
-    }
-    if (viewers.length > 0) {
-      sentences.push(
-        t($ => $.core.playlists.canViewNames, {count: viewers.length, names: nameList(viewers)}),
-      );
-    }
-    return sentences.join(' ');
-  };
-}
-
-/**
  * Saves that the User saw the Playlists shared with them, when they leave Playlists, so that the
  * count beside its link and the New badges clear together. Does nothing when Playlists showed none,
  * and leaves them Shared Unseen when saving fails.
@@ -640,4 +805,16 @@ export async function markPlaylistsSeen(queryClient: QueryClient): Promise<void>
         },
   );
   await queryClient.invalidateQueries({queryKey: sharedUnseenCountQuery.queryKey});
+}
+
+/**
+ * Reloads the User's Playlists, and the Contents of those that loaded, as when Playlists comes back
+ * into view in the mobile app, whose tabs stay loaded rather than opening again.
+ */
+export async function reloadPlaylists(queryClient: QueryClient): Promise<void> {
+  await Promise.all([
+    queryClient.invalidateQueries({queryKey: myPlaylistsQuery.queryKey}),
+    // A key of only the operation matches its queries of every Playlist
+    queryClient.invalidateQueries({queryKey: [{_id: 'listPlaylistItems'}]}),
+  ]);
 }

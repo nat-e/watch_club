@@ -6,7 +6,7 @@ import type * as api from '@watchclub/api';
 import {useTranslation} from 'react-i18next';
 import {useContentTypeNames} from '../contents/content';
 import {useNameList} from '../conversations/words';
-import {othersWithPlaylist} from './playlists';
+import type {ShareChoice, UserShareChoice} from './playlists';
 
 /**
  * Returns a Playlist's name: its own, or To Watch in the app's language, which the server leaves to
@@ -88,16 +88,6 @@ export function useSharedWith(): (playlist: api.Playlist, currentUserId: string)
 }
 
 /**
- * Returns the names of everyone who has the Playlist besides the User, as a list: "lea and vinz",
- * which a tooltip over their avatars shows.
- */
-export function useOthersNames(): (playlist: api.Playlist, currentUserId: string) => string {
-  const nameList = useNameList();
-  return (playlist, currentUserId) =>
-    nameList(othersWithPlaylist(playlist, currentUserId).map(user => user.username));
-}
-
-/**
  * Returns the confirmation of Delete, which names who loses the Playlist too: "Delete Weekend? You
  * can't undo this. lea and vinz will lose it too."
  */
@@ -115,6 +105,18 @@ export function useDeleteConfirmation(): (playlist: api.Playlist) => string {
     const names = nameList(playlist.shared_with.map(share => share.user.username));
     return `${confirmation} ${t($ => $.core.playlists.willLoseIt, {names})}`;
   };
+}
+
+/**
+ * Returns who added a Content to a Playlist, as its row says once the Playlist is shared: "Added by
+ * lea", or by a deleted User.
+ */
+export function useAddedBy(): (item: api.PlaylistItem) => string {
+  const {t} = useTranslation('core');
+  return ({added_by: addedBy}) =>
+    addedBy === null
+      ? t($ => $.core.playlists.addedByDeletedUser)
+      : t($ => $.core.playlists.addedBy, {name: addedBy.username});
 }
 
 /** Returns the facts a Playlist's row shows under a Content's title: its year and its type. */
@@ -142,4 +144,50 @@ export function useAddToPlaylistHint(contentType: api.ContentType): string {
     case 'book':
       return t($ => $.core.playlists.addToPlaylistHint, {context: 'book'});
   }
+}
+
+/** A choice of Share, with its words. */
+export interface ShareOption {
+  value: ShareChoice;
+  label: string;
+}
+
+/** Returns the choices Share offers for each User: No access, Can view and Can edit. */
+export function useShareOptions(): ShareOption[] {
+  const {t} = useTranslation('core');
+  return [
+    {value: 'none', label: t($ => $.core.playlists.noAccess)},
+    {value: 'view', label: t($ => $.core.playlists.canView)},
+    {value: 'edit', label: t($ => $.core.playlists.canEdit)},
+  ];
+}
+
+/**
+ * Returns the words under Share's Users: who can edit and who can view, such as "lea can edit. vinz
+ * and remy can view.", or that the Playlist stays private.
+ */
+export function useShareSummary(): (choices: readonly UserShareChoice[]) => string {
+  const {t} = useTranslation('core');
+  const nameList = useNameList();
+  return choices => {
+    const namesOf = (access: api.PlaylistAccess) =>
+      choices.filter(({choice}) => choice === access).map(({user}) => user.username);
+    const editors = namesOf('edit');
+    const viewers = namesOf('view');
+    if (editors.length === 0 && viewers.length === 0) {
+      return t($ => $.core.playlists.privateOnlyYou);
+    }
+    const sentences: string[] = [];
+    if (editors.length > 0) {
+      sentences.push(
+        t($ => $.core.playlists.canEditNames, {count: editors.length, names: nameList(editors)}),
+      );
+    }
+    if (viewers.length > 0) {
+      sentences.push(
+        t($ => $.core.playlists.canViewNames, {count: viewers.length, names: nameList(viewers)}),
+      );
+    }
+    return sentences.join(' ');
+  };
 }
