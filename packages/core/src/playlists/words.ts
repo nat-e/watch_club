@@ -60,6 +60,33 @@ export function useSharingLine(): (playlist: api.Playlist, currentUserId: string
   };
 }
 
+/** The Users a Playlist is shared with, as its header shows them. */
+export interface SharedWith {
+  /** The User last when it's shared with them, as in the Phoenix app */
+  users: api.UserSummary[];
+  /** Their names as a list, "you" for the User: "lea and you" */
+  names: string;
+}
+
+/** Returns the Users a Playlist is shared with, for its header: none while it's private. */
+export function useSharedWith(): (playlist: api.Playlist, currentUserId: string) => SharedWith {
+  const {t} = useTranslation('core');
+  const nameList = useNameList();
+  return (playlist, currentUserId) => {
+    const users = playlist.shared_with
+      .map(share => share.user)
+      .sort(
+        (first, second) => Number(first.id === currentUserId) - Number(second.id === currentUserId),
+      );
+    const names = nameList(
+      users.map(user =>
+        user.id === currentUserId ? t($ => $.core.conversations.you) : user.username,
+      ),
+    );
+    return {users, names};
+  };
+}
+
 /**
  * Returns the names of everyone who has the Playlist besides the User, as a list: "lea and vinz",
  * which a tooltip over their avatars shows.

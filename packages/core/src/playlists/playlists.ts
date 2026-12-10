@@ -255,6 +255,11 @@ export interface EditablePlaylist {
 
 /** The User's Playlists, as a Content's page shows them. */
 export interface ContentPlaylists {
+  /**
+   * Whether they're still loading, which In playlists waits for, rather than saying that none holds
+   * the Content
+   */
+  isLoading: boolean;
   /** The User's Playlists that hold the Content, theirs first, which In playlists lists */
   holding: api.Playlist[];
   /**
@@ -267,10 +272,11 @@ export interface ContentPlaylists {
 /** Returns the User's Playlists for the Content's page, from their Playlists. */
 export function useContentPlaylists(contentId: string): ContentPlaylists {
   const user = useCurrentUser();
-  const {owned, shared} = useMyPlaylists();
-  const {data: holdingIds = []} = useQuery(contentPlaylistsQuery(contentId));
+  const {status, owned, shared} = useMyPlaylists();
+  const {data: holdingIds = [], isPending} = useQuery(contentPlaylistsQuery(contentId));
   const visible = [...owned, ...shared];
   return {
+    isLoading: status === 'loading' || isPending,
     holding: visible.filter(playlist => holdingIds.includes(playlist.id)),
     editable: visible
       .filter(playlist => canEditPlaylist(playlist, user.id))
