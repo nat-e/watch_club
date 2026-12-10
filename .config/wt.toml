@@ -7,12 +7,22 @@
 # A worktree's database name keeps the end of sanitize_db, with its hash, short enough for the names
 # of its test databases, see apps/server/tests/integration/support/database.rs and scripts/e2e/start.sh.
 
-# Copies the files in .worktreeinclude from the primary worktree: .env and the build cache
+# Copies the files in .worktreeinclude from the primary worktree: .env, the build cache and the
+# prototypes (apps/web/prototypes, ignored by Git). Each worktree gets its own copy of the
+# prototypes, so one that breaks on a branch can't break the others. prototypes.sh copies them back
+# on removal.
 [[pre-start]]
 copy = "wt step copy-ignored"
 
 [[pre-start]]
+prototypes = "{{ primary_worktree_path }}/scripts/worktree/prototypes.sh snapshot"
+
+[[pre-start]]
 setup = "{{ primary_worktree_path }}/scripts/worktree/setup.sh {{ branch | sanitize | replace('.', '-') }} {{ (branch | hash_port) + 20000 }} watch_club_{{ (branch | sanitize_db)[-30:] }}"
+
+# Steps run in order: the prototypes are saved before the teardown starts.
+[[pre-remove]]
+prototypes = "{{ primary_worktree_path }}/scripts/worktree/prototypes.sh save {{ primary_worktree_path }}"
 
 [[pre-remove]]
 teardown = "{{ primary_worktree_path }}/scripts/worktree/teardown.sh {{ branch | sanitize | replace('.', '-') }} {{ (branch | hash_port) + 20000 }} watch_club_{{ (branch | sanitize_db)[-30:] }}"
