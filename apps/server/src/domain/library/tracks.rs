@@ -157,9 +157,9 @@ pub(in crate::domain::library) async fn read_video(path: &Path) -> anyhow::Resul
     Ok(video.contents(keyframes))
 }
 
-/// Returns whether the file is a video WatchClub imports, from its name: the three formats whose
+/// Returns whether the file is a video an import brings in, from its name: the three formats whose
 /// index gives the Keyframes a Player cuts at, which `keyframes` reads.
-pub(in crate::domain) fn is_video_watch_club_imports(file_name: &str) -> bool {
+pub(in crate::domain) fn imports_video(file_name: &str) -> bool {
     extension(file_name)
         .and_then(|extension| keyframes::Container::of_extension(&extension))
         .is_some()

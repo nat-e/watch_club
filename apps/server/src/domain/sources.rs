@@ -23,11 +23,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use self::servarr::{QualityProfile, ServarrApp, ServarrConfiguration};
-use crate::{
-    db::Pool,
-    domain::{contents::MediaType, library::tracks},
-    utils::filesystem::AbsoluteFolder,
-};
+use crate::{db::Pool, domain::contents::MediaType, utils::filesystem::AbsoluteFolder};
 
 /// The unique ID of a Source.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type, ToSchema)]
@@ -257,12 +253,6 @@ pub async fn delete(db: &Pool, id: SourceId) -> Result<(), DeleteSourceError> {
     Ok(())
 }
 
-/// Returns whether the file is a video an import brings in, from its name, whatever the Source:
-/// the Library reads the videos whose index gives their Keyframes, and leaves out the rest.
-fn is_video(file_name: &str) -> bool {
-    tracks::is_video_watch_club_imports(file_name)
-}
-
 /// A row of the `sources` table, where each Source Type fills its own columns.
 struct SourceRow {
     id: SourceId,
@@ -305,24 +295,5 @@ impl SourceRow {
                 },
             },
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn brings_in_videos_but_not_other_files() {
-        assert!(is_video("The Matrix.mkv"));
-        assert!(is_video("The Matrix.MP4"));
-        assert!(is_video("The Matrix.avi"));
-        // Formats WatchClub doesn't play
-        assert!(!is_video("The Matrix.mov"));
-        assert!(!is_video("The Matrix.webm"));
-        assert!(!is_video("The Matrix.ts"));
-        assert!(!is_video("The Matrix.nfo"));
-        assert!(!is_video("The Matrix.en.srt"));
-        assert!(!is_video("The Matrix"));
     }
 }

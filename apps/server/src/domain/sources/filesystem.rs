@@ -18,7 +18,7 @@ use crate::{
     db::Pool,
     domain::{
         contents::{MediaType, matching::MediaIdentity},
-        library::media_files::ImportCandidate,
+        library::{media_files::ImportCandidate, tracks},
     },
     utils::filesystem::AbsoluteFolder,
 };
@@ -102,7 +102,7 @@ pub(super) async fn list_import_candidates(
     folder: &Path,
     media_type: MediaType,
 ) -> anyhow::Result<Vec<ImportCandidate>> {
-    let is_video_file = |name: &str| super::is_video(name) && !naming::is_ignored_file(name);
+    let is_video_file = |name: &str| tracks::imports_video(name) && !naming::is_ignored_file(name);
     let rules = match media_type {
         MediaType::Movie => FileRules {
             takes: is_video_file,

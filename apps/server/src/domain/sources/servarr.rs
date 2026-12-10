@@ -31,7 +31,7 @@ use crate::{
     db::Pool,
     domain::{
         contents::{MediaType, metadata::TmdbId},
-        library::media_files::ImportCandidate,
+        library::{media_files::ImportCandidate, tracks},
     },
     utils::{
         encryption::{EncryptedSecret, EncryptionKey},
@@ -504,7 +504,7 @@ pub(super) fn holds_a_video(candidate: &ImportCandidate) -> bool {
     Path::new(&candidate.path)
         .file_name()
         .and_then(|name| name.to_str())
-        .is_some_and(super::is_video)
+        .is_some_and(tracks::imports_video)
 }
 
 /// Returns the client of the API of the Source's app, with the Source's API key, decrypted.
