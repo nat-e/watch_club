@@ -130,8 +130,6 @@ export default {
   },
   playlists: {
     backToPlaylists: 'Back to Playlists',
-    create: 'Create',
-    delete: 'Delete',
     save: 'Save',
   },
   problemReports: {

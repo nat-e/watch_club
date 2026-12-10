@@ -10,6 +10,7 @@ import {
   usePlaylistItems,
 } from '@watchclub/core/playlists/playlists';
 import {
+  useAddedBy,
   useContentCounts,
   useDeleteConfirmation,
   usePlaylistContentFacts,
@@ -75,7 +76,7 @@ export function PlaylistView({playlistId}: {playlistId: string}) {
 
   if (status === 'not_found') {
     return (
-      <p role="alert" className="px-page pt-group text-muted-foreground @4xl/playlists:px-cluster">
+      <p role="alert" className="px-page pt-group text-muted-foreground @4xl/split-view:px-cluster">
         {t($ => $.core.playlists.notFound)}
       </p>
     );
@@ -105,36 +106,40 @@ export function PlaylistView({playlistId}: {playlistId: string}) {
   }
 
   return (
-    <section
-      aria-labelledby={headingId}
-      className="flex min-w-0 flex-col gap-cluster px-page pt-group pb-page-y @4xl/playlists:px-cluster"
-    >
-      <PlaylistHeader
-        playlist={playlist}
-        headingId={headingId}
-        isOwner={isOwner}
-        canEdit={canEdit}
-        onOpenDialog={setOpenDialog}
-      />
-      <PlaylistContents
-        playlist={playlist}
-        items={items}
-        canEdit={canEdit}
-        onAdd={() => {
-          setOpenDialog('add');
-        }}
-      />
-      {canEdit && <AddContentDialog playlist={playlist} {...dialogProps('add')} />}
-      {isOwner && (
-        <>
-          <ShareDialog playlist={playlist} {...dialogProps('share')} />
-          {!playlist.is_to_watch && (
-            <RenamePlaylistDialog playlist={playlist} {...dialogProps('rename')} />
-          )}
-          <DeletePlaylistDialog playlist={playlist} {...dialogProps('delete')} />
-        </>
-      )}
-    </section>
+    // Scrolls on its own, beside the list. A container, so that the Playlist lays out by its own
+    // width
+    <div className="@container min-h-0 flex-1 overflow-y-auto [scrollbar-color:var(--color-accent)_transparent] [scrollbar-width:thin]">
+      <section
+        aria-labelledby={headingId}
+        className="flex min-w-0 flex-col gap-cluster px-page pt-group pb-page-y @4xl/split-view:px-cluster"
+      >
+        <PlaylistHeader
+          playlist={playlist}
+          headingId={headingId}
+          isOwner={isOwner}
+          canEdit={canEdit}
+          onOpenDialog={setOpenDialog}
+        />
+        <PlaylistContents
+          playlist={playlist}
+          items={items}
+          canEdit={canEdit}
+          onAdd={() => {
+            setOpenDialog('add');
+          }}
+        />
+        {canEdit && <AddContentDialog playlist={playlist} {...dialogProps('add')} />}
+        {isOwner && (
+          <>
+            <ShareDialog playlist={playlist} {...dialogProps('share')} />
+            {!playlist.is_to_watch && (
+              <RenamePlaylistDialog playlist={playlist} {...dialogProps('rename')} />
+            )}
+            <DeletePlaylistDialog playlist={playlist} {...dialogProps('delete')} />
+          </>
+        )}
+      </section>
+    </div>
   );
 }
 
@@ -314,14 +319,14 @@ function DeletePlaylistDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const {t} = useTranslation(['web', 'core']);
+  const {t} = useTranslation('core');
   const navigate = useNavigate();
   const deleteConfirmation = useDeleteConfirmation();
   const deletePlaylist = useMutation(deletePlaylistMutation);
   return (
     <DeleteDialog
       title={t($ => $.core.playlists.deletePlaylist)}
-      confirmLabel={t($ => $.web.playlists.delete)}
+      confirmLabel={t($ => $.core.playlists.delete)}
       description={deleteConfirmation(playlist)}
       deletedMessage={t($ => $.core.playlists.deleted)}
       onDelete={async () => {
@@ -437,9 +442,9 @@ function PlaylistItemRow({
   item: PlaylistItem;
   canEdit: boolean;
 }) {
-  const {t} = useTranslation('core');
   const contentFacts = usePlaylistContentFacts();
-  const {content, added_by: addedBy} = item;
+  const addedBy = useAddedBy();
+  const {content} = item;
   const isShared = playlist.shared_with.length > 0;
 
   return (
@@ -461,12 +466,10 @@ function PlaylistItemRow({
           </div>
           {canEdit && <PlaylistItemMenu playlist={playlist} item={item} />}
         </div>
-        {isShared && addedBy !== null && (
+        {isShared && (
           <span className="mt-auto flex min-w-0 items-center gap-tight text-xs text-subtle-foreground">
-            <UserAvatar user={addedBy} size="sm" />
-            <span className="truncate">
-              {t($ => $.core.playlists.addedBy, {name: addedBy.username})}
-            </span>
+            <UserAvatar user={item.added_by} size="sm" />
+            <span className="truncate">{addedBy(item)}</span>
           </span>
         )}
       </div>

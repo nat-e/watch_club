@@ -50,7 +50,7 @@ export function NewPlaylistDialog({
 
 /** The form of New playlist: its name, then Create, which opens the new Playlist. */
 function NewPlaylistForm({onCreated}: {onCreated: () => void}) {
-  const {t} = useTranslation(['web', 'core']);
+  const {t} = useTranslation('core');
   const navigate = useNavigate();
   const form = useAppForm(
     useNewPlaylistFormOptions({
@@ -79,7 +79,7 @@ function NewPlaylistForm({onCreated}: {onCreated: () => void}) {
           <DialogClose render={<Button variant="secondary" />}>
             {t($ => $.core.controls.cancel)}
           </DialogClose>
-          <form.SubmitButton>{t($ => $.web.playlists.create)}</form.SubmitButton>
+          <form.SubmitButton>{t($ => $.core.playlists.create)}</form.SubmitButton>
         </DialogFooter>
       </form.Form>
     </form.AppForm>

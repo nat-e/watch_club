@@ -1,12 +1,6 @@
-import {useMutation} from '@tanstack/react-query';
 import type {Playlist, SearchResult} from '@watchclub/api';
 import {DEFAULT_SEARCH_SCOPE, useSearch, useTypedQuery} from '@watchclub/core/contents/search';
-import {
-  addToPlaylistMutation,
-  heldKey,
-  removeFromPlaylistMutation,
-  useHeldContents,
-} from '@watchclub/core/playlists/playlists';
+import {type HoldToggle, useSearchResultToggles} from '@watchclub/core/playlists/playlists';
 import {usePlaylistName} from '@watchclub/core/playlists/words';
 import {CircleCheckIcon, CirclePlusIcon, SearchIcon} from 'lucide-react';
 import {useState} from 'react';
@@ -71,7 +65,9 @@ function ContentSearch({playlistId}: {playlistId: string}) {
   const [scope, setScope] = useState(DEFAULT_SEARCH_SCOPE);
   const query = useTypedQuery(text);
   const search = useSearch(query, scope);
-  const held = useHeldContents(playlistId, search.results);
+  const toggles = useSearchResultToggles(playlistId, search.results, message => {
+    toast.error(message);
+  });
 
   return (
     <>
@@ -107,18 +103,17 @@ function ContentSearch({playlistId}: {playlistId: string}) {
         />
         {search.results.length > 0 && (
           <ul aria-label={t($ => $.core.search.results)} className="flex flex-col gap-px">
-            {search.results.map(result => {
-              const key = heldKey(result);
-              return (
-                <li key={key}>
-                  <ResultToggle
-                    playlistId={playlistId}
-                    result={result}
-                    heldContentId={held.get(key)}
-                  />
-                </li>
-              );
-            })}
+            {search.results.map(result => (
+              <li key={`${result.content_type}/${result.external_id}`}>
+                <ResultToggle
+                  result={result}
+                  toggle={toggles.toggleOf(result)}
+                  onToggle={() => {
+                    toggles.toggle(result);
+                  }}
+                />
+              </li>
+            ))}
           </ul>
         )}
         {/* Anew for each search, whose first pages load as the previous one's did */}
@@ -140,57 +135,25 @@ function ContentSearch({playlistId}: {playlistId: string}) {
  * takes a moment.
  */
 function ResultToggle({
-  playlistId,
   result,
-  heldContentId,
+  toggle,
+  onToggle,
 }: {
-  playlistId: string;
   result: SearchResult;
-  /** Its Content's ID while the Playlist holds it */
-  heldContentId?: string;
+  toggle: HoldToggle;
+  onToggle: () => void;
 }) {
-  const {t} = useTranslation('core');
-  const add = useMutation(addToPlaylistMutation);
-  const remove = useMutation(removeFromPlaylistMutation);
-  const isHeld = heldContentId !== undefined;
-  const isPending = add.isPending || remove.isPending;
-
-  function toggle() {
-    if (isPending) {
-      return;
-    }
-    if (heldContentId === undefined) {
-      add.mutate(
-        {playlistId, content: result},
-        {
-          onError: () => {
-            toast.error(t($ => $.core.playlists.addFailed, {title: result.title}));
-          },
-        },
-      );
-    } else {
-      remove.mutate(
-        {playlistId, contentId: heldContentId},
-        {
-          onError: () => {
-            toast.error(t($ => $.core.errors.somethingWentWrong));
-          },
-        },
-      );
-    }
-  }
-
   return (
     <button
       type="button"
-      aria-pressed={isHeld}
-      // Busy rather than disabled, which would take the focus away
-      aria-busy={isPending}
-      onClick={toggle}
-      className="flex w-full items-center gap-4 rounded-md p-2 text-start transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-focus-ring aria-busy:cursor-progress aria-busy:opacity-60 aria-pressed:bg-selected"
+      aria-pressed={toggle.isOn}
+      // Rather than disabled, which would take the focus away
+      aria-disabled={toggle.isDisabled}
+      onClick={onToggle}
+      className="flex w-full items-center gap-4 rounded-md p-2 text-start transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-focus-ring aria-disabled:cursor-progress aria-pressed:bg-selected"
     >
       <SearchResultSummary result={result} />
-      {isHeld ? (
+      {toggle.isOn ? (
         <CircleCheckIcon className="size-icon shrink-0 text-success" />
       ) : (
         <CirclePlusIcon className="size-icon shrink-0 text-muted-foreground" />

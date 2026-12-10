@@ -1,12 +1,7 @@
 import {useQuery} from '@tanstack/react-query';
 import type {Playlist, UserAccess} from '@watchclub/api';
-import {
-  playlistAccessQuery,
-  type ShareChoice,
-  useShareFormOptions,
-  useShareSummary,
-} from '@watchclub/core/playlists/playlists';
-import {usePlaylistName} from '@watchclub/core/playlists/words';
+import {playlistAccessQuery, useShareFormOptions} from '@watchclub/core/playlists/playlists';
+import {usePlaylistName, useShareOptions, useShareSummary} from '@watchclub/core/playlists/words';
 import {LockIcon, UsersIcon} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
@@ -31,12 +26,6 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import {Skeleton} from '@/components/ui/skeleton';
-
-/** A choice of access in Share, with its name. */
-interface AccessOption {
-  value: ShareChoice;
-  label: string;
-}
 
 /**
  * The dialog where the owner shares a Playlist, as in the Phoenix app: no access, View or Edit for
@@ -123,6 +112,7 @@ function ShareForm({
   onShared: () => void;
 }) {
   const {t} = useTranslation(['web', 'core']);
+  const shareOptions = useShareOptions();
   const shareSummary = useShareSummary();
   const form = useAppForm(
     useShareFormOptions(playlistId, accesses, confirmation => {
@@ -130,11 +120,6 @@ function ShareForm({
       onShared();
     }),
   );
-  const accessOptions: AccessOption[] = [
-    {value: 'none', label: t($ => $.core.playlists.noAccess)},
-    {value: 'view', label: t($ => $.core.playlists.canView)},
-    {value: 'edit', label: t($ => $.core.playlists.canEdit)},
-  ];
 
   return (
     <form.AppForm>
@@ -151,7 +136,7 @@ function ShareForm({
                 <form.Field name={`choices[${index}].choice`}>
                   {field => (
                     <Select
-                      items={accessOptions}
+                      items={shareOptions}
                       value={field.value}
                       onValueChange={choice => {
                         if (choice !== null) {
@@ -167,7 +152,7 @@ function ShareForm({
                       </SelectTrigger>
                       {/* Below the field, rather than over it with the chosen option on the field */}
                       <SelectContent alignItemWithTrigger={false}>
-                        {accessOptions.map(option => (
+                        {shareOptions.map(option => (
                           <SelectItem key={option.value} value={option.value}>
                             {option.label}
                           </SelectItem>

@@ -4,10 +4,10 @@ import {
   myPlaylistsQuery,
   useMyPlaylists,
 } from '@watchclub/core/playlists/playlists';
-import {cn} from 'cn';
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Page} from '@/components/layouts/page';
+import {SplitView} from '@/components/layouts/split-view';
 import {NewPlaylistDialog} from '@/components/playlists/playlist-name-dialogs';
 import {NoPlaylists, PlaylistList, PlaylistsBar} from '@/components/playlists/playlists';
 import {SomethingWentWrong} from '@/components/something-went-wrong';
@@ -60,33 +60,19 @@ function Playlists() {
       {!hasPlaylists && !isOpen ? (
         <NoPlaylists onNew={openNewPlaylist} />
       ) : (
-        <div className="@container/playlists flex h-svh flex-col">
-          <PlaylistsBar isOpen={isOpen} />
-          <div className="flex min-h-0 flex-1">
-            <nav
-              aria-label={t($ => $.core.playlists.title)}
-              className={cn(
-                'w-full flex-col overflow-y-auto pt-group pb-group [scrollbar-color:var(--color-accent)_transparent] [scrollbar-width:thin] @4xl/playlists:flex @4xl/playlists:w-96 @4xl/playlists:shrink-0 @4xl/playlists:border-r @4xl/playlists:border-border-subtle',
-                isOpen ? 'hidden' : 'flex',
-              )}
-            >
-              <PlaylistList
-                owned={myPlaylists.owned}
-                shared={myPlaylists.shared}
-                onNew={openNewPlaylist}
-              />
-            </nav>
-            {/* A container, so that the open Playlist lays out by its own width */}
-            <div
-              className={cn(
-                '@container min-w-0 flex-1 flex-col overflow-y-auto [scrollbar-color:var(--color-accent)_transparent] [scrollbar-width:thin] @4xl/playlists:flex',
-                isOpen ? 'flex' : 'hidden',
-              )}
-            >
-              <Outlet />
-            </div>
-          </div>
-        </div>
+        <SplitView
+          bar={<PlaylistsBar isOpen={isOpen} />}
+          list={
+            <PlaylistList
+              owned={myPlaylists.owned}
+              shared={myPlaylists.shared}
+              onNew={openNewPlaylist}
+            />
+          }
+          listLabel={t($ => $.core.playlists.title)}
+          isOpen={isOpen}
+          detail={<Outlet />}
+        />
       )}
       <NewPlaylistDialog open={isCreating} onOpenChange={setIsCreating} />
     </>

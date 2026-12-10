@@ -33,7 +33,7 @@ export function PlaylistsBar({isOpen}: {isOpen: boolean}) {
           title={backLabel}
           className={cn(
             buttonVariants({variant: 'ghost', size: 'icon'}),
-            '-ml-related rounded-full text-foreground pointer-coarse:size-touch-target @4xl/playlists:hidden',
+            '-ml-related rounded-full text-foreground pointer-coarse:size-touch-target @4xl/split-view:hidden',
           )}
         >
           <ArrowLeftIcon />
@@ -87,7 +87,7 @@ export function PlaylistList({
 }) {
   const {t} = useTranslation('core');
   return (
-    <div className="flex flex-col gap-group px-related">
+    <div className="flex flex-col gap-group px-related py-group">
       <PlaylistGroup
         title={t($ => $.core.playlists.yourPlaylists)}
         playlists={owned}

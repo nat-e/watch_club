@@ -24,7 +24,7 @@ import {
 export function PlaylistsSection({content}: {content: Content}) {
   const {t} = useTranslation('core');
   const headingId = useId();
-  const {isLoading, holding, editable} = useContentPlaylists(content.id);
+  const {isLoading, holding} = useContentPlaylists(content.id);
   const addToPlaylistHint = useAddToPlaylistHint(content.content_type);
   const [isAdding, setIsAdding] = useState(false);
   const openAddToPlaylist = () => {
@@ -69,12 +69,7 @@ export function PlaylistsSection({content}: {content: Content}) {
           </EmptyContent>
         </Empty>
       )}
-      <AddToPlaylistDialog
-        content={content}
-        editable={editable}
-        open={isAdding}
-        onOpenChange={setIsAdding}
-      />
+      <AddToPlaylistDialog content={content} open={isAdding} onOpenChange={setIsAdding} />
     </section>
   );
 }

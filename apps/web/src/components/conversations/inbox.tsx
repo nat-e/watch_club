@@ -70,7 +70,7 @@ export function ConversationList({
   openId?: string;
 }) {
   return (
-    <ul className="flex flex-col gap-px px-related">
+    <ul className="flex flex-col gap-px px-related pb-group md:pt-group">
       {conversations.map(conversation => (
         <li key={conversation.id}>
           <ConversationRow conversation={conversation} isOpen={conversation.id === openId} />

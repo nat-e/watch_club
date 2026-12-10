@@ -1,10 +1,8 @@
-import {useMutation} from '@tanstack/react-query';
 import type {Content, Playlist} from '@watchclub/api';
 import {useCurrentUser} from '@watchclub/core/accounts/current-user';
 import {
-  addToPlaylistMutation,
-  type EditablePlaylist,
-  removeFromPlaylistMutation,
+  type HoldToggle,
+  useContentPlaylistChecks,
   useNewPlaylistFormOptions,
 } from '@watchclub/core/playlists/playlists';
 import {useSharingLine} from '@watchclub/core/playlists/words';
@@ -34,17 +32,18 @@ import {Input} from '@/components/ui/input';
  */
 export function AddToPlaylistDialog({
   content,
-  editable,
   open,
   onOpenChange,
 }: {
   content: Content;
-  /** The Playlists the User can add it to, and whether each holds it */
-  editable: readonly EditablePlaylist[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const {t} = useTranslation('core');
+  // Out of the dialog's content, so that a change still reports its failure once the dialog closes
+  const checks = useContentPlaylistChecks(content, message => {
+    toast.error(message);
+  });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -57,9 +56,15 @@ export function AddToPlaylistDialog({
         {/* Scrolls on its own, so that the new Playlist's field stays in view. Only down: the
             checkboxes' wider hit area would scroll it sideways */}
         <ul className="-mx-2 flex max-h-[45svh] flex-col overflow-x-hidden overflow-y-auto">
-          {editable.map(({playlist, holdsContent}) => (
+          {checks.playlists.map(({playlist, check}) => (
             <li key={playlist.id}>
-              <PlaylistCheckbox content={content} playlist={playlist} holdsContent={holdsContent} />
+              <PlaylistCheckbox
+                playlist={playlist}
+                check={check}
+                onToggle={() => {
+                  checks.toggle(playlist.id);
+                }}
+              />
             </li>
           ))}
         </ul>
@@ -74,70 +79,33 @@ export function AddToPlaylistDialog({
 
 /**
  * A Playlist the User can edit, with who has it, and a checkbox ticked while it holds the Content,
- * which adds it or takes it out. It shows the change at once, and goes back when it fails.
+ * which adds it or takes it out.
  */
 function PlaylistCheckbox({
-  content,
   playlist,
-  holdsContent,
+  check,
+  onToggle,
 }: {
-  content: Content;
   playlist: Playlist;
-  holdsContent: boolean;
+  check: HoldToggle;
+  onToggle: () => void;
 }) {
-  const {t} = useTranslation('core');
   const user = useCurrentUser();
   const sharingLine = useSharingLine();
   const id = useId();
-  const add = useMutation(addToPlaylistMutation);
-  const remove = useMutation(removeFromPlaylistMutation);
-  const isPending = add.isPending || remove.isPending;
-  // While a change saves, what it will be, until the Playlists reload with it
-  let isChecked = holdsContent;
-  if (add.isPending) {
-    isChecked = true;
-  } else if (remove.isPending) {
-    isChecked = false;
-  }
-
-  function toggle(shouldHold: boolean) {
-    if (isPending) {
-      return;
-    }
-    if (shouldHold) {
-      add.mutate(
-        {playlistId: playlist.id, content},
-        {
-          onError: () => {
-            toast.error(t($ => $.core.playlists.addFailed, {title: content.title}));
-          },
-        },
-      );
-    } else {
-      remove.mutate(
-        {playlistId: playlist.id, contentId: content.id},
-        {
-          onError: () => {
-            toast.error(t($ => $.core.errors.somethingWentWrong));
-          },
-        },
-      );
-    }
-  }
 
   return (
     <label
       htmlFor={id}
-      className="flex cursor-pointer items-center gap-related rounded-md p-2 transition-colors hover:bg-accent has-data-checked:bg-selected"
+      className="flex cursor-pointer items-center gap-related rounded-md p-2 transition-colors hover:bg-accent has-aria-disabled:cursor-progress has-data-checked:bg-selected"
     >
       <PlaylistSummary playlist={playlist} line={sharingLine(playlist, user.id)} />
       <Checkbox
         id={id}
-        checked={isChecked}
-        aria-busy={isPending}
-        onCheckedChange={shouldHold => {
-          toggle(shouldHold);
-        }}
+        checked={check.isOn}
+        // Rather than disabled, which would take the focus away
+        aria-disabled={check.isDisabled}
+        onCheckedChange={onToggle}
       />
     </label>
   );
@@ -145,7 +113,7 @@ function PlaylistCheckbox({
 
 /** The field that names a new Playlist, then Create, which starts it with the Content. */
 function NewPlaylistField({content}: {content: Content}) {
-  const {t} = useTranslation(['web', 'core']);
+  const {t} = useTranslation('core');
   const inputId = useId();
   const errorId = useId();
   const form = useAppForm(
@@ -184,7 +152,7 @@ function NewPlaylistField({content}: {content: Content}) {
                     className="flex-1"
                   />
                   <form.SubmitButton variant="secondary">
-                    {t($ => $.web.playlists.create)}
+                    {t($ => $.core.playlists.create)}
                   </form.SubmitButton>
                 </div>
                 <FieldError id={errorId}>{error}</FieldError>
