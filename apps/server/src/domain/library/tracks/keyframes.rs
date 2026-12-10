@@ -69,6 +69,11 @@ pub(super) async fn read(
         Container::Mp4 | Container::Avi => None,
     };
     let file_starts_at = probe.format.start_time().unwrap_or_default();
+    // Every Keyframe holds bytes of the file, so its size bounds them all
+    let file_bytes = probe
+        .format
+        .size()
+        .context("ffprobe found no size of the file")?;
 
     // Reading an index seeks through the file and walks its tables, which both belong off the
     // runtime
@@ -86,8 +91,8 @@ pub(super) async fn read(
     in_time_order(&mut keyframes);
     anyhow::ensure!(!keyframes.is_empty(), "the file indexes no Keyframe");
     anyhow::ensure!(
-        bytes_fit_a_media_file(&keyframes),
-        "the file indexes a Keyframe of more bytes than a Media File holds"
+        fit_in_the_file(&keyframes, file_bytes),
+        "the file indexes a Keyframe of more bytes than it holds"
     );
     Ok(keyframes)
 }
@@ -206,14 +211,15 @@ fn from_the_files_start(keyframes: Vec<Keyframe>, file_starts_at: Duration) -> V
         .collect()
 }
 
-/// Returns whether a Media File holds the Keyframes' bytes, which Postgres counts in a `bigint`.
+/// Returns whether the Keyframes fit in the file they come from: none of them holds more bytes
+/// than it does.
 ///
-/// Only a damaged index gives a Keyframe that many bytes, by placing the next one further on than
-/// any file is long. The video is skipped then, rather than fail the import that saves it.
-fn bytes_fit_a_media_file(keyframes: &[Keyframe]) -> bool {
+/// Only a damaged index gives a Keyframe more bytes, by placing the next one further on than the
+/// file ends. The video is skipped then, rather than fail the import that saves it.
+fn fit_in_the_file(keyframes: &[Keyframe], file_bytes: u64) -> bool {
     keyframes
         .iter()
-        .all(|keyframe| i64::try_from(keyframe.bytes).is_ok())
+        .all(|keyframe| keyframe.bytes <= file_bytes)
 }
 
 /// Leaves the Keyframes in order, each after the one before.
@@ -467,13 +473,15 @@ mod tests {
     }
 
     #[test]
-    fn holds_no_keyframe_of_more_bytes_than_a_media_file_takes() {
-        assert!(bytes_fit_a_media_file(&[keyframe(0.0, 500_000)]));
-        // A damaged index, whose Keyframes are placed further apart than any file is long
-        assert!(!bytes_fit_a_media_file(&[
-            keyframe(0.0, 500_000),
-            keyframe(1.0, u64::MAX),
-        ]));
+    fn holds_no_keyframe_of_more_bytes_than_its_file() {
+        let file_bytes = 1_000_000;
+
+        assert!(fit_in_the_file(&[keyframe(0.0, 500_000)], file_bytes));
+        // A damaged index, whose Keyframes are placed further apart than the file is long
+        assert!(!fit_in_the_file(
+            &[keyframe(0.0, 500_000), keyframe(1.0, u64::MAX)],
+            file_bytes
+        ));
     }
 
     #[test]

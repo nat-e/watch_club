@@ -603,6 +603,7 @@ async fn save_files(
         for keyframe in video.into_iter().flat_map(|video| &video.keyframes) {
             keyframe_files.push(file_number);
             keyframe_times.push(keyframe.time.as_secs_f64());
+            // Each Keyframe holds bytes of a file, which never has more than a bigint counts
             keyframe_bytes.push(i64::try_from(keyframe.bytes).with_context(|| {
                 format!(
                     "a Keyframe of {} holds more bytes than Postgres stores",

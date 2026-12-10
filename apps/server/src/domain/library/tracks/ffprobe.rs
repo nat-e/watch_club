@@ -125,11 +125,18 @@ impl Format {
         seconds(self.duration.as_deref()?).filter(|duration| !duration.is_zero())
     }
 
+    /// Returns how many bytes the file holds, or None when ffprobe can't tell, as for what it
+    /// reads from a pipe.
+    pub fn size(&self) -> Option<u64> {
+        let size: u64 = self.size.as_deref()?.trim().parse().ok()?;
+        (size > 0).then_some(size)
+    }
+
     /// Returns the file's bit rate, in bits per second, from ffprobe, else from its size and
     /// duration.
     pub fn bit_rate(&self) -> Option<i64> {
         positive(self.bit_rate.as_deref()).or_else(|| {
-            let size = positive(self.size.as_deref())?;
+            let size = self.size()?;
             let seconds = self.duration()?.as_secs_f64();
             // Truncating a bit rate drops less than a bit per second
             #[expect(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
