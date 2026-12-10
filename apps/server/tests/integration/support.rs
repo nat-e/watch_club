@@ -271,43 +271,29 @@ pub async fn create_content(
 /// Brings the Content into the Library, as an import does: a Media File of a Filesystem Source
 /// holds a Part of its first Media, and the Content joins the Library now, unless it already had.
 pub async fn add_to_library(db: &Pool, content_id: ContentId) {
+    let first_media = sqlx::query!(
+        r#"
+        SELECT id AS "id: MediaId", media_type AS "media_type: MediaType"
+        FROM media
+        WHERE content_id = $1
+        ORDER BY group_number, number_in_group
+        LIMIT 1
+        "#,
+        content_id as ContentId,
+    )
+    .fetch_one(db)
+    .await
+    .unwrap();
+
+    let source_id = create_filesystem_source(db, first_media.media_type).await;
+    let media_file_id = create_media_file(db, source_id, "movie.mkv").await;
+    hold_part(db, media_file_id, first_media.id, 1).await;
+
     sqlx::query!(
         r#"
-        WITH source AS (
-            INSERT INTO sources (source_type, media_type, path)
-            SELECT 'filesystem', media_type, '/library'
-            FROM media
-            WHERE content_id = $1
-            ORDER BY group_number, number_in_group
-            LIMIT 1
-            RETURNING id
-        ),
-        part AS (
-            INSERT INTO media_parts (media_id, number)
-            SELECT id, 1
-            FROM media
-            WHERE content_id = $1
-            ORDER BY group_number, number_in_group
-            LIMIT 1
-            RETURNING id
-        ),
-        joined AS (
-            UPDATE contents
-            SET added_to_library_at = coalesce(added_to_library_at, now())
-            WHERE id = $1
-        ),
-        file AS (
-            INSERT INTO media_files (
-                source_id, path, size, modified_at, changed_at, format, duration, bit_rate,
-                keyframe_times, keyframe_bytes
-            )
-            SELECT source.id, 'movie.mkv', 1, now(), now(), 'matroska,webm', interval '2 hours',
-                1000, ARRAY[0, 6], ARRAY[500, 500]
-            FROM source
-            RETURNING id
-        )
-        INSERT INTO media_file_parts (media_file_id, media_part_id)
-        SELECT file.id, part.id FROM file, part
+        UPDATE contents
+        SET added_to_library_at = coalesce(added_to_library_at, now())
+        WHERE id = $1
         "#,
         content_id as ContentId,
     )
