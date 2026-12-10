@@ -1,6 +1,6 @@
 /**
- * Content Requests: Users request a Movie or a Book that isn't in the Library, and follow it in My
- * Requests until it's ready, as both apps show them.
+ * Content Requests: Users request a Movie, a TV Show or a Book that isn't in the Library, and follow
+ * it in My Requests until it's ready, as both apps show them.
  */
 import {mutationOptions, type QueryClient, queryOptions, useQuery} from '@tanstack/react-query';
 import * as api from '@watchclub/api';
@@ -123,6 +123,8 @@ export interface MyRequestsScreen {
   ready: api.ReadyRequest[];
   /** The others: the Unseen first, then the last followed first */
   onTheWay: api.RequestOnTheWay[];
+  /** The Instance Administrator's Username, whom Users tell when a download is stuck */
+  instanceAdministrator: string;
   /** Loads them again, after they failed */
   retry: () => void;
 }
@@ -137,6 +139,7 @@ export function useMyRequests(): MyRequestsScreen {
     status: myRequests.data ? 'done' : myRequests.isError ? 'failed' : 'loading',
     ready: myRequests.data?.ready ?? [],
     onTheWay: myRequests.data?.on_the_way ?? [],
+    instanceAdministrator: myRequests.data?.instance_administrator ?? '',
     retry: () => {
       void myRequests.refetch();
     },
@@ -215,5 +218,35 @@ export function useRequestStatusWords(): (status: api.ContentRequestStatus) => s
       case 'completed':
         return t($ => $.core.requestStatuses.completed);
     }
+  };
+}
+
+/**
+ * Returns the words My Requests shows for a Content Request on the way, as in the Phoenix app: a
+ * longer message when it's not found or stuck, which names the Instance Administrator to tell, how
+ * many of a TV Show's episodes are ready once some are, else its status's words.
+ */
+export function useRequestOnTheWayWords(): (
+  request: api.RequestOnTheWay,
+  instanceAdministrator: string,
+) => string {
+  const {t} = useTranslation('core');
+  const statusWords = useRequestStatusWords();
+  return (request, instanceAdministrator) => {
+    if (request.status.kind === 'not_found') {
+      return t($ => $.core.myRequests.notFound);
+    }
+    if (request.status.kind === 'failed') {
+      return t($ => $.core.myRequests.stuck, {admin: instanceAdministrator});
+    }
+
+    const episodes = request.episodes;
+    if (episodes !== null && episodes.ready > 0) {
+      return t($ => $.core.myRequests.episodesReady, {
+        ready: episodes.ready,
+        count: episodes.aired,
+      });
+    }
+    return statusWords(request.status);
   };
 }

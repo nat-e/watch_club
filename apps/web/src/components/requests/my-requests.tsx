@@ -50,7 +50,7 @@ export function MyRequestsContent({myRequests}: {myRequests: MyRequestsScreen}) 
     return null;
   }
 
-  const {ready, onTheWay} = myRequests;
+  const {ready, onTheWay, instanceAdministrator} = myRequests;
   return (
     <div
       ref={content}
@@ -62,6 +62,7 @@ export function MyRequestsContent({myRequests}: {myRequests: MyRequestsScreen}) 
       {onTheWay.length > 0 && (
         <OnTheWay
           requests={onTheWay}
+          instanceAdministrator={instanceAdministrator}
           heading={onTheWayHeading}
           stoppingContentId={stop.isPending ? stop.variables : undefined}
           onStop={stopGettingNotified}
@@ -100,11 +101,14 @@ function ReadyToWatch({requests}: {requests: ReadyRequest[]}) {
  */
 function OnTheWay({
   requests,
+  instanceAdministrator,
   heading,
   stoppingContentId,
   onStop,
 }: {
   requests: RequestOnTheWay[];
+  /** The Instance Administrator's Username, whom a stuck request's words name */
+  instanceAdministrator: string;
   heading: RefObject<HTMLHeadingElement | null>;
   /** The Content of the Content Request the User is stopping getting notified about, if any */
   stoppingContentId?: string;
@@ -143,7 +147,7 @@ function OnTheWay({
                   </Badge>
                 )}
               </span>
-              <RequestStatus status={request.status} />
+              <RequestStatus request={request} instanceAdministrator={instanceAdministrator} />
             </span>
             <StopGettingNotifiedButton
               content={request.content}

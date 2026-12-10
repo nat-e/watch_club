@@ -1,5 +1,5 @@
-import type {ContentRequestStatus} from '@watchclub/api';
-import {downloadedPercent, useRequestStatusWords} from '@watchclub/core/requests/requests';
+import type {ContentRequestStatus, RequestOnTheWay} from '@watchclub/api';
+import {downloadedPercent, useRequestOnTheWayWords} from '@watchclub/core/requests/requests';
 import {cn} from 'cn';
 import * as icons from 'lucide-react';
 import {Progress} from '@/components/ui/progress';
@@ -43,12 +43,20 @@ export function RequestStatusIcon({
 }
 
 /**
- * A Content Request Status, as My Requests shows it: its icon and words, such as "52%
- * downloaded", with a bar under them while a Source downloads it.
+ * The status of a Content Request on the way, as My Requests shows it: its icon and words, such as
+ * "52% downloaded" or "3 of 10 episodes ready", with a bar under them while a Source downloads it.
  */
-export function RequestStatus({status}: {status: ContentRequestStatus}) {
-  const statusWords = useRequestStatusWords();
-  const words = statusWords(status);
+export function RequestStatus({
+  request,
+  instanceAdministrator,
+}: {
+  request: RequestOnTheWay;
+  /** The Instance Administrator's Username, whom the words name when the download is stuck */
+  instanceAdministrator: string;
+}) {
+  const onTheWayWords = useRequestOnTheWayWords();
+  const words = onTheWayWords(request, instanceAdministrator);
+  const {status} = request;
   const percent = downloadedPercent(status);
   return (
     <span className="flex min-w-0 flex-col">
