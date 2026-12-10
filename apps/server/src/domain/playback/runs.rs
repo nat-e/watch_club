@@ -63,6 +63,10 @@ const TIMESTAMP_CLOCK_RATE: f64 = 90_000.0;
 /// map and moves it into the stream's folder
 const CONVERTED_SUBTITLES: &str = "converted.vtt";
 
+/// The encoding a Text Track is read in when its text isn't UTF-8, which ffmpeg refuses: what the
+/// French SRTs of OpenSubtitles and Bazarr are usually written in
+const FALLBACK_CHARSET: &str = "windows-1252";
+
 /// How far every segment's times sit from the video's own, in seconds. A video's first frames are
 /// decoded before they're shown, so the first segment's times would otherwise be negative, which
 /// players read as a huge number. The same offset on every run keeps the segments of any two runs
@@ -369,17 +373,7 @@ async fn make_subtitle_segment(
     progress: &watch::Sender<RunProgress>,
 ) -> anyhow::Result<()> {
     let converted = folder.join(CONVERTED_SUBTITLES);
-    let ffmpeg = Command::new("ffmpeg")
-        .args(subtitle_arguments(plan, &converted))
-        .stdin(Stdio::null())
-        .kill_on_drop(true)
-        .output()
-        .await
-        .context("failed to start ffmpeg")?;
-    if !ffmpeg.status.success() {
-        let errors = String::from_utf8_lossy(&ffmpeg.stderr);
-        anyhow::bail!("ffmpeg converted no subtitles: {}", errors.trim());
-    }
+    convert_subtitles(plan, &converted).await?;
 
     let cues = tokio::fs::read_to_string(&converted)
         .await
@@ -402,6 +396,43 @@ async fn make_subtitle_segment(
     let span = tracing::Span::current();
     span.record("playback.run.segments_made", 1);
     span.record("playback.run.stopped_by", StoppedBy::Plan.name());
+    Ok(())
+}
+
+/// Converts the run's stretch of the Text Track to WebVTT, reading its text as Windows-1252 when
+/// it isn't valid UTF-8, which ffmpeg refuses to convert.
+///
+/// A run that fails both ways reports its first error, which says what went wrong: the second only
+/// says the text isn't Windows-1252 either.
+async fn convert_subtitles(plan: &RunPlan, output: &Path) -> anyhow::Result<()> {
+    let Err(error) = convert_subtitles_read_as(plan, output, None).await else {
+        return Ok(());
+    };
+
+    convert_subtitles_read_as(plan, output, Some(FALLBACK_CHARSET))
+        .await
+        .map_err(|_| error)
+}
+
+/// Runs ffmpeg over the segment's stretch of the Text Track, reading its text in this encoding, or
+/// in UTF-8 when it's given none.
+async fn convert_subtitles_read_as(
+    plan: &RunPlan,
+    output: &Path,
+    charset: Option<&str>,
+) -> anyhow::Result<()> {
+    let ffmpeg = Command::new("ffmpeg")
+        .args(subtitle_arguments(plan, output, charset))
+        .stdin(Stdio::null())
+        .kill_on_drop(true)
+        .output()
+        .await
+        .context("failed to start ffmpeg")?;
+
+    if !ffmpeg.status.success() {
+        let errors = String::from_utf8_lossy(&ffmpeg.stderr);
+        anyhow::bail!("ffmpeg converted no subtitles: {}", errors.trim());
+    }
     Ok(())
 }
 
@@ -575,8 +606,20 @@ fn ffmpeg_arguments(plan: &RunPlan, folder: &Path) -> Vec<OsString> {
 
 /// Returns ffmpeg's arguments for a subtitle run: it reads the segment's 2 minutes of the Text
 /// Track, from the video or its Subtitle File, and writes them as WebVTT.
-fn subtitle_arguments(plan: &RunPlan, output: &Path) -> Vec<OsString> {
-    let mut subtitles = [input_arguments(plan), output_arguments(plan)].concat();
+///
+/// `-to` stops it at the segment's end, counted in the file's own times, which `-copyts` keeps: an
+/// output `-t` counts from zero, so it would leave every segment after the first without cues.
+fn subtitle_arguments(plan: &RunPlan, output: &Path, charset: Option<&str>) -> Vec<OsString> {
+    // The encoding of the text goes with the input it's read from
+    let mut subtitles = match charset {
+        Some(charset) => arguments(["-sub_charenc", charset]),
+        None => Vec::new(),
+    };
+    subtitles.extend(input_arguments(plan));
+
+    subtitles.push("-to".into());
+    subtitles.push(seconds(plan.segments.end(plan.segment)).into());
+    subtitles.extend(output_arguments(plan));
     subtitles.extend(arguments(["-f", "webvtt"]));
     subtitles.push(output.to_path_buf().into_os_string());
     subtitles
@@ -591,13 +634,6 @@ fn input_arguments(plan: &RunPlan) -> Vec<OsString> {
     // playlists say. Keeping them makes the segments of every run one timeline
     input.extend(arguments(["-copyts", "-start_at_zero", "-ss"]));
     input.push(seconds(plan.start_time()).into());
-
-    // A subtitle run reads its one segment, where video and audio runs stop once they've made the
-    // segments they planned
-    if plan.output == RunOutput::Subtitles {
-        input.push("-t".into());
-        input.push(seconds(plan.segments.duration(plan.segment)).into());
-    }
 
     input.push("-i".into());
     input.push(plan.file.clone().into_os_string());
@@ -822,6 +858,58 @@ mod tests {
 
         assert_eq!(plan.first_segment(), 1, "it reads nothing earlier");
         assert_eq!(plan.last_segment(), 1);
+    }
+
+    /// The arguments of the run's ffmpeg, as text, which the tests read flag by flag.
+    fn written(arguments: &[OsString]) -> Vec<String> {
+        arguments
+            .iter()
+            .map(|argument| argument.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    /// Returns the value written after the flag, such as `240.000000` for `-to`.
+    fn value_of(arguments: &[String], flag: &str) -> Option<String> {
+        let written = arguments.iter().position(|argument| argument == flag)?;
+        arguments.get(written + 1).cloned()
+    }
+
+    #[test]
+    fn reads_only_the_segments_own_stretch_of_the_text_track() {
+        let segments = Segments::of_subtitles(&[0.0], Duration::from_secs(300));
+        let plan = plan_of(segments, 1, RunOutput::Subtitles);
+
+        let arguments = written(&subtitle_arguments(
+            &plan,
+            Path::new("/cache/cues.vtt"),
+            None,
+        ));
+
+        // The second of three 2-minute segments, read between its own start and end
+        assert_eq!(value_of(&arguments, "-ss").as_deref(), Some("120.000000"));
+        assert_eq!(value_of(&arguments, "-to").as_deref(), Some("240.000000"));
+        assert!(!arguments.contains(&"-t".to_owned()), "{arguments:?}");
+    }
+
+    #[test]
+    fn reads_a_text_track_in_the_encoding_it_is_given() {
+        let segments = Segments::of_subtitles(&[0.0], Duration::from_secs(300));
+        let plan = plan_of(segments, 0, RunOutput::Subtitles);
+
+        let arguments = written(&subtitle_arguments(
+            &plan,
+            Path::new("/cache/cues.vtt"),
+            Some(FALLBACK_CHARSET),
+        ));
+
+        assert_eq!(
+            value_of(&arguments, "-sub_charenc").as_deref(),
+            Some(FALLBACK_CHARSET),
+        );
+        // ffmpeg reads the encoding of a file as it opens it
+        let charset = arguments.iter().position(|a| a == "-sub_charenc").unwrap();
+        let input = arguments.iter().position(|a| a == "-i").unwrap();
+        assert!(charset < input, "{arguments:?}");
     }
 
     #[test]

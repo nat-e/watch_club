@@ -100,12 +100,27 @@ async fn save_text_track(
     .to_string()
 }
 
-/// Writes a Subtitle File beside the video, with one line of its own, and returns its name.
-fn write_subtitle_file(video: &Path) -> String {
-    let name = format!("{}.en.srt", video.file_stem().unwrap().to_string_lossy());
-    let subtitles = "1\n00:00:00,000 --> 00:00:02,000\nFrom the Subtitle File\n";
-    std::fs::write(video.with_file_name(&name), subtitles).unwrap();
-    name
+/// Writes a Subtitle File beside the video, under a name of its own, and returns that name.
+fn write_subtitle_file(video: &Path, name: &str, subtitles: &[u8]) -> String {
+    let file_name = format!(
+        "{}.{name}.srt",
+        video.file_stem().unwrap().to_string_lossy()
+    );
+    std::fs::write(video.with_file_name(&file_name), subtitles).unwrap();
+    file_name
+}
+
+/// Makes the Media File's video last this many minutes, so that its Text Tracks are cut into
+/// several 2-minute segments.
+async fn lasts_minutes(db: &watch_club::db::Pool, media_file_id: MediaFileId, minutes: f64) {
+    sqlx::query!(
+        "UPDATE media_files SET duration = make_interval(secs => $2) WHERE id = $1",
+        media_file_id as MediaFileId,
+        minutes * 60.0,
+    )
+    .execute(db)
+    .await
+    .unwrap();
 }
 
 /// Saves a Subtitle File of the Media File with its one Text Track, and returns the track's ID.
@@ -333,7 +348,8 @@ async fn streams_a_text_track_of_a_subtitle_file(db: PgPool) {
     let user = support::create_user(&db, "ada").await;
     let video = videos::with_subtitles();
     let (media_file_id, media_id) = save_video(&db, video).await;
-    let subtitle_file = write_subtitle_file(video);
+    let subtitles = "1\n00:00:00,000 --> 00:00:02,000\nFrom the Subtitle File\n";
+    let subtitle_file = write_subtitle_file(video, "beside", subtitles.as_bytes());
     let track = save_subtitle_file_track(&db, media_file_id, &subtitle_file).await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
@@ -347,6 +363,65 @@ async fn streams_a_text_track_of_a_subtitle_file(db: PgPool) {
     assert_eq!(segment.status, StatusCode::OK, "{segment:?}");
     let webvtt = segment.body.as_str().unwrap();
     assert!(webvtt.contains("From the Subtitle File"), "{webvtt}");
+}
+
+#[database_test]
+async fn streams_a_subtitle_file_that_is_not_utf_8(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    let video = videos::with_subtitles();
+    let (media_file_id, media_id) = save_video(&db, video).await;
+    // A French SRT in Windows-1252, as OpenSubtitles and Bazarr hand them out
+    let cues = b"1\n00:00:00,000 --> 00:00:02,000\nVoil\xe0 l'\xe9t\xe9\n";
+    let subtitle_file = write_subtitle_file(video, "latin1", cues);
+    let track = save_subtitle_file_track(&db, media_file_id, &subtitle_file).await;
+    let mut browser = Client::new(&db).await;
+    browser.sign_in(&user).await;
+    let stream_url = stream_url(&mut browser, &media_id).await;
+    let (stream, token) = stream_url.rsplit_once("/main.m3u8?token=").unwrap();
+
+    let segment = browser
+        .get(&format!("{stream}/subtitles/{track}/0.vtt?token={token}"))
+        .await;
+
+    assert_eq!(segment.status, StatusCode::OK, "{segment:?}");
+    let webvtt = segment.body.as_str().unwrap();
+    assert!(webvtt.contains("Voil\u{e0} l'\u{e9}t\u{e9}"), "{webvtt}");
+}
+
+#[database_test]
+async fn cuts_a_text_track_into_two_minute_segments(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    let video = videos::with_subtitles();
+    let (media_file_id, media_id) = save_video(&db, video).await;
+    lasts_minutes(&db, media_file_id, 5.0).await;
+    // A line in the first 2 minutes, then nothing until the third segment
+    let cues = "1\n00:00:01,000 --> 00:00:03,000\nFirst line\n\n\
+                2\n00:04:01,000 --> 00:04:03,000\nLate line\n";
+    let subtitle_file = write_subtitle_file(video, "spread", cues.as_bytes());
+    let track = save_subtitle_file_track(&db, media_file_id, &subtitle_file).await;
+    let mut browser = Client::new(&db).await;
+    browser.sign_in(&user).await;
+    let stream_url = stream_url(&mut browser, &media_id).await;
+    let (stream, token) = stream_url.rsplit_once("/main.m3u8?token=").unwrap();
+
+    let mut segments = Vec::new();
+    for number in 0..3 {
+        let segment = browser
+            .get(&format!(
+                "{stream}/subtitles/{track}/{number}.vtt?token={token}"
+            ))
+            .await;
+        assert_eq!(segment.status, StatusCode::OK, "{segment:?}");
+        segments.push(segment.body.as_str().unwrap().to_owned());
+    }
+
+    // Each segment holds the cues of its own 2 minutes, not those of the rest of the track
+    assert!(segments[0].contains("First line"), "{}", segments[0]);
+    assert!(!segments[0].contains("Late line"), "{}", segments[0]);
+    assert!(!segments[1].contains("Late line"), "{}", segments[1]);
+    assert!(segments[2].contains("Late line"), "{}", segments[2]);
 }
 
 #[database_test]

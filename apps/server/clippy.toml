@@ -9,5 +9,6 @@ doc-valid-idents = [
     "YouTube",
     "IMDb",
     "WebVTT",
+    "OpenSubtitles",
     "..",
 ]
