@@ -148,7 +148,7 @@ function EpisodeRow({episode}: {episode: Media}) {
         ) : (
           <ImageIcon className="size-1/4" />
         )}
-        {episode.is_in_library && (
+        {facts.canPlay && (
           <Button
             size="icon"
             emphasis

@@ -84,6 +84,8 @@ export interface EpisodeFacts {
   releaseNote: string | null;
   /** Whether it's out: it has a release date, today or before */
   isOut: boolean;
+  /** Whether Play opens it: a Media File holds it */
+  canPlay: boolean;
 }
 
 /** Returns the facts of a TV Show Episode's row. */
@@ -104,6 +106,7 @@ export function useEpisodeFacts(episode: Media): EpisodeFacts {
     runtime: episode.runtime_seconds === null ? null : formatRuntime(episode.runtime_seconds),
     releaseNote,
     isOut,
+    canPlay: episode.is_in_library,
   };
 }
 
