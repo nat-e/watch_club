@@ -165,6 +165,7 @@ The kind of **Media**: Movie, TV Show Episode, Sports Event or Ebook. It decides
 - Searching for **Movies** leaves out what TMDB flags as videos rather than movies, such as filmed sports events, concerts and compilations: **Sports Events** come from sportarr.net
 - Opening a **Content** saves it from its **Metadata Provider**, with its **Media**, and its page then shows what's saved
 - A **Content** has a **Content Localization** in every **Locale**: each text in the Locale's language when its **Metadata Provider** has it, else in English, else in its original language
+- A **TV Show**'s **Media** are listed in watching order: its seasons, then its specials
 - A **Book** has one **Media**, its **Ebook**
 
 ## Library
