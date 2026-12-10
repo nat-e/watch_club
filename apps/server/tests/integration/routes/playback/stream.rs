@@ -329,8 +329,9 @@ async fn streams_the_lower_qualities_of_a_tall_original(db: PgPool) {
     // A 1080p H.264 Original plays as it is, with the lower Qualities for slower connections
     assert!(master.contains("original.m3u8"), "{master}");
     assert!(master.contains("720p.m3u8"), "{master}");
+    // Its 480p video targets 1.4 Mbit/s and peaks a fifth above it, with 160 kbit/s of audio
     assert!(
-        master.contains("BANDWIDTH=1560000,AVERAGE-BANDWIDTH=1560000,RESOLUTION=854x480"),
+        master.contains("BANDWIDTH=1840000,AVERAGE-BANDWIDTH=1560000,RESOLUTION=854x480"),
         "{master}",
     );
 

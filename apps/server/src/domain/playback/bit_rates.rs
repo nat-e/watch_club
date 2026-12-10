@@ -2,8 +2,9 @@
 //! the file. The master playlist states both, so that players pick the Quality their connection
 //! carries and switch when it changes.
 //!
-//! A re-encoded Quality holds the bit rate its encoder caps at. The Original's is measured from
-//! the bytes of video its Keyframes hold, which the import read from the file's index.
+//! A re-encoded Quality holds what ffmpeg encodes it at: a bit rate it targets over the file, and
+//! the cap a segment can reach. The Original's is measured from the bytes of video its Keyframes
+//! hold, which the import read from the file's index.
 
 use std::time::Duration;
 
@@ -25,12 +26,20 @@ pub(super) struct BitRates {
 }
 
 impl BitRates {
-    /// The bit rates of a stream that holds one rate throughout, such as a re-encoded Quality,
-    /// which its encoder caps, or an Audio Track.
+    /// The bit rates of a stream that holds one rate throughout, such as an Audio Track.
     pub(super) const fn steady(bit_rate: i64) -> Self {
         Self {
             peak: bit_rate,
             average: bit_rate,
+        }
+    }
+
+    /// The bit rates of a re-encoded Quality, from the bit rate ffmpeg targets over the file with
+    /// `-b:v`: its `-maxrate` lets a segment run a fifth above that.
+    pub(super) const fn encoded(target_bit_rate: i64) -> Self {
+        Self {
+            peak: target_bit_rate.saturating_add(target_bit_rate / 5),
+            average: target_bit_rate,
         }
     }
 

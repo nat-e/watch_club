@@ -650,7 +650,7 @@ fn output_arguments(plan: &RunPlan) -> Vec<OsString> {
         RunOutput::EncodedVideo(EncodedVideo {
             width,
             height,
-            bit_rate,
+            bit_rates,
             level,
         }) => {
             // Every segment starts on a keyframe, at the times the playlists list
@@ -672,12 +672,14 @@ fn output_arguments(plan: &RunPlan) -> Vec<OsString> {
                 "-level:v",
             ]));
             encoded.push(level.to_string().into());
+            // The rates the master playlist states: the bit rate it targets over the file, and
+            // the cap a segment can reach, with two seconds of it as the buffer x264 smooths over
             encoded.push("-b:v".into());
-            encoded.push(bit_rate.to_string().into());
+            encoded.push(bit_rates.average.to_string().into());
             encoded.push("-maxrate".into());
-            encoded.push((bit_rate * 6 / 5).to_string().into());
+            encoded.push(bit_rates.peak.to_string().into());
             encoded.push("-bufsize".into());
-            encoded.push((bit_rate * 2).to_string().into());
+            encoded.push((bit_rates.average * 2).to_string().into());
             encoded.push("-force_key_frames".into());
             encoded.push(keyframes.into());
             encoded

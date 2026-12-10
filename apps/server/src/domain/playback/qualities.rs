@@ -15,11 +15,11 @@ use crate::domain::library::tracks::HdrFormat;
 /// The tallest H.264 Quality WatchClub re-encodes: a taller Original only plays as it is
 const MAX_ENCODED_HEIGHT: i32 = 1080;
 
-/// The lower Qualities, the tallest first: a height, and the bit rate its video caps at. Each one
+/// The lower Qualities, the tallest first: a height, and the bit rate its video targets. Each one
 /// takes half of the one above, as the Phoenix app's 480p and 720p rungs do
 const LOWER_QUALITIES: [(i32, i64); 3] = [(1080, 5_600_000), (720, 2_800_000), (480, 1_400_000)];
 
-/// The bit rate of the Quality at the Original's height, as in the Phoenix app: twice the
+/// The bit rate the Quality at the Original's height targets, as in the Phoenix app: twice the
 /// Original's, so that it keeps its detail, between these bounds
 const MIN_ENCODED_BIT_RATE: i64 = 3_500_000;
 const MAX_ENCODED_BIT_RATE: i64 = 6_500_000;
@@ -80,8 +80,9 @@ pub(super) enum VideoOutput {
 pub(super) struct EncodedVideo {
     pub(super) width: i32,
     pub(super) height: i32,
-    /// In bits per second
-    pub(super) bit_rate: i64,
+    /// What ffmpeg encodes it at: the average is the bit rate it targets, and the peak the cap a
+    /// segment can reach
+    pub(super) bit_rates: BitRates,
     /// Such as 40 for level 4.0
     pub(super) level: i32,
 }
@@ -131,22 +132,22 @@ pub(super) fn qualities(video: &MediaFileVideo) -> Vec<Quality> {
     qualities
 }
 
-/// Returns the H.264 Quality that re-encodes the video at this height and bit rate.
-fn encoded(video_track: &VideoTrack, height: i32, bit_rate: i64) -> Quality {
+/// Returns the H.264 Quality that re-encodes the video at this height, targeting this bit rate.
+fn encoded(video_track: &VideoTrack, height: i32, target_bit_rate: i64) -> Quality {
     let width = scaled_width(video_track, height);
     let level = h264_level(width, height, video_track.frame_rate);
+    let bit_rates = BitRates::encoded(target_bit_rate);
 
     Quality {
         name: QualityName::Height(height),
         width,
         height,
         codecs: Some(format!("avc1.6400{level:02x}")),
-        // What its encoder caps it at, which x264 holds it under
-        bandwidth: BitRates::steady(bit_rate).plus(BitRates::steady(audio::BIT_RATE)),
+        bandwidth: bit_rates.plus(BitRates::steady(audio::BIT_RATE)),
         video: VideoOutput::Encode(EncodedVideo {
             width,
             height,
-            bit_rate,
+            bit_rates,
             level,
         }),
     }
@@ -351,9 +352,11 @@ mod tests {
                 QualityName::Height(480),
             ]
         );
-        // Each one takes half the bit rate of the one above it
-        assert_eq!(qualities[1].bandwidth.peak, 2_800_000 + audio::BIT_RATE);
-        assert_eq!(qualities[2].bandwidth.peak, 1_400_000 + audio::BIT_RATE);
+        // Each one targets half the bit rate of the one above it, and its segments can reach a
+        // fifth above that
+        assert_eq!(qualities[1].bandwidth.average, 2_800_000 + audio::BIT_RATE);
+        assert_eq!(qualities[2].bandwidth.average, 1_400_000 + audio::BIT_RATE);
+        assert_eq!(qualities[1].bandwidth.peak, 3_360_000 + audio::BIT_RATE);
     }
 
     #[test]
@@ -367,7 +370,7 @@ mod tests {
         );
         // At the Original's height, a Quality keeps its detail: twice the Original's bit rate
         assert_eq!(
-            qualities[1].bandwidth.peak,
+            qualities[1].bandwidth.average,
             MAX_ENCODED_BIT_RATE + audio::BIT_RATE
         );
     }
