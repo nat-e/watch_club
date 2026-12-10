@@ -23,7 +23,6 @@ use super::{
     segments::Segments,
     store::MediaFileVideo,
     stream_path::{self, StreamFileKind, StreamId},
-    tracks,
 };
 use crate::domain::library::media_files::MediaFileId;
 
@@ -127,13 +126,9 @@ impl StreamSource {
                     segments,
                 })
             }
-            // A picture-based Text Track has no stream: no playlist offers it, as only OCR could
-            // turn it into WebVTT
+            // Only a Text Track Choice has a stream, which is what the file's Text Tracks are
             StreamId::Subtitles { track } => {
-                let text = video
-                    .text_tracks
-                    .iter()
-                    .find(|text| text.id == track && tracks::is_text(text))?;
+                let text = video.text_tracks.iter().find(|text| text.id == track)?;
                 Some(Self {
                     file: text.path.clone(),
                     stream_index: text.stream_index,

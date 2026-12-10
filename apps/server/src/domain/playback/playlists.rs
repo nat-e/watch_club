@@ -13,10 +13,7 @@ use super::{
     segments::Segments,
     store::MediaFileVideo,
     stream_path::StreamId,
-    tracks::{
-        audio_track_language, audio_track_name, preferred_audio_track, preferred_text_track,
-        text_track_choices,
-    },
+    tracks::{self, PlayerTrack},
 };
 use crate::domain::accounts::preferences::UserPreferences;
 
@@ -40,43 +37,28 @@ pub(super) fn master_playlist(
     stream_token: &str,
 ) -> String {
     let mut playlist = String::from("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n");
-    let original_language = video.original_language.as_deref();
+    let tracks = tracks::player_tracks(video, preferences);
 
-    let preferred = preferred_audio_track(&video.audio_tracks, preferences, original_language);
-    for track in &video.audio_tracks {
-        let stream = StreamId::Audio { track: track.id };
-        let is_default = preferred.is_some_and(|preferred| preferred.id == track.id);
-        let name = audio_track_name(track, preferences.locale, original_language);
+    for track in &tracks.audio {
         let _ = writeln!(
             playlist,
             "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"{AUDIO_GROUP}\",{},CHANNELS=\"{}\",URI=\"{}\"",
-            track_attributes(&name, track.language.as_deref(), is_default),
+            track_attributes(track),
             audio::CHANNELS,
-            url(&stream.playlist_path(), stream_token),
+            url(&track.stream.playlist_path(), stream_token),
         );
     }
 
-    let choices = text_track_choices(&video.text_tracks, preferences.locale, original_language);
-    let preferred_text = preferred_text_track(
-        &choices,
-        preferences,
-        audio_track_language(preferred, original_language),
-    );
-    for choice in &choices {
-        let stream = StreamId::Subtitles {
-            track: choice.track.id,
-        };
-        let is_default =
-            preferred_text.is_some_and(|preferred| preferred.track.id == choice.track.id);
+    for track in &tracks.subtitles {
         let _ = writeln!(
             playlist,
             "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"{SUBTITLES_GROUP}\",{},URI=\"{}\"",
-            track_attributes(&choice.name, choice.track.language.as_deref(), is_default),
-            url(&stream.playlist_path(), stream_token),
+            track_attributes(track),
+            url(&track.stream.playlist_path(), stream_token),
         );
     }
 
-    let has_audio = !video.audio_tracks.is_empty();
+    let has_audio = !tracks.audio.is_empty();
     for quality in qualities {
         let stream = StreamId::Video {
             track: video.video_track.id,
@@ -90,7 +72,7 @@ pub(super) fn master_playlist(
         } else {
             String::new()
         };
-        let subtitles = if choices.is_empty() {
+        let subtitles = if tracks.subtitles.is_empty() {
             String::new()
         } else {
             format!(",SUBTITLES=\"{SUBTITLES_GROUP}\"")
@@ -155,15 +137,17 @@ fn stream_codecs(quality: &Quality, has_audio: bool) -> Option<String> {
 ///
 /// A track the Media File doesn't start with is never selected on its own, so that the player's
 /// own language settings don't override the User's.
-fn track_attributes(name: &str, language: Option<&str>, is_default: bool) -> String {
-    let language = language
+fn track_attributes(track: &PlayerTrack) -> String {
+    let language = track
+        .language
+        .as_deref()
         .map(|language| format!(",LANGUAGE=\"{}\"", attribute_text(language)))
         .unwrap_or_default();
-    let default = if is_default { "YES" } else { "NO" };
+    let default = if track.is_default { "YES" } else { "NO" };
 
     format!(
         "NAME=\"{}\"{language},DEFAULT={default},AUTOSELECT={default}",
-        attribute_text(name),
+        attribute_text(&track.name),
     )
 }
 

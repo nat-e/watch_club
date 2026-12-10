@@ -266,8 +266,9 @@ The **Text Track** a **Media File** starts with, from its **User**'s **User Pref
 - Audio plays in stereo, from any **Audio Track**
 - A **Media File** starts with its **Preferred Audio Track** and **Preferred Text Track**. The **User** can switch to any **Audio Track** or **Text Track Choice**, or turn subtitles off, until the **Media File** ends
 - The **Preferred Audio Track** is in the **Preferred Audio Language**, else in the **Content**'s original language, else the file's default **Audio Track**. It's never a commentary or an audio description unless the file has nothing else. An **Audio Track** without a language counts as in the **Content**'s original language
-- A **Text Track Choice** is a regular **Text Track** when its language and region have one, else an **SDH Text Track**. Picture-based **Text Tracks** are never choices
+- A **Text Track Choice** is a regular **Text Track** when its language and region have one, else an **SDH Text Track**. A picture-based **Text Track**, and one whose language its file leaves out, are never choices
 - The **Preferred Text Track** is the **Text Track Choice** in the **Preferred Subtitle Language**, unless the audio is in one of the **Languages Without Subtitles**. Otherwise, it's the **Forced Text Track** in the **Preferred Subtitle Language**, else the one in the audio's language, else none
+- Of several **Text Track Choices** in that language, such as French and Canadian French, the **Preferred Text Track** is the one in the region of the **User**'s **Locale**, else the one without a region, else the first
 
 ## Sources
 

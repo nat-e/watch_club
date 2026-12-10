@@ -116,6 +116,17 @@ pub enum AudioLanguage {
     Fr,
 }
 
+impl AudioLanguage {
+    /// Returns the language it asks for, or None for the Content's original language.
+    pub const fn track_language(self) -> Option<TrackLanguage> {
+        match self {
+            Self::Original => None,
+            Self::En => Some(TrackLanguage::En),
+            Self::Fr => Some(TrackLanguage::Fr),
+        }
+    }
+}
+
 /// Saves the User's preferences, and returns the current User with the new preferences.
 #[tracing::instrument(skip_all, fields(user.id = %user_id))]
 pub async fn save(

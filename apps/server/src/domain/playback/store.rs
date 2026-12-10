@@ -9,7 +9,7 @@ use std::{
 use anyhow::Context;
 use sqlx_otel::QueryAnnotateExt;
 
-use super::stream_path::TrackId;
+use super::{stream_path::TrackId, tracks};
 use crate::{
     db::Pool,
     domain::{
@@ -95,7 +95,7 @@ pub(super) struct AudioTrack {
 }
 
 /// A Text Track the Player can offer, with what names it and says which choice it is.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct TextTrack {
     pub(super) id: TrackId,
     /// The file its subtitles are in, which ffmpeg reads: the Media File's video, or one of its
@@ -235,6 +235,8 @@ pub(super) async fn read_media_file_video(
     let audio_tracks = read_audio_tracks(db, media_file_id).await?;
     let folder = PathBuf::from(file.folder);
     let text_tracks = read_text_tracks(db, media_file_id, &folder).await?;
+    // Only its Text Track Choices go on: the Player neither offers nor streams the others
+    let text_tracks = tracks::text_track_choices(text_tracks, file.original_language.as_deref());
 
     Ok(Some(MediaFileVideo {
         path: folder.join(file.path),

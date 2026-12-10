@@ -425,24 +425,33 @@ async fn cuts_a_text_track_into_two_minute_segments(db: PgPool) {
 }
 
 #[database_test]
-async fn never_streams_a_picture_based_text_track(db: PgPool) {
+async fn never_streams_a_text_track_that_is_no_choice(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
     let (media_file_id, media_id) = save_video(&db, videos::with_subtitles()).await;
-    let track = save_text_track(&db, media_file_id, 2, "hdmv_pgs_subtitle", "en").await;
+    // Pictures the Player can't show, and a language it doesn't offer
+    let pictures = save_text_track(&db, media_file_id, 2, "hdmv_pgs_subtitle", "en").await;
+    let spanish = save_text_track(&db, media_file_id, 3, "subrip", "es").await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     let stream_url = stream_url(&mut browser, &media_id).await;
     let (stream, token) = stream_url.rsplit_once("/main.m3u8?token=").unwrap();
 
     let master = browser.get(&stream_url).await;
-    let playlist = browser
-        .get(&format!("{stream}/subtitles/{track}.m3u8?token={token}"))
-        .await;
+    let mut playlists = Vec::new();
+    for track in [&pictures, &spanish] {
+        playlists.push(
+            browser
+                .get(&format!("{stream}/subtitles/{track}.m3u8?token={token}"))
+                .await,
+        );
+    }
 
     let master = master.body.as_str().unwrap();
     assert!(!master.contains("TYPE=SUBTITLES"), "{master}");
-    assert_eq!(playlist.status, StatusCode::NOT_FOUND, "{playlist:?}");
+    for playlist in playlists {
+        assert_eq!(playlist.status, StatusCode::NOT_FOUND, "{playlist:?}");
+    }
 }
 
 #[database_test]
