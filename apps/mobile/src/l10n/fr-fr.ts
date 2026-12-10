@@ -3,6 +3,11 @@ export default {
     cancel: 'Annuler',
     done: 'Terminé',
   },
+  playlists: {
+    create: 'Créer',
+    delete: 'Supprimer',
+    remove: 'Retirer',
+  },
   settings: {
     noLanguages: 'Aucune',
   },
