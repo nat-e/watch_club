@@ -182,6 +182,7 @@ pub(super) async fn read_media_file_video(
             content.original_language
         FROM media_files f
         JOIN sources s ON s.id = f.source_id
+        -- The Content of its first Part, as a file holds Parts of one Content
         LEFT JOIN LATERAL (
             SELECT c.original_language
             FROM media_file_parts fp
@@ -189,6 +190,7 @@ pub(super) async fn read_media_file_video(
             JOIN media m ON m.id = p.media_id
             JOIN contents c ON c.id = m.content_id
             WHERE fp.media_file_id = f.id
+            ORDER BY p.number, p.id
             LIMIT 1
         ) content ON true
         WHERE f.id = $1 AND f.duration IS NOT NULL
