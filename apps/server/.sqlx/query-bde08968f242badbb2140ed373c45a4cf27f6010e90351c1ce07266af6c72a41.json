@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO media_files (\n            source_id, path, size, modified_at, changed_at, format, duration, bit_rate,\n            keyframe_times, keyframe_bytes\n        )\n        VALUES ($1, $2, 400000, now(), now(), 'matroska,webm', make_interval(secs => $3), 100000,\n            $4, $5)\n        RETURNING id AS \"id: MediaFileId\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: MediaFileId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Float8",
+        "Float8Array",
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "bde08968f242badbb2140ed373c45a4cf27f6010e90351c1ce07266af6c72a41"
+}
