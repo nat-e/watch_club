@@ -234,12 +234,13 @@ pub(super) async fn read_media_file_video(
     };
     let audio_tracks = read_audio_tracks(db, media_file_id).await?;
     let folder = PathBuf::from(file.folder);
-    let text_tracks = read_text_tracks(db, media_file_id, &folder).await?;
+    let video_path = folder.join(file.path);
+    let text_tracks = read_text_tracks(db, media_file_id, &folder, &video_path).await?;
     // Only its Text Track Choices go on: the Player neither offers nor streams the others
     let text_tracks = tracks::text_track_choices(text_tracks, file.original_language.as_deref());
 
     Ok(Some(MediaFileVideo {
-        path: folder.join(file.path),
+        path: video_path,
         duration: Duration::try_from_secs_f64(file.duration).unwrap_or_default(),
         bit_rate: file.bit_rate,
         keyframe_times: file.keyframe_times,
@@ -320,19 +321,19 @@ async fn read_audio_tracks(
 }
 
 /// Returns the Media File's Text Tracks, those in its video first, then those of its Subtitle
-/// Files, each with the file ffmpeg reads it from, under the Source's folder.
+/// Files, each with the file ffmpeg reads it from: the video, or a Subtitle File under the
+/// Source's folder.
 async fn read_text_tracks(
     db: &Pool,
     media_file_id: MediaFileId,
     folder: &Path,
+    video: &Path,
 ) -> anyhow::Result<Vec<TextTrack>> {
     let rows = sqlx::query!(
         r#"
         SELECT t.id, t.stream_index, t.codec, t.language, t.is_forced, t.is_sdh,
-            -- The file its subtitles are in: its Subtitle File, else the video itself
-            coalesce(s.path, f.path) AS "path!"
+            s.path AS "subtitle_file_path?"
         FROM text_tracks t
-        JOIN media_files f ON f.id = t.media_file_id
         LEFT JOIN subtitle_files s ON s.id = t.subtitle_file_id
         WHERE t.media_file_id = $1
         ORDER BY s.path NULLS FIRST, t.stream_index
@@ -348,7 +349,9 @@ async fn read_text_tracks(
         .into_iter()
         .map(|row| TextTrack {
             id: TrackId::new(row.id),
-            path: folder.join(row.path),
+            path: row
+                .subtitle_file_path
+                .map_or_else(|| video.to_path_buf(), |path| folder.join(path)),
             stream_index: row.stream_index,
             codec: row.codec,
             language: row.language,

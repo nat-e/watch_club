@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT t.id, t.stream_index, t.codec, t.language, t.is_forced, t.is_sdh,\n            -- The file its subtitles are in: its Subtitle File, else the video itself\n            coalesce(s.path, f.path) AS \"path!\"\n        FROM text_tracks t\n        JOIN media_files f ON f.id = t.media_file_id\n        LEFT JOIN subtitle_files s ON s.id = t.subtitle_file_id\n        WHERE t.media_file_id = $1\n        ORDER BY s.path NULLS FIRST, t.stream_index\n        ",
+  "query": "\n        SELECT t.id, t.stream_index, t.codec, t.language, t.is_forced, t.is_sdh,\n            s.path AS \"subtitle_file_path?\"\n        FROM text_tracks t\n        LEFT JOIN subtitle_files s ON s.id = t.subtitle_file_id\n        WHERE t.media_file_id = $1\n        ORDER BY s.path NULLS FIRST, t.stream_index\n        ",
   "describe": {
     "columns": [
       {
@@ -71,9 +71,14 @@
       },
       {
         "ordinal": 6,
-        "name": "path!",
+        "name": "subtitle_file_path?",
         "type_info": "Text",
-        "origin": "Expression"
+        "origin": {
+          "Table": {
+            "table": "subtitle_files",
+            "name": "path"
+          }
+        }
       }
     ],
     "parameters": {
@@ -88,8 +93,8 @@
       true,
       false,
       false,
-      null
+      false
     ]
   },
-  "hash": "fd8db1ef47a4cd0d22014523931f5e2968781fd6f061396e107448ff36eeaa46"
+  "hash": "ac6dc778712a7a94fa5f6b5130511bc080ae90c2c70c6ad71b45e175ab74df81"
 }
