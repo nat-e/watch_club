@@ -77,10 +77,10 @@ export interface PlayerNavigation {
 }
 
 /** What the Player plays when it moves: another Media File of the Media, or another Media. */
-export type ToPlay = {kind: 'mediaFile'; mediaFileId: string} | {kind: 'media'; mediaId: string};
+type ToPlay = {kind: 'mediaFile'; mediaFileId: string} | {kind: 'media'; mediaId: string};
 
 /** The way the Player moves from the Media File it plays. */
-export type PlayerDirection = 'next' | 'previous';
+type PlayerDirection = 'next' | 'previous';
 
 /**
  * Returns the Media File the Player plays: the one its moves picked among the Media's, else the
@@ -96,7 +96,8 @@ export function mediaFilePlaying(
 
 /**
  * Returns what the Player plays on either side of the Media File it plays: the Media File beside
- * it, else the TV Show Episode beside the Media, or nothing at the ends.
+ * it, else the TV Show Episode beside the Media, or nothing at the ends and when the file isn't
+ * one of the Playback's.
  */
 export function toPlayBeside(
   playback: PlaybackResponse,
@@ -106,6 +107,10 @@ export function toPlayBeside(
   const playingIndex = playback.media_files.findIndex(
     file => file.media_file_id === playing.media_file_id,
   );
+  if (playingIndex === -1) {
+    return undefined;
+  }
+
   const beside = playback.media_files[direction === 'next' ? playingIndex + 1 : playingIndex - 1];
   if (beside !== undefined) {
     return {kind: 'mediaFile', mediaFileId: beside.media_file_id};
@@ -191,12 +196,11 @@ export function usePlayerPlayback(mediaId: string, navigation: PlayerNavigation)
   if (picked.mediaId !== mediaId) {
     setPicked({mediaId, mediaFileId: null});
   }
-  const pickedMediaFileId = picked.mediaId === mediaId ? picked.mediaFileId : null;
 
   const playing =
-    playback.data === undefined ? undefined : mediaFilePlaying(playback.data, pickedMediaFileId);
+    playback.data === undefined ? undefined : mediaFilePlaying(playback.data, picked.mediaFileId);
 
-  /** Returns what the Player does to move that way, or nothing when it has nowhere to go. */
+  // A move plays another Media File here, and leaves another Media to the app
   const moveHandler = (direction: PlayerDirection): (() => void) | undefined => {
     if (playback.data === undefined || playing === undefined) {
       return undefined;
@@ -215,9 +219,7 @@ export function usePlayerPlayback(mediaId: string, navigation: PlayerNavigation)
     };
   };
 
-  /** Plays the next Media File, else the next TV Show Episode */
   const playNext = moveHandler('next');
-  /** Plays the previous Media File, else the previous TV Show Episode */
   const playPrevious = moveHandler('previous');
 
   let stream: PlayerStream;

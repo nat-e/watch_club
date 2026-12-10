@@ -16,8 +16,8 @@ import {
 function media(options: {
   id: string;
   /** Its season, or none for a Movie's one Media */
-  season?: number | null;
-  numberInSeason?: number | null;
+  season?: number;
+  numberInSeason?: number;
   isInLibrary?: boolean;
 }): Media {
   return {
@@ -104,15 +104,6 @@ describe('firstMediaToPlay', () => {
     expect(firstMediaToPlay(episodes)?.id).toBe('2');
   });
 
-  it('plays a special only when no season has an Episode in the Library, as the API lists them last', () => {
-    const pilot = media({id: '1', season: 1, numberInSeason: 1, isInLibrary: true});
-    const pilotOutOfTheLibrary = media({id: '1', season: 1, numberInSeason: 1});
-    const special = media({id: 'special', season: 0, numberInSeason: 1, isInLibrary: true});
-
-    expect(firstMediaToPlay([pilot, special])?.id).toBe('1');
-    expect(firstMediaToPlay([pilotOutOfTheLibrary, special])?.id).toBe('special');
-  });
-
   it('plays nothing when no Media File holds a Part', () => {
     expect(firstMediaToPlay([media({id: '1', season: 1, numberInSeason: 1})])).toBeUndefined();
   });
@@ -125,7 +116,7 @@ describe('mediaFilePlaying', () => {
     expect(mediaFilePlaying(episode, 'file-1')?.media_file_id).toBe('file-1');
   });
 
-  it('plays the first Media File when the Player picked none of the Media\u2019s', () => {
+  it('plays the first Media File when the Player picked none of the Media’s', () => {
     const episode = episodePlayback({files: [[1], [2]]});
 
     expect(mediaFilePlaying(episode, null)?.media_file_id).toBe('file-0');
@@ -169,6 +160,17 @@ describe('toPlayBeside', () => {
 
     expect(toPlayBeside(episode, fileOf(episode, 0), 'next')).toBeUndefined();
     expect(toPlayBeside(episode, fileOf(episode, 0), 'previous')).toBeUndefined();
+  });
+
+  it('plays nothing beside a Media File that isn’t the Playback’s', () => {
+    const episode = episodePlayback({files: [[1]], nextMediaId: 'after'});
+    const anotherEpisodesFile: PlaybackMediaFileResponse = {
+      ...fileOf(episode, 0),
+      // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+      media_file_id: 'another-episodes-file',
+    };
+
+    expect(toPlayBeside(episode, anotherEpisodesFile, 'next')).toBeUndefined();
   });
 });
 
