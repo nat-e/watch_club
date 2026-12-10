@@ -40,7 +40,7 @@ In the same message:
 - State what stays fixed and what varies: this round's axes. Several axes, each with its own variants, let the user decide more in one pass. Default to 3 variants per axis. At Explore, build 3 to 5 broadly different concepts. When something exists today, build 2 close to it and 3 new.
 - Ask at most 3 questions, each with a recommended answer. Once the level and axes are clear, don't ask about details: invent them and say what you chose.
 
-Decisions recorded in the glossary, docs or earlier prototypes hold unless the user reopens them. "Inspired by Netflix" describes a style, not another screen. "Reuse today's X" means copy the `rust` branch's latest code exactly and change only what was asked. The Phoenix app, in `~/dev/watch_club`, shows the screens not yet ported.
+Decisions recorded in the glossary, docs or earlier prototypes hold unless the user reopens them. "Inspired by Netflix" describes a style, not another screen. "Reuse today's X" means copy the `rust` branch's latest code exactly and change only what was asked.
 
 ## 3. Research
 
@@ -75,7 +75,7 @@ The user picks. In the same turn, delete the variants they didn't pick, their pa
 
 When one design remains and nothing remains to switch:
 
-1. Run `feasibility-reviewer` on it, with the level. Apply the clear fixes; ask the user at most 3 questions about simplifications and trade-offs.
-2. Record the decisions in the prototype's doc comment at the top of its `index.tsx`: what was decided, what was rejected and why. Record agreed domain changes in the plan when you're planning a ticket, otherwise in `docs/glossary.md`. Open a ticket when they ask.
+1. If running standalone (outside the `spec` skill), run `feasibility-reviewer` on it with the level, apply the clear fixes, and ask the user at most 3 questions about simplifications and trade-offs. When called from `spec`, skip `feasibility-reviewer`—`spec-reviewer` covers architecture and feasibility on the full spec.
+2. Record the decisions in the prototype's doc comment at the top of its `index.tsx`: what was decided, what was rejected and why. When called from `spec`, link `$APP_URL/dev/prototypes/<name>` and feed the settled decisions into the spec; otherwise record agreed domain changes in `docs/glossary.md` and open a ticket when asked.
 
 Brief every subagent with the user's decisions listed separately from your own choices, so it challenges the right things.
