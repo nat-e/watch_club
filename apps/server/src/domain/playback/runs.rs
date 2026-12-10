@@ -5,7 +5,7 @@
 //! A run starts early and throws its first segment away, so that the decoder and the audio encoder
 //! get what came before: the segments it keeps then hold the same frames, at the same times, as a
 //! run that started anywhere else. Their playlists make this work: every run cuts the video on the
-//! same Keyframes.
+//! same Keyframes, and every run of an Audio Track starts its audio on the same AAC frame grid.
 
 use std::{
     collections::VecDeque,
@@ -47,7 +47,7 @@ const ERROR_LINES: usize = 10;
 
 /// How the segments are made, which goes up whenever that changes, so that a server never serves
 /// the segments an older WatchClub left in the cache folder
-pub(super) const FORMAT_VERSION: u32 = 2;
+pub(super) const FORMAT_VERSION: u32 = 3;
 
 /// The margin that keeps a Keyframe on the right side of a cut, in seconds: less than a frame
 const CUT_MARGIN: f64 = 0.001;
@@ -57,6 +57,10 @@ const CUT_MARGIN: f64 = 0.001;
 /// players read as a huge number. The same offset on every run keeps the segments of any two runs
 /// on one timeline
 const STREAM_TIME_OFFSET: f64 = 10.0;
+
+/// How long an audio run reads before its own start, in seconds: longer than a frame of any
+/// source codec, so that its decoder holds samples from before the grid point it cuts at
+const AUDIO_LOOK_BEHIND: f64 = 0.5;
 
 /// The options of the fMP4 segments: fragments that hold the file's own times, with headers that
 /// every run writes the same way, so that players join the segments of any two runs.
@@ -294,12 +298,44 @@ impl RunPlan {
         self.segments.last_in_run(self.segment)
     }
 
-    /// Returns when the run starts reading the file, in seconds from its first frame: the start of
-    /// its first segment, which is a Keyframe.
+    /// Returns when the run's output starts, in seconds from the file's first frame: the start of
+    /// its first segment, which is a Keyframe. An audio run starts on the AAC frame grid instead,
+    /// which every run of the Audio Track shares.
     fn start_time(&self) -> f64 {
+        match self.output {
+            RunOutput::Audio => self.audio_start().seconds(),
+            RunOutput::CopiedVideo { .. } | RunOutput::EncodedVideo(_) => self.segment_start(),
+        }
+    }
+
+    /// Returns where an audio run starts its audio: the first grid point at or after its first
+    /// segment.
+    fn audio_start(&self) -> audio::FrameGridPoint {
+        audio::FrameGridPoint::at_or_after(self.segment_start())
+    }
+
+    /// Returns when the run's first segment starts, in seconds from the file's first frame, which
+    /// is a Keyframe.
+    fn segment_start(&self) -> f64 {
         self.segments
             .start(self.first_segment())
             .unwrap_or_default()
+    }
+
+    /// Returns where ffmpeg seeks in the file before reading, or None when it reads the file from
+    /// its start.
+    ///
+    /// An audio run seeks a little earlier than it starts, so that its decoder holds audio from
+    /// before the grid point its trim cuts at. Seeking to the file's own start would instead drop
+    /// the audio frame that straddles it, which puts the run's AAC frames off the grid.
+    fn seek_time(&self) -> Option<f64> {
+        match self.output {
+            RunOutput::Audio => {
+                let seek = self.start_time() - AUDIO_LOOK_BEHIND;
+                (seek > 0.0).then_some(seek)
+            }
+            RunOutput::CopiedVideo { .. } | RunOutput::EncodedVideo(_) => Some(self.start_time()),
+        }
     }
 
     /// Returns where ffmpeg cuts the segments, in seconds from the run's start: it counts its
@@ -483,8 +519,11 @@ fn input_arguments(plan: &RunPlan) -> Vec<OsString> {
     // Times counted from the file's first frame, as the Keyframes are: a file that starts at 1000
     // seconds, such as one cut out of a recording, would otherwise be cut elsewhere than its
     // playlists say. Keeping them makes the segments of every run one timeline
-    input.extend(arguments(["-copyts", "-start_at_zero", "-ss"]));
-    input.push(seconds(plan.start_time()).into());
+    input.extend(arguments(["-copyts", "-start_at_zero"]));
+    if let Some(seek) = plan.seek_time() {
+        input.push("-ss".into());
+        input.push(seconds(seek).into());
+    }
 
     input.push("-i".into());
     input.push(plan.file.clone().into_os_string());
@@ -600,10 +639,24 @@ fn output_arguments(plan: &RunPlan) -> Vec<OsString> {
             encoded.push(keyframes.into());
             encoded
         }
-        // The audio of a run starts on the frame of the file that holds its first segment's start,
-        // so two runs can differ by one frame of the file's audio, which players stitch over
         RunOutput::Audio => {
-            let mut aac = arguments(["-ar"]);
+            // Resampled, cut at the grid point the run starts on, then started exactly there, so
+            // that the AAC encoder frames it from that point as every other run of the track
+            // does. Starting it there also pads the silence before a file whose audio comes after
+            // its video, and steadies a track whose file times its frames in milliseconds
+            let start = plan.audio_start();
+            let mut aac = arguments(["-af"]);
+            aac.push(
+                format!(
+                    "aresample={rate},atrim=start={},aresample={rate}:first_pts={}",
+                    seconds(start.seconds()),
+                    start.samples(),
+                    rate = audio::SAMPLE_RATE,
+                )
+                .into(),
+            );
+
+            aac.push("-ar".into());
             aac.push(audio::SAMPLE_RATE.to_string().into());
             aac.extend(arguments(["-c:a", "aac", "-ac"]));
             aac.push(audio::CHANNELS.to_string().into());
@@ -672,9 +725,16 @@ mod tests {
         );
     }
 
+    /// The video the Original of a Media File is copied from.
+    fn copied_video() -> RunOutput {
+        RunOutput::CopiedVideo {
+            codec: "h264".to_owned(),
+        }
+    }
+
     #[test]
     fn cuts_the_segments_the_playlist_lists() {
-        let plan = plan(6, RunOutput::Audio);
+        let plan = plan(6, copied_video());
 
         let cuts = plan.cut_times();
 
@@ -687,12 +747,38 @@ mod tests {
     fn starts_on_the_keyframe_of_its_first_segment() {
         let segments = Segments::of_keyframes(&[0.0, 7.3, 14.0], Duration::from_secs(20));
 
-        let plan = plan_of(segments, 2, RunOutput::Audio);
+        let plan = plan_of(segments, 2, copied_video());
 
         assert!(
             (plan.start_time() - 7.3).abs() < 1e-9,
             "{}",
             plan.start_time()
         );
+        assert_eq!(plan.seek_time(), Some(plan.start_time()));
+    }
+
+    #[test]
+    fn starts_an_audio_run_on_the_aac_frame_grid() {
+        let segments = Segments::of_keyframes(&[0.0, 7.3, 14.0], Duration::from_secs(20));
+
+        let plan = plan_of(segments, 2, RunOutput::Audio);
+
+        let start = plan.start_time();
+        assert!(
+            (start - audio::FrameGridPoint::at_or_after(7.3).seconds()).abs() < 1e-9,
+            "{start}",
+        );
+        assert!(start >= 7.3, "{start} is at or after the Keyframe");
+        // It reads from before its start, so that its decoder holds the audio around it
+        assert_eq!(plan.seek_time(), Some(start - AUDIO_LOOK_BEHIND));
+    }
+
+    #[test]
+    fn reads_the_first_audio_run_from_the_file_start() {
+        let plan = plan(0, RunOutput::Audio);
+
+        assert_eq!(plan.start_time(), 0.0);
+        // Seeking to the file's start would drop the audio frame that straddles it
+        assert_eq!(plan.seek_time(), None);
     }
 }
