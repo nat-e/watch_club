@@ -81,12 +81,6 @@ const IGNORED_FOLDERS: &[&str] = &[
     ".grab",
 ];
 
-/// The files an import never brings in, whatever their extension
-const IGNORED_FILES: &[&str] = &["small.jpg", "albumart.jpg", "thumbs.db"];
-
-/// The extensions of the files an import never brings in
-const IGNORED_EXTENSIONS: &[&str] = &["bts", "sync"];
-
 /// The words that end the name of a sample, which isn't a Movie of its own
 const SAMPLE_NAMES: &[&str] = &["sample", "minta"];
 
@@ -591,16 +585,10 @@ fn imdb_id_in(text: &str) -> Option<String> {
     Some(found.as_str().to_lowercase())
 }
 
-/// Returns whether an import skips the file, such as a sample or a trailer.
-pub(super) fn is_ignored_file(file_name: &str) -> bool {
+/// Returns whether the video is a sample or an extra of the Movie it sits next to, such as a
+/// trailer, which an import leaves out: its name ends with a word that says so.
+pub(super) fn is_sample_or_extra(file_name: &str) -> bool {
     let name = file_name.to_lowercase();
-    if IGNORED_FILES.contains(&name.as_str())
-        || extension(file_name)
-            .is_some_and(|extension| IGNORED_EXTENSIONS.contains(&extension.as_str()))
-    {
-        return true;
-    }
-
     let stem = stem(&name);
     SAMPLE_NAMES
         .iter()
@@ -1151,11 +1139,10 @@ mod tests {
 
     #[test]
     fn skips_the_samples_and_extras_that_sit_next_to_a_movie() {
-        assert!(is_ignored_file("sample.mkv"));
-        assert!(is_ignored_file("The Matrix-trailer.mkv"));
-        assert!(is_ignored_file("The Matrix.sample.mkv"));
-        assert!(is_ignored_file("thumbs.db"));
-        assert!(!is_ignored_file("The Matrix (1999).mkv"));
+        assert!(is_sample_or_extra("sample.mkv"));
+        assert!(is_sample_or_extra("The Matrix-trailer.mkv"));
+        assert!(is_sample_or_extra("The Matrix.sample.mkv"));
+        assert!(!is_sample_or_extra("The Matrix (1999).mkv"));
     }
 
     #[test]
