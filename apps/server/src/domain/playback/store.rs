@@ -51,8 +51,7 @@ pub(super) struct MediaFileVideo {
     /// The Default Video Track, the one the Player plays
     pub(super) video_track: VideoTrack,
     pub(super) audio_tracks: Vec<AudioTrack>,
-    /// Those in its video and in its Subtitle Files, the Text Track Choices among them
-    pub(super) text_tracks: Vec<TextTrack>,
+    pub(super) text_track_choices: Vec<TextTrack>,
     /// The language its Content was made in, as an ISO 639-1 code, which the Preferred Audio Track
     /// falls back to
     pub(super) original_language: Option<String>,
@@ -236,8 +235,8 @@ pub(super) async fn read_media_file_video(
     let folder = PathBuf::from(file.folder);
     let video_path = folder.join(file.path);
     let text_tracks = read_text_tracks(db, media_file_id, &folder, &video_path).await?;
-    // Only its Text Track Choices go on: the Player neither offers nor streams the others
-    let text_tracks = tracks::text_track_choices(text_tracks, file.original_language.as_deref());
+    let text_track_choices =
+        tracks::text_track_choices(text_tracks, file.original_language.as_deref());
 
     Ok(Some(MediaFileVideo {
         path: video_path,
@@ -246,7 +245,7 @@ pub(super) async fn read_media_file_video(
         keyframe_times: file.keyframe_times,
         video_track,
         audio_tracks,
-        text_tracks,
+        text_track_choices,
         original_language: file.original_language,
     }))
 }

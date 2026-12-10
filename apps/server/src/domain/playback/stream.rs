@@ -125,9 +125,11 @@ impl StreamSource {
                     segments: video_segments(video),
                 })
             }
-            // Only a Text Track Choice has a stream, which is what the file's Text Tracks are
             StreamId::Subtitles { track } => {
-                let text = video.text_tracks.iter().find(|text| text.id == track)?;
+                let text = video
+                    .text_track_choices
+                    .iter()
+                    .find(|text| text.id == track)?;
                 Some(Self {
                     file: text.path.clone(),
                     stream_index: text.stream_index,

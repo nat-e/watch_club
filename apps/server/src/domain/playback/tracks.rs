@@ -59,14 +59,13 @@ pub(super) fn player_tracks(video: &MediaFileVideo, preferences: &UserPreference
         })
         .collect();
 
-    // A Media File only ever plays its Text Track Choices, so every Text Track it has is one
     let preferred_text = preferred_text_track(
-        &video.text_tracks,
+        &video.text_track_choices,
         preferences,
         audio_track_language(preferred_audio, original_language),
     );
     let mut subtitles: Vec<PlayerTrack> = video
-        .text_tracks
+        .text_track_choices
         .iter()
         .map(|track| PlayerTrack {
             stream: StreamId::Subtitles { track: track.id },
@@ -477,7 +476,7 @@ mod tests {
                 hdr_format: None,
             },
             audio_tracks: vec![track(1, Some(original_language))],
-            text_tracks: text_track_choices(text_tracks, Some(original_language)),
+            text_track_choices: text_track_choices(text_tracks, Some(original_language)),
             original_language: Some(original_language.to_owned()),
         }
     }
