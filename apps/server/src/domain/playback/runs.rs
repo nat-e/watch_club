@@ -250,9 +250,7 @@ async fn write_header(plan: &RunPlan, folder: &Path) -> anyhow::Result<()> {
     // One frame is enough for the header, which says what the stream holds, not what's in it
     let frames = match plan.output {
         RunOutput::Audio => arguments(["-frames:a", "1"]),
-        RunOutput::CopiedVideo { .. } | RunOutput::EncodedVideo(_) => {
-            arguments(["-frames:v", "1"])
-        }
+        RunOutput::CopiedVideo { .. } | RunOutput::EncodedVideo(_) => arguments(["-frames:v", "1"]),
     };
     let header_arguments = [
         input_arguments(plan),
