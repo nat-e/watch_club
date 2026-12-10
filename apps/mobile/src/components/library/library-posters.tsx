@@ -121,7 +121,8 @@ function PosterTile({content, width}: {content: LibraryContent; width: number}) 
       >
         <Poster image={content.poster} width={width} />
       </Pressable>
-      {/* Over the middle of the poster, which taps outside the button still open */}
+      {/* Over the middle of the poster, which taps beside the circle, or on one that has nothing
+          to do, still open */}
       <View
         pointerEvents="box-none"
         className="absolute inset-x-0 top-0 aspect-2/3 items-center justify-center"

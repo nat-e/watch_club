@@ -7,9 +7,11 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 import {
   type OfferAction,
+  type PlayOffer,
   type PlayOrRequest,
   type RequestableContent,
   type RequestedOffer,
+  type RequestOffer,
   usePlayOrRequest,
 } from '@watchclub/core/requests/requests';
 import {SymbolView} from 'expo-symbols';
@@ -55,6 +57,8 @@ export function PlayOrRequestButton({content}: {content: RequestableContent}) {
 /**
  * The same action in a circle, over a Content's poster: its symbol alone, and a ring around it
  * once the User follows its Content Request, as in the Phoenix app.
+ *
+ * A circle with nothing to do lets taps through to the poster under it, which opens the Content.
  */
 export function PlayOrRequestCircle({content}: {content: RequestableContent}) {
   const offer = usePlayOrRequest(content);
@@ -62,31 +66,58 @@ export function PlayOrRequestCircle({content}: {content: RequestableContent}) {
   if (offer.kind === 'requested') {
     return <ProgressRing offer={offer} />;
   }
+
+  // Without an action, such as Play until Users can play Media, it only shows what the Content
+  // offers
   const {action} = offer;
+  if (action === null) {
+    return (
+      <View
+        pointerEvents="none"
+        accessibilityRole="button"
+        accessibilityLabel={offer.labelWithTitle}
+        accessibilityState={{disabled: true}}
+      >
+        <ActionCircle offer={offer} content={content} />
+      </View>
+    );
+  }
+
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={offer.labelWithTitle}
-      accessibilityState={{disabled: action === null}}
-      disabled={action === null}
-      onPress={
-        action === null
-          ? undefined
-          : () => {
-              sendRequest(action);
-            }
-      }
-      // On the screen's background, so the poster doesn't show through it while it's disabled
+      onPress={() => {
+        sendRequest(action);
+      }}
+      className="rounded-full active:opacity-70"
+    >
+      <ActionCircle offer={offer} content={content} />
+    </Pressable>
+  );
+}
+
+/** The circle itself: the action's symbol on its fill, faded when the action isn't there. */
+function ActionCircle({
+  offer,
+  content,
+}: {
+  offer: PlayOffer | RequestOffer;
+  content: RequestableContent;
+}) {
+  return (
+    // On the screen's background, so the poster doesn't show through the faded fill
+    <View
       style={{width: CIRCLE_SIZE, height: CIRCLE_SIZE}}
-      className="items-center justify-center rounded-full bg-background active:opacity-70"
+      className="items-center justify-center rounded-full bg-background"
     >
       <View
         style={{width: CIRCLE_SIZE, height: CIRCLE_SIZE}}
-        className={`items-center justify-center rounded-full bg-primary ${action === null ? 'opacity-40' : ''}`}
+        className={`items-center justify-center rounded-full bg-primary ${offer.action === null ? 'opacity-40' : ''}`}
       >
         <ActionSymbol offer={offer} content={content} />
       </View>
-    </Pressable>
+    </View>
   );
 }
 
@@ -190,6 +221,8 @@ function ProgressRing({offer}: {offer: RequestedOffer}) {
 
   return (
     <View
+      // It has nothing to do: a tap on it opens the Content, as one on the poster around it does
+      pointerEvents="none"
       accessible
       accessibilityRole={isStuck ? 'image' : 'progressbar'}
       accessibilityLabel={offer.labelWithTitle}
