@@ -4,7 +4,7 @@ Requests lets Users ask for a Movie, a TV Show or a Book that isn't in the Libra
 
 ## Request Content
 
-A User requests a Movie, a TV Show or a Book from its page, and becomes a Request Subscriber of its Content Request, which the first User to request it creates. A new Content Request queues a job that asks every Radarr Source to download the Movie, every Sonarr Source the whole TV Show, or every Chaptarr Source the Book's ebook, and tries again when one fails, such as when Sonarr doesn't know the TV Show, or while Chaptarr prepares a new author. Sonarr finds the TV Show by its TMDB ID. Chaptarr lists every Book of its authors, so it monitors and searches for a requested Book it lists without a file. The mobile app works the same way.
+A User requests a Movie, a TV Show or a Book from its page, and becomes a Request Subscriber of its Content Request, which the first User to request it creates. A new Content Request queues a job that asks every Radarr Source to download the Movie, every Sonarr Source the whole TV Show, or every Chaptarr Source the Book's ebook, and tries again for about a day when one fails, such as when Sonarr doesn't know the TV Show yet, or while Chaptarr prepares a new author. Sonarr finds the TV Show by its TMDB ID. Chaptarr lists every Book of its authors, so it monitors and searches for a requested Book it lists without a file. The mobile app works the same way.
 
 ```mermaid
 sequenceDiagram
