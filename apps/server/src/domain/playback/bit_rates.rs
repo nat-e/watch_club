@@ -36,7 +36,7 @@ impl BitRates {
 
     /// Returns what two streams need together, such as a Quality's video and the audio it plays
     /// with.
-    pub(super) const fn and(self, other: Self) -> Self {
+    pub(super) const fn plus(self, other: Self) -> Self {
         Self {
             peak: self.peak.saturating_add(other.peak),
             average: self.average.saturating_add(other.average),
@@ -113,8 +113,8 @@ fn peak_bit_rate(segments: &Segments, segment_bytes: &[i64]) -> Option<i64> {
         let run_starts = segments.start(first).unwrap_or_default();
         let mut bytes = 0_i64;
 
-        for number in first..segments.count() {
-            bytes = bytes.saturating_add(segment_bytes.get(number).copied().unwrap_or_default());
+        for (number, segment) in segment_bytes.iter().enumerate().skip(first) {
+            bytes = bytes.saturating_add(*segment);
             let seconds = segments.end(number) - run_starts;
             if seconds > LONGEST_PEAK_RUN * target_duration {
                 break;

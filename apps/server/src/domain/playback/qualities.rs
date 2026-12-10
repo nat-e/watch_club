@@ -102,7 +102,7 @@ pub(super) fn qualities(video: &MediaFileVideo) -> Vec<Quality> {
             width: video_track.width,
             height: video_track.height,
             codecs: original.codecs.clone(),
-            bandwidth: original_bit_rates(video).and(BitRates::steady(audio::BIT_RATE)),
+            bandwidth: original_bit_rates(video).plus(BitRates::steady(audio::BIT_RATE)),
             video: VideoOutput::Copy,
         });
     }
@@ -110,7 +110,7 @@ pub(super) fn qualities(video: &MediaFileVideo) -> Vec<Quality> {
     // Devices that don't decode the Original need H.264: the one Quality every player reads. It
     // keeps the Original's height, up to 1080p, and twice its bit rate keeps its detail
     let plays_as_h264 = original.is_some() && video_track.codec == "h264";
-    let tallest_encoded_height = if plays_as_h264 {
+    let tallest_h264_height = if plays_as_h264 {
         video_track.height
     } else {
         let height = video_track.height.min(MAX_ENCODED_HEIGHT);
@@ -123,7 +123,7 @@ pub(super) fn qualities(video: &MediaFileVideo) -> Vec<Quality> {
 
     // The lower Qualities, which a player switches down to when its connection slows
     for (height, bit_rate) in LOWER_QUALITIES {
-        if height < tallest_encoded_height {
+        if height < tallest_h264_height {
             qualities.push(encoded(video_track, height, bit_rate));
         }
     }
@@ -142,7 +142,7 @@ fn encoded(video_track: &VideoTrack, height: i32, bit_rate: i64) -> Quality {
         height,
         codecs: Some(format!("avc1.6400{level:02x}")),
         // What its encoder caps it at, which x264 holds it under
-        bandwidth: BitRates::steady(bit_rate).and(BitRates::steady(audio::BIT_RATE)),
+        bandwidth: BitRates::steady(bit_rate).plus(BitRates::steady(audio::BIT_RATE)),
         video: VideoOutput::Encode(EncodedVideo {
             width,
             height,
