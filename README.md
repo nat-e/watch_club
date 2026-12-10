@@ -24,7 +24,7 @@ docker run --detach --publish 4000:4000 \
   ghcr.io/nat-e/watch_club:rust
 ```
 
-The volume holds the pieces of video the Player streams, which WatchClub keeps for 30 minutes: give it a few gigabytes, as [docs/playback/streaming.md](docs/playback/streaming.md) explains.
+The volume holds the pieces of video the Player streams, which WatchClub keeps for 30 minutes: give it a few gigabytes, more for 4K, as [docs/playback/streaming.md](docs/playback/streaming.md) explains.
 
 Database migrations run on start.
 

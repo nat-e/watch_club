@@ -17,7 +17,7 @@ processes:
     command: cargo run
     environment:
       # This worktree's cache of the segments it makes for the Player, which `process-compose down`
-      # leaves behind and the next start empties
+      # leaves behind: the next start keeps them, minus what its runs left half-written
       - "CACHE_DIR=../../tmp/cache"
     depends_on:
       database:
