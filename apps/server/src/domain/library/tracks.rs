@@ -159,7 +159,9 @@ pub(in crate::domain::library) async fn read_video(path: &Path) -> anyhow::Resul
 
 /// Returns whether the file is a video an import brings in, from its name: the three formats whose
 /// index gives the Keyframes a Player cuts at, which `keyframes` reads.
-pub(in crate::domain) fn imports_video(file_name: &str) -> bool {
+///
+/// `media_files::imports_file` answers it for every Media Type, which is what the Sources ask.
+pub(in crate::domain::library) fn imports_video(file_name: &str) -> bool {
     extension(file_name)
         .and_then(|extension| keyframes::Container::of_extension(&extension))
         .is_some()

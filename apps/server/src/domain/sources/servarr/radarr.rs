@@ -23,7 +23,7 @@ use crate::{
 };
 
 /// Returns the import candidates of the Radarr Source: the files of its Movies in its root folder
-/// and on its quality profile, in a format WatchClub imports, with their paths relative to it.
+/// and on its quality profile, with their paths relative to it.
 ///
 /// Radarr lists the Movies it knows, downloaded or not, with no paging, so the whole library comes
 /// in one call, without the images.
@@ -41,23 +41,15 @@ pub(super) async fn list_import_candidates(
         .await
         .context("failed to list the Movies of the Source's Radarr")?;
 
-    let candidates: Vec<_> = movies
+    Ok(movies
         .into_iter()
         .filter_map(|movie| movie.into_candidate(configuration))
-        .collect();
-    tracing::event!(
-        name: "sources.radarr.listed",
-        Level::INFO,
-        import.candidates = candidates.len(),
-        "listed the files of the Source's Radarr",
-    );
-
-    Ok(candidates)
+        .collect())
 }
 
 /// Returns the files of the Movies with these Radarr IDs as import candidates of the Radarr
-/// Source, as `list_import_candidates` lists them. Leaves out the Movies Radarr doesn't have, the
-/// files that aren't the Source's, and those in a format WatchClub doesn't import.
+/// Source, as `list_import_candidates` lists them. Leaves out the Movies Radarr doesn't have, and
+/// the files that aren't the Source's.
 ///
 /// Radarr has no call that reads several Movies by ID, so it reads one per call.
 pub(super) async fn list_movie_candidates(
@@ -187,11 +179,9 @@ struct RadarrMovieFile {
 }
 
 impl RadarrMovie {
-    /// Returns the Movie's file as an import candidate of the Source, or None when it has none,
-    /// when it isn't the Source's, or when it isn't a video WatchClub imports: Radarr downloads
-    /// the Movie to another root folder or on another quality profile, keeps its file outside the
-    /// root folder, where WatchClub doesn't look, or downloads it in a format the Library doesn't
-    /// read, such as a MOV.
+    /// Returns the Movie's file as an import candidate of the Source, or None when it has none, or
+    /// when it isn't the Source's: Radarr downloads the Movie to another root folder or on another
+    /// quality profile, or keeps its file outside the root folder, where WatchClub doesn't look.
     fn into_candidate(
         self,
         configuration: &CommonServarrConfiguration,
@@ -203,9 +193,6 @@ impl RadarrMovie {
         }
         let path = self.movie_file.as_ref()?.path.as_deref()?;
         let path = configuration.relative_path(path)?;
-        if !super::is_imported_video(path) {
-            return None;
-        }
 
         Some(ServarrImportCandidate {
             item_id: self.id,

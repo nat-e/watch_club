@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use anyhow::{Context, bail};
 use sqlx_otel::QueryAnnotateExt;
+use tracing::Level;
 
 use super::{
     DownloadState, ServarrAppKind, ServarrConfiguration, ServarrItemId, chaptarr, radarr, sonarr,
@@ -15,10 +16,13 @@ use crate::{
     db::Pool,
     domain::{
         contents::ExternalContentId,
-        library::media_files::ImportCandidate,
+        library::media_files::{self, ImportCandidate},
         sources::{self, Source, SourceId},
     },
-    utils::encryption::{EncryptedSecret, EncryptionKey},
+    utils::{
+        encryption::{EncryptedSecret, EncryptionKey},
+        filesystem::file_name,
+    },
 };
 
 /// The Automation App of a Source, with its Source Configuration and its API key, decrypted, which
@@ -89,10 +93,10 @@ impl ServarrApp {
     }
 
     /// Returns the files the app has for the Source as import candidates, with their paths
-    /// relative to its root folder.
+    /// relative to its root folder, leaving out those an import doesn't bring in.
     #[tracing::instrument(skip_all, fields(source.id = %self.source_id, servarr.app = self.kind().name()))]
     pub async fn list_import_candidates(&self) -> anyhow::Result<Vec<ServarrImportCandidate>> {
-        match &self.configuration {
+        let listed = match &self.configuration {
             ServarrConfiguration::Radarr(common) => {
                 radarr::list_import_candidates(&self.api, common).await
             }
@@ -105,7 +109,16 @@ impl ServarrApp {
             ServarrConfiguration::Chaptarr { common, .. } => {
                 chaptarr::list_import_candidates(&self.api, common).await
             }
-        }
+        }?;
+
+        let candidates = self.files_an_import_brings_in(listed);
+        tracing::event!(
+            name: "sources.servarr.listed",
+            Level::INFO,
+            import.candidates = candidates.len(),
+            "listed the files of the Source's app",
+        );
+        Ok(candidates)
     }
 
     /// Returns the files the app has for the Content with these app IDs, such as requested Content
@@ -116,7 +129,7 @@ impl ServarrApp {
         &self,
         item_ids: &[ServarrItemId],
     ) -> anyhow::Result<Vec<ServarrImportCandidate>> {
-        match &self.configuration {
+        let listed = match &self.configuration {
             ServarrConfiguration::Radarr(common) => {
                 radarr::list_movie_candidates(&self.api, common, item_ids).await
             }
@@ -126,7 +139,24 @@ impl ServarrApp {
             ServarrConfiguration::Sonarr(_) | ServarrConfiguration::Sportarr(_) => {
                 bail!("{} doesn't download requested Content", self.kind().name())
             }
-        }
+        }?;
+
+        Ok(self.files_an_import_brings_in(listed))
+    }
+
+    /// Returns the candidates whose file an import brings in, which the Library decides from its
+    /// name: an app downloads a Content in whatever format it finds, and lists them all the same.
+    fn files_an_import_brings_in(
+        &self,
+        candidates: Vec<ServarrImportCandidate>,
+    ) -> Vec<ServarrImportCandidate> {
+        let media_type = self.kind().media_type();
+        candidates
+            .into_iter()
+            .filter(|listed| {
+                media_files::imports_file(media_type, file_name(&listed.candidate.path))
+            })
+            .collect()
     }
 
     /// Has the app download the Content, or keep the one it has, and returns its ID of it: Radarr

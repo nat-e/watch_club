@@ -117,8 +117,7 @@ struct SonarrEpisodeFile {
 impl SonarrSeries {
     /// Returns the files of the series' episodes as import candidates of the Source, each once with
     /// the episodes it holds, in watching order. It leaves out those Sonarr keeps outside the root
-    /// folder, where WatchClub doesn't look, and those that aren't a video WatchClub imports, such
-    /// as an MPEG-TS recording.
+    /// folder, where WatchClub doesn't look.
     fn into_candidates(
         self,
         episodes: Vec<SonarrEpisode>,
@@ -131,7 +130,6 @@ impl SonarrSeries {
                 .as_ref()
                 .and_then(|file| file.path.as_deref())
                 .and_then(|path| configuration.relative_path(path))
-                .filter(|path| super::is_imported_video(path))
             else {
                 continue;
             };

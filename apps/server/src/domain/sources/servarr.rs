@@ -35,10 +35,7 @@ use super::{Source, SourceId, SourceType, UpdateSourceError};
 use crate::{
     api_client::{ApiCredentialsError, ApiUrl, ApiUrlError, HttpClient},
     db::Pool,
-    domain::{
-        contents::{ContentType, MediaType},
-        library::tracks,
-    },
+    domain::contents::{ContentType, MediaType},
     utils::{
         encryption::{EncryptedSecret, EncryptionKey},
         filesystem::AbsoluteFolder,
@@ -521,14 +518,6 @@ pub async fn test_saved_connection(
         None => decrypt_api_key(encryption_key, &saved.api_key_encrypted)?,
     };
     Ok(test_connection(http_client, app, url, &api_key).await?)
-}
-
-/// Returns whether the file at this path, which an app lists for its Source, is a video an import
-/// brings in: an app downloads a Content in whatever format it finds, and lists them all the same,
-/// where WatchClub imports the formats the Library reads the Keyframes of.
-fn is_imported_video(path: &str) -> bool {
-    let file_name = path.rsplit_once('/').map_or(path, |(_, name)| name);
-    tracks::imports_video(file_name)
 }
 
 /// Returns the saved API key, decrypted to call the app. Refuses it when another key encrypted it,

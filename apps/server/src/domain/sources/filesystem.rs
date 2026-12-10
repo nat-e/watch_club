@@ -18,10 +18,7 @@ use crate::{
     db::Pool,
     domain::{
         contents::{MediaType, matching::MediaIdentity},
-        library::{
-            media_files::{self, ImportCandidate},
-            tracks,
-        },
+        library::media_files::{self, ImportCandidate},
     },
     utils::filesystem::AbsoluteFolder,
 };
@@ -87,8 +84,9 @@ pub async fn update(
 /// How a Filesystem Source finds the files of its Media Type in its folder.
 #[derive(Clone, Copy)]
 struct FileRules {
-    /// Whether it brings in the file, from its name
-    takes: fn(&str) -> bool,
+    /// Whether an import skips the file by its name, though the Library imports its format, such
+    /// as a video's sample or extra
+    skips: fn(&str) -> bool,
     /// What a file's path says of its Media, from the Source's folder and the file's path
     identify: fn(&Path, &Path) -> MediaIdentity,
 }
@@ -105,40 +103,43 @@ pub(super) async fn list_import_candidates(
     folder: &Path,
     media_type: MediaType,
 ) -> anyhow::Result<Vec<ImportCandidate>> {
-    let is_video_file = |name: &str| tracks::imports_video(name) && !naming::is_ignored_file(name);
     let rules = match media_type {
         MediaType::Movie => FileRules {
-            takes: is_video_file,
+            skips: naming::is_ignored_file,
             identify: |_, path| MediaIdentity::Movie(naming::movie_identity(path)),
         },
         MediaType::TvShowEpisode => FileRules {
-            takes: is_video_file,
+            skips: naming::is_ignored_file,
             identify: |folder, path| {
                 MediaIdentity::TvShowEpisodes(naming::tv_show_episodes_identity(folder, path))
             },
         },
         MediaType::SportsEvent => FileRules {
-            takes: is_video_file,
+            skips: naming::is_ignored_file,
             identify: |_, path| MediaIdentity::SportsEvent(naming::sports_event_identity(path)),
         },
         // Not the rules that skip a video's samples and extras by name, which would skip Books
         // such as The Other
         MediaType::Ebook => FileRules {
-            takes: media_files::is_supported_ebook,
+            skips: |_| false,
             identify: |folder, path| MediaIdentity::Ebook(naming::book_identity(folder, path)),
         },
     };
 
     let folder = folder.to_owned();
     // Reading a folder blocks, and a large Library has thousands of them
-    tokio::task::spawn_blocking(move || walk_folder(&folder, rules))
+    tokio::task::spawn_blocking(move || walk_folder(&folder, media_type, rules))
         .await
         .context("failed to list the Source's folder")?
 }
 
-/// Walks the folder, which blocks, and returns the files in it that the rules take, in path order,
-/// with what they read of their Media from the folder and their path.
-fn walk_folder(folder: &Path, rules: FileRules) -> anyhow::Result<Vec<ImportCandidate>> {
+/// Walks the folder, which blocks, and returns the files in it that an import brings in, in path
+/// order, with what they read of their Media from the folder and their path.
+fn walk_folder(
+    folder: &Path,
+    media_type: MediaType,
+    rules: FileRules,
+) -> anyhow::Result<Vec<ImportCandidate>> {
     let mut candidates = Vec::new();
     let mut entries = WalkDir::new(folder)
         .follow_links(false)
@@ -185,7 +186,8 @@ fn walk_folder(folder: &Path, rules: FileRules) -> anyhow::Result<Vec<ImportCand
         // A symlink can lead anywhere, such as back into the folder
         let is_taken = entry.file_type().is_file()
             && !naming::is_hidden_or_trickplay(name)
-            && (rules.takes)(name);
+            && media_files::imports_file(media_type, name)
+            && !(rules.skips)(name);
         if !is_taken {
             continue;
         }

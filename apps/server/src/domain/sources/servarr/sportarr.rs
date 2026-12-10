@@ -3,7 +3,6 @@
 use anyhow::Context;
 use jiff::civil::Date;
 use serde::Deserialize;
-use tracing::Level;
 
 use super::{CommonServarrConfiguration, LIBRARY_TIMEOUT, ServarrImportCandidate, ServarrItemId};
 use crate::{
@@ -33,19 +32,11 @@ pub(super) async fn list_import_candidates(
         .await
         .context("failed to list the Sports Events of the Source's Sportarr")?;
 
-    let candidates: Vec<_> = events
+    Ok(events
         .into_iter()
         .filter(|event| event.quality_profile_id == Some(configuration.quality_profile.id))
         .flat_map(|event| event.into_candidates(configuration))
-        .collect();
-    tracing::event!(
-        name: "sources.sportarr.listed",
-        Level::INFO,
-        import.candidates = candidates.len(),
-        "listed the files of the Source's Sportarr",
-    );
-
-    Ok(candidates)
+        .collect())
 }
 
 /// A Sports Event of a Sportarr library, from `GET /api/events`.
@@ -83,8 +74,8 @@ struct SportarrEventFile {
 
 impl SportarrEvent {
     /// Returns the event's files as import candidates of the Source, each with the Part it holds.
-    /// It leaves out those Sportarr parks, those it keeps outside the root folder, where WatchClub
-    /// doesn't look, and those that aren't a video WatchClub imports, such as an MPEG-TS recording.
+    /// It leaves out those Sportarr parks, and those it keeps outside the root folder, where
+    /// WatchClub doesn't look.
     fn into_candidates(
         self,
         configuration: &CommonServarrConfiguration,
@@ -109,9 +100,6 @@ impl SportarrEvent {
             .filter(|file| !file.is_parked)
             .filter_map(|file| {
                 let path = configuration.relative_path(file.file_path.as_deref()?)?;
-                if !super::is_imported_video(path) {
-                    return None;
-                }
                 // Sportarr numbers the whole event 0, its "Full Event", when it numbers it at all
                 let part =
                     file.part_number
