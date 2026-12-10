@@ -205,7 +205,7 @@ pub(super) async fn read_held_parts(
 pub(super) async fn read_episodes_around(
     db: &Pool,
     media_id: MediaId,
-    media_files_playing: &[MediaFileId],
+    media_file_ids_playing: &[MediaFileId],
 ) -> anyhow::Result<EpisodesAround> {
     let episodes = sqlx::query_as!(
         EpisodesAround,
@@ -249,7 +249,7 @@ pub(super) async fn read_episodes_around(
         WHERE previous_episode.id = $1
         "#,
         media_id as MediaId,
-        media_files_playing as &[MediaFileId],
+        media_file_ids_playing as &[MediaFileId],
     )
     .with_operation("SELECT", "media")
     .fetch_optional(db)

@@ -162,11 +162,11 @@ pub async fn get_playback(
     let media_files = media_files_to_play(&held_parts);
 
     // The Episodes the Player moves to, which depend on what the files playing already hold
-    let media_files_playing: Vec<MediaFileId> = media_files
+    let media_file_ids_playing: Vec<MediaFileId> = media_files
         .iter()
         .map(|media_file| media_file.media_file_id)
         .collect();
-    let episodes_around = store::read_episodes_around(db, media_id, &media_files_playing).await?;
+    let episodes_around = store::read_episodes_around(db, media_id, &media_file_ids_playing).await?;
 
     Ok(Playback {
         content: PlaybackContent {
