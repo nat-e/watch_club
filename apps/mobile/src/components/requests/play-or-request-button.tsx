@@ -5,65 +5,115 @@ import {
   shapes,
   background as swiftUiBackground,
 } from '@expo/ui/swift-ui/modifiers';
-import {useMutation, useQuery} from '@tanstack/react-query';
-import type {Content, ContentRequestStatus, RecommendedContent} from '@watchclub/api';
-import {usePlayLabel} from '@watchclub/core/contents/content';
 import {
-  availabilityQuery,
-  contentRequestMutation,
-  downloadedPercent,
-  useRequestSentMessage,
-  useRequestStatusWords,
+  type PlayOrRequest,
+  type RequestableContent,
+  type RequestedOffer,
+  type RequestMessage,
+  usePlayOrRequest,
 } from '@watchclub/core/requests/requests';
+import {SymbolView} from 'expo-symbols';
 import {useTranslation} from 'react-i18next';
-import {Text, View} from 'react-native';
+import {Pressable, Text, View} from 'react-native';
+import {Circle, Svg} from 'react-native-svg';
 import {toast} from 'sonner-native';
 import {useCSSVariable} from 'uniwind';
 import {Host} from '@/components/host';
 import {RequestStatusSymbol} from '@/components/requests/request-status';
 
+/** The circle a poster shows, in points, the ring around it, and the symbol inside it */
+const CIRCLE_SIZE = 44;
+const RING_WIDTH = 3;
+const SYMBOL_SIZE = 20;
+
 /**
  * A Content's main action on its screen and in its Conversations: Play once it's in the Library, or
  * Read for a Book, disabled until Users can play or read it, Request while the User can request it,
- * or the status of the Content Request they follow. Request stays disabled while it loads, and for
- * the Content Types that can't be requested yet.
+ * or how far the Content Request they follow got.
  */
-export function PlayOrRequestButton({content}: {content: Content | RecommendedContent}) {
-  const {t} = useTranslation('core');
-  const {data: availability} = useQuery(availabilityQuery(content.id));
-  const request = useMutation(contentRequestMutation);
-  const playLabel = usePlayLabel(content.content_type);
-  const requestSentMessage = useRequestSentMessage(content.title, content.content_type);
+export function PlayOrRequestButton({content}: {content: RequestableContent}) {
+  const offer = usePlayOrRequest(content);
 
-  switch (availability?.kind) {
-    case 'requested':
-      return <RequestProgress title={content.title} status={availability.status} />;
-    case 'in_library':
-      return <MainButton label={playLabel} />;
-    case 'requestable':
-      return (
-        <MainButton
-          label={t($ => $.core.contents.request)}
-          onPress={
-            request.isPending
-              ? undefined
-              : () => {
-                  request.mutate(content.id, {
-                    onSuccess: () => {
-                      toast.success(requestSentMessage);
-                    },
-                    onError: () => {
-                      toast.error(t($ => $.core.contents.requestFailed));
-                    },
-                  });
-                }
-          }
-        />
-      );
-    case 'unrequestable':
-    case undefined:
-      return <MainButton label={t($ => $.core.contents.request)} />;
+  if (offer.kind === 'requested') {
+    return <RequestProgress offer={offer} />;
   }
+  // Play stays disabled until Users can play Media
+  const request = offer.kind === 'request' ? offer.request : null;
+  return (
+    <MainButton
+      label={offer.label}
+      onPress={
+        request === null
+          ? undefined
+          : () => {
+              sendRequest(request);
+            }
+      }
+    />
+  );
+}
+
+/**
+ * The same action in a circle, over a Content's poster: its symbol alone, and a ring around it
+ * once the User follows its Content Request, as in the Phoenix app.
+ */
+export function PlayOrRequestCircle({content}: {content: RequestableContent}) {
+  const offer = usePlayOrRequest(content);
+
+  if (offer.kind === 'requested') {
+    return <ProgressRing offer={offer} />;
+  }
+  const request = offer.kind === 'request' ? offer.request : null;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={offer.labelWithTitle}
+      accessibilityState={{disabled: request === null}}
+      disabled={request === null}
+      onPress={
+        request === null
+          ? undefined
+          : () => {
+              sendRequest(request);
+            }
+      }
+      // On the screen's background, so the poster doesn't show through it while it's disabled
+      style={{width: CIRCLE_SIZE, height: CIRCLE_SIZE}}
+      className="items-center justify-center rounded-full bg-background active:opacity-70"
+    >
+      <View
+        style={{width: CIRCLE_SIZE, height: CIRCLE_SIZE}}
+        className={`items-center justify-center rounded-full bg-primary ${request === null ? 'opacity-40' : ''}`}
+      >
+        <ActionSymbol offer={offer} content={content} />
+      </View>
+    </Pressable>
+  );
+}
+
+/** Play, Read or Request, as the platform's symbol. */
+function ActionSymbol({offer, content}: {offer: PlayOrRequest; content: RequestableContent}) {
+  const primaryForeground = String(useCSSVariable('--color-primary-foreground'));
+  const symbol = () => {
+    if (offer.kind !== 'play') {
+      return {ios: 'arrow.down', android: 'download'} as const;
+    }
+    return content.content_type === 'book'
+      ? ({ios: 'book', android: 'book_2'} as const)
+      : ({ios: 'play.fill', android: 'play_arrow'} as const);
+  };
+  return <SymbolView name={symbol()} tintColor={primaryForeground} size={SYMBOL_SIZE} />;
+}
+
+/** Requests the Content, and tells the User that it's on its way or that it failed. */
+function sendRequest(request: () => Promise<RequestMessage>): void {
+  void request().then(({isSent, text}) => {
+    if (isSent) {
+      toast.success(text);
+    } else {
+      toast.error(text);
+    }
+  });
 }
 
 /** The platform's filled button, as wide as the screen's content, and disabled without `onPress`. */
@@ -96,34 +146,93 @@ function MainButton({label, onPress}: {label: string; onPress?: () => void}) {
  * over a pink fill from the left, its percentage while it downloads and full once it's almost
  * ready, as in the Phoenix app.
  */
-function RequestProgress({title, status}: {title: string; status: ContentRequestStatus}) {
-  const {t} = useTranslation('core');
-  const statusWords = useRequestStatusWords();
+function RequestProgress({offer}: {offer: RequestedOffer}) {
   const foreground = String(useCSSVariable('--color-foreground'));
-  const words = statusWords(status);
-  const percent = status.kind === 'importing' ? 100 : downloadedPercent(status);
   return (
     <View
       accessible
-      accessibilityLabel={t($ => $.core.contents.requestStatus, {title, status: words})}
+      accessibilityLabel={offer.labelWithTitle}
       className="h-12 w-full max-w-sm justify-center overflow-hidden rounded-full border border-primary-border bg-primary-subtle px-cluster"
     >
-      {percent !== null && (
+      {offer.percent !== null && (
         <View
           className="absolute inset-y-0 left-0 bg-primary-ring"
-          style={{width: `${percent}%`}}
+          style={{width: `${offer.percent}%`}}
         />
       )}
       <View className="flex-row items-center justify-center gap-related">
         <RequestStatusSymbol
-          status={status}
+          status={offer.status}
           size={20}
-          color={status.kind === 'failed' ? undefined : foreground}
+          color={offer.status.kind === 'failed' ? undefined : foreground}
         />
-        <Text className="shrink text-base font-semibold text-foreground" numberOfLines={1}>
-          {words}
+        <Text className="shrink font-semibold text-base text-foreground" numberOfLines={1}>
+          {offer.words}
         </Text>
       </View>
+    </View>
+  );
+}
+
+/**
+ * How far the Content Request got, over a poster: its percentage in a ring while a Source
+ * downloads it, full once it's almost ready, and its symbol in a grey circle once it's stuck.
+ */
+function ProgressRing({offer}: {offer: RequestedOffer}) {
+  const {t} = useTranslation('core');
+  const [border, primary] = useCSSVariable(['--color-input', '--color-primary']).map(value =>
+    String(value),
+  );
+  const {percent, status, isStuck} = offer;
+  const radius = (CIRCLE_SIZE - RING_WIDTH) / 2;
+  const circumference = 2 * Math.PI * radius;
+
+  return (
+    <View
+      accessible
+      accessibilityRole={isStuck ? 'image' : 'progressbar'}
+      accessibilityLabel={offer.labelWithTitle}
+      accessibilityValue={
+        isStuck || percent === null ? undefined : {min: 0, max: 100, now: percent}
+      }
+      style={{width: CIRCLE_SIZE, height: CIRCLE_SIZE}}
+      className={`items-center justify-center rounded-full ${isStuck ? 'bg-secondary' : 'bg-background'}`}
+    >
+      {isStuck || status.kind !== 'downloading' ? (
+        <RequestStatusSymbol status={status} size={SYMBOL_SIZE} />
+      ) : (
+        <Text className="font-semibold text-foreground text-xs">
+          {t($ => $.core.contents.percent, {percent: status.percent})}
+        </Text>
+      )}
+      {!isStuck && (
+        <Svg
+          width={CIRCLE_SIZE}
+          height={CIRCLE_SIZE}
+          style={{position: 'absolute', transform: [{rotate: '-90deg'}]}}
+        >
+          <Circle
+            cx={CIRCLE_SIZE / 2}
+            cy={CIRCLE_SIZE / 2}
+            r={radius}
+            fill="none"
+            stroke={border}
+            strokeWidth={RING_WIDTH}
+          />
+          {percent !== null && percent > 0 && (
+            <Circle
+              cx={CIRCLE_SIZE / 2}
+              cy={CIRCLE_SIZE / 2}
+              r={radius}
+              fill="none"
+              stroke={primary}
+              strokeWidth={RING_WIDTH}
+              strokeLinecap="round"
+              strokeDasharray={`${(circumference * percent) / 100} ${circumference}`}
+            />
+          )}
+        </Svg>
+      )}
     </View>
   );
 }
