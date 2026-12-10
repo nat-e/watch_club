@@ -21,6 +21,7 @@ mod tracks;
 
 use std::collections::BTreeSet;
 
+use anyhow::Context;
 use serde::Serialize;
 use utoipa::ToSchema;
 
@@ -155,10 +156,12 @@ pub async fn get_playback(
     media_id: MediaId,
     locale: Locale,
 ) -> Result<Playback, GetPlaybackError> {
-    let media = store::read_media(db, media_id, locale)
+    let mut snapshot = store::begin_snapshot(db).await?;
+
+    let media = store::read_media(&mut snapshot, media_id, locale)
         .await?
         .ok_or(GetPlaybackError::NotInLibrary)?;
-    let held_parts = store::read_held_parts(db, media_id).await?;
+    let held_parts = store::read_held_parts(&mut snapshot, media_id).await?;
     let media_files = media_files_to_play(&held_parts);
 
     // The Episodes the Player moves to, which depend on what the files playing already hold
@@ -166,7 +169,13 @@ pub async fn get_playback(
         .iter()
         .map(|media_file| media_file.media_file_id)
         .collect();
-    let episodes_around = store::read_episodes_around(db, media_id, &media_file_ids_playing).await?;
+    let episodes_around =
+        store::read_episodes_around(&mut snapshot, media_id, &media_file_ids_playing).await?;
+
+    snapshot
+        .commit()
+        .await
+        .context("failed to end the snapshot of what the Player plays")?;
 
     Ok(Playback {
         content: PlaybackContent {

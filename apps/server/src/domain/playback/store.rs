@@ -11,7 +11,7 @@ use sqlx_otel::QueryAnnotateExt;
 
 use super::{stream_path::TrackId, tracks};
 use crate::{
-    db::Pool,
+    db::{Pool, Transaction},
     domain::{
         accounts::preferences::Locale,
         contents::{ContentId, ExternalContentId, MediaId},
@@ -121,10 +121,23 @@ pub(super) struct TextTrack {
     pub(super) is_sdh: bool,
 }
 
+/// Starts the transaction the reads of a Playback share, so that they all see the same database:
+/// an import could otherwise add a Media File between them, and the Episodes around would disagree
+/// with the files playing.
+pub(super) async fn begin_snapshot(db: &Pool) -> anyhow::Result<Transaction> {
+    let mut transaction = db.begin().await.context("failed to start a transaction")?;
+    sqlx::query!("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        .with_operation("SET", "transaction")
+        .execute(&mut transaction)
+        .await
+        .context("failed to take a snapshot of what the Player plays")?;
+    Ok(transaction)
+}
+
 /// Returns the Media in the Library with this ID, with its Content, in the Locale, or None when
 /// there's no such Media or no Media File holds one of its Parts.
 pub(super) async fn read_media(
-    db: &Pool,
+    transaction: &mut Transaction,
     media_id: MediaId,
     locale: Locale,
 ) -> anyhow::Result<Option<MediaRow>> {
@@ -146,7 +159,7 @@ pub(super) async fn read_media(
         locale as Locale,
     )
     .with_operation("SELECT", "media_in_library")
-    .fetch_optional(db)
+    .fetch_optional(&mut *transaction)
     .await
     .context("failed to read the Media to play")?;
 
@@ -169,7 +182,7 @@ pub(super) async fn read_media(
 /// Returns the Parts of the Media that its Media Files hold, by Part in watching order, and for
 /// each Part the Media File to play first: the copy holding the most of its Parts, then the oldest.
 pub(super) async fn read_held_parts(
-    db: &Pool,
+    transaction: &mut Transaction,
     media_id: MediaId,
 ) -> anyhow::Result<Vec<HeldPartRow>> {
     let rows = sqlx::query!(
@@ -185,7 +198,7 @@ pub(super) async fn read_held_parts(
         media_id as MediaId,
     )
     .with_operation("SELECT", "media_parts")
-    .fetch_all(db)
+    .fetch_all(&mut *transaction)
     .await
     .context("failed to read the Media Files to play")?;
 
@@ -203,7 +216,7 @@ pub(super) async fn read_held_parts(
 /// it, and the next one that the Media Files playing don't hold, such as Episode 3 after a file of
 /// Episodes 1 and 2. Both are None for a Movie or a Sports Event.
 pub(super) async fn read_episodes_around(
-    db: &Pool,
+    transaction: &mut Transaction,
     media_id: MediaId,
     media_file_ids_playing: &[MediaFileId],
 ) -> anyhow::Result<EpisodesAround> {
@@ -252,7 +265,7 @@ pub(super) async fn read_episodes_around(
         media_file_ids_playing as &[MediaFileId],
     )
     .with_operation("SELECT", "media")
-    .fetch_optional(db)
+    .fetch_optional(&mut *transaction)
     .await
     .context("failed to read the TV Show Episodes around the Media")?;
 
