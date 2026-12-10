@@ -232,7 +232,7 @@ impl EventStream {
     fn take_event(&mut self) -> Option<String> {
         let end = self.unread.find("\n\n")?;
         let event = self.unread[..end].to_owned();
-        self.unread = self.unread[end + 2..].to_owned();
+        self.unread.drain(..end + 2);
         Some(event)
     }
 }

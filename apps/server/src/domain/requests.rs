@@ -569,7 +569,7 @@ impl ContentFacts {
     ) -> anyhow::Result<HashMap<ContentId, Self>> {
         let rows = sqlx::query!(
             r#"
-            SELECT c.id AS "id!: ContentId", c.content_type AS "content_type!: ContentType",
+            SELECT c.id AS "id!", c.content_type AS "content_type!",
                 c.release_date, r.inserted_at AS "requested_at?",
                 r.completed_at, s.user_id IS NOT NULL AS "is_subscriber!",
                 EXISTS (

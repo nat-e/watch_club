@@ -46,7 +46,8 @@ croner = { version = "4.0.3", default-features = false, features = ["jiff"] }
 # Jellyfin's naming rules, which read a file's title, year and IDs with lookarounds that the regex
 # crate doesn't support
 fancy-regex = "0.20.2"
-# `catch_unwind`, which turns a panicking job into a failed attempt
+# `catch_unwind`, which turns a panicking job into a failed attempt, and the `Stream` the Changes
+# of a User are read as
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 getrandom = "0.4.3"
 # Makes the language tags of tracks canonical with Unicode's CLDR data, so that `fre`, `fra` and `fr`
