@@ -48,6 +48,22 @@ export function UserAvatar({
 }
 
 /**
+ * Small avatars of several Users, overlapping, such as those who have a Playlist. Their border is
+ * the background's color, which sets them apart.
+ */
+export function UserAvatars({users}: {users: readonly UserSummary[]}) {
+  return (
+    <View className="flex-row">
+      {users.map((user, index) => (
+        <View key={user.id} className={index > 0 ? '-ml-1.5' : undefined}>
+          <UserAvatar user={user} size="sm" />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/**
  * "remy recommended it to you and lea", or "You recommended it to lea", with the recommender's name
  * in bold, as a Conversation's header says it. Inside a `Text`.
  */

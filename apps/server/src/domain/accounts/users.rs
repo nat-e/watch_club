@@ -23,7 +23,10 @@ use super::{
     sessions::SessionToken,
     token::SecretToken,
 };
-use crate::db::{Pool, Transaction};
+use crate::{
+    db::{Pool, Transaction},
+    domain::playlists,
+};
 
 /// The time a Password Reset Link works for, from its creation.
 const PASSWORD_RESET_LINK_LIFETIME: SignedDuration = SignedDuration::from_hours(24 * 3);
@@ -183,8 +186,8 @@ pub enum ParsePasswordError {
     TooShort { min: usize },
 }
 
-/// Inserts a User in the transaction, with a new User's preferences for their Locale, and returns
-/// them as the current User. Fails with a unique violation when another User has the username, or
+/// Inserts a User in the transaction, with a new User's preferences for their Locale and their To
+/// Watch Playlist, and returns them as the current User. Fails with a unique violation when another User has the username, or
 /// when the User would be a second Instance Administrator. The caller hashes the password first,
 /// which takes a moment, so the transaction doesn't hold its locks that long.
 pub(super) async fn insert(
@@ -217,6 +220,7 @@ pub(super) async fn insert(
     .with_operation("INSERT", "users")
     .fetch_one(&mut *transaction)
     .await?;
+    playlists::create_to_watch(transaction, row.id).await?;
     Ok(CurrentUser::from(row))
 }
 

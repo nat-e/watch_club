@@ -81,7 +81,7 @@ export function ConversationView({conversationId}: {conversationId: string}) {
       <CompactBar conversation={conversation} thread={thread} />
       <div
         ref={messagesRef}
-        className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-page pt-related pb-group [scrollbar-color:var(--color-accent)_transparent] [scrollbar-width:thin] *:shrink-0 @4xl/inbox:px-cluster"
+        className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-page pt-related pb-group [scrollbar-color:var(--color-accent)_transparent] [scrollbar-width:thin] *:shrink-0 @4xl/split-view:px-cluster"
       >
         <Hero conversation={conversation} thread={thread} playRef={heroPlayRef} />
         <Replies conversation={conversation} thread={thread} />
@@ -161,7 +161,7 @@ function BackToInbox({className}: {className?: string}) {
       title={label}
       className={cn(
         buttonVariants({variant: 'ghost', size: 'icon'}),
-        '-ml-related rounded-full text-foreground pointer-coarse:size-touch-target @4xl/inbox:hidden',
+        '-ml-related rounded-full text-foreground pointer-coarse:size-touch-target @4xl/split-view:hidden',
         className,
       )}
     >
@@ -190,7 +190,7 @@ function Hero({
   const {recommendation} = thread;
 
   return (
-    <div className="relative isolate -mx-page -mt-related overflow-hidden @4xl/inbox:-mx-cluster">
+    <div className="relative isolate -mx-page -mt-related overflow-hidden @4xl/split-view:-mx-cluster">
       {content.backdrop && (
         <SizedImage
           image={content.backdrop}
@@ -199,7 +199,7 @@ function Hero({
         />
       )}
       <span className="absolute inset-0 -z-10 bg-background/80" />
-      <div className="flex flex-col items-center gap-group px-page pt-related pb-group text-center @4xl/inbox:px-cluster @4xl/inbox:pt-cluster">
+      <div className="flex flex-col items-center gap-group px-page pt-related pb-group text-center @4xl/split-view:px-cluster @4xl/split-view:pt-cluster">
         <BackToInbox className="self-start" />
         <div className="min-w-0 text-sm text-muted-foreground">
           <RecommendedIt
@@ -242,7 +242,7 @@ function CompactBar({conversation, thread}: {conversation: Conversation; thread:
   const {content} = conversation;
 
   return (
-    <div className="absolute inset-x-0 top-0 z-20 hidden items-center gap-group border-b border-border-subtle bg-background px-page py-related group-data-collapsed/conversation:flex @4xl/inbox:px-cluster">
+    <div className="absolute inset-x-0 top-0 z-20 hidden items-center gap-group border-b border-border-subtle bg-background px-page py-related group-data-collapsed/conversation:flex @4xl/split-view:px-cluster">
       <BackToInbox />
       <Poster image={content.poster} width={40} className="w-10 rounded-md" />
       <div className="flex min-w-0 flex-1 flex-col">
@@ -304,7 +304,7 @@ function Replies({conversation, thread}: {conversation: Conversation; thread: Th
           {reply.startsUnread && (
             <p
               data-unread
-              className="-mx-page my-related bg-secondary py-tight text-center text-xs font-semibold text-muted-foreground @4xl/inbox:-mx-cluster"
+              className="-mx-page my-related bg-secondary py-tight text-center text-xs font-semibold text-muted-foreground @4xl/split-view:-mx-cluster"
             >
               {t($ => $.core.conversations.unreadMessages, {count: thread.unreadReplyCount})}
             </p>
@@ -367,7 +367,7 @@ function Composer({conversationId}: {conversationId: string}) {
   const sendLabel = t($ => $.core.conversations.send);
 
   return (
-    <div className="border-t border-border-subtle px-page py-related @4xl/inbox:px-cluster">
+    <div className="border-t border-border-subtle px-page py-related @4xl/split-view:px-cluster">
       <form.AppForm>
         <form.Form className="flex items-start gap-related">
           <div className="flex min-w-0 flex-1 flex-col gap-tight">

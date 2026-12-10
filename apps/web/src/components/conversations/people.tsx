@@ -44,6 +44,28 @@ export function UserAvatar({
 }
 
 /**
+ * Small avatars of several Users, overlapping, such as those who have a Playlist. Their ring is the
+ * surface they're on, which sets them apart.
+ */
+export function UserAvatars({
+  users,
+  ring,
+  className,
+}: {
+  users: readonly UserSummary[];
+  ring: 'ring-background' | 'ring-card';
+  className?: string;
+}) {
+  return (
+    <span className={cn('inline-flex shrink-0 items-center -space-x-1.5', className)}>
+      {users.map(user => (
+        <UserAvatar key={user.id} user={user} size="sm" className={cn('ring-2', ring)} />
+      ))}
+    </span>
+  );
+}
+
+/**
  * "[avatar] remy recommended it to [avatars] you and lea", or "You recommended it to [avatars]
  * lea", as a Conversation's header says it.
  */
@@ -153,16 +175,7 @@ function Recipients({
 }) {
   return (
     <span>
-      <span className="mr-tight inline-flex shrink-0 items-center -space-x-1.5 align-middle">
-        {users.map(recipient => (
-          <UserAvatar
-            key={recipient.id}
-            user={recipient}
-            size="sm"
-            className={cn('ring-2', ring)}
-          />
-        ))}
-      </span>
+      <UserAvatars users={users} ring={ring} className="mr-tight align-middle" />
       {children}
     </span>
   );
