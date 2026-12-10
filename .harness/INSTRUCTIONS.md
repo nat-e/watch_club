@@ -20,12 +20,15 @@
 - Never run the server or the web app another way, such as with `cargo run`, `vite` or `nohup`. Never stop a process by name, such as with `pkill` or `killall`: it stops other worktrees' processes too. `process-compose` only reaches this worktree's
 - Never stop or restart the Docker containers, such as Postgres: all the worktrees share them
 
-## Tickets and Plans
+## Tickets and Specs
 
 - Tickets live in Linear, in the Watch Club team. They're short, as the `tickets` skill says: a bug, or an idea in a few sentences. New tickets go in Backlog: they're not planned yet.
-- The `plan` skill settles a ticket's design with the user, in documents attached to the ticket, while the ticket is in Planning. The user validates the plan by moving the ticket to Plan Validated, and the `implement` skill builds it.
-- Read `.harness/skills/plan/plan.md` before writing a plan, and `.harness/skills/implement/architecture.md` before changing `docs/architecture` or `docs/domains`.
-- Plans never go in the repository, which is public: they live in Linear.
+- Use the global `spec` skill to plan a change. Follow `.harness/spec-conventions.md` for WatchClub's spec conventions, and read `.harness/skills/implement/architecture.md` before changing `docs/architecture` or `docs/domains`.
+- Specs live locally in `dev/plans/<slug>.md` (gitignored) and are reviewed in Plannotator: never commit specs to this public repository, and do not archive them in Linear.
+
+## Prototypes
+
+- Prototypes are dev-only pages of the web app in `apps/web/prototypes/<name>` (gitignored), created with `pnpm prototype <name>` and served at `$APP_URL/dev/prototypes/<name>`. Load the `prototype` skill before creating or changing one, and link its URL in the spec's *UI & Prototypes* section.
 
 ## Rules
 

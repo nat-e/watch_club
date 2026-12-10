@@ -17,8 +17,10 @@ pub struct SubmitContentRequest {
 
 impl Job for SubmitContentRequest {
     const KIND: &'static str = "submit_content_request";
-    /// Over about 7 minutes, for a Radarr that restarts
-    const MAX_ATTEMPTS: i16 = 5;
+    /// Over about a day, for a Radarr that restarts, a Chaptarr that prepares a new author for hours,
+    /// or a Sonarr that doesn't know a new TV Show yet: a Content Request only completes through a
+    /// Source Request
+    const MAX_ATTEMPTS: i16 = 14;
 
     async fn run(self, context: &JobContext) -> Result<(), JobError> {
         source_requests::submit(

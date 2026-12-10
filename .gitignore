@@ -21,8 +21,10 @@ dist/
 /docs/architecture/.likec4/
 # Generated from packages/api/openapi.json by the tasks that need it
 /packages/api/src/generated/
+# Prototypes, see .harness/INSTRUCTIONS.md. Each worktree copies the primary worktree's ones when
+# it's created, see .config/wt.toml
+/apps/web/prototypes/
 # Generated from .harness by .harness/internal/generate_harness.py
-/.claude/agents/
 /.pi/agents/
 __pycache__/
 # Design plans, which the user reviews before they go to Linear: the repository is public

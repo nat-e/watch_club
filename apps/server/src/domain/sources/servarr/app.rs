@@ -39,6 +39,15 @@ pub struct ServarrImportCandidate {
     pub candidate: ImportCandidate,
 }
 
+/// What an app shows of the Content WatchClub asked it for.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RequestedDownloads {
+    /// The Download State of each Content it shows one of, by the app's ID of it
+    pub states: HashMap<ServarrItemId, DownloadState>,
+    /// The files it has of the Content: a Downloaded Movie's or Book's, a TV Show's episodes
+    pub candidates: Vec<ServarrImportCandidate>,
+}
+
 impl ServarrApp {
     /// Returns the app of the Automation App Source with this ID, from its configuration and API
     /// key, which it reads at once. Fails when there's no such Source, or when another key
@@ -108,31 +117,11 @@ impl ServarrApp {
         }
     }
 
-    /// Returns the files the app has for the Content with these app IDs, such as requested Content
-    /// it just downloaded, as `list_import_candidates` lists them. Fails for an app that doesn't
-    /// download requested Content.
-    #[tracing::instrument(skip_all, fields(source.id = %self.source_id, servarr.app = self.kind().name()))]
-    pub async fn list_downloaded_content_candidates(
-        &self,
-        item_ids: &[ServarrItemId],
-    ) -> anyhow::Result<Vec<ServarrImportCandidate>> {
-        match &self.configuration {
-            ServarrConfiguration::Radarr(common) => {
-                radarr::list_movie_candidates(&self.api, common, item_ids).await
-            }
-            ServarrConfiguration::Chaptarr { common, .. } => {
-                chaptarr::list_book_candidates(&self.api, common, item_ids).await
-            }
-            ServarrConfiguration::Sonarr(_) | ServarrConfiguration::Sportarr(_) => {
-                bail!("{} doesn't download requested Content", self.kind().name())
-            }
-        }
-    }
-
     /// Has the app download the Content, or keep the one it has, and returns its ID of it: Radarr
-    /// a Movie, in the Source's quality profile and root folder, and Chaptarr a Book's ebook, with
-    /// its author in the Source's quality profile, root folder and metadata profile. Fails for
-    /// Content the app doesn't download, and while Chaptarr prepares the Book's author.
+    /// a Movie, in the Source's quality profile and root folder, Sonarr a whole TV Show, in the
+    /// same way, and Chaptarr a Book's ebook, with its author in the Source's quality profile, root
+    /// folder and metadata profile. Fails for Content the app doesn't download or doesn't know,
+    /// and while Chaptarr prepares the Book's author.
     #[tracing::instrument(skip_all, fields(
         source.id = %self.source_id,
         servarr.app = self.kind().name(),
@@ -146,6 +135,9 @@ impl ServarrApp {
         match (&self.configuration, content) {
             (ServarrConfiguration::Radarr(common), ExternalContentId::Movie(tmdb_id)) => {
                 radarr::find_or_add_movie(&self.api, common, *tmdb_id, title).await
+            }
+            (ServarrConfiguration::Sonarr(common), ExternalContentId::TvShow(tmdb_id)) => {
+                sonarr::find_or_add_series(&self.api, common, *tmdb_id).await
             }
             (
                 ServarrConfiguration::Chaptarr {
@@ -165,21 +157,25 @@ impl ServarrApp {
     }
 
     /// Returns what the app shows of the downloads of the Content with these IDs, leaving out those
-    /// it shows nothing of, and has it refresh their progress while one downloads. Fails for an app
-    /// that doesn't download requested Content.
+    /// it shows nothing of, with the files it has of them, as `list_import_candidates` lists them,
+    /// and has it refresh their progress while one downloads. Fails for an app that doesn't
+    /// download requested Content.
     #[tracing::instrument(skip_all, fields(source.id = %self.source_id, servarr.app = self.kind().name()))]
-    pub async fn read_download_states(
+    pub async fn check_downloads(
         &self,
         item_ids: &[ServarrItemId],
-    ) -> anyhow::Result<HashMap<ServarrItemId, DownloadState>> {
+    ) -> anyhow::Result<RequestedDownloads> {
         match &self.configuration {
-            ServarrConfiguration::Radarr(_) => {
-                radarr::read_download_states(&self.api, item_ids).await
+            ServarrConfiguration::Radarr(common) => {
+                radarr::check_downloads(&self.api, common, item_ids).await
             }
-            ServarrConfiguration::Chaptarr { .. } => {
-                chaptarr::read_download_states(&self.api, item_ids).await
+            ServarrConfiguration::Sonarr(common) => {
+                sonarr::check_downloads(&self.api, common, item_ids).await
             }
-            ServarrConfiguration::Sonarr(_) | ServarrConfiguration::Sportarr(_) => {
+            ServarrConfiguration::Chaptarr { common, .. } => {
+                chaptarr::check_downloads(&self.api, common, item_ids).await
+            }
+            ServarrConfiguration::Sportarr(_) => {
                 bail!("{} doesn't download requested Content", self.kind().name())
             }
         }

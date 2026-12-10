@@ -143,7 +143,7 @@ function OnTheWay({
                   </Badge>
                 )}
               </span>
-              <RequestStatus status={request.status} />
+              <RequestStatus request={request} />
             </span>
             <StopGettingNotifiedButton
               content={request.content}

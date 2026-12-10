@@ -27,7 +27,10 @@ use watch_club::{
             metadata::{MetadataProvider, MetadataProviders},
         },
         library::media_files::MediaFileId,
-        sources::SourceId,
+        sources::{
+            self, SourceId,
+            servarr::{CommonServarrConfiguration, QualityProfile, ServarrAppKind},
+        },
     },
     jobs::JobContext,
     utils::encryption::{EncryptedSecret, EncryptionKey},
@@ -309,6 +312,51 @@ pub async fn add_to_library(db: &Pool, content_id: ContentId) {
         SELECT file.id, part.id FROM file, part
         "#,
         content_id as ContentId,
+    )
+    .execute(db)
+    .await
+    .unwrap();
+}
+
+/// Has a Source of the app that downloads the Content's type show its Content Request Downloaded,
+/// as Radarr does once it has the Movie's file, so that the refresh of Content Requests completes it
+/// once the Content is in the Library. Nothing calls the Source's app: a Downloaded Source Request
+/// isn't followed.
+pub async fn finish_download(db: &Pool, content_id: ContentId) {
+    let content_type = sqlx::query_scalar!(
+        r#"SELECT content_type AS "content_type: ContentType" FROM contents WHERE id = $1"#,
+        content_id as ContentId,
+    )
+    .fetch_one(db)
+    .await
+    .unwrap();
+    let app = ServarrAppKind::downloader_of_requested(content_type)
+        .expect("Users can request Content of this type");
+    let common = CommonServarrConfiguration {
+        url: "http://localhost:1".parse().unwrap(),
+        quality_profile: QualityProfile {
+            id: 1,
+            name: "Any".to_owned(),
+        },
+        root_folder_path: "/downloads".to_owned(),
+        local_root_folder_path: None,
+    };
+    let source = sources::servarr::create(
+        db,
+        &encryption_key(),
+        fake_servarr::configuration_of(app, common),
+        &fake_servarr::API_KEY.into(),
+    )
+    .await
+    .unwrap();
+
+    sqlx::query!(
+        r#"
+        INSERT INTO source_requests (content_id, source_id, item_id, download_state)
+        VALUES ($1, $2, 1, 'downloaded')
+        "#,
+        content_id as ContentId,
+        source.id() as SourceId,
     )
     .execute(db)
     .await
