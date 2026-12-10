@@ -179,12 +179,12 @@ pub async fn availabilities(
     }
 
     // Only the Content Requests the User follows show how far their download got
-    let followed_ids: Vec<ContentId> = facts
+    let downloading_ids: Vec<ContentId> = facts
         .iter()
-        .filter(|(_, facts)| facts.has_followed_request())
+        .filter(|(_, facts)| facts.shows_download_progress())
         .map(|(content_id, _)| *content_id)
         .collect();
-    let furthest_downloads = source_requests::furthest_downloads(db, &followed_ids).await?;
+    let furthest_downloads = source_requests::furthest_downloads(db, &downloading_ids).await?;
 
     let now = Timestamp::now();
     let availabilities = facts
@@ -651,8 +651,9 @@ impl ContentFacts {
         }
     }
 
-    /// Returns whether the User follows the Content's Content Request, which shows its status.
-    const fn has_followed_request(&self) -> bool {
+    /// Returns whether the Content's button shows how far its download got: the User follows its
+    /// Content Request, and it isn't in the Library, where the button offers Play instead.
+    const fn shows_download_progress(&self) -> bool {
         self.followed_request.is_some() && !self.is_in_library
     }
 
