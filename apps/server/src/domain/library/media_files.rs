@@ -61,6 +61,9 @@ use crate::{
 /// import that stops, such as when its job's hour runs out, loses at most this many reads
 const BATCH_SIZE: usize = 20;
 
+/// The extensions of the ebook files an import brings in
+const EBOOK_EXTENSIONS: &[&str] = &["azw", "azw3", "epub", "mobi", "pdf"];
+
 /// The unique ID of a Media File. An import keeps it while the file stays at its path.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type, ToSchema)]
 #[sqlx(transparent)]
@@ -74,11 +77,17 @@ impl Display for MediaFileId {
 
 /// A file that a Source lists, which an import saves as a Media File, with what the Source says of
 /// its Media.
-#[derive(Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ImportCandidate {
     /// Relative to the Source's folder, so that moving the folder keeps its Media Files
     pub path: String,
     pub identity: MediaIdentity,
+}
+
+/// Returns whether the file is an ebook WatchClub imports, by its extension: EPUB, MOBI, AZW,
+/// AZW3 or PDF.
+pub fn is_supported_ebook(file_name: &str) -> bool {
+    extension(file_name).is_some_and(|extension| EBOOK_EXTENSIONS.contains(&extension.as_str()))
 }
 
 /// Which files of its Source a Media Import reads: those not imported yet and those that changed
@@ -392,4 +401,32 @@ fn each_path_once(mut candidates: Vec<ImportCandidate>) -> Vec<ImportCandidate> 
     candidates.sort_by(|one, other| one.path.cmp(&other.path));
     candidates.dedup_by(|one, other| one.path == other.path);
     candidates
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn brings_in_the_ebook_formats_watchclub_supports_but_not_other_files() {
+        for supported in [
+            "Dune.epub",
+            "Dune.PDF",
+            "Dune.azw3",
+            "Dune.azw",
+            "Dune.mobi",
+        ] {
+            assert!(is_supported_ebook(supported), "{supported}");
+        }
+        for unsupported in [
+            "Dune.fb2",
+            "Dune.djvu",
+            "Dune.cbz",
+            "Dune.txt",
+            "cover.jpg",
+            "metadata.opf",
+        ] {
+            assert!(!is_supported_ebook(unsupported), "{unsupported}");
+        }
+    }
 }

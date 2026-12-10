@@ -12,6 +12,7 @@ const FOLDER: &str = env!("CARGO_MANIFEST_DIR");
 async fn lists_each_source_with_its_type_and_without_its_api_key(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let radarr = FakeServarr::radarr().await;
+    let chaptarr = FakeServarr::chaptarr().await;
     let mut browser = support::admin_browser(&db).await;
     let folder = browser
         .post(
@@ -20,6 +21,7 @@ async fn lists_each_source_with_its_type_and_without_its_api_key(db: PgPool) {
         )
         .await;
     let app = browser.post("/api/sources", radarr.configuration()).await;
+    let books_app = browser.post("/api/sources", chaptarr.configuration()).await;
 
     let response = browser.get("/api/sources").await;
 
@@ -46,6 +48,21 @@ async fn lists_each_source_with_its_type_and_without_its_api_key(db: PgPool) {
                 "quality_profile": { "id": 4, "name": "HD-1080p" },
                 "root_folder_path": "/movies",
                 "local_root_folder_path": null,
+                "import_status": {
+                    "is_importing": false,
+                    "file_count": 0,
+                    "unmatched_file_count": 0,
+                },
+            },
+            {
+                "id": books_app.body["id"],
+                "type": "chaptarr",
+                "media_type": "ebook",
+                "url": format!("{}/", chaptarr.url()),
+                "quality_profile": { "id": 4, "name": "HD-1080p" },
+                "root_folder_path": "/movies",
+                "local_root_folder_path": null,
+                "metadata_profile": { "id": 2, "name": "Ebook Default" },
                 "import_status": {
                     "is_importing": false,
                     "file_count": 0,

@@ -1,6 +1,7 @@
 //! Media Imports, through `domain::sources::media_imports`: what an import brings in from a
-//! folder, from Radarr, from Sonarr and from Sportarr, with the tracks of its videos and the Parts
-//! its files hold, what it skips, what it removes, and when another import can be queued.
+//! folder, from Radarr, from Sonarr, from Sportarr and from Chaptarr, with the tracks of its videos
+//! and the Parts its files hold, what it skips, what it removes, and when another import can be
+//! queued.
 
 use std::{fs, path::Path};
 
@@ -10,12 +11,12 @@ use tempfile::TempDir;
 use watch_club::{
     db::Pool,
     domain::{
-        contents::{ContentType, MediaId, MediaType, metadata::MetadataProviders},
+        contents::{ContentId, ContentType, MediaId, MediaType, metadata::MetadataProviders},
         library::media_files::{self, ImportScope, MediaFileId},
         sources::{
             self, SourceId,
             media_imports::{self, QueueImportError},
-            servarr::ServarrItemId,
+            servarr::{ServarrApp, ServarrItemId},
         },
     },
     utils::filesystem::AbsoluteFolder,
@@ -23,7 +24,7 @@ use watch_club::{
 use watch_club_test_macros::database_test;
 use wiremock::{
     Mock, ResponseTemplate,
-    matchers::{method, path},
+    matchers::{body_string_contains, method, path},
 };
 
 use crate::support::{
@@ -104,7 +105,6 @@ async fn create_servarr_source(db: &Pool, app: &FakeServarr, folder: &SourceFold
     sources::servarr::create(
         db,
         &support::encryption_key(),
-        app.app(),
         configuration,
         &app.api_key(),
     )
@@ -130,6 +130,45 @@ async fn import(
         scope,
     )
     .await
+}
+
+/// Brings in the files that the Source's app has for the Content of these app IDs, as the refresh
+/// of Content Requests does once they're downloaded.
+async fn import_downloaded_contents(
+    db: &Pool,
+    metadata_providers: &MetadataProviders,
+    source_id: SourceId,
+    item_ids: &[i32],
+) -> anyhow::Result<()> {
+    let servarr_app = ServarrApp::connect(
+        db,
+        &support::encryption_key(),
+        &support::http_client(),
+        source_id,
+    )
+    .await?;
+    let item_ids: Vec<ServarrItemId> = item_ids.iter().copied().map(ServarrItemId::new).collect();
+    media_imports::import_downloaded_contents(db, metadata_providers, &servarr_app, &item_ids).await
+}
+
+/// Saves a Content Request for the Content, with a Source Request to the Source, whose app names
+/// the Content by this ID.
+async fn request_from(db: &Pool, content_id: ContentId, source_id: SourceId, item_id: i32) {
+    sqlx::query!(
+        r#"
+        WITH request AS (
+            INSERT INTO content_requests (content_id) VALUES ($1)
+            ON CONFLICT (content_id) DO NOTHING
+        )
+        INSERT INTO source_requests (content_id, source_id, item_id) VALUES ($1, $2, $3)
+        "#,
+        content_id as ContentId,
+        source_id as SourceId,
+        item_id,
+    )
+    .execute(db)
+    .await
+    .unwrap();
 }
 
 /// Returns the Source's Media Files by path, with whether each holds a Part, in path order.
@@ -2084,6 +2123,9 @@ async fn imports_the_ebooks_of_a_folder_as_the_ebook_of_their_book(db: PgPool) {
         "Frank Herbert/Dune/cover.jpg",
         "Frank Herbert/Dune/metadata.opf",
         "Frank Herbert/.Dune.epub",
+        // Formats WatchClub doesn't import
+        "Frank Herbert/Dune/Frank Herbert - Dune.fb2",
+        "Frank Herbert/Dune/Frank Herbert - Dune.djvu",
     ] {
         folder.write(other_file, "not an ebook");
     }
@@ -2158,6 +2200,233 @@ async fn keeps_the_book_of_a_changed_ebook_without_matching_it_again(db: PgPool)
     );
 }
 
+/// The path of Frankenstein's ebook, in Chaptarr's layout, relative to its root folder
+const FRANKENSTEIN: &str = "Mary Shelley/Frankenstein/Frankenstein.epub";
+
+/// Has the Chaptarr Source download Frankenstein, Book 10 of Mary Shelley, author 1, which it names
+/// by this Hardcover ID, to `FRANKENSTEIN` in the folder.
+async fn chaptarr_with_frankenstein(
+    chaptarr: &FakeServarr,
+    folder: &SourceFolder,
+    hardcover_id: Option<i32>,
+) {
+    folder.write(FRANKENSTEIN, "an ebook");
+    chaptarr
+        .answer_ebooks(
+            vec![fake_servarr::author(1, "Mary Shelley", 1)],
+            vec![fake_servarr::book(10, 1, "Frankenstein", hardcover_id)],
+            vec![fake_servarr::book_file(10, 1, FRANKENSTEIN)],
+        )
+        .await;
+}
+
+/// Returns the number of searches the Hardcover answered.
+async fn hardcover_searches(hardcover: &FakeHardcover) -> usize {
+    hardcover
+        .server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .filter(|request| String::from_utf8_lossy(&request.body).contains("query SearchBooks("))
+        .count()
+}
+
+#[database_test]
+async fn imports_chaptarrs_ebooks_as_the_book_of_the_hardcover_id_chaptarr_gives(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let hardcover = hardcover_with_dune().await;
+    let chaptarr = FakeServarr::chaptarr().await;
+    let folder = SourceFolder::new();
+    chaptarr_with_frankenstein(&chaptarr, &folder, Some(23293)).await;
+    let source_id = create_servarr_source(&db, &chaptarr, &folder).await;
+
+    import(
+        &db,
+        &hardcover.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        ebook_parts(&db, source_id).await,
+        [(
+            FRANKENSTEIN.to_owned(),
+            "23293".to_owned(),
+            MediaType::Ebook,
+            1
+        )]
+    );
+    assert_eq!(hardcover_searches(&hardcover).await, 0);
+}
+
+#[database_test]
+async fn searches_chaptarrs_title_and_author_without_a_hardcover_id_hardcover_knows(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let hardcover = hardcover_with_dune().await;
+    // Deleted as a duplicate
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains(r#""id":99"#))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({"data": {"books_by_pk": null}})),
+        )
+        .with_priority(1)
+        .mount(&hardcover.server)
+        .await;
+
+    let dune = "Frank Herbert/Dune/Dune.epub";
+    for hardcover_id in [Some(99), None] {
+        let chaptarr = FakeServarr::chaptarr().await;
+        let folder = SourceFolder::new();
+        folder.write(dune, "an ebook");
+        chaptarr
+            .answer_ebooks(
+                vec![fake_servarr::author(1, "Frank Herbert", 1)],
+                vec![fake_servarr::book(10, 1, "Dune", hardcover_id)],
+                vec![fake_servarr::book_file(10, 1, dune)],
+            )
+            .await;
+        let source_id = create_servarr_source(&db, &chaptarr, &folder).await;
+
+        import(
+            &db,
+            &hardcover.metadata_providers(),
+            source_id,
+            ImportScope::NewAndChanged,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(
+            ebook_parts(&db, source_id).await,
+            [(dune.to_owned(), "1".to_owned(), MediaType::Ebook, 1)],
+            "{hardcover_id:?}"
+        );
+    }
+}
+
+#[database_test]
+async fn gives_a_requested_books_file_the_requested_book_whichever_import_brings_it_in(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let hardcover = hardcover_with_dune().await;
+    for downloaded_first in [true, false] {
+        let chaptarr = FakeServarr::chaptarr().await;
+        let folder = SourceFolder::new();
+        // Chaptarr names the requested Book, 28722, by another of its Hardcover IDs
+        chaptarr_with_frankenstein(&chaptarr, &folder, Some(23293)).await;
+        let source_id = create_servarr_source(&db, &chaptarr, &folder).await;
+        let requested =
+            support::create_content(&db, ContentType::Book, "28722", "Frankenstein", None).await;
+        request_from(&db, requested, source_id, 10).await;
+
+        let imported = if downloaded_first {
+            import_downloaded_contents(&db, &hardcover.metadata_providers(), source_id, &[10]).await
+        } else {
+            import(
+                &db,
+                &hardcover.metadata_providers(),
+                source_id,
+                ImportScope::NewAndChanged,
+            )
+            .await
+        };
+        imported.unwrap();
+
+        assert_eq!(
+            ebook_parts(&db, source_id).await,
+            [(
+                FRANKENSTEIN.to_owned(),
+                "28722".to_owned(),
+                MediaType::Ebook,
+                1
+            )],
+            "downloaded first: {downloaded_first}"
+        );
+        sqlx::query!("DELETE FROM contents")
+            .execute(&db)
+            .await
+            .unwrap();
+    }
+}
+
+#[database_test]
+async fn gives_a_file_of_a_book_two_requests_name_the_oldest_requests_book(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let hardcover = hardcover_with_dune().await;
+    let chaptarr = FakeServarr::chaptarr().await;
+    let folder = SourceFolder::new();
+    chaptarr_with_frankenstein(&chaptarr, &folder, Some(23293)).await;
+    let source_id = create_servarr_source(&db, &chaptarr, &folder).await;
+    // Two Books that Chaptarr merged into its Book 10
+    for hardcover_id in ["28722", "23293"] {
+        let requested =
+            support::create_content(&db, ContentType::Book, hardcover_id, "Frankenstein", None)
+                .await;
+        request_from(&db, requested, source_id, 10).await;
+    }
+
+    import(
+        &db,
+        &hardcover.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        ebook_parts(&db, source_id).await,
+        [(
+            FRANKENSTEIN.to_owned(),
+            "28722".to_owned(),
+            MediaType::Ebook,
+            1
+        )]
+    );
+}
+
+#[database_test]
+async fn gives_a_requested_movies_file_the_requested_movie(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    tmdb.answer_fixtures().await;
+    let radarr = FakeServarr::radarr().await;
+    let folder = SourceFolder::new();
+    let amelie = "Amélie (2001)/Amélie (2001).mkv";
+    folder.write_video(amelie, videos::short());
+    // Radarr says another TMDB ID, which TMDB doesn't know
+    radarr
+        .answer_movies(vec![fake_servarr::movie(7, 1, "Amélie", 2001, amelie)])
+        .await;
+    let source_id = create_servarr_source(&db, &radarr, &folder).await;
+    let requested = support::create_content(
+        &db,
+        ContentType::Movie,
+        &fake_tmdb::MOVIE_ID.to_string(),
+        "Amélie",
+        None,
+    )
+    .await;
+    request_from(&db, requested, source_id, 7).await;
+
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        media_files(&db, source_id).await,
+        [(amelie.to_owned(), true)]
+    );
+}
+
 #[database_test]
 async fn dates_a_content_once_when_its_first_file_brings_it_into_the_library(db: PgPool) {
     let db = watch_club::db::instrument(db);
@@ -2226,7 +2495,7 @@ async fn does_nothing_when_the_source_was_deleted(db: PgPool) {
 }
 
 #[database_test]
-async fn import_content_brings_in_a_movies_file_and_removes_no_other(db: PgPool) {
+async fn import_downloaded_contents_brings_in_a_movies_file_and_removes_no_other(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
@@ -2266,16 +2535,9 @@ async fn import_content_brings_in_a_movies_file_and_removes_no_other(db: PgPool)
         ))
         .await;
 
-    media_imports::import_content(
-        &db,
-        &tmdb.metadata_providers(),
-        &support::encryption_key(),
-        &support::http_client(),
-        source_id,
-        ServarrItemId::new(7),
-    )
-    .await
-    .unwrap();
+    import_downloaded_contents(&db, &tmdb.metadata_providers(), source_id, &[7])
+        .await
+        .unwrap();
 
     assert_eq!(
         media_files(&db, source_id).await,
@@ -2284,7 +2546,9 @@ async fn import_content_brings_in_a_movies_file_and_removes_no_other(db: PgPool)
 }
 
 #[database_test]
-async fn import_content_brings_in_nothing_of_a_movie_on_another_quality_profile(db: PgPool) {
+async fn import_downloaded_contents_brings_in_nothing_of_a_movie_on_another_quality_profile(
+    db: PgPool,
+) {
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     let radarr = FakeServarr::radarr().await;
@@ -2296,16 +2560,9 @@ async fn import_content_brings_in_nothing_of_a_movie_on_another_quality_profile(
     radarr.answer_movie(movie).await;
     let source_id = create_servarr_source(&db, &radarr, &folder).await;
 
-    media_imports::import_content(
-        &db,
-        &tmdb.metadata_providers(),
-        &support::encryption_key(),
-        &support::http_client(),
-        source_id,
-        ServarrItemId::new(7),
-    )
-    .await
-    .unwrap();
+    import_downloaded_contents(&db, &tmdb.metadata_providers(), source_id, &[7])
+        .await
+        .unwrap();
 
     assert_eq!(media_files(&db, source_id).await, Vec::new());
 }

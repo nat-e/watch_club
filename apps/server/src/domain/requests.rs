@@ -6,10 +6,12 @@
 //! Every 30 seconds, `refresh` saves what the Sources show of the downloads, brings in the files of
 //! those just downloaded, and completes the Content Requests whose Content has Media Files. A
 //! Content Request Status, and whether a Content Request is Unseen, are worked out when they're
-//! read, from what's saved. Only Movies can be requested, for now.
+//! read, from what's saved. Movies and Books can be requested, which Radarr and Chaptarr download.
 
 pub mod jobs;
 mod source_requests;
+
+use std::collections::HashMap;
 
 use anyhow::Context;
 use jiff::{SignedDuration, Timestamp, civil::Date, tz::TimeZone};
@@ -26,7 +28,10 @@ use crate::{
     domain::{
         accounts::{preferences::Locale, users::UserId},
         contents::{ContentId, ContentType, ExternalContentId, Image, metadata::MetadataProviders},
-        sources::servarr::DownloadState,
+        sources::{
+            SourceId,
+            servarr::{DownloadState, ServarrAppKind, ServarrItemId},
+        },
     },
     utils::encryption::EncryptionKey,
 };
@@ -118,7 +123,7 @@ pub struct RequestedContent {
 pub enum RequestContentError {
     #[error("no such Content")]
     NotFound,
-    /// It's in the Library, or its Content Type can't be requested yet
+    /// It's in the Library, or it's neither a Movie nor a Book
     #[error("the Content can't be requested")]
     NotRequestable,
     #[error(transparent)]
@@ -364,6 +369,36 @@ pub async fn count_unseen(db: &Pool, user_id: UserId) -> anyhow::Result<i64> {
     Ok(count)
 }
 
+/// Returns the Content of each of the Source's Source Requests, by the app's ID of it: the oldest
+/// request's when two share one, such as two Books that Chaptarr merged into one.
+#[tracing::instrument(skip_all, fields(source.id = %source_id))]
+pub async fn requested_contents(
+    db: &Pool,
+    source_id: SourceId,
+) -> anyhow::Result<HashMap<ServarrItemId, ExternalContentId>> {
+    let rows = sqlx::query!(
+        r#"
+        SELECT DISTINCT ON (s.item_id) s.item_id, c.content_type, c.main_external_id
+        FROM source_requests s
+        JOIN contents c ON c.id = s.content_id
+        WHERE s.source_id = $1
+        ORDER BY s.item_id, s.inserted_at, s.content_id
+        "#,
+        source_id as SourceId,
+    )
+    .with_operation("SELECT", "source_requests")
+    .fetch_all(db)
+    .await
+    .context("failed to list the Source's Source Requests")?;
+
+    rows.into_iter()
+        .map(|row| {
+            let content = ExternalContentId::from_saved(row.content_type, &row.main_external_id)?;
+            Ok((row.item_id, content))
+        })
+        .collect()
+}
+
 /// Brings the Content Requests up to date: saves what the Sources show of their downloads, brings
 /// in the files of those just downloaded, then completes the Content Requests whose Content has
 /// Media Files, which a file brought in completes at once.
@@ -478,9 +513,10 @@ impl ContentFacts {
         }))
     }
 
-    /// Returns whether a User can request the Content: a Movie that isn't in the Library, for now.
-    fn can_be_requested(&self) -> bool {
-        self.content_type == ContentType::Movie && !self.is_in_library
+    /// Returns whether a User can request the Content: one that isn't in the Library, of a type an
+    /// app downloads, Movies and Books.
+    const fn can_be_requested(&self) -> bool {
+        ServarrAppKind::downloader_of_requested(self.content_type).is_some() && !self.is_in_library
     }
 }
 

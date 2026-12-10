@@ -18,7 +18,10 @@ use crate::{
     db::Pool,
     domain::{
         contents::{MediaType, matching::MediaIdentity},
-        library::{media_files::ImportCandidate, tracks},
+        library::{
+            media_files::{self, ImportCandidate},
+            tracks,
+        },
     },
     utils::filesystem::AbsoluteFolder,
 };
@@ -121,7 +124,7 @@ pub(super) async fn list_import_candidates(
         // Not the rules that skip a video's samples and extras by name, which would skip Books
         // such as The Other
         MediaType::Ebook => FileRules {
-            takes: naming::is_ebook,
+            takes: media_files::is_supported_ebook,
             identify: |folder, path| MediaIdentity::Ebook(naming::book_identity(folder, path)),
         },
     };

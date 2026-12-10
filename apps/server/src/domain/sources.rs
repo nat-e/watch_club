@@ -1,10 +1,10 @@
 //! Sources: where WatchClub imports Media Files from. A Filesystem Source is a folder on the
-//! server; the others are a Radarr, Sonarr or Sportarr app, which downloads the Content its Source
-//! requests. Only the Instance Administrator manages them.
+//! server; the others are an Automation App, Radarr, Sonarr, Sportarr or Chaptarr, which downloads
+//! the Content its Source requests. Only the Instance Administrator manages them.
 //!
 //! This module lists, finds and deletes the Sources of every Source Type. Each type's module,
 //! `filesystem` or `servarr`, creates and updates its own, and `servarr` also tests the connection
-//! to Radarr, Sonarr and Sportarr apps. The `sources` table has a column for each Source
+//! to the Automation Apps and calls them. The `sources` table has a column for each Source
 //! Configuration's setting: each Source Type fills its own, which the table's constraints check.
 //!
 //! `media_imports` brings the files of the Sources that import into WatchClub.
@@ -22,7 +22,10 @@ use sqlx_otel::QueryAnnotateExt;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use self::servarr::{QualityProfile, ServarrApp, ServarrConfiguration};
+use self::servarr::{
+    CommonServarrConfiguration, MetadataProfile, QualityProfile, ServarrAppKind,
+    ServarrConfiguration,
+};
 use crate::{db::Pool, domain::contents::MediaType, utils::filesystem::AbsoluteFolder};
 
 /// The unique ID of a Source.
@@ -44,26 +47,29 @@ pub enum SourceType {
     Radarr,
     Sonarr,
     Sportarr,
+    Chaptarr,
 }
 
 impl SourceType {
-    /// Returns the app that a Source of this type is, or None for a Filesystem Source.
-    const fn app(self) -> Option<ServarrApp> {
+    /// Returns the Automation App that a Source of this type is, or None for a Filesystem Source.
+    const fn app_kind(self) -> Option<ServarrAppKind> {
         match self {
             Self::Filesystem => None,
-            Self::Radarr => Some(ServarrApp::Radarr),
-            Self::Sonarr => Some(ServarrApp::Sonarr),
-            Self::Sportarr => Some(ServarrApp::Sportarr),
+            Self::Radarr => Some(ServarrAppKind::Radarr),
+            Self::Sonarr => Some(ServarrAppKind::Sonarr),
+            Self::Sportarr => Some(ServarrAppKind::Sportarr),
+            Self::Chaptarr => Some(ServarrAppKind::Chaptarr),
         }
     }
 }
 
-impl From<ServarrApp> for SourceType {
-    fn from(app: ServarrApp) -> Self {
+impl From<ServarrAppKind> for SourceType {
+    fn from(app: ServarrAppKind) -> Self {
         match app {
-            ServarrApp::Radarr => Self::Radarr,
-            ServarrApp::Sonarr => Self::Sonarr,
-            ServarrApp::Sportarr => Self::Sportarr,
+            ServarrAppKind::Radarr => Self::Radarr,
+            ServarrAppKind::Sonarr => Self::Sonarr,
+            ServarrAppKind::Sportarr => Self::Sportarr,
+            ServarrAppKind::Chaptarr => Self::Chaptarr,
         }
     }
 }
@@ -77,10 +83,9 @@ pub enum Source {
         media_type: MediaType,
         path: AbsoluteFolder,
     },
-    /// A Radarr, Sonarr or Sportarr app
+    /// A Radarr, Sonarr, Sportarr or Chaptarr app
     Servarr {
         id: SourceId,
-        app: ServarrApp,
         configuration: ServarrConfiguration,
     },
 }
@@ -95,7 +100,7 @@ impl Source {
     pub fn source_type(&self) -> SourceType {
         match self {
             Self::Filesystem { .. } => SourceType::Filesystem,
-            Self::Servarr { app, .. } => (*app).into(),
+            Self::Servarr { configuration, .. } => configuration.app_kind().into(),
         }
     }
 
@@ -104,7 +109,7 @@ impl Source {
     pub const fn media_type(&self) -> MediaType {
         match self {
             Self::Filesystem { media_type, .. } => *media_type,
-            Self::Servarr { app, .. } => app.media_type(),
+            Self::Servarr { configuration, .. } => configuration.app_kind().media_type(),
         }
     }
 }
@@ -144,7 +149,7 @@ pub async fn list(db: &Pool) -> anyhow::Result<Vec<Source>> {
         SourceRow,
         r#"
         SELECT id, source_type, media_type, path, url, quality_profile_id, quality_profile_name,
-            root_folder_path, local_root_folder_path
+            root_folder_path, local_root_folder_path, metadata_profile_id, metadata_profile_name
         FROM sources
         ORDER BY inserted_at, id
         "#
@@ -164,6 +169,7 @@ pub async fn list_with_import_statuses(db: &Pool) -> anyhow::Result<Vec<(Source,
         r#"
         SELECT s.id, s.source_type, s.media_type, s.path, s.url, s.quality_profile_id,
             s.quality_profile_name, s.root_folder_path, s.local_root_folder_path,
+            s.metadata_profile_id, s.metadata_profile_name,
             -- An import waits or runs when it was queued after the last one finished and less
             -- than an hour ago: an import job stops after 59 minutes, so an older one crashed
             coalesce(
@@ -205,6 +211,8 @@ pub async fn list_with_import_statuses(db: &Pool) -> anyhow::Result<Vec<(Source,
                 quality_profile_name: row.quality_profile_name,
                 root_folder_path: row.root_folder_path,
                 local_root_folder_path: row.local_root_folder_path,
+                metadata_profile_id: row.metadata_profile_id,
+                metadata_profile_name: row.metadata_profile_name,
             }
             .into_source();
             let status = ImportStatus {
@@ -224,7 +232,7 @@ pub async fn get(db: &Pool, id: SourceId) -> anyhow::Result<Option<Source>> {
         SourceRow,
         r#"
         SELECT id, source_type, media_type, path, url, quality_profile_id, quality_profile_name,
-            root_folder_path, local_root_folder_path
+            root_folder_path, local_root_folder_path, metadata_profile_id, metadata_profile_name
         FROM sources
         WHERE id = $1
         "#,
@@ -264,36 +272,52 @@ struct SourceRow {
     quality_profile_name: Option<String>,
     root_folder_path: Option<String>,
     local_root_folder_path: Option<AbsoluteFolder>,
+    metadata_profile_id: Option<i32>,
+    metadata_profile_name: Option<String>,
 }
+
+/// What the constraints say of the columns a Source Type fills
+const FILLED: &str = "the Source Type's constraint fills it";
 
 impl SourceRow {
     /// Returns the Source the row stores, whose Source Type's columns the constraints filled.
     fn into_source(self) -> Source {
-        const FILLED: &str = "the Source Type's constraint fills it";
-
-        match self.source_type.app() {
-            None => Source::Filesystem {
+        let Some(app) = self.source_type.app_kind() else {
+            return Source::Filesystem {
                 id: self.id,
                 media_type: self.media_type,
                 path: self.path.expect(FILLED),
+            };
+        };
+
+        let common = CommonServarrConfiguration {
+            url: self
+                .url
+                .expect(FILLED)
+                .parse()
+                .expect("the sources table has only URLs that `ApiUrl` parsed"),
+            quality_profile: QualityProfile {
+                id: self.quality_profile_id.expect(FILLED),
+                name: self.quality_profile_name.expect(FILLED),
             },
-            Some(app) => Source::Servarr {
-                id: self.id,
-                app,
-                configuration: ServarrConfiguration {
-                    url: self
-                        .url
-                        .expect(FILLED)
-                        .parse()
-                        .expect("the sources table has only URLs that `ApiUrl` parsed"),
-                    quality_profile: QualityProfile {
-                        id: self.quality_profile_id.expect(FILLED),
-                        name: self.quality_profile_name.expect(FILLED),
-                    },
-                    root_folder_path: self.root_folder_path.expect(FILLED),
-                    local_root_folder_path: self.local_root_folder_path,
+            root_folder_path: self.root_folder_path.expect(FILLED),
+            local_root_folder_path: self.local_root_folder_path,
+        };
+        let configuration = match app {
+            ServarrAppKind::Radarr => ServarrConfiguration::Radarr(common),
+            ServarrAppKind::Sonarr => ServarrConfiguration::Sonarr(common),
+            ServarrAppKind::Sportarr => ServarrConfiguration::Sportarr(common),
+            ServarrAppKind::Chaptarr => ServarrConfiguration::Chaptarr {
+                common,
+                metadata_profile: MetadataProfile {
+                    id: self.metadata_profile_id.expect(FILLED),
+                    name: self.metadata_profile_name.expect(FILLED),
                 },
             },
+        };
+        Source::Servarr {
+            id: self.id,
+            configuration,
         }
     }
 }

@@ -5139,7 +5139,7 @@
     },
     "/api/sources/test-servarr-connection": {
       "post": {
-        "summary": "Tests the connection to a Radarr, Sonarr or Sportarr app, for a new Source: checks that the app\nanswers at the URL, takes the API key and is a version WatchClub works with, then returns its\nquality profiles and root folders.",
+        "summary": "Tests the connection to an Automation App, for a new Source: checks that the app answers at the\nURL, takes the API key and is a version WatchClub works with, then returns its quality profiles\nand root folders, and Chaptarr's metadata profiles.",
         "operationId": "test_new_source_servarr_connection",
         "requestBody": {
           "content": {
@@ -5936,7 +5936,7 @@
     },
     "/api/sources/{id}/test-servarr-connection": {
       "post": {
-        "summary": "Tests the connection to the app of a Radarr, Sonarr or Sportarr Source, at the URL and with the\nAPI key in the request, or else the Source's saved one, as for a new Source, then returns the\napp's quality profiles and root folders.",
+        "summary": "Tests the connection to the app of an Automation App Source, at the URL and with the API key in\nthe request, or else the Source's saved one, as for a new Source, then returns what a new\nSource's test returns.",
         "operationId": "test_saved_source_servarr_connection",
         "parameters": [
           {
@@ -6048,7 +6048,7 @@
             }
           },
           "404": {
-            "description": "There's no such Radarr, Sonarr or Sportarr Source",
+            "description": "There's no such Automation App Source",
             "content": {
               "application/json": {
                 "schema": {
@@ -6772,6 +6772,46 @@
           }
         ],
         "description": "The failures of a request to change the signed-in User's password."
+      },
+      "ChaptarrConfiguration": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ServarrConfiguration"
+          },
+          {
+            "type": "object",
+            "required": [
+              "metadata_profile"
+            ],
+            "properties": {
+              "metadata_profile": {
+                "$ref": "#/components/schemas/MetadataProfile",
+                "description": "One of Chaptarr's ebook metadata profiles, which `POST /sources/test-servarr-connection`\nlists"
+              }
+            }
+          }
+        ],
+        "description": "The Source Configuration the Instance Administrator enters for a Chaptarr Source: an Automation\nApp Source's, and a metadata profile."
+      },
+      "ChaptarrSource": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ServarrSource"
+          },
+          {
+            "type": "object",
+            "required": [
+              "metadata_profile"
+            ],
+            "properties": {
+              "metadata_profile": {
+                "$ref": "#/components/schemas/MetadataProfile",
+                "description": "The metadata profile of the authors Chaptarr adds for requested Books"
+              }
+            }
+          }
+        ],
+        "description": "A Chaptarr Source, with its Source Configuration: an Automation App Source's, and its metadata\nprofile."
       },
       "ConnectionError": {
         "oneOf": [
@@ -8437,7 +8477,7 @@
               },
               {
                 "type": "object",
-                "description": "It's in the Library, or its Content Type can't be requested yet",
+                "description": "It's in the Library, or it's neither a Movie nor a Book",
                 "required": [
                   "code"
                 ],
@@ -8542,7 +8582,7 @@
                 }
               }
             ],
-            "description": "The failures of a request to test the connection to a Radarr, Sonarr or Sportarr Source's app."
+            "description": "The failures of a request to test the connection to an Automation App Source's app."
           },
           {
             "type": "object",
@@ -9664,6 +9704,24 @@
         "format": "uuid",
         "description": "The unique ID of a Message. A `UUIDv7`, so IDs sort in posting order."
       },
+      "MetadataProfile": {
+        "type": "object",
+        "description": "A metadata profile of Chaptarr: which of an author's Books it keeps, such as by language.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Chaptarr's ID of the profile"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "MyRequests": {
         "type": "object",
         "description": "The Content Requests a User follows, in My Requests.",
@@ -10238,7 +10296,7 @@
           },
           {
             "type": "object",
-            "description": "It's in the Library, or its Content Type can't be requested yet",
+            "description": "It's in the Library, or it's neither a Movie nor a Book",
             "required": [
               "code"
             ],
@@ -10436,23 +10494,35 @@
           "books"
         ]
       },
-      "ServarrApp": {
+      "ServarrAppKind": {
         "type": "string",
-        "description": "One of the apps that a Source can be.",
+        "description": "One of the Automation Apps that a Source can be.",
         "enum": [
           "radarr",
           "sonarr",
-          "sportarr"
+          "sportarr",
+          "chaptarr"
         ]
       },
       "ServarrChoices": {
         "type": "object",
-        "description": "The quality profiles and root folders of a Radarr, Sonarr or Sportarr app, which the Instance\nAdministrator chooses a Source's from.",
+        "description": "The quality profiles, root folders and metadata profiles of an app, which the Instance\nAdministrator chooses a Source's from.",
         "required": [
           "quality_profiles",
-          "root_folders"
+          "root_folders",
+          "metadata_profiles"
         ],
         "properties": {
+          "metadata_profiles": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/MetadataProfile"
+            },
+            "description": "Chaptarr's ebook metadata profiles, or null for the apps without"
+          },
           "quality_profiles": {
             "type": "array",
             "items": {
@@ -10470,7 +10540,7 @@
       },
       "ServarrConfiguration": {
         "type": "object",
-        "description": "The Source Configuration the Instance Administrator enters for a Radarr, Sonarr or Sportarr\nSource.",
+        "description": "The Source Configuration the Instance Administrator enters for an Automation App Source.",
         "required": [
           "url",
           "quality_profile",
@@ -10553,11 +10623,11 @@
             ]
           }
         ],
-        "description": "The first error WatchClub found in the Source Configuration the Instance Administrator entered\nfor a Radarr, Sonarr or Sportarr Source: the part to change, and why."
+        "description": "The first error WatchClub found in the Source Configuration the Instance Administrator entered\nfor an Automation App Source: the part to change, and why."
       },
       "ServarrConnection": {
         "type": "object",
-        "description": "A Radarr, Sonarr or Sportarr app to test the connection to, for a new Source.",
+        "description": "A Automation App to test the connection to, for a new Source.",
         "required": [
           "type",
           "url",
@@ -10568,7 +10638,7 @@
             "type": "string"
           },
           "type": {
-            "$ref": "#/components/schemas/ServarrApp"
+            "$ref": "#/components/schemas/ServarrAppKind"
           },
           "url": {
             "type": "string",
@@ -10578,7 +10648,7 @@
       },
       "ServarrSource": {
         "type": "object",
-        "description": "A Radarr, Sonarr or Sportarr Source, with its Source Configuration.",
+        "description": "A Automation App Source, with its Source Configuration.",
         "required": [
           "id",
           "media_type",
@@ -10759,6 +10829,27 @@
                 }
               }
             ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ChaptarrSource"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "chaptarr"
+                    ]
+                  }
+                }
+              }
+            ]
           }
         ],
         "description": "A Source, with its Source Configuration, which depends on its type."
@@ -10850,6 +10941,27 @@
                 }
               }
             ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ChaptarrConfiguration"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "chaptarr"
+                    ]
+                  }
+                }
+              }
+            ]
           }
         ],
         "description": "The Source Configuration the Instance Administrator enters, which depends on the Source's type."
@@ -10876,7 +10988,7 @@
             }
           }
         ],
-        "description": "The failures of a request to test the connection to a Radarr, Sonarr or Sportarr Source's app."
+        "description": "The failures of a request to test the connection to an Automation App Source's app."
       },
       "TextTrack": {
         "type": "object",

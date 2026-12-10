@@ -138,10 +138,10 @@ contributors, under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.
 
 ## Ebooks
 
-The ebooks in `media/books/` are Standard Ebooks' editions, copied as they are rather than generated, and some renamed to stay Unmatched.
+The ebooks in `media/books/` and `media/chaptarr/` are Standard Ebooks' editions, copied as they are rather than generated, and some renamed to stay Unmatched.
 
 | Work | Author | License | Files |
 | --- | --- | --- | --- |
-| [Frankenstein](https://standardebooks.org/ebooks/mary-shelley/frankenstein) | Mary Shelley; edition by Standard Ebooks | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `books/Mary Shelley/Frankenstein (12)/Frankenstein - Mary Shelley.epub`<br>`books/Frankenstein.epub` |
-| [Moby Dick](https://standardebooks.org/ebooks/herman-melville/moby-dick) | Herman Melville; edition by Standard Ebooks | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `books/Herman Melville - Moby Dick.epub` |
-| [Pride and Prejudice](https://standardebooks.org/ebooks/jane-austen/pride-and-prejudice) | Jane Austen; edition by Standard Ebooks | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `books/Jane Austen/Pride and Prejudice/Jane Austen - Pride and Prejudice.epub`<br>`books/Jane Austen/Pride and Prejudice/Jane Austen - Pride and Prejudice.azw3` |
+| [Frankenstein](https://standardebooks.org/ebooks/mary-shelley/frankenstein) | Mary Shelley; edition by Standard Ebooks | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `books/Mary Shelley/Frankenstein (12)/Frankenstein - Mary Shelley.epub`<br>`books/Frankenstein.epub`<br>`chaptarr/Mary Shelley/Frankenstein/Frankenstein.epub` |
+| [Moby Dick](https://standardebooks.org/ebooks/herman-melville/moby-dick) | Herman Melville; edition by Standard Ebooks | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `books/Herman Melville - Moby Dick.epub`<br>`chaptarr/Herman Melville/Moby Dick/Moby Dick.epub` |
+| [Pride and Prejudice](https://standardebooks.org/ebooks/jane-austen/pride-and-prejudice) | Jane Austen; edition by Standard Ebooks | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `books/Jane Austen/Pride and Prejudice/Jane Austen - Pride and Prejudice.epub`<br>`books/Jane Austen/Pride and Prejudice/Jane Austen - Pride and Prejudice.azw3`<br>`chaptarr/Jane Austen/Pride and Prejudice/Pride and Prejudice.epub`<br>`chaptarr/Jane Austen/Pride and Prejudice/Pride and Prejudice.azw3` |

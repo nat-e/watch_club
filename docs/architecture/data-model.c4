@@ -281,7 +281,7 @@ model {
       metadata { domain 'sources' doc 'Each Source Type fills its own columns, which the table checks' }
       id = column 'id' { metadata { type 'uuid, primary key' } }
       source_type = column 'source_type' {
-        metadata { type 'source_type' doc 'filesystem, radarr, sonarr or sportarr' }
+        metadata { type 'source_type' doc 'filesystem, radarr, sonarr, sportarr or chaptarr' }
       }
       media_type = column 'media_type' {
         metadata { type 'media_type' doc 'the one Media Type it brings' }
@@ -298,6 +298,12 @@ model {
       }
       local_root_folder_path = column 'local_root_folder_path' {
         metadata { type 'text' doc 'app: as WatchClub sees it, when different' }
+      }
+      metadata_profile_id = column 'metadata_profile_id' {
+        metadata { type 'integer' doc 'Chaptarr: the authors it adds for requests' }
+      }
+      metadata_profile_name = column 'metadata_profile_name' {
+        metadata { type 'text' doc 'Chaptarr' }
       }
       last_import_queued_at = column 'last_import_queued_at' { metadata { type 'timestamptz' } }
       last_import_finished_at = column 'last_import_finished_at' { metadata { type 'timestamptz' } }

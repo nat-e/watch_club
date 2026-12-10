@@ -12,6 +12,7 @@ import {
   availabilityQuery,
   contentRequestMutation,
   downloadedPercent,
+  useRequestSentMessage,
   useRequestStatusWords,
 } from '@watchclub/core/requests/requests';
 import {useTranslation} from 'react-i18next';
@@ -32,6 +33,7 @@ export function PlayOrRequestButton({content}: {content: Content | RecommendedCo
   const {data: availability} = useQuery(availabilityQuery(content.id));
   const request = useMutation(contentRequestMutation);
   const playLabel = usePlayLabel(content.content_type);
+  const requestSentMessage = useRequestSentMessage(content.title, content.content_type);
 
   switch (availability?.kind) {
     case 'requested':
@@ -48,7 +50,7 @@ export function PlayOrRequestButton({content}: {content: Content | RecommendedCo
               : () => {
                   request.mutate(content.id, {
                     onSuccess: () => {
-                      toast.success(t($ => $.core.contents.requestSent, {title: content.title}));
+                      toast.success(requestSentMessage);
                     },
                     onError: () => {
                       toast.error(t($ => $.core.contents.requestFailed));

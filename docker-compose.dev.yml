@@ -1,6 +1,6 @@
 # The services that the worktrees share in development, apart from the Phoenix app's: Postgres,
 # where each worktree has its own database, which `pnpm dev:shared` starts, and the dev catalog's
-# Radarr, Sonarr and Sportarr, which `pnpm catalog` starts, see scripts/catalog.sh.
+# Radarr, Sonarr, Sportarr and Chaptarr, which `pnpm catalog` starts, see scripts/catalog.sh.
 # Both run this file from the primary worktree, whichever worktree runs them, so that a branch's
 # changes don't reach the services the others share.
 name: watch_club_rs
@@ -59,8 +59,21 @@ services:
       - sportarr:/config
     restart: unless-stopped
 
+  chaptarr:
+    image: chaptarr/chaptarr:0.9.1000
+    profiles: [catalog]
+    environment:
+      CHAPTARR__AUTH__METHOD: External
+    ports:
+      - 127.0.0.1:4106:8789
+    volumes:
+      - ./tmp/catalog:/media
+      - chaptarr:/config
+    restart: unless-stopped
+
 volumes:
   pgdata:
   radarr:
   sonarr:
   sportarr:
+  chaptarr:

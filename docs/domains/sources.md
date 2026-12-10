@@ -1,10 +1,10 @@
 # Sources
 
-Sources sets up where WatchClub imports Media Files from, a folder on the server or an Automation App, and runs their Media Imports, which the [Library](library.md) saves. It also has Radarr download the Movies that Users [request](requests.md). The [glossary](../glossary.md#sources) has its terms and rules.
+Sources sets up where WatchClub imports Media Files from, a folder on the server or an Automation App, and runs their Media Imports, which the [Library](library.md) saves. It also has Radarr and Chaptarr download the Movies and Books that Users [request](requests.md). One client per Source, `ServarrApp`, runs every call to its Automation App. The [glossary](../glossary.md#sources) has its terms and rules.
 
 ## Add an Automation App Source
 
-The Instance Administrator adds a Radarr Source: WatchClub checks the app's address and API key, and that it's a version WatchClub works with, then lists its quality profiles and root folders, which the Instance Administrator chooses the Source's from. Sonarr and Sportarr Sources work the same way.
+The Instance Administrator adds a Radarr Source: WatchClub checks the app's address and API key, and that it's a version WatchClub works with, then lists its quality profiles and root folders, which the Instance Administrator chooses the Source's from. Sonarr, Sportarr and Chaptarr Sources work the same way, and Chaptarr's also lists its ebook metadata profiles, of which the Instance Administrator chooses one for the authors it adds.
 
 ```mermaid
 sequenceDiagram
@@ -49,7 +49,7 @@ sequenceDiagram
 
 ## Run a Media Import
 
-The Instance Administrator runs a Media Import for a Source, of its new and changed files or of all its files, and every 15 minutes WatchClub runs one of the new and changed files of each Source. A job lists the Source's files, and the Library brings them in, as [Import Media Files](library.md#import-media-files) shows. The job then saves that the Media Import finished, even when it failed, so that a failed one doesn't leave the Source importing.
+The Instance Administrator runs a Media Import for a Source, of its new and changed files or of all its files, and every 15 minutes WatchClub runs one of the new and changed files of each Source. A job lists the Source's files, and the Library brings them in, as [Import Media Files](library.md#import-media-files) shows. A file of the Content that one of the Source's Source Requests names holds that Content, as Chaptarr can name a requested Book by another Hardcover ID. The job then saves that the Media Import finished, even when it failed, so that a failed one doesn't leave the Source importing.
 
 ```mermaid
 sequenceDiagram
@@ -76,8 +76,13 @@ sequenceDiagram
     Server->>Apps: lists its series, then the episodes of each, with their files
   else Sportarr
     Server->>Apps: lists its Sports Events, with their files
+  else Chaptarr
+    Server->>Apps: lists its authors, the files of each author with ebooks, then their Books
   else Filesystem
     Server->>Filesystem: lists the videos or ebooks in its folder
+  end
+  opt Radarr or Chaptarr
+    Server->>Database: reads the Content of the Source's Source Requests
   end
   Server->>Server: the Library imports the files
   Server->>Database: saves that the Media Import finished

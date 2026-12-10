@@ -239,13 +239,13 @@ The WatchClub interface where the **Instance Administrator** looks through every
 Where WatchClub imports **Media Files** from: a folder on the server, or an **Automation App**, which also downloads the **Content** WatchClub asks it for.
 
 **Automation App**:
-An app that downloads and organizes one kind of **Content**, often called an \*arr app: Radarr for **Movies**, Sonarr for **TV Shows** and Sportarr for **Sports Events**.
+An app that downloads and organizes one kind of **Content**, often called an \*arr app: Radarr for **Movies**, Sonarr for **TV Shows**, Sportarr for **Sports Events** and Chaptarr for **Books**.
 
 **Source Type**:
-The kind of **Source**: Filesystem, Radarr, Sonarr or Sportarr.
+The kind of **Source**: Filesystem, Radarr, Sonarr, Sportarr or Chaptarr.
 
 **Source Configuration**:
-What the **Instance Administrator** sets up for a **Source**: its folder on the server, or its app's address, API key, download quality and download folder.
+What the **Instance Administrator** sets up for a **Source**: its folder on the server, or its **Automation App**'s address, API key, download quality and download folder, and Chaptarr's metadata profile.
 
 **Media Import**:
 One run that brings a **Source**'s files into WatchClub: it lists them, saves the new and changed ones as **Media Files** matched to their **Content**, with their tracks and **Subtitle Files**, and removes those gone.
@@ -253,10 +253,12 @@ One run that brings a **Source**'s files into WatchClub: it lists them, saves th
 ### Rules
 
 - Only the **Instance Administrator** manages **Sources**
-- A **Source** has exactly one **Source Type** and one **Media Type**, which never change. A Filesystem **Source**'s **Media Type** is the one it was created with; Radarr brings **Movies**, Sonarr **TV Show Episodes** and Sportarr **Sports Events**
-- An **Automation App**'s **Source** needs it at a version WatchClub works with: Radarr 5.3, Sonarr 4.0.10, Sportarr 4.1.12, or later. Setting one up with an older app fails
+- A **Source** has exactly one **Source Type** and one **Media Type**, which never change. A Filesystem **Source**'s **Media Type** is the one it was created with; Radarr brings **Movies**, Sonarr **TV Show Episodes**, Sportarr **Sports Events** and Chaptarr **Ebooks**
+- An **Automation App**'s **Source** needs it at a version WatchClub works with: Radarr 5.3, Sonarr 4.0.10, Sportarr 4.1.12, Chaptarr 0.9.1000, or later. Setting one up with an older app fails
 - A **Source** of videos brings in its MKV, MP4 and AVI files, and leaves out the videos in other formats, whatever its **Source Type**
-- A Filesystem **Source** of **Ebooks** brings in its EPUB, MOBI, AZW, AZW3, FB2, DjVu and PDF files. Unlike videos, it doesn't skip the files whose names end like a sample or an extra
+- A Filesystem **Source** of **Ebooks** brings in its EPUB, MOBI, AZW, AZW3 and PDF files. Unlike videos, it doesn't skip the files whose names end like a sample or an extra
+- A Chaptarr **Source** brings in the ebook files of the **Books** whose author is on its quality profile and in its root folder, with the extensions a Filesystem **Source** of **Ebooks** brings in. It leaves out Chaptarr's audiobooks
+- A file of the **Content** that a **Source Request** asked a Radarr or Chaptarr **Source** for holds that **Content**: a **Media Import** finds it by that **Content**'s ID before any other step, whatever ID the app gives it
 - Deleting a **Source** removes its **Media Files** from WatchClub, but leaves them on disk
 - The **Instance Administrator** runs a **Media Import** for a **Source**, of its new and changed files or of all its files. Every 15 minutes, WatchClub runs one for every **Source**, of its new and changed files
 - A **Source** has one **Media Import** at a time: a new one can't start while another waits or runs
@@ -268,7 +270,7 @@ One run that brings a **Source**'s files into WatchClub: it lists them, saves th
 - Sonarr and file names number **TV Show Episodes** like TVDB, which splits some that TMDB keeps whole, so their numbers can drift apart from TMDB's. Each episode a video has is the **TV Show Episode** with its season and number when their titles match, else the one with its title that aired within a day of it, or in its season when the video gives no air date, else the one with its number. When its title ends with a part number, such as "(2)", and the **TV Show Episode**'s doesn't, the video holds that **Part** of it; otherwise, its first
 - A video is **Unmatched** when one of its episodes is none of its **TV Show**'s, such as a special, or when its name gives no season and episode
 - A **Media Import** finds a new video's **Sports Event** at sportarr.net by its sportarr.net ID, else its title and year: the only **Sports Event** of that year whose title has the most of the video's first words, two at least. It saves the **Sports Event** again when it was saved over 15 minutes ago. The **Media File** then holds the **Part** whose number Sportarr or the video's name gives, such as `pt3`, else the first. A **Part** without a name gets the one Sportarr gives it, such as Main Card, and keeps it
-- A **Media Import** finds a new ebook's **Book** at Hardcover by the title and author its path gives. Its author is its folder right under the **Source**'s folder. Its title is its name without its extension, what's in brackets and the part that is its author, cut at ` - `, such as `Frankenstein` for `Mary Shelley/Frankenstein (12)/Frankenstein - Mary Shelley.epub`. Hardcover's search looks for them without the parts of the title that are only a number, such as a series' `01`, unless it has only those. Of the first 20 **Books** it finds, the **Media Import** takes the first whose title, or one of its editions', is the file's title or one of its parts between ` - `, and one of whose authors' last name, never an illustrator's, is in the file's author or title. It saves the **Book** again when it was saved over 15 minutes ago. The **Media File** then holds the one **Part** of its **Ebook**
+- A **Media Import** finds a new ebook's **Book** at Hardcover by the Hardcover ID Chaptarr gives it, else by its title and author, which Chaptarr or its path gives. A path's author is its folder right under the **Source**'s folder. A path's title is its name without its extension, what's in brackets and the part that is its author, cut at ` - `, such as `Frankenstein` for `Mary Shelley/Frankenstein (12)/Frankenstein - Mary Shelley.epub`. Hardcover's search looks for them without the parts of the title that are only a number, such as a series' `01`, unless it has only those. Of the first 20 **Books** it finds, the **Media Import** takes the first whose title, or one of its editions', is the file's title or one of its parts between ` - `, and one of whose authors' last name, never an illustrator's, is in the file's author or title. It saves the **Book** again when it was saved over 15 minutes ago. The **Media File** then holds the one **Part** of its **Ebook**
 - A **Media Import** leaves out the videos Sportarr parks, such as a UFC event's **Parts** once it keeps the whole event
 - A **Media Import** removes the **Media Files** that its **Source** no longer lists and that are gone from disk, with their **Subtitle Files**, and none when the **Source** lists no file. Their **Parts** stay
 - A **Media Import** goes on when one **Content** fails, and stops without removing any file when it can't list its **Source**'s files
@@ -308,17 +310,17 @@ How far a **Content Request** got: Searching, Not Found, Not Released, Downloadi
 A **Content Request** that its **Request Subscriber** hasn't seen in **My Requests** since they followed it, or since it completed.
 
 **My Requests**:
-The WatchClub interface where a **User** follows the **Content Requests** they're a **Request Subscriber** of: the Completed ones, ready to watch, and the others, on the way.
+The WatchClub interface where a **User** follows the **Content Requests** they're a **Request Subscriber** of: the Completed ones, ready, and the others, on the way.
 
 ### Rules
 
-- Only a **Movie** that isn't in the **Library** can be requested, for now
+- Only a **Movie** or a **Book** that isn't in the **Library** can be requested, for now
 - A **Content** has at most one **Content Request**, made by the first **User** who requests it
 - Request does **Request Content** while the **Content** has no **Content Request**, and **Get Notified** once it has one
 - The **User** who makes a **Content Request** becomes its first **Request Subscriber**. Any **Request Subscriber** can **Stop Getting Notified**
 - Only **Request Subscribers** see a **Content Request**'s **Content Request Status**: other **Users** see its **Content** like any other **Content** that isn't in the **Library**
 - Nobody can cancel or delete a **Content Request**
-- **Request Content** asks every Radarr **Source** to download the **Movie** in its quality profile and root folder, or to keep the one it has. Each **Source** that accepts gets a **Source Request**, and those that fail are asked again a few times. A **Source** added after that gets none for the existing **Content Requests**
+- **Request Content** asks every Radarr **Source** to download the **Movie** in its quality profile and root folder, or to keep the one it has, and every Chaptarr **Source** to download the **Book**'s ebook, adding its author in its quality profile, root folder and metadata profile unless Chaptarr has the author. Each **Source** that accepts gets a **Source Request**, and those that fail are asked again a few times. A **Source** added after that gets none for the existing **Content Requests**
 - Every 30 seconds, WatchClub saves the **Download State** that each **Source** shows of its **Source Requests** that aren't Downloaded, of incomplete **Content Requests**. A **Source** that shows nothing, such as when it briefly loses its download client, changes nothing. Once a **Source** shows a **Source Request** Downloaded, WatchClub brings in its **Content**'s files from that **Source** at once, and the next **Media Import** tries again when that fails
 - A **Content Request** is Completed once its **Content** has **Media Files**, from any **Source**, and stays Completed
 - A **Content Request** is **Unseen** for a **Request Subscriber** from when they follow it until they open **My Requests**, and again once it's completed, until they open it again. The link to **My Requests** counts the **Unseen** ones. Its other changes of **Content Request Status** don't make it **Unseen**

@@ -7,10 +7,9 @@ use jiff::civil::Date;
 use serde::Deserialize;
 use tracing::Level;
 
-use super::{LIBRARY_TIMEOUT, ServarrApp, ServarrConfiguration, SourceId};
+use super::{CommonServarrConfiguration, LIBRARY_TIMEOUT, ServarrImportCandidate, ServarrItemId};
 use crate::{
-    api_client::HttpClient,
-    db::Pool,
+    api_client::ApiClient,
     domain::{
         contents::{
             matching::{EpisodeIdentity, MediaIdentity, TvShowEpisodesIdentity, TvShowIdentity},
@@ -18,7 +17,6 @@ use crate::{
         },
         library::media_files::ImportCandidate,
     },
-    utils::encryption::EncryptionKey,
 };
 
 /// Returns the import candidates of the Sonarr Source: the files of the TV Show Episodes of its
@@ -28,24 +26,10 @@ use crate::{
 /// files: a file holds one or more episodes. A series whose episodes Sonarr fails to list is
 /// skipped and logged: its files aren't listed, so the import leaves those still on disk as they
 /// are.
-#[tracing::instrument(skip_all, fields(source.id = %id))]
-pub(in crate::domain::sources) async fn list_import_candidates(
-    db: &Pool,
-    encryption_key: &EncryptionKey,
-    http_client: &HttpClient,
-    id: SourceId,
-    configuration: &ServarrConfiguration,
-) -> anyhow::Result<Vec<ImportCandidate>> {
-    let api = super::saved_app_api(
-        db,
-        encryption_key,
-        http_client,
-        id,
-        ServarrApp::Sonarr,
-        &configuration.url,
-    )
-    .await?;
-
+pub(super) async fn list_import_candidates(
+    api: &ApiClient,
+    configuration: &CommonServarrConfiguration,
+) -> anyhow::Result<Vec<ServarrImportCandidate>> {
     let all_series: Vec<SonarrSeries> = api
         .get_required_within("/series", &[], &[], LIBRARY_TIMEOUT)
         .await
@@ -133,12 +117,13 @@ struct SonarrEpisodeFile {
 impl SonarrSeries {
     /// Returns the files of the series' episodes as import candidates of the Source, each once with
     /// the episodes it holds, in watching order. It leaves out those Sonarr keeps outside the root
-    /// folder, where WatchClub doesn't look.
+    /// folder, where WatchClub doesn't look, and those that aren't a video WatchClub imports, such
+    /// as an MPEG-TS recording.
     fn into_candidates(
         self,
         episodes: Vec<SonarrEpisode>,
-        configuration: &ServarrConfiguration,
-    ) -> Vec<ImportCandidate> {
+        configuration: &CommonServarrConfiguration,
+    ) -> Vec<ServarrImportCandidate> {
         let mut episodes_by_path: BTreeMap<String, Vec<EpisodeIdentity>> = BTreeMap::new();
         for episode in episodes {
             let Some(path) = episode
@@ -146,6 +131,7 @@ impl SonarrSeries {
                 .as_ref()
                 .and_then(|file| file.path.as_deref())
                 .and_then(|path| configuration.relative_path(path))
+                .filter(|path| super::is_imported_video(path))
             else {
                 continue;
             };
@@ -167,16 +153,20 @@ impl SonarrSeries {
             title: self.title,
             year: self.year.filter(|&year| year > 0),
         };
+        let series_id = ServarrItemId::new(self.id);
         episodes_by_path
             .into_iter()
             .map(|(path, mut episodes)| {
                 episodes.sort_by_key(|episode| (episode.season_number, episode.episode_number));
-                ImportCandidate {
-                    path,
-                    identity: MediaIdentity::TvShowEpisodes(TvShowEpisodesIdentity {
-                        tv_show: tv_show.clone(),
-                        episodes,
-                    }),
+                ServarrImportCandidate {
+                    item_id: series_id,
+                    candidate: ImportCandidate {
+                        path,
+                        identity: MediaIdentity::TvShowEpisodes(TvShowEpisodesIdentity {
+                            tv_show: tv_show.clone(),
+                            episodes,
+                        }),
+                    },
                 }
             })
             .collect()

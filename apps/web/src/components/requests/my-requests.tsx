@@ -81,7 +81,7 @@ function ReadyToWatch({requests}: {requests: ReadyRequest[]}) {
   return (
     <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-group">
       <h2 id={headingId} className="font-heading text-xl font-semibold">
-        {t($ => $.core.myRequests.readyToWatch)}
+        {t($ => $.core.myRequests.ready)}
       </h2>
       <ScrollRow list>
         {requests.map(request => (

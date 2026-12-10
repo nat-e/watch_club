@@ -5,10 +5,9 @@ use jiff::civil::Date;
 use serde::Deserialize;
 use tracing::Level;
 
-use super::{LIBRARY_TIMEOUT, ServarrApp, ServarrConfiguration, SourceId};
+use super::{CommonServarrConfiguration, LIBRARY_TIMEOUT, ServarrImportCandidate, ServarrItemId};
 use crate::{
-    api_client::HttpClient,
-    db::Pool,
+    api_client::ApiClient,
     domain::{
         contents::{
             matching::{MediaIdentity, PartIdentity, SportsEventIdentity},
@@ -16,7 +15,6 @@ use crate::{
         },
         library::media_files::ImportCandidate,
     },
-    utils::encryption::EncryptionKey,
 };
 
 /// Returns the import candidates of the Sportarr Source: the files of its Sports Events on its
@@ -26,24 +24,10 @@ use crate::{
 /// whole event, or some of its Parts, such as a UFC event's Prelims and Main Card. Its events don't
 /// say their root folder, so a file's path does. It parks the files it hides from media servers in
 /// a hidden folder, such as a UFC event's Parts once it keeps the whole event: they're left out.
-#[tracing::instrument(skip_all, fields(source.id = %id))]
-pub(in crate::domain::sources) async fn list_import_candidates(
-    db: &Pool,
-    encryption_key: &EncryptionKey,
-    http_client: &HttpClient,
-    id: SourceId,
-    configuration: &ServarrConfiguration,
-) -> anyhow::Result<Vec<ImportCandidate>> {
-    let api = super::saved_app_api(
-        db,
-        encryption_key,
-        http_client,
-        id,
-        ServarrApp::Sportarr,
-        &configuration.url,
-    )
-    .await?;
-
+pub(super) async fn list_import_candidates(
+    api: &ApiClient,
+    configuration: &CommonServarrConfiguration,
+) -> anyhow::Result<Vec<ServarrImportCandidate>> {
     let events: Vec<SportarrEvent> = api
         .get_required_within("/events", &[], &[], LIBRARY_TIMEOUT)
         .await
@@ -68,6 +52,8 @@ pub(in crate::domain::sources) async fn list_import_candidates(
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SportarrEvent {
+    /// Sportarr's own ID of the event
+    id: ServarrItemId,
     /// Its sportarr.net ID, such as `ev-369605`
     external_id: Option<String>,
     title: Option<String>,
@@ -97,10 +83,14 @@ struct SportarrEventFile {
 
 impl SportarrEvent {
     /// Returns the event's files as import candidates of the Source, each with the Part it holds.
-    /// It leaves out those Sportarr parks, and those it keeps outside the root folder, where
-    /// WatchClub doesn't look.
-    fn into_candidates(self, configuration: &ServarrConfiguration) -> Vec<ImportCandidate> {
+    /// It leaves out those Sportarr parks, those it keeps outside the root folder, where WatchClub
+    /// doesn't look, and those that aren't a video WatchClub imports, such as an MPEG-TS recording.
+    fn into_candidates(
+        self,
+        configuration: &CommonServarrConfiguration,
+    ) -> Vec<ServarrImportCandidate> {
         let Self {
+            id,
             external_id,
             title,
             event_date,
@@ -119,6 +109,9 @@ impl SportarrEvent {
             .filter(|file| !file.is_parked)
             .filter_map(|file| {
                 let path = configuration.relative_path(file.file_path.as_deref()?)?;
+                if !super::is_imported_video(path) {
+                    return None;
+                }
                 // Sportarr numbers the whole event 0, its "Full Event", when it numbers it at all
                 let part =
                     file.part_number
@@ -128,14 +121,17 @@ impl SportarrEvent {
                             name: file.part_name.filter(|name| !name.trim().is_empty()),
                         });
 
-                Some(ImportCandidate {
-                    path: path.to_owned(),
-                    identity: MediaIdentity::SportsEvent(SportsEventIdentity {
-                        sportarr_id: sportarr_id.clone(),
-                        title: title.clone(),
-                        year,
-                        part,
-                    }),
+                Some(ServarrImportCandidate {
+                    item_id: id,
+                    candidate: ImportCandidate {
+                        path: path.to_owned(),
+                        identity: MediaIdentity::SportsEvent(SportsEventIdentity {
+                            sportarr_id: sportarr_id.clone(),
+                            title: title.clone(),
+                            year,
+                            part,
+                        }),
+                    },
                 })
             })
             .collect()

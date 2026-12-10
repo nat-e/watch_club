@@ -1,6 +1,6 @@
 //! Sources, through `domain::sources`: listing, finding and deleting them, whatever their Source
 //! Type. `filesystem` and `servarr` test creating and updating each type's, and `servarr` the
-//! connection to the apps.
+//! connection to the apps and their calls.
 
 mod filesystem;
 mod media_imports;
@@ -36,7 +36,6 @@ async fn create_app_source(db: &Pool, app: &FakeServarr) -> Source {
     sources::servarr::create(
         db,
         &support::encryption_key(),
-        app.app(),
         app.source_configuration(),
         &app.api_key(),
     )

@@ -98,10 +98,12 @@ async fn keeps_the_sources_type_and_media_type(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let radarr = FakeServarr::radarr().await;
     let sonarr = FakeServarr::sonarr().await;
+    let chaptarr = FakeServarr::chaptarr().await;
     let mut browser = support::admin_browser(&db).await;
     let movies_folder = json!({ "type": "filesystem", "media_type": "movie", "path": FOLDER });
     let folder = create(&mut browser, movies_folder.clone()).await;
     let app = create(&mut browser, radarr.configuration()).await;
+    let books_app = create(&mut browser, chaptarr.configuration()).await;
     let sources = browser.get("/api/sources").await.body;
 
     for (id, configuration) in [
@@ -111,6 +113,8 @@ async fn keeps_the_sources_type_and_media_type(db: PgPool) {
         ),
         (&folder, radarr.configuration()),
         (&app, sonarr.configuration()),
+        (&app, chaptarr.configuration()),
+        (&books_app, radarr.configuration()),
         (&app, movies_folder.clone()),
     ] {
         let response = browser

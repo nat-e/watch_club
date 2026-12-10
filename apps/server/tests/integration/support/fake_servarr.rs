@@ -1,10 +1,14 @@
-//! A fake Radarr, Sonarr or Sportarr app, which answers the calls that setting up a Source makes,
-//! the libraries that imports list, and the calls that Content Requests make to Radarr when told.
+//! A fake Radarr, Sonarr, Sportarr or Chaptarr app, which answers the calls that setting up a Source
+//! makes, the libraries that imports list, and the calls that Content Requests make to Radarr and
+//! Chaptarr when told.
 
 use secrecy::SecretString;
 use serde_json::{Value, json};
 use watch_club::{
-    domain::sources::servarr::{QualityProfile, ServarrApp, ServarrConfiguration},
+    domain::sources::servarr::{
+        CommonServarrConfiguration, MetadataProfile, QualityProfile, ServarrAppKind,
+        ServarrConfiguration,
+    },
     utils::filesystem::AbsoluteFolder,
 };
 use wiremock::{
@@ -23,13 +27,14 @@ pub const ROOT_FOLDER: &str = "/movies";
 const RADARR_VERSION: &str = "6.2.1.10461";
 const SONARR_VERSION: &str = "4.0.19.2979";
 const SPORTARR_VERSION: &str = "4.1.12.1122";
+const CHAPTARR_VERSION: &str = "0.9.1000.0";
 
 /// An app with two quality profiles, `Any` (1) and `HD-1080p` (4), and one root folder,
-/// `ROOT_FOLDER`.
+/// `ROOT_FOLDER`. Chaptarr also has two metadata profiles, `Ebook Default` (2) and `None` (3).
 pub struct FakeServarr {
     pub server: MockServer,
     /// The app it fakes, which tells the type of its Sources
-    app: ServarrApp,
+    app: ServarrAppKind,
     /// The only API key it takes
     api_key: &'static str,
 }
@@ -41,31 +46,33 @@ impl FakeServarr {
 
     /// Starts a Radarr that takes only this API key.
     pub async fn radarr_with_api_key(api_key: &'static str) -> Self {
-        Self::start(ServarrApp::Radarr, RADARR_VERSION, api_key).await
+        Self::start(ServarrAppKind::Radarr, RADARR_VERSION, api_key).await
     }
 
     pub async fn sonarr() -> Self {
-        Self::start(ServarrApp::Sonarr, SONARR_VERSION, API_KEY).await
+        Self::start(ServarrAppKind::Sonarr, SONARR_VERSION, API_KEY).await
     }
 
     /// Starts a Sportarr, with its own API. It doesn't copy Sonarr's, as the real one also does.
     pub async fn sportarr() -> Self {
-        Self::start(ServarrApp::Sportarr, SPORTARR_VERSION, API_KEY).await
+        Self::start(ServarrAppKind::Sportarr, SPORTARR_VERSION, API_KEY).await
+    }
+
+    /// Starts a Chaptarr, which answers only under its ebook API, `/ebook/api/v1`.
+    pub async fn chaptarr() -> Self {
+        Self::start(ServarrAppKind::Chaptarr, CHAPTARR_VERSION, API_KEY).await
     }
 
     /// Starts the app at this version, such as `5.2.6.8376`.
-    pub async fn at_version(app: ServarrApp, version: &str) -> Self {
+    pub async fn at_version(app: ServarrAppKind, version: &str) -> Self {
         Self::start(app, version, API_KEY).await
     }
 
     /// Starts the app at this version, which takes only this API key.
-    async fn start(app: ServarrApp, version: &str, api_key: &'static str) -> Self {
-        let api_path = match app {
-            ServarrApp::Radarr | ServarrApp::Sonarr => "/api/v3",
-            ServarrApp::Sportarr => "/api",
-        };
+    async fn start(app: ServarrAppKind, version: &str, api_key: &'static str) -> Self {
+        let api_path = api_path(app);
         let server = MockServer::start().await;
-        let answers = [
+        let mut answers = vec![
             (
                 "system/status",
                 json!({ "appName": app.name(), "version": version }),
@@ -79,6 +86,15 @@ impl FakeServarr {
                 json!([{ "id": 1, "path": ROOT_FOLDER, "accessible": true }]),
             ),
         ];
+        if app == ServarrAppKind::Chaptarr {
+            answers.push((
+                "metadataprofile",
+                json!([
+                    { "id": 2, "name": "Ebook Default", "profileType": 2 },
+                    { "id": 3, "name": "None", "profileType": 0 },
+                ]),
+            ));
+        }
         for (route, body) in answers {
             Mock::given(method("GET"))
                 .and(path(format!("{api_path}/{route}")))
@@ -108,9 +124,9 @@ impl FakeServarr {
         self.server.uri()
     }
 
-    /// Returns the app it fakes.
-    pub const fn app(&self) -> ServarrApp {
-        self.app
+    /// Returns the path of its API, such as `/api/v3`.
+    pub fn api_path(&self) -> &'static str {
+        api_path(self.app)
     }
 
     /// Returns the only API key it takes.
@@ -188,11 +204,11 @@ impl FakeServarr {
             .await;
     }
 
-    /// Answers `GET /queue/details` with these entries of Radarr's whole download queue, such as
+    /// Answers `GET /queue/details` with these entries of the app's whole download queue, such as
     /// `queue_entry`'s.
     pub async fn answer_queue(&self, entries: Vec<Value>) {
         Mock::given(method("GET"))
-            .and(path("/api/v3/queue/details"))
+            .and(path(format!("{}/queue/details", self.api_path())))
             .and(header("x-api-key", self.api_key))
             .respond_with(ResponseTemplate::new(200).set_body_json(entries))
             .mount(&self.server)
@@ -212,11 +228,11 @@ impl FakeServarr {
             .collect()
     }
 
-    /// Answers `POST /command` as Radarr does when it queues a command, such as a refresh of its
+    /// Answers `POST /command` as the app does when it queues a command, such as a refresh of its
     /// downloads.
     pub async fn accept_commands(&self) {
         Mock::given(method("POST"))
-            .and(path("/api/v3/command"))
+            .and(path(format!("{}/command", self.api_path())))
             .and(header("x-api-key", self.api_key))
             .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "id": 1 })))
             .mount(&self.server)
@@ -286,22 +302,116 @@ impl FakeServarr {
             .await;
     }
 
-    /// Returns the Source Configuration of a Source of this app, with its API key and its `HD-1080p` profile.
+    /// Answers `GET /author`, `GET /book` and `GET /bookfile` as Chaptarr does with these authors,
+    /// Books and files, such as `author`'s, `book`'s and `book_file`'s: the Books and files by the
+    /// IDs asked for, and the files of the author asked for.
+    pub async fn answer_ebooks(&self, authors: Vec<Value>, books: Vec<Value>, files: Vec<Value>) {
+        Mock::given(method("GET"))
+            .and(path("/ebook/api/v1/author"))
+            .and(header("x-api-key", self.api_key))
+            .respond_with(ResponseTemplate::new(200).set_body_json(authors))
+            .mount(&self.server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/ebook/api/v1/book"))
+            .and(header("x-api-key", self.api_key))
+            .respond_with(move |request: &Request| {
+                let asked = query_values(request, "bookIds");
+                let found: Vec<&Value> = books
+                    .iter()
+                    .filter(|book| asked.contains(&book["id"].to_string()))
+                    .collect();
+                ResponseTemplate::new(200).set_body_json(found)
+            })
+            .mount(&self.server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/ebook/api/v1/bookfile"))
+            .and(header("x-api-key", self.api_key))
+            .respond_with(move |request: &Request| {
+                let authors = query_values(request, "authorId");
+                let books = query_values(request, "bookId");
+                let found: Vec<&Value> = files
+                    .iter()
+                    .filter(|file| {
+                        authors.contains(&file["authorId"].to_string())
+                            || books.contains(&file["bookId"].to_string())
+                    })
+                    .collect();
+                ResponseTemplate::new(200).set_body_json(found)
+            })
+            .mount(&self.server)
+            .await;
+    }
+
+    /// Answers `GET /book/lookup?term=work:…` for this Hardcover ID with this Book, such as
+    /// `looked_up_book`'s, or with none when Chaptarr doesn't know it.
+    pub async fn answer_book_lookup(&self, hardcover_id: i32, book: Option<Value>) {
+        let books: Vec<Value> = book.into_iter().collect();
+        Mock::given(method("GET"))
+            .and(path("/ebook/api/v1/book/lookup"))
+            .and(query_param("term", format!("work:{hardcover_id}")))
+            .and(header("x-api-key", self.api_key))
+            .respond_with(ResponseTemplate::new(200).set_body_json(books))
+            .mount(&self.server)
+            .await;
+    }
+
+    /// Answers `POST /book` with the new Book, which gets this Chaptarr ID.
+    pub async fn accept_new_books(&self, book_id: i32) {
+        Mock::given(method("POST"))
+            .and(path("/ebook/api/v1/book"))
+            .and(header("x-api-key", self.api_key))
+            .respond_with(ResponseTemplate::new(201).set_body_json(json!({ "id": book_id })))
+            .mount(&self.server)
+            .await;
+    }
+
+    /// Answers `PUT /book/{id}` as Chaptarr does when it saves a Book, such as one it monitors now.
+    pub async fn accept_book_updates(&self) {
+        Mock::given(method("PUT"))
+            .and(wiremock::matchers::path_regex(r"^/ebook/api/v1/book/\d+$"))
+            .and(header("x-api-key", self.api_key))
+            .respond_with(ResponseTemplate::new(202).set_body_json(json!({ "monitored": true })))
+            .mount(&self.server)
+            .await;
+    }
+
+    /// Answers `POST /book` as Chaptarr does while its metadata server prepares the Book's author:
+    /// 202, without the Book.
+    pub async fn prepare_new_authors(&self) {
+        Mock::given(method("POST"))
+            .and(path("/ebook/api/v1/book"))
+            .and(header("x-api-key", self.api_key))
+            .respond_with(ResponseTemplate::new(202).set_body_json(json!({
+                "pendingId": 12,
+                "message": "Chaptarr is preparing this author. It will be added automatically.",
+            })))
+            .mount(&self.server)
+            .await;
+    }
+
+    /// Returns the Source Configuration of a Source of this app, with its API key, its `HD-1080p`
+    /// profile, and Chaptarr's `Ebook Default` metadata profile.
     pub fn configuration(&self) -> Value {
-        json!({
+        let mut configuration = json!({
             "type": self.app,
             "url": self.url(),
             "api_key": self.api_key,
             "quality_profile": { "id": 4, "name": "HD-1080p" },
             "root_folder_path": ROOT_FOLDER,
             "local_root_folder_path": null,
-        })
+        });
+        if self.app == ServarrAppKind::Chaptarr {
+            configuration["metadata_profile"] = json!({ "id": 2, "name": "Ebook Default" });
+        }
+        configuration
     }
 
     /// Returns the same Source Configuration as `configuration`, as `domain::sources` takes it,
-    /// without its app and API key.
+    /// without its API key.
     pub fn source_configuration(&self) -> ServarrConfiguration {
-        ServarrConfiguration {
+        self.source_configuration_with(CommonServarrConfiguration {
             url: self.url().parse().unwrap(),
             quality_profile: QualityProfile {
                 id: 4,
@@ -309,17 +419,55 @@ impl FakeServarr {
             },
             root_folder_path: ROOT_FOLDER.to_owned(),
             local_root_folder_path: None,
-        }
+        })
     }
 
     /// Returns the same Source Configuration, with the app's root folder at this path on the
     /// server, as a Radarr in Docker has.
     pub async fn source_configuration_in(&self, local_root_folder: &str) -> ServarrConfiguration {
-        ServarrConfiguration {
+        self.source_configuration_with(CommonServarrConfiguration {
             local_root_folder_path: Some(AbsoluteFolder::parse(local_root_folder).await.unwrap()),
-            ..self.source_configuration()
+            ..self.source_configuration().common().clone()
+        })
+    }
+
+    /// Returns the Source Configuration of a Source of this app with what every app's has.
+    pub fn source_configuration_with(
+        &self,
+        common: CommonServarrConfiguration,
+    ) -> ServarrConfiguration {
+        match self.app {
+            ServarrAppKind::Radarr => ServarrConfiguration::Radarr(common),
+            ServarrAppKind::Sonarr => ServarrConfiguration::Sonarr(common),
+            ServarrAppKind::Sportarr => ServarrConfiguration::Sportarr(common),
+            ServarrAppKind::Chaptarr => ServarrConfiguration::Chaptarr {
+                common,
+                metadata_profile: MetadataProfile {
+                    id: 2,
+                    name: "Ebook Default".to_owned(),
+                },
+            },
         }
     }
+}
+
+/// Returns the path of the app's API, such as `/api/v3`.
+fn api_path(app: ServarrAppKind) -> &'static str {
+    match app {
+        ServarrAppKind::Radarr | ServarrAppKind::Sonarr => "/api/v3",
+        ServarrAppKind::Sportarr => "/api",
+        ServarrAppKind::Chaptarr => "/ebook/api/v1",
+    }
+}
+
+/// Returns the values of a query parameter that a request has, such as each `bookId`.
+fn query_values(request: &Request, name: &str) -> Vec<String> {
+    request
+        .url
+        .query_pairs()
+        .filter(|(key, _)| key == name)
+        .map(|(_, value)| value.into_owned())
+        .collect()
 }
 
 /// Returns a Movie of a Radarr library with this Radarr ID and TMDB ID, downloaded to `file` under
@@ -342,6 +490,93 @@ pub fn movie(id: i32, tmdb_id: u32, title: &str, year: i16, file: &str) -> Value
 /// this status, such as `downloading` or `warning`, with this many bytes left of 1000.
 pub fn queue_entry(movie_id: i32, status: &str, size_left: u32) -> Value {
     json!({ "movieId": movie_id, "status": status, "size": 1000, "sizeleft": size_left })
+}
+
+/// Returns an entry of Chaptarr's download queue, which downloads the Book of this Chaptarr ID, in
+/// this status, such as `downloading` or `warning`, with this many bytes left of 1000.
+pub fn book_queue_entry(book_id: i32, status: &str, size_left: u32) -> Value {
+    json!({
+        "authorId": 1,
+        "bookId": book_id,
+        "status": status,
+        "trackedDownloadStatus": "ok",
+        "size": 1000,
+        "sizeleft": size_left,
+    })
+}
+
+/// Returns an author of a Chaptarr library with this Chaptarr ID, whose ebooks Chaptarr downloads
+/// under `ROOT_FOLDER`, on the `HD-1080p` profile that the Sources of a fake app use, with this many
+/// ebook files.
+pub fn author(id: i32, name: &str, file_count: u32) -> Value {
+    json!({
+        "id": id,
+        "authorName": name,
+        "foreignAuthorId": "109321",
+        "qualityProfileId": 4,
+        "ebookQualityProfileId": 4,
+        "metadataProfileId": 2,
+        "rootFolderPath": ROOT_FOLDER,
+        "ebookRootFolderPath": ROOT_FOLDER,
+        "path": format!("{ROOT_FOLDER}/{name}"),
+        "monitored": true,
+        "statistics": { "bookFileCount": file_count, "bookCount": 2537 },
+    })
+}
+
+/// Returns a Book of a Chaptarr library with this Chaptarr ID, by the author with this Chaptarr ID,
+/// which Chaptarr names by this Hardcover ID, or by none.
+pub fn book(id: i32, author_id: i32, title: &str, hardcover_id: Option<i32>) -> Value {
+    json!({
+        "id": id,
+        "authorId": author_id,
+        "title": title,
+        "foreignBookId": hardcover_id.map_or_else(String::new, |id| id.to_string()),
+        "monitored": true,
+        "mediaType": "ebook",
+    })
+}
+
+/// Returns a file of the Book with this Chaptarr ID, by the author with this Chaptarr ID, at `file`
+/// under `ROOT_FOLDER`.
+pub fn book_file(book_id: i32, author_id: i32, file: &str) -> Value {
+    json!({
+        "id": book_id * 10,
+        "authorId": author_id,
+        "bookId": book_id,
+        "path": format!("{ROOT_FOLDER}/{file}"),
+        "size": 685_745,
+        "mediaType": "ebook",
+    })
+}
+
+/// Returns a Book as Chaptarr's lookup finds it, by its author, with the copy of the Book that
+/// Chaptarr has, with this ID, when given one, and whether that copy has files.
+pub fn looked_up_book(
+    title: &str,
+    hardcover_id: i32,
+    book_id: Option<i32>,
+    has_files: bool,
+) -> Value {
+    let mut book = json!({
+        "title": title,
+        "foreignBookId": hardcover_id.to_string(),
+        "authorId": 0,
+        "monitored": false,
+        "mediaType": "ebook",
+        "editions": [],
+        "author": {
+            "authorName": "Mary Wollstonecraft Shelley",
+            "foreignAuthorId": "159937",
+            "monitored": false,
+        },
+        "addOptions": { "addType": "automatic", "searchForNewBook": false },
+        "hasFiles": has_files,
+    });
+    if let Some(book_id) = book_id {
+        book["id"] = json!(book_id);
+    }
+    book
 }
 
 /// Returns a series of a Sonarr library with this Sonarr ID and TMDB ID, downloaded under

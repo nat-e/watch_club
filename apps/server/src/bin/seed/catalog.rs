@@ -1,8 +1,8 @@
 //! The dev catalog in `dev/catalog/media`, which the seed saves: the Sources of its folders and of
-//! the Radarr, Sonarr and Sportarr that `pnpm catalog` runs. Its Contents come in through their
-//! imports.
+//! the Radarr, Sonarr, Sportarr and Chaptarr that `pnpm catalog` runs. Its Contents come in through
+//! their imports.
 
-use watch_club::domain::{contents::MediaType, sources::servarr::ServarrApp};
+use watch_club::domain::{contents::MediaType, sources::servarr::ServarrAppKind};
 
 /// A folder of the catalog, which a Filesystem Source brings in, with the Media Type of its files.
 pub struct CatalogFolder {
@@ -36,39 +36,56 @@ pub const FOLDERS: [CatalogFolder; 4] = [
 
 /// A Source of one of the catalog's apps, with the Source Configuration of the catalog's snapshot.
 pub struct CatalogSource {
-    pub app: ServarrApp,
+    pub app: ServarrAppKind,
     pub url: &'static str,
     pub api_key: &'static str,
     pub quality_profile_id: i32,
+    /// Chaptarr's, which the other apps don't have
+    pub metadata_profile_id: Option<i32>,
     pub root_folder_path: &'static str,
     /// The root folder in the primary worktree, which docker-compose.dev.yml mounts in the app
     pub local_root_folder: &'static str,
 }
 
-/// The Sources of the catalog's apps
-pub const SOURCES: [CatalogSource; 3] = [
+/// The Sources of the catalog's apps. Chaptarr's has Pride and Prejudice in two formats, and two
+/// Books it names by a duplicate's Hardcover ID
+pub const SOURCES: [CatalogSource; 4] = [
     CatalogSource {
-        app: ServarrApp::Radarr,
+        app: ServarrAppKind::Radarr,
         url: "http://localhost:4103",
         api_key: "bda1c59d732041b6b519f84d38478ca0",
         quality_profile_id: 1,
+        metadata_profile_id: None,
         root_folder_path: "/media/radarr",
         local_root_folder: "tmp/catalog/radarr",
     },
     CatalogSource {
-        app: ServarrApp::Sonarr,
+        app: ServarrAppKind::Sonarr,
         url: "http://localhost:4104",
         api_key: "24388b48b19d420f9df41ba1976e5cc6",
         quality_profile_id: 1,
+        metadata_profile_id: None,
         root_folder_path: "/media/sonarr",
         local_root_folder: "tmp/catalog/sonarr",
     },
     CatalogSource {
-        app: ServarrApp::Sportarr,
+        app: ServarrAppKind::Sportarr,
         url: "http://localhost:4105",
         api_key: "cd24fe4dbb484e0fa9079e51edb71038",
         quality_profile_id: 1,
+        metadata_profile_id: None,
         root_folder_path: "/media/sportarr",
         local_root_folder: "tmp/catalog/sportarr",
+    },
+    CatalogSource {
+        app: ServarrAppKind::Chaptarr,
+        url: "http://localhost:4106",
+        api_key: "a4ac2f31322f44789be59153243d8014",
+        // E-Book
+        quality_profile_id: 1,
+        // Ebook Default
+        metadata_profile_id: Some(2),
+        root_folder_path: "/media/chaptarr",
+        local_root_folder: "tmp/catalog/chaptarr",
     },
 ];

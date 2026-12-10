@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT id, source_type, media_type, path, url, quality_profile_id, quality_profile_name,\n            root_folder_path, local_root_folder_path\n        FROM sources\n        ORDER BY inserted_at, id\n        ",
+  "query": "\n        SELECT id, source_type, media_type, path, url, quality_profile_id, quality_profile_name,\n            root_folder_path, local_root_folder_path, metadata_profile_id, metadata_profile_name\n        FROM sources\n        WHERE id = $1\n        ",
   "describe": {
     "columns": [
       {
@@ -25,7 +25,8 @@
                 "filesystem",
                 "radarr",
                 "sonarr",
-                "sportarr"
+                "sportarr",
+                "chaptarr"
               ]
             }
           }
@@ -125,10 +126,34 @@
             "name": "local_root_folder_path"
           }
         }
+      },
+      {
+        "ordinal": 9,
+        "name": "metadata_profile_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "sources",
+            "name": "metadata_profile_id"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "metadata_profile_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sources",
+            "name": "metadata_profile_name"
+          }
+        }
       }
     ],
     "parameters": {
-      "Left": []
+      "Left": [
+        "Uuid"
+      ]
     },
     "nullable": [
       false,
@@ -139,8 +164,10 @@
       true,
       true,
       true,
+      true,
+      true,
       true
     ]
   },
-  "hash": "37b031fc22645ca3ed68cd309f68338920723ff4ba029b8af1270727adaee42f"
+  "hash": "20c7d77c0b31b77716ca7b562a9c3351d1d5f83bd584048b58220a77b3f1db98"
 }
