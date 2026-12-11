@@ -1288,6 +1288,13 @@ pub async fn get_video(
     db: &Pool,
     media_file_id: MediaFileId,
 ) -> anyhow::Result<Option<SavedVideo>> {
+    let mut transaction = db.begin().await.context("failed to start a transaction")?;
+    sqlx::query!("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        .with_operation("SET", "transaction")
+        .execute(&mut transaction)
+        .await
+        .context("failed to take a snapshot of the Media File's video")?;
+
     let file = sqlx::query!(
         r#"
         SELECT f.source_id, f.path,
@@ -1311,24 +1318,30 @@ pub async fn get_video(
         media_file_id as MediaFileId,
     )
     .with_operation("SELECT", "media_files")
-    .fetch_optional(db)
+    .fetch_optional(&mut transaction)
     .await
     .context("failed to read the Media File's video")?;
 
     let Some(file) = file else {
         return Ok(None);
     };
-    let Some(source) = sources::get(db, file.source_id).await? else {
+    let Some(source) = sources::get_in(&mut transaction, file.source_id).await? else {
         return Ok(None);
     };
-    let video_tracks = read_video_tracks(db, media_file_id).await?;
+    let video_tracks = read_video_tracks(&mut transaction, media_file_id).await?;
     let Some(video_track) = tracks::default_video_track(&video_tracks).cloned() else {
         return Ok(None);
     };
-    let audio_tracks = read_audio_tracks(db, media_file_id).await?;
-    let folder = PathBuf::from(source.folder());
+    let audio_tracks = read_audio_tracks(&mut transaction, media_file_id).await?;
+    let folder = Path::new(source.folder());
     let video_path = folder.join(file.path);
-    let text_tracks = read_text_tracks(db, media_file_id, &folder, &video_path).await?;
+    let text_tracks =
+        read_text_tracks(&mut transaction, media_file_id, folder, &video_path).await?;
+    transaction
+        .commit()
+        .await
+        .context("failed to end the snapshot of the Media File's video")?;
+
     let keyframes = file
         .keyframe_times
         .into_iter()
@@ -1357,7 +1370,7 @@ pub async fn get_video(
 
 /// Returns the Media File's Video Tracks, in the order its file holds them.
 async fn read_video_tracks(
-    db: &Pool,
+    transaction: &mut Transaction,
     media_file_id: MediaFileId,
 ) -> anyhow::Result<Vec<SavedVideoTrack>> {
     let rows = sqlx::query!(
@@ -1371,7 +1384,7 @@ async fn read_video_tracks(
         media_file_id as MediaFileId,
     )
     .with_operation("SELECT", "video_tracks")
-    .fetch_all(db)
+    .fetch_all(&mut *transaction)
     .await
     .context("failed to read a Media File's Video Tracks")?;
 
@@ -1398,7 +1411,7 @@ async fn read_video_tracks(
 
 /// Returns the Media File's Audio Tracks, in the order its file holds them.
 async fn read_audio_tracks(
-    db: &Pool,
+    transaction: &mut Transaction,
     media_file_id: MediaFileId,
 ) -> anyhow::Result<Vec<SavedAudioTrack>> {
     let rows = sqlx::query!(
@@ -1412,7 +1425,7 @@ async fn read_audio_tracks(
         media_file_id as MediaFileId,
     )
     .with_operation("SELECT", "audio_tracks")
-    .fetch_all(db)
+    .fetch_all(&mut *transaction)
     .await
     .context("failed to read a Media File's Audio Tracks")?;
 
@@ -1438,7 +1451,7 @@ async fn read_audio_tracks(
 /// Files, each with the file on disk it lives in: the video, or a Subtitle File under the Source's
 /// folder.
 async fn read_text_tracks(
-    db: &Pool,
+    transaction: &mut Transaction,
     media_file_id: MediaFileId,
     folder: &Path,
     video: &Path,
@@ -1455,7 +1468,7 @@ async fn read_text_tracks(
         media_file_id as MediaFileId,
     )
     .with_operation("SELECT", "text_tracks")
-    .fetch_all(db)
+    .fetch_all(&mut *transaction)
     .await
     .context("failed to read a Media File's Text Tracks")?;
 
