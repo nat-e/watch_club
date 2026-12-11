@@ -1,7 +1,9 @@
 import type {Media} from '@watchclub/api';
 import {useEpisodeDetails, useEpisodes} from '@watchclub/core/contents/media';
+import {router} from 'expo-router';
+import {SymbolView} from 'expo-symbols';
 import {useTranslation} from 'react-i18next';
-import {ActivityIndicator, FlatList, Text, View} from 'react-native';
+import {ActivityIndicator, FlatList, Pressable, Text, View} from 'react-native';
 import {ChoiceChips} from '@/components/choice-chips';
 import {SizedImage} from '@/components/contents/sized-image';
 import {StatusScreen} from '@/components/layouts/status-screen';
@@ -61,21 +63,40 @@ export function Episodes({contentId}: {contentId: string}) {
 }
 
 /**
- * A TV Show Episode: its still, its number, title, runtime and when it comes out. The still is grey
- * before it comes out. Its overview would crowd the list.
+ * A TV Show Episode: its still, its number, title, runtime and when it comes out. An Episode in the
+ * Library plays when the row is pressed, and shows Play over its still. The still is grey before it
+ * comes out. Its overview would crowd the list.
  */
 function EpisodeRow({episode}: {episode: Media}) {
   const details = useEpisodeDetails(episode);
   const notes = [details.runtime, details.releaseNote].filter(note => note !== null);
   return (
     // One stop for a TV's remote and for screen readers, which read it whole
-    <View accessible focusable className="flex-row items-start gap-4 px-4 py-2 focus:bg-accent">
+    <Pressable
+      accessible
+      focusable
+      accessibilityRole={details.canPlay ? 'button' : undefined}
+      disabled={!details.canPlay}
+      onPress={() => {
+        router.push({pathname: '/watch/[mediaId]', params: {mediaId: episode.id}});
+      }}
+      className="flex-row items-start gap-4 px-4 py-2 active:bg-pressed focus:bg-accent"
+    >
       <View
         className={`aspect-video w-28 overflow-hidden rounded-md bg-accent ${
           details.isOut ? '' : 'opacity-60'
         }`}
       >
         {episode.image && <SizedImage image={episode.image} style={{flex: 1}} />}
+        {details.canPlay && (
+          <View className="absolute inset-0 items-center justify-center">
+            <SymbolView
+              name={{ios: 'play.circle.fill', android: 'play_circle'}}
+              tintColor="white"
+              size={32}
+            />
+          </View>
+        )}
       </View>
       <View className="flex-1 gap-1">
         <Text className="text-base text-foreground">
@@ -87,6 +108,6 @@ function EpisodeRow({episode}: {episode: Media}) {
           <Text className="text-xs text-muted-foreground">{notes.join('  ')}</Text>
         )}
       </View>
-    </View>
+    </Pressable>
   );
 }

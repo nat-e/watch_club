@@ -21,6 +21,7 @@ mod tracks;
 
 use std::collections::BTreeSet;
 
+use anyhow::Context;
 use serde::Serialize;
 use utoipa::ToSchema;
 
@@ -42,9 +43,11 @@ pub struct Playback {
     pub media: PlaybackMedia,
     /// Each Part of the Media once, in watching order
     pub media_files: Vec<PlaybackMediaFile>,
-    /// The TV Show Episodes in the Library before and after it, which the Player plays next
+    /// The TV Show Episode in the Library before it, which Previous goes to
     #[schema(required = true)]
     pub previous_media_id: Option<MediaId>,
+    /// The next TV Show Episode in the Library that its Media Files don't hold, which Next and the
+    /// end of its last Media File go to
     #[schema(required = true)]
     pub next_media_id: Option<MediaId>,
 }
@@ -143,7 +146,7 @@ impl StreamFile {
 }
 
 /// Returns what the Player plays for the Media, with its texts in the Locale: the Media Files that
-/// hold its Parts, in watching order.
+/// hold its Parts, in watching order, and the TV Show Episodes it moves to.
 ///
 /// Of several copies of a Part, it plays the one holding the most Parts of the Media, then the
 /// oldest, so that a file of two Parts plays instead of their separate files.
@@ -153,10 +156,26 @@ pub async fn get_playback(
     media_id: MediaId,
     locale: Locale,
 ) -> Result<Playback, GetPlaybackError> {
-    let media = store::read_media(db, media_id, locale)
+    let mut snapshot = store::begin_snapshot(db).await?;
+
+    let media = store::read_media(&mut snapshot, media_id, locale)
         .await?
         .ok_or(GetPlaybackError::NotInLibrary)?;
-    let held_parts = store::read_held_parts(db, media_id).await?;
+    let held_parts = store::read_held_parts(&mut snapshot, media_id).await?;
+    let media_files = media_files_to_play(&held_parts);
+
+    // The Episodes the Player moves to, which depend on what the files playing already hold
+    let media_file_ids_playing: Vec<MediaFileId> = media_files
+        .iter()
+        .map(|media_file| media_file.media_file_id)
+        .collect();
+    let episodes_around =
+        store::read_episodes_around(&mut snapshot, media_id, &media_file_ids_playing).await?;
+
+    snapshot
+        .commit()
+        .await
+        .context("failed to end the snapshot of what the Player plays")?;
 
     Ok(Playback {
         content: PlaybackContent {
@@ -170,10 +189,9 @@ pub async fn get_playback(
             group_number: media.group_number,
             number_in_group: media.number_in_group,
         },
-        media_files: media_files_to_play(&held_parts),
-        // The Episodes around it come with TV Shows
-        previous_media_id: None,
-        next_media_id: None,
+        media_files,
+        previous_media_id: episodes_around.previous_media_id,
+        next_media_id: episodes_around.next_media_id,
     })
 }
 

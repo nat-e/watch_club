@@ -1,6 +1,7 @@
 use axum::http::StatusCode;
 use serde_json::json;
 use sqlx::PgPool;
+use watch_club::domain::contents::ContentType;
 use watch_club_test_macros::database_test;
 
 use crate::support::{self, Client, FakeTmdb};
@@ -40,6 +41,46 @@ async fn lists_the_episodes_of_a_tv_show_in_order(db: PgPool) {
             "is_in_library": false,
         })
     );
+}
+
+#[database_test]
+async fn lists_the_specials_of_a_tv_show_after_its_seasons(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    let tv_show_id = support::create_content(
+        &db,
+        ContentType::TvShow,
+        "1668",
+        "Friends",
+        Some("1994-09-22"),
+    )
+    .await;
+    support::add_episodes(
+        &db,
+        tv_show_id,
+        &[
+            (0, 1, "The Making Of"),
+            (1, 1, "The Pilot"),
+            (2, 1, "The One After Vegas"),
+        ],
+    )
+    .await;
+    let mut browser = Client::new(&db).await;
+    browser.sign_in(&user).await;
+
+    let response = browser
+        .get(&format!("/api/contents/{tv_show_id}/media"))
+        .await;
+
+    assert_eq!(response.status, StatusCode::OK, "{response:?}");
+    let seasons: Vec<_> = response
+        .body
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|episode| episode["group_number"].clone())
+        .collect();
+    assert_eq!(seasons, [json!(1), json!(2), json!(0)]);
 }
 
 #[database_test]

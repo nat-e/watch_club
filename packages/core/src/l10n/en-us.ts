@@ -134,6 +134,7 @@ export default {
     markSeasonAsWatched: 'Mark season {{number}} as watched',
     notOutYet: 'Not out yet',
     outOn: 'Out on {{date}}',
+    playEpisode: 'Play episode {{number}}',
     season: 'Season {{number}}',
     watchedEpisode: 'Watched episode {{number}}',
   },
@@ -215,8 +216,11 @@ export default {
     wrongCurrentPassword: 'Wrong current password',
   },
   player: {
+    next: 'Next',
     notFound: "We couldn't find this video.",
+    part: 'Part {{number}}',
     playFailed: "We couldn't play this video. Try again in a moment.",
+    previous: 'Previous',
   },
   playlists: {
     accessFor: 'Access for {{name}}',

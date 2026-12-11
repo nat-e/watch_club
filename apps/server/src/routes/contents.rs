@@ -58,8 +58,9 @@ async fn get_content_by_external_id(
         .ok_or(GetContentRequestError::NotFound)
 }
 
-/// Returns the Content's Media in order, such as a TV Show's Episodes by season and episode, with
-/// their texts in the signed-in User's Locale. A Content that isn't saved has none.
+/// Returns the Content's Media in watching order, such as a TV Show's Episodes by season and
+/// episode, its specials last, with their texts in the signed-in User's Locale. A Content that
+/// isn't saved has none.
 #[utoipa::path(
     get,
     path = "/contents/{content_id}/media",
