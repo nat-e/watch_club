@@ -110,32 +110,38 @@ export function playbackStep(
     return undefined;
   }
 
-  const playbackTarget = (
-    neighborFile: PlaybackMediaFile | undefined,
-    neighborEpisode: PlaybackEpisode | null,
-  ): PlaybackTarget | undefined => {
-    if (neighborFile !== undefined) {
+  const playbackTarget = ({
+    file,
+    episode,
+  }: {
+    file?: PlaybackMediaFile;
+    episode: PlaybackEpisode | null;
+  }): PlaybackTarget | undefined => {
+    if (file !== undefined) {
       return {
         kind: 'mediaFile',
-        mediaFileId: neighborFile.media_file_id,
-        name: formatMediaFileParts(neighborFile.parts, partName),
+        mediaFileId: file.media_file_id,
+        name: formatMediaFileParts(file.parts, partName),
       };
     }
-    if (neighborEpisode !== null) {
+    if (episode !== null) {
       return {
         kind: 'media',
-        mediaId: neighborEpisode.id,
-        name: episodeCode(neighborEpisode),
+        mediaId: episode.id,
+        name: episodeCode(episode),
       };
     }
     return undefined;
   };
 
-  const next = playbackTarget(playback.media_files[playingIndex + 1], playback.next_episode);
-  const previous = playbackTarget(
-    playback.media_files[playingIndex - 1],
-    playback.previous_episode,
-  );
+  const next = playbackTarget({
+    file: playback.media_files[playingIndex + 1],
+    episode: playback.next_episode,
+  });
+  const previous = playbackTarget({
+    file: playback.media_files[playingIndex - 1],
+    episode: playback.previous_episode,
+  });
 
   const names: string[] = [];
   if (playback.media.number_in_group !== null) {
