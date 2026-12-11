@@ -11,6 +11,9 @@ use watch_club_test_macros::database_test;
 
 use crate::support::{self, Client, videos};
 
+/// Temporary debugging: how many videos the tests saved, so each gets an ID of its own.
+static VIDEOS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 /// Saves a Media File of the video, this many seconds long, with one Audio Track and a Keyframe
 /// every 10 seconds, and returns the ID and the Media it holds the only Part of.
 async fn save_video(
@@ -78,8 +81,18 @@ async fn save_video(
     .await
     .unwrap();
 
-    let movie_id =
-        support::create_content(db, ContentType::Movie, "194", "Amélie", Some("2001-04-25")).await;
+    let external_id = format!(
+        "194{}",
+        VIDEOS.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+    );
+    let movie_id = support::create_content(
+        db,
+        ContentType::Movie,
+        &external_id,
+        "Amélie",
+        Some("2001-04-25"),
+    )
+    .await;
     let media_id = support::media_ids(db, movie_id).await[0];
     support::hold_part(db, media_file_id, media_id, 1).await;
     (media_file_id, media_id.to_string())
@@ -510,8 +523,16 @@ fn trace_runs() {
 #[database_test]
 async fn joins_the_audio_segments_of_two_runs(db: PgPool) {
     trace_runs();
+    // Temporary debugging: plays the same stream several times, to catch a failure that is rare
+    for attempt in 0..8 {
+        println!("--- attempt {attempt} ---");
+        joins_the_audio_segments_of_two_runs_once(db.clone(), attempt).await;
+    }
+}
+
+async fn joins_the_audio_segments_of_two_runs_once(db: PgPool, attempt: u32) {
     let db = watch_club::db::instrument(db);
-    let user = support::create_user(&db, "ada").await;
+    let user = support::create_user(&db, &format!("ada{attempt}")).await;
     // 130 seconds in segments of 10 seconds: a run makes about 2 minutes, so the first twelve
     // segments are one run's and the thirteenth is another's
     let (_, media_id) = save_video(&db, videos::two_runs_ac3_mkv(), 130).await;
