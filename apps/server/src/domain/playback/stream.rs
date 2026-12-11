@@ -21,10 +21,10 @@ use super::{
     qualities::{VideoOutput, qualities},
     runs::{Run, RunOutput, RunPlan, Wait},
     segments::Segments,
-    store::MediaFileVideo,
     stream_path::{self, StreamFileKind, StreamId},
+    tracks,
 };
-use crate::domain::library::media_files::MediaFileId;
+use crate::domain::library::media_files::{MediaFileId, SavedVideo};
 
 /// How long a request waits for the segment a run is making. Players give up first, and come back
 const SEGMENT_TIMEOUT: Duration = Duration::from_secs(60);
@@ -94,9 +94,9 @@ impl StreamRuns {
 impl StreamSource {
     /// Returns what the stream of this Media File is made from, or None when it has no such track
     /// or Quality, such as after an import read its file again.
-    pub(super) fn of(video: &MediaFileVideo, stream: StreamId) -> Option<Self> {
+    pub(super) fn of(video: &SavedVideo, stream: StreamId) -> Option<Self> {
         // Where the video is cut, which its audio shares and its subtitles are cut over
-        let video_segments = Segments::of_keyframes(&video.keyframe_times, video.duration);
+        let video_segments = Segments::of_keyframes(&video.keyframes, video.duration);
 
         match stream {
             StreamId::Video { track, quality } => {
@@ -108,13 +108,13 @@ impl StreamSource {
                     .find(|played| played.name == quality)?;
                 let output = match played.video {
                     VideoOutput::Copy => RunOutput::CopiedVideo {
-                        codec: video.video_track.codec.clone(),
+                        codec: video.video_track.track.codec.clone(),
                     },
                     VideoOutput::Encode(encoded) => RunOutput::EncodedVideo(encoded),
                 };
                 Some(Self {
                     file: video.path.clone(),
-                    stream_index: video.video_track.stream_index,
+                    stream_index: video.video_track.track.stream_index,
                     output,
                     segments: video_segments,
                 })
@@ -123,19 +123,20 @@ impl StreamSource {
                 let audio = video.audio_tracks.iter().find(|audio| audio.id == track)?;
                 Some(Self {
                     file: video.path.clone(),
-                    stream_index: audio.stream_index,
+                    stream_index: audio.track.stream_index,
                     output: RunOutput::Audio,
                     segments: video_segments,
                 })
             }
             StreamId::Subtitles { track } => {
-                let text = video
-                    .text_track_choices
-                    .iter()
-                    .find(|text| text.id == track)?;
+                let choices = tracks::text_track_choices(
+                    &video.text_tracks,
+                    video.original_language.as_deref(),
+                );
+                let text = choices.into_iter().find(|text| text.id == track)?;
                 Some(Self {
                     file: text.path.clone(),
-                    stream_index: text.stream_index,
+                    stream_index: text.track.stream_index,
                     output: RunOutput::Subtitles,
                     segments: Segments::of_subtitles(&video_segments),
                 })

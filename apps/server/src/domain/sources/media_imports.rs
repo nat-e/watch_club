@@ -101,7 +101,7 @@ pub async fn run(
     };
 
     let imported: anyhow::Result<()> = async {
-        let folder = Path::new(import_folder(&source));
+        let folder = Path::new(source.folder());
 
         // An unmounted disk, or a folder WatchClub lost its rights on, says nothing of the
         // Source's files: the import stops rather than take them all for gone
@@ -224,13 +224,4 @@ async fn identify_requested(
 /// it decides that a file is gone.
 async fn can_read_folder(folder: &Path) -> bool {
     tokio::fs::read_dir(folder).await.is_ok()
-}
-
-/// Returns the folder the Source's paths are relative to: a Filesystem Source's folder, or the
-/// root folder of an Automation App Source's app, as WatchClub sees it.
-fn import_folder(source: &Source) -> &str {
-    match source {
-        Source::Filesystem { path, .. } => path.as_str(),
-        Source::Servarr { configuration, .. } => configuration.common().local_root_folder(),
-    }
 }

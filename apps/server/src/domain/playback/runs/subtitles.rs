@@ -135,11 +135,17 @@ mod tests {
         super::{RunOutput, Segments, stream_path::SegmentFormat},
         *,
     };
-    use crate::domain::library::media_files::MediaFileId;
+    use crate::domain::library::{media_files::MediaFileId, tracks::Keyframe};
 
     /// The plan of a run that makes this 2-minute segment of the Text Track of a 5-minute video.
     fn plan(segment: usize) -> RunPlan {
-        let video = Segments::of_keyframes(&[0.0], Duration::from_secs(300));
+        let video = Segments::of_keyframes(
+            &[Keyframe {
+                time: Duration::ZERO,
+                bytes: 0,
+            }],
+            Duration::from_secs(300),
+        );
         RunPlan {
             media_file_id: MediaFileId::from_bytes(*uuid::Uuid::from_u128(1).as_bytes()),
             file: PathBuf::from("/movies/film.fr.srt"),

@@ -112,6 +112,15 @@ impl Source {
             Self::Servarr { configuration, .. } => configuration.app_kind().media_type(),
         }
     }
+
+    /// Returns the folder on disk that the Source's files' paths are relative to: a Filesystem
+    /// Source's folder, or the root folder of an Automation App Source's app, as WatchClub sees it.
+    pub fn folder(&self) -> &str {
+        match self {
+            Self::Filesystem { path, .. } => path.as_str(),
+            Self::Servarr { configuration, .. } => configuration.common().local_root_folder(),
+        }
+    }
 }
 
 /// What the card of a Source shows of its imports.

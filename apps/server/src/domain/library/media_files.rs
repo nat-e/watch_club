@@ -41,7 +41,10 @@ pub use self::{
         HeldPart, MediaFile, MediaFileContent, MediaFilePage, MediaFileQuery, MediaFileSort,
         MediaFileTextTrack, SortDirection, list,
     },
-    store::{MatchByHandError, RemoveMediaFileError, delete_media_file, match_by_hand},
+    store::{
+        MatchByHandError, RemoveMediaFileError, SavedAudioTrack, SavedTextTrack, SavedVideo,
+        SavedVideoTrack, delete_media_file, get_video, match_by_hand,
+    },
 };
 use super::tracks;
 use crate::{

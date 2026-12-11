@@ -27,11 +27,14 @@ use tokio_util::sync::CancellationToken;
 use tracing::Level;
 
 use super::{
-    StreamError, StreamFile, store,
+    StreamError, StreamFile,
     stream::{PlayingStream, StreamSource},
     stream_path::{self, StreamId, StreamPath},
 };
-use crate::{db::Pool, domain::library::media_files::MediaFileId};
+use crate::{
+    db::Pool,
+    domain::library::media_files::{self, MediaFileId},
+};
 
 /// How long a segment stays in the cache folder after it's made
 const SEGMENT_LIFETIME: Duration = Duration::from_mins(30);
@@ -136,7 +139,7 @@ impl Streams {
             return Ok(Arc::clone(playing));
         }
 
-        let video = store::read_media_file_video(&self.0.db, media_file_id)
+        let video = media_files::get_video(&self.0.db, media_file_id)
             .await?
             .ok_or(StreamError::NotFound)?;
         let source = StreamSource::of(&video, id).ok_or(StreamError::NotFound)?;

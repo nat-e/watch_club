@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT id, stream_index, language, title, is_default, is_commentary, is_audio_description\n        FROM audio_tracks\n        WHERE media_file_id = $1\n        ORDER BY stream_index\n        ",
+  "query": "\n        SELECT id, stream_index, codec, language, title, channels, is_default, is_commentary,\n            is_audio_description\n        FROM audio_tracks\n        WHERE media_file_id = $1\n        ORDER BY stream_index\n        ",
   "describe": {
     "columns": [
       {
@@ -27,6 +27,17 @@
       },
       {
         "ordinal": 2,
+        "name": "codec",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "audio_tracks",
+            "name": "codec"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
         "name": "language",
         "type_info": "Text",
         "origin": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "title",
         "type_info": "Text",
         "origin": {
@@ -48,7 +59,18 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
+        "name": "channels",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "audio_tracks",
+            "name": "channels"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
         "name": "is_default",
         "type_info": "Bool",
         "origin": {
@@ -59,7 +81,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 7,
         "name": "is_commentary",
         "type_info": "Bool",
         "origin": {
@@ -70,7 +92,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 8,
         "name": "is_audio_description",
         "type_info": "Bool",
         "origin": {
@@ -89,6 +111,8 @@
     "nullable": [
       false,
       false,
+      false,
+      true,
       true,
       true,
       false,
@@ -96,5 +120,5 @@
       false
     ]
   },
-  "hash": "ccf725bf7ae051ff5c132c219a99195f3405910d3b3f0e3f85437c8b024af4e3"
+  "hash": "55e31fa0dc9ab286c2b0ce3b4216207bf66c23a387743259f25f9224abf2040e"
 }

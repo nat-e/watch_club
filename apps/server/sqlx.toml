@@ -67,6 +67,15 @@
 [macros.table-overrides.'media_files']
 'source_id' = "::watch_club::domain::sources::SourceId"
 
+[macros.table-overrides.'video_tracks']
+'id' = "::watch_club::domain::library::tracks::TrackId"
+
+[macros.table-overrides.'audio_tracks']
+'id' = "::watch_club::domain::library::tracks::TrackId"
+
+[macros.table-overrides.'text_tracks']
+'id' = "::watch_club::domain::library::tracks::TrackId"
+
 [macros.table-overrides.'sources']
 'id' = "::watch_club::domain::sources::SourceId"
 'path' = "::watch_club::utils::filesystem::AbsoluteFolder"

@@ -19,10 +19,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use uuid::Uuid;
-
 use super::runs::FORMAT_VERSION;
-use crate::domain::library::media_files::MediaFileId;
+use crate::domain::library::{media_files::MediaFileId, tracks::TrackId};
 
 /// The name of a stream's header, the fMP4 box that its segments all need
 const HEADER_FILE_NAME: &str = "init.mp4";
@@ -66,23 +64,6 @@ impl SegmentFormat {
     /// Returns whether its segments need a header, the box that says what the stream holds.
     pub(super) const fn has_header(self) -> bool {
         matches!(self, Self::Fmp4)
-    }
-}
-
-/// The ID of a Video or Audio Track, which an import gives again whenever it reads its file, so
-/// that a changed file never reuses the stream files of its old tracks.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(super) struct TrackId(Uuid);
-
-impl TrackId {
-    pub(super) const fn new(id: Uuid) -> Self {
-        Self(id)
-    }
-}
-
-impl Display for TrackId {
-    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        self.0.fmt(formatter)
     }
 }
 
@@ -318,11 +299,13 @@ impl Display for QualityName {
 }
 
 fn parse_track(id: &str) -> Option<TrackId> {
-    id.parse().ok().map(TrackId::new)
+    id.parse().ok()
 }
 
 #[cfg(test)]
 mod tests {
+    use uuid::Uuid;
+
     use super::*;
 
     fn track() -> TrackId {

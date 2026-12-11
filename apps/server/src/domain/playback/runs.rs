@@ -727,11 +727,22 @@ fn seconds(time: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::library::tracks::Keyframe;
+
+    fn keyframes(times: &[f64]) -> Vec<Keyframe> {
+        times
+            .iter()
+            .map(|&seconds| Keyframe {
+                time: Duration::from_secs_f64(seconds),
+                bytes: 0,
+            })
+            .collect()
+    }
 
     /// The segments of a video of 2 minutes cut every 6 seconds.
     fn every_six_seconds() -> Segments {
-        let keyframes: Vec<f64> = (0..20).map(|number| f64::from(number) * 6.0).collect();
-        Segments::of_keyframes(&keyframes, Duration::from_secs(120))
+        let times: Vec<f64> = (0..20).map(|number| f64::from(number) * 6.0).collect();
+        Segments::of_keyframes(&keyframes(&times), Duration::from_secs(120))
     }
 
     /// The plan of a run that makes this segment of the audio of a video cut every 6 seconds.
@@ -803,7 +814,8 @@ mod tests {
     fn makes_the_segment_it_was_asked_for_after_a_longer_one() {
         // A video whose first Keyframes are 3 minutes apart, so its first segment is a run of its
         // own: the run of the second one still makes it
-        let segments = Segments::of_keyframes(&[0.0, 180.0, 186.0], Duration::from_secs(200));
+        let segments =
+            Segments::of_keyframes(&keyframes(&[0.0, 180.0, 186.0]), Duration::from_secs(200));
 
         let plan = audio_plan_of(segments, 1);
 
@@ -827,7 +839,8 @@ mod tests {
 
     #[test]
     fn starts_on_the_keyframe_of_its_first_segment() {
-        let segments = Segments::of_keyframes(&[0.0, 7.3, 14.0], Duration::from_secs(20));
+        let segments =
+            Segments::of_keyframes(&keyframes(&[0.0, 7.3, 14.0]), Duration::from_secs(20));
 
         let plan = video_plan_of(segments, 2);
 
@@ -841,7 +854,8 @@ mod tests {
 
     #[test]
     fn starts_an_audio_run_on_the_aac_frame_grid() {
-        let segments = Segments::of_keyframes(&[0.0, 7.3, 14.0], Duration::from_secs(20));
+        let segments =
+            Segments::of_keyframes(&keyframes(&[0.0, 7.3, 14.0]), Duration::from_secs(20));
 
         let plan = audio_plan_of(segments, 2);
 
@@ -866,7 +880,7 @@ mod tests {
 
     #[test]
     fn makes_one_subtitle_segment_from_the_one_asked_for() {
-        let video = Segments::of_keyframes(&[0.0], Duration::from_secs(300));
+        let video = Segments::of_keyframes(&keyframes(&[0.0]), Duration::from_secs(300));
         let segments = Segments::of_subtitles(&video);
 
         let plan = subtitle_plan_of(segments, 1);

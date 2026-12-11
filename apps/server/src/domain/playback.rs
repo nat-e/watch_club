@@ -33,7 +33,7 @@ use crate::{
     domain::{
         accounts::preferences::{Locale, UserPreferences},
         contents::{ContentId, ExternalContentId, MediaId},
-        library::media_files::MediaFileId,
+        library::media_files::{self, MediaFileId},
     },
 };
 
@@ -209,7 +209,7 @@ pub async fn get_master_playlist(
     preferences: &UserPreferences,
     stream_token: &str,
 ) -> Result<StreamFile, StreamError> {
-    let video = store::read_media_file_video(db, media_file_id)
+    let video = media_files::get_video(db, media_file_id)
         .await?
         .ok_or(StreamError::NotFound)?;
     let qualities = qualities(&video);
