@@ -2,7 +2,6 @@
 
 use std::sync::Arc;
 
-use anyhow::Context;
 use axum::{Router, extract::FromRef};
 use tokio_util::sync::CancellationToken;
 
@@ -36,7 +35,8 @@ pub struct AppContext {
     pub apps_sentry: AppsSentry,
     pub metadata_providers: domain::contents::metadata::MetadataProviders,
     pub encryption_key: utils::encryption::EncryptionKey,
-    /// The streams of the Media Files being played, which the Player's requests read
+    /// The streams of the Media Files being played, which the Player's requests read. The server
+    /// opens them in its cache folder and stops their runs when it's done
     pub streams: domain::playback::Streams,
     /// The connections that the calls to Sources' apps share
     pub http_client: api_client::HttpClient,
@@ -46,14 +46,15 @@ pub struct AppContext {
 
 impl AppContext {
     /// Builds the context from the host's settings, with the database and the connections to other
-    /// services it shares, and opens the cache folder the Player streams from.
+    /// services it shares, and the streams its caller opened.
     ///
     /// The changes streams it hands out end when `shutdown` is cancelled, so that the server stops
     /// rather than wait for them.
-    pub async fn new(
+    pub fn new(
         config: config::Config,
         db: db::Pool,
         http_client: api_client::HttpClient,
+        streams: domain::playback::Streams,
         shutdown: CancellationToken,
     ) -> anyhow::Result<Self> {
         let metadata_providers = domain::contents::metadata::MetadataProviders::new(
@@ -61,10 +62,6 @@ impl AppContext {
             &config.tmdb_api_token,
             &config.hardcover_api_token,
         )?;
-        let streams =
-            domain::playback::Streams::start_in_cache_folder(db.clone(), &config.cache_dir)
-                .await
-                .context("failed to open the cache folder")?;
         Ok(Self {
             db,
             instance_name: config.instance_name.into(),

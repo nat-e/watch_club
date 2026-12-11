@@ -57,12 +57,27 @@ struct StreamsState {
 }
 
 impl Streams {
-    /// Opens the streams in the cache folder, deletes what runs left there, and starts deleting old
-    /// segments every minute.
+    /// The streams of the Media Files played from this cache folder, which the runs fill as
+    /// players ask for their files. It touches no folder until then.
+    pub fn in_cache_folder(db: Pool, cache_folder: &Path) -> Self {
+        Self(Arc::new(StreamsState {
+            db,
+            folder: cache_folder.join("streams"),
+            playing: Mutex::default(),
+            shutdown: CancellationToken::new(),
+        }))
+    }
+
+    /// The streams of the server that owns the cache folder: it deletes what the last one's runs
+    /// left there, and deletes old segments every minute until `stop_runs`.
+    ///
+    /// Only the server opens the folder this way, so another program that shares it, such as the
+    /// seed, leaves a playing server's runs alone.
     pub async fn start_in_cache_folder(db: Pool, cache_folder: &Path) -> anyhow::Result<Self> {
-        let folder = cache_folder.join("streams");
+        let streams = Self::in_cache_folder(db, cache_folder);
+
         // Making the folder and emptying it are disk work, which would hold up the runtime
-        let opened = folder.clone();
+        let opened = streams.0.folder.clone();
         tokio::task::spawn_blocking(move || {
             fs::create_dir_all(&opened)
                 .with_context(|| format!("failed to make the cache folder {}", opened.display()))?;
@@ -71,12 +86,6 @@ impl Streams {
         .await
         .context("the cache folder's cleanup panicked")??;
 
-        let streams = Self(Arc::new(StreamsState {
-            db,
-            folder,
-            playing: Mutex::default(),
-            shutdown: CancellationToken::new(),
-        }));
         streams.clone().delete_old_segments_every_minute();
         Ok(streams)
     }

@@ -26,6 +26,7 @@ use watch_club::{
             preferences::Locale,
             users::{Password, Username},
         },
+        playback::Streams,
         sources::{
             self, Source, SourceType,
             jobs::QueueMediaImports,
@@ -45,8 +46,17 @@ const PASSWORD: &str = "passw0rd";
 async fn main() -> anyhow::Result<()> {
     let config = Config::from_env()?;
     let db = db::connect(config.database_url.expose_secret()).await?;
+    // The seed shares the cache folder with the server it seeds for, which owns it: it only names
+    // the folder, so it leaves the runs of a server that's playing alone
+    let streams = Streams::in_cache_folder(db.clone(), &config.cache_dir);
     // The seed publishes no changes, and nothing listens to them
-    let context = AppContext::new(config, db, HttpClient::new()?, CancellationToken::new()).await?;
+    let context = AppContext::new(
+        config,
+        db,
+        HttpClient::new()?,
+        streams,
+        CancellationToken::new(),
+    )?;
 
     seed_instance_administrator(&context).await?;
     seed_catalog_sources(&context).await?;
