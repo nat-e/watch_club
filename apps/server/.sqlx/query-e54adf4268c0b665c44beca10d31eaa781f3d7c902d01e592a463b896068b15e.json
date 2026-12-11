@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT fp.media_file_id AS \"media_file_id: MediaFileId\", m.id AS media_id,\n            m.group_number, m.number_in_group, l.title AS \"title?\", p.number, p.name\n        FROM media_file_parts fp\n        JOIN media_parts p ON p.id = fp.media_part_id\n        JOIN media m ON m.id = p.media_id\n        LEFT JOIN media_localizations l ON l.media_id = m.id AND l.locale = $2\n        WHERE fp.media_file_id = ANY($1)\n        ORDER BY m.group_number, m.number_in_group, p.number\n        ",
+  "query": "\n        SELECT fp.media_file_id AS \"media_file_id: MediaFileId\", m.id AS media_id,\n            m.group_number, m.number_in_group, l.title AS \"title?\", p.number, p.name\n        FROM media_file_parts fp\n        JOIN media_parts p ON p.id = fp.media_part_id\n        JOIN media m ON m.id = p.media_id\n        JOIN media_in_watching_order o ON o.media_id = m.id\n        LEFT JOIN media_localizations l ON l.media_id = m.id AND l.locale = $2\n        WHERE fp.media_file_id = ANY($1)\n        ORDER BY o.watching_order, p.number\n        ",
   "describe": {
     "columns": [
       {
@@ -107,5 +107,5 @@
       true
     ]
   },
-  "hash": "80a1ebcd4a81c4e9a57819e9495110ad0bd521dd726d4b267fddd60fc6939270"
+  "hash": "e54adf4268c0b665c44beca10d31eaa781f3d7c902d01e592a463b896068b15e"
 }

@@ -10,8 +10,8 @@ import {longDate, useFormatRuntime} from './content';
 
 /**
  * Returns the query of a Content's Media in watching order, such as a TV Show's Episodes by season
- * and number, its specials last, with their texts in the User's Locale. `firstMediaToPlay` plays
- * the first one in the Library, so that order decides what Play opens.
+ * and number, its specials last, with their texts in the User's Locale: the list the Episode rows
+ * show, in the order the server also picks the Media Play opens in.
  */
 export function mediaQuery(contentId: string) {
   // biome-ignore lint/style/useNamingConvention: the API's path parameters are snake_case
