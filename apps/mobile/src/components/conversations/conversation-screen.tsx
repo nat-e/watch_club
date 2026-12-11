@@ -169,7 +169,7 @@ function useScrollToNewReplies(thread?: Thread) {
 
 /**
  * On the Content's dimmed backdrop, centered, as in the Phoenix app: who recommended it to whom and
- * when, New until the User has read it, the Content's title, which opens its screen, its facts, the
+ * when, New until the User has read it, the Content's title, which opens its screen, its details, the
  * recommendation's text as a big quote, then Play, or Request while it's missing from the Library.
  */
 function RecommendationHeader({

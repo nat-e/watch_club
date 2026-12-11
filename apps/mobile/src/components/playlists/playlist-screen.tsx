@@ -15,7 +15,7 @@ import {
   useAddedBy,
   useContentCounts,
   useDeleteConfirmation,
-  usePlaylistContentFacts,
+  useFormatPlaylistContentDetails,
   usePlaylistName,
   useSharedWith,
 } from '@watchclub/core/playlists/words';
@@ -80,7 +80,7 @@ export function PlaylistScreen({playlistId}: {playlistId: string}) {
         onEndReached={items.loadMore}
         // A screen ahead, so the next page is there before the User reaches the end
         onEndReachedThreshold={1}
-        ListHeaderComponent={<PlaylistFacts playlist={playlist} isOwner={isOwner} />}
+        ListHeaderComponent={<PlaylistDetails playlist={playlist} isOwner={isOwner} />}
         ListEmptyComponent={<ItemsStatus items={items} playlist={playlist} canEdit={canEdit} />}
         contentContainerClassName="grow pb-4"
         // Under the translucent header of iOS
@@ -175,7 +175,7 @@ function PlaylistActions({playlist, isOwner}: {playlist: Playlist; isOwner: bool
  * Who has the Playlist and what it holds: who created it, for the Users it's shared with, whether
  * it's private or whom it's shared with, and how many Contents of each type it holds.
  */
-function PlaylistFacts({playlist, isOwner}: {playlist: Playlist; isOwner: boolean}) {
+function PlaylistDetails({playlist, isOwner}: {playlist: Playlist; isOwner: boolean}) {
   const {t} = useTranslation('core');
   const user = useCurrentUser();
   const sharedWithUsers = useSharedWith();
@@ -186,7 +186,7 @@ function PlaylistFacts({playlist, isOwner}: {playlist: Playlist; isOwner: boolea
   return (
     <View className="flex-row flex-wrap items-center gap-x-4 gap-y-2 px-4 pt-2 pb-4">
       {!isOwner && (
-        <Fact>
+        <Detail>
           <UserAvatar user={playlist.owner} size="sm" />
           <Text className="text-sm text-muted-foreground">
             <Trans
@@ -196,10 +196,10 @@ function PlaylistFacts({playlist, isOwner}: {playlist: Playlist; isOwner: boolea
               components={{owner: <Text className="font-semibold text-foreground" />}}
             />
           </Text>
-        </Fact>
+        </Detail>
       )}
       {sharedWith.length === 0 ? (
-        <Fact>
+        <Detail>
           <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <SymbolView
               name={{ios: 'lock.fill', android: 'lock'}}
@@ -208,14 +208,14 @@ function PlaylistFacts({playlist, isOwner}: {playlist: Playlist; isOwner: boolea
             />
           </View>
           <Text className="text-sm text-muted-foreground">{t($ => $.core.playlists.private)}</Text>
-        </Fact>
+        </Detail>
       ) : (
-        <Fact>
+        <Detail>
           <UserAvatars users={sharedWith} />
           <Text className="shrink text-sm text-muted-foreground">
             {t($ => $.core.playlists.sharedWithNames, {names: sharedWithNames})}
           </Text>
-        </Fact>
+        </Detail>
       )}
       {playlist.content_counts.length > 0 && (
         <Text className="text-sm text-muted-foreground">
@@ -226,8 +226,8 @@ function PlaylistFacts({playlist, isOwner}: {playlist: Playlist; isOwner: boolea
   );
 }
 
-/** One of a Playlist's facts: its icon or avatars, then its text. */
-function Fact({children}: {children: ReactNode}) {
+/** One of a Playlist's details: its icon or avatars, then its text. */
+function Detail({children}: {children: ReactNode}) {
   return <View className="shrink flex-row items-center gap-1.5">{children}</View>;
 }
 
@@ -247,7 +247,7 @@ function PlaylistItemRow({
 }) {
   const {t} = useTranslation(['mobile', 'core']);
   const playlistName = usePlaylistName();
-  const contentFacts = usePlaylistContentFacts();
+  const formatContentDetails = useFormatPlaylistContentDetails();
   const addedBy = useAddedBy();
   const remove = useMutation(removeFromPlaylistMutation);
   const {content} = item;
@@ -293,7 +293,7 @@ function PlaylistItemRow({
         <Text className="text-base font-semibold text-foreground" numberOfLines={2}>
           {content.title}
         </Text>
-        <Text className="text-sm text-muted-foreground">{contentFacts(content)}</Text>
+        <Text className="text-sm text-muted-foreground">{formatContentDetails(content)}</Text>
         {playlist.shared_with.length > 0 && (
           <View className="flex-row items-center gap-1.5">
             <UserAvatar user={item.added_by} size="sm" />

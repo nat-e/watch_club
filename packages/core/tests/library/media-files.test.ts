@@ -7,7 +7,7 @@ import {
   DEFAULT_MEDIA_BROWSER_QUERY,
   isFiltered,
   type MediaBrowserQuery,
-  mediaFileFacts,
+  mediaFileDetails,
   mediaFilesPagination,
   mediaFilesQuery,
   parseMediaBrowserQuery,
@@ -201,14 +201,14 @@ describe('mediaFilesPagination', () => {
   });
 });
 
-describe('mediaFileFacts', () => {
+describe('mediaFileDetails', () => {
   it('names an Unmatched file by its name', () => {
-    const facts = mediaFileFacts(mediaFile('Movies/The Kid (1921)/The Kid.mkv'), 'en-US');
+    const details = mediaFileDetails(mediaFile('Movies/The Kid (1921)/The Kid.mkv'), 'en-US');
 
-    expect(facts.title).toBe('The Kid.mkv');
-    expect(facts.fileName).toBe('The Kid.mkv');
-    expect(facts.date).toBeNull();
-    expect(facts.size).toBe('4.2 GB');
+    expect(details.title).toBe('The Kid.mkv');
+    expect(details.fileName).toBe('The Kid.mkv');
+    expect(details.date).toBeNull();
+    expect(details.size).toBe('4.2 GB');
   });
 
   it('names a file by its Content, with its TV Show Episodes and Parts, each once', () => {
@@ -247,11 +247,11 @@ describe('mediaFileFacts', () => {
       ],
     };
 
-    const facts = mediaFileFacts(file, 'en-US');
+    const details = mediaFileDetails(file, 'en-US');
 
-    expect(facts.title).toBe('Sherlock Jr.');
-    expect(facts.date).toBe('1924');
-    expect(facts.partNames).toEqual(['S01E01', 'S01E02', 'Main Card']);
+    expect(details.title).toBe('Sherlock Jr.');
+    expect(details.date).toBe('1924');
+    expect(details.partNames).toEqual(['S01E01', 'S01E02', 'Main Card']);
   });
 
   it('describes the tracks, with each language once', () => {
@@ -270,19 +270,23 @@ describe('mediaFileFacts', () => {
       // biome-ignore-end lint/style/useNamingConvention: the API uses snake_case field names
     };
 
-    const facts = mediaFileFacts(file, 'en-US');
+    const details = mediaFileDetails(file, 'en-US');
 
-    expect([facts.resolution, facts.videoCodec, facts.frameRate]).toEqual(['1080p', 'hevc', 24]);
-    expect(facts.audioTracks.map(track => track.channels)).toEqual(['5.1', '2.0', null]);
-    expect(facts.audioTracks[2]?.language).toBeNull();
-    expect(facts.audioLanguages.map(language => language.name)).toEqual(['Canadian French']);
-    expect(facts.subtitleLanguages.map(language => language.name)).toEqual(['English', 'German']);
-    expect(facts.subtitleTracks[0]).toMatchObject({isSdh: true, isForced: false});
+    expect([details.resolution, details.videoCodec, details.frameRate]).toEqual([
+      '1080p',
+      'hevc',
+      24,
+    ]);
+    expect(details.audioTracks.map(track => track.channels)).toEqual(['5.1', '2.0', null]);
+    expect(details.audioTracks[2]?.language).toBeNull();
+    expect(details.audioLanguages.map(language => language.name)).toEqual(['Canadian French']);
+    expect(details.subtitleLanguages.map(language => language.name)).toEqual(['English', 'German']);
+    expect(details.subtitleTracks[0]).toMatchObject({isSdh: true, isForced: false});
   });
 
   it('names the definition of a video by the size of its pictures', () => {
     const resolution = (width: number, height: number) =>
-      mediaFileFacts(
+      mediaFileDetails(
         // biome-ignore lint/style/useNamingConvention: the API uses snake_case field names
         {...mediaFile('Nosferatu.mkv'), video_tracks: [videoTrack(width, height)]},
         'en-US',

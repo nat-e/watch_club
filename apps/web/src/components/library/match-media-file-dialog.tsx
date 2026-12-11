@@ -5,7 +5,7 @@ import {episodeCode} from '@watchclub/core/contents/media';
 import {
   type MatchSearch,
   type MatchToContent,
-  mediaFileFacts,
+  mediaFileDetails,
   useMatchSearch,
   useMatchToContent,
 } from '@watchclub/core/library/media-files';
@@ -48,7 +48,7 @@ export function MatchMediaFileDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const {t, i18n} = useTranslation('web');
-  const {fileName} = mediaFileFacts(mediaFile, i18n.language);
+  const {fileName} = mediaFileDetails(mediaFile, i18n.language);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* Over the whole screen on phones, where `!` beats the dialog's own width */}

@@ -12,7 +12,7 @@ import {
   getContentByExternalIdOptions,
 } from '@watchclub/api';
 import {useTranslation} from 'react-i18next';
-import {type LanguageFacts, languageFacts} from '../l10n';
+import {type LanguageLabel, languageLabel} from '../l10n';
 
 /** The number of characters past which a Content's page shortens its overview, with More */
 export const LONG_OVERVIEW_LENGTH = 300;
@@ -45,7 +45,7 @@ export function useContentTypeNames(): Record<ContentType, string> {
  */
 export interface PosterDetails {
   /** Its original language's name, and the flag of the country that speaks it most */
-  originalLanguage: LanguageFacts | null;
+  originalLanguage: LanguageLabel | null;
   /** The year it came out, or the day a Sports Event takes place */
   date: string | null;
   /** Its rating out of 10, to one decimal, such as "7.9" */
@@ -80,7 +80,7 @@ export function posterDetails(content: PosterDetailsContent, language: string): 
     originalLanguage:
       content.original_language === null
         ? null
-        : languageFacts(content.original_language, language),
+        : languageLabel(content.original_language, language),
     date:
       content.release_date === null
         ? null

@@ -172,7 +172,7 @@ function BackToInbox({className}: {className?: string}) {
 
 /**
  * On the Content's dimmed backdrop, centered: who recommended it to whom and when, New until the
- * User has read it, the Content's title, which opens its page, its facts, the recommendation's text
+ * User has read it, the Content's title, which opens its page, its details, the recommendation's text
  * as a big quote, then Play.
  */
 function Hero({

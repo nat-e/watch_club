@@ -13,7 +13,7 @@ import {
   useAddedBy,
   useContentCounts,
   useDeleteConfirmation,
-  usePlaylistContentFacts,
+  useFormatPlaylistContentDetails,
   usePlaylistName,
   useSharedWith,
 } from '@watchclub/core/playlists/words';
@@ -442,7 +442,7 @@ function PlaylistItemRow({
   item: PlaylistItem;
   canEdit: boolean;
 }) {
-  const contentFacts = usePlaylistContentFacts();
+  const formatContentDetails = useFormatPlaylistContentDetails();
   const addedBy = useAddedBy();
   const {content} = item;
   const isShared = playlist.shared_with.length > 0;
@@ -462,7 +462,9 @@ function PlaylistItemRow({
             >
               {content.title}
             </Link>
-            <span className="truncate text-sm text-muted-foreground">{contentFacts(content)}</span>
+            <span className="truncate text-sm text-muted-foreground">
+              {formatContentDetails(content)}
+            </span>
           </div>
           {canEdit && <PlaylistItemMenu playlist={playlist} item={item} />}
         </div>

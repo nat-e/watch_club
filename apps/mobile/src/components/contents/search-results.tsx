@@ -146,7 +146,7 @@ export function SearchResultRow({
 }) {
   const {i18n} = useTranslation();
   const contentTypeNames = useContentTypeNames();
-  const facts = [
+  const details = [
     contentTypeNames[result.content_type],
     ...searchResultDetails(result, i18n.language),
   ].join(' · ');
@@ -163,7 +163,7 @@ export function SearchResultRow({
         <Text className="text-base font-semibold text-foreground" numberOfLines={2}>
           {result.title}
         </Text>
-        <Text className="text-sm text-muted-foreground">{facts}</Text>
+        <Text className="text-sm text-muted-foreground">{details}</Text>
       </View>
       {children}
     </Pressable>
