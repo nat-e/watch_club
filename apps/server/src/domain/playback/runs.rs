@@ -2,13 +2,16 @@
 //! starting one segment before the one a player asked for, and the server moves every segment it
 //! finishes into the stream's folder.
 //!
+//! `StreamRuns` coordinates the runs of one stream, so that requests for segments a run is already
+//! making wait for it rather than starting another, and retries once if a run ends early.
+//!
 //! A run starts early and throws its first segment away, so that the decoder and the audio encoder
 //! get what came before: the segments it keeps then hold the same frames, at the same times, as a
 //! run that started anywhere else. Their playlists make this work: every run cuts the video on the
 //! same Keyframes, and every run of an Audio Track starts its audio on the same AAC frame grid.
 //!
-//! A subtitle run makes one segment instead, which the `subtitles` module writes: text keeps no
-//! state from one segment to the next.
+//! A subtitle run makes one segment instead, delegating the conversion to `subtitles`: text keeps
+//! no state from one segment to the next.
 
 mod subtitles;
 
@@ -18,7 +21,7 @@ use std::{
     path::{Path, PathBuf},
     process::Stdio,
     sync::{
-        Arc,
+        Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicU64, Ordering},
     },
     time::Duration,
@@ -35,13 +38,19 @@ use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, Level};
 
 use super::{
-    audio,
+    StreamError, audio,
     observability::{self, StreamKind},
     qualities::EncodedVideo,
     segments::Segments,
     stream_path::{self, SegmentFormat},
 };
 use crate::domain::library::media_files::MediaFileId;
+
+/// How long a request waits for the segment a run is making. Players give up first, and come back
+const SEGMENT_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// How many runs a segment waits for before the request fails: one more after a run died
+const ATTEMPTS: u32 = 2;
 
 /// How long a run can make nothing before the server kills it: less than the 30 seconds players
 /// hold ahead, so that a stuck run costs one short wait
@@ -77,31 +86,38 @@ const AUDIO_LOOK_BEHIND: f64 = 0.5;
 const MP4_OPTIONS: &str = "movflags=+frag_custom+delay_moov+default_base_moof+empty_moov+frag_discont\
     :use_editlist=0:movie_timescale=1000:avoid_negative_ts=disabled:flush_packets=1";
 
-/// What one ffmpeg run makes: a stretch of one stream of a Media File.
-pub(super) struct RunPlan {
-    /// The Media File it reads, which its trace names
+/// The stream whose files a `StreamRuns` makes: the file and track it reads, what ffmpeg makes of
+/// it, where it's cut, and where its runs write and place their finished files.
+#[derive(Debug)]
+pub(super) struct RunTarget {
+    /// The Media File it reads, which its traces name
     pub(super) media_file_id: MediaFileId,
     /// The file on disk: the video, or the Subtitle File a Text Track is in
     pub(super) file: PathBuf,
     /// The track's place among the file's streams
     pub(super) stream_index: i32,
     pub(super) output: RunOutput,
-    /// What the segments it makes are, which the stream says
-    pub(super) format: SegmentFormat,
     pub(super) segments: Segments,
-    /// The segment a player asked for, which the run makes first and keeps
-    pub(super) segment: usize,
-    /// Where it writes, which the server deletes once it ends
+    /// Where runs write before their segments are finished, deleted once each run ends
     pub(super) runs_folder: PathBuf,
-    /// Where its finished segments go, which every viewer reads
+    /// Where finished files go, which every viewer reads
     pub(super) stream_folder: PathBuf,
-    /// Stops the run when the server stops
+    /// Stops its runs when the server stops
     pub(super) shutdown: CancellationToken,
 }
 
-/// What a run makes of the track it reads.
+/// What a run makes of the track it reads: fMP4 segments for video or audio, or WebVTT for
+/// subtitles.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum RunOutput {
+    Fmp4(Fmp4Output),
+    /// One Text Track, in WebVTT
+    Subtitles,
+}
+
+/// What an fMP4 run makes of the video or audio track it reads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Fmp4Output {
     /// The video as the file holds it
     CopiedVideo {
         /// Its codec, such as `hevc`, which says the fMP4 tag Apple devices need
@@ -111,20 +127,149 @@ pub(super) enum RunOutput {
     EncodedVideo(EncodedVideo),
     /// One Audio Track, in stereo AAC
     Audio,
-    /// One Text Track, in WebVTT
-    Subtitles,
 }
 
 impl RunOutput {
     /// Returns what the stream it makes holds, which its traces and metrics name.
     pub(super) const fn kind(&self) -> StreamKind {
         match self {
-            Self::CopiedVideo { .. } => StreamKind::Original,
-            Self::EncodedVideo(_) => StreamKind::Encoded,
-            Self::Audio => StreamKind::Audio,
+            Self::Fmp4(output) => output.kind(),
             Self::Subtitles => StreamKind::Subtitles,
         }
     }
+
+    /// Returns what the stream's segments are made of.
+    const fn format(&self) -> SegmentFormat {
+        match self {
+            Self::Fmp4(_) => SegmentFormat::Fmp4,
+            Self::Subtitles => SegmentFormat::WebVtt,
+        }
+    }
+}
+
+impl Fmp4Output {
+    /// Returns what the fMP4 stream holds, which its traces and metrics name.
+    const fn kind(&self) -> StreamKind {
+        match self {
+            Self::CopiedVideo { .. } => StreamKind::Original,
+            Self::EncodedVideo(_) => StreamKind::Encoded,
+            Self::Audio => StreamKind::Audio,
+        }
+    }
+}
+
+/// The runs making one stream's files, which the server keeps while the Media File plays, so that
+/// requests for the segments a run is making wait for it rather than starting another.
+#[derive(Debug)]
+pub(super) struct StreamRuns {
+    target: Arc<RunTarget>,
+    runs: Mutex<Vec<Arc<Run>>>,
+}
+
+impl StreamRuns {
+    pub(super) fn new(target: RunTarget) -> Self {
+        Self {
+            target: Arc::new(target),
+            runs: Mutex::default(),
+        }
+    }
+
+    /// Returns what the stream makes, which its traces and metrics name.
+    pub(super) fn kind(&self) -> StreamKind {
+        self.target.output.kind()
+    }
+
+    /// Returns whether a run is still making segments of the stream.
+    pub(super) fn is_running(&self) -> bool {
+        self.going().iter().any(|run| run.is_going())
+    }
+
+    /// Writes the header that an fMP4 stream's segments need, with a short run that reads one
+    /// frame of the file, and returns its bytes. Every run writes the same header, so a player
+    /// that seeks before anything is made doesn't wait for 2 minutes of segments.
+    pub(super) async fn make_header(&self) -> Result<Vec<u8>, StreamError> {
+        let RunOutput::Fmp4(output) = &self.target.output else {
+            return Err(StreamError::NotFound);
+        };
+
+        // Every run writes the same header, so this one reads from the stream's first segment
+        let plan = self.plan(0);
+        let folder = self.target.runs_folder.join(run_folder_name());
+        tokio::fs::create_dir_all(&folder)
+            .await
+            .with_context(|| format!("failed to make the run's folder {}", folder.display()))
+            .map_err(StreamError::Internal)?;
+
+        let result = write_header(&plan, output, &folder).await;
+        let _ = tokio::fs::remove_dir_all(&folder).await;
+        result.map_err(StreamError::Internal)?;
+
+        let path = stream_path::header_path(&self.target.stream_folder);
+        read_if_present(&path)
+            .await
+            .map_err(StreamError::Internal)?
+            .ok_or_else(|| StreamError::Internal(anyhow::anyhow!("ffmpeg wrote no header")))
+    }
+
+    /// Makes the segment, waiting for a run already making it or starting one, and tries once more
+    /// if its run ends without it. Returns the segment's bytes once on disk.
+    pub(super) async fn make_segment(&self, number: usize) -> anyhow::Result<Vec<u8>> {
+        let path = stream_path::segment_path(
+            self.target.output.format(),
+            &self.target.stream_folder,
+            number,
+        );
+
+        for _ in 0..ATTEMPTS {
+            let run = self.making(number, || Run::start(self.plan(number)));
+            match run.wait_for(number, SEGMENT_TIMEOUT).await {
+                Wait::Made | Wait::RunEnded => {}
+                Wait::TimedOut => break,
+            }
+            if let Some(segment) = read_if_present(&path).await? {
+                return Ok(segment);
+            }
+        }
+
+        anyhow::bail!(
+            "no ffmpeg run made the segment {number} of a {} stream",
+            self.kind().name(),
+        )
+    }
+
+    fn plan(&self, segment: usize) -> RunPlan {
+        RunPlan {
+            target: Arc::clone(&self.target),
+            segment,
+        }
+    }
+
+    /// Returns the run making the segment: the one already making it, else the one `start` gives,
+    /// which it keeps until that run ends.
+    fn making(&self, segment: usize, start: impl FnOnce() -> Arc<Run>) -> Arc<Run> {
+        let mut runs = self.going();
+        runs.retain(|run| run.is_going());
+        if let Some(run) = runs.iter().find(|run| run.makes(segment)) {
+            return Arc::clone(run);
+        }
+
+        let run = start();
+        runs.push(Arc::clone(&run));
+        run
+    }
+
+    /// Returns the runs. A panicking request leaves them whole, as a run only ever reports its own
+    /// progress, so a poisoned lock goes on serving.
+    fn going(&self) -> MutexGuard<'_, Vec<Arc<Run>>> {
+        self.runs.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// What one ffmpeg run makes: a stretch of its stream, starting for `segment`.
+struct RunPlan {
+    target: Arc<RunTarget>,
+    /// The segment a player asked for, which the run makes first and keeps
+    segment: usize,
 }
 
 /// Why a run stopped, which its trace names.
@@ -150,7 +295,7 @@ impl StoppedBy {
 
 /// An ffmpeg run in progress, which requests for the segments it makes wait on.
 #[derive(Debug)]
-pub(super) struct Run {
+struct Run {
     /// The first segment it keeps: the one that was asked for
     kept_from: usize,
     last_segment: usize,
@@ -167,7 +312,7 @@ struct RunProgress {
 
 /// What a request waiting for a segment got.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Wait {
+enum Wait {
     /// The run made the segment
     Made,
     /// The run ended without making it, so another run has to
@@ -178,7 +323,7 @@ pub(super) enum Wait {
 
 impl Run {
     /// Starts a run that makes the planned segments, and returns it while it goes.
-    pub(super) fn start(plan: RunPlan) -> Arc<Self> {
+    fn start(plan: RunPlan) -> Arc<Self> {
         let (progress, _) = watch::channel(RunProgress::default());
         let run = Arc::new(Self {
             kept_from: plan.segment,
@@ -186,10 +331,10 @@ impl Run {
             progress: progress.clone(),
         });
 
-        let kind = plan.output.kind();
+        let kind = plan.target.output.kind();
         let span = tracing::info_span!(
             "playback.run",
-            media_file.id = %plan.media_file_id,
+            media_file.id = %plan.target.media_file_id,
             playback.stream.kind = kind.name(),
             playback.run.first_segment = plan.first_segment(),
             playback.run.last_segment = plan.last_segment(),
@@ -199,7 +344,7 @@ impl Run {
         tokio::spawn(
             async move {
                 observability::run_started(kind);
-                let shutdown = plan.shutdown.clone();
+                let shutdown = plan.target.shutdown.clone();
                 // Dropping the run kills its ffmpeg, which `kill_on_drop` takes care of
                 let result = tokio::select! {
                     () = shutdown.cancelled() => Ok(()),
@@ -224,31 +369,17 @@ impl Run {
 
     /// Returns whether the run plans to make this segment, so that a request for it waits rather
     /// than starting another run.
-    pub(super) fn makes(&self, segment: usize) -> bool {
+    fn makes(&self, segment: usize) -> bool {
         self.is_going() && (self.kept_from..=self.last_segment).contains(&segment)
     }
 
     /// Returns whether the run is still making segments.
-    pub(super) fn is_going(&self) -> bool {
+    fn is_going(&self) -> bool {
         !self.progress.borrow().has_ended
     }
 
-    /// Writes the header that a stream's segments need, with a run that reads one frame of the
-    /// file. Every run writes the same header, so a player that seeks before anything is made
-    /// doesn't wait for 2 minutes of segments.
-    pub(super) async fn make_header(plan: RunPlan) -> anyhow::Result<()> {
-        let folder = plan.runs_folder.join(run_folder_name());
-        tokio::fs::create_dir_all(&folder)
-            .await
-            .with_context(|| format!("failed to make the run's folder {}", folder.display()))?;
-
-        let result = write_header(&plan, &folder).await;
-        let _ = tokio::fs::remove_dir_all(&folder).await;
-        result
-    }
-
     /// Waits until the run makes the segment, ends without it, or takes longer than players do.
-    pub(super) async fn wait_for(&self, segment: usize, timeout: Duration) -> Wait {
+    async fn wait_for(&self, segment: usize, timeout: Duration) -> Wait {
         let mut progress = self.progress.subscribe();
         let made_or_ended = progress.wait_for(|progress| {
             progress.made.is_some_and(|made| made >= segment) || progress.has_ended
@@ -265,19 +396,19 @@ impl Run {
 }
 
 /// Runs ffmpeg on one frame of the file, and moves the header it writes into the stream's folder.
-async fn write_header(plan: &RunPlan, folder: &Path) -> anyhow::Result<()> {
+async fn write_header(plan: &RunPlan, output: &Fmp4Output, folder: &Path) -> anyhow::Result<()> {
     // One frame is enough for the header, which says what the stream holds, not what's in it
-    let frames = match plan.output {
-        RunOutput::CopiedVideo { .. } | RunOutput::EncodedVideo(_) => arguments(["-frames:v", "1"]),
-        RunOutput::Audio => arguments(["-frames:a", "1"]),
-        // A WebVTT segment stands on its own, so no path of a subtitle stream names a header
-        RunOutput::Subtitles => anyhow::bail!("a subtitle stream has no header"),
+    let frames = match output {
+        Fmp4Output::CopiedVideo { .. } | Fmp4Output::EncodedVideo(_) => {
+            arguments(["-frames:v", "1"])
+        }
+        Fmp4Output::Audio => arguments(["-frames:a", "1"]),
     };
     let header_arguments = [
-        input_arguments(plan),
+        fmp4_input_arguments(plan, output),
         frames,
-        output_arguments(plan),
-        segment_arguments(plan, folder),
+        fmp4_output_arguments(plan, output),
+        segment_arguments(plan, output, folder),
     ]
     .concat();
 
@@ -293,12 +424,12 @@ async fn write_header(plan: &RunPlan, folder: &Path) -> anyhow::Result<()> {
         anyhow::bail!("ffmpeg wrote no header: {}", errors.trim());
     }
 
-    tokio::fs::create_dir_all(&plan.stream_folder)
+    tokio::fs::create_dir_all(&plan.target.stream_folder)
         .await
         .context("failed to make the stream's folder")?;
     move_file(
         &stream_path::header_path(folder),
-        &stream_path::header_path(&plan.stream_folder),
+        &stream_path::header_path(&plan.target.stream_folder),
     )
     .await
 }
@@ -307,11 +438,9 @@ impl RunPlan {
     /// Returns the segment the run starts reading at: the one before the segment asked for, which
     /// it throws away, so that the decoder and the audio encoder get what came before. A subtitle
     /// run starts at its own segment, as text keeps no state from one to the next.
-    const fn first_segment(&self) -> usize {
-        match self.output {
-            RunOutput::CopiedVideo { .. } | RunOutput::EncodedVideo(_) | RunOutput::Audio => {
-                self.segment.saturating_sub(1)
-            }
+    fn first_segment(&self) -> usize {
+        match self.target.output {
+            RunOutput::Fmp4(_) => self.segment.saturating_sub(1),
             RunOutput::Subtitles => self.segment,
         }
     }
@@ -319,23 +448,19 @@ impl RunPlan {
     /// Returns the last segment it plans to make: about 2 minutes of video later, or the segment
     /// itself for subtitles, which a run makes one of.
     fn last_segment(&self) -> usize {
-        match self.output {
-            RunOutput::CopiedVideo { .. } | RunOutput::EncodedVideo(_) | RunOutput::Audio => {
-                self.segments.last_in_run(self.segment)
-            }
+        match self.target.output {
+            RunOutput::Fmp4(_) => self.target.segments.last_in_run(self.segment),
             RunOutput::Subtitles => self.segment,
         }
     }
 
-    /// Returns when the run's output starts, in seconds from the file's first frame: the start of
-    /// its first segment. An audio run starts on the AAC frame grid instead, which every run of
-    /// the Audio Track shares.
-    fn start_time(&self) -> f64 {
-        match self.output {
-            RunOutput::Audio => self.audio_start().seconds(),
-            RunOutput::CopiedVideo { .. } | RunOutput::EncodedVideo(_) | RunOutput::Subtitles => {
-                self.segment_start()
-            }
+    /// Returns when an fMP4 run's output starts, in seconds from the file's first frame: the start
+    /// of its first segment, or on the AAC frame grid for audio, which every run of the Audio
+    /// Track shares.
+    fn fmp4_start_time(&self, output: &Fmp4Output) -> f64 {
+        match output {
+            Fmp4Output::Audio => self.audio_start().seconds(),
+            Fmp4Output::CopiedVideo { .. } | Fmp4Output::EncodedVideo(_) => self.segment_start(),
         }
     }
 
@@ -349,35 +474,36 @@ impl RunPlan {
     /// Keyframe for a video or audio run, and the start of its 2 minutes of text for a subtitle
     /// one.
     fn segment_start(&self) -> f64 {
-        self.segments
+        self.target
+            .segments
             .start(self.first_segment())
             .unwrap_or_default()
     }
 
-    /// Returns where ffmpeg seeks in the file before reading, or None when it reads the file from
-    /// its start.
+    /// Returns where ffmpeg seeks in the file before reading an fMP4 stream, or None when it reads
+    /// the file from its start.
     ///
     /// An audio run seeks a little earlier than it starts, so that its decoder holds audio from
     /// before the grid point its trim cuts at. Seeking to the file's own start would instead drop
     /// the audio frame that straddles it, which puts the run's AAC frames off the grid.
-    fn seek_time(&self) -> Option<f64> {
-        match self.output {
-            RunOutput::Audio => {
-                let seek = self.start_time() - AUDIO_LOOK_BEHIND;
+    fn fmp4_seek_time(&self, output: &Fmp4Output) -> Option<f64> {
+        match output {
+            Fmp4Output::Audio => {
+                let seek = self.fmp4_start_time(output) - AUDIO_LOOK_BEHIND;
                 (seek > 0.0).then_some(seek)
             }
-            RunOutput::CopiedVideo { .. } | RunOutput::EncodedVideo(_) | RunOutput::Subtitles => {
-                Some(self.start_time())
+            Fmp4Output::CopiedVideo { .. } | Fmp4Output::EncodedVideo(_) => {
+                Some(self.fmp4_start_time(output))
             }
         }
     }
 
-    /// Returns where ffmpeg cuts the segments, in seconds from the run's start: it counts its
+    /// Returns where ffmpeg cuts the fMP4 segments, in seconds from the run's start: it counts its
     /// times from the first frame it reads.
-    fn cut_times(&self) -> Vec<f64> {
-        let start = self.start_time();
-        (self.first_segment() + 1..self.segments.count())
-            .filter_map(|number| self.segments.start(number))
+    fn cut_times(&self, output: &Fmp4Output) -> Vec<f64> {
+        let start = self.fmp4_start_time(output);
+        (self.first_segment() + 1..self.target.segments.count())
+            .filter_map(|number| self.target.segments.start(number))
             .map(|cut| cut - start)
             .collect()
     }
@@ -389,21 +515,64 @@ async fn make_segments(
     plan: &RunPlan,
     progress: &watch::Sender<RunProgress>,
 ) -> anyhow::Result<()> {
-    let folder = plan.runs_folder.join(run_folder_name());
+    let folder = plan.target.runs_folder.join(run_folder_name());
     tokio::fs::create_dir_all(&folder)
         .await
         .with_context(|| format!("failed to make the run's folder {}", folder.display()))?;
 
-    let result = match plan.output {
-        RunOutput::CopiedVideo { .. } | RunOutput::EncodedVideo(_) | RunOutput::Audio => {
-            read_segments(plan, &folder, progress).await
-        }
-        RunOutput::Subtitles => subtitles::make_segment(plan, &folder, progress).await,
+    let result = match &plan.target.output {
+        RunOutput::Fmp4(output) => read_fmp4_segments(plan, output, &folder, progress).await,
+        RunOutput::Subtitles => make_subtitle_segment(plan, &folder, progress).await,
     };
 
     // Whatever happened, what ffmpeg wrote is either in the stream's folder or of no use
     let _ = tokio::fs::remove_dir_all(&folder).await;
     result
+}
+
+/// Converts the run's one subtitle segment to WebVTT, writes it into the run's folder, and moves
+/// it into the stream's folder.
+async fn make_subtitle_segment(
+    plan: &RunPlan,
+    folder: &Path,
+    progress: &watch::Sender<RunProgress>,
+) -> anyhow::Result<()> {
+    let stretch = subtitles::SubtitleStretch {
+        file: &plan.target.file,
+        stream_index: plan.target.stream_index,
+        start: plan.segment_start(),
+        end: plan.target.segments.end(plan.segment),
+        time_offset: STREAM_TIME_OFFSET,
+    };
+    let webvtt = subtitles::convert(&stretch, folder).await?;
+
+    let temp_segment = stream_path::segment_path(SegmentFormat::WebVtt, folder, plan.segment);
+    tokio::fs::write(&temp_segment, webvtt)
+        .await
+        .context("failed to write a subtitle segment")?;
+
+    tokio::fs::create_dir_all(&plan.target.stream_folder)
+        .await
+        .with_context(|| {
+            format!(
+                "failed to make the stream's folder {}",
+                plan.target.stream_folder.display(),
+            )
+        })?;
+    move_file(
+        &temp_segment,
+        &stream_path::segment_path(
+            SegmentFormat::WebVtt,
+            &plan.target.stream_folder,
+            plan.segment,
+        ),
+    )
+    .await
+    .with_context(|| format!("failed to keep the subtitle segment {}", plan.segment))?;
+
+    progress.send_modify(|progress| progress.made = Some(plan.segment));
+    report(1, StoppedBy::Ffmpeg);
+    Ok(())
 }
 
 /// Records what the run did in its trace, which every kind of run reports the same way.
@@ -413,13 +582,14 @@ fn report(segments_made: usize, stopped_by: StoppedBy) {
     span.record("playback.run.stopped_by", stopped_by.name());
 }
 
-/// Starts ffmpeg, then moves in each segment as it names it on its output.
-async fn read_segments(
+/// Starts ffmpeg for an fMP4 stream, then moves in each segment as it names it on its output.
+async fn read_fmp4_segments(
     plan: &RunPlan,
+    output: &Fmp4Output,
     folder: &Path,
     progress: &watch::Sender<RunProgress>,
 ) -> anyhow::Result<()> {
-    let run_arguments = ffmpeg_arguments(plan, folder);
+    let run_arguments = fmp4_ffmpeg_arguments(plan, output, folder);
     let mut ffmpeg = Command::new("ffmpeg")
         .args(&run_arguments)
         .stdin(Stdio::null())
@@ -463,7 +633,7 @@ async fn read_segments(
         tracing::event!(
             name: "playback.run.stalled",
             Level::WARN,
-            playback.stream.kind = plan.output.kind().name(),
+            playback.stream.kind = output.kind().name(),
             "an ffmpeg run made no segment for 20 seconds, so the server stopped it",
         );
     }
@@ -487,27 +657,27 @@ async fn stop(ffmpeg: &mut Child, stopped_by: StoppedBy) -> Option<String> {
     None
 }
 
-/// Moves a finished segment into the stream's folder, with the header its segments need, so that
-/// every viewer of the Media File reads them.
+/// Moves a finished fMP4 segment into the stream's folder, with the header its segments need, so
+/// that every viewer of the Media File reads them.
 async fn move_in(plan: &RunPlan, folder: &Path, number: usize) -> anyhow::Result<()> {
-    tokio::fs::create_dir_all(&plan.stream_folder)
+    tokio::fs::create_dir_all(&plan.target.stream_folder)
         .await
         .with_context(|| {
             format!(
                 "failed to make the stream's folder {}",
-                plan.stream_folder.display(),
+                plan.target.stream_folder.display(),
             )
         })?;
 
     // The header comes with the run's first segment, and every run writes the same one
-    let header = stream_path::header_path(&plan.stream_folder);
-    if plan.format.has_header() && !tokio::fs::try_exists(&header).await.unwrap_or(false) {
+    let header = stream_path::header_path(&plan.target.stream_folder);
+    if !tokio::fs::try_exists(&header).await.unwrap_or(false) {
         let _ = move_file(&stream_path::header_path(folder), &header).await;
     }
 
     move_file(
-        &stream_path::segment_path(plan.format, folder, number),
-        &stream_path::segment_path(plan.format, &plan.stream_folder, number),
+        &stream_path::segment_path(SegmentFormat::Fmp4, folder, number),
+        &stream_path::segment_path(SegmentFormat::Fmp4, &plan.target.stream_folder, number),
     )
     .await
     .with_context(|| format!("failed to keep the segment {number}"))
@@ -526,6 +696,17 @@ async fn move_file(from: &Path, to: &Path) -> anyhow::Result<()> {
     tokio::fs::rename(from, to)
         .await
         .with_context(|| format!("failed to move {} to {}", from.display(), to.display()))
+}
+
+/// Reads a cached file, or returns None when it isn't on disk yet.
+async fn read_if_present(path: &Path) -> anyhow::Result<Option<Vec<u8>>> {
+    match tokio::fs::read(path).await {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => {
+            Err(anyhow::Error::new(error).context(format!("failed to read {}", path.display())))
+        }
+    }
 }
 
 /// Returns the name of a folder no other run writes in, which this server deletes when it starts.
@@ -547,36 +728,37 @@ async fn last_error_lines(errors: tokio::process::ChildStderr) -> String {
     Vec::from(last).join("; ")
 }
 
-/// Returns ffmpeg's arguments: it reads the file from the run's first segment, cuts the stream on
-/// the Keyframes the playlists list, and names each segment it finishes on its output.
+/// Returns ffmpeg's arguments for an fMP4 run: it reads the file from the run's first segment,
+/// cuts the stream on the Keyframes the playlists list, and names each segment it finishes on its
+/// output.
 ///
 /// They carry the paths as the filesystem holds them, so that a name no text can hold still opens.
-fn ffmpeg_arguments(plan: &RunPlan, folder: &Path) -> Vec<OsString> {
+fn fmp4_ffmpeg_arguments(plan: &RunPlan, output: &Fmp4Output, folder: &Path) -> Vec<OsString> {
     [
-        input_arguments(plan),
-        output_arguments(plan),
-        segment_arguments(plan, folder),
+        fmp4_input_arguments(plan, output),
+        fmp4_output_arguments(plan, output),
+        segment_arguments(plan, output, folder),
     ]
     .concat()
 }
 
-/// Returns the arguments that read the track from the run's first segment on.
-fn input_arguments(plan: &RunPlan) -> Vec<OsString> {
+/// Returns the arguments that read the track from an fMP4 run's first segment on.
+fn fmp4_input_arguments(plan: &RunPlan, output: &Fmp4Output) -> Vec<OsString> {
     let mut input = arguments(["-nostdin", "-hide_banner", "-loglevel", "error", "-y"]);
 
     // Times counted from the file's first frame, as the Keyframes are: a file that starts at 1000
     // seconds, such as one cut out of a recording, would otherwise be cut elsewhere than its
     // playlists say. Keeping them makes the segments of every run one timeline
     input.extend(arguments(["-copyts", "-start_at_zero"]));
-    if let Some(seek) = plan.seek_time() {
+    if let Some(seek) = plan.fmp4_seek_time(output) {
         input.push("-ss".into());
         input.push(seconds(seek).into());
     }
 
     input.push("-i".into());
-    input.push(plan.file.clone().into_os_string());
+    input.push(plan.target.file.clone().into_os_string());
     input.push("-map".into());
-    input.push(format!("0:{}", plan.stream_index).into());
+    input.push(format!("0:{}", plan.target.stream_index).into());
     input
 }
 
@@ -588,8 +770,12 @@ fn arguments<const COUNT: usize>(flags_and_values: [&str; COUNT]) -> Vec<OsStrin
 
 /// Returns the arguments that cut the stream into fMP4 segments where the playlists say, and name
 /// each one on ffmpeg's output as it finishes it.
-fn segment_arguments(plan: &RunPlan, folder: &Path) -> Vec<OsString> {
-    let cuts: Vec<String> = plan.cut_times().iter().map(|cut| seconds(*cut)).collect();
+fn segment_arguments(plan: &RunPlan, output: &Fmp4Output, folder: &Path) -> Vec<OsString> {
+    let cuts: Vec<String> = plan
+        .cut_times(output)
+        .iter()
+        .map(|cut| seconds(*cut))
+        .collect();
     let mut segments = arguments([
         "-avoid_negative_ts",
         "disabled",
@@ -630,11 +816,11 @@ fn segment_arguments(plan: &RunPlan, folder: &Path) -> Vec<OsString> {
     segments
 }
 
-/// Returns what ffmpeg makes of the track: the video copied or re-encoded, or the audio in stereo
-/// AAC.
-fn output_arguments(plan: &RunPlan) -> Vec<OsString> {
-    match &plan.output {
-        RunOutput::CopiedVideo { codec } => {
+/// Returns what ffmpeg makes of an fMP4 track: the video copied or re-encoded, or the audio in
+/// stereo AAC.
+fn fmp4_output_arguments(plan: &RunPlan, output: &Fmp4Output) -> Vec<OsString> {
+    match output {
+        Fmp4Output::CopiedVideo { codec } => {
             let mut copied = arguments(["-c:v", "copy"]);
             // Apple devices only play HEVC in fMP4 under this tag
             if codec == "hevc" {
@@ -646,13 +832,13 @@ fn output_arguments(plan: &RunPlan) -> Vec<OsString> {
             copied.push(
                 format!(
                     "noise=drop='lt(pts*tb\\,{})'",
-                    seconds(plan.start_time() - CUT_MARGIN),
+                    seconds(plan.fmp4_start_time(output) - CUT_MARGIN),
                 )
                 .into(),
             );
             copied
         }
-        RunOutput::EncodedVideo(EncodedVideo {
+        Fmp4Output::EncodedVideo(EncodedVideo {
             width,
             height,
             bit_rates,
@@ -660,7 +846,7 @@ fn output_arguments(plan: &RunPlan) -> Vec<OsString> {
         }) => {
             // Every segment starts on a keyframe, at the times the playlists list
             let keyframes = (plan.first_segment()..=plan.last_segment() + 1)
-                .filter_map(|number| plan.segments.start(number))
+                .filter_map(|number| plan.target.segments.start(number))
                 .map(seconds)
                 .collect::<Vec<_>>()
                 .join(",");
@@ -689,7 +875,7 @@ fn output_arguments(plan: &RunPlan) -> Vec<OsString> {
             encoded.push(keyframes.into());
             encoded
         }
-        RunOutput::Audio => {
+        Fmp4Output::Audio => {
             // Resampled, cut at the grid point the run starts on, then started exactly there, so
             // that the AAC encoder frames it from that point as every other run of the track
             // does. Starting it there also pads the silence before a file whose audio comes after
@@ -714,8 +900,6 @@ fn output_arguments(plan: &RunPlan) -> Vec<OsString> {
             aac.push(audio::BIT_RATE.to_string().into());
             aac
         }
-        // Styles and positions are dropped: subtitles show as plain text
-        RunOutput::Subtitles => arguments(["-c:s", "webvtt"]),
     }
 }
 
@@ -745,57 +929,55 @@ mod tests {
         Segments::of_keyframes(&keyframes(&times), Duration::from_secs(120))
     }
 
+    fn copied_h264() -> Fmp4Output {
+        Fmp4Output::CopiedVideo {
+            codec: "h264".to_owned(),
+        }
+    }
+
     /// The plan of a run that makes this segment of the audio of a video cut every 6 seconds.
     fn audio_plan(segment: usize) -> RunPlan {
-        audio_plan_of(every_six_seconds(), segment)
+        plan_of(
+            every_six_seconds(),
+            segment,
+            RunOutput::Fmp4(Fmp4Output::Audio),
+        )
     }
 
     /// The plan of a run that makes this segment of the audio of a video cut here, as a request
     /// for it builds it.
     fn audio_plan_of(segments: Segments, segment: usize) -> RunPlan {
-        plan_of(segments, segment, RunOutput::Audio, SegmentFormat::Fmp4)
+        plan_of(segments, segment, RunOutput::Fmp4(Fmp4Output::Audio))
     }
 
     /// The plan of a run that copies this segment of the video of a video cut every 6 seconds.
     fn video_plan(segment: usize) -> RunPlan {
-        video_plan_of(every_six_seconds(), segment)
+        plan_of(every_six_seconds(), segment, RunOutput::Fmp4(copied_h264()))
     }
 
     /// The plan of a run that copies this segment of the video of a video cut here.
     fn video_plan_of(segments: Segments, segment: usize) -> RunPlan {
-        let copied_video = RunOutput::CopiedVideo {
-            codec: "h264".to_owned(),
-        };
-        plan_of(segments, segment, copied_video, SegmentFormat::Fmp4)
+        plan_of(segments, segment, RunOutput::Fmp4(copied_h264()))
     }
 
     /// The plan of a run that makes this segment of a Text Track cut here.
     fn subtitle_plan_of(segments: Segments, segment: usize) -> RunPlan {
-        plan_of(
-            segments,
-            segment,
-            RunOutput::Subtitles,
-            SegmentFormat::WebVtt,
-        )
+        plan_of(segments, segment, RunOutput::Subtitles)
     }
 
-    fn plan_of(
-        segments: Segments,
-        segment: usize,
-        output: RunOutput,
-        format: SegmentFormat,
-    ) -> RunPlan {
+    fn plan_of(segments: Segments, segment: usize, output: RunOutput) -> RunPlan {
         RunPlan {
-            media_file_id: MediaFileId::from_bytes(*uuid::Uuid::from_u128(1).as_bytes()),
-            file: PathBuf::from("/movies/film.mkv"),
-            stream_index: 0,
-            output,
-            format,
+            target: Arc::new(RunTarget {
+                media_file_id: MediaFileId::from_bytes(*uuid::Uuid::from_u128(1).as_bytes()),
+                file: PathBuf::from("/movies/film.mkv"),
+                stream_index: 0,
+                output,
+                segments,
+                runs_folder: PathBuf::from("/cache/runs"),
+                stream_folder: PathBuf::from("/cache/stream"),
+                shutdown: CancellationToken::new(),
+            }),
             segment,
-            segments,
-            runs_folder: PathBuf::from("/cache/runs"),
-            stream_folder: PathBuf::from("/cache/stream"),
-            shutdown: CancellationToken::new(),
         }
     }
 
@@ -830,7 +1012,7 @@ mod tests {
     fn cuts_the_segments_the_playlist_lists() {
         let plan = video_plan(6);
 
-        let cuts = plan.cut_times();
+        let cuts = plan.cut_times(&copied_h264());
 
         // The run starts at 30 s, and cuts every 6 seconds after it
         assert_eq!(cuts.len(), 14);
@@ -843,13 +1025,17 @@ mod tests {
             Segments::of_keyframes(&keyframes(&[0.0, 7.3, 14.0]), Duration::from_secs(20));
 
         let plan = video_plan_of(segments, 2);
+        let video = copied_h264();
 
         assert!(
-            (plan.start_time() - 7.3).abs() < 1e-9,
+            (plan.fmp4_start_time(&video) - 7.3).abs() < 1e-9,
             "{}",
-            plan.start_time()
+            plan.fmp4_start_time(&video)
         );
-        assert_eq!(plan.seek_time(), Some(plan.start_time()));
+        assert_eq!(
+            plan.fmp4_seek_time(&video),
+            Some(plan.fmp4_start_time(&video))
+        );
     }
 
     #[test]
@@ -859,23 +1045,26 @@ mod tests {
 
         let plan = audio_plan_of(segments, 2);
 
-        let start = plan.start_time();
+        let start = plan.fmp4_start_time(&Fmp4Output::Audio);
         assert!(
             (start - audio::FrameGridPoint::at_or_after(7.3).seconds()).abs() < 1e-9,
             "{start}",
         );
         assert!(start >= 7.3, "{start} is at or after the Keyframe");
         // It reads from before its start, so that its decoder holds the audio around it
-        assert_eq!(plan.seek_time(), Some(start - AUDIO_LOOK_BEHIND));
+        assert_eq!(
+            plan.fmp4_seek_time(&Fmp4Output::Audio),
+            Some(start - AUDIO_LOOK_BEHIND),
+        );
     }
 
     #[test]
     fn reads_the_first_audio_run_from_the_file_start() {
         let plan = audio_plan(0);
 
-        assert_eq!(plan.start_time(), 0.0);
+        assert_eq!(plan.fmp4_start_time(&Fmp4Output::Audio), 0.0);
         // Seeking to the file's start would drop the audio frame that straddles it
-        assert_eq!(plan.seek_time(), None);
+        assert_eq!(plan.fmp4_seek_time(&Fmp4Output::Audio), None);
     }
 
     #[test]

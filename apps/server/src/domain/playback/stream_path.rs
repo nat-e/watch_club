@@ -60,11 +60,6 @@ impl SegmentFormat {
             Self::WebVtt => "text/vtt",
         }
     }
-
-    /// Returns whether its segments need a header, the box that says what the stream holds.
-    pub(super) const fn has_header(self) -> bool {
-        matches!(self, Self::Fmp4)
-    }
 }
 
 /// One stream of a Media File: a Quality of its video, one of its Audio Tracks, or one of its Text
@@ -180,9 +175,13 @@ impl StreamId {
     /// Returns the URL of its header, relative to its media playlist, or None when its segments
     /// need none.
     pub(super) fn header_url(self) -> Option<String> {
-        self.format()
-            .has_header()
-            .then(|| format!("{}/{HEADER_FILE_NAME}", self.segments_folder_name()))
+        match self.format() {
+            SegmentFormat::Fmp4 => Some(format!(
+                "{}/{HEADER_FILE_NAME}",
+                self.segments_folder_name()
+            )),
+            SegmentFormat::WebVtt => None,
+        }
     }
 
     /// Returns the URL of one of its segments, relative to its media playlist.

@@ -28,7 +28,7 @@ use tracing::Level;
 
 use super::{
     StreamError, StreamFile,
-    stream::{PlayingStream, StreamSource},
+    stream::PlayingStream,
     stream_path::{self, StreamId, StreamPath},
 };
 use crate::{
@@ -142,22 +142,20 @@ impl Streams {
         let video = media_files::get_video(&self.0.db, media_file_id)
             .await?
             .ok_or(StreamError::NotFound)?;
-        let source = StreamSource::of(&video, id).ok_or(StreamError::NotFound)?;
+        let opened = PlayingStream::open(
+            &video,
+            media_file_id,
+            id,
+            &self.0.folder,
+            self.0.shutdown.clone(),
+        )
+        .ok_or(StreamError::NotFound)?;
 
-        // Two requests for a stream nobody was playing both read it, and either will do
+        // Two requests for a stream nobody was playing both open it, and either will do
         let playing = self
             .playing()
             .entry((media_file_id, id))
-            .or_insert_with(|| {
-                Arc::new(PlayingStream::new(
-                    media_file_id,
-                    id,
-                    source,
-                    stream_path::stream_folder(&self.0.folder, media_file_id, id),
-                    stream_path::runs_folder(&self.0.folder),
-                    self.0.shutdown.clone(),
-                ))
-            })
+            .or_insert_with(|| Arc::new(opened))
             .clone();
         Ok(playing)
     }
