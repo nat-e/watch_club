@@ -6,6 +6,8 @@ Playback says what the Player plays for a Media, and streams its Media Files in 
 
 Play opens the Player on the Media named by the Content's Availability, which its page and its posters read: a Movie's or a Sports Event's own Media. The Player asks what to play and gets the Media File with the URL of its stream. Its player then reads the master playlist, which is the User's: it names the Audio Tracks and Text Track Choices in their Locale and marks their Preferred Audio Track and Preferred Text Track as the defaults. Everything below the master playlist belongs to the Media File, and every viewer shares it. The stream's URLs carry a token tied to the User's session, as players send no cookie or header.
 
+The master playlist also says how fast a connection each Quality needs, so the player picks one and switches as the connection changes: the Original's comes from the bytes of video its Keyframes hold, which the import read, and a re-encoded Quality's from the rate ffmpeg encodes it at. Those rates scale from the Original's, so that a light file gets light copies: players order the Qualities by bandwidth, and a lower one that wouldn't be lighter than every Quality above it is left out.
+
 ```mermaid
 sequenceDiagram
   actor User
@@ -18,7 +20,7 @@ sequenceDiagram
   Server->>Database: reads its Parts and the Media Files that hold them
   Server-->>App: the Media File to play, with its stream URL
   App->>Server: GET …/stream/main.m3u8?token=…
-  Server->>Database: finds the session's User, then the file's tracks and bit rates
+  Server->>Database: finds the session's User, then the file's tracks, bit rates and Keyframes
   Server-->>App: the Qualities, Audio Tracks and Text Track Choices, in the User's Locale
   App->>Server: GET the playlists of a Quality, the default Audio Track and its subtitles
   Server->>Database: reads the file's Keyframes

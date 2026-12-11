@@ -103,7 +103,7 @@ impl StreamSource {
                 if video.video_track.id != track {
                     return None;
                 }
-                let played = qualities(&video.video_track, video.bit_rate)
+                let played = qualities(video)
                     .into_iter()
                     .find(|played| played.name == quality)?;
                 let output = match played.video {
