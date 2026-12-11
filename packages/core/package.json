@@ -23,6 +23,7 @@
     "./library/browse": "./src/library/browse.ts",
     "./library/media-files": "./src/library/media-files.ts",
     "./playback/player": "./src/playback/player.ts",
+    "./playback/qualities": "./src/playback/qualities.ts",
     "./playlists/playlists": "./src/playlists/playlists.ts",
     "./playlists/words": "./src/playlists/words.ts",
     "./query-client": "./src/query-client.ts",

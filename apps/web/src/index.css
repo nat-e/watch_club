@@ -53,4 +53,13 @@
   [role="radio"]:not([aria-disabled="true"]) {
     cursor: pointer;
   }
+  /* Raises the browser's caption box above the Player's bottom bar when the controls show */
+  [data-player-container] video::-webkit-media-text-track-container {
+    z-index: 20;
+    scale: 0.98;
+    translate: 0 var(--media-caption-track-y, -0.75rem);
+    transition: translate var(--media-caption-track-duration, 150ms) ease-out;
+    transition-delay: 25ms;
+    font-family: inherit;
+  }
 }

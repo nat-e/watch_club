@@ -4,6 +4,7 @@
 use anyhow::Context;
 use sqlx_otel::QueryAnnotateExt;
 
+use super::PlaybackEpisode;
 use crate::{
     db::{Pool, Transaction},
     domain::{
@@ -35,9 +36,9 @@ pub(super) struct HeldPartRow {
 #[derive(Default)]
 pub(super) struct EpisodesAround {
     /// The Episode before it, which Previous goes to
-    pub(super) previous_media_id: Option<MediaId>,
+    pub(super) previous: Option<PlaybackEpisode>,
     /// The next Episode its Media Files don't hold, which Next and the end of its last file go to
-    pub(super) next_media_id: Option<MediaId>,
+    pub(super) next: Option<PlaybackEpisode>,
 }
 
 /// Starts the transaction the reads of a Playback share, so that they all see the same database:
@@ -128,14 +129,13 @@ pub(super) async fn read_episodes_around(
     media_id: MediaId,
     media_file_ids_playing: &[MediaFileId],
 ) -> anyhow::Result<EpisodesAround> {
-    let episodes = sqlx::query_as!(
-        EpisodesAround,
+    let row = sqlx::query!(
         r#"
         WITH playing AS (
             SELECT content_id FROM media WHERE id = $1 AND media_type = 'tv_show_episode'
         ),
         episodes AS (
-            SELECT m.id, i.watching_order,
+            SELECT m.id, m.group_number, m.number_in_group, i.watching_order,
                 EXISTS (
                     SELECT
                     FROM media_parts p
@@ -158,10 +158,16 @@ pub(super) async fn read_episodes_around(
             FROM episodes
             WHERE id = $1 OR NOT is_in_the_files_playing
         )
-        SELECT previous_episode.media_id AS "previous_media_id: MediaId",
-            next_episode.media_id AS "next_media_id: MediaId"
+        SELECT prev.id AS "previous_id?: MediaId",
+            prev.group_number AS previous_group_number,
+            prev.number_in_group AS previous_number_in_group,
+            next.id AS "next_id?: MediaId",
+            next.group_number AS next_group_number,
+            next.number_in_group AS next_number_in_group
         FROM previous_episode
         JOIN next_episode ON next_episode.id = previous_episode.id
+        LEFT JOIN episodes prev ON prev.id = previous_episode.media_id
+        LEFT JOIN episodes next ON next.id = next_episode.media_id
         WHERE previous_episode.id = $1
         "#,
         media_id as MediaId,
@@ -173,5 +179,19 @@ pub(super) async fn read_episodes_around(
     .context("failed to read the TV Show Episodes around the Media")?;
 
     // No row for a Movie or a Sports Event, which no Episode follows
-    Ok(episodes.unwrap_or_default())
+    let Some(row) = row else {
+        return Ok(EpisodesAround::default());
+    };
+    Ok(EpisodesAround {
+        previous: row.previous_id.map(|id| PlaybackEpisode {
+            id,
+            group_number: row.previous_group_number,
+            number_in_group: row.previous_number_in_group,
+        }),
+        next: row.next_id.map(|id| PlaybackEpisode {
+            id,
+            group_number: row.next_group_number,
+            number_in_group: row.next_number_in_group,
+        }),
+    })
 }

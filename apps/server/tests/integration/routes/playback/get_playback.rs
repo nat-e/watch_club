@@ -30,8 +30,8 @@ async fn returns_the_media_file_of_a_movie_with_its_stream_url(db: PgPool) {
     assert_eq!(response.body["content"]["title"], "Amélie");
     assert_eq!(response.body["content"]["content_type"], "movie");
     assert_eq!(response.body["media"]["id"], media_id.to_string());
-    assert_eq!(response.body["previous_media_id"], serde_json::Value::Null);
-    assert_eq!(response.body["next_media_id"], serde_json::Value::Null);
+    assert_eq!(response.body["previous_episode"], serde_json::Value::Null);
+    assert_eq!(response.body["next_episode"], serde_json::Value::Null);
     let media_files = response.body["media_files"].as_array().unwrap();
     assert_eq!(media_files.len(), 1);
     assert_eq!(media_files[0]["media_file_id"], media_file_id.to_string());
@@ -116,8 +116,14 @@ async fn plays_the_tv_show_episodes_in_the_library_around_the_one_playing(db: Pg
         .await;
 
     assert_eq!(response.status, StatusCode::OK, "{response:?}");
-    assert_eq!(response.body["previous_media_id"], episodes[0].to_string());
-    assert_eq!(response.body["next_media_id"], episodes[3].to_string());
+    assert_eq!(
+        response.body["previous_episode"],
+        serde_json::json!({"id": episodes[0], "group_number": 1, "number_in_group": 1}),
+    );
+    assert_eq!(
+        response.body["next_episode"],
+        serde_json::json!({"id": episodes[3], "group_number": 1, "number_in_group": 4}),
+    );
 }
 
 #[database_test]
@@ -134,8 +140,14 @@ async fn plays_the_next_tv_show_episode_that_the_media_files_playing_dont_hold(d
         .await;
 
     assert_eq!(response.status, StatusCode::OK, "{response:?}");
-    assert_eq!(response.body["previous_media_id"], episodes[0].to_string());
-    assert_eq!(response.body["next_media_id"], episodes[3].to_string());
+    assert_eq!(
+        response.body["previous_episode"],
+        serde_json::json!({"id": episodes[0], "group_number": 1, "number_in_group": 1}),
+    );
+    assert_eq!(
+        response.body["next_episode"],
+        serde_json::json!({"id": episodes[3], "group_number": 1, "number_in_group": 4}),
+    );
 }
 
 #[database_test]
@@ -152,8 +164,14 @@ async fn plays_back_the_tv_show_episode_before_it_even_when_the_file_playing_hol
         .await;
 
     assert_eq!(response.status, StatusCode::OK, "{response:?}");
-    assert_eq!(response.body["previous_media_id"], episodes[1].to_string());
-    assert_eq!(response.body["next_media_id"], episodes[3].to_string());
+    assert_eq!(
+        response.body["previous_episode"],
+        serde_json::json!({"id": episodes[1], "group_number": 1, "number_in_group": 2}),
+    );
+    assert_eq!(
+        response.body["next_episode"],
+        serde_json::json!({"id": episodes[3], "group_number": 1, "number_in_group": 4}),
+    );
 }
 
 /// Saves Friends with its first four Episodes in the Library, one file holding Episodes 2 and 3,
@@ -229,8 +247,11 @@ async fn plays_the_specials_after_the_seasons(db: PgPool) {
         .await;
 
     assert_eq!(response.status, StatusCode::OK, "{response:?}");
-    assert_eq!(response.body["previous_media_id"], serde_json::Value::Null);
-    assert_eq!(response.body["next_media_id"], episodes[0].to_string());
+    assert_eq!(response.body["previous_episode"], serde_json::Value::Null);
+    assert_eq!(
+        response.body["next_episode"],
+        serde_json::json!({"id": episodes[0], "group_number": 0, "number_in_group": 1}),
+    );
 }
 
 #[database_test]
