@@ -1,15 +1,27 @@
 /**
- * Video Qualities in the web Player: dropping redundant re-encoded copies when the browser plays
- * the Original, and naming each Quality for the Quality menu.
+ * Video Qualities in the web Player: dropping redundant re-encoded copies when the browser has
+ * verified the Original's codec, and building the ordered, labeled Quality menu.
  */
 
-/** A video level as the HLS player reports it from the master playlist. */
+/** A video level from the HLS master playlist, for deduplicating re-encoded copies. */
 export interface StreamQualityLevel {
   /** The level's media playlist URL, such as `…/video/{track}/original.m3u8?token=…` */
   url?: string;
   /** The video's height in pixels, such as 720 */
   height?: number;
-  /** The level's peak bandwidth in bits per second, used only to break ties at the same height */
+  /** Whether the playlist declared a video codec, so the player already verified browser support */
+  hasKnownCodec: boolean;
+}
+
+/** A video rendition shown in the Quality menu. */
+export interface QualityLevel {
+  /** The player's identifier for this rendition */
+  id: string;
+  /** The rendition's media playlist URL, such as `…/video/{track}/original.m3u8?token=…` */
+  url?: string;
+  /** The video's height in pixels, such as 720 */
+  height?: number;
+  /** The rendition's peak bandwidth in bits per second, used to break ties at the same height */
   bitrate?: number;
 }
 
@@ -25,37 +37,54 @@ export interface QualityLabels {
   autoWithHeight: (height: number) => string;
 }
 
-/**
- * Returns whether a media playlist URL is the file's Original Quality. WatchClub's master playlist
- * always serves the Original at `…/original.m3u8` (with a `?token=…` query string).
- */
-export function isOriginalQualityUrl(url: string): boolean {
-  try {
-    return new URL(url, 'http://watchclub.local').pathname.endsWith('/original.m3u8');
-  } catch {
-    return false;
-  }
+/** One selectable option in the Quality menu. */
+export interface QualityMenuOption {
+  /** The rendition's identifier, or null for Auto */
+  id: string | null;
+  /** The localized label shown for this option */
+  label: string;
+}
+
+/** The ordered options and active selection label of the Quality menu. */
+export interface QualityMenu {
+  /** Auto first, followed by each Quality from highest height to lowest */
+  options: QualityMenuOption[];
+  /** The localized label of the active selection, such as `"Auto (720p)"` or `"Original (720p)"` */
+  selectedLabel: string;
+}
+
+/** Current selection and localized labels used to build the Quality menu. */
+export interface QualityMenuState {
+  /** The selected rendition's identifier, or null when Auto is selected */
+  selectedId: string | null;
+  /** The height in pixels of the rendition currently playing, if known */
+  activeHeight?: number;
+  /** Localized formatters for Auto and Original labels */
+  labels: QualityLabels;
 }
 
 /**
- * Returns the indices of re-encoded levels that duplicate a playable Original's height, in
- * descending order so callers can pass each index directly to `hls.removeLevel(index)` without
+ * Returns the indices of re-encoded levels that duplicate a verified-playable Original's height,
+ * in descending order so callers can pass each index directly to `hls.removeLevel(index)` without
  * shifting earlier indices.
  *
  * The server lists both the Original and an H.264 copy at its height for HEVC and AV1 files so
- * devices without those decoders can still play. Once hls.js has kept the Original for this
- * browser, removing the same-height H.264 copy keeps Auto on the Original and shows one option per
- * height in the Quality menu.
+ * devices without those decoders can still play. When the Original omits `CODECS` (such as AV1),
+ * the player cannot verify browser support at manifest parse time, so its H.264 fallback stays.
  */
 export function duplicateQualityIndices(levels: readonly StreamQualityLevel[]): number[] {
   const original = levels.find(
-    level => level.url !== undefined && isOriginalQualityUrl(level.url) && hasHeight(level.height),
+    level =>
+      level.hasKnownCodec &&
+      level.url !== undefined &&
+      isOriginalQualityUrl(level.url) &&
+      hasHeight(level.height),
   );
   if (original === undefined) {
     return [];
   }
 
-  const indices: number[] = [];
+  const duplicateIndices: number[] = [];
   for (let index = levels.length - 1; index >= 0; index -= 1) {
     const level = levels[index];
     if (
@@ -64,73 +93,74 @@ export function duplicateQualityIndices(levels: readonly StreamQualityLevel[]): 
       (level.url === undefined || !isOriginalQualityUrl(level.url)) &&
       level.height === original.height
     ) {
-      indices.push(index);
+      duplicateIndices.push(index);
     }
   }
-  return indices;
+  return duplicateIndices;
 }
 
 /**
  * Returns the Quality menu options ordered with Auto first, then highest height to lowest (with
- * the Original before any same-height level, and higher bitrates first on a tie). hls.js stores
- * levels in ascending bitrate order, which would otherwise show 480p above 1080p.
+ * the Original ahead of any same-height level and higher bitrates first on a tie), along with the
+ * active selection's label. Auto appends the active height only while Auto is selected.
  */
-export function orderQualityOptions<Option extends {value: string}>(
-  options: readonly Option[],
-  levelsById: ReadonlyMap<string, StreamQualityLevel>,
-): Option[] {
-  const autoOptions = options.filter(option => option.value === 'auto');
-  const renditionOptions = options.filter(option => option.value !== 'auto');
-
-  renditionOptions.sort((left, right) => {
-    const leftLevel = levelsById.get(left.value);
-    const rightLevel = levelsById.get(right.value);
-
-    const heightDiff = (rightLevel?.height ?? 0) - (leftLevel?.height ?? 0);
+export function qualityMenu(
+  levels: readonly QualityLevel[],
+  {selectedId, activeHeight, labels}: QualityMenuState,
+): QualityMenu {
+  const sortedLevels = [...levels].sort((left, right) => {
+    const heightDiff = (right.height ?? 0) - (left.height ?? 0);
     if (heightDiff !== 0) {
       return heightDiff;
     }
 
-    const leftIsOriginal = leftLevel?.url !== undefined && isOriginalQualityUrl(leftLevel.url);
-    const rightIsOriginal = rightLevel?.url !== undefined && isOriginalQualityUrl(rightLevel.url);
+    const leftIsOriginal = left.url !== undefined && isOriginalQualityUrl(left.url);
+    const rightIsOriginal = right.url !== undefined && isOriginalQualityUrl(right.url);
     if (leftIsOriginal !== rightIsOriginal) {
       return rightIsOriginal ? 1 : -1;
     }
 
-    return (rightLevel?.bitrate ?? 0) - (leftLevel?.bitrate ?? 0);
+    return (right.bitrate ?? 0) - (left.bitrate ?? 0);
   });
 
-  return [...autoOptions, ...renditionOptions];
+  // Using only the active height avoids nested parentheses when Auto plays `"Original (720p)"`
+  const autoLabel =
+    selectedId === null && hasHeight(activeHeight)
+      ? labels.autoWithHeight(activeHeight)
+      : labels.auto;
+
+  const options: QualityMenuOption[] = [
+    {id: null, label: autoLabel},
+    ...sortedLevels.map(level => ({
+      id: level.id,
+      label: formatLevelLabel(level, labels),
+    })),
+  ];
+
+  const selectedLabel = options.find(option => option.id === selectedId)?.label ?? '';
+  return {options, selectedLabel};
 }
 
 /**
- * Returns the Quality menu label for one video level: `"Original (720p)"` for the Original, or
- * `"720p"` for a re-encoded Quality.
+ * Returns whether a media playlist URL is the file's Original Quality. WatchClub's master playlist
+ * always serves the Original at `…/original.m3u8` (with a `?token=…` query string).
  */
-export function formatQualityLabel(
-  level: StreamQualityLevel,
-  labels: Pick<QualityLabels, 'original' | 'originalWithHeight'>,
-): string {
-  const isOriginal = level.url !== undefined && isOriginalQualityUrl(level.url);
-  if (isOriginal) {
+function isOriginalQualityUrl(url: string): boolean {
+  try {
+    return new URL(url, 'http://watchclub.local').pathname.endsWith('/original.m3u8');
+  } catch {
+    return false;
+  }
+}
+
+function formatLevelLabel(level: QualityLevel, labels: QualityLabels): string {
+  if (level.url !== undefined && isOriginalQualityUrl(level.url)) {
     return hasHeight(level.height) ? labels.originalWithHeight(level.height) : labels.original;
   }
   if (hasHeight(level.height)) {
     return `${level.height}p`;
   }
   return '';
-}
-
-/**
- * Returns the Quality menu label for Auto: `"Auto (720p)"` while an active level's height is
- * known, or `"Auto"` before playback picks one. Using only the height avoids nested parentheses
- * when Auto is playing `"Original (720p)"`.
- */
-export function formatAutoQualityLabel(
-  labels: Pick<QualityLabels, 'auto' | 'autoWithHeight'>,
-  activeHeight?: number,
-): string {
-  return hasHeight(activeHeight) ? labels.autoWithHeight(activeHeight) : labels.auto;
 }
 
 function hasHeight(height?: number): height is number {

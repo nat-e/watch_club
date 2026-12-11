@@ -217,6 +217,7 @@ function useStreamQualities(adapter: HlsJsAdapter | null): ReadonlyMap<string, s
     let attachedEngine: Hls | null = null;
 
     const recordUrls = (engine: Hls) => {
+      // @videojs/hlsjs-video identifies each videoRendition by its stringified hls.js level index.
       const nextUrls = new Map<string, string>();
       for (const [index, level] of engine.levels.entries()) {
         const url = level.url[0];
@@ -233,7 +234,11 @@ function useStreamQualities(adapter: HlsJsAdapter | null): ReadonlyMap<string, s
       }
 
       const duplicateIndices = duplicateQualityIndices(
-        attachedEngine.levels.map(level => ({url: level.url[0], height: level.height})),
+        attachedEngine.levels.map(level => ({
+          url: level.url[0],
+          height: level.height,
+          hasKnownCodec: level.videoCodec !== undefined && level.videoCodec !== '',
+        })),
       );
       for (const index of duplicateIndices) {
         attachedEngine.removeLevel(index);

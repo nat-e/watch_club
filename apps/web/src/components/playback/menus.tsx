@@ -1,38 +1,12 @@
+import * as videojs from '@videojs/react';
 import {
-  AudioTrackRadioGroup,
-  CaptionsRadioGroup,
-  FullscreenButton,
-  type MediaVideoRendition,
-  Menu,
-  MuteButton,
-  QualityRadioGroup,
-  selectQuality,
-  useAudioTrackOptions,
-  useCaptionsOptions,
-  usePlayer,
-  useQualityOptions,
-} from '@videojs/react';
-import {
-  formatAutoQualityLabel,
-  formatQualityLabel,
-  orderQualityOptions,
   type QualityLabels,
-  type StreamQualityLevel,
+  type QualityLevel,
+  qualityMenu,
 } from '@watchclub/core/playback/qualities';
 import {cn} from 'cn';
-import {
-  CaptionsIcon,
-  CheckIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  LanguagesIcon,
-  MaximizeIcon,
-  MinimizeIcon,
-  SettingsIcon,
-  Volume2Icon,
-  VolumeXIcon,
-} from 'lucide-react';
-import {type ReactNode, useCallback, useMemo} from 'react';
+import * as icons from 'lucide-react';
+import type {ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 
 /** Shared style for icon buttons in the Player's controls overlay. */
@@ -43,7 +17,7 @@ const POPUP_CLASS =
   'z-50 m-0 w-max min-w-48 max-w-[min(--spacing(72),var(--media-menu-available-width))] max-h-(--media-menu-available-height) overflow-y-auto overscroll-contain rounded-control border border-white/10 bg-black/90 p-tight text-left text-sm text-white shadow-overlay backdrop-blur-sm [--media-popover-boundary-offset:--spacing(2)] [--media-popover-side-offset:--spacing(2)]';
 
 const MENU_ITEM_CLASS =
-  'flex min-h-touch-target w-full cursor-pointer items-center gap-related rounded-control px-related text-left outline-none data-highlighted:bg-white/20 data-[availability=unavailable]:hidden [&>svg]:size-icon-sm [&>svg]:shrink-0 [&>svg]:text-white/60';
+  'flex min-h-touch-target w-full cursor-pointer items-center gap-related rounded-control px-related text-left outline-none data-highlighted:bg-white/20 [&>svg]:size-icon-sm [&>svg]:shrink-0 [&>svg]:text-white/60';
 
 const RADIO_ITEM_CLASS =
   'flex min-h-touch-target w-full cursor-pointer items-center gap-related rounded-control px-related text-left outline-none data-highlighted:bg-white/20';
@@ -51,362 +25,244 @@ const RADIO_ITEM_CLASS =
 const MENU_TITLE_CLASS =
   'px-related py-tight text-xs font-semibold uppercase tracking-wider text-white/60';
 
-interface QualityMenuModel {
-  formatRendition: (rendition: MediaVideoRendition) => string;
-  levelsById: ReadonlyMap<string, StreamQualityLevel>;
-  /** Label shown for Auto while Auto is selected, including the active height when known */
-  autoActiveLabel: string;
-  /** Label shown for Auto while a manual Quality is selected */
-  autoIdleLabel: string;
+/** One selectable option inside a Player menu. */
+interface PlayerMenuOption {
+  value: string;
+  label: string;
+  disabled?: boolean;
+}
+
+/** One visible Player menu (Quality, Audio, or Subtitles) with its current selection and choices. */
+interface PlayerMenu {
+  key: 'quality' | 'audio' | 'subtitles';
+  label: string;
+  icon: ReactNode;
+  value: string;
+  selectedLabel: string;
+  disabled: boolean;
+  options: PlayerMenuOption[];
+  onSelect: (value: string) => void;
 }
 
 /**
  * The right-hand controls of the Player's top bar: Quality, Audio, and Subtitles menus on wide
  * screens (each hidden when unavailable), Mute on pointer devices, Fullscreen, and a Settings
- * menu folding Quality, Audio, and Subtitles into submenus on narrow screens.
+ * menu folding the available menus into submenus on narrow screens.
  */
 export function PlayerTopBarActions({
   renditionUrlsById,
 }: {
   renditionUrlsById: ReadonlyMap<string, string>;
 }) {
-  const {t} = useTranslation('web');
-  const qualityMenu = useQualityMenuModel(renditionUrlsById);
-  const subtitlesOffLabel = t($ => $.web.player.subtitlesOff);
+  const menus = usePlayerMenus(renditionUrlsById);
 
   return (
     <div className="flex shrink-0 items-center gap-tight">
-      <StandaloneQualityMenu label={t($ => $.web.player.quality)} qualityMenu={qualityMenu} />
-
-      <StandaloneAudioMenu label={t($ => $.web.player.audio)} />
-
-      <StandaloneSubtitlesMenu
-        label={t($ => $.web.player.subtitles)}
-        offLabel={subtitlesOffLabel}
-      />
+      {menus.map(menu => (
+        <StandaloneMenu key={menu.key} menu={menu} />
+      ))}
 
       {/* Phones use their hardware volume buttons */}
-      <MuteButton className={cn('group/mute pointer-coarse:hidden', PLAYER_ICON_BUTTON_CLASS)}>
-        <Volume2Icon className="group-data-muted/mute:hidden" />
-        <VolumeXIcon className="hidden group-data-muted/mute:block" />
-      </MuteButton>
+      <videojs.MuteButton
+        className={cn('group/mute pointer-coarse:hidden', PLAYER_ICON_BUTTON_CLASS)}
+      >
+        <icons.Volume2Icon className="group-data-muted/mute:hidden" />
+        <icons.VolumeXIcon className="hidden group-data-muted/mute:block" />
+      </videojs.MuteButton>
 
-      <FullscreenButton className={cn('group/fullscreen', PLAYER_ICON_BUTTON_CLASS)}>
-        <MaximizeIcon className="group-data-fullscreen/fullscreen:hidden" />
-        <MinimizeIcon className="hidden group-data-fullscreen/fullscreen:block" />
-      </FullscreenButton>
+      <videojs.FullscreenButton className={cn('group/fullscreen', PLAYER_ICON_BUTTON_CLASS)}>
+        <icons.MaximizeIcon className="group-data-fullscreen/fullscreen:hidden" />
+        <icons.MinimizeIcon className="hidden group-data-fullscreen/fullscreen:block" />
+      </videojs.FullscreenButton>
 
-      <SettingsMenu qualityMenu={qualityMenu} subtitlesOffLabel={subtitlesOffLabel} />
+      <SettingsMenu menus={menus} />
     </div>
   );
 }
 
-/** Builds the labels and level metadata needed to format and sort the Quality menu. */
-function useQualityMenuModel(renditionUrlsById: ReadonlyMap<string, string>): QualityMenuModel {
+/**
+ * Returns the currently available Player menus (Quality, Audio, and Subtitles), omitting hidden
+ * ones and applying WatchClub's Quality ordering/labels and localized Subtitles "Off" label.
+ */
+function usePlayerMenus(renditionUrlsById: ReadonlyMap<string, string>): PlayerMenu[] {
   const {t} = useTranslation('web');
-  const qualityState = usePlayer(selectQuality);
-  const videoRenditionList = qualityState?.videoRenditionList;
-  const activeHeight = qualityState?.activeVideoRendition?.height;
+  const quality = videojs.useQualityOptions();
+  const qualityState = videojs.usePlayer(videojs.selectQuality);
+  const audio = videojs.useAudioTrackOptions();
+  const subtitles = videojs.useCaptionsOptions();
 
-  const qualityLabels = useMemo<QualityLabels>(
-    () => ({
+  const menus: PlayerMenu[] = [];
+
+  if (quality !== null && !quality.hidden) {
+    const qualityLabels: QualityLabels = {
       auto: t($ => $.web.player.auto),
       autoWithHeight: height => t($ => $.web.player.autoWithHeight, {height}),
       original: t($ => $.web.player.original),
       originalWithHeight: height => t($ => $.web.player.originalWithHeight, {height}),
-    }),
-    [t],
-  );
-
-  const formatRendition = useCallback(
-    (rendition: MediaVideoRendition) =>
-      formatQualityLabel(
-        {url: renditionUrlsById.get(rendition.id), height: rendition.height},
-        qualityLabels,
-      ),
-    [renditionUrlsById, qualityLabels],
-  );
-
-  const levelsById = useMemo(() => {
-    const map = new Map<string, StreamQualityLevel>();
-    for (const rendition of videoRenditionList ?? []) {
-      map.set(rendition.id, {
+    };
+    const levels: QualityLevel[] = Array.from(
+      qualityState?.videoRenditionList ?? [],
+      rendition => ({
+        id: rendition.id,
         url: renditionUrlsById.get(rendition.id),
         height: rendition.height,
         bitrate: rendition.bitrate,
-      });
-    }
-    return map;
-  }, [videoRenditionList, renditionUrlsById]);
+      }),
+    );
+    const builtQualityMenu = qualityMenu(levels, {
+      selectedId: quality.value === 'auto' ? null : quality.value,
+      activeHeight: qualityState?.activeVideoRendition?.height,
+      labels: qualityLabels,
+    });
 
-  const autoActiveLabel = formatAutoQualityLabel(qualityLabels, activeHeight);
+    menus.push({
+      key: 'quality',
+      label: t($ => $.web.player.quality),
+      icon: <icons.SettingsIcon />,
+      value: quality.value,
+      selectedLabel: builtQualityMenu.selectedLabel,
+      disabled: quality.disabled,
+      options: builtQualityMenu.options.map(option => ({
+        value: option.id ?? 'auto',
+        label: option.label,
+      })),
+      onSelect: quality.setValue,
+    });
+  }
 
-  return {formatRendition, levelsById, autoActiveLabel, autoIdleLabel: qualityLabels.auto};
+  if (audio !== null && !audio.hidden) {
+    menus.push({
+      key: 'audio',
+      label: t($ => $.web.player.audio),
+      icon: <icons.LanguagesIcon />,
+      value: audio.value,
+      selectedLabel: audio.selectedLabel,
+      disabled: audio.disabled,
+      options: audio.options.map(option => ({
+        value: option.value,
+        label: option.label,
+        disabled: option.disabled,
+      })),
+      onSelect: audio.setValue,
+    });
+  }
+
+  if (subtitles !== null && !subtitles.hidden) {
+    const subtitlesOffLabel = t($ => $.web.player.subtitlesOff);
+    menus.push({
+      key: 'subtitles',
+      label: t($ => $.web.player.subtitles),
+      icon: <icons.CaptionsIcon />,
+      value: subtitles.value,
+      selectedLabel: subtitles.value === 'off' ? subtitlesOffLabel : subtitles.selectedLabel,
+      disabled: subtitles.disabled,
+      options: subtitles.options.map(option => ({
+        value: option.value,
+        label: option.value === 'off' ? subtitlesOffLabel : option.label,
+        disabled: option.disabled,
+      })),
+      onSelect: subtitles.setValue,
+    });
+  }
+
+  return menus;
 }
 
-/** Standalone top-bar Quality menu, shown on wide screens when more than one Quality exists. */
-function StandaloneQualityMenu({
-  label,
-  qualityMenu,
-}: {
-  label: string;
-  qualityMenu: QualityMenuModel;
-}) {
+/** One standalone top-bar menu on wide screens (Quality, Audio, or Subtitles). */
+function StandaloneMenu({menu}: {menu: PlayerMenu}) {
   return (
-    <Menu.Root side="bottom" align="end" boundary="container">
-      <QualityRadioGroup.Root label={label} formatRendition={qualityMenu.formatRendition}>
-        <Menu.Trigger
-          className={cn(PLAYER_ICON_BUTTON_CLASS, '@max-xl/player:hidden')}
-          aria-label={label}
-          title={label}
-        >
-          <SettingsIcon />
-        </Menu.Trigger>
+    <videojs.Menu.Root side="bottom" align="end" boundary="container">
+      <videojs.Menu.Trigger
+        disabled={menu.disabled}
+        className={cn(PLAYER_ICON_BUTTON_CLASS, '@max-xl/player:hidden')}
+        aria-label={menu.label}
+        title={menu.label}
+      >
+        {menu.icon}
+      </videojs.Menu.Trigger>
 
-        <Menu.Popup className={POPUP_CLASS}>
-          <Menu.Content className="block outline-none">
-            <p className={MENU_TITLE_CLASS}>{label}</p>
-            <QualityOptions label={label} qualityMenu={qualityMenu} />
-          </Menu.Content>
-        </Menu.Popup>
-      </QualityRadioGroup.Root>
-    </Menu.Root>
-  );
-}
-
-/** Standalone top-bar Audio menu, shown on wide screens when more than one Audio Track exists. */
-function StandaloneAudioMenu({label}: {label: string}) {
-  return (
-    <Menu.Root side="bottom" align="end" boundary="container">
-      <AudioTrackRadioGroup.Root label={label}>
-        <Menu.Trigger
-          className={cn(PLAYER_ICON_BUTTON_CLASS, '@max-xl/player:hidden')}
-          aria-label={label}
-          title={label}
-        >
-          <LanguagesIcon />
-        </Menu.Trigger>
-
-        <Menu.Popup className={POPUP_CLASS}>
-          <Menu.Content className="block outline-none">
-            <p className={MENU_TITLE_CLASS}>{label}</p>
-            <AudioOptions />
-          </Menu.Content>
-        </Menu.Popup>
-      </AudioTrackRadioGroup.Root>
-    </Menu.Root>
-  );
-}
-
-/** Standalone top-bar Subtitles menu, shown on wide screens when Text Tracks exist. */
-function StandaloneSubtitlesMenu({label, offLabel}: {label: string; offLabel: string}) {
-  return (
-    <Menu.Root side="bottom" align="end" boundary="container">
-      <CaptionsRadioGroup.Root label={label}>
-        <Menu.Trigger
-          className={cn(PLAYER_ICON_BUTTON_CLASS, '@max-xl/player:hidden')}
-          aria-label={label}
-          title={label}
-        >
-          <CaptionsIcon />
-        </Menu.Trigger>
-
-        <Menu.Popup className={POPUP_CLASS}>
-          <Menu.Content className="block outline-none">
-            <p className={MENU_TITLE_CLASS}>{label}</p>
-            <SubtitlesOptions offLabel={offLabel} />
-          </Menu.Content>
-        </Menu.Popup>
-      </CaptionsRadioGroup.Root>
-    </Menu.Root>
+      <videojs.Menu.Popup className={POPUP_CLASS}>
+        <videojs.Menu.Content className="block outline-none">
+          <p className={MENU_TITLE_CLASS}>{menu.label}</p>
+          <MenuRadioOptions menu={menu} />
+        </videojs.Menu.Content>
+      </videojs.Menu.Popup>
+    </videojs.Menu.Root>
   );
 }
 
 /**
- * Narrow-screen Settings menu folding Quality, Audio, and Subtitles into submenus. Hidden when
- * none of the three has options to pick from.
+ * Narrow-screen Settings menu folding the available Player menus into submenus. Returns null when
+ * no menu has options to pick from.
  */
-function SettingsMenu({
-  qualityMenu,
-  subtitlesOffLabel,
-}: {
-  qualityMenu: QualityMenuModel;
-  subtitlesOffLabel: string;
-}) {
+function SettingsMenu({menus}: {menus: readonly PlayerMenu[]}) {
   const {t} = useTranslation('web');
-  const qualityOptions = useQualityOptions({formatRendition: qualityMenu.formatRendition});
-  const audioOptions = useAudioTrackOptions();
-  const captionsOptions = useCaptionsOptions();
-
-  const hasAnyOption =
-    !(qualityOptions?.hidden ?? true) ||
-    !(audioOptions?.hidden ?? true) ||
-    !(captionsOptions?.hidden ?? true);
-
-  if (!hasAnyOption) {
+  if (menus.length === 0) {
     return null;
   }
 
   const settingsLabel = t($ => $.web.player.settings);
-  const qualityLabel = t($ => $.web.player.quality);
-  const audioLabel = t($ => $.web.player.audio);
-  const subtitlesLabel = t($ => $.web.player.subtitles);
-
-  const qualityHint =
-    qualityOptions?.value === 'auto'
-      ? qualityMenu.autoActiveLabel
-      : (qualityOptions?.selectedLabel ?? '');
-  const subtitlesHint =
-    captionsOptions?.value === 'off' ? subtitlesOffLabel : (captionsOptions?.selectedLabel ?? '');
 
   return (
-    <Menu.Root side="bottom" align="end" boundary="container">
-      <Menu.Trigger
+    <videojs.Menu.Root side="bottom" align="end" boundary="container">
+      <videojs.Menu.Trigger
         className={cn(PLAYER_ICON_BUTTON_CLASS, '@xl/player:hidden')}
         aria-label={settingsLabel}
         title={settingsLabel}
       >
-        <SettingsIcon />
-      </Menu.Trigger>
+        <icons.SettingsIcon />
+      </videojs.Menu.Trigger>
 
-      {/* keepMounted keeps the nested radio groups live so unavailable submenus stay hidden */}
-      <Menu.Popup keepMounted className={POPUP_CLASS}>
-        <Menu.Content className="block outline-none data-child-open:hidden">
+      <videojs.Menu.Popup className={POPUP_CLASS}>
+        <videojs.Menu.Content className="block outline-none data-child-open:hidden">
           <p className={MENU_TITLE_CLASS}>{settingsLabel}</p>
 
-          <Menu.Root>
-            <QualityRadioGroup.Root
-              label={qualityLabel}
-              formatRendition={qualityMenu.formatRendition}
-            >
-              <SubmenuTriggerItem icon={<SettingsIcon />} label={qualityLabel} hint={qualityHint} />
-              <SubmenuContent label={qualityLabel}>
-                <QualityOptions label={qualityLabel} qualityMenu={qualityMenu} />
-              </SubmenuContent>
-            </QualityRadioGroup.Root>
-          </Menu.Root>
+          {menus.map(menu => (
+            <videojs.Menu.Root key={menu.key}>
+              <videojs.Menu.Trigger disabled={menu.disabled} className={MENU_ITEM_CLASS}>
+                {menu.icon}
+                <span className="flex-1 whitespace-nowrap">{menu.label}</span>
+                <span className="min-w-0 truncate text-white/60">{menu.selectedLabel}</span>
+                <icons.ChevronRightIcon />
+              </videojs.Menu.Trigger>
 
-          <Menu.Root>
-            <AudioTrackRadioGroup.Root label={audioLabel}>
-              <SubmenuTriggerItem
-                icon={<LanguagesIcon />}
-                label={audioLabel}
-                hint={audioOptions?.selectedLabel ?? ''}
-              />
-              <SubmenuContent label={audioLabel}>
-                <AudioOptions />
-              </SubmenuContent>
-            </AudioTrackRadioGroup.Root>
-          </Menu.Root>
-
-          <Menu.Root>
-            <CaptionsRadioGroup.Root label={subtitlesLabel}>
-              <SubmenuTriggerItem
-                icon={<CaptionsIcon />}
-                label={subtitlesLabel}
-                hint={subtitlesHint}
-              />
-              <SubmenuContent label={subtitlesLabel}>
-                <SubtitlesOptions offLabel={subtitlesOffLabel} />
-              </SubmenuContent>
-            </CaptionsRadioGroup.Root>
-          </Menu.Root>
-        </Menu.Content>
-      </Menu.Popup>
-    </Menu.Root>
+              <videojs.Menu.Content className="block outline-none">
+                <videojs.Menu.Item className={MENU_ITEM_CLASS}>
+                  <icons.ChevronLeftIcon />
+                  <span className="flex-1 whitespace-nowrap font-semibold">{menu.label}</span>
+                </videojs.Menu.Item>
+                <MenuRadioOptions menu={menu} />
+              </videojs.Menu.Content>
+            </videojs.Menu.Root>
+          ))}
+        </videojs.Menu.Content>
+      </videojs.Menu.Popup>
+    </videojs.Menu.Root>
   );
 }
 
-/** A Settings menu row that opens a submenu and previews the active choice on the right. */
-function SubmenuTriggerItem({icon, label, hint}: {icon: ReactNode; label: string; hint: string}) {
+/** The selectable radio options of one Player menu, with a leading checkmark on the active choice. */
+function MenuRadioOptions({menu}: {menu: PlayerMenu}) {
   return (
-    <Menu.Trigger className={MENU_ITEM_CLASS}>
-      {icon}
-      <span className="flex-1 whitespace-nowrap">{label}</span>
-      <span className="min-w-0 truncate text-white/60">{hint}</span>
-      <ChevronRightIcon />
-    </Menu.Trigger>
-  );
-}
-
-/** Submenu page portaled into the Settings popup, starting with a back item to return. */
-function SubmenuContent({label, children}: {label: string; children: ReactNode}) {
-  return (
-    <Menu.Content className="block outline-none">
-      <Menu.Item className={MENU_ITEM_CLASS}>
-        <ChevronLeftIcon />
-        <span className="flex-1 whitespace-nowrap font-semibold">{label}</span>
-      </Menu.Item>
-      {children}
-    </Menu.Content>
-  );
-}
-
-/**
- * Renders the Quality radio options with Auto first, followed by highest height to lowest.
- * Uses bare `Auto` while a manual Quality is picked, and `Auto (720p)` only while Auto is active.
- */
-function QualityOptions({label, qualityMenu}: {label: string; qualityMenu: QualityMenuModel}) {
-  const quality = useQualityOptions({label, formatRendition: qualityMenu.formatRendition});
-  if (quality === null) {
-    return null;
-  }
-
-  const orderedOptions = orderQualityOptions(quality.options, qualityMenu.levelsById);
-  const autoLabel =
-    quality.value === 'auto' ? qualityMenu.autoActiveLabel : qualityMenu.autoIdleLabel;
-
-  return (
-    <Menu.RadioGroup
-      value={quality.value}
-      onValueChange={quality.setValue}
-      aria-label={quality.label}
-      aria-disabled={quality.disabled || undefined}
-      hidden={quality.hidden}
+    <videojs.Menu.RadioGroup
+      value={menu.value}
+      onValueChange={menu.onSelect}
+      aria-label={menu.label}
+      aria-disabled={menu.disabled || undefined}
     >
-      {orderedOptions.map(option => (
-        <PlayerRadioItem
+      {menu.options.map(option => (
+        <videojs.Menu.RadioItem
           key={option.value}
           value={option.value}
           disabled={option.disabled}
-          data-rendition={option.value}
+          className={RADIO_ITEM_CLASS}
         >
-          {option.value === 'auto' ? autoLabel : option.label}
-        </PlayerRadioItem>
+          <videojs.Menu.ItemIndicator forceMount className="opacity-0 in-aria-checked:opacity-100">
+            <icons.CheckIcon className="size-icon-sm" />
+          </videojs.Menu.ItemIndicator>
+          <span className="whitespace-nowrap">{option.label}</span>
+        </videojs.Menu.RadioItem>
       ))}
-    </Menu.RadioGroup>
-  );
-}
-
-function AudioOptions() {
-  return (
-    <AudioTrackRadioGroup.Options
-      renderItem={(props, item) => <PlayerRadioItem {...props}>{item.label}</PlayerRadioItem>}
-    />
-  );
-}
-
-function SubtitlesOptions({offLabel}: {offLabel: string}) {
-  return (
-    <CaptionsRadioGroup.Options
-      renderItem={(props, item) => (
-        <PlayerRadioItem {...props}>{item.value === 'off' ? offLabel : item.label}</PlayerRadioItem>
-      )}
-    />
-  );
-}
-
-/** One selectable radio option inside a Player menu, with a leading checkmark when checked. */
-function PlayerRadioItem({
-  children,
-  ...props
-}: Omit<Menu.RadioItemProps, 'children'> & {children: ReactNode}) {
-  return (
-    <Menu.RadioItem {...props} className={RADIO_ITEM_CLASS}>
-      <Menu.ItemIndicator forceMount className="opacity-0 in-aria-checked:opacity-100">
-        <CheckIcon className="size-icon-sm" />
-      </Menu.ItemIndicator>
-      <span className="whitespace-nowrap">{children}</span>
-    </Menu.RadioItem>
+    </videojs.Menu.RadioGroup>
   );
 }
