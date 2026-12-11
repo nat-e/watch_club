@@ -37,7 +37,7 @@ export function Player({
   const playback = usePlayerPlayback(mediaId, {openMedia: onOpenMedia, close: onClose});
 
   return (
-    <main className="relative grid h-dvh w-full place-items-center overflow-hidden bg-black text-white">
+    <main className="relative h-dvh w-full overflow-hidden bg-black text-white">
       {playback.stream.status === 'ready' ? (
         // A new player for each Media File, which starts it on its own tracks
         <Stream
@@ -50,23 +50,23 @@ export function Player({
           onClose={onClose}
           onEnded={playback.handleMediaFileEnded}
         />
+      ) : playback.stream.status === 'failed' ? (
+        <PlayerError
+          title={playback.title}
+          subtitle={playback.subtitle}
+          message={playback.stream.message}
+          onClose={onClose}
+        />
       ) : (
-        <>
+        <div className="relative size-full">
           <PlayerHeader
             title={playback.title}
             subtitle={playback.subtitle}
             onClose={onClose}
             className="absolute inset-x-0 top-0 z-30"
           />
-
-          {playback.stream.status === 'failed' ? (
-            <p role="alert" className="max-w-panel px-group text-center text-sm text-white/70">
-              {playback.stream.message}
-            </p>
-          ) : (
-            <PlayerLoader className="absolute inset-0" />
-          )}
-        </>
+          <PlayerLoader className="absolute inset-0" />
+        </div>
       )}
     </main>
   );
@@ -102,18 +102,12 @@ function Stream({
   if (retry.errorMessage !== null) {
     // Replaces VideoPlayer so the Back button stays clickable and document hotkeys unmount
     return (
-      <>
-        <PlayerHeader
-          title={title}
-          subtitle={subtitle}
-          onClose={onClose}
-          className="absolute inset-x-0 top-0 z-30"
-        />
-
-        <p role="alert" className="max-w-panel px-page text-center text-sm text-white/70">
-          {retry.errorMessage}
-        </p>
-      </>
+      <PlayerError
+        title={title}
+        subtitle={subtitle}
+        message={retry.errorMessage}
+        onClose={onClose}
+      />
     );
   }
 
@@ -406,19 +400,39 @@ function PlayerHeader({
         <icons.ArrowLeftIcon />
       </button>
 
-      <PlayerHeading title={title} subtitle={subtitle} />
+      <div className="min-w-0 flex-1">
+        <h1 className="truncate font-semibold text-base sm:text-xl">{title}</h1>
+        {subtitle !== null ? <p className="truncate text-sm text-white/70">{subtitle}</p> : null}
+      </div>
 
       {children}
     </header>
   );
 }
 
-/** The title (and optional subtitle) in the Player's top bar. */
-function PlayerHeading({title, subtitle}: {title: string; subtitle: string | null}) {
+/** The Player's error screen, keeping the Back button clickable above the centered alert. */
+function PlayerError({
+  title,
+  subtitle,
+  message,
+  onClose,
+}: {
+  title: string;
+  subtitle: string | null;
+  message: string;
+  onClose: () => void;
+}) {
   return (
-    <div className="min-w-0 flex-1">
-      <h1 className="truncate font-semibold text-base sm:text-xl">{title}</h1>
-      {subtitle !== null ? <p className="truncate text-sm text-white/70">{subtitle}</p> : null}
+    <div className="relative grid size-full place-items-center">
+      <PlayerHeader
+        title={title}
+        subtitle={subtitle}
+        onClose={onClose}
+        className="absolute inset-x-0 top-0 z-30"
+      />
+      <p role="alert" className="max-w-panel px-page text-center text-sm text-white/70">
+        {message}
+      </p>
     </div>
   );
 }

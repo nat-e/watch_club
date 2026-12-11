@@ -44,9 +44,9 @@ describe('duplicateQualityIndices', () => {
 
   it('keeps the same-height H.264 fallback when the Original omits CODECS (e.g. AV1)', () => {
     const levels = [
-      streamLevel('original', 1080, false),
-      streamLevel('1080p', 1080, true),
-      streamLevel('720p', 720, true),
+      streamLevel('original', 1080, /* hasKnownCodec= */ false),
+      streamLevel('1080p', 1080),
+      streamLevel('720p', 720),
     ];
 
     expect(duplicateQualityIndices(levels)).toEqual([]);

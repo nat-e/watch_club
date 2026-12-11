@@ -74,11 +74,7 @@ export interface QualityMenuState {
  */
 export function duplicateQualityIndices(levels: readonly StreamQualityLevel[]): number[] {
   const original = levels.find(
-    level =>
-      level.hasKnownCodec &&
-      level.url !== undefined &&
-      isOriginalQualityUrl(level.url) &&
-      hasHeight(level.height),
+    level => level.hasKnownCodec && isOriginalQualityUrl(level.url) && hasHeight(level.height),
   );
   if (original === undefined) {
     return [];
@@ -90,7 +86,7 @@ export function duplicateQualityIndices(levels: readonly StreamQualityLevel[]): 
     if (
       level !== undefined &&
       level !== original &&
-      (level.url === undefined || !isOriginalQualityUrl(level.url)) &&
+      !isOriginalQualityUrl(level.url) &&
       level.height === original.height
     ) {
       duplicateIndices.push(index);
@@ -114,8 +110,8 @@ export function qualityMenu(
       return heightDiff;
     }
 
-    const leftIsOriginal = left.url !== undefined && isOriginalQualityUrl(left.url);
-    const rightIsOriginal = right.url !== undefined && isOriginalQualityUrl(right.url);
+    const leftIsOriginal = isOriginalQualityUrl(left.url);
+    const rightIsOriginal = isOriginalQualityUrl(right.url);
     if (leftIsOriginal !== rightIsOriginal) {
       return rightIsOriginal ? 1 : -1;
     }
@@ -145,7 +141,10 @@ export function qualityMenu(
  * Returns whether a media playlist URL is the file's Original Quality. WatchClub's master playlist
  * always serves the Original at `…/original.m3u8` (with a `?token=…` query string).
  */
-function isOriginalQualityUrl(url: string): boolean {
+function isOriginalQualityUrl(url?: string): boolean {
+  if (url === undefined) {
+    return false;
+  }
   try {
     return new URL(url, 'http://watchclub.local').pathname.endsWith('/original.m3u8');
   } catch {
@@ -154,7 +153,7 @@ function isOriginalQualityUrl(url: string): boolean {
 }
 
 function formatLevelLabel(level: QualityLevel, labels: QualityLabels): string {
-  if (level.url !== undefined && isOriginalQualityUrl(level.url)) {
+  if (isOriginalQualityUrl(level.url)) {
     return hasHeight(level.height) ? labels.originalWithHeight(level.height) : labels.original;
   }
   if (hasHeight(level.height)) {
