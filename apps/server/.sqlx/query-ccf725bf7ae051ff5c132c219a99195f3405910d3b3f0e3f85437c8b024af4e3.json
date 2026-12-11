@@ -1,0 +1,100 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT id, stream_index, language, title, is_default, is_commentary, is_audio_description\n        FROM audio_tracks\n        WHERE media_file_id = $1\n        ORDER BY stream_index\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "audio_tracks",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "stream_index",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "audio_tracks",
+            "name": "stream_index"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "language",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "audio_tracks",
+            "name": "language"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "audio_tracks",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "is_default",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "audio_tracks",
+            "name": "is_default"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "is_commentary",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "audio_tracks",
+            "name": "is_commentary"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "is_audio_description",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "audio_tracks",
+            "name": "is_audio_description"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "ccf725bf7ae051ff5c132c219a99195f3405910d3b3f0e3f85437c8b024af4e3"
+}

@@ -12,7 +12,7 @@ use crate::support;
 async fn people_who_redeem_it_at_once_stay_within_its_max_uses(db: PgPool) {
     let db = watch_club::db::instrument(db);
     support::create_invitation(&db, "FRIENDS", Some(1)).await;
-    let context = support::app_context(&db);
+    let context = support::app_context(&db).await;
     let redeem = |username| {
         let username = Username::parse(username).unwrap();
         let password = Password::parse("secret password".into()).unwrap();

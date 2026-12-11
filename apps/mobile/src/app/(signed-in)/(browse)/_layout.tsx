@@ -33,6 +33,7 @@ export default function BrowseLayout() {
           name="add-to-playlist/[contentId]"
           options={{title: '', presentation: 'modal'}}
         />
+        <Stack.Screen name="watch/[mediaId]" options={{headerShown: false}} />
       </Stack>
     </BrowseQueryProvider>
   );

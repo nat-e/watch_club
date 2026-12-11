@@ -26,7 +26,7 @@ const OTHER_FOLDER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
 /// Creates a Filesystem Source of movies in this folder, which must exist.
 async fn create_movies_folder(db: &Pool, path: &str) -> Source {
     let path = AbsoluteFolder::parse(path).await.unwrap();
-    sources::filesystem::create(&support::app_context(db), MediaType::Movie, path)
+    sources::filesystem::create(&support::app_context(db).await, MediaType::Movie, path)
         .await
         .unwrap()
 }
@@ -34,7 +34,7 @@ async fn create_movies_folder(db: &Pool, path: &str) -> Source {
 /// Creates a Source of this fake app, with its API key.
 async fn create_app_source(db: &Pool, app: &FakeServarr) -> Source {
     sources::servarr::create(
-        &support::app_context(db),
+        &support::app_context(db).await,
         app.source_configuration(),
         &app.api_key(),
     )
@@ -45,7 +45,7 @@ async fn create_app_source(db: &Pool, app: &FakeServarr) -> Source {
 /// Returns the ID that a deleted Source had.
 async fn deleted_source_id(db: &Pool) -> SourceId {
     let source = create_movies_folder(db, FOLDER).await;
-    sources::delete(&support::app_context(db), source.id())
+    sources::delete(&support::app_context(db).await, source.id())
         .await
         .unwrap();
     source.id()
@@ -80,7 +80,7 @@ async fn deletes_the_source(db: PgPool) {
     let kept = create_movies_folder(&db, FOLDER).await;
     let deleted = create_movies_folder(&db, OTHER_FOLDER).await;
 
-    sources::delete(&support::app_context(&db), deleted.id())
+    sources::delete(&support::app_context(&db).await, deleted.id())
         .await
         .unwrap();
 
@@ -92,7 +92,7 @@ async fn fails_to_delete_a_source_that_doesnt_exist(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let id = deleted_source_id(&db).await;
 
-    let result = sources::delete(&support::app_context(&db), id).await;
+    let result = sources::delete(&support::app_context(&db).await, id).await;
 
     assert!(
         matches!(result, Err(DeleteSourceError::NotFound)),

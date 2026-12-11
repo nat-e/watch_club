@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE content_requests r\n        SET completed_at = now()\n        WHERE r.completed_at IS NULL\n            AND EXISTS (\n                SELECT FROM source_requests s\n                WHERE s.content_id = r.content_id AND s.download_state = 'downloaded'\n            )\n            AND EXISTS (SELECT FROM media_in_library i WHERE i.content_id = r.content_id)\n        RETURNING r.content_id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "content_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "content_requests",
+            "name": "content_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "091e6582ca9baef6ae75f4a15ff1c2e52e27222524f1982d888006df0541ef3a"
+}

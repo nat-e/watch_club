@@ -9,13 +9,13 @@ use crate::support::{self, Client};
 #[database_test]
 async fn needs_setup_until_the_instance_administrator_exists(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    let response = Client::new(&db).get("/api/instance").await;
+    let response = Client::new(&db).await.get("/api/instance").await;
     assert_eq!(response.status, StatusCode::OK);
     assert_eq!(response.body["needs_setup"], true);
 
     support::create_instance_administrator(&db).await;
 
-    let response = Client::new(&db).get("/api/instance").await;
+    let response = Client::new(&db).await.get("/api/instance").await;
     assert_eq!(response.body["needs_setup"], false);
     assert_eq!(response.body["version"], env!("CARGO_PKG_VERSION"));
 }
@@ -24,6 +24,7 @@ async fn needs_setup_until_the_instance_administrator_exists(db: PgPool) {
 async fn gives_the_instance_name_the_host_chose(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let response = Client::with_instance_name(&db, "Kflix")
+        .await
         .get("/api/instance")
         .await;
     assert_eq!(response.body["name"], "Kflix");
@@ -32,7 +33,7 @@ async fn gives_the_instance_name_the_host_chose(db: PgPool) {
 #[database_test]
 async fn names_no_sentry_dsn_unless_the_host_sets_one(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    let response = Client::new(&db).get("/api/instance").await;
+    let response = Client::new(&db).await.get("/api/instance").await;
     assert_eq!(response.body["web_sentry_dsn"], Value::Null);
     assert_eq!(response.body["mobile_sentry_dsn"], Value::Null);
 
@@ -42,6 +43,7 @@ async fn names_no_sentry_dsn_unless_the_host_sets_one(db: PgPool) {
         environment: "staging".into(),
     };
     let response = Client::with_apps_sentry(&db, apps_sentry)
+        .await
         .get("/api/instance")
         .await;
     assert_eq!(

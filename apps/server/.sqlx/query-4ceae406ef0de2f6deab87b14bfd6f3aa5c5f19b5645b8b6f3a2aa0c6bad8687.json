@@ -1,0 +1,130 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT m.id AS \"media_id: MediaId\", ml.title AS media_title, m.group_number,\n            m.number_in_group, c.id AS \"content_id: ContentId\", c.content_type,\n            c.main_external_id,\n            coalesce(cl.title, c.original_title) AS \"content_title!\"\n        FROM media_in_library i\n        JOIN media m ON m.id = i.media_id\n        JOIN contents c ON c.id = m.content_id\n        -- A Media or a Content whose texts a refresh didn't save in the Locale still plays\n        LEFT JOIN media_localizations ml ON ml.media_id = m.id AND ml.locale = $2\n        LEFT JOIN content_localizations cl ON cl.content_id = c.id AND cl.locale = $2\n        WHERE i.media_id = $1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "media_id: MediaId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "media_title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_localizations",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "group_number",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media",
+            "name": "group_number"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "number_in_group",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media",
+            "name": "number_in_group"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "content_id: ContentId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "content_type",
+        "type_info": {
+          "Custom": {
+            "name": "content_type",
+            "kind": {
+              "Enum": [
+                "movie",
+                "tv_show",
+                "sports_event",
+                "book"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "content_type"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "main_external_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "main_external_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "content_title!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "locale",
+            "kind": {
+              "Enum": [
+                "en-US",
+                "fr-FR"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "4ceae406ef0de2f6deab87b14bfd6f3aa5c5f19b5645b8b6f3a2aa0c6bad8687"
+}

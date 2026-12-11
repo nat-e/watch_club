@@ -9,7 +9,7 @@ use crate::support::{self, Client};
 async fn changes_the_max_uses(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let admin = support::create_instance_administrator(&db).await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&admin).await;
     let invitation = support::create_invitation(&db, "FRIENDS", Some(1)).await;
     let uri = format!("/api/invitations/{invitation}");
@@ -28,7 +28,7 @@ async fn changes_the_max_uses(db: PgPool) {
 async fn refuses_fewer_uses_than_the_users_it_created(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let admin = support::create_instance_administrator(&db).await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&admin).await;
     let invitation = support::create_invitation(&db, "FRIENDS", None).await;
     for username in ["ada", "grace"] {
@@ -36,6 +36,7 @@ async fn refuses_fewer_uses_than_the_users_it_created(db: PgPool) {
             "code": "FRIENDS", "username": username, "password": "secret password", "locale": "en-US",
         });
         Client::new(&db)
+            .await
             .post("/api/invitations/redeem", redemption)
             .await;
     }
@@ -53,7 +54,7 @@ async fn refuses_fewer_uses_than_the_users_it_created(db: PgPool) {
 async fn says_when_there_is_no_such_invitation(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let admin = support::create_instance_administrator(&db).await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&admin).await;
     let invitation = support::create_invitation(&db, "FRIENDS", None).await;
     browser
@@ -75,7 +76,7 @@ async fn says_when_there_is_no_such_invitation(db: PgPool) {
 async fn refuses_other_users(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     let invitation = support::create_invitation(&db, "FRIENDS", Some(1)).await;
 

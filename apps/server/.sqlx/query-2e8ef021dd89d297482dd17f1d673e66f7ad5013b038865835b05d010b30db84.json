@@ -1,0 +1,78 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            coalesce(s.local_root_folder_path, s.root_folder_path, s.path) AS \"folder!\",\n            f.path, extract(epoch FROM f.duration)::double precision AS \"duration!\",\n            f.bit_rate AS \"bit_rate!\", f.keyframe_times AS \"keyframe_times!\",\n            content.original_language\n        FROM media_files f\n        JOIN sources s ON s.id = f.source_id\n        -- The Content of its first Part, as a file holds Parts of one Content\n        LEFT JOIN LATERAL (\n            SELECT c.original_language\n            FROM media_file_parts fp\n            JOIN media_parts p ON p.id = fp.media_part_id\n            JOIN media m ON m.id = p.media_id\n            JOIN contents c ON c.id = m.content_id\n            WHERE fp.media_file_id = f.id\n            ORDER BY p.number, p.id\n            LIMIT 1\n        ) content ON true\n        WHERE f.id = $1 AND f.duration IS NOT NULL\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "folder!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "duration!",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "bit_rate!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "bit_rate"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "keyframe_times!",
+        "type_info": "Float8Array",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "keyframe_times"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "original_language",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "original_language"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      null,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "2e8ef021dd89d297482dd17f1d673e66f7ad5013b038865835b05d010b30db84"
+}

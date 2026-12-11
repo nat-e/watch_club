@@ -11,9 +11,13 @@ use crate::support::{self, PASSWORD};
 
 /// Signs the User in with `PASSWORD`, and returns the token of the session it starts.
 async fn new_session(db: &Pool, user: &CurrentUser) -> SessionToken {
-    let (_, token) = sessions::sign_in(&support::app_context(db), &user.username, PASSWORD.into())
-        .await
-        .unwrap();
+    let (_, token) = sessions::sign_in(
+        &support::app_context(db).await,
+        &user.username,
+        PASSWORD.into(),
+    )
+    .await
+    .unwrap();
     token
 }
 
@@ -26,7 +30,7 @@ mod sign_in {
         let user = support::create_user(&db, "ada").await;
 
         let (signed_in, token) =
-            sessions::sign_in(&support::app_context(&db), " ada ", PASSWORD.into())
+            sessions::sign_in(&support::app_context(&db).await, " ada ", PASSWORD.into())
                 .await
                 .unwrap();
 
@@ -51,8 +55,12 @@ mod sign_in {
         let db = watch_club::db::instrument(db);
         support::create_user(&db, "ada").await;
 
-        let signed_in =
-            sessions::sign_in(&support::app_context(&db), "ada", "wrong password".into()).await;
+        let signed_in = sessions::sign_in(
+            &support::app_context(&db).await,
+            "ada",
+            "wrong password".into(),
+        )
+        .await;
 
         assert!(
             matches!(signed_in, Err(SignInError::WrongCredentials)),
@@ -63,7 +71,8 @@ mod sign_in {
     #[database_test]
     async fn fails_for_an_unknown_username(db: PgPool) {
         let db = watch_club::db::instrument(db);
-        let signed_in = sessions::sign_in(&support::app_context(&db), "ada", PASSWORD.into()).await;
+        let signed_in =
+            sessions::sign_in(&support::app_context(&db).await, "ada", PASSWORD.into()).await;
 
         assert!(
             matches!(signed_in, Err(SignInError::WrongCredentials)),
@@ -130,7 +139,7 @@ mod sign_out {
         let phone = new_session(&db, &user).await;
         let laptop = new_session(&db, &user).await;
 
-        sessions::sign_out(&support::app_context(&db), &phone)
+        sessions::sign_out(&support::app_context(&db).await, &phone)
             .await
             .unwrap();
 
@@ -155,7 +164,7 @@ mod delete_expired {
         let bobs = new_session(&db, &bob).await;
         support::expire_sessions(&db, ada.id).await;
 
-        let deleted = sessions::delete_expired(&support::app_context(&db))
+        let deleted = sessions::delete_expired(&support::app_context(&db).await)
             .await
             .unwrap();
 

@@ -15,7 +15,7 @@ use crate::support;
 #[database_test]
 async fn reads_the_changes_for_everyone_and_for_the_user(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    let context = support::app_context(&db);
+    let context = support::app_context(&db).await;
     let ada = support::create_user(&db, "ada").await;
     let grace = support::create_user(&db, "grace").await;
     let amelie = availability(&db, "194", "Amélie").await;
@@ -37,7 +37,7 @@ async fn reads_the_changes_for_everyone_and_for_the_user(db: PgPool) {
 #[database_test]
 async fn reads_the_changes_for_the_instance_administrator(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    let context = support::app_context(&db);
+    let context = support::app_context(&db).await;
     let administrator = support::create_instance_administrator(&db).await;
     let amelie = availability(&db, "194", "Amélie").await;
     let mut stream = Box::pin(context.changes.subscribe(&administrator));
@@ -52,7 +52,7 @@ async fn reads_the_changes_for_the_instance_administrator(db: PgPool) {
 #[database_test]
 async fn ends_the_stream_that_fell_behind(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    let context = support::app_context(&db);
+    let context = support::app_context(&db).await;
     let ada = support::create_user(&db, "ada").await;
     let amelie = availability(&db, "194", "Amélie").await;
     let mut stream: BoxStream<Change> = Box::pin(context.changes.subscribe(&ada));
@@ -72,7 +72,7 @@ async fn ends_the_streams_when_the_server_stops(db: PgPool) {
     let shutdown = CancellationToken::new();
     let context = AppContext {
         changes: Changes::new(shutdown.clone()),
-        ..support::app_context(&db)
+        ..support::app_context(&db).await
     };
     let ada = support::create_user(&db, "ada").await;
     let mut stream: BoxStream<Change> = Box::pin(context.changes.subscribe(&ada));

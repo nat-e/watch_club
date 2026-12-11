@@ -17,7 +17,7 @@ CI also builds the Docker image, starts it and checks that the app responds.
 ## Documentation
 
 - [`docs/glossary.md`](docs/glossary.md) describes each domain: its terms, which the code, the docs and the interface use, and its rules.
-- [`docs/domains`](docs/domains) shows each domain's main flows, as sequence diagrams between the people, the apps, the server, the database and the systems it calls: [Accounts](docs/domains/accounts.md), [Contents](docs/domains/contents.md), [Library](docs/domains/library.md), [Requests](docs/domains/requests.md) and [Sources](docs/domains/sources.md).
+- [`docs/domains`](docs/domains) shows each domain's main flows, as sequence diagrams between the people, the apps, the server, the database and the systems it calls: [Accounts](docs/domains/accounts.md), [Contents](docs/domains/contents.md), [Library](docs/domains/library.md), [Playback](docs/domains/playback.md), [Requests](docs/domains/requests.md) and [Sources](docs/domains/sources.md).
 - [`docs/architecture`](docs/architecture) describes how WatchClub is built, as a [LikeC4](https://likec4.dev) model, down to the server's components and the database's tables. `pnpm c4` opens its diagrams: the database opens the data model. Update the model and the flows with the code and the migrations. After changing the model, run `pnpm fix` to format it. `scripts/architecture-layout.mjs` lays out the System Context, Container and Component diagrams: a new element there needs its place in it.
 - The other files of [`docs`](docs) are guides, such as [setting up](docs/dev.md) and [how the apps load data](docs/data-loading.md).
 

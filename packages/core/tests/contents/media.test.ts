@@ -14,6 +14,7 @@ function episode(season: number | null, numberInGroup: number | null): Media {
     image: null,
     release_date: null,
     runtime_seconds: null,
+    is_in_library: false,
     // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
   };
 }

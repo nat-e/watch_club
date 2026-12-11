@@ -12,7 +12,7 @@ async fn lists_every_other_user_by_username_without_their_role(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let remy = support::create_user(&db, "remy").await;
     let admin = support::create_instance_administrator(&db).await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&remy).await;
 
     let response = browser.get("/api/conversations/recipients").await;

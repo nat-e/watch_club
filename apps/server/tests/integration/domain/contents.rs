@@ -129,7 +129,7 @@ async fn get_by_external_id_saves_a_movie_the_first_time_and_reads_it_after(db: 
         .expect(1)
         .mount(&tmdb.server)
         .await;
-    let context = support::app_context_with(&db, tmdb.metadata_providers());
+    let context = support::app_context_with(&db, tmdb.metadata_providers()).await;
 
     let first = contents::get_by_external_id(&context, amelie(), Locale::FrFr)
         .await
@@ -153,7 +153,7 @@ async fn get_by_external_id_returns_the_texts_in_the_locale_or_else_in_english(d
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let context = support::app_context_with(&db, tmdb.metadata_providers());
+    let context = support::app_context_with(&db, tmdb.metadata_providers()).await;
 
     let english = contents::get_by_external_id(&context, amelie(), Locale::EnUs)
         .await
@@ -181,7 +181,7 @@ async fn get_by_external_id_queues_a_refresh_of_a_content_saved_over_a_day_ago(d
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let context = support::app_context_with(&db, tmdb.metadata_providers());
+    let context = support::app_context_with(&db, tmdb.metadata_providers()).await;
     let saved = contents::get_by_external_id(&context, amelie(), Locale::EnUs)
         .await
         .unwrap()
@@ -203,7 +203,7 @@ async fn get_by_external_id_returns_a_saved_content_when_tmdb_is_down(db: PgPool
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
     let saved = contents::get_by_external_id(
-        &support::app_context_with(&db, tmdb.metadata_providers()),
+        &support::app_context_with(&db, tmdb.metadata_providers()).await,
         amelie(),
         Locale::EnUs,
     )
@@ -212,10 +212,11 @@ async fn get_by_external_id_returns_a_saved_content_when_tmdb_is_down(db: PgPool
     .unwrap();
     make_stale(&db, saved.id).await;
 
-    let content = contents::get_by_external_id(&support::app_context(&db), amelie(), Locale::EnUs)
-        .await
-        .unwrap()
-        .unwrap();
+    let content =
+        contents::get_by_external_id(&support::app_context(&db).await, amelie(), Locale::EnUs)
+            .await
+            .unwrap()
+            .unwrap();
 
     assert_eq!(content, saved);
 }
@@ -225,7 +226,7 @@ async fn get_by_external_id_returns_a_saved_content_when_its_refresh_cant_be_que
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let context = support::app_context_with(&db, tmdb.metadata_providers());
+    let context = support::app_context_with(&db, tmdb.metadata_providers()).await;
     let saved = contents::get_by_external_id(&context, amelie(), Locale::EnUs)
         .await
         .unwrap()
@@ -249,7 +250,7 @@ async fn get_by_external_id_is_none_when_tmdb_has_no_such_content(db: PgPool) {
     let tmdb = FakeTmdb::start().await;
 
     let content = contents::get_by_external_id(
-        &support::app_context_with(&db, tmdb.metadata_providers()),
+        &support::app_context_with(&db, tmdb.metadata_providers()).await,
         amelie(),
         Locale::EnUs,
     )
@@ -277,7 +278,8 @@ async fn get_by_external_id_saves_a_sports_event_and_a_book(db: PgPool) {
             sportarr: sportarr.client(),
             hardcover: hardcover.client(),
         },
-    );
+    )
+    .await;
     let event_id = ExternalContentId::SportsEvent(SportarrId::new("ev-575969"));
     let book_id = ExternalContentId::Book(HardcoverId::new(442_623));
 
@@ -302,7 +304,7 @@ async fn list_media_lists_the_episodes_in_order_with_their_texts_in_the_locale(d
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
     let tv_show = contents::get_by_external_id(
-        &support::app_context_with(&db, tmdb.metadata_providers()),
+        &support::app_context_with(&db, tmdb.metadata_providers()).await,
         chernobyl(),
         Locale::EnUs,
     )
@@ -338,7 +340,7 @@ async fn refresh_saves_what_changed_and_deletes_the_episodes_tmdb_no_longer_list
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
     let tv_show = contents::get_by_external_id(
-        &support::app_context_with(&db, tmdb.metadata_providers()),
+        &support::app_context_with(&db, tmdb.metadata_providers()).await,
         chernobyl(),
         Locale::EnUs,
     )
@@ -366,7 +368,7 @@ async fn refresh_saves_what_changed_and_deletes_the_episodes_tmdb_no_longer_list
     refreshed_tmdb
         .answer_in("/tv/87108", Locale::FrFr, french)
         .await;
-    let context = support::app_context_with(&db, refreshed_tmdb.metadata_providers());
+    let context = support::app_context_with(&db, refreshed_tmdb.metadata_providers()).await;
     contents::get_by_external_id(&context, chernobyl(), Locale::EnUs)
         .await
         .unwrap()
@@ -393,7 +395,7 @@ async fn refresh_keeps_a_content_tmdb_no_longer_knows(db: PgPool) {
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
     let saved = contents::get_by_external_id(
-        &support::app_context_with(&db, tmdb.metadata_providers()),
+        &support::app_context_with(&db, tmdb.metadata_providers()).await,
         amelie(),
         Locale::EnUs,
     )
@@ -403,7 +405,7 @@ async fn refresh_keeps_a_content_tmdb_no_longer_knows(db: PgPool) {
     // Answers 404 to every request
     let empty_tmdb = FakeTmdb::start().await;
 
-    let empty_context = support::app_context_with(&db, empty_tmdb.metadata_providers());
+    let empty_context = support::app_context_with(&db, empty_tmdb.metadata_providers()).await;
 
     contents::refresh_from_metadata_provider(&empty_context, saved.id)
         .await
@@ -423,17 +425,18 @@ async fn save_if_stale_saves_a_content_nobody_opened_yet(db: PgPool) {
     tmdb.answer_fixtures().await;
 
     let content_id = contents::save_if_stale(
-        &support::app_context_with(&db, tmdb.metadata_providers()),
+        &support::app_context_with(&db, tmdb.metadata_providers()).await,
         &amelie(),
         SignedDuration::from_mins(15),
     )
     .await
     .unwrap();
 
-    let saved = contents::get_by_external_id(&support::app_context(&db), amelie(), Locale::EnUs)
-        .await
-        .unwrap()
-        .unwrap();
+    let saved =
+        contents::get_by_external_id(&support::app_context(&db).await, amelie(), Locale::EnUs)
+            .await
+            .unwrap()
+            .unwrap();
     assert_eq!(content_id, Some(saved.id));
 }
 
@@ -444,7 +447,7 @@ async fn save_if_stale_leaves_a_content_saved_in_the_last_max_age_alone(db: PgPo
     tmdb.answer_fixtures().await;
     let max_age = SignedDuration::from_mins(15);
     let saved = contents::save_if_stale(
-        &support::app_context_with(&db, tmdb.metadata_providers()),
+        &support::app_context_with(&db, tmdb.metadata_providers()).await,
         &amelie(),
         max_age,
     )
@@ -452,7 +455,7 @@ async fn save_if_stale_leaves_a_content_saved_in_the_last_max_age_alone(db: PgPo
     .unwrap();
 
     // TMDB isn't called again: nothing answers these Metadata Providers
-    let content_id = contents::save_if_stale(&support::app_context(&db), &amelie(), max_age)
+    let content_id = contents::save_if_stale(&support::app_context(&db).await, &amelie(), max_age)
         .await
         .unwrap();
 
@@ -464,7 +467,7 @@ async fn save_if_stale_saves_a_content_saved_over_max_age_ago_again(db: PgPool) 
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let context = support::app_context_with(&db, tmdb.metadata_providers());
+    let context = support::app_context_with(&db, tmdb.metadata_providers()).await;
     let max_age = SignedDuration::from_mins(15);
     let saved = contents::save_if_stale(&context, &amelie(), max_age)
         .await
@@ -487,7 +490,7 @@ async fn save_if_stale_is_none_when_its_metadata_provider_doesnt_know_it(db: PgP
     let tmdb = FakeTmdb::start().await;
 
     let content_id = contents::save_if_stale(
-        &support::app_context_with(&db, tmdb.metadata_providers()),
+        &support::app_context_with(&db, tmdb.metadata_providers()).await,
         &amelie(),
         SignedDuration::from_mins(15),
     )

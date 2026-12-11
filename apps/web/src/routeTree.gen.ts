@@ -24,6 +24,7 @@ import { Route as SignedOutJoinRouteImport } from './routes/_signed-out/join'
 import { Route as SignedOutResetPasswordRouteImport } from './routes/_signed-out/reset-password'
 import { Route as SignedOutSetupRouteImport } from './routes/_signed-out/setup'
 import { Route as SignedOutSignInRouteImport } from './routes/_signed-out/sign-in'
+import { Route as WatchIdRouteImport } from './routes/watch/$id'
 import { Route as ShellBooksIdRouteImport } from './routes/_shell/books/$id'
 import { Route as ShellInboxIndexRouteImport } from './routes/_shell/inbox/index'
 import { Route as ShellInboxIdRouteImport } from './routes/_shell/inbox/$id'
@@ -109,6 +110,11 @@ const SignedOutSignInRoute = SignedOutSignInRouteImport.update({
   id: '/sign-in',
   path: '/sign-in',
   getParentRoute: () => SignedOutRoute,
+} as any)
+const WatchIdRoute = WatchIdRouteImport.update({
+  id: '/watch/$id',
+  path: '/watch/$id',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const ShellBooksIdRoute = ShellBooksIdRouteImport.update({
   id: '/books/$id',
@@ -196,6 +202,7 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof SignedOutResetPasswordRoute
   '/setup': typeof SignedOutSetupRoute
   '/sign-in': typeof SignedOutSignInRoute
+  '/watch/$id': typeof WatchIdRoute
   '/books/$id': typeof ShellBooksIdRoute
   '/inbox/$id': typeof ShellInboxIdRoute
   '/movies/$id': typeof ShellMoviesIdRoute
@@ -221,6 +228,7 @@ export interface FileRoutesByTo {
   '/reset-password': typeof SignedOutResetPasswordRoute
   '/setup': typeof SignedOutSetupRoute
   '/sign-in': typeof SignedOutSignInRoute
+  '/watch/$id': typeof WatchIdRoute
   '/books/$id': typeof ShellBooksIdRoute
   '/inbox/$id': typeof ShellInboxIdRoute
   '/movies/$id': typeof ShellMoviesIdRoute
@@ -252,6 +260,7 @@ export interface FileRoutesById {
   '/_signed-out/reset-password': typeof SignedOutResetPasswordRoute
   '/_signed-out/setup': typeof SignedOutSetupRoute
   '/_signed-out/sign-in': typeof SignedOutSignInRoute
+  '/watch/$id': typeof WatchIdRoute
   '/_shell/': typeof ShellIndexRoute
   '/_shell/books/$id': typeof ShellBooksIdRoute
   '/_shell/inbox/$id': typeof ShellInboxIdRoute
@@ -282,6 +291,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/setup'
     | '/sign-in'
+    | '/watch/$id'
     | '/books/$id'
     | '/inbox/$id'
     | '/movies/$id'
@@ -307,6 +317,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/setup'
     | '/sign-in'
+    | '/watch/$id'
     | '/books/$id'
     | '/inbox/$id'
     | '/movies/$id'
@@ -337,6 +348,7 @@ export interface FileRouteTypes {
     | '/_signed-out/reset-password'
     | '/_signed-out/setup'
     | '/_signed-out/sign-in'
+    | '/watch/$id'
     | '/_shell/'
     | '/_shell/books/$id'
     | '/_shell/inbox/$id'
@@ -358,6 +370,7 @@ export interface RootRouteChildren {
   DevRoute: typeof DevRouteWithChildren
   ShellRoute: typeof ShellRouteWithChildren
   SignedOutRoute: typeof SignedOutRouteWithChildren
+  WatchIdRoute: typeof WatchIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -466,6 +479,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/sign-in'
       preLoaderRoute: typeof SignedOutSignInRouteImport
       parentRoute: typeof SignedOutRoute
+    }
+    '/watch/$id': {
+      id: '/watch/$id'
+      path: '/watch/$id'
+      fullPath: '/watch/$id'
+      preLoaderRoute: typeof WatchIdRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_shell/books/$id': {
       id: '/_shell/books/$id'
@@ -680,6 +700,7 @@ const rootRouteChildren: RootRouteChildren = {
   DevRoute: DevRouteWithChildren,
   ShellRoute: ShellRouteWithChildren,
   SignedOutRoute: SignedOutRouteWithChildren,
+  WatchIdRoute: WatchIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

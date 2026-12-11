@@ -15,6 +15,10 @@ processes:
   server:
     working_dir: apps/server
     command: cargo run
+    environment:
+      # This worktree's cache of the segments it makes for the Player, which `process-compose down`
+      # leaves behind: the next start keeps them, minus what its runs left half-written
+      - "CACHE_DIR=../../tmp/cache"
     depends_on:
       database:
         condition: process_completed_successfully
@@ -75,6 +79,7 @@ processes:
     environment:
       - "PORT=${E2E_PORT}"
       - "DATABASE_URL=${E2E_DATABASE_URL}"
+      - "CACHE_DIR=../../tmp/cache-e2e"
       # Keeps the tests' errors and traffic out of Sentry and the dev telemetry
       - "SENTRY_DSN="
       - "OTEL_SDK_DISABLED=true"

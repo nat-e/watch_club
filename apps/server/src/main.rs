@@ -13,7 +13,10 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 use tracing::Level;
-use watch_club::{AppContext, api_client::HttpClient, config::Config, db, jobs, observability};
+use watch_club::{
+    AppContext, api_client::HttpClient, config::Config, db, domain::playback::Streams, jobs,
+    observability,
+};
 
 fn main() -> anyhow::Result<()> {
     let config = Config::from_env()?;
@@ -37,8 +40,20 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     let shutdown = CancellationToken::new();
     cancel_on_signals(shutdown.clone()).context("failed to listen for shutdown signals")?;
 
+    // The server owns the cache folder: it empties what the last one left, and stops the runs once
+    // it's done
+    let streams = Streams::start_in_cache_folder(db.clone(), &config.cache_dir)
+        .await
+        .context("failed to open the cache folder")?;
+
     let port = config.port;
-    let context = AppContext::new(config, db.clone(), http_client, shutdown.clone())?;
+    let context = AppContext::new(
+        config,
+        db.clone(),
+        http_client,
+        streams.clone(),
+        shutdown.clone(),
+    )?;
     let runner = tokio::spawn(jobs::run(context.clone(), shutdown.clone()));
     tracing::event!(
         name: "server.started",
@@ -62,6 +77,8 @@ async fn serve(config: Config) -> anyhow::Result<()> {
             run_result
         },
     );
+    // The runs would go on making segments nobody waits for
+    streams.stop_runs();
     serve_result.context("failed to serve")?;
     run_result
         .context("the job runner panicked")?

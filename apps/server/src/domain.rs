@@ -8,6 +8,7 @@ pub mod accounts;
 pub mod contents;
 pub mod conversations;
 pub mod library;
+pub mod playback;
 pub mod playlists;
 pub mod requests;
 pub mod sources;

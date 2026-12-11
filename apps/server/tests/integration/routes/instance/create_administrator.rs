@@ -8,7 +8,7 @@ use crate::support::{self, Client};
 #[database_test]
 async fn creates_the_instance_administrator_and_signs_them_in(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
 
     let account = json!({ "username": "ada", "password": "secret password", "locale": "fr-FR" });
     let response = browser.post("/api/instance/administrator", account).await;
@@ -28,6 +28,7 @@ async fn refuses_once_watchclub_is_set_up(db: PgPool) {
 
     let account = json!({ "username": "ada", "password": "secret password", "locale": "en-US" });
     let response = Client::new(&db)
+        .await
         .post("/api/instance/administrator", account)
         .await;
 
@@ -43,6 +44,7 @@ async fn says_which_rule_the_username_breaks(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let account = json!({ "username": "Ada!", "password": "secret password", "locale": "en-US" });
     let response = Client::new(&db)
+        .await
         .post("/api/instance/administrator", account)
         .await;
 
@@ -62,6 +64,7 @@ async fn says_which_rule_the_password_breaks(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let account = json!({ "username": "ada", "password": "short", "locale": "en-US" });
     let response = Client::new(&db)
+        .await
         .post("/api/instance/administrator", account)
         .await;
 
@@ -81,6 +84,7 @@ async fn refuses_a_locale_watchclub_does_not_have(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let account = json!({ "username": "ada", "password": "secret password", "locale": "de-DE" });
     let response = Client::new(&db)
+        .await
         .post("/api/instance/administrator", account)
         .await;
 

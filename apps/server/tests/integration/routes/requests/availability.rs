@@ -16,7 +16,7 @@ async fn offers_to_request_a_movie_then_shows_the_status_of_its_request(db: PgPo
     let user = support::create_user(&db, "ada").await;
     let content_id =
         support::create_content(&db, ContentType::Movie, "194", "Amélie", Some("2001-04-25")).await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     let uri = format!("/api/contents/availability?content_ids={content_id}");
 
@@ -48,8 +48,8 @@ async fn answers_for_every_content_at_once(db: PgPool) {
     let user = support::create_user(&db, "ada").await;
     let amelie_id = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
     let brazil_id = support::create_content(&db, ContentType::Movie, "68", "Brazil", None).await;
-    support::add_to_library(&db, brazil_id).await;
-    let mut browser = Client::new(&db);
+    let media_id = support::add_to_library(&db, brazil_id).await;
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser
@@ -62,7 +62,7 @@ async fn answers_for_every_content_at_once(db: PgPool) {
         response.body,
         json!({
             amelie_id.to_string(): { "kind": "requestable" },
-            brazil_id.to_string(): { "kind": "in_library" },
+            brazil_id.to_string(): { "kind": "in_library", "media_id": media_id },
         })
     );
 }
@@ -71,7 +71,7 @@ async fn answers_for_every_content_at_once(db: PgPool) {
 async fn refuses_more_contents_than_one_call_takes(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     let content_ids: Vec<String> = (0..101)
         .map(|number| format!("content_ids={}", Uuid::from_u128(number)))
@@ -95,7 +95,7 @@ async fn refuses_the_whole_call_for_an_unknown_content(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
     let content_id = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser
@@ -116,6 +116,7 @@ async fn refuses_the_whole_call_for_an_unknown_content(db: PgPool) {
 async fn refuses_requests_without_a_session(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let response = Client::new(&db)
+        .await
         .get(&format!(
             "/api/contents/availability?content_ids={UNKNOWN_ID}"
         ))

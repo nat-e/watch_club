@@ -22,10 +22,35 @@ pub const SESSION_LIFETIME: SignedDuration = SignedDuration::from_hours(24 * 30)
 #[derive(Debug)]
 pub struct SessionToken(SecretToken);
 
+/// The ID of a session, which holds no secret: its token's hash, which the database finds it by.
+/// Stream tokens carry it, so that a player's requests find the User without their session token.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SessionId([u8; SessionId::BYTES]);
+
+impl SessionId {
+    /// The number of bytes an ID takes, which a stream token carries
+    pub const BYTES: usize = 32;
+
+    /// Returns its bytes, which a stream token carries.
+    pub const fn as_bytes(&self) -> &[u8; Self::BYTES] {
+        &self.0
+    }
+
+    /// Returns the ID from the bytes [`as_bytes`](Self::as_bytes) gave.
+    pub const fn from_bytes(bytes: [u8; Self::BYTES]) -> Self {
+        Self(bytes)
+    }
+}
+
 impl SessionToken {
     /// Reads a token in the form [`encode`](Self::encode) gives, or returns None.
     pub fn decode(text: &str) -> Option<Self> {
         SecretToken::decode(text).map(Self)
+    }
+
+    /// Returns the ID of the session it keeps signed in.
+    pub fn id(&self) -> SessionId {
+        SessionId(self.hash())
     }
 
     /// Returns the token as text that fits in a cookie or a header.
@@ -83,6 +108,16 @@ pub async fn get_current_user(
     db: &Pool,
     token: &SessionToken,
 ) -> anyhow::Result<Option<CurrentUser>> {
+    get_current_user_by_id(db, &token.id()).await
+}
+
+/// Returns the User the session keeps signed in, or None once it ended or expired. Stream requests
+/// find their User this way, as their token carries the session's ID rather than its secret.
+#[tracing::instrument(skip_all)]
+pub async fn get_current_user_by_id(
+    db: &Pool,
+    session_id: &SessionId,
+) -> anyhow::Result<Option<CurrentUser>> {
     let row = sqlx::query_as!(
         UserRow,
         r#"
@@ -92,7 +127,7 @@ pub async fn get_current_user(
         JOIN users u ON u.id = s.user_id
         WHERE s.token_hash = $1 AND s.expires_at > now()
         "#,
-        &token.hash(),
+        &session_id.0,
     )
     .with_operation("SELECT", "sessions")
     .fetch_optional(db)

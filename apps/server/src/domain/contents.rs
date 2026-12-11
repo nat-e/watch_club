@@ -72,6 +72,12 @@ impl Display for ContentId {
 #[sqlx(transparent)]
 pub struct MediaId(Uuid);
 
+impl Display for MediaId {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        self.0.fmt(formatter)
+    }
+}
+
 /// The type of a Content.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -315,6 +321,8 @@ pub struct Media {
     pub release_date: Option<Date>,
     #[schema(required = true)]
     pub runtime_seconds: Option<i32>,
+    /// Whether a Media File holds one of its Parts, which the Player plays
+    pub is_in_library: bool,
 }
 
 /// A Content that matches a search, with its texts in the User's language when its Metadata

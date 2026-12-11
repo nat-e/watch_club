@@ -14,6 +14,7 @@ import {
 import * as api from '@watchclub/api';
 import {useTranslation} from 'react-i18next';
 import {longDate, usePlayLabel} from '../contents/content';
+import {mediaToPlay} from '../playback/player';
 
 /**
  * The most Contents one call asks about, under the limit the API's document gives `content_ids`:
@@ -179,8 +180,12 @@ export interface PlayOffer {
   label: string;
   /** The action and the Content's title, for a button that shows only its icon */
   labelWithTitle: string;
-  /** Null until Users can play Media, so the button shows as disabled */
-  action: null;
+  /**
+   * The Media the Player opens, which the API names: a Movie's, or a TV Show's first Episode in
+   * the Library. Null for a Book, which Users read, and for the Content Types the Player doesn't
+   * play yet, so the button shows as disabled.
+   */
+  mediaId: string | null;
 }
 
 /** Request the Content, or nothing to do while the app loads what it offers. */
@@ -238,8 +243,12 @@ export function usePlayOrRequest(content: RequestableContent): PlayOrRequest {
     t($ => $.core.contents.actionOnContent, {action, title: content.title});
 
   if (availability?.kind === 'in_library') {
-    // Playing is WC-167: the button has nothing to do yet
-    return {kind: 'play', label: playLabel, labelWithTitle: withTitle(playLabel), action: null};
+    return {
+      kind: 'play',
+      label: playLabel,
+      labelWithTitle: withTitle(playLabel),
+      mediaId: mediaToPlay(availability, content.content_type),
+    };
   }
 
   if (availability?.kind === 'requested') {

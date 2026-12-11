@@ -30,7 +30,7 @@ use crate::{
     db::Pool,
     domain::{
         accounts::{preferences::Locale, users::UserId},
-        contents::{ContentId, ContentType, ExternalContentId, Image},
+        contents::{ContentId, ContentType, ExternalContentId, Image, MediaId},
         sources::{
             SourceId,
             servarr::{DownloadState, ServarrAppKind, ServarrItemId},
@@ -48,8 +48,10 @@ const SEARCHING_FOR: SignedDuration = SignedDuration::from_mins(5);
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Availability {
-    /// It has Media Files
-    InLibrary,
+    /// It has Media Files, and `media_id` is its first Media in the Library in watching order,
+    /// such as a TV Show's first Episode: the Media that Play opens, for the Content Types the
+    /// apps play. A Book names its Ebook too, which Users read rather than play
+    InLibrary { media_id: MediaId },
     /// Its Content Type can't be requested yet
     Unrequestable,
     /// The User can request it: Request Content, or Get Notified once somebody else did
@@ -504,12 +506,7 @@ async fn complete_downloaded_requests(context: &AppContext) -> anyhow::Result<()
                 SELECT FROM source_requests s
                 WHERE s.content_id = r.content_id AND s.download_state = 'downloaded'
             )
-            AND EXISTS (
-                SELECT FROM media m
-                JOIN media_parts p ON p.media_id = m.id
-                JOIN media_file_parts f ON f.media_part_id = p.id
-                WHERE m.content_id = r.content_id
-            )
+            AND EXISTS (SELECT FROM media_in_library i WHERE i.content_id = r.content_id)
         RETURNING r.content_id
         "#
     )
@@ -546,8 +543,8 @@ struct AvailabilityRow {
     content_type: ContentType,
     /// The day it comes out, when its Metadata Provider knows it
     release_date: Option<Date>,
-    /// Whether it has Media Files
-    is_in_library: bool,
+    /// The Media that Play opens, when the Content is in the Library: having one is being in it
+    media_to_play: Option<MediaId>,
     /// Its Content Request, when the User is one of its Request Subscribers
     followed_request: Option<FollowedRequest>,
 }
@@ -572,15 +569,19 @@ impl AvailabilityRow {
             SELECT c.id AS "id!", c.content_type AS "content_type!",
                 c.release_date, r.inserted_at AS "requested_at?",
                 r.completed_at, s.user_id IS NOT NULL AS "is_subscriber!",
-                EXISTS (
-                    SELECT FROM media m
-                    JOIN media_parts p ON p.media_id = m.id
-                    JOIN media_file_parts f ON f.media_part_id = p.id
-                    WHERE m.content_id = c.id
-                ) AS "is_in_library!"
+                play.media_id AS "media_to_play?: MediaId"
             FROM contents c
             LEFT JOIN content_requests r ON r.content_id = c.id
             LEFT JOIN request_subscribers s ON s.content_id = c.id AND s.user_id = $2
+            -- The Media Play opens, which says the Content is in the Library: its first one in
+            -- watching order, such as a TV Show's first Episode in the Library
+            LEFT JOIN LATERAL (
+                SELECT i.media_id
+                FROM media_in_library i
+                WHERE i.content_id = c.id
+                ORDER BY i.watching_order
+                LIMIT 1
+            ) play ON true
             WHERE c.id = ANY($1)
             "#,
             content_ids as &[ContentId],
@@ -602,7 +603,7 @@ impl AvailabilityRow {
             let content = Self {
                 content_type: row.content_type,
                 release_date: row.release_date.map(jiff_sqlx::Date::to_jiff),
-                is_in_library: row.is_in_library,
+                media_to_play: row.media_to_play,
                 followed_request,
             };
             (row.id, content)
@@ -621,17 +622,23 @@ impl AvailabilityRow {
         Ok(contents.remove(&content_id))
     }
 
+    /// Returns whether the Content is in the Library: it has a Media that Play opens.
+    const fn is_in_library(&self) -> bool {
+        self.media_to_play.is_some()
+    }
+
     /// Returns whether the Content shows how far its download got: only the Content Request the
     /// User follows does, and only while their Content isn't in the Library, where the button
     /// offers Play instead.
     const fn shows_download_progress(&self) -> bool {
-        self.followed_request.is_some() && !self.is_in_library
+        self.followed_request.is_some() && !self.is_in_library()
     }
 
     /// Returns whether a User can request the Content: one that isn't in the Library, of a type an
     /// app downloads, Movies, TV Shows and Books.
     const fn can_be_requested(&self) -> bool {
-        ServarrAppKind::downloader_of_requested(self.content_type).is_some() && !self.is_in_library
+        ServarrAppKind::downloader_of_requested(self.content_type).is_some()
+            && !self.is_in_library()
     }
 }
 
@@ -656,8 +663,8 @@ impl Availability {
             return Self::Requested { status };
         }
 
-        if content.is_in_library {
-            return Self::InLibrary;
+        if let Some(media_id) = content.media_to_play {
+            return Self::InLibrary { media_id };
         }
 
         if content.can_be_requested() {

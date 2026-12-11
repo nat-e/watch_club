@@ -65,7 +65,7 @@ mod create {
             ),
         ] {
             let source = servarr::create(
-                &support::app_context(&db),
+                &support::app_context(&db).await,
                 fake.source_configuration(),
                 &fake.api_key(),
             )
@@ -111,7 +111,7 @@ mod update {
         let configuration = ServarrConfiguration::Radarr(common);
 
         let updated = servarr::update(
-            &support::app_context(&db),
+            &support::app_context(&db).await,
             source.id(),
             configuration.clone(),
             Some(&"new-api-key".into()),
@@ -142,7 +142,7 @@ mod update {
         };
 
         let updated = servarr::update(
-            &support::app_context(&db),
+            &support::app_context(&db).await,
             source.id(),
             configuration.clone(),
             None,
@@ -165,7 +165,7 @@ mod update {
         let source = create_app_source(&db, &radarr).await;
 
         let updated = servarr::update(
-            &support::app_context(&db),
+            &support::app_context(&db).await,
             source.id(),
             radarr.source_configuration(),
             None,
@@ -188,7 +188,7 @@ mod update {
 
         for id in [folder.id(), sonarr.id(), deleted] {
             let result = servarr::update(
-                &support::app_context(&db),
+                &support::app_context(&db).await,
                 id,
                 radarr.source_configuration(),
                 None,

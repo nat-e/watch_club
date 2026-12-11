@@ -62,6 +62,10 @@ RUN apt-get update \
 COPY --from=server /usr/local/bin/watch_club /usr/local/bin/
 COPY --from=ffmpeg /opt/mise /opt/mise
 ENV PATH="/opt/mise/ffmpeg-bin:${PATH}"
+# The pieces of video the Player streams, which a volume gives room to, see docs/playback/streaming.md
+ENV CACHE_DIR=/cache
+RUN mkdir /cache && chown nobody /cache
+VOLUME /cache
 USER nobody
 ENV PORT=4000
 EXPOSE 4000
