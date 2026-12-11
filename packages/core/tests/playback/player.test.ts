@@ -1,11 +1,6 @@
 import type {Availability, Playback, PlaybackMediaFile, PlaybackPart} from '@watchclub/api';
 import {describe, expect, it} from 'vitest';
-import {
-  mediaFilePlaying,
-  mediaToPlay,
-  playerSubtitle,
-  toPlayBeside,
-} from '../../src/playback/player';
+import {mediaToPlay, playbackStep} from '../../src/playback/player';
 
 // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
 const IN_LIBRARY: Availability = {kind: 'in_library', media_id: 'media-1'};
@@ -54,15 +49,6 @@ function mediaFiles(files: number[][]): PlaybackMediaFile[] {
   }));
 }
 
-/** Returns the Media File at this place among the Playback's, which the test knows is there. */
-function fileOf(playback: Playback, index: number): PlaybackMediaFile {
-  const file = playback.media_files[index];
-  if (file === undefined) {
-    throw new Error(`this Playback has no Media File ${index}`);
-  }
-  return file;
-}
-
 /** Names a Part as the Player's English does. */
 function namePart(part: PlaybackPart): string {
   return part.name ?? `Part ${part.number}`;
@@ -84,89 +70,72 @@ describe('mediaToPlay', () => {
   });
 });
 
-describe('mediaFilePlaying', () => {
-  it('plays the Media File the Player picked', () => {
-    const episode = episodePlayback({files: [[1], [2]]});
-
-    expect(mediaFilePlaying(episode, 'file-1')?.media_file_id).toBe('file-1');
+describe('playbackStep', () => {
+  it('returns undefined when the Playback has no Media File', () => {
+    expect(playbackStep(moviePlayback([]), null, namePart)).toBeUndefined();
   });
 
-  it('plays the first Media File when the Player picked none of the Media’s', () => {
+  it('plays the picked Media File, else the first', () => {
     const episode = episodePlayback({files: [[1], [2]]});
 
-    expect(mediaFilePlaying(episode, null)?.media_file_id).toBe('file-0');
-    expect(mediaFilePlaying(episode, 'another-episodes-file')?.media_file_id).toBe('file-0');
+    expect(playbackStep(episode, 'file-1', namePart)?.mediaFile.media_file_id).toBe('file-1');
+    expect(playbackStep(episode, null, namePart)?.mediaFile.media_file_id).toBe('file-0');
+    expect(playbackStep(episode, 'another-episodes-file', namePart)?.mediaFile.media_file_id).toBe(
+      'file-0',
+    );
   });
-});
 
-describe('toPlayBeside', () => {
-  it('plays the Media File beside the one playing', () => {
+  it('moves to the Media File beside the one playing', () => {
     const episode = episodePlayback({files: [[1], [2]]});
 
-    expect(toPlayBeside(episode, fileOf(episode, 0), 'next')).toEqual({
+    expect(playbackStep(episode, 'file-0', namePart)?.next).toEqual({
       kind: 'mediaFile',
       mediaFileId: 'file-1',
     });
-    expect(toPlayBeside(episode, fileOf(episode, 1), 'previous')).toEqual({
+    expect(playbackStep(episode, 'file-1', namePart)?.previous).toEqual({
       kind: 'mediaFile',
       mediaFileId: 'file-0',
     });
   });
 
-  it('plays the TV Show Episode beside the Media after its last Media File', () => {
+  it('moves to the TV Show Episode beside the Media past its ends', () => {
     const episode = episodePlayback({
       files: [[1], [2]],
       previousMediaId: 'before',
       nextMediaId: 'after',
     });
 
-    expect(toPlayBeside(episode, fileOf(episode, 1), 'next')).toEqual({
+    expect(playbackStep(episode, 'file-1', namePart)?.next).toEqual({
       kind: 'media',
       mediaId: 'after',
     });
-    expect(toPlayBeside(episode, fileOf(episode, 0), 'previous')).toEqual({
+    expect(playbackStep(episode, 'file-0', namePart)?.previous).toEqual({
       kind: 'media',
       mediaId: 'before',
     });
   });
 
-  it('plays nothing at the ends of the Library', () => {
-    const episode = episodePlayback({});
+  it('has no move at the ends of the Library', () => {
+    const step = playbackStep(episodePlayback({}), null, namePart);
 
-    expect(toPlayBeside(episode, fileOf(episode, 0), 'next')).toBeUndefined();
-    expect(toPlayBeside(episode, fileOf(episode, 0), 'previous')).toBeUndefined();
+    expect(step?.next).toBeUndefined();
+    expect(step?.previous).toBeUndefined();
   });
 
-  it('plays nothing beside a Media File that isn’t the Playback’s', () => {
-    const episode = episodePlayback({files: [[1]], nextMediaId: 'after'});
-    const anotherEpisodesFile: PlaybackMediaFile = {
-      ...fileOf(episode, 0),
-      // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-      media_file_id: 'another-episodes-file',
-    };
-
-    expect(toPlayBeside(episode, anotherEpisodesFile, 'next')).toBeUndefined();
-  });
-});
-
-describe('playerSubtitle', () => {
   it('names the TV Show Episode and the Part playing', () => {
     const episode = episodePlayback({files: [[1], [2]]});
 
-    expect(playerSubtitle(episode, fileOf(episode, 1), namePart)).toBe('S06E15 · Part 2');
+    expect(playbackStep(episode, 'file-1', namePart)?.subtitle).toBe('S06E15 · Part 2');
   });
 
-  it('names every Part a Media File holds', () => {
+  it('names every Part a Media File holds when the Media has several files', () => {
     const movie = moviePlayback([[1, 2], [3]]);
 
-    expect(playerSubtitle(movie, fileOf(movie, 0), namePart)).toBe('Part 1, Part 2');
+    expect(playbackStep(movie, 'file-0', namePart)?.subtitle).toBe('Part 1, Part 2');
   });
 
-  it('names no Part when the Media File playing holds them all', () => {
-    const episode = episodePlayback({});
-    const movie = moviePlayback([[1, 2]]);
-
-    expect(playerSubtitle(episode, fileOf(episode, 0), namePart)).toBe('S06E15');
-    expect(playerSubtitle(movie, fileOf(movie, 0), namePart)).toBeNull();
+  it('names no Part when the Media plays from one Media File', () => {
+    expect(playbackStep(episodePlayback({}), null, namePart)?.subtitle).toBe('S06E15');
+    expect(playbackStep(moviePlayback([[1, 2]]), null, namePart)?.subtitle).toBeNull();
   });
 });

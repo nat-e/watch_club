@@ -62,18 +62,16 @@ function Stream({streamUrl, onEnded}: {streamUrl: string; onEnded: () => void}) 
     }
   });
 
-  // What the player has loaded: the stream, loaded again at every retry
-  const loadedStream = `${streamUrl}#${retry.count}`;
-
   // Android's player starts on the stream's default Audio Track but not on its default subtitles,
-  // so the Player picks them itself, once per stream it loads: what the User picks then stays,
-  // while the next stream starts on its own default again
-  const pickedSubtitlesFor = useRef<string | null>(null);
+  // so the Player picks them itself, once per load of this stream (`Stream` remounts per Media
+  // File, so `retry.count` identifies each load): what the User picks then stays, while a reload
+  // starts on the default again
+  const pickedSubtitlesForReload = useRef<number | null>(null);
   useEventListener(player, 'availableSubtitleTracksChange', ({availableSubtitleTracks}) => {
-    if (pickedSubtitlesFor.current === loadedStream) {
+    if (pickedSubtitlesForReload.current === retry.count) {
       return;
     }
-    pickedSubtitlesFor.current = loadedStream;
+    pickedSubtitlesForReload.current = retry.count;
     player.subtitleTrack = availableSubtitleTracks.find(track => track.isDefault) ?? null;
   });
 
@@ -103,9 +101,9 @@ function Stream({streamUrl, onEnded}: {streamUrl: string; onEnded: () => void}) 
         allowsPictureInPicture={false}
         contentFit="contain"
       />
-      {retry.hasFailed ? (
+      {retry.errorMessage !== null ? (
         <Text className="absolute inset-x-0 bottom-24 px-group text-center text-sm text-white">
-          {retry.message}
+          {retry.errorMessage}
         </Text>
       ) : null}
     </View>
