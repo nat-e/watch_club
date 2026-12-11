@@ -48,8 +48,9 @@ const SEARCHING_FOR: SignedDuration = SignedDuration::from_mins(5);
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Availability {
-    /// It has Media Files, and Play opens this Media: the first one in the Library in watching
-    /// order, such as a TV Show's first Episode
+    /// It has Media Files, and `media_id` is its first Media in the Library in watching order,
+    /// such as a TV Show's first Episode: the Media that Play opens, for the Content Types the
+    /// apps play. A Book names its Ebook too, which Users read rather than play
     InLibrary { media_id: MediaId },
     /// Its Content Type can't be requested yet
     Unrequestable,

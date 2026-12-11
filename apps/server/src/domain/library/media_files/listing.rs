@@ -365,9 +365,10 @@ async fn read_parts(
         FROM media_file_parts fp
         JOIN media_parts p ON p.id = fp.media_part_id
         JOIN media m ON m.id = p.media_id
+        JOIN media_in_watching_order o ON o.media_id = m.id
         LEFT JOIN media_localizations l ON l.media_id = m.id AND l.locale = $2
         WHERE fp.media_file_id = ANY($1)
-        ORDER BY m.group_number, m.number_in_group, p.number
+        ORDER BY o.watching_order, p.number
         "#,
         file_ids as &[MediaFileId],
         locale as Locale,
