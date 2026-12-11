@@ -5,10 +5,12 @@
 
 use std::{fs, path::Path};
 
+use futures_util::StreamExt as _;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tempfile::TempDir;
 use watch_club::{
+    changes::Change,
     db::Pool,
     domain::{
         contents::{ContentId, ContentType, MediaId, MediaType, metadata::MetadataProviders},
@@ -93,7 +95,7 @@ async fn create_folder_source_of(
     media_type: MediaType,
 ) -> SourceId {
     let path = AbsoluteFolder::parse(folder.path()).await.unwrap();
-    sources::filesystem::create(db, media_type, path)
+    sources::filesystem::create(&support::app_context(db), media_type, path)
         .await
         .unwrap()
         .id()
@@ -102,15 +104,10 @@ async fn create_folder_source_of(
 /// Creates a Source of the app, which downloads to the folder, and returns its ID.
 async fn create_servarr_source(db: &Pool, app: &FakeServarr, folder: &SourceFolder) -> SourceId {
     let configuration = app.source_configuration_in(folder.path()).await;
-    sources::servarr::create(
-        db,
-        &support::encryption_key(),
-        configuration,
-        &app.api_key(),
-    )
-    .await
-    .unwrap()
-    .id()
+    sources::servarr::create(&support::app_context(db), configuration, &app.api_key())
+        .await
+        .unwrap()
+        .id()
 }
 
 /// Runs an import of the Source's files in the scope, which finds Content at these Metadata
@@ -122,10 +119,7 @@ async fn import(
     scope: ImportScope,
 ) -> anyhow::Result<()> {
     media_imports::run(
-        db,
-        metadata_providers,
-        &support::encryption_key(),
-        &support::http_client(),
+        &support::app_context_with(db, metadata_providers.clone()),
         source_id,
         scope,
     )
@@ -150,8 +144,7 @@ async fn import_downloaded_files(
     let item_ids: Vec<ServarrItemId> = item_ids.iter().copied().map(ServarrItemId::new).collect();
     let downloads = servarr_app.check_downloads(&item_ids).await?;
     media_imports::import_downloaded_files(
-        db,
-        metadata_providers,
+        &support::app_context_with(db, metadata_providers.clone()),
         &servarr_app,
         downloads.candidates,
     )
@@ -1067,7 +1060,9 @@ async fn brings_back_a_removed_video_as_a_new_media_file_matched_again(db: PgPoo
     .await
     .unwrap();
     let removed_id = media_file_id(&db, source_id, &video).await;
-    media_files::remove(&db, removed_id).await.unwrap();
+    media_files::delete_media_file(&support::app_context(&db), removed_id)
+        .await
+        .unwrap();
 
     import(
         &db,
@@ -1097,9 +1092,13 @@ async fn media_file_id(db: &Pool, source_id: SourceId, path: &str) -> MediaFileI
 /// Matches the Source's Media File at the path by hand to the Media, as the Media Browser does.
 async fn match_by_hand(db: &Pool, source_id: SourceId, path: &str, media_ids: &[MediaId]) {
     let media_file_id = media_file_id(db, source_id, path).await;
-    media_files::match_by_hand(db, media_file_id, &media_ids.iter().copied().collect())
-        .await
-        .unwrap();
+    media_files::match_by_hand(
+        &support::app_context(db),
+        media_file_id,
+        &media_ids.iter().copied().collect(),
+    )
+    .await
+    .unwrap();
 }
 
 /// Returns the Media whose Parts the Source's Media Files hold, by path, in path order.
@@ -1266,6 +1265,46 @@ async fn removes_the_media_files_that_are_gone_from_disk(db: PgPool) {
 
     assert_eq!(media_files(&db, source_id).await, [(kept, true)]);
     assert_eq!(subtitle_files(&db, source_id).await, Vec::<String>::new());
+}
+
+#[database_test]
+async fn tells_every_app_that_a_content_left_the_library(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    tmdb.answer_fixtures().await;
+    answer_empty_search(&tmdb).await;
+    let folder = SourceFolder::new();
+    let deleted = amelie("Am\u{e9}lie (2001)");
+    folder.write_video(&deleted, videos::short());
+    // A file the Source still lists, so that the import looks for the ones gone from disk
+    folder.write_video("Home video (2024).mkv", videos::short());
+    let source_id = create_folder_source(&db, &folder).await;
+    let context = support::app_context_with(&db, tmdb.metadata_providers());
+    media_imports::run(&context, source_id, ImportScope::NewAndChanged)
+        .await
+        .unwrap();
+    let amelie_id = only_content(&db).await;
+    let user = support::create_user(&db, "ada").await;
+    let mut changes = Box::pin(context.changes.subscribe(&user));
+
+    folder.delete(&deleted);
+    media_imports::run(&context, source_id, ImportScope::NewAndChanged)
+        .await
+        .unwrap();
+
+    // The Movie has no file left: its Play or Request button offers Request once more
+    let change = Change::Availability {
+        content_id: amelie_id,
+    };
+    assert_eq!(changes.next().await, Some(change));
+}
+
+/// Returns the ID of the one saved Content.
+async fn only_content(db: &Pool) -> ContentId {
+    sqlx::query_scalar!(r#"SELECT id AS "id: ContentId" FROM contents"#)
+        .fetch_one(db)
+        .await
+        .unwrap()
 }
 
 #[database_test]
@@ -1568,8 +1607,7 @@ async fn stops_and_removes_no_file_when_a_radarr_sources_folder_is_gone(db: PgPo
         )])
         .await;
     sources::servarr::update(
-        &db,
-        &support::encryption_key(),
+        &support::app_context(&db),
         source_id,
         smaller_library.source_configuration_in(folder.path()).await,
         Some(&smaller_library.api_key()),
@@ -1626,8 +1664,7 @@ async fn stops_and_removes_no_file_when_radarr_doesnt_answer(db: PgPool) {
     let broken_radarr = FakeServarr::radarr().await;
     broken_radarr.fail_to_list_movies().await;
     sources::servarr::update(
-        &db,
-        &support::encryption_key(),
+        &support::app_context(&db),
         source_id,
         broken_radarr.source_configuration_in(folder.path()).await,
         Some(&broken_radarr.api_key()),
@@ -2355,7 +2392,9 @@ async fn does_nothing_when_the_source_was_deleted(db: PgPool) {
     let tmdb = FakeTmdb::start().await;
     let folder = SourceFolder::new();
     let source_id = create_folder_source(&db, &folder).await;
-    sources::delete(&db, source_id).await.unwrap();
+    sources::delete(&support::app_context(&db), source_id)
+        .await
+        .unwrap();
 
     import(
         &db,
@@ -2450,10 +2489,15 @@ async fn queue_queues_one_import_at_a_time_for_a_source(db: PgPool) {
     let folder = SourceFolder::new();
     let source_id = create_folder_source(&db, &folder).await;
 
-    media_imports::queue(&db, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
-    let second = media_imports::queue(&db, source_id, ImportScope::All).await;
+    media_imports::queue(
+        &support::app_context(&db),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
+    let second =
+        media_imports::queue(&support::app_context(&db), source_id, ImportScope::All).await;
 
     assert!(
         matches!(second, Err(QueueImportError::AlreadyImporting)),
@@ -2469,9 +2513,13 @@ async fn queue_queues_an_import_again_once_the_last_one_finished(db: PgPool) {
     let tmdb = FakeTmdb::start().await;
     let folder = SourceFolder::new();
     let source_id = create_folder_source(&db, &folder).await;
-    media_imports::queue(&db, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    media_imports::queue(
+        &support::app_context(&db),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
     import(
         &db,
         &tmdb.metadata_providers(),
@@ -2481,9 +2529,13 @@ async fn queue_queues_an_import_again_once_the_last_one_finished(db: PgPool) {
     .await
     .unwrap();
 
-    media_imports::queue(&db, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    media_imports::queue(
+        &support::app_context(&db),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(queued_imports(&db).await, 2);
 }
@@ -2493,9 +2545,13 @@ async fn queue_queues_an_import_again_when_the_last_one_crashed(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let folder = SourceFolder::new();
     let source_id = create_folder_source(&db, &folder).await;
-    media_imports::queue(&db, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    media_imports::queue(
+        &support::app_context(&db),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
     // An import job stops after 59 minutes, so an older one never finished
     sqlx::query!(
         "UPDATE sources SET last_import_queued_at = now() - interval '2 hours' WHERE id = $1",
@@ -2505,9 +2561,13 @@ async fn queue_queues_an_import_again_when_the_last_one_crashed(db: PgPool) {
     .await
     .unwrap();
 
-    media_imports::queue(&db, source_id, ImportScope::NewAndChanged)
-        .await
-        .unwrap();
+    media_imports::queue(
+        &support::app_context(&db),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(queued_imports(&db).await, 2);
 }
@@ -2517,9 +2577,16 @@ async fn queue_refuses_a_source_that_doesnt_exist(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let folder = SourceFolder::new();
     let source_id = create_folder_source(&db, &folder).await;
-    sources::delete(&db, source_id).await.unwrap();
+    sources::delete(&support::app_context(&db), source_id)
+        .await
+        .unwrap();
 
-    let refused = media_imports::queue(&db, source_id, ImportScope::NewAndChanged).await;
+    let refused = media_imports::queue(
+        &support::app_context(&db),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await;
 
     assert!(
         matches!(refused, Err(QueueImportError::NotFound)),

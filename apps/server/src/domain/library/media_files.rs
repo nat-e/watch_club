@@ -41,16 +41,15 @@ pub use self::{
         HeldPart, MediaFile, MediaFileContent, MediaFilePage, MediaFileQuery, MediaFileSort,
         MediaFileTextTrack, SortDirection, list,
     },
-    store::{MatchByHandError, RemoveMediaFileError, match_by_hand, remove},
+    store::{MatchByHandError, RemoveMediaFileError, delete_media_file, match_by_hand},
 };
 use super::tracks;
 use crate::{
-    db::Pool,
+    AppContext,
     domain::{
         contents::{
             MediaType,
             matching::{self, MediaIdentity},
-            metadata::MetadataProviders,
         },
         sources::SourceId,
     },
@@ -129,15 +128,14 @@ pub struct ImportCounts {
 /// disk, and none is when the Source lists no file, such as a Radarr that lost its library.
 #[tracing::instrument(skip_all, fields(source.id = %source_id, import.scope = ?scope))]
 pub async fn import(
-    db: &Pool,
-    metadata_providers: &MetadataProviders,
+    context: &AppContext,
     folder: &Path,
     source_id: SourceId,
     scope: ImportScope,
     candidates: Vec<ImportCandidate>,
 ) -> anyhow::Result<ImportCounts> {
     let candidates = each_path_once(candidates);
-    let saved_files = store::list_saved(db, source_id, None).await?;
+    let saved_files = store::list_saved(&context.db, source_id, None).await?;
     let mut removed = RemovedCounts::default();
 
     // Of the Media Files the Source no longer lists, only those gone from disk go: one WatchClub
@@ -154,20 +152,12 @@ pub async fn import(
             .collect();
         let gone = disk::find_missing_files(folder, no_longer_listed).await?;
         if !gone.is_empty() {
-            removed = store::delete(db, source_id, &gone).await?;
+            removed = store::delete_media_files_at_paths(context, source_id, &gone).await?;
         }
     }
 
-    let mut counts = save_candidates(
-        db,
-        metadata_providers,
-        folder,
-        source_id,
-        scope,
-        &candidates,
-        &saved_files,
-    )
-    .await?;
+    let mut counts =
+        save_candidates(context, folder, source_id, scope, &candidates, &saved_files).await?;
     counts.media_files_removed = removed.media_files;
     counts.subtitle_files_removed += removed.subtitle_files;
     Ok(counts)
@@ -178,8 +168,7 @@ pub async fn import(
 /// It leaves the Source's other Media Files alone, even those gone from disk.
 #[tracing::instrument(skip_all, fields(source.id = %source_id))]
 pub async fn import_some(
-    db: &Pool,
-    metadata_providers: &MetadataProviders,
+    context: &AppContext,
     folder: &Path,
     source_id: SourceId,
     candidates: Vec<ImportCandidate>,
@@ -192,11 +181,10 @@ pub async fn import_some(
         .iter()
         .map(|candidate| candidate.path.clone())
         .collect();
-    let saved_files = store::list_saved(db, source_id, Some(&paths)).await?;
+    let saved_files = store::list_saved(&context.db, source_id, Some(&paths)).await?;
 
     save_candidates(
-        db,
-        metadata_providers,
+        context,
         folder,
         source_id,
         ImportScope::NewAndChanged,
@@ -209,8 +197,7 @@ pub async fn import_some(
 /// Reads, matches and saves the candidates in the scope, in batches of 20, against the Media Files
 /// saved at their paths, and returns what it did.
 async fn save_candidates(
-    db: &Pool,
-    metadata_providers: &MetadataProviders,
+    context: &AppContext,
     folder: &Path,
     source_id: SourceId,
     scope: ImportScope,
@@ -222,21 +209,14 @@ async fn save_candidates(
         let mut files = Vec::with_capacity(batch.len());
         for candidate in batch {
             let saved_file = saved_files.get(&candidate.path);
-            let file = identify_candidate(
-                db,
-                metadata_providers,
-                folder,
-                scope,
-                candidate,
-                saved_file,
-                &mut counts,
-            )
-            .await;
+            let file =
+                identify_candidate(context, folder, scope, candidate, saved_file, &mut counts)
+                    .await;
             files.extend(file);
         }
 
         if !files.is_empty() {
-            counts.subtitle_files_removed += store::save(db, source_id, &files).await?;
+            counts.subtitle_files_removed += store::save(context, source_id, &files).await?;
         }
     }
     Ok(counts)
@@ -270,8 +250,7 @@ impl ImportCounts {
 /// match must survive it. A video that can't be read isn't matched, which saves the TMDB calls. A
 /// Subtitle File that can't be read is left out, so that the next import tries it again.
 async fn identify_candidate(
-    db: &Pool,
-    metadata_providers: &MetadataProviders,
+    context: &AppContext,
     folder: &Path,
     scope: ImportScope,
     candidate: &ImportCandidate,
@@ -308,7 +287,7 @@ async fn identify_candidate(
         if saved_file.is_some() {
             (FileUpdate::Changed(contents), duration)
         } else {
-            match matching::match_media(db, metadata_providers, &candidate.identity).await {
+            match matching::match_media(context, &candidate.identity).await {
                 Ok(parts) => (FileUpdate::New { contents, parts }, duration),
                 Err(error) => return skip_file(counts, candidate, "matching failed", &error),
             }

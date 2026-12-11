@@ -19,10 +19,12 @@ use uuid::Uuid;
 
 use super::{MediaFileId, disk::FileStamp};
 use crate::{
+    AppContext,
     db::{Pool, Transaction},
     domain::{
-        contents::{MediaId, MediaType, matching::MatchedPart},
+        contents::{ContentId, MediaId, MediaType, matching::MatchedPart},
         library::tracks::{HdrFormat, TextTrack, VideoContents},
+        requests,
         sources::SourceId,
     },
 };
@@ -248,8 +250,8 @@ pub(super) async fn list_saved(
 /// Deletes the Source's Media Files at the paths, with their tracks and Subtitle Files, and returns
 /// how many Media Files and Subtitle Files went. Their Parts stay, as other Sources' files can hold
 /// them.
-pub(super) async fn delete(
-    db: &Pool,
+pub(super) async fn delete_media_files_at_paths(
+    context: &AppContext,
     source_id: SourceId,
     paths: &[String],
 ) -> anyhow::Result<RemovedCounts> {
@@ -259,21 +261,33 @@ pub(super) async fn delete(
             DELETE FROM media_files
             WHERE source_id = $1 AND path = ANY($2)
             RETURNING id
+        ),
+        -- The Contents whose Parts the files held, which the delete unlinks them from: the
+        -- statement still sees the links, as its cascade only runs once it ends
+        unlinked AS (
+            SELECT DISTINCT m.content_id
+            FROM gone
+            JOIN media_file_parts f ON f.media_file_id = gone.id
+            JOIN media_parts p ON p.id = f.media_part_id
+            JOIN media m ON m.id = p.media_id
         )
         SELECT (SELECT count(*) FROM gone) AS "media_files!",
-            -- The Subtitle Files the delete takes with it: its cascade only runs once the
-            -- statement ends, so they're still there to count
+            -- The Subtitle Files the delete takes with it, still there to count as well
             (SELECT count(*) FROM subtitle_files WHERE media_file_id IN (SELECT id FROM gone))
-                AS "subtitle_files!"
+                AS "subtitle_files!",
+            (SELECT coalesce(array_agg(content_id), '{}') FROM unlinked)
+                AS "unlinked_content_ids!: Vec<ContentId>"
         "#,
         source_id as SourceId,
         paths,
     )
     .with_operation("DELETE", "media_files")
-    .fetch_one(db)
+    .fetch_one(&context.db)
     .await
     .context("failed to delete the Source's Media Files")?;
 
+    // Their Play or Request button changed: one of them may have no file left to play
+    requests::publish_availability_changes(context, &deleted.unlinked_content_ids);
     Ok(RemovedCounts {
         media_files: u64::try_from(deleted.media_files).unwrap_or(0),
         subtitle_files: u64::try_from(deleted.subtitle_files).unwrap_or(0),
@@ -287,11 +301,15 @@ pub(super) async fn delete(
 /// Two imports of the Source can run at once, and save the same files: their batches take turns,
 /// as they could otherwise change the same rows in different orders, and deadlock.
 pub(super) async fn save(
-    db: &Pool,
+    context: &AppContext,
     source_id: SourceId,
     files: &[MediaFileToSave],
 ) -> anyhow::Result<u64> {
-    let mut transaction = db.begin().await.context("failed to start a transaction")?;
+    let mut transaction = context
+        .db
+        .begin()
+        .await
+        .context("failed to start a transaction")?;
 
     // Held until the batch commits, so another batch of the Source waits for it. Unlike FOR UPDATE,
     // it doesn't hold up new rows that reference the Source, such as a Source Request, whose
@@ -330,7 +348,7 @@ pub(super) async fn save(
                 .map(move |part| (file_id, part))
         })
         .collect();
-    save_parts(&mut transaction, &new_parts).await?;
+    let saved_parts = save_parts(&mut transaction, &new_parts).await?;
     save_tracks(&mut transaction, &saved).await?;
     let subtitle_files_removed = save_subtitle_files(&mut transaction, &saved).await?;
 
@@ -338,6 +356,9 @@ pub(super) async fn save(
         .commit()
         .await
         .context("failed to save the Media Files")?;
+
+    // Their Play or Request button now offers Play
+    requests::publish_availability_changes(context, &saved_parts.content_ids_in_library);
     Ok(subtitle_files_removed)
 }
 
@@ -359,12 +380,16 @@ const FIRST_PART_NUMBER: i32 = 1;
     fields(media_file.id = %media_file_id, media.count = media_ids.len()),
 )]
 pub async fn match_by_hand(
-    db: &Pool,
+    context: &AppContext,
     media_file_id: MediaFileId,
     media_ids: &BTreeSet<MediaId>,
 ) -> Result<(), MatchByHandError> {
     let media_ids: Vec<MediaId> = media_ids.iter().copied().collect();
-    let mut transaction = db.begin().await.context("failed to start a transaction")?;
+    let mut transaction = context
+        .db
+        .begin()
+        .await
+        .context("failed to start a transaction")?;
     let media_type = lock_source_of(&mut transaction, media_file_id)
         .await?
         .ok_or(MatchByHandError::MediaFileNotFound)?;
@@ -401,25 +426,36 @@ pub async fn match_by_hand(
         .iter()
         .map(|part| (media_file_id, part))
         .collect();
-    let found = save_parts(&mut transaction, &file_parts).await?;
+    let saved_parts = save_parts(&mut transaction, &file_parts).await?;
     // A Media deleted since the check, which the file can't hold
-    if media_ids.iter().any(|media_id| !found.contains(media_id)) {
+    if media_ids
+        .iter()
+        .any(|media_id| !saved_parts.found_media.contains(media_id))
+    {
         return Err(MatchByHandError::UnsuitableMedia);
     }
-    sqlx::query!(
+    // The Contents whose Parts it held until now, which it leaves
+    let unlinked_content_ids = sqlx::query_scalar!(
         r#"
-        DELETE FROM media_file_parts
-        WHERE media_file_id = $1
-            AND media_part_id NOT IN (
-                SELECT id FROM media_parts WHERE media_id = ANY($2) AND number = $3
-            )
+        WITH unlinked AS (
+            DELETE FROM media_file_parts
+            WHERE media_file_id = $1
+                AND media_part_id NOT IN (
+                    SELECT id FROM media_parts WHERE media_id = ANY($2) AND number = $3
+                )
+            RETURNING media_part_id
+        )
+        SELECT DISTINCT m.content_id
+        FROM unlinked
+        JOIN media_parts p ON p.id = unlinked.media_part_id
+        JOIN media m ON m.id = p.media_id
         "#,
         media_file_id as MediaFileId,
         &media_ids as &[MediaId],
         FIRST_PART_NUMBER,
     )
     .with_operation("DELETE", "media_file_parts")
-    .execute(&mut transaction)
+    .fetch_all(&mut transaction)
     .await
     .context("failed to unlink the Media File from its former Parts")?;
 
@@ -427,6 +463,18 @@ pub async fn match_by_hand(
         .commit()
         .await
         .context("failed to match the Media File by hand")?;
+
+    // The Contents it plays now, and those it left, whose Play or Request button changed. A
+    // Content it still holds a Part of is in both, and hears about it once
+    let changed_content_ids: Vec<ContentId> = saved_parts
+        .content_ids_in_library
+        .iter()
+        .chain(&unlinked_content_ids)
+        .copied()
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    requests::publish_availability_changes(context, &changed_content_ids);
     // So that a wrong match can be traced back
     tracing::event!(
         name: "library.media_file.matched_by_hand",
@@ -441,18 +489,37 @@ pub async fn match_by_hand(
 /// Deletes the Media File, with its tracks and Subtitle Files. Its file stays on disk, and the next
 /// Media Import of its Source brings it back.
 #[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
-pub async fn remove(db: &Pool, media_file_id: MediaFileId) -> Result<(), RemoveMediaFileError> {
-    let mut transaction = db.begin().await.context("failed to start a transaction")?;
+pub async fn delete_media_file(
+    context: &AppContext,
+    media_file_id: MediaFileId,
+) -> Result<(), RemoveMediaFileError> {
+    let mut transaction = context
+        .db
+        .begin()
+        .await
+        .context("failed to start a transaction")?;
     lock_source_of(&mut transaction, media_file_id)
         .await?
         .ok_or(RemoveMediaFileError::MediaFileNotFound)?;
 
-    sqlx::query!(
-        "DELETE FROM media_files WHERE id = $1",
+    // The Contents whose Parts it held, which the delete unlinks it from: the statement still sees
+    // the links, as its cascade only runs once it ends
+    let unlinked_content_ids = sqlx::query_scalar!(
+        r#"
+        WITH gone AS (
+            DELETE FROM media_files WHERE id = $1
+            RETURNING id
+        )
+        SELECT DISTINCT m.content_id
+        FROM gone
+        JOIN media_file_parts f ON f.media_file_id = gone.id
+        JOIN media_parts p ON p.id = f.media_part_id
+        JOIN media m ON m.id = p.media_id
+        "#,
         media_file_id as MediaFileId,
     )
     .with_operation("DELETE", "media_files")
-    .execute(&mut transaction)
+    .fetch_all(&mut transaction)
     .await
     .context("failed to delete the Media File")?;
 
@@ -460,6 +527,9 @@ pub async fn remove(db: &Pool, media_file_id: MediaFileId) -> Result<(), RemoveM
         .commit()
         .await
         .context("failed to remove the Media File")?;
+
+    // Their Play or Request button changed: one of them may have no file left to play
+    requests::publish_availability_changes(context, &unlinked_content_ids);
     tracing::event!(
         name: "library.media_file.removed",
         Level::INFO,
@@ -629,16 +699,24 @@ async fn save_files(
     Ok(saved.into_iter().map(|row| (row.path, row.id)).collect())
 }
 
+/// What saving the Parts the Media Files hold did: the Media it found, which leave out those
+/// deleted meanwhile, and the Contents of those Media, which are in the Library.
+#[derive(Debug, Default)]
+struct SavedParts {
+    found_media: HashSet<MediaId>,
+    /// The Contents the files now hold Parts of: their Play or Request button offers Play
+    content_ids_in_library: Vec<ContentId>,
+}
+
 /// Links the Media Files to the Parts they hold, which it inserts unless they exist, besides the
 /// Parts they already hold. A Part without a name gets one that a file gives, and keeps it. The
-/// Contents that join the Library get their date. Returns the Media it found, which leave out
-/// those deleted meanwhile.
+/// Contents that join the Library get their date.
 async fn save_parts(
     transaction: &mut Transaction,
     parts: &[FilePart<'_>],
-) -> anyhow::Result<HashSet<MediaId>> {
+) -> anyhow::Result<SavedParts> {
     if parts.is_empty() {
-        return Ok(HashSet::new());
+        return Ok(SavedParts::default());
     }
     let mut file_ids = Vec::with_capacity(parts.len());
     let mut media_ids = Vec::with_capacity(parts.len());
@@ -687,8 +765,8 @@ async fn save_parts(
     // Two Sources can bring the same Media, so their imports must take it in one order, here by
     // ID, or they deadlock. The lock holds them until the transaction ends, so a Media deleted
     // meanwhile is left out of everything below, and the files don't get its Parts
-    let found = sqlx::query_scalar!(
-        "SELECT id FROM media WHERE id = ANY($1) ORDER BY id FOR KEY SHARE",
+    let locked_media = sqlx::query!(
+        "SELECT id, content_id FROM media WHERE id = ANY($1) ORDER BY id FOR KEY SHARE",
         &matched_media_ids as &[MediaId],
     )
     .with_operation("SELECT", "media")
@@ -751,7 +829,14 @@ async fn save_parts(
     .await
     .context("failed to save the Parts the Media Files hold")?;
 
-    Ok(found.into_iter().collect())
+    // Whatever the files hold a Part of is in the Library, whether it joined it just now or was
+    // already in it
+    let content_ids_in_library: HashSet<ContentId> =
+        locked_media.iter().map(|media| media.content_id).collect();
+    Ok(SavedParts {
+        found_media: locked_media.iter().map(|media| media.id).collect(),
+        content_ids_in_library: content_ids_in_library.into_iter().collect(),
+    })
 }
 
 /// Replaces the Video and Audio Tracks of the files whose video was read, and the Text Tracks in

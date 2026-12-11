@@ -4,8 +4,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    AppContext,
     domain::{contents::ContentId, requests::source_requests},
-    jobs::{Job, JobContext, JobError},
+    jobs::{Job, JobError},
 };
 
 /// The job that asks the Sources to download the Content of a new Content Request, and tries again
@@ -22,14 +23,8 @@ impl Job for SubmitContentRequest {
     /// Source Request
     const MAX_ATTEMPTS: i16 = 14;
 
-    async fn run(self, context: &JobContext) -> Result<(), JobError> {
-        source_requests::submit(
-            &context.db,
-            &context.encryption_key,
-            &context.http_client,
-            self.content_id,
-        )
-        .await?;
+    async fn run(self, context: &AppContext) -> Result<(), JobError> {
+        source_requests::submit_to_sources(context, self.content_id).await?;
         Ok(())
     }
 }

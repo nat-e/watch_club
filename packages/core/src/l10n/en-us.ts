@@ -47,6 +47,7 @@ export default {
     year: 'Year',
   },
   contents: {
+    actionOnContent: '{{action}} {{title}}',
     authors: 'Authors',
     cast: 'Cast',
     creditKinds: {
@@ -71,6 +72,7 @@ export default {
     notFound_sportsEvent: "We couldn't find this sports event.",
     notFound_tvShow: "We couldn't find this TV show.",
     originalLanguage: 'Original language: {{language}}',
+    percent: '{{percent}}%',
     play: 'Play',
     read: 'Read',
     request: 'Request',

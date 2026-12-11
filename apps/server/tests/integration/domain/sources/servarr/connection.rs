@@ -272,12 +272,11 @@ async fn blames_the_url_when_what_answers_isnt_one_of_the_apps() {
 mod test_saved_connection {
     use sqlx::PgPool;
     use watch_club::{
-        db::Pool,
+        AppContext,
         domain::sources::{
             SourceId,
             servarr::{ServarrChoices, TestSavedConnectionError},
         },
-        utils::encryption::EncryptionKey,
     };
     use watch_club_test_macros::database_test;
 
@@ -286,24 +285,15 @@ mod test_saved_connection {
         FOLDER, create_app_source, create_movies_folder, deleted_source_id,
     };
 
-    /// Tests the connection to the Source's app at `url`, with this API key, or else its saved one,
-    /// which `encryption_key` decrypts.
+    /// Tests the connection to the Source's app at `url`, with this API key, or else its saved
+    /// one, which the context's encryption key decrypts.
     async fn test_saved_connection(
-        db: &Pool,
-        encryption_key: &EncryptionKey,
+        context: &AppContext,
         id: SourceId,
         url: &str,
         api_key: Option<&str>,
     ) -> Result<ServarrChoices, TestSavedConnectionError> {
-        servarr::test_saved_connection(
-            db,
-            encryption_key,
-            &support::http_client(),
-            id,
-            url,
-            api_key.map(Into::into),
-        )
-        .await
+        servarr::test_saved_connection(context, id, url, api_key.map(Into::into)).await
     }
 
     #[database_test]
@@ -312,14 +302,9 @@ mod test_saved_connection {
         let radarr = FakeServarr::radarr().await;
         let source = create_app_source(&db, &radarr).await;
 
-        let result = test_saved_connection(
-            &db,
-            &support::encryption_key(),
-            source.id(),
-            &radarr.url(),
-            None,
-        )
-        .await;
+        let result =
+            test_saved_connection(&support::app_context(&db), source.id(), &radarr.url(), None)
+                .await;
 
         assert!(result.is_ok(), "{result:?}");
     }
@@ -331,8 +316,7 @@ mod test_saved_connection {
         let source = create_app_source(&db, &radarr).await;
 
         let result = test_saved_connection(
-            &db,
-            &support::encryption_key(),
+            &support::app_context(&db),
             source.id(),
             &radarr.url(),
             Some("wrong-key"),
@@ -356,14 +340,13 @@ mod test_saved_connection {
         let radarr = FakeServarr::radarr().await;
         let source = create_app_source(&db, &radarr).await;
 
-        let result = test_saved_connection(
-            &db,
-            &support::another_encryption_key(),
-            source.id(),
-            &radarr.url(),
-            None,
-        )
-        .await;
+        // The Source's API key was encrypted with another key, as before the host changed it
+        let context = AppContext {
+            encryption_key: support::another_encryption_key(),
+            ..support::app_context(&db)
+        };
+
+        let result = test_saved_connection(&context, source.id(), &radarr.url(), None).await;
 
         assert!(
             matches!(
@@ -385,8 +368,7 @@ mod test_saved_connection {
 
         for id in [folder.id(), deleted] {
             let result =
-                test_saved_connection(&db, &support::encryption_key(), id, &radarr.url(), None)
-                    .await;
+                test_saved_connection(&support::app_context(&db), id, &radarr.url(), None).await;
 
             assert!(
                 matches!(result, Err(TestSavedConnectionError::NotFound)),

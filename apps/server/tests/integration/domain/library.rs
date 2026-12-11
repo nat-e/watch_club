@@ -394,7 +394,7 @@ async fn pages_through_the_library_after_the_last_content_of_each_page(db: PgPoo
         ..NO_FACTS
     };
     let mut content_ids = Vec::new();
-    for external_id in 1..=61 {
+    for external_id in 1..=41 {
         content_ids.push(add_movie(&db, external_id, "Amélie", facts).await);
     }
     let newest = query(ContentType::Movie, LibrarySort::Newest);
@@ -402,7 +402,7 @@ async fn pages_through_the_library_after_the_last_content_of_each_page(db: PgPoo
     let first_page = page(&db, &newest, None).await;
     let second_page = page(&db, &newest, first_page.next_after).await;
 
-    assert_eq!(first_page.contents.len(), 60);
+    assert_eq!(first_page.contents.len(), 40);
     assert_eq!(
         first_page.next_after,
         first_page.contents.last().map(|content| content.id)
@@ -423,13 +423,13 @@ async fn pages_through_the_library_after_the_last_content_of_each_page(db: PgPoo
 #[database_test]
 async fn has_no_next_page_after_a_full_last_page(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    for external_id in 1..=60 {
+    for external_id in 1..=40 {
         add_movie(&db, external_id, "Amélie", NO_FACTS).await;
     }
 
     let page = page(&db, &query(ContentType::Movie, LibrarySort::Title), None).await;
 
-    assert_eq!(page.contents.len(), 60);
+    assert_eq!(page.contents.len(), 40);
     assert_eq!(page.next_after, None);
 }
 

@@ -37,7 +37,7 @@ use self::{
     metadata::{HardcoverId, MetadataProvider, MetadataProviders, SportarrId, TmdbId},
 };
 use super::accounts::preferences::Locale;
-use crate::db::Pool;
+use crate::AppContext;
 
 /// The time after which a view of a Content queues a job that saves it again
 const REFRESH_AFTER: SignedDuration = SignedDuration::from_hours(24);
@@ -379,11 +379,11 @@ pub async fn search(
     ),
 )]
 pub async fn get_by_external_id(
-    db: &Pool,
-    metadata_providers: &MetadataProviders,
+    context: &AppContext,
     external_content_id: ExternalContentId,
     locale: Locale,
 ) -> anyhow::Result<Option<Content>> {
+    let db = &context.db;
     if let Some(saved) = store::find_by_external_id(db, &external_content_id, locale).await? {
         if saved.refreshed_at < Timestamp::now() - REFRESH_AFTER {
             // The saved Content still shows: the next view queues its refresh again
@@ -402,7 +402,11 @@ pub async fn get_by_external_id(
         return Ok(Some(saved.content));
     }
 
-    let Some(metadata) = metadata_providers.fetch(&external_content_id).await? else {
+    let Some(metadata) = context
+        .metadata_providers
+        .fetch(&external_content_id)
+        .await?
+    else {
         return Ok(None);
     };
     store::save(db, &metadata).await?;
@@ -425,11 +429,11 @@ pub async fn get_by_external_id(
     ),
 )]
 pub async fn save_if_stale(
-    db: &Pool,
-    metadata_providers: &MetadataProviders,
+    context: &AppContext,
     external_content_id: &ExternalContentId,
     max_age: SignedDuration,
 ) -> anyhow::Result<Option<ContentId>> {
+    let db = &context.db;
     let saved = store::find_id_and_refreshed_at(db, external_content_id).await?;
     if let Some((content_id, refreshed_at)) = saved
         && refreshed_at > Timestamp::now() - max_age
@@ -439,7 +443,11 @@ pub async fn save_if_stale(
 
     // A Content its Metadata Provider no longer knows counts as missing, even when it's saved:
     // matching then goes on to the next way of finding it
-    let Some(metadata) = metadata_providers.fetch(external_content_id).await? else {
+    let Some(metadata) = context
+        .metadata_providers
+        .fetch(external_content_id)
+        .await?
+    else {
         return Ok(None);
     };
     let content_id = store::save(db, &metadata).await?;
@@ -450,16 +458,20 @@ pub async fn save_if_stale(
 /// longer knows it, such as after deleting a duplicate, the Content stays as it is. Does nothing
 /// when there's no such Content.
 #[tracing::instrument(skip_all, fields(content.id = %content_id))]
-pub async fn refresh(
-    db: &Pool,
-    metadata_providers: &MetadataProviders,
+pub async fn refresh_from_metadata_provider(
+    context: &AppContext,
     content_id: ContentId,
 ) -> anyhow::Result<()> {
+    let db = &context.db;
     let Some(external_content_id) = store::external_content_id(db, content_id).await? else {
         return Ok(());
     };
 
-    let Some(metadata) = metadata_providers.fetch(&external_content_id).await? else {
+    let Some(metadata) = context
+        .metadata_providers
+        .fetch(&external_content_id)
+        .await?
+    else {
         tracing::event!(
             name: "contents.refresh.not_found",
             Level::WARN,

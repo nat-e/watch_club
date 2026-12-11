@@ -5,6 +5,7 @@
 #![expect(clippy::unwrap_used, reason = "a failed unwrap fails the test")]
 
 mod api_client;
+mod changes;
 mod config;
 mod domain {
     mod accounts {
@@ -42,6 +43,9 @@ mod routes {
         mod list;
         mod redeem;
         mod update;
+    }
+    mod changes {
+        mod stream;
     }
     mod contents {
         mod get;

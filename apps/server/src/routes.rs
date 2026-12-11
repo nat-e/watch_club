@@ -2,6 +2,7 @@
 //! on every other path.
 
 mod auth;
+mod changes;
 mod contents;
 mod conversations;
 mod health;
@@ -28,13 +29,13 @@ use tower_http::catch_panic::CatchPanicLayer;
 use utoipa_axum::router::OpenApiRouter;
 
 use crate::{
-    ApiContext,
+    AppContext,
     error::{self, ApiError},
     observability, web,
 };
 
 /// Returns the app's routes, with the descriptions of the API's endpoints.
-pub(crate) fn routes() -> OpenApiRouter<ApiContext> {
+pub(crate) fn routes() -> OpenApiRouter<AppContext> {
     let api = OpenApiRouter::new()
         .merge(instance::routes())
         .merge(auth::routes())
@@ -43,6 +44,7 @@ pub(crate) fn routes() -> OpenApiRouter<ApiContext> {
         .merge(invitations::routes())
         .merge(password_reset::routes())
         .merge(search::routes())
+        .merge(changes::routes())
         .merge(contents::routes())
         .merge(conversations::routes())
         .merge(library::routes())
@@ -79,7 +81,7 @@ async fn unknown_endpoint() -> ApiError {
 /// Answers the requests whose method the endpoint at their path doesn't take with the API's 405,
 /// to which axum adds the `Allow` header. Goes after the endpoints, as it only reaches those
 /// already there.
-fn answer_method_not_allowed(endpoints: OpenApiRouter<ApiContext>) -> OpenApiRouter<ApiContext> {
+fn answer_method_not_allowed(endpoints: OpenApiRouter<AppContext>) -> OpenApiRouter<AppContext> {
     // `OpenApiRouter` doesn't offer it, so it goes on its axum router
     let (router, openapi) = endpoints.split_for_parts();
     let router = router.method_not_allowed_fallback(async || ApiError::MethodNotAllowed);

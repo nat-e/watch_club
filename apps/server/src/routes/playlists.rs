@@ -11,7 +11,7 @@ use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
-    ApiContext,
+    AppContext,
     db::Pool,
     domain::{
         accounts::users::{CurrentUser, UserId},
@@ -26,7 +26,7 @@ use crate::{
     routes::{Json, Path, Query},
 };
 
-pub(super) fn routes() -> OpenApiRouter<ApiContext> {
+pub(super) fn routes() -> OpenApiRouter<AppContext> {
     OpenApiRouter::new()
         .routes(routes!(list_my_playlists, create_playlist))
         .routes(routes!(rename_playlist, delete_playlist))

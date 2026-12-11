@@ -33,8 +33,8 @@ pub use self::app::{RequestedDownloads, ServarrApp, ServarrImportCandidate};
 use self::client::ServarrClient;
 use super::{Source, SourceId, SourceType, UpdateSourceError};
 use crate::{
+    AppContext,
     api_client::{ApiCredentialsError, ApiUrl, ApiUrlError, HttpClient},
-    db::Pool,
     domain::contents::{ContentType, MediaType},
     utils::{
         encryption::{EncryptedSecret, EncryptionKey},
@@ -347,15 +347,14 @@ pub enum TestSavedConnectionError {
 /// `encryption_key`, and returns it.
 #[tracing::instrument(skip_all, fields(servarr.app = configuration.app_kind().name()))]
 pub async fn create(
-    db: &Pool,
-    encryption_key: &EncryptionKey,
+    context: &AppContext,
     configuration: ServarrConfiguration,
     api_key: &SecretString,
 ) -> anyhow::Result<Source> {
     let app = configuration.app_kind();
     let common = configuration.common();
     let metadata_profile = configuration.metadata_profile();
-    let api_key = encryption_key.encrypt(api_key);
+    let api_key = context.encryption_key.encrypt(api_key);
     let id = sqlx::query_scalar!(
         r#"
         INSERT INTO sources (
@@ -378,7 +377,7 @@ pub async fn create(
         metadata_profile.map(|profile| profile.name.as_str()),
     )
     .with_operation("INSERT", "sources")
-    .fetch_one(db)
+    .fetch_one(&context.db)
     .await
     .context("failed to create the app's Source")?;
 
@@ -389,15 +388,14 @@ pub async fn create(
 /// encrypted with `encryption_key`, or keeps its saved one without, and returns it.
 #[tracing::instrument(skip_all, fields(source.id = %id))]
 pub async fn update(
-    db: &Pool,
-    encryption_key: &EncryptionKey,
+    context: &AppContext,
     id: SourceId,
     configuration: ServarrConfiguration,
     api_key: Option<&SecretString>,
 ) -> Result<Source, UpdateSourceError> {
     let common = configuration.common();
     let metadata_profile = configuration.metadata_profile();
-    let api_key = api_key.map(|api_key| encryption_key.encrypt(api_key));
+    let api_key = api_key.map(|api_key| context.encryption_key.encrypt(api_key));
     // Without a new API key, `COALESCE` keeps the one in the row as it is when Postgres writes it,
     // rather than the one the caller read before: a key that another request saved meanwhile stays
     let updated = sqlx::query!(
@@ -425,7 +423,7 @@ pub async fn update(
         metadata_profile.map(|profile| profile.name.as_str()),
     )
     .with_operation("UPDATE", "sources")
-    .execute(db)
+    .execute(&context.db)
     .await
     .context("failed to update the app's Source")?;
 
@@ -491,9 +489,7 @@ pub async fn test_connection(
 /// `api_key`, or else with the Source's saved API key, as `test_connection` does.
 #[tracing::instrument(skip_all, fields(source.id = %id))]
 pub async fn test_saved_connection(
-    db: &Pool,
-    encryption_key: &EncryptionKey,
-    http_client: &HttpClient,
+    context: &AppContext,
     id: SourceId,
     url: &str,
     api_key: Option<SecretString>,
@@ -507,7 +503,7 @@ pub async fn test_saved_connection(
         id as SourceId,
     )
     .with_operation("SELECT", "sources")
-    .fetch_optional(db)
+    .fetch_optional(&context.db)
     .await
     .context("failed to find the app's Source")?
     .ok_or(TestSavedConnectionError::NotFound)?;
@@ -518,9 +514,9 @@ pub async fn test_saved_connection(
 
     let api_key = match api_key {
         Some(api_key) => api_key,
-        None => decrypt_api_key(encryption_key, &saved.api_key_encrypted)?,
+        None => decrypt_api_key(&context.encryption_key, &saved.api_key_encrypted)?,
     };
-    Ok(test_connection(http_client, app, url, &api_key).await?)
+    Ok(test_connection(&context.http_client, app, url, &api_key).await?)
 }
 
 /// Returns the saved API key, decrypted to call the app. Refuses it when another key encrypted it,

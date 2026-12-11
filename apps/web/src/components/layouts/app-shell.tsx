@@ -35,6 +35,7 @@ import {
   SidebarProvider,
   useSidebar,
 } from '@/components/ui/sidebar';
+import {useChangesStream} from '@/lib/changes';
 
 /**
  * The frame of the pages for signed-in Users: a sidebar with the navigation and their menu, beside
@@ -44,6 +45,7 @@ import {
 export function AppShell({children}: {children: ReactNode}) {
   const {data: user} = useSuspenseQuery(currentUserQuery);
   const router = useRouter();
+  useChangesStream();
   const isSignedIn = user !== null;
   // Once nobody is signed in, however the session ended, running `beforeLoad` again sends the
   // visitor to sign in

@@ -119,12 +119,15 @@ export function useAddedBy(): (item: api.PlaylistItem) => string {
       : t($ => $.core.playlists.addedBy, {name: addedBy.username});
 }
 
-/** Returns the facts a Playlist's row shows under a Content's title: its year and its type. */
-export function usePlaylistContentFacts(): (content: api.PlaylistContent) => string {
+/**
+ * Returns a function that writes the details a Playlist's row shows under a Content's title: its
+ * year and its type.
+ */
+export function useFormatPlaylistContentDetails(): (content: api.PlaylistContent) => string {
   const contentTypeNames = useContentTypeNames();
   return content =>
     [content.release_date?.slice(0, 4), contentTypeNames[content.content_type]]
-      .filter(fact => fact !== undefined)
+      .filter(detail => detail !== undefined)
       .join(' · ');
 }
 

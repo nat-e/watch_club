@@ -4,9 +4,11 @@
 
 use std::fs;
 
+use futures_util::StreamExt as _;
 use sqlx::PgPool;
 use tempfile::TempDir;
 use watch_club::{
+    changes::Change,
     db::Pool,
     domain::{
         accounts::{preferences::Locale, users::CurrentUser},
@@ -90,12 +92,12 @@ async fn create_sports_event(db: &Pool) -> ContentId {
     .await
 }
 
-/// Returns what the Content's page offers the User.
+/// Returns what the Content's Play or Request button offers the User.
 async fn availability(db: &Pool, user: &CurrentUser, content_id: ContentId) -> Availability {
-    requests::availability(db, user.id, content_id)
+    let mut availabilities = requests::availability_by_content(db, user.id, &[content_id])
         .await
-        .unwrap()
-        .unwrap()
+        .unwrap();
+    availabilities.remove(&content_id).unwrap()
 }
 
 /// Returns what the Content's page shows the User who follows its Content Request.
@@ -107,30 +109,28 @@ async fn status(db: &Pool, user: &CurrentUser, content_id: ContentId) -> Content
 }
 
 async fn request(db: &Pool, user: &CurrentUser, content_id: ContentId) {
-    requests::request_content(db, user.id, content_id)
+    requests::request_content(&support::app_context(db), user.id, content_id)
         .await
         .unwrap();
 }
 
 async fn run_jobs(db: &Pool) {
-    jobs::run_available(&support::job_context(db))
+    jobs::run_due_jobs_until_idle(&support::app_context(db))
         .await
         .unwrap();
 }
 
-async fn refresh(db: &Pool) {
-    refresh_with(db, &support::unreachable_metadata_providers()).await;
+async fn sync_with_sources(db: &Pool) {
+    sync_with_sources_using(db, &support::unreachable_metadata_providers()).await;
 }
 
 /// Brings the Content Requests up to date, finding the Content of the files it brings in at these
 /// Metadata Providers.
-async fn refresh_with(db: &Pool, metadata_providers: &MetadataProviders) {
-    requests::refresh(
+async fn sync_with_sources_using(db: &Pool, metadata_providers: &MetadataProviders) {
+    requests::sync_content_requests_with_sources(&support::app_context_with(
         db,
-        metadata_providers,
-        &support::encryption_key(),
-        &support::http_client(),
-    )
+        metadata_providers.clone(),
+    ))
     .await
     .unwrap();
 }
@@ -186,7 +186,7 @@ async fn request_amelie_from_radarr(db: &Pool, user: &CurrentUser) -> (ContentId
     (content_id, radarr)
 }
 
-mod availability {
+mod availability_by_content {
     use super::*;
 
     #[database_test]
@@ -252,6 +252,36 @@ mod availability {
             availability(&db, &user, content_id).await,
             Availability::Requestable
         );
+    }
+
+    #[database_test]
+    async fn reads_what_several_contents_offer_at_once(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let user = support::create_user(&db, "remy").await;
+        let requested_id = create_amelie(&db).await;
+        let in_library_id = create_frankenstein(&db).await;
+        support::add_to_library(&db, in_library_id).await;
+        let requestable_id =
+            support::create_content(&db, ContentType::Movie, "68", "Brazil", None).await;
+        request(&db, &user, requested_id).await;
+
+        let availabilities = requests::availability_by_content(
+            &db,
+            user.id,
+            &[requested_id, in_library_id, requestable_id],
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(availabilities.len(), 3);
+        assert_eq!(
+            availabilities[&requested_id],
+            Availability::Requested {
+                status: ContentRequestStatus::Searching,
+            }
+        );
+        assert_eq!(availabilities[&in_library_id], Availability::InLibrary);
+        assert_eq!(availabilities[&requestable_id], Availability::Requestable);
     }
 
     #[database_test]
@@ -329,11 +359,34 @@ mod request_content {
 
         request(&db, &user, content_id).await;
         let before = requests::count_unseen(&db, user.id).await.unwrap();
-        requests::mark_seen(&db, user.id).await.unwrap();
+        requests::mark_content_requests_seen(&support::app_context(&db), user.id)
+            .await
+            .unwrap();
         let after = requests::count_unseen(&db, user.id).await.unwrap();
 
         assert_eq!((before, after), (1, 0));
         assert_eq!(requests::count_unseen(&db, requester.id).await.unwrap(), 1);
+    }
+
+    #[database_test]
+    async fn tells_the_users_apps_what_the_content_offers_now(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let context = support::app_context(&db);
+        let user = support::create_user(&db, "remy").await;
+        let content_id = create_amelie(&db).await;
+        let mut changes = Box::pin(context.changes.subscribe(&user));
+
+        requests::request_content(&context, user.id, content_id)
+            .await
+            .unwrap();
+        requests::stop_getting_notified(&context, user.id, content_id)
+            .await
+            .unwrap();
+
+        // Requesting, then stopping, changes what their Play or Request button offers
+        let change = Change::Availability { content_id };
+        assert_eq!(changes.next().await, Some(change));
+        assert_eq!(changes.next().await, Some(change));
     }
 
     #[database_test]
@@ -345,7 +398,8 @@ mod request_content {
         let sports_event_id = create_sports_event(&db).await;
 
         for content_id in [movie_id, sports_event_id] {
-            let result = requests::request_content(&db, user.id, content_id).await;
+            let result =
+                requests::request_content(&support::app_context(&db), user.id, content_id).await;
 
             assert!(
                 matches!(result, Err(RequestContentError::NotRequestable)),
@@ -355,7 +409,7 @@ mod request_content {
     }
 }
 
-mod submit {
+mod submit_to_sources {
     use super::*;
 
     #[database_test]
@@ -507,7 +561,7 @@ mod submit {
     }
 }
 
-mod refresh {
+mod sync_content_requests_with_sources {
     use super::*;
 
     /// The path of Amélie's file, relative to the Radarr Source's root folder
@@ -524,14 +578,9 @@ mod refresh {
         let configuration = radarr
             .source_configuration_in(folder.path().to_str().unwrap())
             .await;
-        sources::servarr::create(
-            db,
-            &support::encryption_key(),
-            configuration,
-            &radarr.api_key(),
-        )
-        .await
-        .unwrap();
+        sources::servarr::create(&support::app_context(db), configuration, &radarr.api_key())
+            .await
+            .unwrap();
         radarr.answer_movie_lookup(TMDB_ID, None).await;
         radarr.accept_new_movies(MOVIE_ID).await;
         let content_id = create_amelie(db).await;
@@ -572,11 +621,35 @@ mod refresh {
             .answer_queue(vec![queue_entry(MOVIE_ID, "downloading", 480)])
             .await;
 
-        refresh(&db).await;
+        sync_with_sources(&db).await;
 
         assert_eq!(
             status(&db, &user, content_id).await,
             ContentRequestStatus::Downloading { percent: 52 }
+        );
+    }
+
+    #[database_test]
+    async fn tells_every_app_that_a_download_moved_on(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let context = support::app_context(&db);
+        let user = support::create_user(&db, "remy").await;
+        let onlooker = support::create_user(&db, "colette").await;
+        let (content_id, radarr) = request_amelie_from_radarr(&db, &user).await;
+        radarr.answer_movie_files(&[]).await;
+        radarr
+            .answer_queue(vec![queue_entry(MOVIE_ID, "downloading", 480)])
+            .await;
+        // A User who doesn't follow the Content Request: every app reloads what it shows of it
+        let mut changes = Box::pin(context.changes.subscribe(&onlooker));
+
+        requests::sync_content_requests_with_sources(&context)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            changes.next().await,
+            Some(Change::Availability { content_id })
         );
     }
 
@@ -589,13 +662,13 @@ mod refresh {
         radarr
             .answer_queue(vec![queue_entry(MOVIE_ID, "downloading", 480)])
             .await;
-        refresh(&db).await;
+        sync_with_sources(&db).await;
         // Radarr lost its download client for a moment
         radarr.server.reset().await;
         radarr.answer_movie_files(&[]).await;
         radarr.answer_queue(vec![]).await;
 
-        refresh(&db).await;
+        sync_with_sources(&db).await;
 
         assert_eq!(
             status(&db, &user, content_id).await,
@@ -609,7 +682,7 @@ mod refresh {
         let radarr = FakeServarr::radarr().await;
         support::create_app_source(&db, &radarr).await;
 
-        refresh(&db).await;
+        sync_with_sources(&db).await;
 
         let calls = radarr.server.received_requests().await.unwrap();
         assert!(calls.is_empty(), "{calls:?}");
@@ -628,7 +701,7 @@ mod refresh {
         fs::copy(videos::short(), file).unwrap();
         finish_downloading_amelie(&radarr).await;
 
-        refresh_with(&db, &tmdb.metadata_providers()).await;
+        sync_with_sources_using(&db, &tmdb.metadata_providers()).await;
 
         assert_eq!(
             availability(&db, &user, content_id).await,
@@ -650,8 +723,8 @@ mod refresh {
         let (content_id, radarr) = request_amelie_from_radarr_in(&db, &user, &folder).await;
         finish_downloading_amelie(&radarr).await;
 
-        refresh(&db).await;
-        refresh(&db).await;
+        sync_with_sources(&db).await;
+        sync_with_sources(&db).await;
 
         assert_eq!(
             status(&db, &user, content_id).await,
@@ -676,8 +749,7 @@ mod refresh {
             .source_configuration_in(folder.path().to_str().unwrap())
             .await;
         sources::servarr::create(
-            &db,
-            &support::encryption_key(),
+            &support::app_context(&db),
             configuration,
             &chaptarr.api_key(),
         )
@@ -723,7 +795,7 @@ mod refresh {
             )
             .await;
 
-        refresh_with(&db, &hardcover.metadata_providers()).await;
+        sync_with_sources_using(&db, &hardcover.metadata_providers()).await;
 
         for content_id in content_ids {
             assert_eq!(
@@ -756,14 +828,9 @@ mod refresh {
         let configuration = sonarr
             .source_configuration_in(folder.path().to_str().unwrap())
             .await;
-        sources::servarr::create(
-            &db,
-            &support::encryption_key(),
-            configuration,
-            &sonarr.api_key(),
-        )
-        .await
-        .unwrap();
+        sources::servarr::create(&support::app_context(&db), configuration, &sonarr.api_key())
+            .await
+            .unwrap();
         sonarr.answer_series_lookup(CHERNOBYL_TMDB_ID, None).await;
         sonarr.accept_new_series(SERIES_ID).await;
         sonarr.accept_commands().await;
@@ -806,7 +873,7 @@ mod refresh {
             )])
             .await;
 
-        refresh(&db).await;
+        sync_with_sources(&db).await;
 
         assert_eq!(
             availability(&db, &user, content_id).await,
@@ -837,7 +904,7 @@ mod refresh {
             .answer_episodes(SERIES_ID, episodes_with_files(5))
             .await;
 
-        refresh(&db).await;
+        sync_with_sources(&db).await;
 
         let my_requests = requests::list_for_user(&db, user.id, Locale::EnUs)
             .await
@@ -874,12 +941,14 @@ mod refresh {
         request(&db, &requester, content_id).await;
         request(&db, &subscriber, content_id).await;
         for user in [&requester, &subscriber] {
-            requests::mark_seen(&db, user.id).await.unwrap();
+            requests::mark_content_requests_seen(&support::app_context(&db), user.id)
+                .await
+                .unwrap();
         }
         support::add_to_library(&db, content_id).await;
         support::finish_download(&db, content_id).await;
 
-        refresh(&db).await;
+        sync_with_sources(&db).await;
 
         for user in [&requester, &subscriber] {
             assert_eq!(requests::count_unseen(&db, user.id).await.unwrap(), 1);
@@ -901,7 +970,7 @@ mod refresh {
         // From a folder, which no Source Request asked for
         support::add_to_library(&db, content_id).await;
 
-        refresh(&db).await;
+        sync_with_sources(&db).await;
 
         let my_requests = requests::list_for_user(&db, user.id, Locale::EnUs)
             .await
@@ -949,7 +1018,7 @@ mod my_requests {
         }
         support::add_to_library(&db, content_ids[0]).await;
         support::finish_download(&db, content_ids[0]).await;
-        refresh(&db).await;
+        sync_with_sources(&db).await;
 
         let my_requests = list(&db, &user).await;
 
@@ -965,7 +1034,9 @@ mod my_requests {
         let user = support::create_user(&db, "remy").await;
         let alien = support::create_content(&db, ContentType::Movie, "1", "Alien", None).await;
         request(&db, &user, alien).await;
-        requests::mark_seen(&db, user.id).await.unwrap();
+        requests::mark_content_requests_seen(&support::app_context(&db), user.id)
+            .await
+            .unwrap();
         let brazil = support::create_content(&db, ContentType::Movie, "2", "Brazil", None).await;
         request(&db, &user, brazil).await;
 
@@ -987,9 +1058,11 @@ mod my_requests {
         request(&db, &user, content_id).await;
         support::add_to_library(&db, content_id).await;
         support::finish_download(&db, content_id).await;
-        refresh(&db).await;
+        sync_with_sources(&db).await;
 
-        requests::mark_seen(&db, user.id).await.unwrap();
+        requests::mark_content_requests_seen(&support::app_context(&db), user.id)
+            .await
+            .unwrap();
 
         assert_eq!(requests::count_unseen(&db, user.id).await.unwrap(), 0);
         assert!(!list(&db, &user).await.ready[0].is_unseen);
@@ -1004,7 +1077,7 @@ mod my_requests {
         request(&db, &requester, content_id).await;
         request(&db, &subscriber, content_id).await;
 
-        requests::stop_getting_notified(&db, requester.id, content_id)
+        requests::stop_getting_notified(&support::app_context(&db), requester.id, content_id)
             .await
             .unwrap();
 

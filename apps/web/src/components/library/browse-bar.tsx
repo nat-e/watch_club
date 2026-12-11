@@ -3,7 +3,7 @@ import {RadioGroup} from '@base-ui/react/radio-group';
 import {useQuery} from '@tanstack/react-query';
 import type {FilterChoices, LibrarySort} from '@watchclub/api';
 import {useGenreNames} from '@watchclub/core/contents/content';
-import {languageFacts} from '@watchclub/core/l10n';
+import {languageLabel} from '@watchclub/core/l10n';
 import {
   type BrowseQuery,
   changeContentType,
@@ -290,7 +290,7 @@ function FilterChoiceGroups({
       {choices.original_languages.length > 0 && (
         <ChoiceGroup label={t($ => $.core.browse.originalLanguage)}>
           {choices.original_languages.map(code => {
-            const language = languageFacts(code, i18n.language);
+            const language = languageLabel(code, i18n.language);
             return (
               <ChoiceChip
                 key={code}

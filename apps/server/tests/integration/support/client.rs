@@ -1,6 +1,6 @@
 //! A client for the API's tests, which sends requests to the app's router without a server.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, time::Duration};
 
 use axum::{
     Router,
@@ -15,12 +15,12 @@ use http_body_util::BodyExt;
 use serde_json::Value;
 use tower::ServiceExt;
 use watch_club::{
-    ApiContext, AppsSentry,
+    AppContext, AppsSentry,
     db::Pool,
     domain::{accounts::users::CurrentUser, contents::metadata::MetadataProviders},
 };
 
-use super::{PASSWORD, encryption_key, http_client, unreachable_metadata_providers};
+use super::{PASSWORD, app_context};
 
 /// A browser or app calling the API. Like a browser, it keeps the cookies the API sets; like an
 /// app, it can send a session token instead. A clone sends the same cookies and token, as if
@@ -32,22 +32,8 @@ pub struct Client {
     headers: HeaderMap,
 }
 
-/// Returns the context of an app with the default settings, whose calls to the Metadata Providers
-/// fail, and which encrypts with the tests' `ENCRYPTION_KEY`.
-fn default_context(db: &Pool) -> ApiContext {
-    ApiContext {
-        db: db.clone(),
-        instance_name: "WatchClub".into(),
-        apps_sentry: AppsSentry {
-            web_dsn: None,
-            mobile_dsn: None,
-            environment: "production".into(),
-        },
-        metadata_providers: unreachable_metadata_providers(),
-        encryption_key: encryption_key(),
-        http_client: http_client(),
-    }
-}
+/// The time a test waits for an event of an open stream before it gives up
+const EVENT_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The API's answer to a request.
 #[derive(Debug)]
@@ -61,34 +47,35 @@ pub struct Response {
 impl Client {
     /// Calls an app whose calls to the Metadata Providers fail, as nothing answers them.
     pub fn new(db: &Pool) -> Self {
-        Self::with_context(default_context(db))
+        Self::with_context(app_context(db))
     }
 
     /// Calls an app that calls these Metadata Providers, such as a `FakeTmdb`'s.
     pub fn with_metadata_providers(db: &Pool, metadata_providers: MetadataProviders) -> Self {
-        Self::with_context(ApiContext {
+        Self::with_context(AppContext {
             metadata_providers,
-            ..default_context(db)
+            ..app_context(db)
         })
     }
 
     /// Calls an app whose host named the Instance.
     pub fn with_instance_name(db: &Pool, instance_name: &str) -> Self {
-        Self::with_context(ApiContext {
+        Self::with_context(AppContext {
             instance_name: instance_name.into(),
-            ..default_context(db)
+            ..app_context(db)
         })
     }
 
     /// Calls an app whose host set these Sentry settings for the apps.
     pub fn with_apps_sentry(db: &Pool, apps_sentry: AppsSentry) -> Self {
-        Self::with_context(ApiContext {
+        Self::with_context(AppContext {
             apps_sentry,
-            ..default_context(db)
+            ..app_context(db)
         })
     }
 
-    fn with_context(context: ApiContext) -> Self {
+    /// Calls an app that runs with this context, such as one whose changes a test watches.
+    pub fn with_context(context: AppContext) -> Self {
         Self {
             router: watch_club::router(context),
             cookies: BTreeMap::new(),
@@ -142,31 +129,24 @@ impl Client {
         self.headers.insert(AUTHORIZATION, authorization);
     }
 
-    async fn send(&mut self, method: Method, uri: &str, body: Option<Value>) -> Response {
-        let mut request = Request::builder().method(method).uri(uri);
-        for (name, value) in &self.headers {
-            request = request.header(name, value);
+    /// Opens a stream the API keeps open, such as the changes stream, whose events the test reads
+    /// one by one. Unlike the other requests, it doesn't wait for the body.
+    pub async fn open_stream(&self, uri: &str) -> EventStream {
+        let request = self.build_request(Method::GET, uri, None);
+        let response = self.router.clone().oneshot(request).await.unwrap();
+        EventStream {
+            status: response.status(),
+            headers: response.headers().clone(),
+            body: response.into_body(),
+            unread: String::new(),
         }
-        if !self.cookies.is_empty() {
-            let cookies: Vec<_> = self
-                .cookies
-                .iter()
-                .map(|(name, value)| format!("{name}={value}"))
-                .collect();
-            request = request.header(COOKIE, cookies.join("; "));
-        }
-        let body = match body {
-            Some(json) => {
-                request = request.header(CONTENT_TYPE, "application/json");
-                Body::from(json.to_string())
-            }
-            None => Body::empty(),
-        };
+    }
 
+    async fn send(&mut self, method: Method, uri: &str, body: Option<Value>) -> Response {
         let response = self
             .router
             .clone()
-            .oneshot(request.body(body).unwrap())
+            .oneshot(self.build_request(method, uri, body))
             .await
             .unwrap();
 
@@ -194,5 +174,65 @@ impl Client {
             headers,
             body,
         }
+    }
+
+    /// Returns the request to send, with the client's headers and cookies.
+    fn build_request(&self, method: Method, uri: &str, body: Option<Value>) -> Request<Body> {
+        let mut request = Request::builder().method(method).uri(uri);
+        for (name, value) in &self.headers {
+            request = request.header(name, value);
+        }
+        if !self.cookies.is_empty() {
+            let cookies: Vec<_> = self
+                .cookies
+                .iter()
+                .map(|(name, value)| format!("{name}={value}"))
+                .collect();
+            request = request.header(COOKIE, cookies.join("; "));
+        }
+        let body = match body {
+            Some(json) => {
+                request = request.header(CONTENT_TYPE, "application/json");
+                Body::from(json.to_string())
+            }
+            None => Body::empty(),
+        };
+        request.body(body).unwrap()
+    }
+}
+
+/// A stream of Server-Sent Events the API keeps open, with the response that opened it.
+pub struct EventStream {
+    pub status: StatusCode,
+    pub headers: HeaderMap,
+    body: Body,
+    /// What came in after the last event read
+    unread: String,
+}
+
+impl EventStream {
+    /// Returns the next event, as its lines, or None once the stream ends. Panics when nothing
+    /// comes within `EVENT_TIMEOUT`, rather than let the test hang.
+    pub async fn next_event(&mut self) -> Option<String> {
+        loop {
+            if let Some(event) = self.take_event() {
+                return Some(event);
+            }
+
+            let frame = tokio::time::timeout(EVENT_TIMEOUT, self.body.frame())
+                .await
+                .expect("the stream sent nothing");
+            let frame = frame?.unwrap();
+            let data = frame.into_data().expect("a stream only sends data");
+            self.unread.push_str(str::from_utf8(&data).unwrap());
+        }
+    }
+
+    /// Takes the first whole event out of what came in, if there's one.
+    fn take_event(&mut self) -> Option<String> {
+        let end = self.unread.find("\n\n")?;
+        let event = self.unread[..end].to_owned();
+        self.unread.drain(..end + 2);
+        Some(event)
     }
 }

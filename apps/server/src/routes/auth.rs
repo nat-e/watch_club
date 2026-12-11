@@ -13,15 +13,14 @@ use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
-    ApiContext,
+    AppContext,
     auth::SessionCookie,
-    db::Pool,
     domain::accounts::sessions::{self, SessionToken, SignInError},
     error::{self, ApiError, ErrorBody},
     routes::{Json, me::CurrentUserResponse},
 };
 
-pub(super) fn routes() -> OpenApiRouter<ApiContext> {
+pub(super) fn routes() -> OpenApiRouter<AppContext> {
     OpenApiRouter::new()
         .routes(routes!(login))
         .routes(routes!(login_token))
@@ -39,11 +38,12 @@ pub(super) fn routes() -> OpenApiRouter<ApiContext> {
     ),
 )]
 async fn login(
-    State(db): State<Pool>,
+    State(context): State<AppContext>,
     cookie: SessionCookie,
     Json(credentials): Json<LoginRequest>,
 ) -> Result<(CookieJar, Json<CurrentUserResponse>), LoginRequestError> {
-    let (user, token) = sessions::sign_in(&db, &credentials.username, credentials.password).await?;
+    let (user, token) =
+        sessions::sign_in(&context, &credentials.username, credentials.password).await?;
     Ok((cookie.set(&token), Json(user.into())))
 }
 
@@ -97,10 +97,11 @@ impl IntoResponse for LoginRequestError {
     ),
 )]
 async fn login_token(
-    State(db): State<Pool>,
+    State(context): State<AppContext>,
     Json(credentials): Json<LoginRequest>,
 ) -> Result<(StatusCode, Json<LoginTokenResponse>), LoginRequestError> {
-    let (user, token) = sessions::sign_in(&db, &credentials.username, credentials.password).await?;
+    let (user, token) =
+        sessions::sign_in(&context, &credentials.username, credentials.password).await?;
     let session = LoginTokenResponse {
         token: token.encode(),
         user: user.into(),
@@ -125,12 +126,12 @@ struct LoginTokenResponse {
     security((), ("session_cookie" = []), ("session_token" = [])),
 )]
 async fn logout(
-    State(db): State<Pool>,
+    State(context): State<AppContext>,
     token: Option<SessionToken>,
     cookie: SessionCookie,
 ) -> Result<(StatusCode, CookieJar), ApiError> {
     if let Some(token) = token {
-        sessions::sign_out(&db, &token).await?;
+        sessions::sign_out(&context, &token).await?;
     }
     Ok((StatusCode::NO_CONTENT, cookie.remove()))
 }

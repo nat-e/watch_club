@@ -6,7 +6,7 @@ use utoipa::{IntoParams, OpenApi};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
-    ApiContext,
+    AppContext,
     db::Pool,
     domain::{
         accounts::users::CurrentUser,
@@ -18,7 +18,7 @@ use crate::{
 };
 
 /// Returns Browse's routes, with the schemas their parameters use.
-pub(super) fn routes() -> OpenApiRouter<ApiContext> {
+pub(super) fn routes() -> OpenApiRouter<AppContext> {
     OpenApiRouter::with_openapi(LibrarySchemas::openapi())
         .routes(routes!(browse))
         .routes(routes!(list_filter_choices))

@@ -5,11 +5,12 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    AppContext,
     domain::{
         library::media_files::ImportScope,
         sources::{SourceId, media_imports},
     },
-    jobs::{Job, JobContext, JobError},
+    jobs::{Job, JobError},
 };
 
 /// The import of a Source's files in the scope, which brings them in as Media Files.
@@ -26,16 +27,8 @@ impl Job for ImportMediaFiles {
     /// Trying again would start the import over, which the next scheduled one does anyway
     const MAX_ATTEMPTS: i16 = 1;
 
-    async fn run(self, context: &JobContext) -> Result<(), JobError> {
-        media_imports::run(
-            &context.db,
-            &context.metadata_providers,
-            &context.encryption_key,
-            &context.http_client,
-            self.source_id,
-            self.scope,
-        )
-        .await?;
+    async fn run(self, context: &AppContext) -> Result<(), JobError> {
+        media_imports::run(context, self.source_id, self.scope).await?;
         Ok(())
     }
 }

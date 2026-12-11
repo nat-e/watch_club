@@ -11,14 +11,14 @@ use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
-    ApiContext,
+    AppContext,
     db::Pool,
     domain::accounts::users::{self, Password, ResetPasswordError},
     error::{self, ApiError, ErrorBody},
     routes::{Json, Query, users::ApiPasswordError},
 };
 
-pub(super) fn routes() -> OpenApiRouter<ApiContext> {
+pub(super) fn routes() -> OpenApiRouter<AppContext> {
     OpenApiRouter::new().routes(routes!(check_password_reset_link, reset_password))
 }
 
@@ -66,11 +66,11 @@ struct PasswordResetLinkCheck {
     ),
 )]
 async fn reset_password(
-    State(db): State<Pool>,
+    State(context): State<AppContext>,
     Json(request): Json<ResetPasswordRequest>,
 ) -> Result<StatusCode, ResetPasswordRequestError> {
     let password = Password::parse(request.password).map_err(ApiPasswordError::from)?;
-    users::reset_password(&db, &request.token, password).await?;
+    users::reset_password(&context, &request.token, password).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

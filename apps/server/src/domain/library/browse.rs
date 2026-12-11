@@ -21,7 +21,7 @@ use crate::{
 };
 
 /// The most Contents a page holds
-const PAGE_SIZE: usize = 60;
+const PAGE_SIZE: usize = 40;
 
 /// The orders Browse shows the Library in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, ToSchema)]
@@ -89,7 +89,7 @@ pub struct LibraryContent {
     pub original_language: Option<String>,
 }
 
-/// A page of Browse: 60 Contents at most.
+/// A page of Browse: 40 Contents at most.
 #[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
 pub struct LibraryPage {
     pub contents: Vec<LibraryContent>,

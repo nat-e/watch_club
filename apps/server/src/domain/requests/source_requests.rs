@@ -15,10 +15,10 @@ use sqlx_otel::QueryAnnotateExt;
 use tracing::Level;
 
 use crate::{
-    api_client::HttpClient,
+    AppContext,
     db::Pool,
     domain::{
-        contents::{ContentId, ExternalContentId, metadata::MetadataProviders},
+        contents::{ContentId, ExternalContentId},
         sources::{
             SourceId, SourceType, media_imports,
             servarr::{
@@ -26,7 +26,6 @@ use crate::{
             },
         },
     },
-    utils::encryption::EncryptionKey,
 };
 
 /// The kind of a Download State, as the database stores it, beside how much is downloaded.
@@ -46,13 +45,12 @@ pub enum DownloadStateKind {
 /// Show, or a Chaptarr that prepares the Book's author, the others go on, and it fails, so that its job tries the Sources without a
 /// Source Request again later.
 #[tracing::instrument(skip_all, fields(content.id = %content_id))]
-pub(super) async fn submit(
-    db: &Pool,
-    encryption_key: &EncryptionKey,
-    http_client: &HttpClient,
+pub(super) async fn submit_to_sources(
+    context: &AppContext,
     content_id: ContentId,
 ) -> anyhow::Result<()> {
-    let content = sqlx::query!(
+    let db = &context.db;
+    let requested_content = sqlx::query!(
         r#"
         SELECT c.content_type, c.main_external_id, c.original_title
         FROM content_requests r
@@ -66,14 +64,16 @@ pub(super) async fn submit(
     .await
     .context("failed to find the Content Request to submit")?;
     // Nothing to submit: its Content was deleted meanwhile
-    let Some(content) = content else {
+    let Some(requested_content) = requested_content else {
         return Ok(());
     };
-    let Some(app) = ServarrAppKind::downloader_of_requested(content.content_type) else {
+    let Some(app) = ServarrAppKind::downloader_of_requested(requested_content.content_type) else {
         bail!("no app downloads requested Content of this type");
     };
-    let external_content_id =
-        ExternalContentId::from_saved(content.content_type, &content.main_external_id)?;
+    let external_content_id = ExternalContentId::from_saved(
+        requested_content.content_type,
+        &requested_content.main_external_id,
+    )?;
 
     let source_ids = sqlx::query_scalar!(
         r#"
@@ -95,15 +95,16 @@ pub(super) async fn submit(
 
     let mut failed_count = 0;
     for source_id in source_ids {
-        let requested = async {
+        let submitted_download = async {
             let servarr_app =
-                ServarrApp::connect(db, encryption_key, http_client, source_id).await?;
+                ServarrApp::connect(db, &context.encryption_key, &context.http_client, source_id)
+                    .await?;
             servarr_app
-                .request_download(&external_content_id, &content.original_title)
+                .request_download(&external_content_id, &requested_content.original_title)
                 .await
         }
         .await;
-        match requested {
+        match submitted_download {
             Ok(item_id) => insert(db, content_id, source_id, item_id).await?,
             Err(error) => {
                 failed_count += 1;
@@ -133,12 +134,8 @@ pub(super) async fn submit(
 /// refresh, or to the Source's next Media Import once the Source Request is Downloaded, as it isn't
 /// followed anymore.
 #[tracing::instrument(skip_all)]
-pub(super) async fn follow(
-    db: &Pool,
-    metadata_providers: &MetadataProviders,
-    encryption_key: &EncryptionKey,
-    http_client: &HttpClient,
-) -> anyhow::Result<()> {
+pub(super) async fn follow_downloads(context: &AppContext) -> anyhow::Result<()> {
+    let db = &context.db;
     let to_follow = sqlx::query!(
         r#"
         SELECT s.content_id, s.source_id, s.item_id, s.download_state, s.downloaded_percent
@@ -161,7 +158,8 @@ pub(super) async fn follow(
             .collect();
         let shown = async {
             let servarr_app =
-                ServarrApp::connect(db, encryption_key, http_client, source_id).await?;
+                ServarrApp::connect(db, &context.encryption_key, &context.http_client, source_id)
+                    .await?;
             let shown = servarr_app.check_downloads(&item_ids).await?;
             anyhow::Ok((servarr_app, shown))
         }
@@ -182,6 +180,7 @@ pub(super) async fn follow(
 
         // Saved first, so that an import that fails, or that outlasts the refresh's job, isn't
         // tried again once Downloaded: a Downloaded Source Request isn't followed anymore
+        let mut moved_on_content_ids = Vec::new();
         for source_request in source_requests {
             let saved = saved_download_state(
                 source_request.download_state,
@@ -193,16 +192,15 @@ pub(super) async fn follow(
             };
             if Some(shown) != saved {
                 save(db, source_request.content_id, source_id, shown).await?;
+                moved_on_content_ids.push(source_request.content_id);
             }
         }
 
-        let imported = media_imports::import_downloaded_files(
-            db,
-            metadata_providers,
-            &servarr_app,
-            candidates,
-        )
-        .await;
+        // Their Content Request Status, or how much is downloaded, changed
+        super::publish_availability_changes(context, &moved_on_content_ids);
+
+        let imported =
+            media_imports::import_downloaded_files(context, &servarr_app, candidates).await;
         if let Err(error) = imported {
             tracing::event!(
                 name: "requests.import_failed",
@@ -222,6 +220,11 @@ pub(super) async fn furthest_downloads(
     db: &Pool,
     content_ids: &[ContentId],
 ) -> anyhow::Result<HashMap<ContentId, DownloadState>> {
+    // Screens where nobody follows a Content Request, such as Browse's posters, ask about none
+    if content_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+
     let rows = sqlx::query!(
         r#"
         SELECT content_id, download_state AS "download_state!", downloaded_percent

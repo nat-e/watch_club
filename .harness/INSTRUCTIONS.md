@@ -44,7 +44,8 @@
 ## Coding Style
 
 - Prefer explicit, easy to understand code to compact code.
-- Use descriptive classes, functions, arguments and variable names.
+- Name functions so that `module::function` (or `Type::method`) alone tells a reader what it does and why it exists, without reading its body or its callers. Use a verb and its object, such as `requests::availability_by_content`, not a bare noun such as `availabilities` or a vague verb such as `refresh`.
+- Name variables, constants, fields and parameters after what they hold, so a reader understands them without reading how they're computed: `unlinked_content_ids`, not `ids` or `result`. Booleans read as a question (`is_in_library`), and constants say what they limit (`MAX_CONTENTS_PER_AVAILABILITY_CALL`). Short names are fine only in tiny closures and loops, or by convention (`tx`, `db`, `t`).
 - Use white space judiciously: separate the major blocks of a function with blank lines, like paragraphs, so the reader sees its steps, such as checks, work and result. Start a block with a short comment when its purpose isn't obvious.
 
 ### Comments

@@ -49,6 +49,7 @@ export default {
     year: 'Année',
   },
   contents: {
+    actionOnContent: '{{action}} {{title}}',
     authors: 'Auteurs',
     cast: 'Casting',
     creditKinds: {
@@ -72,7 +73,8 @@ export default {
     notFound_movie: "On n'a pas trouvé ce film.",
     notFound_sportsEvent: "On n'a pas trouvé ce contenu.",
     notFound_tvShow: "On n'a pas trouvé cette série.",
-    originalLanguage: 'Langue originale : {{language}}',
+    originalLanguage: 'Langue originale : {{language}}',
+    percent: '{{percent}} %',
     play: 'Lire',
     read: 'Lire',
     request: 'Demander',

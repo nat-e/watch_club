@@ -278,12 +278,12 @@ export interface ContentPlaylists {
 
 /** Returns the User's Playlists that hold the Content, from their Playlists. */
 export function useContentPlaylists(contentId: string): ContentPlaylists {
-  const {isLoading, holding} = useContentPlaylistFacts(contentId);
+  const {isLoading, holding} = useContentPlaylistOptions(contentId);
   return {isLoading, holding};
 }
 
 /** The User's Playlists that hold a Content, and those it can be added to. */
-interface ContentPlaylistFacts extends ContentPlaylists {
+interface ContentPlaylistOptions extends ContentPlaylists {
   /** The Playlists the User can add it to: theirs, then the shared ones they can Edit */
   editable: api.Playlist[];
   /** The IDs of the User's Playlists that hold it */
@@ -291,7 +291,7 @@ interface ContentPlaylistFacts extends ContentPlaylists {
 }
 
 /** Returns the User's Playlists that hold the Content, and those it can be added to. */
-function useContentPlaylistFacts(contentId: string): ContentPlaylistFacts {
+function useContentPlaylistOptions(contentId: string): ContentPlaylistOptions {
   const user = useCurrentUser();
   const {status, owned, shared} = useMyPlaylists();
   const {data: holdingIds = [], isPending} = useQuery(contentPlaylistsQuery(contentId));
@@ -346,7 +346,7 @@ export function useContentPlaylistChecks(
   content: ContentToCheck,
   onFailed: (message: string) => void,
 ): ContentPlaylistChecks {
-  const {isLoading, editable, holdingIds} = useContentPlaylistFacts(content.id);
+  const {isLoading, editable, holdingIds} = useContentPlaylistOptions(content.id);
   const holdChange = useHoldChange(onFailed);
   const heldContentId = (playlistId: string): string | null | undefined => {
     if (isLoading) {

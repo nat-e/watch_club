@@ -74,8 +74,8 @@ export function useEpisodes(contentId: string): Episodes {
   };
 }
 
-/** The facts a TV Show Episode's row shows, as the app's language writes them. */
-export interface EpisodeFacts {
+/** The details a TV Show Episode's row shows, as the app's language writes them. */
+export interface EpisodeDetails {
   /** Its season and number, such as "S01E02" */
   code: string;
   runtime: string | null;
@@ -85,8 +85,8 @@ export interface EpisodeFacts {
   isOut: boolean;
 }
 
-/** Returns the facts of a TV Show Episode's row. */
-export function useEpisodeFacts(episode: Media): EpisodeFacts {
+/** Returns the details of a TV Show Episode's row. */
+export function useEpisodeDetails(episode: Media): EpisodeDetails {
   const {t, i18n} = useTranslation('core');
   const formatRuntime = useFormatRuntime();
   const isOut = episode.release_date !== null && episode.release_date <= isoDay(new Date());

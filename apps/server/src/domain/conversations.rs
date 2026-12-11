@@ -20,6 +20,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::{
+    AppContext,
     db::Pool,
     domain::{
         accounts::{
@@ -176,12 +177,13 @@ pub enum ConversationAccessError {
 /// a recipient given twice, count once.
 #[tracing::instrument(skip_all, fields(content.id = %content_id))]
 pub async fn recommend_content(
-    db: &Pool,
+    context: &AppContext,
     sender_id: UserId,
     content_id: ContentId,
     recipient_ids: &[UserId],
     text: Option<MessageText>,
 ) -> Result<ConversationId, RecommendContentError> {
+    let db = &context.db;
     let recipient_ids: HashSet<UserId> = recipient_ids
         .iter()
         .copied()
@@ -512,11 +514,12 @@ pub async fn get(
 /// Posts a text Message, which its author has read.
 #[tracing::instrument(skip_all, fields(conversation.id = %conversation_id))]
 pub async fn post_message(
-    db: &Pool,
+    context: &AppContext,
     author_id: UserId,
     conversation_id: ConversationId,
     text: MessageText,
 ) -> Result<Message, ConversationAccessError> {
+    let db = &context.db;
     // Only a Participant's Message is saved, and it moves their marker, so their own Messages
     // never count as unread
     let row = sqlx::query!(
@@ -564,11 +567,12 @@ pub async fn post_message(
 /// is already past it. The marker only moves forward, so two tabs can't move it back.
 #[tracing::instrument(skip_all, fields(conversation.id = %conversation_id))]
 pub async fn mark_read(
-    db: &Pool,
+    context: &AppContext,
     user_id: UserId,
     conversation_id: ConversationId,
     message_id: MessageId,
 ) -> Result<(), ConversationAccessError> {
+    let db = &context.db;
     let is_participant = sqlx::query_scalar!(
         r#"
         WITH marked AS (

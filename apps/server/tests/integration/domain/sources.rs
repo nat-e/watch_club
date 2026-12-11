@@ -26,7 +26,7 @@ const OTHER_FOLDER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
 /// Creates a Filesystem Source of movies in this folder, which must exist.
 async fn create_movies_folder(db: &Pool, path: &str) -> Source {
     let path = AbsoluteFolder::parse(path).await.unwrap();
-    sources::filesystem::create(db, MediaType::Movie, path)
+    sources::filesystem::create(&support::app_context(db), MediaType::Movie, path)
         .await
         .unwrap()
 }
@@ -34,8 +34,7 @@ async fn create_movies_folder(db: &Pool, path: &str) -> Source {
 /// Creates a Source of this fake app, with its API key.
 async fn create_app_source(db: &Pool, app: &FakeServarr) -> Source {
     sources::servarr::create(
-        db,
-        &support::encryption_key(),
+        &support::app_context(db),
         app.source_configuration(),
         &app.api_key(),
     )
@@ -46,7 +45,9 @@ async fn create_app_source(db: &Pool, app: &FakeServarr) -> Source {
 /// Returns the ID that a deleted Source had.
 async fn deleted_source_id(db: &Pool) -> SourceId {
     let source = create_movies_folder(db, FOLDER).await;
-    sources::delete(db, source.id()).await.unwrap();
+    sources::delete(&support::app_context(db), source.id())
+        .await
+        .unwrap();
     source.id()
 }
 
@@ -79,7 +80,9 @@ async fn deletes_the_source(db: PgPool) {
     let kept = create_movies_folder(&db, FOLDER).await;
     let deleted = create_movies_folder(&db, OTHER_FOLDER).await;
 
-    sources::delete(&db, deleted.id()).await.unwrap();
+    sources::delete(&support::app_context(&db), deleted.id())
+        .await
+        .unwrap();
 
     assert_eq!(sources::list(&db).await.unwrap(), [kept]);
 }
@@ -89,7 +92,7 @@ async fn fails_to_delete_a_source_that_doesnt_exist(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let id = deleted_source_id(&db).await;
 
-    let result = sources::delete(&db, id).await;
+    let result = sources::delete(&support::app_context(&db), id).await;
 
     assert!(
         matches!(result, Err(DeleteSourceError::NotFound)),

@@ -23,16 +23,14 @@ use super::{
     servarr::{ServarrApp, ServarrImportCandidate},
 };
 use crate::{
-    api_client::HttpClient,
+    AppContext,
     db::Pool,
     domain::{
-        contents::metadata::MetadataProviders,
         library::media_files::{self, ImportCandidate, ImportScope},
         requests,
         sources::{self, jobs::ImportMediaFiles},
     },
     jobs,
-    utils::encryption::EncryptionKey,
 };
 
 /// The reason an import wasn't queued.
@@ -52,11 +50,15 @@ pub enum QueueImportError {
 /// Source never run at once, whoever asks for them.
 #[tracing::instrument(skip_all, fields(source.id = %source_id, import.scope = ?scope))]
 pub async fn queue(
-    db: &Pool,
+    context: &AppContext,
     source_id: SourceId,
     scope: ImportScope,
 ) -> Result<(), QueueImportError> {
-    let mut transaction = db.begin().await.context("failed to start a transaction")?;
+    let mut transaction = context
+        .db
+        .begin()
+        .await
+        .context("failed to start a transaction")?;
 
     // Reading the Source in the transaction that queues the import locks it: a Source deleted,
     // or an import queued, right here waits for this one to commit
@@ -87,13 +89,12 @@ pub async fn queue(
 /// that a Radarr that doesn't answer doesn't leave the Source importing for an hour.
 #[tracing::instrument(skip_all, fields(source.id = %source_id, import.scope = ?scope))]
 pub async fn run(
-    db: &Pool,
-    metadata_providers: &MetadataProviders,
-    encryption_key: &EncryptionKey,
-    http_client: &HttpClient,
+    context: &AppContext,
     source_id: SourceId,
     scope: ImportScope,
 ) -> anyhow::Result<()> {
+    let db = &context.db;
+
     // Nothing to import: the Source was deleted while the import waited
     let Some(source) = sources::get(db, source_id).await? else {
         return Ok(());
@@ -113,16 +114,19 @@ pub async fn run(
                 path, media_type, ..
             } => filesystem::list_import_candidates(Path::new(path.as_str()), *media_type).await?,
             Source::Servarr { .. } => {
-                let servarr_app =
-                    ServarrApp::connect(db, encryption_key, http_client, source_id).await?;
+                let servarr_app = ServarrApp::connect(
+                    db,
+                    &context.encryption_key,
+                    &context.http_client,
+                    source_id,
+                )
+                .await?;
                 let candidates = servarr_app.list_import_candidates().await?;
                 identify_requested(db, source_id, candidates).await?
             }
         };
         let listed_count = candidates.len();
-        let counts =
-            media_files::import(db, metadata_providers, folder, source_id, scope, candidates)
-                .await?;
+        let counts = media_files::import(context, folder, source_id, scope, candidates).await?;
 
         tracing::event!(
             name: "sources.import.finished",
@@ -156,8 +160,7 @@ pub async fn run(
 /// Source, whose saves take turns with its own.
 #[tracing::instrument(skip_all, fields(source.id = %servarr_app.source_id(), import.listed = candidates.len()))]
 pub async fn import_downloaded_files(
-    db: &Pool,
-    metadata_providers: &MetadataProviders,
+    context: &AppContext,
     servarr_app: &ServarrApp,
     candidates: Vec<ServarrImportCandidate>,
 ) -> anyhow::Result<()> {
@@ -165,12 +168,12 @@ pub async fn import_downloaded_files(
         return Ok(());
     }
 
+    let db = &context.db;
     let source_id = servarr_app.source_id();
     let candidates = identify_requested(db, source_id, candidates).await?;
     let listed_count = candidates.len();
     let folder = Path::new(servarr_app.configuration().common().local_root_folder());
-    let counts =
-        media_files::import_some(db, metadata_providers, folder, source_id, candidates).await?;
+    let counts = media_files::import_some(context, folder, source_id, candidates).await?;
 
     // A TV Show's files come in again at every check until it's downloaded: only an import that
     // saved one says so

@@ -339,27 +339,119 @@
         ]
       }
     },
-    "/api/contents/{content_id}/availability": {
+    "/api/changes": {
       "get": {
-        "summary": "Returns what the Content's page offers the signed-in User: Play once it's in the Library,\nRequest while they can request it, or the Content Request Status of the one they follow.",
-        "operationId": "get_availability",
+        "summary": "Streams what changes for the signed-in User, so that their app reloads what a change names.",
+        "description": "The response body stays open, as Server-Sent Events: each `message` event carries a change,\nand a `ping` event every 15 seconds shows that the stream is alive. Read it with an SSE\nreader, such as `eventsource`, rather than with the generated client, which waits for a whole\nresponse.\n\nThe stream ends when the server stops, or when the app falls so far behind that changes were\ndropped: the app then opens another stream, and reloads what it shows.",
+        "operationId": "stream_changes",
+        "responses": {
+          "200": {
+            "description": "The changes for the User, one `message` event each, until the stream ends",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/Change"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
+    "/api/contents/availability": {
+      "get": {
+        "summary": "Returns what each Content's Play or Request button offers the signed-in User, by Content ID:\nPlay once it's in the Library, Request while they can request it, or the Content Request Status\nof the one they follow.",
+        "operationId": "get_availability_by_content",
         "parameters": [
           {
-            "name": "content_id",
-            "in": "path",
-            "description": "The Content's ID in WatchClub",
+            "name": "content_ids",
+            "in": "query",
+            "description": "The Contents' IDs in WatchClub, such as\n`content_ids=01a1f51d-b4d0-7612-b428-7d695b6a08c4&content_ids=…`",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/ContentId"
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ContentId"
+              },
+              "maxItems": 100
             }
           }
         ],
         "responses": {
           "200": {
+            "description": "What each Content offers, by Content ID",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Availability"
+                  "type": "object",
+                  "additionalProperties": {
+                    "$ref": "#/components/schemas/Availability"
+                  },
+                  "propertyNames": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The unique ID of a Content in WatchClub. Actions take it rather than an External ID, which a\nMetadata Provider can change."
+                  }
                 }
               }
             }
@@ -416,12 +508,12 @@
               }
             }
           },
-          "404": {
-            "description": "There's no such Content",
+          "422": {
+            "description": "One of the IDs is no Content's",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorBody_GetAvailabilityRequestError"
+                  "$ref": "#/components/schemas/ErrorBody_GetAvailabilityByContentRequestError"
                 }
               }
             }
@@ -8505,7 +8597,31 @@
             }
           }
         ],
-        "description": "What a Content's page offers a User: Play once it's in the Library, Request while they can\nrequest it, or the Content Request Status of the one they follow."
+        "description": "What a Content's Play or Request button offers a User, on its page or on its poster: Play once\nit's in the Library, Request while they can request it, or the Content Request Status of the\none they follow."
+      },
+      "Change": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "What the Content's Play or Request button offers changed",
+            "required": [
+              "content_id",
+              "kind"
+            ],
+            "properties": {
+              "content_id": {
+                "$ref": "#/components/schemas/ContentId"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "availability"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Something that changed, which the apps reload: its kind, and the ID of what it's about."
       },
       "ChangePasswordRequestError": {
         "oneOf": [
@@ -9942,12 +10058,13 @@
         ],
         "description": "The body of every error response: the error's `code` and details, and a message."
       },
-      "ErrorBody_GetAvailabilityRequestError": {
+      "ErrorBody_GetAvailabilityByContentRequestError": {
         "allOf": [
           {
             "oneOf": [
               {
                 "type": "object",
+                "description": "One of the IDs is no Content's, which only a bug in the app asks about: WatchClub never\ndeletes a Content",
                 "required": [
                   "code"
                 ],
@@ -9955,13 +10072,13 @@
                   "code": {
                     "type": "string",
                     "enum": [
-                      "not_found"
+                      "unknown_content"
                     ]
                   }
                 }
               }
             ],
-            "description": "The failures of a request for what a Content's page offers."
+            "description": "The failures of a request for what some Contents offer."
           },
           {
             "type": "object",
@@ -11025,10 +11142,11 @@
           "western"
         ]
       },
-      "GetAvailabilityRequestError": {
+      "GetAvailabilityByContentRequestError": {
         "oneOf": [
           {
             "type": "object",
+            "description": "One of the IDs is no Content's, which only a bug in the app asks about: WatchClub never\ndeletes a Content",
             "required": [
               "code"
             ],
@@ -11036,13 +11154,13 @@
               "code": {
                 "type": "string",
                 "enum": [
-                  "not_found"
+                  "unknown_content"
                 ]
               }
             }
           }
         ],
-        "description": "The failures of a request for what a Content's page offers."
+        "description": "The failures of a request for what some Contents offer."
       },
       "GetContentRequestError": {
         "oneOf": [
@@ -11420,7 +11538,7 @@
       },
       "LibraryPage": {
         "type": "object",
-        "description": "A page of Browse: 60 Contents at most.",
+        "description": "A page of Browse: 40 Contents at most.",
         "required": [
           "contents",
           "next_after"

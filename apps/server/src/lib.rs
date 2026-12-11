@@ -3,12 +3,14 @@
 use std::sync::Arc;
 
 use axum::{Router, extract::FromRef};
+use tokio_util::sync::CancellationToken;
 
 // Lets the paths in `sqlx.toml` start with `::watch_club` here too, as in the binaries and tests
 extern crate self as watch_club;
 
 pub mod api_client;
 mod auth;
+pub mod changes;
 pub mod config;
 pub mod db;
 pub mod domain;
@@ -20,9 +22,13 @@ pub mod routes;
 pub mod utils;
 mod web;
 
-/// What the request handlers share, which `router` takes. Jobs have theirs, `jobs::JobContext`.
+/// What the API's handlers and the jobs share: the database, the services WatchClub calls, and
+/// the settings its host set. `main.rs` builds one, which `router` and `jobs::run` take.
+///
+/// A domain function that writes takes it, so that a new dependency doesn't change its signature,
+/// and one that only reads takes `&db::Pool`.
 #[derive(Clone, Debug, FromRef)]
-pub struct ApiContext {
+pub struct AppContext {
     pub db: db::Pool,
     /// The name Users see for the Instance, which `GET /api/instance` gives the apps
     pub instance_name: Arc<str>,
@@ -31,6 +37,41 @@ pub struct ApiContext {
     pub encryption_key: utils::encryption::EncryptionKey,
     /// The connections that the calls to Sources' apps share
     pub http_client: api_client::HttpClient,
+    /// The changes the domains publish, which the apps' streams read
+    pub changes: changes::Changes,
+}
+
+impl AppContext {
+    /// Builds the context from the host's settings, with the database and the connections to other
+    /// services it shares.
+    ///
+    /// The changes streams it hands out end when `shutdown` is cancelled, so that the server stops
+    /// rather than wait for them.
+    pub fn new(
+        config: config::Config,
+        db: db::Pool,
+        http_client: api_client::HttpClient,
+        shutdown: CancellationToken,
+    ) -> anyhow::Result<Self> {
+        let metadata_providers = domain::contents::metadata::MetadataProviders::new(
+            &http_client,
+            &config.tmdb_api_token,
+            &config.hardcover_api_token,
+        )?;
+        Ok(Self {
+            db,
+            instance_name: config.instance_name.into(),
+            apps_sentry: AppsSentry {
+                web_dsn: config.observability.web_sentry_dsn.map(Arc::from),
+                mobile_dsn: config.observability.mobile_sentry_dsn.map(Arc::from),
+                environment: config.observability.sentry_environment.into(),
+            },
+            metadata_providers,
+            encryption_key: config.encryption_key,
+            http_client,
+            changes: changes::Changes::new(shutdown),
+        })
+    }
 }
 
 /// The Sentry settings the apps report their errors with, which `GET /api/instance` gives them.
@@ -45,7 +86,7 @@ pub struct AppsSentry {
 }
 
 /// Builds the app's router, with the routes in `routes`.
-pub fn router(context: ApiContext) -> Router {
+pub fn router(context: AppContext) -> Router {
     let (router, _) = routes::routes().split_for_parts();
     router.with_state(context)
 }

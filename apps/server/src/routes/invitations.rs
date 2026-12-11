@@ -15,7 +15,7 @@ use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
-    ApiContext,
+    AppContext,
     auth::{InstanceAdministrator, SessionCookie},
     db::Pool,
     domain::accounts::{
@@ -34,7 +34,7 @@ use crate::{
     },
 };
 
-pub(super) fn routes() -> OpenApiRouter<ApiContext> {
+pub(super) fn routes() -> OpenApiRouter<AppContext> {
     OpenApiRouter::new()
         .routes(routes!(list_invitations, create_invitation))
         .routes(routes!(update_invitation, delete_invitation))
@@ -65,11 +65,11 @@ async fn list_invitations(
     security(("session_cookie" = ["instance_administrator"]), ("session_token" = ["instance_administrator"])),
 )]
 async fn create_invitation(
-    State(db): State<Pool>,
+    State(context): State<AppContext>,
     _: InstanceAdministrator,
     Json(request): Json<InvitationRequest>,
 ) -> Result<(StatusCode, Json<Invitation>), ApiError> {
-    let invitation = invitations::create(&db, request.max_uses).await?;
+    let invitation = invitations::create(&context, request.max_uses).await?;
     Ok((StatusCode::CREATED, Json(invitation)))
 }
 
@@ -87,12 +87,12 @@ async fn create_invitation(
     security(("session_cookie" = ["instance_administrator"]), ("session_token" = ["instance_administrator"])),
 )]
 async fn update_invitation(
-    State(db): State<Pool>,
+    State(context): State<AppContext>,
     _: InstanceAdministrator,
     Path(invitation_id): Path<InvitationId>,
     Json(request): Json<InvitationRequest>,
 ) -> Result<Json<Invitation>, UpdateInvitationRequestError> {
-    let invitation = invitations::update(&db, invitation_id, request.max_uses).await?;
+    let invitation = invitations::update(&context, invitation_id, request.max_uses).await?;
     Ok(Json(invitation))
 }
 
@@ -154,11 +154,11 @@ impl IntoResponse for UpdateInvitationRequestError {
     security(("session_cookie" = ["instance_administrator"]), ("session_token" = ["instance_administrator"])),
 )]
 async fn delete_invitation(
-    State(db): State<Pool>,
+    State(context): State<AppContext>,
     _: InstanceAdministrator,
     Path(invitation_id): Path<InvitationId>,
 ) -> Result<StatusCode, DeleteInvitationRequestError> {
-    invitations::delete(&db, invitation_id).await?;
+    invitations::delete(&context, invitation_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -235,7 +235,7 @@ struct InvitationCheck {
     ),
 )]
 async fn redeem_invitation(
-    State(db): State<Pool>,
+    State(context): State<AppContext>,
     cookie: SessionCookie,
     Json(request): Json<RedeemInvitationRequest>,
 ) -> Result<(StatusCode, CookieJar, Json<CurrentUserResponse>), RedeemInvitationRequestError> {
@@ -247,7 +247,7 @@ async fn redeem_invitation(
     } = request;
     let username = Username::parse(&username).map_err(ApiUsernameError::from)?;
     let password = Password::parse(password).map_err(ApiPasswordError::from)?;
-    let (user, token) = invitations::redeem(&db, &code, username, password, locale).await?;
+    let (user, token) = invitations::redeem(&context, &code, username, password, locale).await?;
     Ok((StatusCode::CREATED, cookie.set(&token), Json(user.into())))
 }
 

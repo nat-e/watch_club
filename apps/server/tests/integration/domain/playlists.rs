@@ -126,7 +126,7 @@ mod to_watch {
         let db = watch_club::db::instrument(db);
 
         let (admin, _) = instance_administrator::create(
-            &db,
+            &support::app_context(&db),
             Username::parse("admin").unwrap(),
             Password::parse(support::PASSWORD.into()).unwrap(),
             Locale::FrFr,
@@ -550,7 +550,9 @@ mod share {
         let gone = support::create_user(&db, "gone").await;
         let playlist_id = create_playlist(&db, &ada, "Weekend").await;
         share(&db, &ada, playlist_id, &[(&remy, PlaylistAccess::View)]).await;
-        users::delete(&db, gone.id).await.unwrap();
+        users::delete(&support::app_context(&db), gone.id)
+            .await
+            .unwrap();
 
         let shared =
             playlists::share(&db, ada.id, playlist_id, [(gone.id, PlaylistAccess::Edit)]).await;
@@ -693,7 +695,9 @@ mod deleted_users {
         let playlist_id = create_playlist(&db, &ada, "Weekend").await;
         share(&db, &ada, playlist_id, &[(&remy, PlaylistAccess::View)]).await;
 
-        users::delete(&db, ada.id).await.unwrap();
+        users::delete(&support::app_context(&db), ada.id)
+            .await
+            .unwrap();
 
         assert_eq!(my_playlists(&db, &remy).await.shared, vec![]);
         assert_eq!(unseen_count(&db, &remy).await, 0);
@@ -709,7 +713,9 @@ mod deleted_users {
         let amelie = create_movie(&db, "194", "Amélie").await;
         add(&db, &remy, playlist_id, amelie).await;
 
-        users::delete(&db, remy.id).await.unwrap();
+        users::delete(&support::app_context(&db), remy.id)
+            .await
+            .unwrap();
 
         let page = playlists::list_items(&db, ada.id, playlist_id, None, Locale::EnUs)
             .await
