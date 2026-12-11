@@ -15,7 +15,7 @@ use walkdir::{DirEntry, WalkDir};
 
 use super::{Source, SourceId, UpdateSourceError};
 use crate::{
-    db::Pool,
+    AppContext,
     domain::{
         contents::{MediaType, matching::MediaIdentity},
         library::media_files::{self, ImportCandidate},
@@ -26,10 +26,11 @@ use crate::{
 /// Creates a Filesystem Source of the folder, whose files have the Media Type, and returns it.
 #[tracing::instrument(skip_all)]
 pub async fn create(
-    db: &Pool,
+    context: &AppContext,
     media_type: MediaType,
     path: AbsoluteFolder,
 ) -> anyhow::Result<Source> {
+    let db = &context.db;
     let id = sqlx::query_scalar!(
         r#"
         INSERT INTO sources (source_type, media_type, path)
@@ -54,10 +55,11 @@ pub async fn create(
 /// Gives the Filesystem Source with this ID another folder, and returns it.
 #[tracing::instrument(skip_all, fields(source.id = %id))]
 pub async fn update(
-    db: &Pool,
+    context: &AppContext,
     id: SourceId,
     path: AbsoluteFolder,
 ) -> Result<Source, UpdateSourceError> {
+    let db = &context.db;
     let media_type = sqlx::query_scalar!(
         r#"
         UPDATE sources

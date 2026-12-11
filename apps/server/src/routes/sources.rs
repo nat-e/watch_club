@@ -13,7 +13,7 @@ use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
-    ApiContext,
+    AppContext,
     api_client::HttpClient,
     auth::InstanceAdministrator,
     db::Pool,
@@ -33,14 +33,11 @@ use crate::{
     },
     error::{self, ApiError, ErrorBody},
     routes::{Json, Path},
-    utils::{
-        encryption::EncryptionKey,
-        filesystem::{AbsoluteFolder, FolderError},
-    },
+    utils::filesystem::{AbsoluteFolder, FolderError},
 };
 
 /// Returns the endpoints that manage Sources, which only the Instance Administrator calls.
-pub(super) fn routes() -> OpenApiRouter<ApiContext> {
+pub(super) fn routes() -> OpenApiRouter<AppContext> {
     OpenApiRouter::new()
         .routes(routes!(list_sources, create_source))
         .routes(routes!(update_source, delete_source))
@@ -84,12 +81,12 @@ async fn list_sources(
     security(("session_cookie" = ["instance_administrator"]), ("session_token" = ["instance_administrator"])),
 )]
 async fn queue_media_import(
-    State(db): State<Pool>,
+    State(context): State<AppContext>,
     _: InstanceAdministrator,
     Path(id): Path<SourceId>,
     Json(body): Json<MediaImportBody>,
 ) -> Result<StatusCode, QueueMediaImportRequestError> {
-    media_imports::queue(&db, id, body.scope).await?;
+    media_imports::queue(&context, id, body.scope).await?;
     Ok(StatusCode::ACCEPTED)
 }
 
@@ -105,8 +102,7 @@ async fn queue_media_import(
     security(("session_cookie" = ["instance_administrator"]), ("session_token" = ["instance_administrator"])),
 )]
 async fn create_source(
-    State(db): State<Pool>,
-    State(key): State<EncryptionKey>,
+    State(context): State<AppContext>,
     _: InstanceAdministrator,
     Json(body): Json<SourceConfigurationBody>,
 ) -> Result<(StatusCode, Json<SourceResponse>), CreateSourceRequestError> {
@@ -115,18 +111,16 @@ async fn create_source(
             let path = AbsoluteFolder::parse(&path)
                 .await
                 .map_err(ApiFolderError::from)?;
-            filesystem::create(&db, media_type, path).await?
+            filesystem::create(&context, media_type, path).await?
         }
         SourceConfigurationBody::Radarr(body) => {
-            create_servarr_source(&db, &key, body.parse(ServarrConfiguration::Radarr).await?)
-                .await?
+            create_servarr_source(&context, body.parse(ServarrConfiguration::Radarr).await?).await?
         }
         SourceConfigurationBody::Sonarr(body) => {
-            create_servarr_source(&db, &key, body.parse(ServarrConfiguration::Sonarr).await?)
-                .await?
+            create_servarr_source(&context, body.parse(ServarrConfiguration::Sonarr).await?).await?
         }
         SourceConfigurationBody::Sportarr(body) => {
-            create_servarr_source(&db, &key, body.parse(ServarrConfiguration::Sportarr).await?)
+            create_servarr_source(&context, body.parse(ServarrConfiguration::Sportarr).await?)
                 .await?
         }
         SourceConfigurationBody::Chaptarr(ChaptarrConfigurationBody {
@@ -139,7 +133,7 @@ async fn create_source(
                     metadata_profile,
                 })
                 .await?;
-            create_servarr_source(&db, &key, parsed).await?
+            create_servarr_source(&context, parsed).await?
         }
     };
 
@@ -149,15 +143,14 @@ async fn create_source(
 /// Creates a Source of the configuration's app, with the API key the Instance Administrator
 /// entered, which a new Source needs.
 async fn create_servarr_source(
-    db: &Pool,
-    key: &EncryptionKey,
+    context: &AppContext,
     (configuration, api_key): (ServarrConfiguration, Option<SecretString>),
 ) -> Result<Source, CreateSourceRequestError> {
     let api_key = api_key.ok_or(ApiServarrConfigurationError::Connection(
         ApiConnectionError::InvalidApiKey,
     ))?;
 
-    Ok(servarr::create(db, key, configuration, &api_key).await?)
+    Ok(servarr::create(context, configuration, &api_key).await?)
 }
 
 /// Validates the configuration, then gives it to the Source, which keeps its type and Media Type,
@@ -175,13 +168,12 @@ async fn create_servarr_source(
     security(("session_cookie" = ["instance_administrator"]), ("session_token" = ["instance_administrator"])),
 )]
 async fn update_source(
-    State(db): State<Pool>,
-    State(key): State<EncryptionKey>,
+    State(context): State<AppContext>,
     _: InstanceAdministrator,
     Path(id): Path<SourceId>,
     Json(body): Json<SourceConfigurationBody>,
 ) -> Result<Json<SourceResponse>, UpdateSourceRequestError> {
-    let source = sources::get(&db, id)
+    let source = sources::get(&context.db, id)
         .await?
         .ok_or(UpdateSourceRequestError::NotFound)?;
     // The body describes the whole Source, whose type and Media Type never change
@@ -194,19 +186,19 @@ async fn update_source(
             let path = AbsoluteFolder::parse(&path)
                 .await
                 .map_err(ApiFolderError::from)?;
-            filesystem::update(&db, id, path).await?
+            filesystem::update(&context, id, path).await?
         }
         SourceConfigurationBody::Radarr(body) => {
             let (configuration, api_key) = body.parse(ServarrConfiguration::Radarr).await?;
-            servarr::update(&db, &key, id, configuration, api_key.as_ref()).await?
+            servarr::update(&context, id, configuration, api_key.as_ref()).await?
         }
         SourceConfigurationBody::Sonarr(body) => {
             let (configuration, api_key) = body.parse(ServarrConfiguration::Sonarr).await?;
-            servarr::update(&db, &key, id, configuration, api_key.as_ref()).await?
+            servarr::update(&context, id, configuration, api_key.as_ref()).await?
         }
         SourceConfigurationBody::Sportarr(body) => {
             let (configuration, api_key) = body.parse(ServarrConfiguration::Sportarr).await?;
-            servarr::update(&db, &key, id, configuration, api_key.as_ref()).await?
+            servarr::update(&context, id, configuration, api_key.as_ref()).await?
         }
         SourceConfigurationBody::Chaptarr(ChaptarrConfigurationBody {
             servarr,
@@ -218,7 +210,7 @@ async fn update_source(
                     metadata_profile,
                 })
                 .await?;
-            servarr::update(&db, &key, id, configuration, api_key.as_ref()).await?
+            servarr::update(&context, id, configuration, api_key.as_ref()).await?
         }
     };
     Ok(Json(updated.into()))
@@ -236,11 +228,11 @@ async fn update_source(
     security(("session_cookie" = ["instance_administrator"]), ("session_token" = ["instance_administrator"])),
 )]
 async fn delete_source(
-    State(db): State<Pool>,
+    State(context): State<AppContext>,
     _: InstanceAdministrator,
     Path(id): Path<SourceId>,
 ) -> Result<StatusCode, DeleteSourceRequestError> {
-    sources::delete(&db, id).await?;
+    sources::delete(&context, id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -283,16 +275,13 @@ async fn test_new_source_servarr_connection(
     security(("session_cookie" = ["instance_administrator"]), ("session_token" = ["instance_administrator"])),
 )]
 async fn test_saved_source_servarr_connection(
-    State(db): State<Pool>,
-    State(key): State<EncryptionKey>,
-    State(http_client): State<HttpClient>,
+    State(context): State<AppContext>,
     _: InstanceAdministrator,
     Path(id): Path<SourceId>,
     Json(request): Json<TestSavedSourceServarrConnectionRequest>,
 ) -> Result<Json<ServarrChoices>, TestSavedSourceServarrConnectionRequestError> {
     let choices =
-        servarr::test_saved_connection(&db, &key, &http_client, id, &request.url, request.api_key)
-            .await?;
+        servarr::test_saved_connection(&context, id, &request.url, request.api_key).await?;
     Ok(Json(choices))
 }
 

@@ -1,6 +1,6 @@
 # Sources
 
-Sources sets up where WatchClub imports Media Files from, a folder on the server or an Automation App, and runs their Media Imports, which the [Library](library.md) saves. It also has Radarr and Chaptarr download the Movies and Books that Users [request](requests.md). One client per Source, `ServarrApp`, runs every call to its Automation App. The [glossary](../glossary.md#sources) has its terms and rules.
+Sources sets up where WatchClub imports Media Files from, a folder on the server or an Automation App, and runs their Media Imports, which the [Library](library.md) saves. It also has Radarr, Sonarr and Chaptarr download the Movies, TV Shows and Books that Users [request](requests.md). One client per Source, `ServarrApp`, runs every call to its Automation App. The [glossary](../glossary.md#sources) has its terms and rules.
 
 ## Add an Automation App Source
 
@@ -81,7 +81,7 @@ sequenceDiagram
   else Filesystem
     Server->>Filesystem: lists the videos or ebooks in its folder
   end
-  opt Radarr or Chaptarr
+  opt Radarr, Sonarr or Chaptarr
     Server->>Database: reads the Content of the Source's Source Requests
   end
   Server->>Server: the Library imports the files

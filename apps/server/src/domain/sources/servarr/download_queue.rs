@@ -1,35 +1,61 @@
-//! An app's download queue, which Radarr and Chaptarr show the same way: the Download States of the
-//! Content they download, before they have its file.
+//! An app's download queue, which Radarr, Sonarr and Chaptarr show the same way: the downloads of
+//! what they download, before they have its file. Radarr and Chaptarr download a Movie or a Book in
+//! one file, and Sonarr each episode of a TV Show in its own, or a season in one for all its
+//! episodes.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, hash::Hash};
 
 use anyhow::Context;
-use serde::{Deserialize, de::IgnoredAny};
+use serde::{Deserialize, de::DeserializeOwned, de::IgnoredAny};
 use serde_json::json;
 use tracing::Level;
 
-use super::{DownloadState, ServarrAppKind, ServarrItemId};
+use super::{DownloadState, ServarrAppKind};
 use crate::api_client::ApiClient;
 
-/// Returns the Download State that the app's download queue shows of each of these Contents,
-/// Downloading or Needs Attention, leaving out those it has no entry for. Asks the app to refresh
-/// its downloads while one downloads, so that the next check is current.
+/// What an app's download queue shows of an item's downloads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum QueuedDownload {
+    /// The download that got furthest of those going on, with how much is done, from 0 to 100
+    GoingOn { percent: u8 },
+    /// Each of its downloads is stuck, such as when it failed or the download client can't be
+    /// reached: the Instance Administrator has to look into it
+    Stuck,
+}
+
+impl From<QueuedDownload> for DownloadState {
+    fn from(download: QueuedDownload) -> Self {
+        match download {
+            QueuedDownload::GoingOn { percent } => Self::Downloading { percent },
+            QueuedDownload::Stuck => Self::NeedsAttention,
+        }
+    }
+}
+
+/// Returns what the app's download queue shows of the downloads of each of these items, by the
+/// app's ID of the item: Radarr's Movies, Sonarr's episodes or Chaptarr's Books. Leaves out those it
+/// has no download of. Asks the app to refresh its downloads while one goes on, so that the next
+/// check is current.
 ///
-/// It reads the whole queue in one call, which only holds what the app downloads.
-pub(super) async fn read_queue_download_states(
+/// It reads the whole queue in one call, which only holds what the app downloads. An item can have
+/// several downloads, such as a stuck one beside its next try.
+pub(super) async fn check_downloads<Id>(
     api: &ApiClient,
     app: ServarrAppKind,
-    item_ids: &[ServarrItemId],
-) -> anyhow::Result<HashMap<ServarrItemId, DownloadState>> {
+    item_ids: &[Id],
+) -> anyhow::Result<HashMap<Id, QueuedDownload>>
+where
+    Id: DeserializeOwned + Copy + Eq + Hash,
+{
     if item_ids.is_empty() {
         return Ok(HashMap::new());
     }
 
-    let entries: Vec<QueueEntry> = api
+    let entries: Vec<QueueEntry<Id>> = api
         .get_required("/queue/details", &[], &[])
         .await
         .with_context(|| format!("failed to read {}'s download queue", app.name()))?;
-    let mut entries_by_item: HashMap<ServarrItemId, Vec<QueueEntry>> =
+    let mut entries_by_item: HashMap<Id, Vec<QueueEntry<Id>>> =
         HashMap::with_capacity(entries.len());
     for entry in entries {
         if let Some(item_id) = entry.item_id {
@@ -37,30 +63,35 @@ pub(super) async fn read_queue_download_states(
         }
     }
 
-    let mut states = HashMap::with_capacity(item_ids.len());
-    let mut is_downloading = false;
-    for item_id in item_ids {
-        let Some(entries) = entries_by_item.get(item_id) else {
-            continue;
-        };
-        let Some(first_entry) = entries.first() else {
-            continue;
-        };
-        let state = if entries.iter().any(QueueEntry::is_stuck) {
-            DownloadState::NeedsAttention
-        } else {
-            is_downloading = true;
-            DownloadState::Downloading {
-                percent: first_entry.downloaded_percent(),
-            }
-        };
-        states.insert(*item_id, state);
-    }
+    let downloads: HashMap<Id, QueuedDownload> = item_ids
+        .iter()
+        .filter_map(|item_id| {
+            let entries = entries_by_item.get(item_id)?;
+            Some((*item_id, furthest_download(entries)?))
+        })
+        .collect();
 
-    if is_downloading {
+    let is_going_on = downloads
+        .values()
+        .any(|download| matches!(download, QueuedDownload::GoingOn { .. }));
+    if is_going_on {
         refresh_downloads(api, app).await;
     }
-    Ok(states)
+    Ok(downloads)
+}
+
+/// Returns the download that got furthest of those going on, else Stuck, or None without one.
+fn furthest_download<Id>(entries: &[QueueEntry<Id>]) -> Option<QueuedDownload> {
+    let furthest_percent = entries
+        .iter()
+        .filter(|entry| !entry.is_stuck())
+        .map(QueueEntry::downloaded_percent)
+        .max();
+    match furthest_percent {
+        Some(percent) => Some(QueuedDownload::GoingOn { percent }),
+        None if entries.is_empty() => None,
+        None => Some(QueuedDownload::Stuck),
+    }
 }
 
 /// Asks the app to read its download client's progress now, which it does every minute or two
@@ -81,14 +112,15 @@ async fn refresh_downloads(api: &ApiClient, app: ServarrAppKind) {
     }
 }
 
-/// An entry of an app's download queue, from `GET /queue/details`: a download.
+/// An entry of an app's download queue, from `GET /queue/details`: a download. Sonarr has one
+/// entry per episode of a download, such as each of a season's.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct QueueEntry {
-    /// The app's ID of the Content it downloads, Radarr's `movieId` or Chaptarr's `bookId`, or None
-    /// for a download the app doesn't tie to one
-    #[serde(alias = "movieId", alias = "bookId")]
-    item_id: Option<ServarrItemId>,
+struct QueueEntry<Id> {
+    /// The app's ID of what it downloads, Radarr's `movieId`, Sonarr's `episodeId` or Chaptarr's
+    /// `bookId`, or None for a download the app doesn't tie to one
+    #[serde(alias = "movieId", alias = "episodeId", alias = "bookId")]
+    item_id: Option<Id>,
     /// Such as `downloading`, `warning` or `failed`
     status: String,
     /// What the app makes of the download, `ok`, `warning` or `error`, such as a warning when it
@@ -101,7 +133,7 @@ struct QueueEntry {
     size_left: f64,
 }
 
-impl QueueEntry {
+impl<Id> QueueEntry<Id> {
     /// Returns whether the download needs the Instance Administrator, as when it failed, the
     /// download client can't be reached, or the app can't import its file.
     fn is_stuck(&self) -> bool {

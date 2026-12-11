@@ -8,7 +8,7 @@ use utoipa::{IntoParams, OpenApi};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
-    ApiContext,
+    AppContext,
     domain::{
         accounts::users::CurrentUser,
         contents::{self, SearchResults, SearchScope, metadata::MetadataProviders},
@@ -18,7 +18,7 @@ use crate::{
 };
 
 /// Returns the search's route, with the schemas its parameters use.
-pub(super) fn routes() -> OpenApiRouter<ApiContext> {
+pub(super) fn routes() -> OpenApiRouter<AppContext> {
     OpenApiRouter::with_openapi(SearchSchemas::openapi()).routes(routes!(search))
 }
 

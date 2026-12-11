@@ -4,8 +4,9 @@ use serde::{Deserialize, Serialize};
 use tracing::Level;
 
 use crate::{
+    AppContext,
     domain::accounts::sessions,
-    jobs::{Job, JobContext, JobError},
+    jobs::{Job, JobError},
 };
 
 /// The cleanup of the sessions whose lifetime has run out, which would otherwise pile up.
@@ -17,8 +18,8 @@ impl Job for DeleteExpiredSessions {
     // Every Sunday at 03:00
     const SCHEDULE: Option<&'static str> = Some("0 3 * * SUN");
 
-    async fn run(self, context: &JobContext) -> Result<(), JobError> {
-        let deleted = sessions::delete_expired(&context.db).await?;
+    async fn run(self, context: &AppContext) -> Result<(), JobError> {
+        let deleted = sessions::delete_expired(context).await?;
         tracing::event!(
             name: "accounts.sessions.deleted",
             Level::INFO,

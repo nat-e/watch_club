@@ -13,7 +13,7 @@ use utoipa::{IntoParams, OpenApi, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
-    ApiContext,
+    AppContext,
     auth::InstanceAdministrator,
     db::Pool,
     domain::{
@@ -30,7 +30,7 @@ use crate::{
 
 /// Returns the Media Browser's endpoints, which only the Instance Administrator calls, with the
 /// schemas their parameters use.
-pub(super) fn routes() -> OpenApiRouter<ApiContext> {
+pub(super) fn routes() -> OpenApiRouter<AppContext> {
     OpenApiRouter::with_openapi(MediaFileSchemas::openapi())
         .routes(routes!(list_media_files))
         .routes(routes!(remove_media_file))
@@ -112,12 +112,12 @@ struct MediaFilesParams {
     security(("session_cookie" = ["instance_administrator"]), ("session_token" = ["instance_administrator"])),
 )]
 async fn match_media_file(
-    State(db): State<Pool>,
+    State(context): State<AppContext>,
     _: InstanceAdministrator,
     Path(id): Path<MediaFileId>,
     Json(body): Json<MediaFileMediaBody>,
 ) -> Result<StatusCode, MatchMediaFileRequestError> {
-    media_files::match_by_hand(&db, id, &body.media_ids).await?;
+    media_files::match_by_hand(&context, id, &body.media_ids).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -143,11 +143,11 @@ struct MediaFileMediaBody {
     security(("session_cookie" = ["instance_administrator"]), ("session_token" = ["instance_administrator"])),
 )]
 async fn remove_media_file(
-    State(db): State<Pool>,
+    State(context): State<AppContext>,
     _: InstanceAdministrator,
     Path(id): Path<MediaFileId>,
 ) -> Result<StatusCode, RemoveMediaFileRequestError> {
-    media_files::remove(&db, id).await?;
+    media_files::delete_media_file(&context, id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

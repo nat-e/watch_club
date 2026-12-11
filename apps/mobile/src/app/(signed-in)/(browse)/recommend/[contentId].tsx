@@ -12,7 +12,6 @@ import {Stack, useLocalSearchParams} from 'expo-router';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner-native';
 import {useAppForm} from '@/components/forms/form';
-import {EditScreen} from '@/components/layouts/edit-screen';
 import {checkRows} from '@/components/lists/check-rows';
 import {Feedback} from '@/components/text';
 
@@ -40,24 +39,15 @@ export default function Recommend() {
 
   // The fields wrap the screen, as its sections must be the list's own children
   return (
-    <>
+    <form.AppForm>
       <Stack.Screen options={{title: t($ => $.core.recommend.title, {title})}} />
       <form.Field name="recipientIds">
         {recipientsField => (
           <form.Field name="text">
             {textField => (
-              <form.Subscribe selector={state => state.isSubmitting}>
+              <form.EditScreen saveLabel={t($ => $.core.recommend.recommend)}>
                 {isSubmitting => (
-                  <EditScreen
-                    saveLabel={t($ => $.core.recommend.recommend)}
-                    save={async () => {
-                      await form.handleSubmit();
-                      if (!form.state.isSubmitSuccessful) {
-                        throw new Error('the recommendation failed, which the screen shows');
-                      }
-                    }}
-                    isSaving={isSubmitting}
-                  >
+                  <>
                     <FieldGroup.Section>
                       {checkRows({
                         options: recipients.map(recipient => ({
@@ -107,13 +97,13 @@ export default function Recommend() {
                         />
                       </FieldGroup.SectionFooter>
                     </FieldGroup.Section>
-                  </EditScreen>
+                  </>
                 )}
-              </form.Subscribe>
+              </form.EditScreen>
             )}
           </form.Field>
         )}
       </form.Field>
-    </>
+    </form.AppForm>
   );
 }

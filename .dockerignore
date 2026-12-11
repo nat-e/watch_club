@@ -6,5 +6,6 @@ apps/server/target
 .wt
 .env
 apps/mobile
+apps/web/prototypes
 dev
 tmp

@@ -23,12 +23,15 @@ mod save {
             languages_without_subtitles: BTreeSet::from([TrackLanguage::En, TrackLanguage::Fr]),
         };
 
-        let saved = preferences::save(&db, user.id, &preferences).await.unwrap();
-
-        assert_eq!(saved.preferences, preferences);
-        let (signed_in, _) = sessions::sign_in(&db, "ada", PASSWORD.into())
+        let saved = preferences::save(&support::app_context(&db).await, user.id, &preferences)
             .await
             .unwrap();
+
+        assert_eq!(saved.preferences, preferences);
+        let (signed_in, _) =
+            sessions::sign_in(&support::app_context(&db).await, "ada", PASSWORD.into())
+                .await
+                .unwrap();
         assert_eq!(signed_in, saved);
     }
 }

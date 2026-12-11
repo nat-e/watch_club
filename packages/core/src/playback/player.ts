@@ -4,21 +4,18 @@
  */
 import {queryOptions, useQuery} from '@tanstack/react-query';
 import {
-  type Content,
+  type Availability,
   type ContentType,
   client,
   getPlaybackOptions,
   hasCode,
-  type Media,
   type PlaybackMediaFileResponse,
   type PlaybackPart,
   type PlaybackResponse,
-  type RecommendedContent,
 } from '@watchclub/api';
 import {useCallback, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {episodeCode, mediaQuery} from '../contents/media';
-import {availabilityQuery} from '../requests/requests';
+import {episodeCode} from '../contents/media';
 
 /** The Content Types the Player plays: every one but a Book, which Users read instead */
 const PLAYABLE_CONTENT_TYPES: readonly ContentType[] = ['movie', 'tv_show', 'sports_event'];
@@ -44,28 +41,15 @@ export function playbackQuery(mediaId: string) {
 }
 
 /**
- * Returns the Media that Play opens for the Content, or undefined while it loads, for a Book,
- * which Users read instead, and for a Content no Media File holds a Part of.
+ * Returns the Media that Play opens for a Content in the Library, which the API names: a Movie's
+ * or a Sports Event's Media, or a TV Show's first Episode in the Library. Null for a Book, which
+ * Users read instead.
  */
-export function useMediaToPlay(content: Content | RecommendedContent): Media | undefined {
-  const {data: availability} = useQuery(availabilityQuery(content.id));
-  const isPlayable =
-    PLAYABLE_CONTENT_TYPES.includes(content.content_type) && availability?.kind === 'in_library';
-  const {data: media} = useQuery({...mediaQuery(content.id), enabled: isPlayable});
-
-  // A Content the Player doesn't play has nothing to play, even once its Media are in the cache
-  if (!isPlayable || media === undefined) {
-    return undefined;
+export function mediaToPlay(availability: Availability, contentType: ContentType): string | null {
+  if (availability.kind !== 'in_library' || !PLAYABLE_CONTENT_TYPES.includes(contentType)) {
+    return null;
   }
-  return firstMediaToPlay(media);
-}
-
-/**
- * Returns the Media that Play opens among a Content's Media: the first one in the Library, such as
- * a TV Show's first Episode, which the API lists in watching order, its specials last.
- */
-export function firstMediaToPlay(media: readonly Media[]): Media | undefined {
-  return media.find(item => item.is_in_library);
+  return availability.media_id;
 }
 
 /** The moves the Player leaves to the app, which knows its screens. */

@@ -10,7 +10,7 @@ use super::{
     sessions::{self, SessionToken},
     users::{self, CurrentUser, Password, Username},
 };
-use crate::db::Pool;
+use crate::{AppContext, db::Pool};
 
 /// Returns `true` once Setup has created the Instance Administrator.
 #[tracing::instrument(skip_all)]
@@ -38,11 +38,12 @@ pub enum CreateInstanceAdministratorError {
 /// on a new device and returns them as the current User.
 #[tracing::instrument(skip_all)]
 pub async fn create(
-    db: &Pool,
+    context: &AppContext,
     username: Username,
     password: Password,
     locale: Locale,
 ) -> Result<(CurrentUser, SessionToken), CreateInstanceAdministratorError> {
+    let db = &context.db;
     let password_hash = password.hash().await;
 
     let mut transaction = db.begin().await.context("failed to start a transaction")?;

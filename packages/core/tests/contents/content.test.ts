@@ -31,7 +31,7 @@ describe('initials', () => {
 });
 
 describe('creditedPeople', () => {
-  it("leaves out a Sports Event's league, which its facts show", () => {
+  it("leaves out a Sports Event's league, which its details show", () => {
     const league: Credit = {kind: 'league', name: 'UFC', character: null, photo: null};
     const author: Credit = {kind: 'author', name: 'J.K. Rowling', character: null, photo: null};
 
