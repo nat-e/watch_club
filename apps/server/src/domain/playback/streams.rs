@@ -23,7 +23,7 @@ use std::{
 
 use anyhow::Context;
 use tokio::time::{self, MissedTickBehavior};
-use tokio_util::sync::CancellationToken;
+use tokio_util::sync::{CancellationToken, DropGuard};
 use tracing::Level;
 
 use super::{
@@ -57,13 +57,7 @@ struct StreamsState {
     /// making its segments
     playing: Mutex<HashMap<(MediaFileId, StreamId), Arc<PlayingStream>>>,
     /// Stops the runs and the cleanup when the server stops or these `Streams` are dropped
-    shutdown: CancellationToken,
-}
-
-impl Drop for StreamsState {
-    fn drop(&mut self) {
-        self.shutdown.cancel();
-    }
+    shutdown: DropGuard,
 }
 
 impl Streams {
@@ -105,7 +99,7 @@ impl Streams {
             db,
             folder: cache_folder.join("streams"),
             playing: Mutex::default(),
-            shutdown,
+            shutdown: shutdown.drop_guard(),
         }))
     }
 
@@ -156,7 +150,7 @@ impl Streams {
             media_file_id,
             id,
             &self.0.folder,
-            self.0.shutdown.clone(),
+            self.0.shutdown.token().clone(),
         )
         .ok_or(StreamError::NotFound)?;
 
@@ -197,7 +191,7 @@ impl StreamsState {
 /// Deletes the segments made over 30 minutes ago, every minute, until the server stops or every
 /// handle to these streams is dropped.
 fn delete_old_segments_every_minute(state: &Arc<StreamsState>) {
-    let shutdown = state.shutdown.clone();
+    let shutdown = state.shutdown.token().clone();
     let state: Weak<StreamsState> = Arc::downgrade(state);
     tokio::spawn(async move {
         let mut every_minute = time::interval(CLEANUP_INTERVAL);
@@ -308,7 +302,7 @@ mod tests {
             Streams::start_in_cache_folder(unused_pool(), cache.path(), parent_shutdown.clone())
                 .await
                 .unwrap();
-        let child_shutdown = streams.0.shutdown.clone();
+        let child_shutdown = streams.0.shutdown.token().clone();
         let state = Arc::downgrade(&streams.0);
 
         drop(streams);
@@ -332,6 +326,6 @@ mod tests {
 
         shutdown.cancel();
 
-        assert!(streams.0.shutdown.is_cancelled());
+        assert!(streams.0.shutdown.token().is_cancelled());
     }
 }
