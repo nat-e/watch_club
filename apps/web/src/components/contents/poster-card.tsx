@@ -119,8 +119,9 @@ export function PosterCard({
       />
       {actionButton && (
         <>
-          {/* Only the action takes clicks, so a disabled one lets them through to the link */}
-          <div className="pointer-events-none absolute inset-0 grid place-items-center opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100 group-data-revealed:opacity-100 [&_button]:pointer-events-auto">
+          {/* Only the action takes clicks, whether it's a button or a link, such as Play: a
+              disabled one lets them through to the Content's link */}
+          <div className="pointer-events-none absolute inset-0 grid place-items-center opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100 group-data-revealed:opacity-100 [&_:is(a,button)]:pointer-events-auto">
             {actionButton}
           </div>
           {/* Screen readers and the keyboard reach the link and the action themselves */}
