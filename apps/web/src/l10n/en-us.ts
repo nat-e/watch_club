@@ -128,6 +128,17 @@ export default {
     usernameTooLong: 'Username cannot be longer than {{max}} characters',
     usernameTooShort: 'Username must be at least {{min}} characters',
   },
+  player: {
+    audio: 'Audio',
+    auto: 'Auto',
+    autoWithHeight: 'Auto ({{height}}p)',
+    original: 'Original',
+    originalWithHeight: 'Original ({{height}}p)',
+    quality: 'Quality',
+    settings: 'Settings',
+    subtitles: 'Subtitles',
+    subtitlesOff: 'Off',
+  },
   playlists: {
     backToPlaylists: 'Back to Playlists',
     save: 'Save',

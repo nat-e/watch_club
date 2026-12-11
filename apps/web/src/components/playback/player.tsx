@@ -1,18 +1,48 @@
-import {selectError, usePlayer} from '@videojs/react';
+import {
+  BufferingIndicator,
+  Container,
+  Controls,
+  Gesture,
+  Hotkey,
+  PlayButton,
+  SeekButton,
+  StatusAnnouncer,
+  selectError,
+  Time,
+  usePlayer,
+} from '@videojs/react';
 import {I18nProvider} from '@videojs/react/i18n';
-import {HlsJsVideo} from '@videojs/react/media/hlsjs-video';
-import {VideoPlayer, VideoSkin} from '@videojs/react/video';
-import '@videojs/react/video/skin.css';
-import {usePlayerPlayback, useStreamRetry} from '@watchclub/core/playback/player';
-import {ArrowLeftIcon, SkipBackIcon, SkipForwardIcon} from 'lucide-react';
-import {type ReactNode, useEffect} from 'react';
+import {type HlsJsAdapter, HlsJsVideo} from '@videojs/react/media/hlsjs-video';
+import {VideoPlayer} from '@videojs/react/video';
+import {
+  type PlaybackMove,
+  usePlayerPlayback,
+  useStreamRetry,
+} from '@watchclub/core/playback/player';
+import {duplicateQualityIndices} from '@watchclub/core/playback/qualities';
+import {cn} from 'cn';
+import Hls from 'hls.js';
+import {
+  ArrowLeftIcon,
+  LoaderCircleIcon,
+  PauseIcon,
+  PlayIcon,
+  RotateCcwIcon,
+  RotateCwIcon,
+  SkipBackIcon,
+  SkipForwardIcon,
+} from 'lucide-react';
+import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Button} from '@/components/ui/button';
+import {PLAYER_ICON_BUTTON_CLASS, PlayerTopBarActions} from './menus';
+import {SeekBar} from './seek-bar';
 
 /**
- * The Player, where a User watches a Media: the video, Video.js's controls with its audio and
- * subtitle menus, and a bar with Back and the titles. When an error stops it, it reloads the
- * stream once from where it stopped, then shows the error.
+ * The Player, where a User watches a Media: full-viewport HLS video, Phoenix-style auto-hiding
+ * controls with Quality, Audio, and Subtitles menus, keyboard shortcuts, and previous/next
+ * Episode or Part navigation. When an error stops playback, it reloads the stream once from where
+ * it stopped, then shows the error.
  */
 export function Player({
   mediaId,
@@ -29,95 +59,90 @@ export function Player({
   const playback = usePlayerPlayback(mediaId, {openMedia: onOpenMedia, close: onClose});
 
   return (
-    <div className="relative flex h-dvh w-full flex-col bg-black text-white">
+    <main className="relative grid h-dvh w-full place-items-center overflow-hidden bg-black text-white">
       {playback.stream.status === 'ready' ? (
         // A new player for each Media File, which starts it on its own tracks
         <Stream
           key={playback.stream.mediaFileId}
           streamUrl={playback.stream.url}
+          title={playback.title}
+          subtitle={playback.subtitle}
+          previous={playback.previous}
+          next={playback.next}
+          onClose={onClose}
           onEnded={playback.handleMediaFileEnded}
         />
       ) : (
-        <p className="flex flex-1 items-center justify-center px-group text-center text-sm text-white/70">
-          {playback.stream.status === 'failed'
-            ? playback.stream.message
-            : t($ => $.core.contents.loading)}
-        </p>
-      )}
+        <>
+          <header className="absolute inset-x-0 top-0 z-30 flex h-24 items-center gap-related px-related">
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t($ => $.core.controls.back)}
+              title={t($ => $.core.controls.back)}
+              className={PLAYER_ICON_BUTTON_CLASS}
+            >
+              <ArrowLeftIcon />
+            </button>
+            <PlayerHeading title={playback.title} subtitle={playback.subtitle} />
+          </header>
 
-      <header className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center gap-related bg-gradient-to-b from-black/70 to-transparent p-group">
-        <PlayerBarButton label={t($ => $.core.controls.back)} onClick={onClose}>
-          <ArrowLeftIcon />
-        </PlayerBarButton>
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate font-semibold text-base sm:text-xl">{playback.title}</h1>
-          {playback.subtitle === null ? null : (
-            <p className="truncate text-sm text-white/70">{playback.subtitle}</p>
+          {playback.stream.status === 'failed' ? (
+            <p role="alert" className="px-group text-center text-sm text-white/70">
+              {playback.stream.message}
+            </p>
+          ) : (
+            <PlayerLoader className="absolute inset-0" />
           )}
-        </div>
-
-        {/* The moves to the Parts and TV Show Episodes around, which only show where they lead */}
-        {playback.previous && (
-          <PlayerBarButton
-            label={t($ => $.core.player.playTarget, {name: playback.previous.name})}
-            onClick={playback.previous.play}
-          >
-            <SkipBackIcon />
-          </PlayerBarButton>
-        )}
-        {playback.next && (
-          <PlayerBarButton
-            label={t($ => $.core.player.playTarget, {name: playback.next.name})}
-            onClick={playback.next.play}
-          >
-            <SkipForwardIcon />
-          </PlayerBarButton>
-        )}
-      </header>
-    </div>
+        </>
+      )}
+    </main>
   );
 }
 
-/** A round button of the Player's bar, over the video, such as Back, previous and next. */
-function PlayerBarButton({
-  label,
-  onClick,
-  children,
+/**
+ * The video stream and its Phoenix-style Video.js player: handles hls.js quality deduplication,
+ * gestures, document hotkeys, buffering spinner, and retry-once-on-error.
+ */
+function Stream({
+  streamUrl,
+  title,
+  subtitle,
+  previous,
+  next,
+  onClose,
+  onEnded,
 }: {
-  label: string;
-  onClick: () => void;
-  children: ReactNode;
+  streamUrl: string;
+  title: string;
+  subtitle: string | null;
+  previous?: PlaybackMove;
+  next?: PlaybackMove;
+  onClose: () => void;
+  onEnded: () => void;
 }) {
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-      className="pointer-events-auto rounded-full text-white hover:bg-white/20 hover:text-white"
-    >
-      {children}
-    </Button>
-  );
-}
-
-/** The video itself, which Video.js plays from the Media File's master playlist with hls.js. */
-function Stream({streamUrl, onEnded}: {streamUrl: string; onEnded: () => void}) {
+  const {i18n} = useTranslation();
   // A reload plays the same stream again from where it stopped, with a new player
   const retry = useStreamRetry();
+  const [adapter, setAdapter] = useState<HlsJsAdapter | null>(null);
+  const renditionUrlsById = useStreamQualities(adapter);
 
   return (
-    <>
-      {/* Video.js names its own controls in the language of the page, which the User's Locale sets */}
-      <I18nProvider>
+    <div className="relative size-full">
+      <I18nProvider locale={i18n.language}>
         <VideoPlayer key={retry.count}>
-          <VideoSkin className="h-full w-full flex-1">
+          {/* The browser draws captions raised by the footer's height while the controls show */}
+          <Container
+            data-player-container=""
+            className="@container/player group/player relative block size-full overflow-hidden bg-black focus-visible:-outline-offset-2 not-data-controls-visible:cursor-none [--media-caption-track-duration:150ms] data-controls-visible:[--media-caption-track-y:calc(--spacing(24)*-1)]"
+          >
             <HlsJsVideo
+              mediaRef={setAdapter}
               src={streamUrl}
+              preload="metadata"
               autoPlay
               playsInline
-              className="h-full w-full"
+              className="absolute inset-0 block size-full object-contain"
               onTimeUpdate={event => {
                 retry.handleProgress(event.currentTarget.currentTime);
               }}
@@ -128,20 +153,273 @@ function Stream({streamUrl, onEnded}: {streamUrl: string; onEnded: () => void}) 
               }}
               onEnded={onEnded}
             />
-          </VideoSkin>
+
+            <Gesture type="tap" action="togglePaused" pointer="mouse" />
+            <Gesture type="tap" action="toggleControls" pointer="touch" />
+            <Hotkey keys="k" action="togglePaused" target="document" />
+            <Hotkey keys="Space" action="togglePaused" target="document" />
+            <Hotkey keys="m" action="toggleMuted" target="document" />
+            <Hotkey keys="f" action="toggleFullscreen" target="document" />
+            <Hotkey keys="ArrowLeft" action="seekStep" value={-10} target="document" />
+            <Hotkey keys="ArrowRight" action="seekStep" value={10} target="document" />
+
+            <BufferingIndicator
+              data-buffering-indicator=""
+              className="pointer-events-none absolute inset-0 z-20 opacity-0 transition-opacity data-visible:opacity-100"
+            >
+              <PlayerLoader className="size-full" />
+            </BufferingIndicator>
+
+            <StatusAnnouncer className="sr-only" />
+
+            <PlayerControls
+              title={title}
+              subtitle={subtitle}
+              previous={previous}
+              next={next}
+              renditionUrlsById={renditionUrlsById}
+              onClose={onClose}
+            />
+          </Container>
+
           <PlaybackErrors onError={retry.handleError} />
         </VideoPlayer>
       </I18nProvider>
 
       {retry.errorMessage !== null ? (
-        <p
+        <div
           role="alert"
-          className="absolute inset-x-0 bottom-24 z-10 px-group text-center text-sm text-white"
+          className="absolute inset-0 z-40 grid place-items-center bg-scrim px-page text-center"
         >
-          {retry.errorMessage}
-        </p>
+          <p className="max-w-panel text-sm text-white">{retry.errorMessage}</p>
+        </div>
       ) : null}
-    </>
+    </div>
+  );
+}
+
+/**
+ * Deduplicates same-height re-encoded hls.js levels when the Original is playable in this
+ * browser, and tracks each remaining rendition ID's media playlist URL so the Quality menu can
+ * label the Original distinctly.
+ */
+function useStreamQualities(adapter: HlsJsAdapter | null): ReadonlyMap<string, string> {
+  const [renditionUrlsById, setRenditionUrlsById] = useState<ReadonlyMap<string, string>>(
+    () => new Map(),
+  );
+
+  useEffect(() => {
+    if (adapter === null) {
+      setRenditionUrlsById(new Map());
+      return;
+    }
+
+    let attachedEngine: Hls | null = null;
+
+    const recordUrls = (engine: Hls) => {
+      const nextUrls = new Map<string, string>();
+      for (const [index, level] of engine.levels.entries()) {
+        const url = level.url[0];
+        if (url !== undefined) {
+          nextUrls.set(String(index), url);
+        }
+      }
+      setRenditionUrlsById(nextUrls);
+    };
+
+    const handleManifestParsed = () => {
+      if (attachedEngine === null) {
+        return;
+      }
+
+      const duplicateIndices = duplicateQualityIndices(
+        attachedEngine.levels.map(level => ({url: level.url[0], height: level.height})),
+      );
+      for (const index of duplicateIndices) {
+        attachedEngine.removeLevel(index);
+      }
+      recordUrls(attachedEngine);
+    };
+
+    const handleLevelsUpdated = () => {
+      if (attachedEngine !== null) {
+        recordUrls(attachedEngine);
+      }
+    };
+
+    const detachEngine = () => {
+      if (attachedEngine === null) {
+        return;
+      }
+      attachedEngine.off(Hls.Events.MANIFEST_PARSED, handleManifestParsed);
+      attachedEngine.off(Hls.Events.LEVELS_UPDATED, handleLevelsUpdated);
+      attachedEngine = null;
+    };
+
+    const attachEngine = () => {
+      const engine = adapter.engine;
+      if (engine === attachedEngine) {
+        return;
+      }
+      detachEngine();
+      if (engine === null) {
+        return;
+      }
+
+      attachedEngine = engine;
+      engine.on(Hls.Events.MANIFEST_PARSED, handleManifestParsed);
+      engine.on(Hls.Events.LEVELS_UPDATED, handleLevelsUpdated);
+      if (engine.levels.length > 0) {
+        handleManifestParsed();
+      }
+    };
+
+    attachEngine();
+    adapter.addEventListener('loadstart', attachEngine);
+
+    return () => {
+      adapter.removeEventListener('loadstart', attachEngine);
+      detachEngine();
+    };
+  }, [adapter]);
+
+  return renditionUrlsById;
+}
+
+/** The Phoenix-style auto-hiding controls overlay: top header, center transport row, and footer. */
+function PlayerControls({
+  title,
+  subtitle,
+  previous,
+  next,
+  renditionUrlsById,
+  onClose,
+}: {
+  title: string;
+  subtitle: string | null;
+  previous?: PlaybackMove;
+  next?: PlaybackMove;
+  renditionUrlsById: ReadonlyMap<string, string>;
+  onClose: () => void;
+}) {
+  const {t} = useTranslation('core');
+
+  return (
+    <Controls.Root>
+      <Controls.Group className="group/controls pointer-events-none absolute inset-0 z-30 flex flex-col justify-between bg-linear-to-t from-black/80 via-transparent to-black/80 opacity-0 transition-opacity has-focus-visible:opacity-100 data-visible:opacity-100">
+        <header
+          data-interactive=""
+          className="flex h-24 items-center gap-related px-related group-data-visible/controls:pointer-events-auto"
+        >
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t($ => $.core.controls.back)}
+            title={t($ => $.core.controls.back)}
+            className={PLAYER_ICON_BUTTON_CLASS}
+          >
+            <ArrowLeftIcon />
+          </button>
+
+          <PlayerHeading title={title} subtitle={subtitle} />
+
+          <PlayerTopBarActions renditionUrlsById={renditionUrlsById} />
+        </header>
+
+        <div className="pointer-events-none flex items-center justify-center">
+          <div
+            data-interactive=""
+            className="flex items-center justify-center gap-related opacity-90 transition-opacity group-has-[[data-buffering-indicator][data-visible]]/player:pointer-events-none! group-has-[[data-buffering-indicator][data-visible]]/player:opacity-0 group-data-visible/controls:pointer-events-auto"
+          >
+            <SeekButton
+              seconds={-10}
+              className={cn(PLAYER_ICON_BUTTON_CLASS, 'relative size-20! sm:size-24!')}
+            >
+              <RotateCcwIcon className="size-12! sm:size-16!" />
+              <span className="absolute mt-1 font-semibold text-xs">10</span>
+            </SeekButton>
+
+            <PlayButton
+              className={cn(PLAYER_ICON_BUTTON_CLASS, 'group/play relative size-24! sm:size-28!')}
+            >
+              <PlayIcon className="hidden size-20! group-data-paused/play:block sm:size-24!" />
+              <PauseIcon className="size-20! group-data-paused/play:hidden sm:size-24!" />
+            </PlayButton>
+
+            <SeekButton
+              seconds={10}
+              className={cn(PLAYER_ICON_BUTTON_CLASS, 'relative size-20! sm:size-24!')}
+            >
+              <RotateCwIcon className="size-12! sm:size-16!" />
+              <span className="absolute mt-1 font-semibold text-xs">10</span>
+            </SeekButton>
+          </div>
+        </div>
+
+        <footer
+          data-interactive=""
+          className="flex h-24 flex-col gap-related px-group group-data-visible/controls:pointer-events-auto"
+        >
+          <SeekBar />
+
+          <div className="relative flex items-center justify-center">
+            {previous !== undefined ? (
+              <Button
+                variant="secondary"
+                onClick={previous.play}
+                aria-label={t($ => $.core.player.playTarget, {name: previous.name})}
+                className="absolute left-0"
+              >
+                <SkipBackIcon />
+                {previous.name}
+              </Button>
+            ) : null}
+
+            <div className="flex items-center gap-tight text-sm text-white/90 tabular-nums has-data-unavailable:invisible">
+              <Time.Value type="current" />
+              <span className="text-white/60">/</span>
+              <Time.Value type="duration" />
+            </div>
+
+            {next !== undefined ? (
+              <Button
+                variant="secondary"
+                onClick={next.play}
+                aria-label={t($ => $.core.player.playTarget, {name: next.name})}
+                className="absolute right-0"
+              >
+                <SkipForwardIcon />
+                {next.name}
+              </Button>
+            ) : null}
+          </div>
+        </footer>
+      </Controls.Group>
+    </Controls.Root>
+  );
+}
+
+/** The title (and optional subtitle) in the Player's top bar. */
+function PlayerHeading({title, subtitle}: {title: string; subtitle: string | null}) {
+  return (
+    <div className="min-w-0 flex-1">
+      <h1 className="truncate font-semibold text-base sm:text-xl">{title}</h1>
+      {subtitle !== null ? <p className="truncate text-sm text-white/70">{subtitle}</p> : null}
+    </div>
+  );
+}
+
+/** Centered spinner shown while the Playback loads or the video buffers. */
+function PlayerLoader({className}: {className?: string}) {
+  return (
+    <div
+      className={cn('pointer-events-none grid place-items-center', className)}
+      aria-hidden="true"
+    >
+      <div className="grid size-24 place-items-center rounded-full bg-black/60 backdrop-blur-sm">
+        <LoaderCircleIcon className="size-14 animate-spin text-white/90" />
+      </div>
+    </div>
   );
 }
 
