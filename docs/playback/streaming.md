@@ -15,6 +15,8 @@ Players download a video ahead of what they show, in pieces of about 6 seconds t
 
 WatchClub tells players how fast a connection each quality needs. For the Original, it measures the video the file holds when it imports it; for a re-encoded quality, it's the rate WatchClub encodes at. Players pick the best quality their device and connection can play, and switch while they play.
 
+The re-encoded qualities follow the Original: a light file gets light copies, a heavy one copies that stay within what a slow connection carries. A lower quality that would need as much of a connection as the Original is left out, since no player would gain anything by switching to it.
+
 ## Server load
 
 Copying the Original and converting the audio cost little. Re-encoding uses the processor. A recent desktop processor re-encodes a 1080p video many times faster than it plays, but a NAS or a small single-board computer may fall behind on HEVC or 4K files.
