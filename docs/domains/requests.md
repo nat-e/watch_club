@@ -16,7 +16,7 @@ sequenceDiagram
 
   User->>Web: opens the page of a Movie that isn't in the Library
   Web->>Server: GET /api/contents/availability, for the Contents on the screen
-  Server->>Database: reads whether each Content has Media Files, and the Content Requests the User follows
+  Server->>Database: reads the Media Play opens for each Content, when it's in the Library, and the Content Requests the User follows
   Server-->>Web: Requestable, so the page shows Request
   User->>Web: requests the Movie
   Web->>Server: PUT /api/me/requests/{content_id}

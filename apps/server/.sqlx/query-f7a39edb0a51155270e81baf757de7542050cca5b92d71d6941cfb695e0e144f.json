@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT c.id AS \"id!\", c.content_type AS \"content_type!\",\n                c.release_date, r.inserted_at AS \"requested_at?\",\n                r.completed_at, s.user_id IS NOT NULL AS \"is_subscriber!\",\n                EXISTS (\n                    SELECT FROM media_in_library i WHERE i.content_id = c.id\n                ) AS \"is_in_library!\"\n            FROM contents c\n            LEFT JOIN content_requests r ON r.content_id = c.id\n            LEFT JOIN request_subscribers s ON s.content_id = c.id AND s.user_id = $2\n            WHERE c.id = ANY($1)\n            ",
+  "query": "\n            SELECT c.id AS \"id!\", c.content_type AS \"content_type!\",\n                c.release_date, r.inserted_at AS \"requested_at?\",\n                r.completed_at, s.user_id IS NOT NULL AS \"is_subscriber!\",\n                play.media_id AS \"media_to_play?: MediaId\"\n            FROM contents c\n            LEFT JOIN content_requests r ON r.content_id = c.id\n            LEFT JOIN request_subscribers s ON s.content_id = c.id AND s.user_id = $2\n            -- The Media Play opens, which says the Content is in the Library: its first one in\n            -- watching order, such as a TV Show's first Episode in the Library\n            LEFT JOIN LATERAL (\n                SELECT i.media_id\n                FROM media_in_library i\n                WHERE i.content_id = c.id\n                ORDER BY i.watching_order\n                LIMIT 1\n            ) play ON true\n            WHERE c.id = ANY($1)\n            ",
   "describe": {
     "columns": [
       {
@@ -78,9 +78,14 @@
       },
       {
         "ordinal": 6,
-        "name": "is_in_library!",
-        "type_info": "Bool",
-        "origin": "Expression"
+        "name": "media_to_play?: MediaId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media_in_library",
+            "name": "media_id"
+          }
+        }
       }
     ],
     "parameters": {
@@ -96,8 +101,8 @@
       false,
       true,
       null,
-      null
+      true
     ]
   },
-  "hash": "d4b7d384167e37d0074b0e5f4cdaa09cbe0c58e924585faa8c919c74197d53c0"
+  "hash": "f7a39edb0a51155270e81baf757de7542050cca5b92d71d6941cfb695e0e144f"
 }

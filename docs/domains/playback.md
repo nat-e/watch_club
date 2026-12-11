@@ -4,7 +4,7 @@ Playback says what the Player plays for a Media, and streams its Media Files in 
 
 ## Play a Movie
 
-Play on a Movie's page opens the Player, which asks what to play and gets the Media File with the URL of its stream. Its player then reads the master playlist, which is the User's: it names the Audio Tracks in their Locale and marks their Preferred Audio Track as the default. Everything below the master playlist belongs to the Media File, and every viewer shares it. The stream's URLs carry a token tied to the User's session, as players send no cookie or header.
+Play opens the Player on the Media named by the Content's Availability, which its page and its posters read: a Movie's own Media. The Player asks what to play and gets the Media File with the URL of its stream. Its player then reads the master playlist, which is the User's: it names the Audio Tracks in their Locale and marks their Preferred Audio Track as the default. Everything below the master playlist belongs to the Media File, and every viewer shares it. The stream's URLs carry a token tied to the User's session, as players send no cookie or header.
 
 ```mermaid
 sequenceDiagram

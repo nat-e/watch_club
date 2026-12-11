@@ -233,11 +233,11 @@ mod availability_by_content {
         let user = support::create_user(&db, "remy").await;
         let content_id = create_amelie(&db).await;
         request(&db, &user, content_id).await;
-        support::add_to_library(&db, content_id).await;
+        let media_id = support::add_to_library(&db, content_id).await;
 
         assert_eq!(
             availability(&db, &user, content_id).await,
-            Availability::InLibrary
+            Availability::InLibrary { media_id }
         );
     }
 
@@ -259,7 +259,7 @@ mod availability_by_content {
         let user = support::create_user(&db, "remy").await;
         let requested_id = create_amelie(&db).await;
         let in_library_id = create_frankenstein(&db).await;
-        support::add_to_library(&db, in_library_id).await;
+        let media_id = support::add_to_library(&db, in_library_id).await;
         let requestable_id =
             support::create_content(&db, ContentType::Movie, "68", "Brazil", None).await;
         request(&db, &user, requested_id).await;
@@ -279,8 +279,40 @@ mod availability_by_content {
                 status: ContentRequestStatus::Searching,
             }
         );
-        assert_eq!(availabilities[&in_library_id], Availability::InLibrary);
+        assert_eq!(
+            availabilities[&in_library_id],
+            Availability::InLibrary { media_id }
+        );
         assert_eq!(availabilities[&requestable_id], Availability::Requestable);
+    }
+
+    #[database_test]
+    async fn plays_a_tv_shows_first_episode_in_the_library(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let user = support::create_user(&db, "remy").await;
+        let content_id = create_chernobyl(&db).await;
+        // A special, which plays after the seasons, and two Episodes, the second one alone in the
+        // Library
+        let episodes = support::add_episodes(
+            &db,
+            content_id,
+            &[
+                (0, 1, "The Making Of"),
+                (1, 1, "1:23:45"),
+                (1, 2, "Please Remain Calm"),
+            ],
+        )
+        .await;
+        let source_id = support::create_filesystem_source(&db, MediaType::TvShowEpisode).await;
+        let media_file_id = support::create_media_file(&db, source_id, "s01e02.mkv").await;
+        support::hold_part(&db, media_file_id, episodes[2], 1).await;
+
+        assert_eq!(
+            availability(&db, &user, content_id).await,
+            Availability::InLibrary {
+                media_id: episodes[2]
+            }
+        );
     }
 
     #[database_test]
@@ -707,10 +739,10 @@ mod sync_content_requests_with_sources {
 
         sync_with_sources_using(&db, &tmdb.metadata_providers()).await;
 
-        assert_eq!(
+        assert!(matches!(
             availability(&db, &user, content_id).await,
-            Availability::InLibrary
-        );
+            Availability::InLibrary { .. }
+        ));
         let my_requests = requests::list_for_user(&db, user.id, Locale::EnUs)
             .await
             .unwrap();
@@ -802,10 +834,10 @@ mod sync_content_requests_with_sources {
         sync_with_sources_using(&db, &hardcover.metadata_providers()).await;
 
         for content_id in content_ids {
-            assert_eq!(
+            assert!(matches!(
                 availability(&db, &user, content_id).await,
-                Availability::InLibrary
-            );
+                Availability::InLibrary { .. }
+            ));
         }
         let my_requests = requests::list_for_user(&db, user.id, Locale::EnUs)
             .await
@@ -883,10 +915,10 @@ mod sync_content_requests_with_sources {
 
         sync_with_sources(&db).await;
 
-        assert_eq!(
+        assert!(matches!(
             availability(&db, &user, content_id).await,
-            Availability::InLibrary
-        );
+            Availability::InLibrary { .. }
+        ));
         let my_requests = requests::list_for_user(&db, user.id, Locale::EnUs)
             .await
             .unwrap();

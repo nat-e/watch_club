@@ -298,7 +298,8 @@ pub async fn create_content(
 
 /// Brings the Content into the Library, as an import does: a Media File of a Filesystem Source
 /// holds a Part of its first Media, and the Content joins the Library now, unless it already had.
-pub async fn add_to_library(db: &Pool, content_id: ContentId) {
+/// Returns that Media, which Play opens.
+pub async fn add_to_library(db: &Pool, content_id: ContentId) -> MediaId {
     let first_media = sqlx::query!(
         r#"
         SELECT id AS "id: MediaId", media_type AS "media_type: MediaType"
@@ -328,6 +329,8 @@ pub async fn add_to_library(db: &Pool, content_id: ContentId) {
     .execute(db)
     .await
     .unwrap();
+
+    first_media.id
 }
 
 /// Has a Source of the app that downloads the Content's type show its Content Request Downloaded,

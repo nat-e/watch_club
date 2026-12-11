@@ -8753,8 +8753,9 @@
         "oneOf": [
           {
             "type": "object",
-            "description": "It has Media Files",
+            "description": "It has Media Files, and Play opens this Media: the first one in the Library in watching\norder, such as a TV Show's first Episode",
             "required": [
+              "media_id",
               "kind"
             ],
             "properties": {
@@ -8763,6 +8764,9 @@
                 "enum": [
                   "in_library"
                 ]
+              },
+              "media_id": {
+                "$ref": "#/components/schemas/MediaId"
               }
             }
           },

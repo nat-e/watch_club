@@ -4,18 +4,14 @@
  */
 import {queryOptions, useQuery} from '@tanstack/react-query';
 import {
-  type Content,
+  type Availability,
   type ContentType,
   client,
   getPlaybackOptions,
   hasCode,
-  type Media,
-  type RecommendedContent,
 } from '@watchclub/api';
 import {useCallback, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {mediaQuery} from '../contents/media';
-import {availabilityQuery} from '../requests/requests';
 
 /** The Content Types the Player plays. TV Shows and Sports Events come with their own tickets */
 const PLAYABLE_CONTENT_TYPES: readonly ContentType[] = ['movie'];
@@ -36,20 +32,14 @@ export function playbackQuery(mediaId: string) {
 }
 
 /**
- * Returns the Media that Play opens for the Content, or undefined while it loads, for a Content
- * the Player doesn't play yet, and for one no Media File holds a Part of.
+ * Returns the Media that Play opens for a Content in the Library, which the API names: a Movie's
+ * Media. Null for the Content Types the Player doesn't play yet, and for a Book, which Users read.
  */
-export function useMediaToPlay(content: Content | RecommendedContent): Media | undefined {
-  const {data: availability} = useQuery(availabilityQuery(content.id));
-  const isPlayable =
-    PLAYABLE_CONTENT_TYPES.includes(content.content_type) && availability?.kind === 'in_library';
-  const {data: media} = useQuery({...mediaQuery(content.id), enabled: isPlayable});
-
-  // A Content the Player doesn't play has nothing to play, even once its Media are in the cache
-  if (!isPlayable || media === undefined) {
-    return undefined;
+export function mediaToPlay(availability: Availability, contentType: ContentType): string | null {
+  if (availability.kind !== 'in_library' || !PLAYABLE_CONTENT_TYPES.includes(contentType)) {
+    return null;
   }
-  return media.find(item => item.is_in_library);
+  return availability.media_id;
 }
 
 /** The moves the Player leaves to the app, which knows its screens. */

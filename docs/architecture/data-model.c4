@@ -135,13 +135,24 @@ model {
       }
     }
 
-    media_in_library = table 'media_in_library' {
+    media_in_watching_order = table 'media_in_watching_order' {
       metadata {
-        domain 'library'
-        doc 'View: the Media that a Media File holds a Part of, which says what\'s in the Library'
+        domain 'contents'
+        doc 'View: a Content\'s Media in the order Users watch them, its specials last'
       }
       media_id = column 'media_id' { metadata { type 'uuid' } }
       content_id = column 'content_id' { metadata { type 'uuid' } }
+      watching_order = column 'watching_order' { metadata { type 'bigint, from 1' } }
+    }
+
+    media_in_library = table 'media_in_library' {
+      metadata {
+        domain 'library'
+        doc 'View: the Media that a Media File holds a Part of, which says what\'s in the Library. Play opens a Content\'s first one'
+      }
+      media_id = column 'media_id' { metadata { type 'uuid' } }
+      content_id = column 'content_id' { metadata { type 'uuid' } }
+      watching_order = column 'watching_order' { metadata { type 'bigint, from 1' } }
     }
 
     media_files = table 'media_files' {
@@ -447,6 +458,8 @@ model {
   watchclub.database.media.content_id -> watchclub.database.contents.id
   watchclub.database.media_localizations.media_id -> watchclub.database.media.id
   watchclub.database.media_parts.media_id -> watchclub.database.media.id
+  watchclub.database.media_in_watching_order.media_id -> watchclub.database.media.id
+  watchclub.database.media_in_watching_order.content_id -> watchclub.database.contents.id
   watchclub.database.media_in_library.media_id -> watchclub.database.media.id
   watchclub.database.media_in_library.content_id -> watchclub.database.contents.id
   watchclub.database.media_files.source_id -> watchclub.database.sources.id

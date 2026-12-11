@@ -48,7 +48,7 @@ async fn answers_for_every_content_at_once(db: PgPool) {
     let user = support::create_user(&db, "ada").await;
     let amelie_id = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
     let brazil_id = support::create_content(&db, ContentType::Movie, "68", "Brazil", None).await;
-    support::add_to_library(&db, brazil_id).await;
+    let media_id = support::add_to_library(&db, brazil_id).await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
@@ -62,7 +62,7 @@ async fn answers_for_every_content_at_once(db: PgPool) {
         response.body,
         json!({
             amelie_id.to_string(): { "kind": "requestable" },
-            brazil_id.to_string(): { "kind": "in_library" },
+            brazil_id.to_string(): { "kind": "in_library", "media_id": media_id },
         })
     );
 }

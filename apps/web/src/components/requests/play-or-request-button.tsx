@@ -1,3 +1,4 @@
+import {Link} from '@tanstack/react-router';
 import {
   type OfferAction,
   type PlayOffer,
@@ -78,7 +79,10 @@ export function PlayOrRequestButton({
   if (offer.kind === 'requested') {
     return <RequestProgress offer={offer} look={look} />;
   }
-  // Play has no action until Users can play Media, so its button shows as disabled
+  if (offer.kind === 'play') {
+    return <PlayButton offer={offer} content={content} look={look} />;
+  }
+  // Nothing to do while the app loads what the Content offers, and for what nobody can request
   const {action} = offer;
   return (
     // On a solid shape, so a poster doesn't show through the button while it's disabled
@@ -86,7 +90,6 @@ export function PlayOrRequestButton({
       <Button
         {...look.button}
         {...labelProps(offer, look.isRound)}
-        emphasis={offer.kind === 'play' && !look.isRound}
         disabled={action === null}
         onClick={
           action === null
@@ -95,6 +98,37 @@ export function PlayOrRequestButton({
                 sendRequest(action);
               }
         }
+      >
+        <ActionIcon offer={offer} content={content} />
+        {!look.isRound && offer.label}
+      </Button>
+    </span>
+  );
+}
+
+/**
+ * Play, which opens the Player on the Media the API names, or Read for a Book. It shows as
+ * disabled while nothing plays yet, such as for a Book, which Users can't read yet.
+ */
+function PlayButton({
+  offer,
+  content,
+  look,
+}: {
+  offer: PlayOffer;
+  content: RequestableContent;
+  look: PlayOrRequestLook;
+}) {
+  const {mediaId} = offer;
+  return (
+    // On a solid shape, so a poster doesn't show through the button while it's disabled
+    <span className={cn('flex', look.frameClassName)}>
+      <Button
+        {...look.button}
+        {...labelProps(offer, look.isRound)}
+        emphasis={!look.isRound}
+        disabled={mediaId === null}
+        render={mediaId === null ? undefined : <Link to="/watch/$id" params={{id: mediaId}} />}
       >
         <ActionIcon offer={offer} content={content} />
         {!look.isRound && offer.label}
