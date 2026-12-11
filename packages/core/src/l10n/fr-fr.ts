@@ -225,11 +225,10 @@ export default {
     wrongCurrentPassword: 'Mot de passe actuel incorrect',
   },
   player: {
-    next: 'Suivant',
     notFound: "On n'a pas trouvé cette vidéo.",
     part: 'Partie {{number}}',
     playFailed: "On n'a pas pu lire cette vidéo. Réessaie dans un instant.",
-    previous: 'Précédent',
+    playTarget: 'Lire {{name}}',
   },
   playlists: {
     accessFor: 'Accès de {{name}}',

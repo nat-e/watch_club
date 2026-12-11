@@ -62,8 +62,8 @@ export interface PlayerNavigation {
 
 /** A destination the Player moves to: another Media File of the Media, or another Media. */
 export type PlaybackTarget =
-  | {kind: 'mediaFile'; mediaFileId: string}
-  | {kind: 'media'; mediaId: string};
+  | {kind: 'mediaFile'; mediaFileId: string; name: string}
+  | {kind: 'media'; mediaId: string; name: string};
 
 /**
  * One step of playing a Media: the Media File playing, its subtitle line, and the moves on either
@@ -78,6 +78,15 @@ export interface PlaybackStep {
   next?: PlaybackTarget;
   /** The previous Media File, else the previous TV Show Episode, or undefined before the first */
   previous?: PlaybackTarget;
+}
+
+/** Joins the names of the Parts a Media File holds, in watching order. */
+function formatMediaFileParts(
+  parts: readonly PlaybackPart[],
+  partName: (part: PlaybackPart) => string,
+): string {
+  // i18next-instrument-ignore: a separator, the same in every language
+  return parts.map(part => partName(part)).join(', ');
 }
 
 /**
@@ -103,18 +112,34 @@ export function playbackStep(
   const nextFile = playback.media_files[playingIndex + 1];
   const next: PlaybackTarget | undefined =
     nextFile !== undefined
-      ? {kind: 'mediaFile', mediaFileId: nextFile.media_file_id}
-      : playback.next_media_id === null
+      ? {
+          kind: 'mediaFile',
+          mediaFileId: nextFile.media_file_id,
+          name: formatMediaFileParts(nextFile.parts, partName),
+        }
+      : playback.next_episode === null
         ? undefined
-        : {kind: 'media', mediaId: playback.next_media_id};
+        : {
+            kind: 'media',
+            mediaId: playback.next_episode.id,
+            name: episodeCode(playback.next_episode),
+          };
 
   const previousFile = playback.media_files[playingIndex - 1];
   const previous: PlaybackTarget | undefined =
     previousFile !== undefined
-      ? {kind: 'mediaFile', mediaFileId: previousFile.media_file_id}
-      : playback.previous_media_id === null
+      ? {
+          kind: 'mediaFile',
+          mediaFileId: previousFile.media_file_id,
+          name: formatMediaFileParts(previousFile.parts, partName),
+        }
+      : playback.previous_episode === null
         ? undefined
-        : {kind: 'media', mediaId: playback.previous_media_id};
+        : {
+            kind: 'media',
+            mediaId: playback.previous_episode.id,
+            name: episodeCode(playback.previous_episode),
+          };
 
   const names: string[] = [];
   if (playback.media.number_in_group !== null) {
@@ -122,8 +147,7 @@ export function playbackStep(
   }
   // A Media in one Media File already holds every Part of it, so its Parts need no name
   if (playback.media_files.length > 1) {
-    // i18next-instrument-ignore: a separator, the same in every language
-    names.push(mediaFile.parts.map(part => partName(part)).join(', '));
+    names.push(formatMediaFileParts(mediaFile.parts, partName));
   }
 
   return {
@@ -151,6 +175,14 @@ export type PlayerStream =
       url: string;
     };
 
+/** A move to the next or previous Media File or TV Show Episode, with the name its button shows. */
+export interface PlaybackMove {
+  /** What the move opens, such as "S06E16", "Part 2" or "Main Card" */
+  name: string;
+  /** Opens that Media File or TV Show Episode */
+  play: () => void;
+}
+
 /** The Player's stream, titles and moves, from `usePlayerPlayback`. */
 export interface PlayerPlayback {
   /** The stream to play, while it loads, once it's ready, and when it can't be played */
@@ -159,10 +191,10 @@ export interface PlayerPlayback {
   title: string;
   /** Such as "S06E15 · Part 2", or none for a Movie in one Media File */
   subtitle: string | null;
-  /** Plays the next Media File, else the next TV Show Episode, or none after the last of both */
-  playNext?: () => void;
-  /** Plays the previous Media File, else the previous TV Show Episode, or none before the first */
-  playPrevious?: () => void;
+  /** Moves to the next Media File, else the next TV Show Episode, or none after the last of both */
+  next?: PlaybackMove;
+  /** Moves to the previous Media File, else the previous TV Show Episode, or none before the first */
+  previous?: PlaybackMove;
   /** Plays what comes after the Media File that ended, or closes the Player */
   handleMediaFileEnded: () => void;
 }
@@ -195,22 +227,28 @@ export function usePlayerPlayback(mediaId: string, navigation: PlayerNavigation)
       : playbackStep(playback.data, pickedMediaFileId, namePart);
 
   // A move plays another Media File here, and leaves another Media to the app
-  const moveHandler = (target?: PlaybackTarget): (() => void) | undefined => {
+  const playbackMove = (target?: PlaybackTarget): PlaybackMove | undefined => {
     if (target === undefined) {
       return undefined;
     }
     if (target.kind === 'mediaFile') {
-      return () => {
-        setPicked({mediaId, mediaFileId: target.mediaFileId});
+      return {
+        name: target.name,
+        play: () => {
+          setPicked({mediaId, mediaFileId: target.mediaFileId});
+        },
       };
     }
-    return () => {
-      navigation.openMedia(target.mediaId);
+    return {
+      name: target.name,
+      play: () => {
+        navigation.openMedia(target.mediaId);
+      },
     };
   };
 
-  const playNext = moveHandler(step?.next);
-  const playPrevious = moveHandler(step?.previous);
+  const next = playbackMove(step?.next);
+  const previous = playbackMove(step?.previous);
 
   let stream: PlayerStream;
   if (playback.isPending) {
@@ -235,10 +273,10 @@ export function usePlayerPlayback(mediaId: string, navigation: PlayerNavigation)
     stream,
     title: playback.data?.content.title ?? '',
     subtitle: step?.subtitle ?? null,
-    playNext,
-    playPrevious,
+    next,
+    previous,
     // After the last Media File and TV Show Episode, the Player closes
-    handleMediaFileEnded: playNext ?? navigation.close,
+    handleMediaFileEnded: next?.play ?? navigation.close,
   };
 }
 

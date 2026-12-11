@@ -57,13 +57,19 @@ export function Player({
         </div>
 
         {/* The moves to the Parts and TV Show Episodes around, which only show where they lead */}
-        {playback.playPrevious && (
-          <PlayerBarButton label={t($ => $.core.player.previous)} onClick={playback.playPrevious}>
+        {playback.previous && (
+          <PlayerBarButton
+            label={t($ => $.core.player.playTarget, {name: playback.previous.name})}
+            onClick={playback.previous.play}
+          >
             <SkipBackIcon />
           </PlayerBarButton>
         )}
-        {playback.playNext && (
-          <PlayerBarButton label={t($ => $.core.player.next)} onClick={playback.playNext}>
+        {playback.next && (
+          <PlayerBarButton
+            label={t($ => $.core.player.playTarget, {name: playback.next.name})}
+            onClick={playback.next.play}
+          >
             <SkipForwardIcon />
           </PlayerBarButton>
         )}
