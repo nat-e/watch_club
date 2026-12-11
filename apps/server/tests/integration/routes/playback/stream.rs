@@ -85,11 +85,25 @@ async fn save_video(
     (media_file_id, media_id.to_string())
 }
 
-/// Says that the Media File's video is as tall as a 1080p release, which a clip of 64 × 48 pixels
-/// stands in for: its stream then offers the lower Qualities below its Original.
+/// Says that the Media File's video is as tall and as heavy as a 1080p release of 5 Mbit/s, which
+/// a clip of 64 × 48 pixels stands in for: its stream then offers the lower Qualities below its
+/// Original, each one scaled from what the Original takes.
 async fn save_a_1080p_video_track(db: &watch_club::db::Pool, media_file_id: MediaFileId) {
     sqlx::query!(
         "UPDATE video_tracks SET width = 1920, height = 1080 WHERE media_file_id = $1",
+        media_file_id as MediaFileId,
+    )
+    .execute(db)
+    .await
+    .unwrap();
+
+    // Its Keyframes are 10 seconds apart, so each one holds 10 seconds of a 5 Mbit/s video
+    sqlx::query!(
+        r#"
+        UPDATE media_files
+        SET keyframe_bytes = array_fill(5000000 * 10 / 8, ARRAY[cardinality(keyframe_times)])
+        WHERE id = $1
+        "#,
         media_file_id as MediaFileId,
     )
     .execute(db)
@@ -329,9 +343,10 @@ async fn streams_the_lower_qualities_of_a_tall_original(db: PgPool) {
     // A 1080p H.264 Original plays as it is, with the lower Qualities for slower connections
     assert!(master.contains("original.m3u8"), "{master}");
     assert!(master.contains("720p.m3u8"), "{master}");
-    // Its 480p video targets 1.4 Mbit/s and peaks a fifth above it, with 160 kbit/s of audio
+    // Its 480p video takes the share of a 5 Mbit/s Original that its pixels are, peaks a fifth
+    // above that, and plays with 160 kbit/s of audio
     assert!(
-        master.contains("BANDWIDTH=1840000,AVERAGE-BANDWIDTH=1560000,RESOLUTION=854x480"),
+        master.contains("BANDWIDTH=1345184,AVERAGE-BANDWIDTH=1147654,RESOLUTION=854x480"),
         "{master}",
     );
 

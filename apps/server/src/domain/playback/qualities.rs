@@ -14,13 +14,19 @@ use crate::domain::library::tracks::HdrFormat;
 /// The tallest H.264 Quality WatchClub re-encodes: a taller Original only plays as it is
 const MAX_ENCODED_HEIGHT: i32 = 1080;
 
-/// The lower Qualities, the tallest first: a height, and the bit rate its video targets. Each one
-/// takes half of the one above, as the Phoenix app's 480p and 720p rungs do
+/// The lower Qualities, the tallest first: a height, and the most its video takes. Each cap is
+/// half of the one above, as the Phoenix app's 480p and 720p rungs are, and holds the copies of a
+/// heavy Original to a size a slow connection carries
 const LOWER_QUALITIES: [(i32, i64); 3] = [(1080, 5_600_000), (720, 2_800_000), (480, 1_400_000)];
 
-/// The bit rate the Quality at the Original's height targets, as in the Phoenix app: twice the
-/// Original's, so that it keeps its detail, between these bounds
-const MIN_ENCODED_BIT_RATE: i64 = 3_500_000;
+/// What an H.264 copy of a video in another codec takes beside it: HEVC and AV1 hold the same
+/// picture in about half the bits
+const H264_BIT_RATE_FACTOR: i64 = 2;
+
+/// The bounds every re-encoded Quality's bit rate stays between: a cap, which keeps a heavy 4K
+/// Original from making a huge 1080p copy, and a floor, below which x264 blocks a 480p picture
+/// apart
+const MIN_ENCODED_BIT_RATE: i64 = 150_000;
 const MAX_ENCODED_BIT_RATE: i64 = 6_500_000;
 
 /// What a Matroska file that states no bit rate for its video counts as, in bits per second
@@ -91,9 +97,13 @@ pub(super) struct EncodedVideo {
 /// it, an H.264 Quality at its height, up to 1080p, when they don't, and the lower Qualities a
 /// player switches down to on a slow connection.
 ///
+/// Every re-encoded Quality scales from what the Original takes, so that a light file never gets a
+/// copy heavier than itself.
+///
 /// A file always offers at least one Quality, so that every video plays somewhere.
 pub(super) fn qualities(video: &MediaFileVideo) -> Vec<Quality> {
     let video_track = &video.video_track;
+    let original_bit_rates = original_bit_rates(video);
     let mut qualities = Vec::new();
 
     let original = playable_original(video_track);
@@ -103,40 +113,73 @@ pub(super) fn qualities(video: &MediaFileVideo) -> Vec<Quality> {
             width: video_track.width,
             height: video_track.height,
             codecs: original.codecs.clone(),
-            bit_rates: original_bit_rates(video),
+            bit_rates: original_bit_rates,
             video: VideoOutput::Copy,
         });
     }
 
+    // What the video takes in H.264 at its own height, which every re-encoded Quality scales
+    // from: an H.264 Original already shows it, and a video in another codec takes more
+    let plays_as_h264 = original.is_some() && video_track.codec == "h264";
+    let h264_bit_rate_at_original_height = if plays_as_h264 {
+        original_bit_rates.average
+    } else {
+        original_bit_rates
+            .average
+            .saturating_mul(H264_BIT_RATE_FACTOR)
+    };
+
     // Devices that don't decode the Original need H.264: the one Quality every player reads, at
     // the Original's height, up to 1080p
-    let plays_as_h264 = original.is_some() && video_track.codec == "h264";
     let encoded_height = video_track.height.min(MAX_ENCODED_HEIGHT);
     if !plays_as_h264 {
-        let twice_the_original_bit_rate = source_bit_rate(video_track, video.bit_rate)
-            .saturating_mul(2)
-            .clamp(MIN_ENCODED_BIT_RATE, MAX_ENCODED_BIT_RATE);
-        qualities.push(encoded(
-            video_track,
-            encoded_height,
-            twice_the_original_bit_rate,
-        ));
+        let target_bit_rate =
+            h264_bit_rate_at_original_height.clamp(MIN_ENCODED_BIT_RATE, MAX_ENCODED_BIT_RATE);
+        qualities.push(encoded(video_track, encoded_height, target_bit_rate));
     }
 
     // The lower Qualities, which a player switches down to when its connection slows: the rungs
-    // below the shortest Quality the file already offers
+    // below the shortest Quality the file already offers, each one taking its share of the pixels
     let shortest_quality_height = if plays_as_h264 {
         video_track.height
     } else {
         encoded_height
     };
-    for (height, target_bit_rate) in LOWER_QUALITIES {
-        if height < shortest_quality_height {
-            qualities.push(encoded(video_track, height, target_bit_rate));
+    for (height, highest_bit_rate) in LOWER_QUALITIES {
+        if height >= shortest_quality_height {
+            continue;
+        }
+
+        let target_bit_rate =
+            bit_rate_at_height(h264_bit_rate_at_original_height, height, video_track.height)
+                .clamp(MIN_ENCODED_BIT_RATE, highest_bit_rate);
+        let lower_quality = encoded(video_track, height, target_bit_rate);
+
+        // Players pick by bandwidth, so a Quality is worth offering only when it needs less of a
+        // connection than every Quality above it, which a light Original can already beat: a
+        // copy no lighter than one of those costs a viewer detail, and the server an encode for
+        // nothing
+        let lightest_so_far = qualities.iter().map(|quality| quality.bit_rates.peak).min();
+        if lightest_so_far.is_none_or(|lightest| lower_quality.bit_rates.peak < lightest) {
+            qualities.push(lower_quality);
         }
     }
 
     qualities
+}
+
+/// Returns what a Quality at this height takes of the bit rate the video takes in H.264 at the
+/// Original's height: its share of the pixels, which the heights give, since every Quality keeps
+/// the Original's shape.
+fn bit_rate_at_height(
+    h264_bit_rate_at_original_height: i64,
+    height: i32,
+    original_height: i32,
+) -> i64 {
+    let pixels = i64::from(height).pow(2);
+    let original_pixels = i64::from(original_height.max(1)).pow(2);
+
+    h264_bit_rate_at_original_height.saturating_mul(pixels) / original_pixels
 }
 
 /// Returns the H.264 Quality that re-encodes the video at this height, targeting this bit rate.
@@ -268,12 +311,18 @@ mod tests {
 
     /// A Media File of a minute, with a Keyframe every 6 seconds, whose video plays at 5 Mbit/s.
     fn video(codec: &str, profile: Option<&str>, height: i32) -> MediaFileVideo {
+        video_at(codec, profile, height, 5_000_000)
+    }
+
+    /// A Media File of a minute, with a Keyframe every 6 seconds, whose video holds this bit rate
+    /// from end to end.
+    fn video_at(codec: &str, profile: Option<&str>, height: i32, bit_rate: i64) -> MediaFileVideo {
         MediaFileVideo {
             path: PathBuf::from("/movies/film.mkv"),
             duration: Duration::from_secs(60),
-            bit_rate: 5_000_000,
+            bit_rate,
             keyframe_times: (0..10).map(|number| f64::from(number) * 6.0).collect(),
-            keyframe_bytes: vec![BYTES_AT_FIVE_MEGABITS; 10],
+            keyframe_bytes: vec![bit_rate * 6 / 8; 10],
             video_track: video_track(codec, profile, height),
             audio_tracks: Vec::new(),
             text_track_choices: Vec::new(),
@@ -359,11 +408,65 @@ mod tests {
                 QualityName::Height(480),
             ]
         );
-        // Each one targets half the bit rate of the one above it, and its segments can reach a
-        // fifth above that
-        assert_eq!(qualities[1].bit_rates.average, 2_800_000);
-        assert_eq!(qualities[2].bit_rates.average, 1_400_000);
-        assert_eq!(qualities[1].bit_rates.peak, 3_360_000);
+        // Each one takes its share of the Original's 5 Mbit/s: the pixels of 720p and of 480p
+        // against those of 1080p. Its segments can reach a fifth above that
+        assert_eq!(qualities[1].bit_rates.average, 2_222_222);
+        assert_eq!(qualities[2].bit_rates.average, 987_654);
+        assert_eq!(qualities[1].bit_rates.peak, 2_666_666);
+    }
+
+    #[test]
+    fn holds_the_lower_qualities_of_a_heavy_original_to_their_caps() {
+        let qualities = qualities(&video_at("hevc", Some("Main"), 2160, 20_000_000));
+
+        assert_eq!(
+            names(&qualities),
+            [
+                QualityName::Original,
+                QualityName::Height(1080),
+                QualityName::Height(720),
+                QualityName::Height(480),
+            ]
+        );
+        // Twice 20 Mbit/s at 1080p, and the shares of 720p and 480p, all far above their bounds
+        assert_eq!(qualities[1].bit_rates.average, MAX_ENCODED_BIT_RATE);
+        assert_eq!(qualities[2].bit_rates.average, 2_800_000);
+        assert_eq!(qualities[3].bit_rates.average, 1_400_000);
+    }
+
+    #[test]
+    fn scales_the_qualities_of_a_light_original_down_to_it() {
+        // A 720p HEVC film that holds 0.32 Mbit/s and peaks at 0.44, which a fixed ladder would
+        // copy far heavier than itself
+        let mut film = video_at("hevc", Some("Main"), 720, 320_000);
+        film.keyframe_bytes = vec![230_000; 10];
+        film.keyframe_bytes[5] = 330_000;
+
+        let qualities = qualities(&film);
+
+        assert_eq!(
+            names(&qualities),
+            [
+                QualityName::Original,
+                QualityName::Height(720),
+                QualityName::Height(480),
+            ]
+        );
+        // H.264 holds the same picture in about twice the bits, and 480p in its share of those
+        assert_eq!(qualities[1].bit_rates.average, 640_000);
+        assert_eq!(qualities[2].bit_rates.average, 284_444);
+    }
+
+    #[test]
+    fn leaves_out_a_lower_quality_no_lighter_than_the_original() {
+        // Its 480p would need 0.83 Mbit/s against the Original's 0.6, which players read as the
+        // heavier stream of the two
+        let qualities = qualities(&video_at("hevc", Some("Main"), 576, 600_000));
+
+        assert_eq!(
+            names(&qualities),
+            [QualityName::Original, QualityName::Height(576)]
+        );
     }
 
     #[test]
@@ -375,8 +478,27 @@ mod tests {
             names(&qualities),
             [QualityName::Original, QualityName::Height(480),]
         );
-        // At the Original's height, a Quality keeps its detail: twice the Original's bit rate
+        // At the Original's height, a Quality keeps its detail: twice the Original's 5 Mbit/s,
+        // which its cap holds down
         assert_eq!(qualities[1].bit_rates.average, MAX_ENCODED_BIT_RATE);
+    }
+
+    #[test]
+    fn encodes_no_quality_below_what_x264_holds_together() {
+        // A 4K HEVC film of 0.4 Mbit/s: a share of its pixels would leave 720p at 89 kbit/s,
+        // which x264 blocks apart, and 480p at 40
+        let qualities = qualities(&video_at("hevc", Some("Main"), 2160, 400_000));
+
+        assert_eq!(
+            names(&qualities),
+            [
+                QualityName::Original,
+                QualityName::Height(1080),
+                QualityName::Height(720),
+            ]
+        );
+        // The floor holds the 720p up, and leaves 480p nothing lighter to offer
+        assert_eq!(qualities[2].bit_rates.average, MIN_ENCODED_BIT_RATE);
     }
 
     #[test]
