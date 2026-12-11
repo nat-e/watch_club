@@ -1,12 +1,22 @@
--- The Media of a Content in watching order: a TV Show's seasons in order, then its specials, which
--- are season 0. A Movie, a Sports Event and a Book have one Media, which comes first. Everything
--- that plays or lists Media reads this order, so they share one definition
+-- Where a Media sits in watching order: a TV Show's seasons in order, then its specials, which are
+-- season 0. Postgres compares the fields in turn, so sorting by it sorts the Media
+CREATE TYPE watching_order AS (
+    is_special boolean,
+    group_number integer,
+    number_in_group integer
+);
+
+-- The Media of a Content, each with the key that sorts it in watching order. A Movie, a Sports
+-- Event and a Book have one Media, which comes first. Everything that plays or lists Media sorts
+-- by this key, so they share one definition
+--
+-- It sorts the Media rather than number them: numbering takes a window function, which keeps
+-- Postgres from reading a caller's filter through the view, so every lookup by Media or by Content
+-- would scan every Media
 CREATE VIEW media_in_watching_order AS
 SELECT m.id AS media_id, m.content_id,
-    row_number() OVER (
-        PARTITION BY m.content_id
-        ORDER BY m.group_number IS NOT DISTINCT FROM 0, m.group_number, m.number_in_group
-    ) AS watching_order
+    ROW(m.group_number IS NOT DISTINCT FROM 0, m.group_number, m.number_in_group)::watching_order
+        AS watching_order
 FROM media m;
 
 -- The Media that a Media File holds a Part of, in watching order: what being in the Library means

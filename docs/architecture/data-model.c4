@@ -142,7 +142,9 @@ model {
       }
       media_id = column 'media_id' { metadata { type 'uuid' } }
       content_id = column 'content_id' { metadata { type 'uuid' } }
-      watching_order = column 'watching_order' { metadata { type 'bigint, from 1' } }
+      watching_order = column 'watching_order' {
+        metadata { type 'watching_order' doc 'the key that sorts it: specials, season, number' }
+      }
     }
 
     media_in_library = table 'media_in_library' {
@@ -152,7 +154,9 @@ model {
       }
       media_id = column 'media_id' { metadata { type 'uuid' } }
       content_id = column 'content_id' { metadata { type 'uuid' } }
-      watching_order = column 'watching_order' { metadata { type 'bigint, from 1' } }
+      watching_order = column 'watching_order' {
+        metadata { type 'watching_order' doc 'the key that sorts it: specials, season, number' }
+      }
     }
 
     media_files = table 'media_files' {

@@ -13,7 +13,10 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 use tracing::Level;
-use watch_club::{AppContext, api_client::HttpClient, config::Config, db, jobs, observability};
+use watch_club::{
+    AppContext, api_client::HttpClient, config::Config, db, domain::playback::Streams, jobs,
+    observability,
+};
 
 fn main() -> anyhow::Result<()> {
     let config = Config::from_env()?;
@@ -37,10 +40,20 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     let shutdown = CancellationToken::new();
     cancel_on_signals(shutdown.clone()).context("failed to listen for shutdown signals")?;
 
+    // The server owns the cache folder: it empties what the last one left, and stops the runs once
+    // it's done
+    let streams = Streams::start_in_cache_folder(db.clone(), &config.cache_dir)
+        .await
+        .context("failed to open the cache folder")?;
+
     let port = config.port;
-    let context = AppContext::new(config, db.clone(), http_client, shutdown.clone()).await?;
-    // Kept out of the context the server takes, to stop the runs once it's done
-    let streams = context.streams.clone();
+    let context = AppContext::new(
+        config,
+        db.clone(),
+        http_client,
+        streams.clone(),
+        shutdown.clone(),
+    )?;
     let runner = tokio::spawn(jobs::run(context.clone(), shutdown.clone()));
     tracing::event!(
         name: "server.started",

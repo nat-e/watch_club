@@ -10,6 +10,7 @@ import {
 } from '@watchclub/core/requests/requests';
 import {cn} from 'cn';
 import {BookOpenIcon, DownloadIcon, PlayIcon} from 'lucide-react';
+import type {ReactElement} from 'react';
 import {toast} from 'sonner';
 import {RequestStatusIcon} from '@/components/requests/request-status';
 import {Button} from '@/components/ui/button';
@@ -79,25 +80,14 @@ export function PlayOrRequestButton({
   if (offer.kind === 'requested') {
     return <RequestProgress offer={offer} look={look} />;
   }
-  if (offer.kind === 'play') {
-    return <PlayButton offer={offer} content={content} look={look} />;
-  }
-  // Nothing to do while the app loads what the Content offers, and for what nobody can request
-  const {action} = offer;
   return (
     // On a solid shape, so a poster doesn't show through the button while it's disabled
     <span className={cn('flex', look.frameClassName)}>
       <Button
         {...look.button}
         {...labelProps(offer, look.isRound)}
-        disabled={action === null}
-        onClick={
-          action === null
-            ? undefined
-            : () => {
-                sendRequest(action);
-              }
-        }
+        {...offerAction(offer)}
+        emphasis={offer.kind === 'play' && !look.isRound}
       >
         <ActionIcon offer={offer} content={content} />
         {!look.isRound && offer.label}
@@ -106,35 +96,30 @@ export function PlayOrRequestButton({
   );
 }
 
+/** What the button does: open the Player, ask for the Content, or nothing, which disables it. */
+type ButtonAction = {render: ReactElement} | {onClick: () => void} | {disabled: true};
+
 /**
- * Play, which opens the Player on the Media the API names, or Read for a Book. It shows as
- * disabled while nothing plays yet, such as for a Book, which Users can't read yet.
+ * Returns what a press on the offer does: Play opens the Player on the Media the API names, and
+ * Request asks for the Content. Nothing while the app loads what the Content offers, for what
+ * nobody can request, and for a Book, which Users can't read yet.
  */
-function PlayButton({
-  offer,
-  content,
-  look,
-}: {
-  offer: PlayOffer;
-  content: RequestableContent;
-  look: PlayOrRequestLook;
-}) {
-  const {mediaId} = offer;
-  return (
-    // On a solid shape, so a poster doesn't show through the button while it's disabled
-    <span className={cn('flex', look.frameClassName)}>
-      <Button
-        {...look.button}
-        {...labelProps(offer, look.isRound)}
-        emphasis={!look.isRound}
-        disabled={mediaId === null}
-        render={mediaId === null ? undefined : <Link to="/watch/$id" params={{id: mediaId}} />}
-      >
-        <ActionIcon offer={offer} content={content} />
-        {!look.isRound && offer.label}
-      </Button>
-    </span>
-  );
+function offerAction(offer: PlayOffer | RequestOffer): ButtonAction {
+  if (offer.kind === 'play') {
+    const {mediaId} = offer;
+    return mediaId === null
+      ? {disabled: true}
+      : {render: <Link to="/watch/$id" params={{id: mediaId}} />};
+  }
+
+  const {action} = offer;
+  return action === null
+    ? {disabled: true}
+    : {
+        onClick: () => {
+          sendRequest(action);
+        },
+      };
 }
 
 /** Play, Read or Request, in one icon. */
