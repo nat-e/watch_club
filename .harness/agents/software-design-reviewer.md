@@ -1,13 +1,8 @@
 ---
 name: software-design-reviewer
 description: Reviews new code and the existing code it builds on for complexity against the software-design skill.
-claude-code:
-  model: opus
-  effort: high
-  skills:
-    - software-design
 pi:
-  model: openai/gpt-6-astra
+  model: openai/gpt-6.2-astra
   thinking: xhigh
 ---
 

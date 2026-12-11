@@ -24,6 +24,9 @@ views {
     group 'Conversations' {
       include watchclub.database.* where metadata.domain is 'conversations'
     }
+    group 'Playlists' {
+      include watchclub.database.* where metadata.domain is 'playlists'
+    }
     group 'Requests' {
       include watchclub.database.* where metadata.domain is 'requests'
     }

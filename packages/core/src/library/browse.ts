@@ -348,7 +348,7 @@ export interface EmptyLibraryText {
 
 /**
  * Returns what Browse says when the Library has no Content of the Content Type: it invites the User
- * to request Movies and Books, the Content Types they can request.
+ * to request Movies, TV Shows and Books, the Content Types they can request.
  */
 export function useEmptyLibraryText(contentType: ContentType): EmptyLibraryText {
   const {t} = useTranslation('core');

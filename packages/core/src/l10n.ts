@@ -100,7 +100,7 @@ export function formatRelativeTime(time: string, language: string, now = Date.no
 }
 
 /** A language, as the apps show it: its name and a flag. */
-export interface LanguageFacts {
+export interface LanguageLabel {
   /** Its name in the app's language, such as "French" or "Canadian French" */
   name: string;
   /** The emoji flag of its country, or of the country that speaks it most, such as 🇫🇷, or a globe */
@@ -111,7 +111,7 @@ export interface LanguageFacts {
  * Returns the name in `appLanguage` and the flag of a language, from its BCP 47 tag, such as `fr`
  * or `pt-BR`, or null for a tag the platform doesn't know.
  */
-export function languageFacts(tag: string, appLanguage: string): LanguageFacts | null {
+export function languageLabel(tag: string, appLanguage: string): LanguageLabel | null {
   try {
     const name = new Intl.DisplayNames([appLanguage], {type: 'language'}).of(tag);
     if (name === undefined) {

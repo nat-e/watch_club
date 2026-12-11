@@ -26,7 +26,7 @@ use self::servarr::{
     CommonServarrConfiguration, MetadataProfile, QualityProfile, ServarrAppKind,
     ServarrConfiguration,
 };
-use crate::{db::Pool, domain::contents::MediaType, utils::filesystem::AbsoluteFolder};
+use crate::{AppContext, db::Pool, domain::contents::MediaType, utils::filesystem::AbsoluteFolder};
 
 /// The unique ID of a Source.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type, ToSchema)]
@@ -248,7 +248,8 @@ pub async fn get(db: &Pool, id: SourceId) -> anyhow::Result<Option<Source>> {
 
 /// Deletes the Source. Its files stay on disk.
 #[tracing::instrument(skip_all, fields(source.id = %id))]
-pub async fn delete(db: &Pool, id: SourceId) -> Result<(), DeleteSourceError> {
+pub async fn delete(context: &AppContext, id: SourceId) -> Result<(), DeleteSourceError> {
+    let db = &context.db;
     let deleted = sqlx::query!("DELETE FROM sources WHERE id = $1", id as SourceId)
         .with_operation("DELETE", "sources")
         .execute(db)

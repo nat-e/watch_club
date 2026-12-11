@@ -1,6 +1,6 @@
-//! The downloads that Content Requests ask Radarr and Chaptarr Sources for, through `ServarrApp`:
-//! `request_download`, which adds a Movie to Radarr or a Book to Chaptarr, and
-//! `read_download_states`, which reads how far their downloads got.
+//! The downloads that Content Requests ask Radarr, Sonarr and Chaptarr Sources for, through
+//! `ServarrApp`: `request_download`, which adds a Movie to Radarr, a TV Show to Sonarr or a Book to
+//! Chaptarr, and `check_downloads`, which reads how far their downloads got, with their files.
 
 use std::collections::HashMap;
 
@@ -15,7 +15,7 @@ use watch_club::{
         },
         sources::{
             SourceId,
-            servarr::{DownloadState, ServarrApp, ServarrItemId},
+            servarr::{DownloadState, RequestedDownloads, ServarrApp, ServarrItemId},
         },
     },
 };
@@ -23,7 +23,7 @@ use watch_club_test_macros::database_test;
 
 use crate::support::{
     self, FakeServarr,
-    fake_servarr::{ROOT_FOLDER, book_queue_entry, looked_up_book, queue_entry},
+    fake_servarr::{self, ROOT_FOLDER, book_queue_entry, looked_up_book, queue_entry},
 };
 
 /// Returns the app of the Source with this ID.
@@ -57,18 +57,33 @@ async fn request_movie(db: &Pool, source_id: SourceId) -> anyhow::Result<Servarr
         .await
 }
 
+/// Returns what the Source's app shows of the downloads of the Content of these app IDs, with the
+/// files it has of them.
+async fn check_downloads(db: &Pool, source_id: SourceId, item_ids: &[i32]) -> RequestedDownloads {
+    let item_ids: Vec<ServarrItemId> = item_ids.iter().copied().map(ServarrItemId::new).collect();
+    connect(db, source_id)
+        .await
+        .check_downloads(&item_ids)
+        .await
+        .unwrap()
+}
+
 /// Returns what the Source's app shows of the downloads of the Content of these app IDs.
 async fn read_download_states(
     db: &Pool,
     source_id: SourceId,
     item_ids: &[i32],
 ) -> HashMap<ServarrItemId, DownloadState> {
-    let item_ids: Vec<ServarrItemId> = item_ids.iter().copied().map(ServarrItemId::new).collect();
-    connect(db, source_id)
-        .await
-        .read_download_states(&item_ids)
-        .await
-        .unwrap()
+    check_downloads(db, source_id, item_ids).await.states
+}
+
+/// Returns the paths of the files, in order.
+fn paths(downloads: &RequestedDownloads) -> Vec<&str> {
+    downloads
+        .candidates
+        .iter()
+        .map(|candidate| candidate.candidate.path.as_str())
+        .collect()
 }
 
 /// Returns the Download States, by the app's ID of their Content.
@@ -156,19 +171,34 @@ mod request_movie {
     }
 }
 
-mod read_radarrs_download_states {
+mod check_radarrs_downloads {
     use super::*;
 
     #[database_test]
-    async fn is_downloaded_once_radarr_has_the_file_without_reading_the_queue(db: PgPool) {
+    async fn is_downloaded_once_radarr_has_the_file_with_the_file_without_reading_the_queue(
+        db: PgPool,
+    ) {
         let db = watch_club::db::instrument(db);
         let radarr = FakeServarr::radarr().await;
         let source_id = support::create_app_source(&db, &radarr).await;
         radarr.answer_movie_files(&[MOVIE_ID]).await;
+        radarr
+            .answer_movie(fake_servarr::movie(
+                MOVIE_ID,
+                TMDB_ID,
+                "Amélie",
+                2001,
+                "Amélie (2001)/Amélie (2001).mkv",
+            ))
+            .await;
 
-        let downloads = read_download_states(&db, source_id, &[MOVIE_ID]).await;
+        let downloads = check_downloads(&db, source_id, &[MOVIE_ID]).await;
 
-        assert_eq!(downloads, states([(MOVIE_ID, DownloadState::Downloaded)]));
+        assert_eq!(
+            downloads.states,
+            states([(MOVIE_ID, DownloadState::Downloaded)])
+        );
+        assert_eq!(paths(&downloads), ["Amélie (2001)/Amélie (2001).mkv"]);
         assert_eq!(
             radarr
                 .received_queries("GET", "/api/v3/queue/details")
@@ -263,14 +293,14 @@ mod read_radarrs_download_states {
     }
 
     #[database_test]
-    async fn needs_attention_when_a_download_is_stuck(db: PgPool) {
+    async fn needs_attention_when_each_download_is_stuck(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let radarr = FakeServarr::radarr().await;
         let source_id = support::create_app_source(&db, &radarr).await;
         radarr.answer_movie_files(&[]).await;
         radarr
             .answer_queue(vec![
-                queue_entry(MOVIE_ID, "downloading", 100),
+                queue_entry(MOVIE_ID, "failed", 100),
                 queue_entry(MOVIE_ID, "warning", 1000),
             ])
             .await;
@@ -284,6 +314,29 @@ mod read_radarrs_download_states {
         assert_eq!(
             radarr.received_bodies("POST", "/api/v3/command").await,
             Vec::<serde_json::Value>::new()
+        );
+    }
+
+    #[database_test]
+    async fn is_downloading_while_a_download_goes_on_beside_a_stuck_one(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let radarr = FakeServarr::radarr().await;
+        let source_id = support::create_app_source(&db, &radarr).await;
+        radarr.answer_movie_files(&[]).await;
+        radarr
+            .answer_queue(vec![
+                queue_entry(MOVIE_ID, "warning", 100),
+                queue_entry(MOVIE_ID, "downloading", 700),
+                queue_entry(MOVIE_ID, "downloading", 400),
+            ])
+            .await;
+        radarr.accept_commands().await;
+
+        let downloads = read_download_states(&db, source_id, &[MOVIE_ID]).await;
+
+        assert_eq!(
+            downloads,
+            states([(MOVIE_ID, DownloadState::Downloading { percent: 60 })])
         );
     }
 
@@ -336,7 +389,7 @@ mod read_radarrs_download_states {
 
         let result = connect(&db, source_id)
             .await
-            .read_download_states(&[ServarrItemId::new(MOVIE_ID)])
+            .check_downloads(&[ServarrItemId::new(MOVIE_ID)])
             .await;
 
         assert!(result.is_err(), "{result:?}");
@@ -510,12 +563,12 @@ mod request_book {
     }
 }
 
-mod read_chaptarrs_download_states {
+mod check_chaptarrs_downloads {
     use super::*;
     use crate::support::fake_servarr::{author, book, book_file};
 
     #[database_test]
-    async fn is_downloaded_once_chaptarr_has_a_file_else_what_its_queue_shows(db: PgPool) {
+    async fn is_downloaded_once_chaptarr_has_a_file_with_it_else_what_its_queue_shows(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let chaptarr = FakeServarr::chaptarr().await;
         let source_id = support::create_app_source(&db, &chaptarr).await;
@@ -538,15 +591,19 @@ mod read_chaptarrs_download_states {
             .await;
         chaptarr.accept_commands().await;
 
-        let downloads = read_download_states(&db, source_id, &[BOOK_ID, 8, 9, 10]).await;
+        let downloads = check_downloads(&db, source_id, &[BOOK_ID, 8, 9, 10]).await;
 
         assert_eq!(
-            downloads,
+            downloads.states,
             states([
                 (BOOK_ID, DownloadState::Downloaded),
                 (8, DownloadState::Downloading { percent: 40 }),
                 (9, DownloadState::NeedsAttention),
             ])
+        );
+        assert_eq!(
+            paths(&downloads),
+            ["Mary Shelley/Frankenstein/Frankenstein.epub"]
         );
         assert_eq!(
             chaptarr
@@ -560,5 +617,208 @@ mod read_chaptarrs_download_states {
                 .await,
             [json!({ "name": "RefreshMonitoredDownloads" })]
         );
+    }
+}
+
+/// Chernobyl's TMDB ID
+const CHERNOBYL_TMDB_ID: u32 = 87108;
+
+/// Sonarr's ID of Chernobyl
+const SERIES_ID: i32 = 3;
+
+/// Asks the Sonarr Source with this ID to download Chernobyl.
+async fn request_chernobyl(db: &Pool, source_id: SourceId) -> anyhow::Result<ServarrItemId> {
+    connect(db, source_id)
+        .await
+        .request_download(
+            &ExternalContentId::TvShow(TmdbId::new(CHERNOBYL_TMDB_ID)),
+            "Chernobyl",
+        )
+        .await
+}
+
+mod request_tv_show {
+    use super::*;
+    use crate::support::fake_servarr::CHERNOBYL_TVDB_ID;
+
+    #[database_test]
+    async fn adds_the_whole_series_in_the_sources_profile_and_folder_and_searches_for_it(
+        db: PgPool,
+    ) {
+        let db = watch_club::db::instrument(db);
+        let sonarr = FakeServarr::sonarr().await;
+        let source_id = support::create_app_source(&db, &sonarr).await;
+        sonarr.answer_series_lookup(CHERNOBYL_TMDB_ID, None).await;
+        sonarr.accept_new_series(SERIES_ID).await;
+
+        let item_id = request_chernobyl(&db, source_id).await.unwrap();
+
+        assert_eq!(item_id, ServarrItemId::new(SERIES_ID));
+        assert_eq!(
+            sonarr.received_bodies("POST", "/api/v3/series").await,
+            [json!({
+                "tvdbId": CHERNOBYL_TVDB_ID,
+                "title": "Chernobyl",
+                "qualityProfileId": 4,
+                "rootFolderPath": ROOT_FOLDER,
+                "monitored": true,
+                "seasonFolder": true,
+                "monitorNewItems": "all",
+                "addOptions": { "monitor": "all", "searchForMissingEpisodes": true },
+            })]
+        );
+    }
+
+    #[database_test]
+    async fn keeps_the_series_sonarr_has(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let sonarr = FakeServarr::sonarr().await;
+        let source_id = support::create_app_source(&db, &sonarr).await;
+        sonarr
+            .answer_series_lookup(CHERNOBYL_TMDB_ID, Some(SERIES_ID))
+            .await;
+
+        let item_id = request_chernobyl(&db, source_id).await.unwrap();
+
+        assert_eq!(item_id, ServarrItemId::new(SERIES_ID));
+        let calls = sonarr.server.received_requests().await.unwrap();
+        assert!(
+            calls.iter().all(|call| call.method.as_str() == "GET"),
+            "{calls:?}"
+        );
+    }
+
+    #[database_test]
+    async fn fails_when_sonarr_doesnt_know_the_tv_show(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let sonarr = FakeServarr::sonarr().await;
+        let source_id = support::create_app_source(&db, &sonarr).await;
+        sonarr
+            .answer_series_lookup_with(CHERNOBYL_TMDB_ID, vec![])
+            .await;
+
+        let result = request_chernobyl(&db, source_id).await;
+
+        assert!(result.is_err(), "{result:?}");
+    }
+}
+
+mod check_sonarrs_downloads {
+    use super::*;
+    use crate::support::fake_servarr::{episode, episode_id, episode_queue_entry, series};
+
+    /// Has the Sonarr show Chernobyl, with these episodes.
+    async fn answer_chernobyl(sonarr: &FakeServarr, episodes: Vec<serde_json::Value>) {
+        sonarr
+            .answer_one_series(series(SERIES_ID, CHERNOBYL_TMDB_ID, "Chernobyl"))
+            .await;
+        sonarr.answer_episodes(SERIES_ID, episodes).await;
+    }
+
+    #[database_test]
+    async fn is_downloaded_once_sonarr_has_every_aired_episode_it_monitors_with_their_files(
+        db: PgPool,
+    ) {
+        let db = watch_club::db::instrument(db);
+        let sonarr = FakeServarr::sonarr().await;
+        let source_id = support::create_app_source(&db, &sonarr).await;
+        let mut unmonitored = episode(1, 3, "Open Wide, O Earth", None);
+        unmonitored["monitored"] = json!(false);
+        answer_chernobyl(
+            &sonarr,
+            vec![
+                episode(0, 1, "Behind the Scenes", None),
+                episode(1, 1, "1:23:45", Some("Chernobyl/S01E01.mkv")),
+                episode(1, 2, "Please Remain Calm", Some("Chernobyl/S01E02.mkv")),
+                unmonitored,
+            ],
+        )
+        .await;
+
+        let downloads = check_downloads(&db, source_id, &[SERIES_ID]).await;
+
+        assert_eq!(
+            downloads.states,
+            states([(SERIES_ID, DownloadState::Downloaded)])
+        );
+        assert_eq!(
+            paths(&downloads),
+            ["Chernobyl/S01E01.mkv", "Chernobyl/S01E02.mkv"]
+        );
+        assert_eq!(
+            sonarr
+                .received_queries("GET", "/api/v3/queue/details")
+                .await,
+            Vec::<String>::new()
+        );
+    }
+
+    #[database_test]
+    async fn is_downloading_with_the_share_of_episodes_sonarr_has_or_downloads(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let sonarr = FakeServarr::sonarr().await;
+        let source_id = support::create_app_source(&db, &sonarr).await;
+        let mut episodes: Vec<_> = (1..=4)
+            .map(|number| episode(1, number, "", Some(&format!("Chernobyl/S01E0{number}.mkv"))))
+            .collect();
+        episodes.extend((5..=10).map(|number| episode(1, number, "", None)));
+        answer_chernobyl(&sonarr, episodes).await;
+        // A season pack, half done, which Sonarr shows once per episode, and a stuck download of
+        // one of them
+        sonarr
+            .answer_queue(vec![
+                episode_queue_entry(episode_id(1, 5), "downloading", 500),
+                episode_queue_entry(episode_id(1, 6), "downloading", 500),
+                episode_queue_entry(episode_id(1, 6), "warning", 1000),
+            ])
+            .await;
+        sonarr.accept_commands().await;
+
+        let downloads = check_downloads(&db, source_id, &[SERIES_ID]).await;
+
+        assert_eq!(
+            downloads.states,
+            states([(SERIES_ID, DownloadState::Downloading { percent: 50 })])
+        );
+        assert_eq!(downloads.candidates.len(), 4);
+        assert_eq!(
+            sonarr.received_bodies("POST", "/api/v3/command").await,
+            [json!({ "name": "RefreshMonitoredDownloads" })]
+        );
+    }
+
+    #[database_test]
+    async fn brings_no_file_of_a_series_that_isnt_the_sources(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let sonarr = FakeServarr::sonarr().await;
+        let source_id = support::create_app_source(&db, &sonarr).await;
+        let mut elsewhere = series(SERIES_ID, CHERNOBYL_TMDB_ID, "Chernobyl");
+        elsewhere["qualityProfileId"] = json!(1);
+        sonarr.answer_one_series(elsewhere).await;
+        sonarr
+            .answer_episodes(
+                SERIES_ID,
+                vec![episode(1, 1, "1:23:45", Some("Chernobyl/S01E01.mkv"))],
+            )
+            .await;
+
+        let downloads = check_downloads(&db, source_id, &[SERIES_ID]).await;
+
+        assert_eq!(
+            downloads.states,
+            states([(SERIES_ID, DownloadState::Downloaded)])
+        );
+        assert_eq!(paths(&downloads), Vec::<&str>::new());
+    }
+
+    #[database_test]
+    async fn shows_nothing_of_a_series_sonarr_no_longer_has(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let sonarr = FakeServarr::sonarr().await;
+        let source_id = support::create_app_source(&db, &sonarr).await;
+
+        let downloads = check_downloads(&db, source_id, &[SERIES_ID]).await;
+
+        assert_eq!(downloads, RequestedDownloads::default());
     }
 }

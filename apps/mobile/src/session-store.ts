@@ -9,12 +9,15 @@ import {forgetCurrentUser, setCurrentUser} from '@watchclub/core/accounts/curren
 import {getBundleOrigin} from 'expo/internal/bundle-origin';
 import * as secureStore from 'expo-secure-store';
 
-/** The Instance the app talks to, and whether the app has a session token for it. */
+/** The Instance the app talks to, and the session token it has for it. */
 export interface Session {
   /** The base URL of the Instance the User last signed in to, or null before they first do */
   readonly instanceUrl: string | null;
-  /** Whether the app has a session token for the Instance, which the API may no longer accept */
-  readonly hasToken: boolean;
+  /**
+   * The token of the session on the Instance, which the API client sends and which the Instance
+   * may no longer accept, or null when the app has none
+   */
+  readonly token: string | null;
 }
 
 const INSTANCE_URL_KEY = 'instance-url';
@@ -86,7 +89,8 @@ export class SessionStore {
 
   /** Forgets the session token once the API refuses it, as when the session ended elsewhere. */
   async forgetToken(): Promise<void> {
-    if (this.session?.hasToken) {
+    const token = this.session?.token ?? null;
+    if (token !== null) {
       await this.deleteToken();
     }
   }
@@ -102,7 +106,7 @@ export class SessionStore {
   /** Sends the API's requests to the Instance with the token, and tells the listeners. */
   private update(instanceUrl: string | null, token: string | null) {
     configureClient(instanceUrl, token);
-    this.session = {instanceUrl, hasToken: token !== null};
+    this.session = {instanceUrl, token};
     for (const listener of this.listeners) {
       listener();
     }

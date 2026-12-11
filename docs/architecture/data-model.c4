@@ -349,6 +349,33 @@ model {
       }
     }
 
+    // Playlists
+    playlists = table 'playlists' {
+      metadata { domain 'playlists' doc 'A User has at most one To Watch' }
+      id = column 'id' { metadata { type 'uuid, primary key' } }
+      owner_id = column 'owner_id' { metadata { type 'uuid, foreign key' } }
+      name = column 'name' { metadata { type 'text' doc 'null only for To Watch, which the apps name' } }
+      is_to_watch = column 'is_to_watch' { metadata { type 'boolean' } }
+    }
+    playlist_items = table 'playlist_items' {
+      metadata { domain 'playlists' doc 'A Playlist holds a Content at most once' }
+      id = column 'id' { metadata { type 'uuid, primary key' doc 'UUIDv7, in adding order' } }
+      playlist_id = column 'playlist_id' { metadata { type 'uuid, foreign key' } }
+      content_id = column 'content_id' { metadata { type 'uuid, foreign key' } }
+      added_by_id = column 'added_by_id' {
+        metadata { type 'uuid, foreign key' doc 'the User who added it, null once deleted' }
+      }
+    }
+    playlist_accesses = table 'playlist_accesses' {
+      metadata { domain 'playlists' doc 'The Users a Playlist is shared with, never its owner' }
+      playlist_id = column 'playlist_id' { metadata { type 'uuid, primary key, foreign key' } }
+      user_id = column 'user_id' { metadata { type 'uuid, primary key, foreign key' } }
+      access = column 'access' { metadata { type 'playlist_access' doc 'view or edit' } }
+      is_shared_unseen = column 'is_shared_unseen' {
+        metadata { type 'boolean' doc 'until the User leaves their Playlists' }
+      }
+    }
+
     // Requests
     content_requests = table 'content_requests' {
       metadata { domain 'requests' doc 'A Content has at most one Content Request' }
@@ -357,7 +384,7 @@ model {
         metadata { type 'uuid, foreign key' doc 'the User who made it, null once deleted' }
       }
       completed_at = column 'completed_at' {
-        metadata { type 'timestamptz' doc 'when its Content first had Media Files' }
+        metadata { type 'timestamptz' doc 'when a Source downloaded it and its Content had Media Files' }
       }
     }
     request_subscribers = table 'request_subscribers' {
@@ -373,7 +400,7 @@ model {
       content_id = column 'content_id' { metadata { type 'uuid, primary key, foreign key' } }
       source_id = column 'source_id' { metadata { type 'uuid, primary key, foreign key' } }
       item_id = column 'item_id' {
-        metadata { type 'integer' doc 'the app\'s ID of the Content, such as Radarr\'s of a Movie' }
+        metadata { type 'integer' doc 'the app\'s ID of the Content, such as Radarr\'s of a Movie or Sonarr\'s of a series' }
       }
       download_state = column 'download_state' {
         metadata {
@@ -434,6 +461,12 @@ model {
   watchclub.database.participants.last_read_message_id -> watchclub.database.messages.id
   watchclub.database.messages.conversation_id -> watchclub.database.conversations.id
   watchclub.database.messages.author_id -> watchclub.database.users.id
+  watchclub.database.playlists.owner_id -> watchclub.database.users.id
+  watchclub.database.playlist_items.playlist_id -> watchclub.database.playlists.id
+  watchclub.database.playlist_items.content_id -> watchclub.database.contents.id
+  watchclub.database.playlist_items.added_by_id -> watchclub.database.users.id
+  watchclub.database.playlist_accesses.playlist_id -> watchclub.database.playlists.id
+  watchclub.database.playlist_accesses.user_id -> watchclub.database.users.id
   watchclub.database.content_requests.content_id -> watchclub.database.contents.id
   watchclub.database.content_requests.requested_by_id -> watchclub.database.users.id
   watchclub.database.request_subscribers.content_id -> watchclub.database.content_requests.content_id

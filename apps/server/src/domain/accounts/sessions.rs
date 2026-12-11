@@ -12,7 +12,7 @@ use super::{
     token::SecretToken,
     users::{self, CurrentUser, UserId, UserRow},
 };
-use crate::db::Pool;
+use crate::{AppContext, db::Pool};
 
 /// The time signing in keeps a User signed in on a device.
 pub const SESSION_LIFETIME: SignedDuration = SignedDuration::from_hours(24 * 30);
@@ -76,10 +76,11 @@ pub enum SignInError {
 /// Signs the User in on a new device, and returns them with their session token.
 #[tracing::instrument(skip_all)]
 pub async fn sign_in(
-    db: &Pool,
+    context: &AppContext,
     username: &str,
     password: SecretString,
 ) -> Result<(CurrentUser, SessionToken), SignInError> {
+    let db = &context.db;
     let username = username.trim();
     let Some(user) = users::check_credentials(db, username, password).await? else {
         tracing::event!(
@@ -137,7 +138,8 @@ pub async fn get_current_user_by_id(
 
 /// Signs out the device that the token keeps signed in.
 #[tracing::instrument(skip_all)]
-pub async fn sign_out(db: &Pool, token: &SessionToken) -> anyhow::Result<()> {
+pub async fn sign_out(context: &AppContext, token: &SessionToken) -> anyhow::Result<()> {
+    let db = &context.db;
     sqlx::query!("DELETE FROM sessions WHERE token_hash = $1", &token.hash())
         .with_operation("DELETE", "sessions")
         .execute(db)
@@ -148,7 +150,8 @@ pub async fn sign_out(db: &Pool, token: &SessionToken) -> anyhow::Result<()> {
 
 /// Deletes the sessions whose lifetime has run out, and returns how many it deleted.
 #[tracing::instrument(skip_all)]
-pub async fn delete_expired(db: &Pool) -> anyhow::Result<u64> {
+pub async fn delete_expired(context: &AppContext) -> anyhow::Result<u64> {
+    let db = &context.db;
     let deleted = sqlx::query!("DELETE FROM sessions WHERE expires_at < now()")
         .with_operation("DELETE", "sessions")
         .execute(db)

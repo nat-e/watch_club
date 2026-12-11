@@ -56,7 +56,7 @@ export function SessionProvider({store, children}: {store: SessionStore; childre
   // The same function on each render, or React subscribes again
   const subscribe = useCallback((listener: () => void) => store.subscribe(listener), [store]);
   const session = useSyncExternalStore(subscribe, () => store.getSession());
-  const hasToken = session?.hasToken ?? false;
+  const hasToken = Boolean(session?.token);
   const {data: user, errorUpdateCount: userErrorCount} = useQuery({
     ...SESSION_USER_QUERY,
     enabled: hasToken,

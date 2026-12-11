@@ -44,9 +44,13 @@ async fn add_movie(
 async fn returns_a_page_of_the_library_in_the_users_locale(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    preferences::save(&db, user.id, &UserPreferences::new(Locale::FrFr))
-        .await
-        .unwrap();
+    preferences::save(
+        &support::app_context(&db).await,
+        user.id,
+        &UserPreferences::new(Locale::FrFr),
+    )
+    .await
+    .unwrap();
     let amelie = add_movie(&db, "194", "Amélie", "comedy,romance").await;
     let brazil = add_movie(&db, "68", "Brazil", "drama").await;
     add_movie(&db, "1018", "Mulholland Drive", "thriller").await;

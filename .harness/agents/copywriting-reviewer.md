@@ -1,13 +1,8 @@
 ---
 name: copywriting-reviewer
 description: Reviews the interface text in a change, in English and French, against the copywriting skill.
-claude-code:
-  model: opus
-  effort: high
-  skills:
-    - copywriting
 pi:
-  model: openai/gpt-6.1-sol
+  model: openai/gpt-6.2-sol
   thinking: high
 ---
 

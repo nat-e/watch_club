@@ -1,5 +1,5 @@
 import type {Media} from '@watchclub/api';
-import {useEpisodeFacts, useEpisodes} from '@watchclub/core/contents/media';
+import {useEpisodeDetails, useEpisodes} from '@watchclub/core/contents/media';
 import {useTranslation} from 'react-i18next';
 import {ActivityIndicator, FlatList, Text, View} from 'react-native';
 import {ChoiceChips} from '@/components/choice-chips';
@@ -65,21 +65,21 @@ export function Episodes({contentId}: {contentId: string}) {
  * before it comes out. Its overview would crowd the list.
  */
 function EpisodeRow({episode}: {episode: Media}) {
-  const facts = useEpisodeFacts(episode);
-  const notes = [facts.runtime, facts.releaseNote].filter(note => note !== null);
+  const details = useEpisodeDetails(episode);
+  const notes = [details.runtime, details.releaseNote].filter(note => note !== null);
   return (
     // One stop for a TV's remote and for screen readers, which read it whole
     <View accessible focusable className="flex-row items-start gap-4 px-4 py-2 focus:bg-accent">
       <View
         className={`aspect-video w-28 overflow-hidden rounded-md bg-accent ${
-          facts.isOut ? '' : 'opacity-60'
+          details.isOut ? '' : 'opacity-60'
         }`}
       >
         {episode.image && <SizedImage image={episode.image} style={{flex: 1}} />}
       </View>
       <View className="flex-1 gap-1">
         <Text className="text-base text-foreground">
-          <Text className="font-semibold">{facts.code}</Text>
+          <Text className="font-semibold">{details.code}</Text>
           {/* i18next-instrument-ignore: a separator, the same in every language */}
           {episode.title && ` · ${episode.title}`}
         </Text>

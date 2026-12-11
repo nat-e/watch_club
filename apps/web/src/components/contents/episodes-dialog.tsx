@@ -1,7 +1,7 @@
 import {Radio} from '@base-ui/react/radio';
 import {RadioGroup} from '@base-ui/react/radio-group';
 import type {Content, Media} from '@watchclub/api';
-import {useEpisodeFacts, useEpisodes} from '@watchclub/core/contents/media';
+import {useEpisodeDetails, useEpisodes} from '@watchclub/core/contents/media';
 import {cn} from 'cn';
 import {CircleIcon, ImageIcon, ListVideoIcon, TriangleAlertIcon} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
@@ -127,13 +127,13 @@ function Episodes({contentId}: {contentId: string}) {
  */
 function EpisodeRow({episode}: {episode: Media}) {
   const {t} = useTranslation('core');
-  const facts = useEpisodeFacts(episode);
+  const details = useEpisodeDetails(episode);
   return (
     <li className="flex items-start gap-4 py-2">
       <div
         className={cn(
           'relative flex aspect-video w-28 shrink-0 items-center justify-center overflow-hidden rounded-md bg-background text-muted-foreground @md:w-40',
-          !facts.isOut && 'opacity-60 grayscale',
+          !details.isOut && 'opacity-60 grayscale',
         )}
       >
         {episode.image ? (
@@ -148,25 +148,25 @@ function EpisodeRow({episode}: {episode: Media}) {
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <span>
-          <span className="font-semibold">{facts.code}</span>
+          <span className="font-semibold">{details.code}</span>
           {/* i18next-instrument-ignore: a separator, the same in every language */}
           {episode.title && <span> · {episode.title}</span>}
         </span>
-        {(facts.runtime || facts.releaseNote) && (
+        {(details.runtime || details.releaseNote) && (
           <span className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
-            {facts.runtime && <span>{facts.runtime}</span>}
-            {facts.releaseNote && <span className="font-semibold">{facts.releaseNote}</span>}
+            {details.runtime && <span>{details.runtime}</span>}
+            {details.releaseNote && <span className="font-semibold">{details.releaseNote}</span>}
           </span>
         )}
       </div>
       {/* Waits for Watch Progress. Its place stays, so the rows' texts line up */}
-      {facts.isOut ? (
+      {details.isOut ? (
         <Button
           variant="ghost"
           size="icon"
           disabled
           aria-pressed={false}
-          aria-label={t($ => $.core.episodes.watchedEpisode, {number: facts.code})}
+          aria-label={t($ => $.core.episodes.watchedEpisode, {number: details.code})}
         >
           <CircleIcon />
         </Button>

@@ -15,7 +15,7 @@ import {useState} from 'react';
 import {contentQuery, releaseText} from '../contents/content';
 import {episodeCode, groupMedia, type MediaGroup, mediaQuery} from '../contents/media';
 import {type Search, useSearch, useTypedQuery} from '../contents/search';
-import {formatRelativeTime, type LanguageFacts, languageFacts} from '../l10n';
+import {formatRelativeTime, type LanguageLabel, languageLabel} from '../l10n';
 import {sourcesQuery} from '../sources/sources';
 import {reloadLibrary} from './browse';
 
@@ -164,8 +164,8 @@ export function mediaFilesPagination(page: api.MediaFilePage): MediaFilesPaginat
   };
 }
 
-/** The facts the Media Browser shows of a Media File, as the app's language writes them. */
-export interface MediaFileFacts {
+/** The details the Media Browser shows of a Media File, as the app's language writes them. */
+export interface MediaFileDetails {
   /** Its Content's title, or its file's name when it's Unmatched */
   title: string;
   /** Its file's name, without its folders */
@@ -183,32 +183,32 @@ export interface MediaFileFacts {
   videoCodec: string | null;
   /** Its main Video Track's frames per second, rounded */
   frameRate: number | null;
-  audioTracks: AudioTrackFacts[];
-  subtitleTracks: SubtitleTrackFacts[];
+  audioTracks: AudioTrackDetails[];
+  subtitleTracks: SubtitleTrackDetails[];
   /** The languages of its Audio Tracks, each once */
-  audioLanguages: LanguageFacts[];
+  audioLanguages: LanguageLabel[];
   /** The languages of its Text Tracks, each once */
-  subtitleLanguages: LanguageFacts[];
+  subtitleLanguages: LanguageLabel[];
   /** Such as "4.2 GB" */
   size: string;
   /** When an import first brought it in, such as "3 days ago" */
   added: string;
 }
 
-/** The facts the Media Browser shows of an Audio Track. */
-interface AudioTrackFacts {
+/** The details the Media Browser shows of an Audio Track. */
+interface AudioTrackDetails {
   /** Null when the file doesn't say */
-  language: LanguageFacts | null;
+  language: LanguageLabel | null;
   /** Such as `eac3` */
   codec: string;
   /** Such as "5.1" */
   channels: string | null;
 }
 
-/** The facts the Media Browser shows of a Text Track. */
-interface SubtitleTrackFacts {
+/** The details the Media Browser shows of a Text Track. */
+interface SubtitleTrackDetails {
   /** Null when the file doesn't say */
-  language: LanguageFacts | null;
+  language: LanguageLabel | null;
   isDefault: boolean;
   /** Whether it only translates what the audio's language doesn't cover */
   isForced: boolean;
@@ -216,19 +216,19 @@ interface SubtitleTrackFacts {
   isSdh: boolean;
 }
 
-/** Returns the facts the Media Browser shows of a Media File, in `language`, such as `fr-FR`. */
-export function mediaFileFacts(mediaFile: api.MediaFile, language: string): MediaFileFacts {
+/** Returns the details the Media Browser shows of a Media File, in `language`, such as `fr-FR`. */
+export function mediaFileDetails(mediaFile: api.MediaFile, language: string): MediaFileDetails {
   const fileName = mediaFile.path.split('/').at(-1) ?? mediaFile.path;
   const mainVideoTrack =
     mediaFile.video_tracks.find(track => track.is_default) ?? mediaFile.video_tracks[0];
   const trackLanguage = (code: string | null) =>
-    code === null ? null : languageFacts(code, language);
-  const audioTracks = mediaFile.audio_tracks.map<AudioTrackFacts>(track => ({
+    code === null ? null : languageLabel(code, language);
+  const audioTracks = mediaFile.audio_tracks.map<AudioTrackDetails>(track => ({
     language: trackLanguage(track.language),
     codec: track.codec,
     channels: track.channels === null ? null : channelsName(track.channels),
   }));
-  const subtitleTracks = mediaFile.text_tracks.map<SubtitleTrackFacts>(track => ({
+  const subtitleTracks = mediaFile.text_tracks.map<SubtitleTrackDetails>(track => ({
     language: trackLanguage(track.language),
     isDefault: track.is_default,
     isForced: track.is_forced,
@@ -299,9 +299,9 @@ function channelsName(channels: number): string {
 }
 
 /** Returns the languages each once, in order, without the unknown ones. */
-function uniqueLanguages(languages: ReadonlyArray<LanguageFacts | null>): LanguageFacts[] {
+function uniqueLanguages(languages: ReadonlyArray<LanguageLabel | null>): LanguageLabel[] {
   const names = new Set<string>();
-  return languages.filter((language): language is LanguageFacts => {
+  return languages.filter((language): language is LanguageLabel => {
     if (language === null || names.has(language.name)) {
       return false;
     }

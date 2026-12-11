@@ -15,6 +15,7 @@ import {useCSSVariable} from 'uniwind';
 import {openContentScreen} from '@/components/contents/content-screen';
 import {Poster} from '@/components/contents/poster';
 import {StatusScreen} from '@/components/layouts/status-screen';
+import {NewBadge} from '@/components/new-badge';
 import {RequestStatus} from '@/components/requests/request-status';
 import {ScrollRow} from '@/components/scroll-row';
 
@@ -104,7 +105,11 @@ function ReadyToWatch({requests}: {requests: ReadyRequest[]}) {
           >
             <View className={isNew ? 'rounded-xl border-2 border-highlight' : undefined}>
               <Poster image={content.poster} width={isNew ? 108 : 112} />
-              {isNew && <NewBadge className="absolute top-related right-related" />}
+              {isNew && (
+                <NewBadge className="absolute top-related right-related">
+                  {t($ => $.core.myRequests.new)}
+                </NewBadge>
+              )}
             </View>
             <Text className="text-sm font-medium text-foreground" numberOfLines={2}>
               {content.title}
@@ -143,9 +148,9 @@ function OnTheWay({requests}: {requests: RequestOnTheWay[]}) {
                 <Text className="shrink text-base font-semibold text-foreground" numberOfLines={2}>
                   {request.content.title}
                 </Text>
-                {request.is_unseen && <NewBadge />}
+                {request.is_unseen && <NewBadge>{t($ => $.core.myRequests.new)}</NewBadge>}
               </View>
-              <RequestStatus status={request.status} />
+              <RequestStatus request={request} />
             </View>
           </Pressable>
           <StopGettingNotifiedButton content={request.content} />
@@ -178,17 +183,5 @@ function StopGettingNotifiedButton({content}: {content: RequestedContent}) {
     >
       <SymbolView name={{ios: 'xmark', android: 'close'}} tintColor={mutedForeground} size={18} />
     </Pressable>
-  );
-}
-
-/** The badge of a Content Request the User hasn't seen in My Requests yet. */
-function NewBadge({className}: {className?: string}) {
-  const {t} = useTranslation('core');
-  return (
-    <Text
-      className={`overflow-hidden rounded-full border border-highlight-border bg-highlight-subtle px-related py-0.5 text-xs font-semibold text-highlight ${className ?? ''}`}
-    >
-      {t($ => $.core.myRequests.new)}
-    </Text>
   );
 }

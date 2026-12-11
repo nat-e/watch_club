@@ -1,10 +1,10 @@
 # Requests
 
-Requests lets Users ask for a Movie or a Book that isn't in the Library: the Radarr or Chaptarr Sources download it, and the Users who want it follow it in My Requests until it's ready. The [glossary](../glossary.md#requests) has its terms and rules.
+Requests lets Users ask for a Movie, a TV Show or a Book that isn't in the Library: the Radarr, Sonarr or Chaptarr Sources download it, and the Users who want it follow it in My Requests until it's ready. The [glossary](../glossary.md#requests) has its terms and rules.
 
-## Request a Movie or a Book
+## Request Content
 
-A User requests a Movie or a Book from its page, and becomes a Request Subscriber of its Content Request, which the first User to request it creates. A new Content Request queues a job that asks every Radarr Source to download the Movie, or every Chaptarr Source the Book's ebook, and tries again when one fails, such as while Chaptarr prepares a new author. Chaptarr lists every Book of its authors, so it monitors and searches for a requested Book it lists without a file. The mobile app works the same way.
+A User requests a Movie, a TV Show or a Book from its page, and becomes a Request Subscriber of its Content Request, which the first User to request it creates. A new Content Request queues a job that asks every Radarr Source to download the Movie, every Sonarr Source the whole TV Show, or every Chaptarr Source the Book's ebook, and tries again for about a day when one fails, such as when Sonarr doesn't know the TV Show yet, or while Chaptarr prepares a new author. Sonarr finds the TV Show by its TMDB ID. Chaptarr lists every Book of its authors, so it monitors and searches for a requested Book it lists without a file. The mobile app works the same way.
 
 ```mermaid
 sequenceDiagram
@@ -12,11 +12,11 @@ sequenceDiagram
   participant Web as Web app
   participant Server
   participant Database
-  participant Apps as Radarr or Chaptarr
+  participant Apps as Radarr, Sonarr or Chaptarr
 
   User->>Web: opens the page of a Movie that isn't in the Library
-  Web->>Server: GET /api/contents/{content_id}/availability
-  Server->>Database: reads whether the Content has Media Files, and the Content Request the User follows
+  Web->>Server: GET /api/contents/availability, for the Contents on the screen
+  Server->>Database: reads whether each Content has Media Files, and the Content Requests the User follows
   Server-->>Web: Requestable, so the page shows Request
   User->>Web: requests the Movie
   Web->>Server: PUT /api/me/requests/{content_id}
@@ -24,14 +24,14 @@ sequenceDiagram
   Server->>Database: queues a job, for a new Content Request
   Server-->>Web: done, then the page shows the Content Request Status
   loop the job, for each Source of the app without a Source Request for the Content
-    Server->>Apps: adds the Movie or the Book and searches for it, unless the app has it
+    Server->>Apps: adds the Movie, the TV Show or the Book and searches for it, unless the app has it
     Server->>Database: saves the Source Request, with the app's ID of the Content
   end
 ```
 
 ## Follow a Content Request
 
-Every 30 seconds, a job brings the Content Requests up to date. It asks each Radarr or Chaptarr Source about all its requested Content at once, and saves what it shows of their downloads. Once the app has downloaded some, the job brings their files in at once, all of the Source's together, then completes the Content Requests whose Content has Media Files, from any Source. When the file fails to come in, the next [Media Import](sources.md#run-a-media-import) of its Source tries again. The link to My Requests counts the Unseen ones, and My Requests asks for them again every 10 seconds while one is Searching, Downloading or Importing. The mobile app works the same way.
+Every 30 seconds, a job brings the Content Requests up to date. It asks each Source about all its requested Content at once, and saves what it shows of their downloads. Then it brings in the files the app has of that Content, all of the Source's together: a Movie's or a Book's once downloaded, and a TV Show's episodes at each check until Sonarr has every aired episode it monitors, as the import skips the files it has already. Last, it completes the Content Requests that a Source downloaded, whose Content has Media Files: Content that came in another way, such as from a folder, doesn't complete them. When a file fails to come in, the next check tries again, or the next [Media Import](sources.md#run-a-media-import) of its Source once the download is done. Each step that changes what a Content offers publishes a change, which the apps' changes stream carries: they reload that Content, My Requests and the count of the Unseen ones rather than ask again and again. My Requests shows how many of a TV Show's aired episodes are ready, and asks the User to tell the Instance Administrator when a download is stuck. The mobile app works the same way.
 
 ```mermaid
 sequenceDiagram
@@ -39,31 +39,29 @@ sequenceDiagram
   participant Web as Web app
   participant Server
   participant Database
-  participant Apps as Radarr or Chaptarr
+  participant Apps as Radarr, Sonarr or Chaptarr
   participant Filesystem
 
   loop every 30 seconds, a job
     Server->>Database: lists the Source Requests that aren't Downloaded, of incomplete Content Requests, by Source
     loop each Source that has some, one after the other
-      Server->>Apps: lists the files of their Content, then its downloads when some have no file, which it asks the app to refresh while downloading
+      Server->>Apps: lists the files of their Content, or a TV Show's episodes, then its downloads when some have no file, which it asks the app to refresh while downloading
       Server->>Database: saves the Download States that changed
-      opt some were just downloaded
-        Server->>Apps: reads that Content, with its files
-        Server->>Filesystem: reads the videos with ffprobe, then their Keyframes from their index
+      opt the app has files of their Content
+        Server->>Filesystem: reads the new and changed videos with ffprobe, then their Keyframes from their index
         Server->>Database: saves them as Media Files, as a Media Import does
       end
     end
-    Server->>Database: completes the Content Requests whose Content has Media Files, which become Unseen again
+    Server->>Database: completes the Content Requests that a Source downloaded, whose Content has Media Files, which become Unseen again
+    Server-)Web: a change for each Content whose status moved on, over the changes stream
   end
-  loop once WatchClub opens, then every minute
-    Web->>Server: GET /api/me/requests/unseen-count
-    Server->>Database: counts the User's Unseen Content Requests
-    Server-->>Web: the count, beside the link to My Requests
-  end
+  Web->>Server: GET /api/me/requests/unseen-count, when WatchClub opens and on each change
+  Server->>Database: counts the User's Unseen Content Requests
+  Server-->>Web: the count, beside the link to My Requests
   User->>Web: opens My Requests
   Web->>Server: GET /api/me/requests
-  Server->>Database: reads the Content Requests the User follows, with their Content and Source Requests
-  Server-->>Web: those ready, and those on the way with their Content Request Status, the Unseen first
+  Server->>Database: reads the Content Requests the User follows, with their Content, Source Requests and a TV Show's aired episodes
+  Server-->>Web: those ready, and those on the way with their Content Request Status and a TV Show's ready episodes, the Unseen first
   opt the User stops getting notified about one
     Web->>Server: DELETE /api/me/requests/{content_id}
     Server->>Database: removes the User from its Request Subscribers

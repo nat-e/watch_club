@@ -9,7 +9,7 @@ use sqlx_otel::QueryAnnotateExt;
 use utoipa::ToSchema;
 
 use super::users::{CurrentUser, UserId, UserRow};
-use crate::db::Pool;
+use crate::AppContext;
 
 /// A User's personal choices that shape their WatchClub experience.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,10 +106,11 @@ pub enum AudioLanguage {
 /// Saves the User's preferences, and returns the current User with the new preferences.
 #[tracing::instrument(skip_all, fields(user.id = %user_id))]
 pub async fn save(
-    db: &Pool,
+    context: &AppContext,
     user_id: UserId,
     preferences: &UserPreferences,
 ) -> anyhow::Result<CurrentUser> {
+    let db = &context.db;
     let row = sqlx::query_as!(
         UserRow,
         r#"
