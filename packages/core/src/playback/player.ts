@@ -9,9 +9,9 @@ import {
   client,
   getPlaybackOptions,
   hasCode,
-  type PlaybackMediaFileResponse,
+  type Playback,
+  type PlaybackMediaFile,
   type PlaybackPart,
-  type PlaybackResponse,
 } from '@watchclub/api';
 import {useCallback, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -71,9 +71,9 @@ type PlayerDirection = 'next' | 'previous';
  * Media's first.
  */
 export function mediaFilePlaying(
-  playback: PlaybackResponse,
+  playback: Playback,
   pickedMediaFileId: string | null,
-): PlaybackMediaFileResponse | undefined {
+): PlaybackMediaFile | undefined {
   const picked = playback.media_files.find(file => file.media_file_id === pickedMediaFileId);
   return picked ?? playback.media_files[0];
 }
@@ -84,8 +84,8 @@ export function mediaFilePlaying(
  * one of the Playback's.
  */
 export function toPlayBeside(
-  playback: PlaybackResponse,
-  playing: PlaybackMediaFileResponse,
+  playback: Playback,
+  playing: PlaybackMediaFile,
   direction: PlayerDirection,
 ): ToPlay | undefined {
   const playingIndex = playback.media_files.findIndex(
@@ -110,8 +110,8 @@ export function toPlayBeside(
  * names a Part in the app's language. A Movie in one file has none.
  */
 export function playerSubtitle(
-  playback: PlaybackResponse,
-  playing: PlaybackMediaFileResponse,
+  playback: Playback,
+  playing: PlaybackMediaFile,
   partName: (part: PlaybackPart) => string,
 ): string | null {
   const names: string[] = [];

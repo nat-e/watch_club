@@ -41,18 +41,16 @@ use crate::{
 };
 
 /// What the Player plays for a Media: its Media Files in order, and the TV Show Episodes around it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Playback {
     pub content: PlaybackContent,
     pub media: PlaybackMedia,
     /// Each Part of the Media once, in watching order
     pub media_files: Vec<PlaybackMediaFile>,
     /// The TV Show Episode in the Library before it, which Previous goes to
-    #[schema(required = true)]
     pub previous_media_id: Option<MediaId>,
     /// The next TV Show Episode in the Library that its Media Files don't hold, which Next and the
     /// end of its last Media File go to
-    #[schema(required = true)]
     pub next_media_id: Option<MediaId>,
 }
 
@@ -80,7 +78,7 @@ pub struct PlaybackMedia {
 }
 
 /// A Media File the Player plays, with the Parts of the Media it holds.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlaybackMediaFile {
     pub media_file_id: MediaFileId,
     /// In watching order

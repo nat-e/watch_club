@@ -1,9 +1,4 @@
-import type {
-  Availability,
-  PlaybackMediaFileResponse,
-  PlaybackPart,
-  PlaybackResponse,
-} from '@watchclub/api';
+import type {Availability, Playback, PlaybackMediaFile, PlaybackPart} from '@watchclub/api';
 import {describe, expect, it} from 'vitest';
 import {
   mediaFilePlaying,
@@ -23,7 +18,7 @@ function episodePlayback(options: {
   files?: number[][];
   previousMediaId?: string;
   nextMediaId?: string;
-}): PlaybackResponse {
+}): Playback {
   return {
     // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
     content: {id: 'content', content_type: 'tv_show', external_id: '1668', title: 'Friends'},
@@ -36,7 +31,7 @@ function episodePlayback(options: {
 }
 
 /** Returns what the Player plays for a Movie, its Media Files holding the Part numbers given. */
-function moviePlayback(files: number[][]): PlaybackResponse {
+function moviePlayback(files: number[][]): Playback {
   return {
     // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
     content: {id: 'content', content_type: 'movie', external_id: '550', title: 'Fight Club'},
@@ -49,7 +44,7 @@ function moviePlayback(files: number[][]): PlaybackResponse {
 }
 
 /** Returns a Media File per list of Part numbers, named after its place: `file-0`, `file-1`… */
-function mediaFiles(files: number[][]): PlaybackMediaFileResponse[] {
+function mediaFiles(files: number[][]): PlaybackMediaFile[] {
   return files.map((parts, index) => ({
     // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
     media_file_id: `file-${index}`,
@@ -60,7 +55,7 @@ function mediaFiles(files: number[][]): PlaybackMediaFileResponse[] {
 }
 
 /** Returns the Media File at this place among the Playback's, which the test knows is there. */
-function fileOf(playback: PlaybackResponse, index: number): PlaybackMediaFileResponse {
+function fileOf(playback: Playback, index: number): PlaybackMediaFile {
   const file = playback.media_files[index];
   if (file === undefined) {
     throw new Error(`this Playback has no Media File ${index}`);
@@ -144,7 +139,7 @@ describe('toPlayBeside', () => {
 
   it('plays nothing beside a Media File that isn’t the Playback’s', () => {
     const episode = episodePlayback({files: [[1]], nextMediaId: 'after'});
-    const anotherEpisodesFile: PlaybackMediaFileResponse = {
+    const anotherEpisodesFile: PlaybackMediaFile = {
       ...fileOf(episode, 0),
       // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
       media_file_id: 'another-episodes-file',
