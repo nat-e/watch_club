@@ -273,6 +273,37 @@ fn describe(name: &str, bytes: &[u8]) -> String {
     )
 }
 
+/// Temporary debugging: every file of the test's cache folders, with its size.
+fn cache_files() -> String {
+    fn walk(folder: &Path, found: &mut Vec<String>) {
+        let Ok(entries) = std::fs::read_dir(folder) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                walk(&path, found);
+            } else {
+                let size = path
+                    .metadata()
+                    .map_or(-1, |file| i64::try_from(file.len()).unwrap_or(-2));
+                found.push(format!("{} {size}", path.display()));
+            }
+        }
+    }
+
+    let prefix = format!("watch_club-test-{}-", std::process::id());
+    let mut found = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) {
+        for entry in entries.flatten() {
+            if entry.file_name().to_string_lossy().starts_with(&prefix) {
+                walk(&entry.path(), &mut found);
+            }
+        }
+    }
+    found.join("; ")
+}
+
 /// Temporary debugging: what ffprobe says of the header and the segment together.
 fn probe_report(header: &[u8], segment: &[u8]) -> String {
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("segments");
@@ -585,18 +616,26 @@ async fn joins_the_audio_segments_of_two_runs_once(db: PgPool, attempt: u32) {
         .iter()
         .map(|(name, bytes)| (*name, audio_packets(&header.bytes, bytes)))
         .collect();
-    assert!(
-        counts.iter().all(|(_, packets)| *packets > 0),
-        "packets {counts:?}; header status {:?}; {}; {}; probe of the header with segment 0: {}",
-        header.status,
-        describe("header", &header.bytes),
-        segments
-            .iter()
-            .map(|(name, bytes)| describe(name, bytes))
-            .collect::<Vec<_>>()
-            .join("; "),
-        probe_report(&header.bytes, &first.bytes),
-    );
+    if counts.iter().any(|(_, packets)| *packets == 0) {
+        // Reads the empty segment again: the cache folder may hold more of it by now
+        let again = browser
+            .get(&format!("{stream}/audio/{track}/11.m4s?token={token}"))
+            .await;
+        panic!(
+            "packets {counts:?}; header status {:?}; {}; {}; probe of the header with segment 0: \
+             {}; segment 11 again: {} bytes; cache holds {}",
+            header.status,
+            describe("header", &header.bytes),
+            segments
+                .iter()
+                .map(|(name, bytes)| describe(name, bytes))
+                .collect::<Vec<_>>()
+                .join("; "),
+            probe_report(&header.bytes, &first.bytes),
+            again.bytes.len(),
+            cache_files(),
+        );
+    }
 
     // Both runs put their AAC frames on one grid: a whole number of frames apart
     let (from_the_start, _) = audio_span(&header.bytes, &first.bytes);

@@ -441,6 +441,19 @@ async fn read_segments(
         let Some(number) = stream_path::segment_number(&line) else {
             continue;
         };
+        // Temporary debugging: what ffmpeg left in its folder when it named the segment
+        let named_bytes =
+            tokio::fs::metadata(stream_path::segment_path(plan.format, folder, number))
+                .await
+                .map_or(-1, |file| i64::try_from(file.len()).unwrap_or(-2));
+        tracing::event!(
+            name: "playback.run.named",
+            Level::INFO,
+            playback.segment.number = number,
+            playback.run.folder = folder.display().to_string(),
+            playback.segment.bytes = named_bytes,
+            "ffmpeg named a segment",
+        );
         if number >= plan.segment {
             move_in(plan, folder, number).await?;
             made += 1;
@@ -516,11 +529,30 @@ async fn move_file(from: &Path, to: &Path) -> anyhow::Result<()> {
     file.sync_all()
         .await
         .with_context(|| format!("failed to write {} to disk", from.display()))?;
+    // Temporary debugging: how much of the file the disk holds when the server moves it
+    let moved_bytes = file
+        .metadata()
+        .await
+        .map_or(-1, |file| i64::try_from(file.len()).unwrap_or(-2));
     drop(file);
 
     tokio::fs::rename(from, to)
         .await
-        .with_context(|| format!("failed to move {} to {}", from.display(), to.display()))
+        .with_context(|| format!("failed to move {} to {}", from.display(), to.display()))?;
+
+    let kept_bytes = tokio::fs::metadata(to)
+        .await
+        .map_or(-1, |file| i64::try_from(file.len()).unwrap_or(-2));
+    tracing::event!(
+        name: "playback.run.moved",
+        Level::INFO,
+        playback.file.from = from.display().to_string(),
+        playback.file.to = to.display().to_string(),
+        playback.file.moved_bytes = moved_bytes,
+        playback.file.kept_bytes = kept_bytes,
+        "the server moved a file into the stream's folder",
+    );
+    Ok(())
 }
 
 /// Returns the name of a folder no other run writes in, which this server deletes when it starts.
