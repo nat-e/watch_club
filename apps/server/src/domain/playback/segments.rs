@@ -1,13 +1,19 @@
 //! Where a Media File's video is cut into segments, which every one of its streams shares, so that
-//! players can switch Quality and audio at any segment.
+//! players can switch Quality and audio at any segment. Subtitles are cut into 2-minute segments
+//! of their own, which Apple allows: text needs no Keyframe.
 
 use std::time::Duration;
 
 /// How long a segment lasts, before the next Keyframe rounds it up. Apple asks for about 6 seconds
 const TARGET_SEGMENT_SECONDS: f64 = 6.0;
 
-/// How much of the video one ffmpeg run makes
+/// How much of the video one ffmpeg run makes, and how long a subtitle segment lasts
 const RUN_SECONDS: f64 = 120.0;
+
+/// How short the last subtitle segment can be before it goes into the one before it, in seconds:
+/// a film whose length is a whole number of those 2 minutes would otherwise end on a segment of a
+/// few hundredths of a second
+const SHORTEST_SUBTITLE_SECONDS: f64 = 5.0;
 
 /// Where a Media File's video is cut: it starts on its first Keyframe, and each segment after that
 /// on the first Keyframe at or after a multiple of 6 seconds, so that every run cuts it the same
@@ -40,6 +46,26 @@ impl Segments {
                 next_cut = (time / TARGET_SEGMENT_SECONDS).floor() * TARGET_SEGMENT_SECONDS
                     + TARGET_SEGMENT_SECONDS;
             }
+        }
+
+        Self { starts, end }
+    }
+
+    /// Returns where a Text Track is cut: every 2 minutes over the stretch the video plays, which
+    /// one ffmpeg run converts to WebVTT at a time.
+    ///
+    /// Subtitles run from the video's own start to its end, so that both playlists cover the same
+    /// stretch, but need no Keyframe of their own: text can be cut anywhere. The last cut leaves
+    /// no sliver of a segment behind, as it can be made anywhere.
+    pub(super) fn of_subtitles(video: &Self) -> Self {
+        let end = video.end;
+        let first = video.start(0).unwrap_or_default();
+        let mut starts = vec![first];
+
+        let mut next = first + RUN_SECONDS;
+        while end - next >= SHORTEST_SUBTITLE_SECONDS {
+            starts.push(next);
+            next += RUN_SECONDS;
         }
 
         Self { starts, end }
@@ -78,7 +104,8 @@ impl Segments {
             .max(1)
     }
 
-    /// Returns the last segment a run that keeps this one makes: about 2 minutes of video later.
+    /// Returns the last segment of the video a run that keeps this one makes: about 2 minutes of
+    /// video later. A subtitle run makes its one segment, which is 2 minutes of its own.
     ///
     /// A run always makes the segment that was asked for, even one longer than a run on its own,
     /// which a video with a long gap between two Keyframes has.
@@ -147,6 +174,41 @@ mod tests {
         assert_eq!(segments.last_in_run(0), 19);
         assert_eq!(segments.last_in_run(50), 69);
         assert_eq!(segments.last_in_run(99), 99);
+    }
+
+    #[test]
+    fn cuts_subtitles_every_two_minutes_over_the_video() {
+        let segments = Segments::of_subtitles(&segments(&[0.5, 6.0], 300.0));
+
+        // The video plays from its first Keyframe, and its subtitles with it
+        assert_eq!(segments.count(), 3);
+        assert_eq!(segments.start(0), Some(0.5));
+        assert_eq!(segments.start(1), Some(120.5));
+        assert_eq!(segments.end(2), 300.0);
+        assert_eq!(segments.target_duration(), 120);
+    }
+
+    #[test]
+    fn ends_the_subtitles_on_a_segment_worth_playing() {
+        // A film a few hundredths of a second longer than two 2-minute segments
+        let segments = Segments::of_subtitles(&segments(&[0.0], 240.02));
+
+        // Its last cues play with the segment before, rather than in one of their own
+        assert_eq!(segments.count(), 2);
+        assert_eq!(segments.start(1), Some(120.0));
+        assert!(
+            (segments.duration(1) - 120.02).abs() < 1e-6,
+            "{} is the last segment",
+            segments.duration(1),
+        );
+    }
+
+    #[test]
+    fn cuts_subtitles_shorter_than_two_minutes_into_one_segment() {
+        let segments = Segments::of_subtitles(&segments(&[0.0], 90.0));
+
+        assert_eq!(segments.count(), 1);
+        assert_eq!(segments.duration(0), 90.0);
     }
 
     #[test]

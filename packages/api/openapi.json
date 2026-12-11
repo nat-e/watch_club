@@ -4688,7 +4688,7 @@
     },
     "/api/media-files/{media_file_id}/stream/main.m3u8": {
       "get": {
-        "summary": "Returns the User's master playlist of the Media File: the Qualities and Audio Tracks their\nplayer can play, named in their Locale, with their Preferred Audio Track as the default.",
+        "summary": "Returns the User's master playlist of the Media File: the Qualities, Audio Tracks and Text\nTrack Choices their player can play, named in their Locale, with their Preferred Audio Track\nand Preferred Text Track as the defaults.",
         "operationId": "get_master_playlist",
         "parameters": [
           {

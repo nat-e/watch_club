@@ -89,8 +89,9 @@ async fn get_playback(
     Ok(Json(response(playback, &encryption_key, &session.token)))
 }
 
-/// Returns the User's master playlist of the Media File: the Qualities and Audio Tracks their
-/// player can play, named in their Locale, with their Preferred Audio Track as the default.
+/// Returns the User's master playlist of the Media File: the Qualities, Audio Tracks and Text
+/// Track Choices their player can play, named in their Locale, with their Preferred Audio Track
+/// and Preferred Text Track as the defaults.
 #[utoipa::path(
     get,
     path = "/media-files/{media_file_id}/stream/main.m3u8",
@@ -119,11 +120,13 @@ async fn get_master_playlist(
 }
 
 /// Returns a file of the Media File's stream that every viewer shares: a media playlist, the header
-/// of a stream or one of its segments, which ffmpeg makes the first time a player asks for it.
+/// of a stream, one of its segments or a subtitle segment, which ffmpeg makes the first time a
+/// player asks for it.
 ///
-/// Its path is the one its playlist wrote, such as `video/{video_track}/720p/12.m4s`, and its query
-/// string carries the stream token, as for the master playlist. A player that kept a playlist of a
-/// file an import read again gets a 404, and reloads the stream.
+/// Its path is the one its playlist wrote, such as `video/{video_track}/720p/12.m4s` or
+/// `subtitles/{text_track}/0.vtt`, and its query string carries the stream token, as for the
+/// master playlist. A player that kept a playlist of a file an import read again gets a 404, and
+/// reloads the stream.
 async fn get_stream_file(
     State(streams): State<Streams>,
     stream: StreamRequest,

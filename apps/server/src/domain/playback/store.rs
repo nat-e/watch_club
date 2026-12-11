@@ -1,12 +1,15 @@
 //! What the database says of what the Player plays: the Media a Media File holds Parts of, and the
 //! video, tracks and Keyframes its streams are made from.
 
-use std::{path::PathBuf, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use anyhow::Context;
 use sqlx_otel::QueryAnnotateExt;
 
-use super::stream_path::TrackId;
+use super::{stream_path::TrackId, tracks};
 use crate::{
     db::Pool,
     domain::{
@@ -48,6 +51,7 @@ pub(super) struct MediaFileVideo {
     /// The Default Video Track, the one the Player plays
     pub(super) video_track: VideoTrack,
     pub(super) audio_tracks: Vec<AudioTrack>,
+    pub(super) text_track_choices: Vec<TextTrack>,
     /// The language its Content was made in, as an ISO 639-1 code, which the Preferred Audio Track
     /// falls back to
     pub(super) original_language: Option<String>,
@@ -87,6 +91,25 @@ pub(super) struct AudioTrack {
     pub(super) is_default: bool,
     pub(super) is_commentary: bool,
     pub(super) is_audio_description: bool,
+}
+
+/// A Text Track the Player can offer, with what names it and says which choice it is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct TextTrack {
+    pub(super) id: TrackId,
+    /// The file its subtitles are in, which ffmpeg reads: the Media File's video, or one of its
+    /// Subtitle Files
+    pub(super) path: PathBuf,
+    /// Its place among the streams of that file
+    pub(super) stream_index: i32,
+    /// Such as `subrip`, or `hdmv_pgs_subtitle` for pictures, which are never choices
+    pub(super) codec: String,
+    /// Its language as a canonical BCP 47 tag, such as `pt-BR`
+    pub(super) language: Option<String>,
+    /// Whether it only translates what the audio's language doesn't cover: a Forced Text Track
+    pub(super) is_forced: bool,
+    /// Whether it also describes sounds, for deaf and hard of hearing viewers: an SDH Text Track
+    pub(super) is_sdh: bool,
 }
 
 /// Returns the Media in the Library with this ID, with its Content, in the Locale, or None when
@@ -209,14 +232,20 @@ pub(super) async fn read_media_file_video(
         return Ok(None);
     };
     let audio_tracks = read_audio_tracks(db, media_file_id).await?;
+    let folder = PathBuf::from(file.folder);
+    let video_path = folder.join(file.path);
+    let text_tracks = read_text_tracks(db, media_file_id, &folder, &video_path).await?;
+    let text_track_choices =
+        tracks::text_track_choices(text_tracks, file.original_language.as_deref());
 
     Ok(Some(MediaFileVideo {
-        path: PathBuf::from(file.folder).join(file.path),
+        path: video_path,
         duration: Duration::try_from_secs_f64(file.duration).unwrap_or_default(),
         bit_rate: file.bit_rate,
         keyframe_times: file.keyframe_times,
         video_track,
         audio_tracks,
+        text_track_choices,
         original_language: file.original_language,
     }))
 }
@@ -286,6 +315,47 @@ async fn read_audio_tracks(
             is_default: row.is_default,
             is_commentary: row.is_commentary,
             is_audio_description: row.is_audio_description,
+        })
+        .collect())
+}
+
+/// Returns the Media File's Text Tracks, those in its video first, then those of its Subtitle
+/// Files, each with the file ffmpeg reads it from: the video, or a Subtitle File under the
+/// Source's folder.
+async fn read_text_tracks(
+    db: &Pool,
+    media_file_id: MediaFileId,
+    folder: &Path,
+    video: &Path,
+) -> anyhow::Result<Vec<TextTrack>> {
+    let rows = sqlx::query!(
+        r#"
+        SELECT t.id, t.stream_index, t.codec, t.language, t.is_forced, t.is_sdh,
+            s.path AS "subtitle_file_path?"
+        FROM text_tracks t
+        LEFT JOIN subtitle_files s ON s.id = t.subtitle_file_id
+        WHERE t.media_file_id = $1
+        ORDER BY s.path NULLS FIRST, t.stream_index
+        "#,
+        media_file_id as MediaFileId,
+    )
+    .with_operation("SELECT", "text_tracks")
+    .fetch_all(db)
+    .await
+    .context("failed to read a Media File's Text Tracks")?;
+
+    Ok(rows
+        .into_iter()
+        .map(|row| TextTrack {
+            id: TrackId::new(row.id),
+            path: row
+                .subtitle_file_path
+                .map_or_else(|| video.to_path_buf(), |path| folder.join(path)),
+            stream_index: row.stream_index,
+            codec: row.codec,
+            language: row.language,
+            is_forced: row.is_forced,
+            is_sdh: row.is_sdh,
         })
         .collect())
 }
