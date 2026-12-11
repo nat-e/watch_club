@@ -36,7 +36,7 @@ pub struct AppContext {
     pub metadata_providers: domain::contents::metadata::MetadataProviders,
     pub encryption_key: utils::encryption::EncryptionKey,
     /// The streams of the Media Files being played, which the Player's requests read. The server
-    /// opens them in its cache folder and stops their runs when it's done
+    /// opens them in its cache folder with its shutdown token, so their runs end when it stops
     pub streams: domain::playback::Streams,
     /// The connections that the calls to Sources' apps share
     pub http_client: api_client::HttpClient,
