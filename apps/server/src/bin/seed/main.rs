@@ -14,7 +14,9 @@ use std::{
 
 use anyhow::Context;
 use secrecy::{ExposeSecret, SecretString};
+use tokio_util::sync::CancellationToken;
 use watch_club::{
+    AppContext,
     api_client::HttpClient,
     config::Config,
     db::{self, Pool},
@@ -43,21 +45,22 @@ const PASSWORD: &str = "passw0rd";
 async fn main() -> anyhow::Result<()> {
     let config = Config::from_env()?;
     let db = db::connect(config.database_url.expose_secret()).await?;
-    let http_client = HttpClient::new()?;
+    // The seed publishes no changes, and nothing listens to them
+    let context = AppContext::new(config, db, HttpClient::new()?, CancellationToken::new())?;
 
-    seed_instance_administrator(&db).await?;
-    seed_catalog_sources(&db, &config, &http_client).await?;
-    queue_catalog_imports(&db).await?;
+    seed_instance_administrator(&context).await?;
+    seed_catalog_sources(&context).await?;
+    queue_catalog_imports(&context.db).await?;
     Ok(())
 }
 
 /// Creates the Instance Administrator, unless the database has one.
-async fn seed_instance_administrator(db: &Pool) -> anyhow::Result<()> {
+async fn seed_instance_administrator(context: &AppContext) -> anyhow::Result<()> {
     let username = Username::parse(USERNAME).expect("the seed's username follows the rules");
     let password = Password::parse(PASSWORD.into()).expect("the seed's password follows the rules");
 
     // Signs them in too, on a device nobody uses
-    match instance_administrator::create(db, username, password, Locale::EnUs).await {
+    match instance_administrator::create(context, username, password, Locale::EnUs).await {
         Ok(_) => println!("Sign in as {USERNAME} with the password \"{PASSWORD}\""),
         Err(CreateInstanceAdministratorError::AlreadyExists) => {
             println!("The database already has its Instance Administrator");
@@ -78,16 +81,12 @@ async fn queue_catalog_imports(db: &Pool) -> anyhow::Result<()> {
 
 /// Adds a Source for each of the dev catalog's apps and folders, unless the database has a Source
 /// of that app, or a Filesystem Source of that folder's Media Type. Skips the apps that don't run.
-async fn seed_catalog_sources(
-    db: &Pool,
-    config: &Config,
-    http_client: &HttpClient,
-) -> anyhow::Result<()> {
-    let existing_sources = sources::list(db).await?;
+async fn seed_catalog_sources(context: &AppContext) -> anyhow::Result<()> {
+    let existing_sources = sources::list(&context.db).await?;
     // The catalog is in the primary worktree, which every worktree shares
     let primary_worktree = primary_worktree()?;
     for folder in catalog::FOLDERS {
-        seed_catalog_folder(db, &existing_sources, &primary_worktree, &folder).await?;
+        seed_catalog_folder(context, &existing_sources, &primary_worktree, &folder).await?;
     }
 
     for source in catalog::SOURCES {
@@ -102,8 +101,13 @@ async fn seed_catalog_sources(
 
         // Tests the connection first, as the form does, which also skips the apps that don't run
         let api_key = SecretString::from(source.api_key);
-        let choices = match servarr::test_connection(http_client, source.app, source.url, &api_key)
-            .await
+        let choices = match servarr::test_connection(
+            &context.http_client,
+            source.app,
+            source.url,
+            &api_key,
+        )
+        .await
         {
             Ok(choices) => choices,
             Err(error) => {
@@ -168,7 +172,7 @@ async fn seed_catalog_sources(
                 }
             }
         };
-        servarr::create(db, &config.encryption_key, configuration, &api_key).await?;
+        servarr::create(context, configuration, &api_key).await?;
         println!("Added the dev catalog's {name} as a Source");
     }
     Ok(())
@@ -177,7 +181,7 @@ async fn seed_catalog_sources(
 /// Adds a Filesystem Source of the dev catalog's folder, unless the database already has a
 /// Filesystem Source of its Media Type.
 async fn seed_catalog_folder(
-    db: &Pool,
+    context: &AppContext,
     existing_sources: &[Source],
     primary_worktree: &Path,
     folder: &catalog::CatalogFolder,
@@ -204,7 +208,7 @@ async fn seed_catalog_folder(
             return Ok(());
         }
     };
-    sources::filesystem::create(db, folder.media_type, path).await?;
+    sources::filesystem::create(context, folder.media_type, path).await?;
     println!("Added the dev catalog's folder {} as a Source", folder.path);
     Ok(())
 }

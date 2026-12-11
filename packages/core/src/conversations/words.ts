@@ -1,31 +1,31 @@
 /**
  * The words Conversations show, in both apps: who recommended a Content to whom, the last Message
- * of a Conversation in the Inbox, the facts about its Content, and the names of its Participants.
+ * of a Conversation in the Inbox, the details of its Content, and the names of its Participants.
  */
 import type * as api from '@watchclub/api';
 import {useTranslation} from 'react-i18next';
 import {useContentTypeNames, useFormatRuntime} from '../contents/content';
 
 /**
- * Returns the facts a Conversation shows about its Content: its year, its type, and a Movie's
+ * Returns the details a Conversation shows about its Content: its year, its type, and a Movie's
  * runtime or a TV Show's number of seasons, such as "2001", "Movie" and "2 hr 2 min".
  */
-export function useRecommendedContentFacts(): (content: api.RecommendedContent) => string[] {
+export function useRecommendedContentDetails(): (content: api.RecommendedContent) => string[] {
   const {t} = useTranslation('core');
   const contentTypeNames = useContentTypeNames();
   const formatRuntime = useFormatRuntime();
   return content => {
-    const facts: string[] = [];
+    const details: string[] = [];
     if (content.release_date !== null) {
-      facts.push(content.release_date.slice(0, 4));
+      details.push(content.release_date.slice(0, 4));
     }
-    facts.push(contentTypeNames[content.content_type]);
+    details.push(contentTypeNames[content.content_type]);
     if (content.content_type === 'tv_show' && content.media_group_count > 0) {
-      facts.push(t($ => $.core.contents.seasonCount, {count: content.media_group_count}));
+      details.push(t($ => $.core.contents.seasonCount, {count: content.media_group_count}));
     } else if (content.runtime_seconds !== null) {
-      facts.push(formatRuntime(content.runtime_seconds));
+      details.push(formatRuntime(content.runtime_seconds));
     }
-    return facts;
+    return details;
   };
 }
 

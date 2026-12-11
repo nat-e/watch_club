@@ -1,11 +1,8 @@
 ---
 name: openapi-reviewer
 description: Reviews a change for drift between the API's endpoints and the OpenAPI document the apps' client comes from.
-claude-code:
-  model: sonnet
-  effort: medium
 pi:
-  model: openai/gpt-6.1-sol
+  model: openai/gpt-6.2-sol
   thinking: medium
 ---
 

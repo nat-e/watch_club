@@ -13,8 +13,11 @@ use std::process::Command;
 
 use secrecy::ExposeSecret;
 use sqlx::postgres::PgBindIterExt;
+use tokio_util::sync::CancellationToken;
 use watch_club::{
+    AppContext, AppsSentry,
     api_client::HttpClient,
+    changes::Changes,
     db::Pool,
     domain::{
         accounts::{
@@ -27,9 +30,11 @@ use watch_club::{
             metadata::{MetadataProvider, MetadataProviders},
         },
         library::media_files::MediaFileId,
-        sources::SourceId,
+        sources::{
+            self, SourceId,
+            servarr::{CommonServarrConfiguration, QualityProfile, ServarrAppKind},
+        },
     },
-    jobs::JobContext,
     utils::encryption::{EncryptedSecret, EncryptionKey},
 };
 
@@ -87,18 +92,26 @@ pub async fn saved_api_key(db: &Pool, source_id: &str) -> EncryptedSecret {
     .unwrap()
 }
 
-/// Returns the context jobs run with: this database, and Metadata Providers that nothing answers.
-pub fn job_context(db: &Pool) -> JobContext {
-    job_context_with(db, unreachable_metadata_providers())
+/// Returns the context a test app runs with: this database, an Instance with the default settings,
+/// Metadata Providers that nothing answers, and the tests' `ENCRYPTION_KEY`.
+pub fn app_context(db: &Pool) -> AppContext {
+    app_context_with(db, unreachable_metadata_providers())
 }
 
-/// Returns the context jobs run with, which finds Content at these Metadata Providers.
-pub fn job_context_with(db: &Pool, metadata_providers: MetadataProviders) -> JobContext {
-    JobContext {
+/// Returns the context a test app runs with, which finds Content at these Metadata Providers.
+pub fn app_context_with(db: &Pool, metadata_providers: MetadataProviders) -> AppContext {
+    AppContext {
         db: db.clone(),
+        instance_name: "WatchClub".into(),
+        apps_sentry: AppsSentry {
+            web_dsn: None,
+            mobile_dsn: None,
+            environment: "production".into(),
+        },
         metadata_providers,
         encryption_key: encryption_key(),
         http_client: http_client(),
+        changes: Changes::new(CancellationToken::new()),
     }
 }
 
@@ -200,7 +213,7 @@ pub async fn expire_invitation(db: &Pool, invitation_id: InvitationId) {
 /// Creates a Password Reset Link for the User, as the Instance Administrator does, and returns its
 /// token.
 pub async fn create_password_reset_link(db: &Pool, user_id: UserId) -> String {
-    let token = users::create_password_reset_link(db, user_id)
+    let token = users::create_password_reset_link(&app_context(db), user_id)
         .await
         .unwrap();
     token.expose_secret().to_owned()
@@ -302,11 +315,54 @@ pub async fn add_to_library(db: &Pool, content_id: ContentId) {
     .unwrap();
 }
 
+/// Has a Source of the app that downloads the Content's type show its Content Request Downloaded,
+/// as Radarr does once it has the Movie's file, so that the refresh of Content Requests completes it
+/// once the Content is in the Library. Nothing calls the Source's app: a Downloaded Source Request
+/// isn't followed.
+pub async fn finish_download(db: &Pool, content_id: ContentId) {
+    let content_type = sqlx::query_scalar!(
+        r#"SELECT content_type AS "content_type: ContentType" FROM contents WHERE id = $1"#,
+        content_id as ContentId,
+    )
+    .fetch_one(db)
+    .await
+    .unwrap();
+    let app = ServarrAppKind::downloader_of_requested(content_type)
+        .expect("Users can request Content of this type");
+    let common = CommonServarrConfiguration {
+        url: "http://localhost:1".parse().unwrap(),
+        quality_profile: QualityProfile {
+            id: 1,
+            name: "Any".to_owned(),
+        },
+        root_folder_path: "/downloads".to_owned(),
+        local_root_folder_path: None,
+    };
+    let source = sources::servarr::create(
+        &app_context(db),
+        fake_servarr::configuration_of(app, common),
+        &fake_servarr::API_KEY.into(),
+    )
+    .await
+    .unwrap();
+
+    sqlx::query!(
+        r#"
+        INSERT INTO source_requests (content_id, source_id, item_id, download_state)
+        VALUES ($1, $2, 1, 'downloaded')
+        "#,
+        content_id as ContentId,
+        source.id() as SourceId,
+    )
+    .execute(db)
+    .await
+    .unwrap();
+}
+
 /// Creates a Source of the fake app, and returns its ID.
 pub async fn create_app_source(db: &Pool, app: &FakeServarr) -> SourceId {
     watch_club::domain::sources::servarr::create(
-        db,
-        &encryption_key(),
+        &app_context(db),
         app.source_configuration(),
         &app.api_key(),
     )

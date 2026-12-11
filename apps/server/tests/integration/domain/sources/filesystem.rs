@@ -18,9 +18,13 @@ async fn creates_a_source_of_a_folder(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let path = AbsoluteFolder::parse(FOLDER).await.unwrap();
 
-    let source = filesystem::create(&db, MediaType::TvShowEpisode, path.clone())
-        .await
-        .unwrap();
+    let source = filesystem::create(
+        &crate::support::app_context(&db),
+        MediaType::TvShowEpisode,
+        path.clone(),
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
         source,
@@ -40,7 +44,7 @@ async fn changes_the_folder(db: PgPool) {
     let source = create_movies_folder(&db, FOLDER).await;
     let path = AbsoluteFolder::parse(OTHER_FOLDER).await.unwrap();
 
-    let updated = filesystem::update(&db, source.id(), path.clone())
+    let updated = filesystem::update(&crate::support::app_context(&db), source.id(), path.clone())
         .await
         .unwrap();
 
@@ -62,7 +66,7 @@ async fn updates_only_a_filesystem_source(db: PgPool) {
     let path = AbsoluteFolder::parse(OTHER_FOLDER).await.unwrap();
 
     for id in [app.id(), deleted] {
-        let result = filesystem::update(&db, id, path.clone()).await;
+        let result = filesystem::update(&crate::support::app_context(&db), id, path.clone()).await;
 
         assert!(
             matches!(result, Err(UpdateSourceError::NotFound)),

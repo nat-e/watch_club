@@ -1,5 +1,5 @@
-import type {ContentRequestStatus} from '@watchclub/api';
-import {downloadedPercent, useRequestStatusWords} from '@watchclub/core/requests/requests';
+import type {ContentRequestStatus, RequestOnTheWay} from '@watchclub/api';
+import {downloadedPercent, useRequestOnTheWayWords} from '@watchclub/core/requests/requests';
 import {SymbolView, type SymbolViewProps} from 'expo-symbols';
 import {Text, View} from 'react-native';
 import {useCSSVariable} from 'uniwind';
@@ -50,19 +50,21 @@ export function RequestStatusSymbol({
 }
 
 /**
- * A Content Request Status, as My Requests shows it: its symbol and words, such as "52%
- * downloaded", with a bar under them while a Source downloads it.
+ * The status of a Content Request on the way, as My Requests shows it: its symbol and words, such
+ * as "52% downloaded" or "3 of 10 episodes ready", with a bar under them while a Source downloads
+ * it.
  */
-export function RequestStatus({status}: {status: ContentRequestStatus}) {
-  const statusWords = useRequestStatusWords();
-  const words = statusWords(status);
+export function RequestStatus({request}: {request: RequestOnTheWay}) {
+  const onTheWayWords = useRequestOnTheWayWords();
+  const words = onTheWayWords(request);
+  const {status} = request;
   const percent = downloadedPercent(status);
 
   return (
     <View className="gap-related">
       <View className="flex-row items-center gap-tight">
         <RequestStatusSymbol status={status} size={16} />
-        <Text className="flex-1 text-sm text-muted-foreground" numberOfLines={1}>
+        <Text className="flex-1 text-sm text-muted-foreground" numberOfLines={2}>
           {words}
         </Text>
       </View>

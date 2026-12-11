@@ -20,12 +20,15 @@
 - Never run the server or the web app another way, such as with `cargo run`, `vite` or `nohup`. Never stop a process by name, such as with `pkill` or `killall`: it stops other worktrees' processes too. `process-compose` only reaches this worktree's
 - Never stop or restart the Docker containers, such as Postgres: all the worktrees share them
 
-## Tickets and Plans
+## Tickets and Specs
 
 - Tickets live in Linear, in the Watch Club team. They're short, as the `tickets` skill says: a bug, or an idea in a few sentences. New tickets go in Backlog: they're not planned yet.
-- The `plan` skill settles a ticket's design with the user, in documents attached to the ticket, while the ticket is in Planning. The user validates the plan by moving the ticket to Plan Validated, and the `implement` skill builds it.
-- Read `.harness/skills/plan/plan.md` before writing a plan, and `.harness/skills/implement/architecture.md` before changing `docs/architecture` or `docs/domains`.
-- Plans never go in the repository, which is public: they live in Linear.
+- Use the global `spec` skill to plan a change. Follow `.harness/spec-conventions.md` for WatchClub's spec conventions, and read `.harness/skills/implement/architecture.md` before changing `docs/architecture` or `docs/domains`.
+- Specs live locally in `dev/plans/<slug>.md` (gitignored) and are reviewed in Plannotator: never commit specs to this public repository, and do not archive them in Linear.
+
+## Prototypes
+
+- Prototypes are dev-only pages of the web app in `apps/web/prototypes/<name>` (gitignored), created with `pnpm prototype <name>` and served at `$APP_URL/dev/prototypes/<name>`. Load the `prototype` skill before creating or changing one, and link its URL in the spec's *UI & Prototypes* section.
 
 ## Rules
 
@@ -41,7 +44,8 @@
 ## Coding Style
 
 - Prefer explicit, easy to understand code to compact code.
-- Use descriptive classes, functions, arguments and variable names.
+- Name functions so that `module::function` (or `Type::method`) alone tells a reader what it does and why it exists, without reading its body or its callers. Use a verb and its object, such as `requests::availability_by_content`, not a bare noun such as `availabilities` or a vague verb such as `refresh`.
+- Name variables, constants, fields and parameters after what they hold, so a reader understands them without reading how they're computed: `unlinked_content_ids`, not `ids` or `result`. Booleans read as a question (`is_in_library`), and constants say what they limit (`MAX_CONTENTS_PER_AVAILABILITY_CALL`). Short names are fine only in tiny closures and loops, or by convention (`tx`, `db`, `t`).
 - Use white space judiciously: separate the major blocks of a function with blank lines, like paragraphs, so the reader sees its steps, such as checks, work and result. Start a block with a short comment when its purpose isn't obvious.
 
 ### Comments

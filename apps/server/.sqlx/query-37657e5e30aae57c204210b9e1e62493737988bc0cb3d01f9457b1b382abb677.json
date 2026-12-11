@@ -1,0 +1,103 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT c.id AS \"id!\", c.content_type AS \"content_type!\",\n                c.release_date, r.inserted_at AS \"requested_at?\",\n                r.completed_at, s.user_id IS NOT NULL AS \"is_subscriber!\",\n                EXISTS (\n                    SELECT FROM media m\n                    JOIN media_parts p ON p.media_id = m.id\n                    JOIN media_file_parts f ON f.media_part_id = p.id\n                    WHERE m.content_id = c.id\n                ) AS \"is_in_library!\"\n            FROM contents c\n            LEFT JOIN content_requests r ON r.content_id = c.id\n            LEFT JOIN request_subscribers s ON s.content_id = c.id AND s.user_id = $2\n            WHERE c.id = ANY($1)\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "content_type!",
+        "type_info": {
+          "Custom": {
+            "name": "content_type",
+            "kind": {
+              "Enum": [
+                "movie",
+                "tv_show",
+                "sports_event",
+                "book"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "content_type"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "release_date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "release_date"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "requested_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "content_requests",
+            "name": "inserted_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "completed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "content_requests",
+            "name": "completed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "is_subscriber!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "is_in_library!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      false,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "37657e5e30aae57c204210b9e1e62493737988bc0cb3d01f9457b1b382abb677"
+}

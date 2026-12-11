@@ -5,7 +5,7 @@ import {
   creditedPeople,
   initials,
   LONG_OVERVIEW_LENGTH,
-  useContentFacts,
+  useContentDetails,
   useCreditedPeopleHeading,
   useCreditRole,
   useGenreNames,
@@ -21,6 +21,7 @@ import {Poster} from '@/components/contents/poster';
 import {SizedImage} from '@/components/contents/sized-image';
 import {ConversationsSection} from '@/components/conversations/conversations-section';
 import {StatusScreen} from '@/components/layouts/status-screen';
+import {PlaylistsSection} from '@/components/playlists/playlists-section';
 import {PlayOrRequestButton} from '@/components/requests/play-or-request-button';
 import {ScrollRow} from '@/components/scroll-row';
 
@@ -84,7 +85,7 @@ export function ContentScreen({contentType}: {contentType: ContentType}) {
 
 /**
  * A Content's header on its dimmed backdrop, then the User's Conversations about it, with
- * Recommend, and its cast or authors.
+ * Recommend, the Playlists that hold it, with Add to playlist, and its cast or authors.
  */
 function ContentDetails({content}: {content: Content}) {
   const genreNames = useGenreNames();
@@ -109,7 +110,7 @@ function ContentDetails({content}: {content: Content}) {
           >
             {content.title}
           </Text>
-          <Facts content={content} />
+          <Details content={content} />
         </View>
         {content.genres.length > 0 && (
           <View className="flex-row flex-wrap justify-center gap-1">
@@ -127,6 +128,7 @@ function ContentDetails({content}: {content: Content}) {
         <Actions content={content} />
       </View>
       <ConversationsSection content={content} />
+      <PlaylistsSection content={content} />
       <CreditedPeople content={content} />
     </ScrollView>
   );
@@ -137,21 +139,21 @@ function ContentDetails({content}: {content: Content}) {
  * rating, which opens the Content on TMDB. A Sports Event shows its day and league: "April 13,
  * 2024 · Sports event · UFC".
  */
-function Facts({content}: {content: Content}) {
+function Details({content}: {content: Content}) {
   const {t} = useTranslation('core');
-  const facts = useContentFacts(content);
+  const details = useContentDetails(content);
   const languageLabel =
-    facts.originalLanguage &&
-    t($ => $.core.contents.originalLanguage, {language: facts.originalLanguage.name});
-  const firstFact = [facts.originalLanguage?.flag, facts.date]
+    details.originalLanguage &&
+    t($ => $.core.contents.originalLanguage, {language: details.originalLanguage.name});
+  const firstDetail = [details.originalLanguage?.flag, details.date]
     .filter(text => Boolean(text))
     .join(' ');
-  const texts = [firstFact, facts.contentType, facts.detail].filter(text => Boolean(text));
+  const texts = [firstDetail, details.contentType, details.detail].filter(text => Boolean(text));
   // The flag means nothing to screen readers: they read the language's name instead
-  const spokenTexts = [languageLabel, facts.date, facts.contentType, facts.detail].filter(text =>
-    Boolean(text),
+  const spokenTexts = [languageLabel, details.date, details.contentType, details.detail].filter(
+    text => Boolean(text),
   );
-  const ratingUrl = facts.ratingUrl;
+  const ratingUrl = details.ratingUrl;
 
   return (
     <View className="flex-row flex-wrap items-center justify-center gap-x-2">
@@ -161,7 +163,7 @@ function Facts({content}: {content: Content}) {
       >
         {texts.join(' · ')}
       </Text>
-      {facts.rating && (
+      {details.rating && (
         <Pressable
           accessibilityRole="link"
           accessibilityHint={t($ => $.core.contents.seeOnTmdb)}
@@ -176,7 +178,7 @@ function Facts({content}: {content: Content}) {
           {/* i18next-instrument-ignore: a separator and a star, the same in every language */}
           <Text className="text-sm font-semibold text-foreground">
             <Text className="font-normal text-muted-foreground">· </Text>
-            <Text className="text-warning">★</Text> {facts.rating}
+            <Text className="text-warning">★</Text> {details.rating}
           </Text>
         </Pressable>
       )}

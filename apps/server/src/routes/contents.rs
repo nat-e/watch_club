@@ -10,20 +10,17 @@ use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
-    ApiContext,
+    AppContext,
     db::Pool,
     domain::{
         accounts::users::CurrentUser,
-        contents::{
-            self, Content, ContentId, ContentType, ExternalContentId, Media,
-            metadata::MetadataProviders,
-        },
+        contents::{self, Content, ContentId, ContentType, ExternalContentId, Media},
     },
     error::{self, ApiError, ErrorBody},
     routes::{Json, Path},
 };
 
-pub(super) fn routes() -> OpenApiRouter<ApiContext> {
+pub(super) fn routes() -> OpenApiRouter<AppContext> {
     OpenApiRouter::new()
         .routes(routes!(get_content_by_external_id))
         .routes(routes!(list_media_of_content))
@@ -45,8 +42,7 @@ pub(super) fn routes() -> OpenApiRouter<ApiContext> {
     security(("session_cookie" = []), ("session_token" = [])),
 )]
 async fn get_content_by_external_id(
-    State(db): State<Pool>,
-    State(metadata_providers): State<MetadataProviders>,
+    State(context): State<AppContext>,
     current_user: CurrentUser,
     Path((content_type, external_id)): Path<(ContentType, String)>,
 ) -> Result<Json<Content>, GetContentRequestError> {
@@ -56,11 +52,10 @@ async fn get_content_by_external_id(
     };
 
     let locale = current_user.preferences.locale;
-    let content =
-        contents::get_by_external_id(&db, &metadata_providers, external_content_id, locale)
-            .await?
-            .ok_or(GetContentRequestError::NotFound)?;
-    Ok(Json(content))
+    contents::get_by_external_id(&context, external_content_id, locale)
+        .await?
+        .map(Json)
+        .ok_or(GetContentRequestError::NotFound)
 }
 
 /// Returns the Content's Media in order, such as a TV Show's Episodes by season and episode, with

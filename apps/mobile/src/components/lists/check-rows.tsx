@@ -5,10 +5,11 @@ import {useCSSVariable} from 'uniwind';
 
 /** The options to pick any of, and the ones picked. */
 export interface Checks<T> {
-  /** Each with its label, and a note under it if any */
-  options: ReadonlyArray<{value: T; label: string; description?: string}>;
+  /** Each with its label, a note under it if any, and whether it can't change for now */
+  options: ReadonlyArray<{value: T; label: string; description?: string; disabled?: boolean}>;
   value: readonly T[];
   onChange: (value: T[]) => void;
+  /** Whether none of them can change for now */
   disabled?: boolean;
 }
 
@@ -37,7 +38,10 @@ function CheckmarkRows<T>({options, value, onChange, disabled = false}: Checks<T
             : [...value, option.value];
           onChange(picked);
         }}
-        modifiers={[disable(disabled), accessibilityAddTraits(isPicked ? ['isSelected'] : [])]}
+        modifiers={[
+          disable(disabled || option.disabled === true),
+          accessibilityAddTraits(isPicked ? ['isSelected'] : []),
+        ]}
       >
         {option.label}
       </ListItem>

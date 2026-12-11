@@ -1,0 +1,189 @@
+import {QueryClient} from '@tanstack/react-query';
+import {afterEach, describe, expect, it, vi} from 'vitest';
+import {listenToChanges} from '../src/changes';
+import {availabilityKey, myRequestsQuery, unseenCountQuery} from '../src/requests/requests';
+
+const INSTANCE_URL = 'https://watchclub.example.com';
+
+/** The stream the API answers with, which a test writes events into. */
+interface FakeStream {
+  /** Sends the lines of one event, such as `data: {…}` */
+  send: (event: string) => void;
+  /** Ends the stream, as a lost connection does */
+  end: () => void;
+}
+
+/** The API's answers to the app's attempts to open the stream, in order. */
+interface FakeApi {
+  /** How many times the app opened the stream */
+  readonly openCount: number;
+  /** Waits for the app's next attempt, and answers it with a stream */
+  nextStream: () => Promise<FakeStream>;
+  /** Waits for the app's next attempt, and refuses it */
+  refuseNext: () => Promise<void>;
+}
+
+/** Answers the app's attempts to open the stream, one at a time. */
+function fakeChangesApi(): FakeApi {
+  const attempts: Array<(answer: Response) => void> = [];
+  const api = {
+    openCount: 0,
+    async nextAttempt(): Promise<(answer: Response) => void> {
+      await vi.waitUntil(() => attempts.length > 0);
+      const attempt = attempts.shift();
+      if (!attempt) {
+        throw new Error('no attempt to answer');
+      }
+      return attempt;
+    },
+    async nextStream(): Promise<FakeStream> {
+      const answer = await api.nextAttempt();
+      let lines: ReadableStreamDefaultController<Uint8Array> | undefined;
+      const body = new ReadableStream<Uint8Array>({
+        start: controller => {
+          lines = controller;
+        },
+      });
+      answer(new Response(body, {status: 200, headers: {'content-type': 'text/event-stream'}}));
+      return {
+        send: event => {
+          lines?.enqueue(new TextEncoder().encode(event));
+        },
+        end: () => {
+          lines?.close();
+        },
+      };
+    },
+    async refuseNext(): Promise<void> {
+      const answer = await api.nextAttempt();
+      answer(new Response('', {status: 503}));
+    },
+  };
+
+  vi.stubGlobal('fetch', () => {
+    api.openCount += 1;
+    return new Promise<Response>(resolve => {
+      attempts.push(resolve);
+    });
+  });
+  return api;
+}
+
+/** Listens to the changes with the test's fetch, and stops after the test. */
+function listen(queryClient: QueryClient): () => void {
+  const stop = listenToChanges(queryClient, INSTANCE_URL, globalThis.fetch);
+  stops.push(stop);
+  return stop;
+}
+
+const stops: Array<() => void> = [];
+
+afterEach(() => {
+  for (const stop of stops.splice(0)) {
+    stop();
+  }
+  vi.unstubAllGlobals();
+});
+
+/** An availability change, as the API sends it. */
+const AVAILABILITY_CHANGE = 'data: {"kind":"availability","content_id":"matrix"}\n\n';
+
+/** Returns whether the query the key names has to be loaded again. */
+function isReloading(queryClient: QueryClient, queryKey: readonly unknown[]): boolean {
+  return queryClient.getQueryState(queryKey)?.isInvalidated === true;
+}
+
+/** A client with the queries a change about the Matrix reloads already loaded. */
+function clientWithRequests(): QueryClient {
+  const queryClient = new QueryClient();
+  markLoaded(queryClient);
+  return queryClient;
+}
+
+/** Fills the queries again, so that only what happens next marks one to be loaded again. */
+function markLoaded(queryClient: QueryClient): void {
+  queryClient.setQueryData(availabilityKey('matrix'), {kind: 'requestable'});
+  queryClient.setQueryData(availabilityKey('alien'), {kind: 'requestable'});
+  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+  queryClient.setQueryData(myRequestsQuery.queryKey, {ready: [], on_the_way: []});
+  queryClient.setQueryData(unseenCountQuery.queryKey, {count: 0});
+}
+
+describe('listenToChanges', () => {
+  it('reloads what the Content offers, My Requests and the Unseen count on an availability change', async () => {
+    const api = fakeChangesApi();
+    const queryClient = clientWithRequests();
+    listen(queryClient);
+
+    const stream = await api.nextStream();
+    // Opening reloads every query: only the change's own keys are left to see
+    await vi.waitFor(() => {
+      expect(isReloading(queryClient, myRequestsQuery.queryKey)).toBe(true);
+    });
+    markLoaded(queryClient);
+
+    stream.send(AVAILABILITY_CHANGE);
+
+    await vi.waitFor(() => {
+      expect(isReloading(queryClient, availabilityKey('matrix'))).toBe(true);
+    });
+    expect(isReloading(queryClient, myRequestsQuery.queryKey)).toBe(true);
+    expect(isReloading(queryClient, unseenCountQuery.queryKey)).toBe(true);
+    expect(isReloading(queryClient, availabilityKey('alien'))).toBe(false);
+  });
+
+  it('reloads every query each time the stream opens, as the app may have missed changes', async () => {
+    const api = fakeChangesApi();
+    const queryClient = clientWithRequests();
+    queryClient.setQueryData(['inbox'], ['a conversation']);
+    listen(queryClient);
+
+    await api.nextStream();
+
+    await vi.waitFor(() => {
+      expect(isReloading(queryClient, ['inbox'])).toBe(true);
+    });
+  });
+
+  it('opens the stream again once it fails', async () => {
+    vi.useFakeTimers();
+    const api = fakeChangesApi();
+    listen(new QueryClient());
+
+    await api.refuseNext();
+    await vi.waitUntil(() => api.openCount === 1);
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    expect(api.openCount).toBe(2);
+    vi.useRealTimers();
+  });
+
+  it('opens the stream again once it falls silent', async () => {
+    vi.useFakeTimers();
+    const api = fakeChangesApi();
+    listen(new QueryClient());
+    const stream = await api.nextStream();
+    stream.send(': ready\n\n');
+
+    await vi.advanceTimersByTimeAsync(31_000);
+
+    expect(api.openCount).toBe(2);
+    vi.useRealTimers();
+  });
+
+  it('reads no more changes once it is stopped', async () => {
+    const api = fakeChangesApi();
+    const queryClient = clientWithRequests();
+    const stop = listen(queryClient);
+    const stream = await api.nextStream();
+    await vi.waitFor(() => {
+      expect(isReloading(queryClient, myRequestsQuery.queryKey)).toBe(true);
+    });
+
+    stop();
+    markLoaded(queryClient);
+    stream.send(AVAILABILITY_CHANGE);
+
+    await expect.poll(() => isReloading(queryClient, myRequestsQuery.queryKey)).toBe(false);
+  });
+});

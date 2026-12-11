@@ -15,7 +15,8 @@
     "generate": "turbo run generate",
     "dev:shared": "docker compose --file \"$(git rev-parse --path-format=absolute --git-common-dir)/../docker-compose.dev.yml\" up --detach --wait",
     "catalog": "scripts/catalog.sh",
-    "catalog:reset": "scripts/catalog.sh --reset"
+    "catalog:reset": "scripts/catalog.sh --reset",
+    "prototype": "scripts/prototype.sh"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.6",

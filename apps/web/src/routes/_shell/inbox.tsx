@@ -4,6 +4,7 @@ import {cn} from 'cn';
 import {useTranslation} from 'react-i18next';
 import {ConversationList, EmptyInbox, InboxBar} from '@/components/conversations/inbox';
 import {Page} from '@/components/layouts/page';
+import {SplitView} from '@/components/layouts/split-view';
 import {SomethingWentWrong} from '@/components/something-went-wrong';
 import {Button} from '@/components/ui/button';
 
@@ -45,22 +46,12 @@ function Inbox() {
   }
 
   return (
-    <div className="@container/inbox flex h-svh flex-col">
-      <InboxBar className={cn(isOpen && 'max-md:hidden')} />
-      <div className="flex min-h-0 flex-1">
-        <nav
-          aria-label={t($ => $.core.conversations.title)}
-          className={cn(
-            'w-full flex-col overflow-y-auto pb-group [scrollbar-color:var(--color-accent)_transparent] [scrollbar-width:thin] md:pt-group @4xl/inbox:flex @4xl/inbox:w-96 @4xl/inbox:shrink-0 @4xl/inbox:border-r @4xl/inbox:border-border-subtle',
-            isOpen ? 'hidden' : 'flex',
-          )}
-        >
-          <ConversationList conversations={inbox.conversations} openId={openId} />
-        </nav>
-        <div className={cn('min-w-0 flex-1 flex-col @4xl/inbox:flex', isOpen ? 'flex' : 'hidden')}>
-          <Outlet />
-        </div>
-      </div>
-    </div>
+    <SplitView
+      bar={<InboxBar className={cn(isOpen && 'max-md:hidden')} />}
+      list={<ConversationList conversations={inbox.conversations} openId={openId} />}
+      listLabel={t($ => $.core.conversations.title)}
+      isOpen={isOpen}
+      detail={<Outlet />}
+    />
   );
 }
