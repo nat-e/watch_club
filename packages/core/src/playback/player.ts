@@ -10,6 +10,7 @@ import {
   getPlaybackOptions,
   hasCode,
   type Playback,
+  type PlaybackEpisode,
   type PlaybackMediaFile,
   type PlaybackPart,
 } from '@watchclub/api';
@@ -109,37 +110,32 @@ export function playbackStep(
     return undefined;
   }
 
-  const nextFile = playback.media_files[playingIndex + 1];
-  const next: PlaybackTarget | undefined =
-    nextFile !== undefined
-      ? {
-          kind: 'mediaFile',
-          mediaFileId: nextFile.media_file_id,
-          name: formatMediaFileParts(nextFile.parts, partName),
-        }
-      : playback.next_episode === null
-        ? undefined
-        : {
-            kind: 'media',
-            mediaId: playback.next_episode.id,
-            name: episodeCode(playback.next_episode),
-          };
+  const playbackTarget = (
+    neighborFile: PlaybackMediaFile | undefined,
+    neighborEpisode: PlaybackEpisode | null,
+  ): PlaybackTarget | undefined => {
+    if (neighborFile !== undefined) {
+      return {
+        kind: 'mediaFile',
+        mediaFileId: neighborFile.media_file_id,
+        name: formatMediaFileParts(neighborFile.parts, partName),
+      };
+    }
+    if (neighborEpisode !== null) {
+      return {
+        kind: 'media',
+        mediaId: neighborEpisode.id,
+        name: episodeCode(neighborEpisode),
+      };
+    }
+    return undefined;
+  };
 
-  const previousFile = playback.media_files[playingIndex - 1];
-  const previous: PlaybackTarget | undefined =
-    previousFile !== undefined
-      ? {
-          kind: 'mediaFile',
-          mediaFileId: previousFile.media_file_id,
-          name: formatMediaFileParts(previousFile.parts, partName),
-        }
-      : playback.previous_episode === null
-        ? undefined
-        : {
-            kind: 'media',
-            mediaId: playback.previous_episode.id,
-            name: episodeCode(playback.previous_episode),
-          };
+  const next = playbackTarget(playback.media_files[playingIndex + 1], playback.next_episode);
+  const previous = playbackTarget(
+    playback.media_files[playingIndex - 1],
+    playback.previous_episode,
+  );
 
   const names: string[] = [];
   if (playback.media.number_in_group !== null) {
@@ -177,7 +173,7 @@ export type PlayerStream =
 
 /** A move to the next or previous Media File or TV Show Episode, with the name its button shows. */
 export interface PlaybackMove {
-  /** What the move opens, such as "S06E16", "Part 2" or "Main Card" */
+  /** The destination's label, such as "S06E16", "Part 2" or "Main Card" */
   name: string;
   /** Opens that Media File or TV Show Episode */
   play: () => void;
@@ -191,9 +187,9 @@ export interface PlayerPlayback {
   title: string;
   /** Such as "S06E15 · Part 2", or none for a Movie in one Media File */
   subtitle: string | null;
-  /** Moves to the next Media File, else the next TV Show Episode, or none after the last of both */
+  /** The move to the next Media File, else the next TV Show Episode, or undefined after the last of both */
   next?: PlaybackMove;
-  /** Moves to the previous Media File, else the previous TV Show Episode, or none before the first */
+  /** The move to the previous Media File, else the previous TV Show Episode, or undefined before the first */
   previous?: PlaybackMove;
   /** Plays what comes after the Media File that ended, or closes the Player */
   handleMediaFileEnded: () => void;
