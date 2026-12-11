@@ -40,4 +40,4 @@ You can empty the folder while the server is stopped: WatchClub makes what it ne
 - The original surround audio, such as Dolby Digital 5.1, for home cinemas
 - Hardware encoding
 - Casting to a Chromecast
-- Choosing a quality in the Player
+- Choosing a quality in the mobile Player
