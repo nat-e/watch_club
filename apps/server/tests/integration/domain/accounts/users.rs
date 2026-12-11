@@ -68,9 +68,10 @@ mod reset_password {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "ada").await;
         let token = support::create_password_reset_link(&db, user.id).await;
+        let context = support::app_context(&db).await;
         let reset = |password: &str| {
             let password = Password::parse(password.into()).unwrap();
-            users::reset_password(&db, &token, password)
+            users::reset_password(&context, &token, password)
         };
 
         let (first, second) = tokio::join!(reset("first password"), reset("second password"));

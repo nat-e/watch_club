@@ -194,10 +194,9 @@ pub async fn list_media(
             ) AS "is_in_library!"
         FROM media m
         JOIN media_localizations l ON l.media_id = m.id AND l.locale = $2
+        JOIN media_in_watching_order o ON o.media_id = m.id
         WHERE m.content_id = $1
-        -- Specials, which are season 0, come after the seasons. A Movie's and a Sports Event's
-        -- Media have no season, and come as they are
-        ORDER BY m.group_number IS NOT DISTINCT FROM 0, m.group_number, m.number_in_group
+        ORDER BY o.watching_order
         "#,
         content_id as ContentId,
         locale as Locale,

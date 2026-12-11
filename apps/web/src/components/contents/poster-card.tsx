@@ -1,9 +1,9 @@
 import {Link} from '@tanstack/react-router';
 import type {ExternalContentId, Image} from '@watchclub/api';
-import type {PosterFacts} from '@watchclub/core/contents/content';
+import type {PosterDetails} from '@watchclub/core/contents/content';
 import {cn} from 'cn';
 import {StarIcon} from 'lucide-react';
-import {useId} from 'react';
+import {type ReactNode, useCallback, useEffect, useId, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {contentLink} from '@/components/contents/content-page';
 import {Poster} from '@/components/contents/poster';
@@ -16,26 +16,78 @@ interface PosterCardContent extends ExternalContentId {
 }
 
 /**
+ * Hides the poster that a tap revealed, so that only one shows its title and its action at a time
+ * on a screen that can't hover.
+ */
+let hideRevealedPoster: (() => void) | null = null;
+
+/** A poster that a tap reveals, and the tap that reveals it. */
+interface TapToReveal {
+  /** Whether this poster shows its title and its action */
+  isRevealed: boolean;
+  /** Reveals it, and hides the poster that a tap revealed before */
+  reveal: () => void;
+}
+
+/**
+ * Reveals a poster's title and action on the first tap, where the User can't hover, and hides the
+ * one another poster revealed: only one shows them at a time.
+ */
+function useTapToReveal(): TapToReveal {
+  const [isRevealed, setIsRevealed] = useState(false);
+  const hide = useCallback(() => {
+    setIsRevealed(false);
+  }, []);
+
+  // A poster that leaves the screen while revealed leaves nothing to hide behind
+  useEffect(
+    () => () => {
+      if (hideRevealedPoster === hide) {
+        hideRevealedPoster = null;
+      }
+    },
+    [hide],
+  );
+
+  return {
+    isRevealed,
+    reveal: () => {
+      hideRevealedPoster?.();
+      hideRevealedPoster = hide;
+      setIsRevealed(true);
+    },
+  };
+}
+
+/**
  * A Content's poster that opens its page, as the Phoenix app's poster card: its title shows on
- * hover or focus, over a shade, with its `facts` when given: its rating, original language and
- * year. A new one is ringed, with a New badge. `width` is the widest it shows, in pixels, for the
- * browser to download the smallest sharp size; its parent sets its width.
+ * hover or focus, over a shade, with its `details` when given: its rating, original language and
+ * year, and its `actionButton`, such as its Play or Request button. A new one is ringed, with a New
+ * badge. `width` is the widest it shows, in pixels, for the browser to download the smallest sharp
+ * size; its parent sets its width.
+ *
+ * On a screen that can't hover, the first tap on a card with an action shows them, and the next
+ * one opens the Content or does the action.
  */
 export function PosterCard({
   content,
   width,
-  facts,
+  details,
+  actionButton,
   isNew = false,
 }: {
   content: PosterCardContent;
   width: number;
-  facts?: PosterFacts;
+  details?: PosterDetails;
+  actionButton?: ReactNode;
   isNew?: boolean;
 }) {
   const {t} = useTranslation('core');
   const badgeId = useId();
+  const {isRevealed, reveal} = useTapToReveal();
+
   return (
-    <div className="group relative">
+    <div className="group relative" data-revealed={isRevealed ? '' : undefined}>
       <Poster
         image={content.poster}
         width={width}
@@ -53,10 +105,10 @@ export function PosterCard({
       </span>
       <span
         aria-hidden="true"
-        className="absolute inset-0 flex flex-col justify-end gap-related rounded-lg bg-linear-to-t from-black/90 via-black/60 to-transparent p-related opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100"
+        className="absolute inset-0 flex flex-col justify-end gap-related rounded-lg bg-linear-to-t from-black/90 via-black/60 to-transparent p-related opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100 group-data-revealed:opacity-100"
       >
         <span className="line-clamp-3 text-sm font-semibold text-white">{content.title}</span>
-        {facts && <FactsLine facts={facts} />}
+        {details && <DetailsLine details={details} />}
       </span>
       {/* The link reads the badge */}
       <Link
@@ -65,32 +117,48 @@ export function PosterCard({
         aria-describedby={isNew ? badgeId : undefined}
         className="absolute inset-0 rounded-lg"
       />
+      {actionButton && (
+        <>
+          {/* Only the action takes clicks, so a disabled one lets them through to the link */}
+          <div className="pointer-events-none absolute inset-0 grid place-items-center opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100 group-data-revealed:opacity-100 [&_button]:pointer-events-auto">
+            {actionButton}
+          </div>
+          {/* Screen readers and the keyboard reach the link and the action themselves */}
+          <button
+            type="button"
+            aria-hidden="true"
+            tabIndex={-1}
+            onClick={reveal}
+            className="absolute inset-0 rounded-lg group-data-revealed:hidden [@media(hover:hover)]:hidden"
+          />
+        </>
+      )}
     </div>
   );
 }
 
-/** "★ 7.9 🇫🇷 2001", each fact when the Content has it, on the shade. */
-function FactsLine({facts}: {facts: PosterFacts}) {
+/** "★ 7.9 🇫🇷 2001", each detail when the Content has it, on the shade. */
+function DetailsLine({details}: {details: PosterDetails}) {
   const {t} = useTranslation('core');
   return (
     <span className="flex items-center gap-related text-xs text-white/80">
-      {facts.rating && (
+      {details.rating && (
         <span className="inline-flex items-center gap-tight font-semibold text-white">
           <StarIcon className="size-3.5 fill-current text-warning" />
-          {facts.rating}
+          {details.rating}
         </span>
       )}
-      {facts.originalLanguage && (
+      {details.originalLanguage && (
         <span
           title={t($ => $.core.contents.originalLanguage, {
-            language: facts.originalLanguage.name,
+            language: details.originalLanguage.name,
           })}
           className="text-base leading-none"
         >
-          {facts.originalLanguage.flag}
+          {details.originalLanguage.flag}
         </span>
       )}
-      {facts.date && <span>{facts.date}</span>}
+      {details.date && <span>{details.date}</span>}
     </span>
   );
 }

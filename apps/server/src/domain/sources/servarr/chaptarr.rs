@@ -16,7 +16,7 @@ use tracing::Level;
 
 use super::{
     CommonServarrConfiguration, DownloadState, ITEMS_PER_CALL, LIBRARY_TIMEOUT, MetadataProfile,
-    ServarrAppKind, ServarrImportCandidate, ServarrItemId, download_queue,
+    RequestedDownloads, ServarrAppKind, ServarrImportCandidate, ServarrItemId, download_queue,
 };
 use crate::{
     api_client::ApiClient,
@@ -60,26 +60,6 @@ pub(super) async fn list_import_candidates(
         .collect();
     let books = read_books(api, &book_ids).await?;
 
-    Ok(candidates(configuration, files, &books, &authors))
-}
-
-/// Returns the files of the Books with these Chaptarr IDs as import candidates of the Source, as
-/// `list_import_candidates` lists them. Leaves out the Books Chaptarr doesn't have, and those whose
-/// author isn't the Source's.
-pub(super) async fn list_book_candidates(
-    api: &ApiClient,
-    configuration: &CommonServarrConfiguration,
-    book_ids: &[ServarrItemId],
-) -> anyhow::Result<Vec<ServarrImportCandidate>> {
-    let authors = list_held_authors(api, configuration).await?;
-    let books = read_books(api, book_ids).await?;
-
-    let held_book_ids: Vec<ServarrItemId> = books
-        .values()
-        .filter(|book| authors.contains_key(&book.author_id))
-        .map(|book| book.id)
-        .collect();
-    let files = list_book_files(api, &held_book_ids).await?;
     Ok(candidates(configuration, files, &books, &authors))
 }
 
@@ -183,29 +163,44 @@ async fn want_book(api: &ApiClient, book_id: ServarrItemId, mut book: Value) -> 
     Ok(())
 }
 
-/// Returns the Download State of each of these Books that Chaptarr shows one of: Downloaded once it
-/// has a file, else what its download queue shows. Leaves out the Books it shows nothing of.
-pub(super) async fn read_download_states(
+/// Returns what Chaptarr shows of the Books with these Chaptarr IDs: Downloaded once it has a file,
+/// with the files that are the Source's, else what its download queue shows. Leaves out the Books it
+/// shows nothing of.
+pub(super) async fn check_downloads(
     api: &ApiClient,
+    configuration: &CommonServarrConfiguration,
     book_ids: &[ServarrItemId],
-) -> anyhow::Result<HashMap<ServarrItemId, DownloadState>> {
+) -> anyhow::Result<RequestedDownloads> {
     let files = list_book_files(api, book_ids).await?;
-    let mut states: HashMap<ServarrItemId, DownloadState> = files
-        .into_iter()
-        .map(|file| (file.book_id, DownloadState::Downloaded))
-        .collect();
-
-    // Only the Books without a file can be downloading
-    let without_file: Vec<ServarrItemId> = book_ids
+    let with_file: HashSet<ServarrItemId> = files.iter().map(|file| file.book_id).collect();
+    let (downloaded, without_file): (Vec<ServarrItemId>, Vec<ServarrItemId>) = book_ids
         .iter()
         .copied()
-        .filter(|book_id| !states.contains_key(book_id))
-        .collect();
+        .partition(|book_id| with_file.contains(book_id));
+
+    // Only the Books without a file can be downloading
     let queued =
-        download_queue::read_queue_download_states(api, ServarrAppKind::Chaptarr, &without_file)
-            .await?;
-    states.extend(queued);
-    Ok(states)
+        download_queue::check_downloads(api, ServarrAppKind::Chaptarr, &without_file).await?;
+    let mut states: HashMap<ServarrItemId, DownloadState> = queued
+        .into_iter()
+        .map(|(book_id, download)| (book_id, download.into()))
+        .collect();
+    if downloaded.is_empty() {
+        return Ok(RequestedDownloads {
+            states,
+            candidates: Vec::new(),
+        });
+    }
+
+    states.extend(
+        downloaded
+            .iter()
+            .map(|book_id| (*book_id, DownloadState::Downloaded)),
+    );
+    let authors = list_held_authors(api, configuration).await?;
+    let books = read_books(api, &downloaded).await?;
+    let candidates = candidates(configuration, files, &books, &authors);
+    Ok(RequestedDownloads { states, candidates })
 }
 
 /// Returns the authors of the Source, those Chaptarr keeps on its quality profile and in its root

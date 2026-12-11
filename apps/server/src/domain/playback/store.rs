@@ -227,12 +227,7 @@ pub(super) async fn read_episodes_around(
             SELECT content_id FROM media WHERE id = $1 AND media_type = 'tv_show_episode'
         ),
         episodes AS (
-            SELECT m.id,
-                row_number() OVER (
-                    -- Specials, which are season 0, play after the seasons
-                    ORDER BY m.group_number IS NOT DISTINCT FROM 0,
-                        m.group_number, m.number_in_group
-                ) AS watching_order,
+            SELECT m.id, i.watching_order,
                 EXISTS (
                     SELECT
                     FROM media_parts p

@@ -1,10 +1,14 @@
 use axum::http::StatusCode;
 use serde_json::json;
 use sqlx::PgPool;
+use uuid::Uuid;
 use watch_club::domain::contents::ContentType;
 use watch_club_test_macros::database_test;
 
 use crate::support::{self, Client};
+
+/// An ID no Content has
+const UNKNOWN_ID: &str = "01a1f51d-b4d0-7612-b428-7d695b6a08c4";
 
 #[database_test]
 async fn offers_to_request_a_movie_then_shows_the_status_of_its_request(db: PgPool) {
@@ -14,7 +18,7 @@ async fn offers_to_request_a_movie_then_shows_the_status_of_its_request(db: PgPo
         support::create_content(&db, ContentType::Movie, "194", "Amélie", Some("2001-04-25")).await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
-    let uri = format!("/api/contents/{content_id}/availability");
+    let uri = format!("/api/contents/availability?content_ids={content_id}");
 
     let before = browser.get(&uri).await;
     browser
@@ -23,42 +27,89 @@ async fn offers_to_request_a_movie_then_shows_the_status_of_its_request(db: PgPo
     let after = browser.get(&uri).await;
 
     assert_eq!(before.status, StatusCode::OK, "{before:?}");
-    assert_eq!(before.body, json!({ "kind": "requestable" }));
+    assert_eq!(
+        before.body,
+        json!({ content_id.to_string(): { "kind": "requestable" } })
+    );
     assert_eq!(
         after.body,
-        json!({ "kind": "requested", "status": { "kind": "searching" } })
+        json!({
+            content_id.to_string(): {
+                "kind": "requested",
+                "status": { "kind": "searching" },
+            },
+        })
     );
 }
 
 #[database_test]
-async fn shows_a_movie_in_the_library(db: PgPool) {
+async fn answers_for_every_content_at_once(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let content_id = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
-    support::add_to_library(&db, content_id).await;
+    let amelie_id = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
+    let brazil_id = support::create_content(&db, ContentType::Movie, "68", "Brazil", None).await;
+    let media_id = support::add_to_library(&db, brazil_id).await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser
-        .get(&format!("/api/contents/{content_id}/availability"))
+        .get(&format!(
+            "/api/contents/availability?content_ids={amelie_id}&content_ids={brazil_id}"
+        ))
         .await;
 
-    assert_eq!(response.body, json!({ "kind": "in_library" }));
+    assert_eq!(
+        response.body,
+        json!({
+            amelie_id.to_string(): { "kind": "requestable" },
+            brazil_id.to_string(): { "kind": "in_library", "media_id": media_id },
+        })
+    );
 }
 
 #[database_test]
-async fn answers_not_found_for_an_unknown_content(db: PgPool) {
+async fn refuses_more_contents_than_one_call_takes(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
+    let content_ids: Vec<String> = (0..101)
+        .map(|number| format!("content_ids={}", Uuid::from_u128(number)))
+        .collect();
 
     let response = browser
-        .get("/api/contents/01a1f51d-b4d0-7612-b428-7d695b6a08c4/availability")
+        .get(&format!(
+            "/api/contents/availability?{}",
+            content_ids.join("&")
+        ))
         .await;
 
-    assert_eq!(response.status, StatusCode::NOT_FOUND);
-    assert_eq!(response.body["code"], "not_found");
+    assert_eq!(response.status, StatusCode::BAD_REQUEST, "{response:?}");
+    assert_eq!(response.body["code"], "invalid_request");
+    // The apps read the limit from the API's document, and its message says it too
+    assert_eq!(response.body["message"], "at most 100 Contents at a time");
+}
+
+#[database_test]
+async fn refuses_the_whole_call_for_an_unknown_content(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    let content_id = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
+    let mut browser = Client::new(&db).await;
+    browser.sign_in(&user).await;
+
+    let response = browser
+        .get(&format!(
+            "/api/contents/availability?content_ids={content_id}&content_ids={UNKNOWN_ID}"
+        ))
+        .await;
+
+    assert_eq!(
+        response.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{response:?}"
+    );
+    assert_eq!(response.body["code"], "unknown_content");
 }
 
 #[database_test]
@@ -66,7 +117,9 @@ async fn refuses_requests_without_a_session(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let response = Client::new(&db)
         .await
-        .get("/api/contents/01a1f51d-b4d0-7612-b428-7d695b6a08c4/availability")
+        .get(&format!(
+            "/api/contents/availability?content_ids={UNKNOWN_ID}"
+        ))
         .await;
 
     assert_eq!(response.status, StatusCode::UNAUTHORIZED);

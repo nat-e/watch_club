@@ -1,39 +1,19 @@
 import type {
-  Media,
+  Availability,
   PlaybackMediaFileResponse,
   PlaybackPart,
   PlaybackResponse,
 } from '@watchclub/api';
 import {describe, expect, it} from 'vitest';
 import {
-  firstMediaToPlay,
   mediaFilePlaying,
+  mediaToPlay,
   playerSubtitle,
   toPlayBeside,
 } from '../../src/playback/player';
 
-/** Returns a Media of a Content, such as a TV Show Episode, with only what the Player reads. */
-function media(options: {
-  id: string;
-  /** Its season, or none for a Movie's one Media */
-  season?: number;
-  numberInSeason?: number;
-  isInLibrary?: boolean;
-}): Media {
-  return {
-    // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
-    id: options.id,
-    group_number: options.season ?? null,
-    number_in_group: options.numberInSeason ?? null,
-    title: null,
-    overview: null,
-    image: null,
-    release_date: null,
-    runtime_seconds: null,
-    is_in_library: options.isInLibrary ?? false,
-    // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
-  };
-}
+// biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+const IN_LIBRARY: Availability = {kind: 'in_library', media_id: 'media-1'};
 
 /**
  * Returns what the Player plays for S06E15 of Friends, its Media Files holding the Part numbers
@@ -93,19 +73,19 @@ function namePart(part: PlaybackPart): string {
   return part.name ?? `Part ${part.number}`;
 }
 
-describe('firstMediaToPlay', () => {
-  it('plays the first Media in the Library, such as a TV Show Episode', () => {
-    const episodes = [
-      media({id: '1', season: 1, numberInSeason: 1}),
-      media({id: '2', season: 1, numberInSeason: 2, isInLibrary: true}),
-      media({id: '3', season: 1, numberInSeason: 3, isInLibrary: true}),
-    ];
-
-    expect(firstMediaToPlay(episodes)?.id).toBe('2');
+describe('mediaToPlay', () => {
+  it('is the Media the API names for a Content in the Library', () => {
+    expect(mediaToPlay(IN_LIBRARY, 'movie')).toBe('media-1');
+    expect(mediaToPlay(IN_LIBRARY, 'tv_show')).toBe('media-1');
+    expect(mediaToPlay(IN_LIBRARY, 'sports_event')).toBe('media-1');
   });
 
-  it('plays nothing when no Media File holds a Part', () => {
-    expect(firstMediaToPlay([media({id: '1', season: 1, numberInSeason: 1})])).toBeUndefined();
+  it('is none for a Book, which Users read instead', () => {
+    expect(mediaToPlay(IN_LIBRARY, 'book')).toBeNull();
+  });
+
+  it('is none for a Content that is not in the Library', () => {
+    expect(mediaToPlay({kind: 'requestable'}, 'movie')).toBeNull();
   });
 });
 

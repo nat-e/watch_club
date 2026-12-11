@@ -124,7 +124,7 @@ describe('SessionStore', () => {
   it('starts without an Instance', async () => {
     fakeApi();
     const store = await startApp();
-    expect(store.getSession()).toEqual({instanceUrl: null, hasToken: false});
+    expect(store.getSession()).toEqual({instanceUrl: null, token: null});
   });
 
   it('keeps the User signed in to the Instance when the app starts again', async () => {
@@ -132,7 +132,7 @@ describe('SessionStore', () => {
     await signedIn();
 
     const store = await startApp();
-    expect(store.getSession()).toEqual({instanceUrl: INSTANCE, hasToken: true});
+    expect(store.getSession()).toEqual({instanceUrl: INSTANCE, token: 'token-1'});
     await store.signOut();
     expect(received.at(-1)).toEqual({url: `${INSTANCE}/api/auth/logout`, token: 'token-1'});
   });
@@ -143,7 +143,8 @@ describe('SessionStore', () => {
     const store = await startApp(queryClient);
     const cachedWhenSignedIn: unknown[] = [];
     store.subscribe(() => {
-      if (store.getSession()?.hasToken) {
+      const token = store.getSession()?.token ?? null;
+      if (token !== null) {
         cachedWhenSignedIn.push(
           queryClient.getQueryData(currentUserQuery.queryKey),
           queryClient.getQueryData(getInstanceOptions().queryKey),
@@ -164,7 +165,7 @@ describe('SessionStore', () => {
       store.signIn(INSTANCE, {username: 'alice', password: 'wrong'}),
     ).rejects.toMatchObject({code: 'wrong_credentials'});
     expect(received.at(-1)?.url).toBe(`${INSTANCE}/api/auth/login/token`);
-    expect(store.getSession()).toEqual({instanceUrl: null, hasToken: false});
+    expect(store.getSession()).toEqual({instanceUrl: null, token: null});
   });
 
   it('signs out on the device even when the server is down, and keeps the Instance', async () => {
@@ -175,9 +176,9 @@ describe('SessionStore', () => {
 
     await store.signOut();
 
-    expect(store.getSession()).toEqual({instanceUrl: INSTANCE, hasToken: false});
+    expect(store.getSession()).toEqual({instanceUrl: INSTANCE, token: null});
     expect(queryClient.getQueryData(currentUserQuery.queryKey)).toBeNull();
-    expect((await startApp()).getSession()).toEqual({instanceUrl: INSTANCE, hasToken: false});
+    expect((await startApp()).getSession()).toEqual({instanceUrl: INSTANCE, token: null});
   });
 
   it('forgets the token once the API refuses it', async () => {
@@ -186,8 +187,8 @@ describe('SessionStore', () => {
 
     await store.forgetToken();
 
-    expect(store.getSession()).toEqual({instanceUrl: INSTANCE, hasToken: false});
-    expect((await startApp()).getSession()).toEqual({instanceUrl: INSTANCE, hasToken: false});
+    expect(store.getSession()).toEqual({instanceUrl: INSTANCE, token: null});
+    expect((await startApp()).getSession()).toEqual({instanceUrl: INSTANCE, token: null});
   });
 
   it("forgets the last Instance's token on signing in to another one", async () => {
@@ -199,7 +200,7 @@ describe('SessionStore', () => {
 
     expect(received.at(-1)).toEqual({url: `${OTHER_INSTANCE}/api/auth/logout`, token: 'token-2'});
     bundle.origin = INSTANCE;
-    expect((await startApp()).getSession()).toEqual({instanceUrl: INSTANCE, hasToken: false});
+    expect((await startApp()).getSession()).toEqual({instanceUrl: INSTANCE, token: null});
   });
 
   it("never sends an Instance's token to the dev server", async () => {
@@ -209,7 +210,7 @@ describe('SessionStore', () => {
 
     const store = await startApp();
 
-    expect(store.getSession()).toEqual({instanceUrl: DEV_SERVER, hasToken: false});
+    expect(store.getSession()).toEqual({instanceUrl: DEV_SERVER, token: null});
   });
 
   it('tells its listeners about each change until they unsubscribe', async () => {

@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {createI18n, formatRelativeTime, languageFacts, negotiateLocale} from '../src/l10n';
+import {createI18n, formatRelativeTime, languageLabel, negotiateLocale} from '../src/l10n';
 
 declare module 'i18next' {
   interface ResourceNamespaceMap {
@@ -51,18 +51,18 @@ describe('formatRelativeTime', () => {
   });
 });
 
-describe('languageFacts', () => {
+describe('languageLabel', () => {
   it('names a language and flags its country, or the one that speaks it most', () => {
-    expect(languageFacts('fr', 'en-US')).toEqual({name: 'French', flag: '🇫🇷'});
-    expect(languageFacts('pt-BR', 'fr-FR')?.flag).toBe('🇧🇷');
+    expect(languageLabel('fr', 'en-US')).toEqual({name: 'French', flag: '🇫🇷'});
+    expect(languageLabel('pt-BR', 'fr-FR')?.flag).toBe('🇧🇷');
   });
 
   it("flags a region that's no country with the language's likeliest country", () => {
-    expect(languageFacts('es-419', 'en-US')?.flag).toBe('🇪🇸');
-    expect(languageFacts('eo', 'en-US')?.flag).toBe('🌐');
+    expect(languageLabel('es-419', 'en-US')?.flag).toBe('🇪🇸');
+    expect(languageLabel('eo', 'en-US')?.flag).toBe('🌐');
   });
 
   it("has nothing for a tag that isn't a language", () => {
-    expect(languageFacts('not a language', 'en-US')).toBeNull();
+    expect(languageLabel('not a language', 'en-US')).toBeNull();
   });
 });

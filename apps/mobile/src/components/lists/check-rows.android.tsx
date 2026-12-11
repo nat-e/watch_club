@@ -12,11 +12,12 @@ import type {Checks} from '@/components/lists/check-rows';
 export function checkRows<T>({options, value, onChange, disabled = false}: Checks<T>): ReactNode {
   return options.map(option => {
     const isPicked = value.includes(option.value);
+    const isEnabled = !disabled && option.disabled !== true;
     return (
       <ListItem
         key={option.label}
         supportingText={option.description}
-        leading={<Checkbox value={isPicked} enabled={!disabled} />}
+        leading={<Checkbox value={isPicked} enabled={isEnabled} />}
         // The whole row toggles the option, and screen readers announce it as a checkbox
         modifiers={[
           toggleable(
@@ -27,7 +28,7 @@ export function checkRows<T>({options, value, onChange, disabled = false}: Check
                 : [...value, option.value];
               onChange(picked);
             },
-            {role: 'checkbox', enabled: !disabled},
+            {role: 'checkbox', enabled: isEnabled},
           ),
         ]}
       >

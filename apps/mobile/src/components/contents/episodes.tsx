@@ -1,5 +1,5 @@
 import type {Media} from '@watchclub/api';
-import {useEpisodeFacts, useEpisodes} from '@watchclub/core/contents/media';
+import {useEpisodeDetails, useEpisodes} from '@watchclub/core/contents/media';
 import {router} from 'expo-router';
 import {SymbolView} from 'expo-symbols';
 import {useTranslation} from 'react-i18next';
@@ -68,15 +68,15 @@ export function Episodes({contentId}: {contentId: string}) {
  * comes out. Its overview would crowd the list.
  */
 function EpisodeRow({episode}: {episode: Media}) {
-  const facts = useEpisodeFacts(episode);
-  const notes = [facts.runtime, facts.releaseNote].filter(note => note !== null);
+  const details = useEpisodeDetails(episode);
+  const notes = [details.runtime, details.releaseNote].filter(note => note !== null);
   return (
     // One stop for a TV's remote and for screen readers, which read it whole
     <Pressable
       accessible
       focusable
-      accessibilityRole={facts.canPlay ? 'button' : undefined}
-      disabled={!facts.canPlay}
+      accessibilityRole={details.canPlay ? 'button' : undefined}
+      disabled={!details.canPlay}
       onPress={() => {
         router.push({pathname: '/watch/[mediaId]', params: {mediaId: episode.id}});
       }}
@@ -84,11 +84,11 @@ function EpisodeRow({episode}: {episode: Media}) {
     >
       <View
         className={`aspect-video w-28 overflow-hidden rounded-md bg-accent ${
-          facts.isOut ? '' : 'opacity-60'
+          details.isOut ? '' : 'opacity-60'
         }`}
       >
         {episode.image && <SizedImage image={episode.image} style={{flex: 1}} />}
-        {facts.canPlay && (
+        {details.canPlay && (
           <View className="absolute inset-0 items-center justify-center">
             <SymbolView
               name={{ios: 'play.circle.fill', android: 'play_circle'}}
@@ -100,7 +100,7 @@ function EpisodeRow({episode}: {episode: Media}) {
       </View>
       <View className="flex-1 gap-1">
         <Text className="text-base text-foreground">
-          <Text className="font-semibold">{facts.code}</Text>
+          <Text className="font-semibold">{details.code}</Text>
           {/* i18next-instrument-ignore: a separator, the same in every language */}
           {episode.title && ` · ${episode.title}`}
         </Text>

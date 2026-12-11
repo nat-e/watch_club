@@ -14,8 +14,8 @@ use tokio::{
 use tokio_util::sync::CancellationToken;
 use tracing::Level;
 
-use super::{AnyJob, ClaimedJob, JobContext, JobError, JobId, JobState, Queue, schedules};
-use crate::{db::Pool, error, observability};
+use super::{AnyJob, ClaimedJob, JobError, JobId, JobState, Queue, schedules};
+use crate::{AppContext, db::Pool, error, observability};
 
 /// The time after which a job still `executing` counts as left behind by a crash, or by a shutdown
 /// that didn't wait for it, and runs again.
@@ -43,7 +43,7 @@ const SHUTDOWN_WAIT: Duration = Duration::from_secs(8);
 
 /// Runs the queued jobs until `shutdown` is cancelled, then waits up to 8 s for the running ones.
 /// Those still running then stay `executing` until they're rescued.
-pub async fn run(context: JobContext, shutdown: CancellationToken) -> anyhow::Result<()> {
+pub async fn run(context: AppContext, shutdown: CancellationToken) -> anyhow::Result<()> {
     let db = &context.db;
     let jobs = async {
         observability::without_export(schedules::sync_schedules(db)).await?;
@@ -73,7 +73,7 @@ pub async fn run(context: JobContext, shutdown: CancellationToken) -> anyhow::Re
 /// Does at once what the runner does over time, for tests: syncs the schedules, runs the
 /// maintenance, then runs the due jobs one at a time, in the order the runner claims them, until
 /// none is left.
-pub async fn run_available(context: &JobContext) -> anyhow::Result<()> {
+pub async fn run_due_jobs_until_idle(context: &AppContext) -> anyhow::Result<()> {
     let db = &context.db;
     schedules::sync_schedules(db).await?;
     schedules::enqueue_due(db).await?;
@@ -88,7 +88,7 @@ pub async fn run_available(context: &JobContext) -> anyhow::Result<()> {
 
 /// Claims the queue's due jobs whenever it has room, and runs each in its own task, until
 /// `shutdown` is cancelled. Then waits for the running jobs.
-async fn run_queue(context: &JobContext, queue: Queue, shutdown: &CancellationToken) {
+async fn run_queue(context: &AppContext, queue: Queue, shutdown: &CancellationToken) {
     let mut running_jobs = JoinSet::new();
     loop {
         while let Some(task_result) = running_jobs.try_join_next() {
@@ -172,7 +172,7 @@ async fn claim_jobs(db: &Pool, queue: Queue, limit: usize) -> anyhow::Result<Vec
 
 /// Runs a claimed job, and saves how its attempt ended. A job that doesn't read, such as one of a
 /// kind that no longer exists, fails for good: reading it again would fail the same way.
-async fn run_job(context: &JobContext, mut job: ClaimedJob) {
+async fn run_job(context: &AppContext, mut job: ClaimedJob) {
     let args = job.args.take();
     let run = async {
         let outcome = match AnyJob::from_row(&job.kind, args) {

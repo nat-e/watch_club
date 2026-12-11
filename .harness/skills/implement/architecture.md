@@ -1,6 +1,6 @@
 # The architecture docs
 
-Two docs describe how WatchClub is built: the LikeC4 model in `docs/architecture`, and a page per domain in `docs/domains`. They describe the code as it is, never what's planned: update them with the code and the migrations, in the same pull request. Plans, which describe a change before it's built, follow `../plan/plan.md` and never go in the repository.
+Two docs describe how WatchClub is built: the LikeC4 model in `docs/architecture`, and a page per domain in `docs/domains`. They describe the code as it is, never what's planned: update them with the code and the migrations, in the same pull request. Specs, which describe a change before it's built, follow `../../spec-conventions.md` and never go in the repository.
 
 `docs/glossary.md` is the only description of each domain's terms and rules. Both docs use its terms.
 
@@ -41,6 +41,6 @@ A view's description says, in a few sentences and in the glossary's terms, what 
 
 ## The domain pages
 
-`docs/domains/<domain>.md` says what a domain does, in a sentence or two, then shows its main flows between containers, as `../plan/plan.md`'s "Flows between containers" describes: a heading, a sentence or two on what the diagram doesn't make obvious, and a Mermaid `sequenceDiagram`. A few flows, the ones that explain the domain, not one per endpoint.
+`docs/domains/<domain>.md` says what a domain does, in a sentence or two, then shows its main flows between containers, as `../../spec-conventions.md`'s "Flows between containers" describes: a heading, a sentence or two on what the diagram doesn't make obvious, and a Mermaid `sequenceDiagram`. A few flows, the ones that explain the domain, not one per endpoint.
 
 A new domain needs its file, its component, its group in the data model and its place on the grid in the model, and its page.

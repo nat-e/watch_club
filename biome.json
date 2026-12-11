@@ -96,6 +96,12 @@
       },
       "suspicious": {
         "noEmptyBlockStatements": "error",
+        "noUndeclaredEnvVars": {
+          "level": "on",
+          "options": {
+            "allowedEnvVars": ["DEV"]
+          }
+        },
         "noVar": "error",
         "useGuardForIn": "error"
       },

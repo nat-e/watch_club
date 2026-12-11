@@ -13,7 +13,7 @@ import {
 } from '@watchclub/core/conversations/thread';
 import {
   isGroup,
-  useRecommendedContentFacts,
+  useRecommendedContentDetails,
   useUserName,
 } from '@watchclub/core/conversations/words';
 import {Stack} from 'expo-router';
@@ -169,7 +169,7 @@ function useScrollToNewReplies(thread?: Thread) {
 
 /**
  * On the Content's dimmed backdrop, centered, as in the Phoenix app: who recommended it to whom and
- * when, New until the User has read it, the Content's title, which opens its screen, its facts, the
+ * when, New until the User has read it, the Content's title, which opens its screen, its details, the
  * recommendation's text as a big quote, then Play, or Request while it's missing from the Library.
  */
 function RecommendationHeader({
@@ -180,7 +180,7 @@ function RecommendationHeader({
   thread: Thread;
 }) {
   const {t, i18n} = useTranslation('core');
-  const contentFacts = useRecommendedContentFacts();
+  const contentDetails = useRecommendedContentDetails();
   const {content} = conversation;
   const {recommendation} = thread;
 
@@ -229,7 +229,7 @@ function RecommendationHeader({
           </Text>
         </Pressable>
         <Text className="text-center text-sm text-muted-foreground">
-          {contentFacts(content).join(' · ')}
+          {contentDetails(content).join(' · ')}
         </Text>
       </View>
       {recommendation.text !== null && (

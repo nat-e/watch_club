@@ -297,13 +297,12 @@ function serverComponents() {
   const domainsFrameX = serverX + PADDING;
   const column = i => domainsFrameX + PADDING + i * (WIDTH + columnsGap);
   // Sources last, next to the systems it imports from
-  const [contents, accounts, conversations, requests, library, playback, serverSources] = [
-    0, 1, 2, 3, 4, 5, 6,
-  ].map(i => box(column(i), domainsRow));
+  const [contents, accounts, conversations, playlists, requests, library, playback, serverSources] =
+    [0, 1, 2, 3, 4, 5, 6, 7].map(i => box(column(i), domainsRow));
   const domains = {
     x: domainsFrameX,
     y: domainsFrameY,
-    width: 7 * WIDTH + 6 * columnsGap + 2 * PADDING,
+    width: 8 * WIDTH + 7 * columnsGap + 2 * PADDING,
     height: domainsRow + HEIGHT + PADDING - domainsFrameY,
   };
   const jobs = box(contents.x, entryRow);
@@ -343,6 +342,7 @@ function serverComponents() {
       'watchclub.server.domains.contents': contents,
       'watchclub.server.domains.accounts': accounts,
       'watchclub.server.domains.conversations': conversations,
+      'watchclub.server.domains.playlists': playlists,
       'watchclub.server.domains.requests': requests,
       'watchclub.server.domains.library': library,
       'watchclub.server.domains.playback': playback,

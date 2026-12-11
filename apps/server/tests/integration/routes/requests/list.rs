@@ -14,19 +14,15 @@ async fn lists_the_users_requests_ready_and_on_the_way(db: PgPool) {
     let on_the_way_id =
         support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
     for content_id in [ready_id, on_the_way_id] {
-        requests::request_content(&db, user.id, content_id)
+        requests::request_content(&support::app_context(&db).await, user.id, content_id)
             .await
             .unwrap();
     }
     support::add_to_library(&db, ready_id).await;
-    requests::refresh(
-        &db,
-        &support::unreachable_metadata_providers(),
-        &support::encryption_key(),
-        &support::http_client(),
-    )
-    .await
-    .unwrap();
+    support::finish_download(&db, ready_id).await;
+    requests::sync_content_requests_with_sources(&support::app_context(&db).await)
+        .await
+        .unwrap();
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
@@ -56,6 +52,7 @@ async fn lists_the_users_requests_ready_and_on_the_way(db: PgPool) {
                 },
                 "status": { "kind": "searching" },
                 "is_unseen": true,
+                "episodes": null,
             }],
         })
     );

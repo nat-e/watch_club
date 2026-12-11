@@ -8,8 +8,19 @@ import {
   useSearchHint,
   useSearchScopeNames,
 } from '@watchclub/core/contents/search';
+import {type NativeStackNavigationProp, useNavigation} from 'expo-router';
+import {type ReactElement, type ReactNode, type RefObject, useEffect, useRef} from 'react';
 import {useTranslation} from 'react-i18next';
-import {ActivityIndicator, FlatList, Pressable, Text, View} from 'react-native';
+import {
+  type AccessibilityRole,
+  type AccessibilityState,
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  Text,
+  View,
+} from 'react-native';
+import type {SearchBarCommands} from 'react-native-screens';
 import {ChoiceChips} from '@/components/choice-chips';
 import {openContentScreen} from '@/components/contents/content-screen';
 import {Poster} from '@/components/contents/poster';
@@ -17,31 +28,57 @@ import {Message} from '@/components/message';
 import {useAnnouncement} from '@/components/text';
 
 /**
+ * Returns the ref of a screen's search bar, which gets the keyboard once the screen shows. Only the
+ * first time, so the keyboard stays closed when the User comes back from a result.
+ */
+export function useSearchBarFocusedOnOpen(): RefObject<SearchBarCommands | null> {
+  const navigation = useNavigation<NativeStackNavigationProp<Record<string, undefined>>>();
+  const searchBar = useRef<SearchBarCommands>(null);
+
+  // iOS has no `autoFocus`, and can only focus the search bar once the screen shows
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('transitionEnd', () => {
+      searchBar.current?.focus();
+      unsubscribe();
+    });
+    return unsubscribe;
+  }, [navigation]);
+
+  return searchBar;
+}
+
+/**
  * The scopes a search can look in, then its results, which load more as the User scrolls, or what
  * shows in their place: a hint before typing, a spinner, an error or no results. Each result opens
- * its Content's screen.
+ * its Content's screen, unless `renderResult` draws it otherwise, such as to add it to a Playlist.
  */
 export function SearchResults({
   search,
   query,
   scope,
   onScopeChange,
+  hint,
+  renderResult = result => <SearchResultLink result={result} />,
 }: {
   search: Search;
   query: string;
   scope: SearchScope;
   onScopeChange: (scope: SearchScope) => void;
+  /** The hint before the User types, in place of the scope's, which says what the search is for */
+  hint?: string;
+  /** Draws a result, such as a `SearchResultRow` that acts on it */
+  renderResult?: (result: SearchResult) => ReactElement;
 }) {
   return (
     <FlatList
       data={search.results}
       keyExtractor={result => `${result.content_type}/${result.external_id}`}
-      renderItem={({item}) => <SearchResultRow result={item} />}
+      renderItem={({item}) => renderResult(item)}
       onEndReached={search.loadMore}
       // A screen ahead, so the next page is there before the User reaches the end
       onEndReachedThreshold={1}
       ListHeaderComponent={<SearchScopes scope={scope} onScopeChange={onScopeChange} />}
-      ListEmptyComponent={<SearchStatus search={search} scope={scope} query={query} />}
+      ListEmptyComponent={<SearchStatus search={search} scope={scope} query={query} hint={hint} />}
       contentContainerClassName="grow py-2"
       // Under the translucent header of iOS
       contentInsetAdjustmentBehavior="automatic"
@@ -74,23 +111,51 @@ function SearchScopes({
   );
 }
 
+/** A search result that opens its Content's screen. */
+function SearchResultLink({result}: {result: SearchResult}) {
+  return (
+    <SearchResultRow
+      result={result}
+      onPress={() => {
+        openContentScreen(result);
+      }}
+    />
+  );
+}
+
 /**
- * A search result's poster, title, type and details, such as its year, which opens its Content's
- * screen.
+ * A search result's poster, title, type and details, such as its year, with what `children` adds on
+ * its right, such as a checkmark. Pressing it does what `onPress` does.
  */
-function SearchResultRow({result}: {result: SearchResult}) {
+export function SearchResultRow({
+  result,
+  onPress,
+  disabled = false,
+  accessibilityRole = 'button',
+  accessibilityState,
+  children,
+}: {
+  result: SearchResult;
+  onPress: () => void;
+  /** Whether it can't be pressed for now, such as while a change it made saves */
+  disabled?: boolean;
+  /** Its role for screen readers, such as `checkbox` for a result that toggles */
+  accessibilityRole?: AccessibilityRole;
+  accessibilityState?: AccessibilityState;
+  children?: ReactNode;
+}) {
   const {i18n} = useTranslation();
   const contentTypeNames = useContentTypeNames();
-  const facts = [
+  const details = [
     contentTypeNames[result.content_type],
     ...searchResultDetails(result, i18n.language),
   ].join(' · ');
   return (
     <Pressable
-      accessibilityRole="button"
-      onPress={() => {
-        openContentScreen(result);
-      }}
+      accessibilityRole={accessibilityRole}
+      accessibilityState={accessibilityState}
+      onPress={onPress}
+      disabled={disabled}
       className="flex-row items-center gap-4 px-4 py-2 active:bg-pressed focus:bg-accent"
     >
       <Poster image={result.poster} width={56} />
@@ -98,22 +163,36 @@ function SearchResultRow({result}: {result: SearchResult}) {
         <Text className="text-base font-semibold text-foreground" numberOfLines={2}>
           {result.title}
         </Text>
-        <Text className="text-sm text-muted-foreground">{facts}</Text>
+        <Text className="text-sm text-muted-foreground">{details}</Text>
       </View>
+      {children}
     </Pressable>
   );
 }
 
-/** The hint, spinner, error or no results that a search shows in place of its results. */
-function SearchStatus({search, scope, query}: {search: Search; scope: SearchScope; query: string}) {
+/**
+ * The hint, spinner, error or no results that a search shows in place of its results. The hint is
+ * the scope's, unless `hint` replaces it.
+ */
+function SearchStatus({
+  search,
+  scope,
+  query,
+  hint,
+}: {
+  search: Search;
+  scope: SearchScope;
+  query: string;
+  hint?: string;
+}) {
   const {t} = useTranslation('core');
-  const hint = useSearchHint(scope);
+  const scopeHint = useSearchHint(scope);
   const failed = t($ => $.core.search.failed);
   useAnnouncement(search.status === 'failed' ? failed : undefined);
 
   switch (search.status) {
     case 'idle':
-      return <Message text={hint} />;
+      return <Message text={hint ?? scopeHint} />;
     case 'loading':
       return (
         <View className="grow items-center justify-center p-6">
