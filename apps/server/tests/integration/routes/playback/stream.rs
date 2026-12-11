@@ -234,6 +234,80 @@ const AAC_FRAME_SECONDS: f64 = 1024.0 / 48_000.0;
 /// frames of a video aren't shown at a negative time
 const STREAM_TIME_OFFSET: f64 = 10.0;
 
+/// Temporary debugging: says what the file holds, to tell a bad header from a bad segment.
+fn describe(name: &str, bytes: &[u8]) -> String {
+    let mut boxes = Vec::new();
+    let mut at = 0;
+    while at + 8 <= bytes.len() {
+        let size = u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
+        let kind = String::from_utf8_lossy(&bytes[at + 4..at + 8]).into_owned();
+        boxes.push(format!("{kind}:{size}"));
+        if size < 8 {
+            boxes.push("<bad size>".to_owned());
+            break;
+        }
+        at += size;
+    }
+    let overrun = if at > bytes.len() {
+        format!(", last box runs {} bytes past the end", at - bytes.len())
+    } else {
+        String::new()
+    };
+    format!(
+        "{name}: {} bytes, boxes [{}]{overrun}",
+        bytes.len(),
+        boxes.join(" "),
+    )
+}
+
+/// Temporary debugging: what ffprobe says of the header and the segment together.
+fn probe_report(header: &[u8], segment: &[u8]) -> String {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("segments");
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut file = tempfile::Builder::new()
+        .suffix(".mp4")
+        .tempfile_in(&folder)
+        .unwrap();
+    file.write_all(header).unwrap();
+    file.write_all(segment).unwrap();
+    file.flush().unwrap();
+
+    let output = Command::new("ffprobe")
+        .args(["-hide_banner", "-loglevel", "warning"])
+        .args(["-show_streams", "-show_entries", "stream=index,codec_name"])
+        .args(["-of", "csv=p=0"])
+        .arg(file.path())
+        .output()
+        .unwrap();
+    format!(
+        "streams [{}] exit {:?} errors [{}]",
+        String::from_utf8_lossy(&output.stdout)
+            .replace('\n', " | ")
+            .trim(),
+        output.status.code(),
+        String::from_utf8_lossy(&output.stderr)
+            .replace('\n', " | ")
+            .trim(),
+    )
+}
+
+/// Temporary debugging: how many audio packets the header and segment hold.
+fn audio_packets(header: &[u8], segment: &[u8]) -> usize {
+    probe_packets(
+        header,
+        segment,
+        &[
+            "-select_streams",
+            "a:0",
+            "-show_entries",
+            "packet=pts_time,duration_time",
+        ],
+    )
+    .iter()
+    .filter(|line| line.contains(','))
+    .count()
+}
+
 /// Returns when a segment's audio starts and ends, in seconds of the stream's timeline: the
 /// first packet's time, and where the last one's samples run out.
 fn audio_span(header: &[u8], segment: &[u8]) -> (f64, f64) {
@@ -420,8 +494,22 @@ async fn cuts_a_file_whose_times_start_late_where_its_playlist_says(db: PgPool) 
     assert!((between - 20.0).abs() < 0.2, "{between} seconds apart");
 }
 
+/// Temporary debugging: prints the server's spans and events into the test's output.
+fn trace_runs() {
+    static STARTED: std::sync::Once = std::sync::Once::new();
+    STARTED.call_once(|| {
+        let subscriber = tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::INFO)
+            .with_span_events(tracing_subscriber::fmt::format::FmtSpan::CLOSE)
+            .with_test_writer()
+            .finish();
+        let _ = tracing::subscriber::set_global_default(subscriber);
+    });
+}
+
 #[database_test]
 async fn joins_the_audio_segments_of_two_runs(db: PgPool) {
+    trace_runs();
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
     // 130 seconds in segments of 10 seconds: a run makes about 2 minutes, so the first twelve
@@ -465,6 +553,29 @@ async fn joins_the_audio_segments_of_two_runs(db: PgPool) {
     assert_eq!(first.status, StatusCode::OK, "{first:?}");
     assert_eq!(after_a_seek.status, StatusCode::OK, "{after_a_seek:?}");
     assert_eq!(before_it.status, StatusCode::OK, "{before_it:?}");
+
+    // Temporary debugging: says which file is empty, and what each one holds
+    let segments = [
+        ("segment 0", &first.bytes),
+        ("segment 12", &after_a_seek.bytes),
+        ("segment 11", &before_it.bytes),
+    ];
+    let counts: Vec<(&str, usize)> = segments
+        .iter()
+        .map(|(name, bytes)| (*name, audio_packets(&header.bytes, bytes)))
+        .collect();
+    assert!(
+        counts.iter().all(|(_, packets)| *packets > 0),
+        "packets {counts:?}; header status {:?}; {}; {}; probe of the header with segment 0: {}",
+        header.status,
+        describe("header", &header.bytes),
+        segments
+            .iter()
+            .map(|(name, bytes)| describe(name, bytes))
+            .collect::<Vec<_>>()
+            .join("; "),
+        probe_report(&header.bytes, &first.bytes),
+    );
 
     // Both runs put their AAC frames on one grid: a whole number of frames apart
     let (from_the_start, _) = audio_span(&header.bytes, &first.bytes);
