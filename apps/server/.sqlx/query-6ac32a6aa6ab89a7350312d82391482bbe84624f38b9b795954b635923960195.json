@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT id, stream_index, codec, profile, level, width, height, frame_rate, bit_rate,\n            bit_depth, hdr_format AS \"hdr_format: HdrFormat\"\n        FROM video_tracks\n        WHERE media_file_id = $1\n        ORDER BY is_default DESC, stream_index\n        LIMIT 1\n        ",
+  "query": "\n        SELECT id, stream_index, codec, profile, level, width, height, frame_rate, bit_rate,\n            bit_depth, hdr_format, is_default\n        FROM video_tracks\n        WHERE media_file_id = $1\n        ORDER BY stream_index\n        ",
   "describe": {
     "columns": [
       {
@@ -115,7 +115,7 @@
       },
       {
         "ordinal": 10,
-        "name": "hdr_format: HdrFormat",
+        "name": "hdr_format",
         "type_info": {
           "Custom": {
             "name": "hdr_format",
@@ -137,6 +137,17 @@
             "name": "hdr_format"
           }
         }
+      },
+      {
+        "ordinal": 11,
+        "name": "is_default",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "video_tracks",
+            "name": "is_default"
+          }
+        }
       }
     ],
     "parameters": {
@@ -155,8 +166,9 @@
       true,
       true,
       true,
-      true
+      true,
+      false
     ]
   },
-  "hash": "9fbd746bd487db3fa211e2c209cb937aa1784f80f8c49c530a91c571b8c20af4"
+  "hash": "6ac32a6aa6ab89a7350312d82391482bbe84624f38b9b795954b635923960195"
 }

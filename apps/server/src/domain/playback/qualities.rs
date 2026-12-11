@@ -6,10 +6,12 @@
 
 use super::{
     bit_rates::{self, BitRates},
-    store::{MediaFileVideo, VideoTrack},
     stream_path::QualityName,
 };
-use crate::domain::library::tracks::HdrFormat;
+use crate::domain::library::{
+    media_files::SavedVideo,
+    tracks::{HdrFormat, VideoTrack},
+};
 
 /// The tallest H.264 Quality WatchClub re-encodes: a taller Original only plays as it is
 const MAX_ENCODED_HEIGHT: i32 = 1080;
@@ -101,8 +103,8 @@ pub(super) struct EncodedVideo {
 /// copy heavier than itself.
 ///
 /// A file always offers at least one Quality, so that every video plays somewhere.
-pub(super) fn qualities(video: &MediaFileVideo) -> Vec<Quality> {
-    let video_track = &video.video_track;
+pub(super) fn qualities(video: &SavedVideo) -> Vec<Quality> {
+    let video_track = &video.video_track.track;
     let original_bit_rates = original_bit_rates(video);
     let mut qualities = Vec::new();
 
@@ -205,9 +207,10 @@ fn encoded(video_track: &VideoTrack, height: i32, target_bit_rate: i64) -> Quali
 
 /// Returns what the Original needs of a connection: measured from the bytes of video its Keyframes
 /// hold, or the bit rate its file states when they hold none.
-fn original_bit_rates(video: &MediaFileVideo) -> BitRates {
-    bit_rates::of_original(&video.keyframe_times, &video.keyframe_bytes, video.duration)
-        .unwrap_or_else(|| BitRates::steady(source_bit_rate(&video.video_track, video.bit_rate)))
+fn original_bit_rates(video: &SavedVideo) -> BitRates {
+    bit_rates::of_original(&video.keyframes, video.duration).unwrap_or_else(|| {
+        BitRates::steady(source_bit_rate(&video.video_track.track, video.bit_rate))
+    })
 }
 
 /// The Original of a video that devices decode, which the Player offers as it is.
@@ -304,28 +307,39 @@ mod tests {
     use std::{path::PathBuf, time::Duration};
 
     use super::*;
-    use crate::domain::playback::stream_path::TrackId;
+    use crate::domain::library::{
+        media_files::SavedVideoTrack,
+        tracks::{Keyframe, TrackId},
+    };
 
     /// How many bytes of video a 6-second Keyframe holds at 5 Mbit/s
-    const BYTES_AT_FIVE_MEGABITS: i64 = 5_000_000 * 6 / 8;
+    const BYTES_AT_FIVE_MEGABITS: u64 = 5_000_000 * 6 / 8;
 
     /// A Media File of a minute, with a Keyframe every 6 seconds, whose video plays at 5 Mbit/s.
-    fn video(codec: &str, profile: Option<&str>, height: i32) -> MediaFileVideo {
+    fn video(codec: &str, profile: Option<&str>, height: i32) -> SavedVideo {
         video_at(codec, profile, height, 5_000_000)
     }
 
     /// A Media File of a minute, with a Keyframe every 6 seconds, whose video holds this bit rate
     /// from end to end.
-    fn video_at(codec: &str, profile: Option<&str>, height: i32, bit_rate: i64) -> MediaFileVideo {
-        MediaFileVideo {
+    fn video_at(codec: &str, profile: Option<&str>, height: i32, bit_rate: i64) -> SavedVideo {
+        let bytes = u64::try_from(bit_rate * 6 / 8).unwrap();
+        SavedVideo {
             path: PathBuf::from("/movies/film.mkv"),
             duration: Duration::from_secs(60),
             bit_rate,
-            keyframe_times: (0..10).map(|number| f64::from(number) * 6.0).collect(),
-            keyframe_bytes: vec![bit_rate * 6 / 8; 10],
-            video_track: video_track(codec, profile, height),
+            keyframes: (0..10)
+                .map(|number| Keyframe {
+                    time: Duration::from_secs(number * 6),
+                    bytes,
+                })
+                .collect(),
+            video_track: SavedVideoTrack {
+                id: TrackId::new(uuid::Uuid::from_u128(1)),
+                track: video_track(codec, profile, height),
+            },
             audio_tracks: Vec::new(),
-            text_track_choices: Vec::new(),
+            text_tracks: Vec::new(),
             original_language: None,
         }
     }
@@ -337,7 +351,6 @@ mod tests {
 
     fn video_track(codec: &str, profile: Option<&str>, height: i32) -> VideoTrack {
         VideoTrack {
-            id: TrackId::new(uuid::Uuid::from_u128(1)),
             stream_index: 0,
             codec: codec.to_owned(),
             profile: profile.map(ToOwned::to_owned),
@@ -348,6 +361,7 @@ mod tests {
             bit_rate: Some(4_000_000),
             bit_depth: Some(8),
             hdr_format: None,
+            is_default: true,
         }
     }
 
@@ -439,8 +453,10 @@ mod tests {
         // A 720p HEVC film that holds 0.32 Mbit/s and peaks at 0.44, which a fixed ladder would
         // copy far heavier than itself
         let mut film = video_at("hevc", Some("Main"), 720, 320_000);
-        film.keyframe_bytes = vec![230_000; 10];
-        film.keyframe_bytes[5] = 330_000;
+        for keyframe in &mut film.keyframes {
+            keyframe.bytes = 230_000;
+        }
+        film.keyframes[5].bytes = 330_000;
 
         let qualities = qualities(&film);
 
@@ -505,7 +521,7 @@ mod tests {
     fn states_what_the_original_needs_of_a_connection() {
         let mut film = video("h264", Some("High"), 1080);
         // A burst of twice the bit rate in the middle, which a player must download in time
-        film.keyframe_bytes[5] = BYTES_AT_FIVE_MEGABITS * 2;
+        film.keyframes[5].bytes = BYTES_AT_FIVE_MEGABITS * 2;
 
         let qualities = qualities(&film);
 
@@ -516,7 +532,9 @@ mod tests {
     #[test]
     fn states_what_a_file_says_when_its_keyframes_hold_no_bytes() {
         let mut film = video("h264", Some("High"), 1080);
-        film.keyframe_bytes = vec![0; film.keyframe_times.len()];
+        for keyframe in &mut film.keyframes {
+            keyframe.bytes = 0;
+        }
 
         let qualities = qualities(&film);
 
@@ -538,7 +556,7 @@ mod tests {
     #[test]
     fn re_encodes_ten_bit_h264() {
         let mut film = video("h264", Some("High 10"), 720);
-        film.video_track.bit_depth = Some(10);
+        film.video_track.track.bit_depth = Some(10);
 
         let qualities = qualities(&film);
 

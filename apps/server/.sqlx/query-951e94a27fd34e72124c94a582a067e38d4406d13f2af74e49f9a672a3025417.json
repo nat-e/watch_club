@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT fp.media_file_id AS \"media_file_id: MediaFileId\", p.number AS part_number,\n            p.name AS part_name,\n            count(*) OVER (PARTITION BY fp.media_file_id) AS \"parts_held!\"\n        FROM media_parts p\n        JOIN media_file_parts fp ON fp.media_part_id = p.id\n        WHERE p.media_id = $1\n        ORDER BY p.number, \"parts_held!\" DESC, fp.media_file_id\n        ",
+  "query": "\n        SELECT fp.media_file_id AS \"media_file_id: MediaFileId\", p.number AS part_number,\n            p.name AS part_name\n        FROM media_parts p\n        JOIN media_file_parts fp ON fp.media_part_id = p.id\n        WHERE p.media_id = $1\n        ",
   "describe": {
     "columns": [
       {
@@ -35,12 +35,6 @@
             "name": "name"
           }
         }
-      },
-      {
-        "ordinal": 3,
-        "name": "parts_held!",
-        "type_info": "Int8",
-        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -51,9 +45,8 @@
     "nullable": [
       false,
       false,
-      true,
-      null
+      true
     ]
   },
-  "hash": "1b20083e62164224516616ef1a470572f1b22e9db00d35f61ef95dcbc8783bfd"
+  "hash": "951e94a27fd34e72124c94a582a067e38d4406d13f2af74e49f9a672a3025417"
 }

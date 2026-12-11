@@ -1,18 +1,13 @@
-//! The ffmpeg run that makes a subtitle segment: it converts the segment's 2 minutes of a Text
-//! Track to WebVTT, from the video or its Subtitle File, and keeps the cues' own times.
+//! Converts one 2-minute stretch of a Text Track into a WebVTT segment, from the video or its
+//! Subtitle File, keeping the cues' own times.
 //!
-//! Text keeps no state from one segment to the next, so the run reads nothing earlier and makes
-//! its one segment, until ffmpeg exits. A stretch without cues gives a segment holding none.
+//! Text keeps no state from one segment to the next, so each conversion reads only its own stretch
+//! until ffmpeg exits. A stretch without cues gives a segment holding none.
 
 use std::{ffi::OsString, path::Path, process::Stdio};
 
 use anyhow::Context;
-use tokio::{process::Command, sync::watch};
-
-use super::{
-    RunPlan, RunProgress, STREAM_TIME_OFFSET, StoppedBy, arguments, input_arguments, move_in,
-    output_arguments, report, seconds, stream_path,
-};
+use tokio::process::Command;
 
 /// How many units of its 90 kHz clock a second holds, which a WebVTT segment's timestamp map
 /// counts the video's times in
@@ -25,54 +20,61 @@ const CONVERTED_CUES: &str = "converted.vtt";
 /// French SRTs of OpenSubtitles and Bazarr are usually written in
 const FALLBACK_CHARSET: &str = "windows-1252";
 
-/// Makes the run's one segment: it converts the segment's cues, writes them under the timestamp
-/// map a player needs, and moves the segment into the stream's folder, as every run does.
-pub(super) async fn make_segment(
-    plan: &RunPlan,
-    folder: &Path,
-    progress: &watch::Sender<RunProgress>,
-) -> anyhow::Result<()> {
-    let converted = folder.join(CONVERTED_CUES);
-    convert(plan, &converted).await?;
+/// One stretch of a Text Track to convert into a WebVTT segment.
+pub(super) struct SubtitleStretch<'a> {
+    /// The video, or the Subtitle File the Text Track is in
+    pub(super) file: &'a Path,
+    /// The track's place among the file's streams
+    pub(super) stream_index: i32,
+    /// When the stretch starts and ends, in seconds from the file's first frame
+    pub(super) start: f64,
+    pub(super) end: f64,
+    /// How far the video's segments sit ahead of the file's own times, in seconds
+    pub(super) time_offset: f64,
+}
+
+/// Converts the stretch of the Text Track into the text of a WebVTT segment, with the timestamp
+/// map a player needs.
+///
+/// Writes ffmpeg's temporary output inside `work_folder`. Reads the text as Windows-1252 when
+/// ffmpeg refuses it as UTF-8.
+pub(super) async fn convert(
+    stretch: &SubtitleStretch<'_>,
+    work_folder: &Path,
+) -> anyhow::Result<String> {
+    let converted = work_folder.join(CONVERTED_CUES);
+    convert_with_fallback(stretch, &converted).await?;
 
     let cues = tokio::fs::read_to_string(&converted)
         .await
         .context("failed to read the subtitles ffmpeg converted")?;
-    let segment = stream_path::segment_path(plan.format, folder, plan.segment);
-    tokio::fs::write(&segment, webvtt_segment(&cues))
-        .await
-        .context("failed to write a subtitle segment")?;
-
-    move_in(plan, folder, plan.segment).await?;
-    progress.send_modify(|progress| progress.made = Some(plan.segment));
-    report(1, StoppedBy::Ffmpeg);
-    Ok(())
+    Ok(webvtt_segment(&cues, stretch.time_offset))
 }
 
-/// Converts the segment's stretch of the Text Track, reading its text as Windows-1252 when it
-/// isn't valid UTF-8, which ffmpeg refuses to convert.
+/// Converts the stretch, reading its text as Windows-1252 when it isn't valid UTF-8, which ffmpeg
+/// refuses to convert.
 ///
-/// A run that fails both ways reports its first error, which says what went wrong: the second only
-/// says the text isn't Windows-1252 either.
-async fn convert(plan: &RunPlan, output: &Path) -> anyhow::Result<()> {
-    let Err(error) = convert_read_as(plan, output, None).await else {
+/// A conversion that fails both ways reports its first error, which says what went wrong: the
+/// second only says the text isn't Windows-1252 either.
+async fn convert_with_fallback(stretch: &SubtitleStretch<'_>, output: &Path) -> anyhow::Result<()> {
+    let Err(error) = convert_read_as(stretch, output, None).await else {
         return Ok(());
     };
 
-    convert_read_as(plan, output, Some(FALLBACK_CHARSET))
+    convert_read_as(stretch, output, Some(FALLBACK_CHARSET))
         .await
         .map_err(|_| error)
 }
 
-/// Runs ffmpeg over the segment's stretch of the Text Track, reading its text in this encoding, or
-/// in UTF-8 when it's given none.
+/// Runs ffmpeg over the stretch of the Text Track, reading its text in this encoding, or in UTF-8
+/// when it's given none.
 async fn convert_read_as(
-    plan: &RunPlan,
+    stretch: &SubtitleStretch<'_>,
     output: &Path,
     charset: Option<&str>,
 ) -> anyhow::Result<()> {
     let ffmpeg = Command::new("ffmpeg")
-        .args(conversion_arguments(plan, output, charset))
+        .args(conversion_arguments(stretch, output, charset))
         .stdin(Stdio::null())
         .kill_on_drop(true)
         .output()
@@ -91,29 +93,48 @@ async fn convert_read_as(
 ///
 /// `-to` stops it at the segment's end, counted in the file's own times, which `-copyts` keeps: an
 /// output `-t` counts from zero, so it would leave every segment after the first without cues.
-fn conversion_arguments(plan: &RunPlan, output: &Path, charset: Option<&str>) -> Vec<OsString> {
+fn conversion_arguments(
+    stretch: &SubtitleStretch<'_>,
+    output: &Path,
+    charset: Option<&str>,
+) -> Vec<OsString> {
+    let mut conversion = Vec::new();
     // The encoding of the text goes with the input it's read from
-    let mut conversion = match charset {
-        Some(charset) => arguments(["-sub_charenc", charset]),
-        None => Vec::new(),
-    };
-    conversion.extend(input_arguments(plan));
-
+    if let Some(charset) = charset {
+        conversion.extend(["-sub_charenc", charset].map(OsString::from));
+    }
+    conversion.extend(
+        [
+            "-nostdin",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-copyts",
+            "-start_at_zero",
+        ]
+        .map(OsString::from),
+    );
+    conversion.push("-ss".into());
+    conversion.push(format!("{:.6}", stretch.start).into());
+    conversion.push("-i".into());
+    conversion.push(stretch.file.as_os_str().to_os_string());
+    conversion.push("-map".into());
+    conversion.push(format!("0:{}", stretch.stream_index).into());
     conversion.push("-to".into());
-    conversion.push(seconds(plan.segments.end(plan.segment)).into());
-    conversion.extend(output_arguments(plan));
-    conversion.extend(arguments(["-f", "webvtt"]));
-    conversion.push(output.to_path_buf().into_os_string());
+    conversion.push(format!("{:.6}", stretch.end).into());
+    // Styles and positions are dropped: subtitles show as plain text
+    conversion.extend(["-c:s", "webvtt", "-f", "webvtt"].map(OsString::from));
+    conversion.push(output.as_os_str().to_os_string());
     conversion
 }
 
 /// Returns the WebVTT segment a player reads: the cues ffmpeg converted, under the header and the
 /// timestamp map that ties their times to the video's, which Apple requires.
 ///
-/// The cues keep the file's own times, which the video's segments sit `STREAM_TIME_OFFSET` ahead
-/// of, so the map holds that offset. ffmpeg writes its own `WEBVTT` line first, which this one
-/// replaces.
-fn webvtt_segment(converted: &str) -> String {
+/// The cues keep the file's own times, which the video's segments sit `time_offset` ahead of, so
+/// the map holds that offset. ffmpeg writes its own `WEBVTT` line first, which this one replaces.
+fn webvtt_segment(converted: &str, time_offset: f64) -> String {
     let cues = converted
         .trim_start_matches('\u{feff}')
         .split_once('\n')
@@ -121,40 +142,25 @@ fn webvtt_segment(converted: &str) -> String {
 
     format!(
         "WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:{:.0},LOCAL:00:00:00.000\n\n{cues}",
-        STREAM_TIME_OFFSET * TIMESTAMP_CLOCK_RATE,
+        time_offset * TIMESTAMP_CLOCK_RATE,
     )
 }
 
 #[cfg(test)]
 mod tests {
-    use std::{path::PathBuf, time::Duration};
+    use super::*;
 
-    use tokio_util::sync::CancellationToken;
-
-    use super::{
-        super::{RunOutput, Segments, stream_path::SegmentFormat},
-        *,
-    };
-    use crate::domain::library::media_files::MediaFileId;
-
-    /// The plan of a run that makes this 2-minute segment of the Text Track of a 5-minute video.
-    fn plan(segment: usize) -> RunPlan {
-        let video = Segments::of_keyframes(&[0.0], Duration::from_secs(300));
-        RunPlan {
-            media_file_id: MediaFileId::from_bytes(*uuid::Uuid::from_u128(1).as_bytes()),
-            file: PathBuf::from("/movies/film.fr.srt"),
+    fn stretch(start: f64, end: f64) -> SubtitleStretch<'static> {
+        SubtitleStretch {
+            file: Path::new("/movies/film.fr.srt"),
             stream_index: 0,
-            output: RunOutput::Subtitles,
-            format: SegmentFormat::WebVtt,
-            segments: Segments::of_subtitles(&video),
-            segment,
-            runs_folder: PathBuf::from("/cache/runs"),
-            stream_folder: PathBuf::from("/cache/stream"),
-            shutdown: CancellationToken::new(),
+            start,
+            end,
+            time_offset: 10.0,
         }
     }
 
-    /// The arguments of the run's ffmpeg, as text, which the tests read flag by flag.
+    /// The arguments of the conversion's ffmpeg, as text, which the tests read flag by flag.
     fn written(arguments: &[OsString]) -> Vec<String> {
         arguments
             .iter()
@@ -170,10 +176,10 @@ mod tests {
 
     #[test]
     fn reads_only_the_segments_own_stretch_of_the_text_track() {
-        let plan = plan(1);
+        let stretch = stretch(120.0, 240.0);
 
         let arguments = written(&conversion_arguments(
-            &plan,
+            &stretch,
             Path::new("/cache/cues.vtt"),
             None,
         ));
@@ -186,10 +192,10 @@ mod tests {
 
     #[test]
     fn reads_a_text_track_in_the_encoding_it_is_given() {
-        let plan = plan(0);
+        let stretch = stretch(0.0, 120.0);
 
         let arguments = written(&conversion_arguments(
-            &plan,
+            &stretch,
             Path::new("/cache/cues.vtt"),
             Some(FALLBACK_CHARSET),
         ));
@@ -208,7 +214,7 @@ mod tests {
     fn writes_the_cues_under_the_timestamp_map() {
         let converted = "WEBVTT\n\n00:02.250 --> 00:05.500\nThis blade has a dark past.\n";
 
-        let segment = webvtt_segment(converted);
+        let segment = webvtt_segment(converted, 10.0);
 
         assert_eq!(
             segment,
@@ -219,7 +225,7 @@ mod tests {
 
     #[test]
     fn writes_a_segment_without_cues_for_a_stretch_without_any() {
-        let segment = webvtt_segment("WEBVTT\n");
+        let segment = webvtt_segment("WEBVTT\n", 10.0);
 
         assert_eq!(
             segment,

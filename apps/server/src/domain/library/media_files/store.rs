@@ -7,6 +7,7 @@
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    path::{Path, PathBuf},
     time::Duration,
 };
 
@@ -23,11 +24,64 @@ use crate::{
     db::{Pool, Transaction},
     domain::{
         contents::{ContentId, MediaId, MediaType, matching::MatchedPart},
-        library::tracks::{HdrFormat, TextTrack, VideoContents},
+        library::tracks::{
+            self, AudioTrack, HdrFormat, Keyframe, TextTrack, TrackId, VideoContents, VideoTrack,
+        },
         requests,
-        sources::SourceId,
+        sources::{self, SourceId},
     },
 };
+
+/// A Media File's video as the Library saved it: where it sits on disk, how long it plays, its
+/// Keyframes and tracks, and its Content's original language.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SavedVideo {
+    /// Where it is on disk: its Source's folder and its path
+    pub path: PathBuf,
+    pub duration: Duration,
+    /// The whole file's, in bits per second
+    pub bit_rate: i64,
+    /// Those of its Default Video Track, in order
+    pub keyframes: Vec<Keyframe>,
+    /// The Default Video Track, the one the Player plays
+    pub video_track: SavedVideoTrack,
+    /// In the order the file holds them
+    pub audio_tracks: Vec<SavedAudioTrack>,
+    /// Those in the video first, then those of its Subtitle Files
+    pub text_tracks: Vec<SavedTextTrack>,
+    /// The language its Content was made in, as an ISO 639-1 code, if matched
+    pub original_language: Option<String>,
+}
+
+/// A Video Track saved in the Library, with the ID an import gave it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SavedVideoTrack {
+    pub id: TrackId,
+    pub track: VideoTrack,
+}
+
+impl AsRef<VideoTrack> for SavedVideoTrack {
+    fn as_ref(&self) -> &VideoTrack {
+        &self.track
+    }
+}
+
+/// An Audio Track saved in the Library, with the ID an import gave it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SavedAudioTrack {
+    pub id: TrackId,
+    pub track: AudioTrack,
+}
+
+/// A Text Track saved in the Library, with its ID and the file on disk it lives in: the Media
+/// File's video, or one of its Subtitle Files.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SavedTextTrack {
+    pub id: TrackId,
+    /// The video, or the Subtitle File under the Source's folder
+    pub path: PathBuf,
+    pub track: TextTrack,
+}
 
 /// The reason a match by hand failed.
 #[derive(Debug, thiserror::Error)]
@@ -1225,4 +1279,215 @@ async fn insert_text_tracks(
     .context("failed to save the Text Tracks")?;
 
     Ok(())
+}
+
+/// Returns the Media File's saved video, with its path on disk, Keyframes and tracks, or None when
+/// there's no such Media File, when it's an ebook or when it has no Video Track.
+#[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
+pub async fn get_video(
+    db: &Pool,
+    media_file_id: MediaFileId,
+) -> anyhow::Result<Option<SavedVideo>> {
+    let mut transaction = db.begin().await.context("failed to start a transaction")?;
+    sqlx::query!("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        .with_operation("SET", "transaction")
+        .execute(&mut transaction)
+        .await
+        .context("failed to take a snapshot of the Media File's video")?;
+
+    let file = sqlx::query!(
+        r#"
+        SELECT f.source_id, f.path,
+            extract(epoch FROM f.duration)::double precision AS "duration!",
+            f.bit_rate AS "bit_rate!", f.keyframe_times AS "keyframe_times!",
+            f.keyframe_bytes AS "keyframe_bytes!", content.original_language
+        FROM media_files f
+        -- The Content of its first Part, as a file holds Parts of one Content
+        LEFT JOIN LATERAL (
+            SELECT c.original_language
+            FROM media_file_parts fp
+            JOIN media_parts p ON p.id = fp.media_part_id
+            JOIN media m ON m.id = p.media_id
+            JOIN contents c ON c.id = m.content_id
+            WHERE fp.media_file_id = f.id
+            ORDER BY p.number, p.id
+            LIMIT 1
+        ) content ON true
+        WHERE f.id = $1 AND f.duration IS NOT NULL
+        "#,
+        media_file_id as MediaFileId,
+    )
+    .with_operation("SELECT", "media_files")
+    .fetch_optional(&mut transaction)
+    .await
+    .context("failed to read the Media File's video")?;
+
+    let Some(file) = file else {
+        return Ok(None);
+    };
+    let Some(source) = sources::get_in(&mut transaction, file.source_id).await? else {
+        return Ok(None);
+    };
+    let video_tracks = read_video_tracks(&mut transaction, media_file_id).await?;
+    let Some(video_track) = tracks::default_video_track(&video_tracks).cloned() else {
+        return Ok(None);
+    };
+    let audio_tracks = read_audio_tracks(&mut transaction, media_file_id).await?;
+    let folder = Path::new(source.folder());
+    let video_path = folder.join(file.path);
+    let text_tracks =
+        read_text_tracks(&mut transaction, media_file_id, folder, &video_path).await?;
+    transaction
+        .commit()
+        .await
+        .context("failed to end the snapshot of the Media File's video")?;
+
+    let keyframes = file
+        .keyframe_times
+        .into_iter()
+        .zip(file.keyframe_bytes)
+        .map(|(time, bytes)| {
+            Ok(Keyframe {
+                time: Duration::try_from_secs_f64(time)
+                    .context("a Keyframe's time doesn't fit a Duration")?,
+                bytes: u64::try_from(bytes).context("a Keyframe's byte count can't be negative")?,
+            })
+        })
+        .collect::<anyhow::Result<Vec<_>>>()?;
+
+    Ok(Some(SavedVideo {
+        path: video_path,
+        duration: Duration::try_from_secs_f64(file.duration)
+            .context("a Media File's duration doesn't fit a Duration")?,
+        bit_rate: file.bit_rate,
+        keyframes,
+        video_track,
+        audio_tracks,
+        text_tracks,
+        original_language: file.original_language,
+    }))
+}
+
+/// Returns the Media File's Video Tracks, in the order its file holds them.
+async fn read_video_tracks(
+    transaction: &mut Transaction,
+    media_file_id: MediaFileId,
+) -> anyhow::Result<Vec<SavedVideoTrack>> {
+    let rows = sqlx::query!(
+        r#"
+        SELECT id, stream_index, codec, profile, level, width, height, frame_rate, bit_rate,
+            bit_depth, hdr_format, is_default
+        FROM video_tracks
+        WHERE media_file_id = $1
+        ORDER BY stream_index
+        "#,
+        media_file_id as MediaFileId,
+    )
+    .with_operation("SELECT", "video_tracks")
+    .fetch_all(&mut *transaction)
+    .await
+    .context("failed to read a Media File's Video Tracks")?;
+
+    Ok(rows
+        .into_iter()
+        .map(|row| SavedVideoTrack {
+            id: row.id,
+            track: VideoTrack {
+                stream_index: row.stream_index,
+                codec: row.codec,
+                profile: row.profile,
+                level: row.level,
+                width: row.width,
+                height: row.height,
+                frame_rate: row.frame_rate,
+                bit_rate: row.bit_rate,
+                bit_depth: row.bit_depth,
+                hdr_format: row.hdr_format,
+                is_default: row.is_default,
+            },
+        })
+        .collect())
+}
+
+/// Returns the Media File's Audio Tracks, in the order its file holds them.
+async fn read_audio_tracks(
+    transaction: &mut Transaction,
+    media_file_id: MediaFileId,
+) -> anyhow::Result<Vec<SavedAudioTrack>> {
+    let rows = sqlx::query!(
+        r#"
+        SELECT id, stream_index, codec, language, title, channels, is_default, is_commentary,
+            is_audio_description
+        FROM audio_tracks
+        WHERE media_file_id = $1
+        ORDER BY stream_index
+        "#,
+        media_file_id as MediaFileId,
+    )
+    .with_operation("SELECT", "audio_tracks")
+    .fetch_all(&mut *transaction)
+    .await
+    .context("failed to read a Media File's Audio Tracks")?;
+
+    Ok(rows
+        .into_iter()
+        .map(|row| SavedAudioTrack {
+            id: row.id,
+            track: AudioTrack {
+                stream_index: row.stream_index,
+                codec: row.codec,
+                language: row.language,
+                title: row.title,
+                channels: row.channels,
+                is_default: row.is_default,
+                is_commentary: row.is_commentary,
+                is_audio_description: row.is_audio_description,
+            },
+        })
+        .collect())
+}
+
+/// Returns the Media File's Text Tracks, those in its video first, then those of its Subtitle
+/// Files, each with the file on disk it lives in: the video, or a Subtitle File under the Source's
+/// folder.
+async fn read_text_tracks(
+    transaction: &mut Transaction,
+    media_file_id: MediaFileId,
+    folder: &Path,
+    video: &Path,
+) -> anyhow::Result<Vec<SavedTextTrack>> {
+    let rows = sqlx::query!(
+        r#"
+        SELECT t.id, t.stream_index, t.codec, t.language, t.title, t.is_default, t.is_forced,
+            t.is_sdh, s.path AS "subtitle_file_path?"
+        FROM text_tracks t
+        LEFT JOIN subtitle_files s ON s.id = t.subtitle_file_id
+        WHERE t.media_file_id = $1
+        ORDER BY s.path NULLS FIRST, t.stream_index
+        "#,
+        media_file_id as MediaFileId,
+    )
+    .with_operation("SELECT", "text_tracks")
+    .fetch_all(&mut *transaction)
+    .await
+    .context("failed to read a Media File's Text Tracks")?;
+
+    Ok(rows
+        .into_iter()
+        .map(|row| SavedTextTrack {
+            id: row.id,
+            path: row
+                .subtitle_file_path
+                .map_or_else(|| video.to_path_buf(), |path| folder.join(path)),
+            track: TextTrack {
+                stream_index: row.stream_index,
+                codec: row.codec,
+                language: row.language,
+                title: row.title,
+                is_default: row.is_default,
+                is_forced: row.is_forced,
+                is_sdh: row.is_sdh,
+            },
+        })
+        .collect())
 }

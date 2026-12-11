@@ -4,6 +4,8 @@
 
 use std::time::Duration;
 
+use crate::domain::library::tracks::Keyframe;
+
 /// How long a segment lasts, before the next Keyframe rounds it up. Apple asks for about 6 seconds
 const TARGET_SEGMENT_SECONDS: f64 = 6.0;
 
@@ -32,14 +34,17 @@ pub(super) struct Segments {
 
 impl Segments {
     /// Returns where the video is cut, from the Keyframes of its Default Video Track.
-    pub(super) fn of_keyframes(keyframe_times: &[f64], duration: Duration) -> Self {
+    pub(super) fn of_keyframes(keyframes: &[Keyframe], duration: Duration) -> Self {
         let end = duration.as_secs_f64();
         // The video plays from its first Keyframe, which is its first frame in almost every file
-        let first = keyframe_times.first().copied().unwrap_or_default().max(0.0);
+        let first = keyframes
+            .first()
+            .map_or(0.0, |keyframe| keyframe.time.as_secs_f64());
         let mut starts = vec![first];
         let mut next_cut = TARGET_SEGMENT_SECONDS;
 
-        for &time in keyframe_times {
+        for keyframe in keyframes {
+            let time = keyframe.time.as_secs_f64();
             // A Keyframe past the end only comes from a duration the file understates
             if time >= next_cut && time > first && time < end {
                 starts.push(time);
@@ -122,8 +127,15 @@ impl Segments {
 mod tests {
     use super::*;
 
-    fn segments(keyframes: &[f64], duration_seconds: f64) -> Segments {
-        Segments::of_keyframes(keyframes, Duration::from_secs_f64(duration_seconds))
+    fn segments(keyframe_times: &[f64], duration_seconds: f64) -> Segments {
+        let keyframes: Vec<Keyframe> = keyframe_times
+            .iter()
+            .map(|&seconds| Keyframe {
+                time: Duration::from_secs_f64(seconds),
+                bytes: 0,
+            })
+            .collect();
+        Segments::of_keyframes(&keyframes, Duration::from_secs_f64(duration_seconds))
     }
 
     #[test]

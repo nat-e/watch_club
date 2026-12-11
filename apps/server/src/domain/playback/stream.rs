@@ -1,104 +1,47 @@
 //! One stream of a Media File: a Quality of its video, one of its Audio Tracks, or one of its Text
-//! Track Choices. It knows where it's cut, where its files are in the cache folder, and which runs
-//! are making more segments.
+//! Track Choices. It knows where it's cut, and the runs that make and read its cached files.
 //!
 //! Every viewer of the Media File shares its streams, whatever their language: a segment is made
 //! once, by the first player that asks for it.
 
-use std::{
-    path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
-    time::Duration,
-};
+use std::path::Path;
 
-use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use super::{
     StreamError, StreamFile,
-    observability::{self, SegmentSource, StreamKind},
+    observability::StreamKind,
     playlists,
     qualities::{VideoOutput, qualities},
-    runs::{Run, RunOutput, RunPlan, Wait},
+    runs::{Fmp4Output, RunOutput, RunTarget, StreamRuns},
     segments::Segments,
-    store::MediaFileVideo,
     stream_path::{self, StreamFileKind, StreamId},
+    tracks,
 };
-use crate::domain::library::media_files::MediaFileId;
+use crate::domain::library::media_files::{MediaFileId, SavedVideo};
 
-/// How long a request waits for the segment a run is making. Players give up first, and come back
-const SEGMENT_TIMEOUT: Duration = Duration::from_secs(60);
-
-/// How many runs a segment waits for before the request fails: one more after a run died
-const ATTEMPTS: u32 = 2;
-
-/// A stream the server is playing: what its files are made from, which it reads once, where they
-/// are in the cache folder, and the runs making its segments.
+/// A stream the server is playing: where it's cut, and the runs making its files.
 #[derive(Debug)]
 pub(super) struct PlayingStream {
-    media_file_id: MediaFileId,
     id: StreamId,
-    source: StreamSource,
-    /// Where its files are in the cache folder
-    folder: PathBuf,
-    /// Where its runs write before their segments are finished
-    runs_folder: PathBuf,
-    runs: StreamRuns,
-    /// Stops its runs when the server stops
-    shutdown: CancellationToken,
-}
-
-/// What a stream is made from: the file on disk, where it's cut, and what ffmpeg makes of it.
-#[derive(Debug)]
-pub(super) struct StreamSource {
-    /// The video, or the Subtitle File a Text Track is in
-    file: PathBuf,
-    /// The track's place among the file's streams
-    stream_index: i32,
-    output: RunOutput,
     segments: Segments,
+    runs: StreamRuns,
 }
 
-/// The runs making a stream's segments, which the server keeps while the Media File plays, so that
-/// requests for the segments one is making wait for it rather than starting another.
-#[derive(Debug, Default)]
-pub(super) struct StreamRuns(Mutex<Vec<Arc<Run>>>);
-
-impl StreamRuns {
-    /// Returns whether a run is still making segments of the stream.
-    fn is_running(&self) -> bool {
-        self.going().iter().any(|run| run.is_going())
-    }
-
-    /// Returns the run making the segment: the one already making it, else the one `start` gives,
-    /// which it keeps until that run ends.
-    fn making(&self, segment: usize, start: impl FnOnce() -> Arc<Run>) -> Arc<Run> {
-        let mut runs = self.going();
-        runs.retain(|run| run.is_going());
-        if let Some(run) = runs.iter().find(|run| run.makes(segment)) {
-            return Arc::clone(run);
-        }
-
-        let run = start();
-        runs.push(Arc::clone(&run));
-        run
-    }
-
-    /// Returns the runs. A panicking request leaves them whole, as a run only ever reports its own
-    /// progress, so a poisoned lock goes on serving.
-    fn going(&self) -> MutexGuard<'_, Vec<Arc<Run>>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-}
-
-impl StreamSource {
-    /// Returns what the stream of this Media File is made from, or None when it has no such track
-    /// or Quality, such as after an import read its file again.
-    pub(super) fn of(video: &MediaFileVideo, stream: StreamId) -> Option<Self> {
+impl PlayingStream {
+    /// Opens the stream of this Media File, or returns None when it has no such track or Quality,
+    /// such as after an import read its file again.
+    pub(super) fn open(
+        video: &SavedVideo,
+        media_file_id: MediaFileId,
+        id: StreamId,
+        streams_folder: &Path,
+        shutdown: CancellationToken,
+    ) -> Option<Self> {
         // Where the video is cut, which its audio shares and its subtitles are cut over
-        let video_segments = Segments::of_keyframes(&video.keyframe_times, video.duration);
+        let video_segments = Segments::of_keyframes(&video.keyframes, video.duration);
 
-        match stream {
+        let (file, stream_index, output, segments) = match id {
             StreamId::Video { track, quality } => {
                 if video.video_track.id != track {
                     return None;
@@ -107,68 +50,59 @@ impl StreamSource {
                     .into_iter()
                     .find(|played| played.name == quality)?;
                 let output = match played.video {
-                    VideoOutput::Copy => RunOutput::CopiedVideo {
-                        codec: video.video_track.codec.clone(),
+                    VideoOutput::Copy => Fmp4Output::CopiedVideo {
+                        codec: video.video_track.track.codec.clone(),
                     },
-                    VideoOutput::Encode(encoded) => RunOutput::EncodedVideo(encoded),
+                    VideoOutput::Encode(encoded) => Fmp4Output::EncodedVideo(encoded),
                 };
-                Some(Self {
-                    file: video.path.clone(),
-                    stream_index: video.video_track.stream_index,
-                    output,
-                    segments: video_segments,
-                })
+                (
+                    video.path.clone(),
+                    video.video_track.track.stream_index,
+                    RunOutput::Fmp4(output),
+                    video_segments,
+                )
             }
             StreamId::Audio { track } => {
                 let audio = video.audio_tracks.iter().find(|audio| audio.id == track)?;
-                Some(Self {
-                    file: video.path.clone(),
-                    stream_index: audio.stream_index,
-                    output: RunOutput::Audio,
-                    segments: video_segments,
-                })
+                (
+                    video.path.clone(),
+                    audio.track.stream_index,
+                    RunOutput::Fmp4(Fmp4Output::Audio),
+                    video_segments,
+                )
             }
             StreamId::Subtitles { track } => {
-                let text = video
-                    .text_track_choices
-                    .iter()
-                    .find(|text| text.id == track)?;
-                Some(Self {
-                    file: text.path.clone(),
-                    stream_index: text.stream_index,
-                    output: RunOutput::Subtitles,
-                    segments: Segments::of_subtitles(&video_segments),
-                })
+                let choices = tracks::text_track_choices(
+                    &video.text_tracks,
+                    video.original_language.as_deref(),
+                );
+                let text = choices.into_iter().find(|text| text.id == track)?;
+                (
+                    text.path.clone(),
+                    text.track.stream_index,
+                    RunOutput::Subtitles,
+                    Segments::of_subtitles(&video_segments),
+                )
             }
-        }
-    }
-}
+        };
 
-impl PlayingStream {
-    /// Returns the stream the server starts playing: what it's made from, where its files sit in
-    /// the cache folder, and where its runs write until their segments are finished.
-    pub(super) fn new(
-        media_file_id: MediaFileId,
-        id: StreamId,
-        source: StreamSource,
-        folder: PathBuf,
-        runs_folder: PathBuf,
-        shutdown: CancellationToken,
-    ) -> Self {
-        Self {
+        let runs = StreamRuns::new(RunTarget {
             media_file_id,
-            id,
-            source,
-            folder,
-            runs_folder,
-            runs: StreamRuns::default(),
+            file,
+            stream_index,
+            output,
+            segments: segments.clone(),
+            runs_folder: stream_path::runs_folder(streams_folder),
+            stream_folder: stream_path::stream_folder(streams_folder, media_file_id, id),
             shutdown,
-        }
+        });
+
+        Some(Self { id, segments, runs })
     }
 
     /// Returns what it makes, which its traces and metrics name.
     pub(super) fn kind(&self) -> StreamKind {
-        self.source.output.kind()
+        self.runs.kind()
     }
 
     /// Returns whether a run is still making its segments, which says that its Media File is still
@@ -187,7 +121,7 @@ impl PlayingStream {
         match file {
             StreamFileKind::Playlist => Ok(StreamFile::playlist(playlists::media_playlist(
                 self.id,
-                &self.source.segments,
+                &self.segments,
                 stream_token,
             ))),
             StreamFileKind::Header => self.get_or_make_header().await,
@@ -198,81 +132,21 @@ impl PlayingStream {
     /// Returns the header the stream's segments need, which a short ffmpeg run writes when no run
     /// has written it yet.
     async fn get_or_make_header(&self) -> Result<StreamFile, StreamError> {
-        let path = stream_path::header_path(&self.folder);
-        if let Some(header) = read_file(&path).await? {
-            return Ok(StreamFile::header(header));
-        }
-
-        // Every run writes the same header, so this one reads from the stream's first segment
-        Run::make_header(self.plan(0))
-            .await
-            .map_err(StreamError::Internal)?;
-        let header = read_file(&path)
+        let header = self
+            .runs
+            .get_or_make_header()
             .await?
-            .ok_or_else(|| StreamError::Internal(anyhow::anyhow!("ffmpeg wrote no header")))?;
+            .ok_or(StreamError::NotFound)?;
         Ok(StreamFile::header(header))
     }
 
-    /// Returns the segment, from the cache folder or from the run that makes it: the one already
-    /// making it, else a new one that starts one segment earlier.
+    /// Returns the segment, from the cache folder or from the run that makes it.
     async fn get_or_make_segment(&self, number: usize) -> Result<StreamFile, StreamError> {
-        if number >= self.source.segments.count() {
+        if number >= self.segments.count() {
             return Err(StreamError::NotFound);
         }
-        let asked_at = Instant::now();
-        let format = self.id.format();
-        let path = stream_path::segment_path(format, &self.folder, number);
 
-        if let Some(segment) = read_file(&path).await? {
-            observability::segment_served(self.kind(), SegmentSource::Cache, asked_at.elapsed());
-            return Ok(StreamFile::segment(segment, format));
-        }
-
-        for _ in 0..ATTEMPTS {
-            let run = self.runs.making(number, || Run::start(self.plan(number)));
-            match run.wait_for(number, SEGMENT_TIMEOUT).await {
-                Wait::Made | Wait::RunEnded => {}
-                Wait::TimedOut => break,
-            }
-            if let Some(segment) = read_file(&path).await? {
-                observability::segment_served(self.kind(), SegmentSource::Run, asked_at.elapsed());
-                return Ok(StreamFile::segment(segment, format));
-            }
-        }
-
-        Err(StreamError::Internal(anyhow::anyhow!(
-            "no ffmpeg run made the segment {number} of a {} stream",
-            self.kind().name(),
-        )))
-    }
-
-    /// Returns what a run that makes this segment does: it starts one segment earlier, unless the
-    /// stream starts there, and stops after about 2 minutes of video. A subtitle run makes its one
-    /// segment.
-    fn plan(&self, segment: usize) -> RunPlan {
-        RunPlan {
-            media_file_id: self.media_file_id,
-            file: self.source.file.clone(),
-            stream_index: self.source.stream_index,
-            output: self.source.output.clone(),
-            format: self.id.format(),
-            segments: self.source.segments.clone(),
-            segment,
-            runs_folder: self.runs_folder.clone(),
-            stream_folder: self.folder.clone(),
-            shutdown: self.shutdown.clone(),
-        }
-    }
-}
-
-/// Reads a file of the cache folder, or returns None when it isn't there, such as a segment no run
-/// has made or that the cleanup deleted.
-async fn read_file(path: &Path) -> Result<Option<Vec<u8>>, StreamError> {
-    match tokio::fs::read(path).await {
-        Ok(bytes) => Ok(Some(bytes)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(StreamError::Internal(
-            anyhow::Error::new(error).context(format!("failed to read {}", path.display())),
-        )),
+        let segment = self.runs.get_or_make_segment(number).await?;
+        Ok(StreamFile::segment(segment, self.id.format()))
     }
 }

@@ -20,7 +20,10 @@ mod stream_path;
 mod streams;
 mod tracks;
 
-use std::collections::BTreeSet;
+use std::{
+    cmp::Reverse,
+    collections::{BTreeSet, HashMap},
+};
 
 use anyhow::Context;
 use serde::Serialize;
@@ -33,23 +36,21 @@ use crate::{
     domain::{
         accounts::preferences::{Locale, UserPreferences},
         contents::{ContentId, ExternalContentId, MediaId},
-        library::media_files::MediaFileId,
+        library::media_files::{self, MediaFileId},
     },
 };
 
 /// What the Player plays for a Media: its Media Files in order, and the TV Show Episodes around it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Playback {
     pub content: PlaybackContent,
     pub media: PlaybackMedia,
     /// Each Part of the Media once, in watching order
     pub media_files: Vec<PlaybackMediaFile>,
     /// The TV Show Episode in the Library before it, which Previous goes to
-    #[schema(required = true)]
     pub previous_media_id: Option<MediaId>,
     /// The next TV Show Episode in the Library that its Media Files don't hold, which Next and the
     /// end of its last Media File go to
-    #[schema(required = true)]
     pub next_media_id: Option<MediaId>,
 }
 
@@ -77,7 +78,7 @@ pub struct PlaybackMedia {
 }
 
 /// A Media File the Player plays, with the Parts of the Media it holds.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlaybackMediaFile {
     pub media_file_id: MediaFileId,
     /// In watching order
@@ -209,7 +210,7 @@ pub async fn get_master_playlist(
     preferences: &UserPreferences,
     stream_token: &str,
 ) -> Result<StreamFile, StreamError> {
-    let video = store::read_media_file_video(db, media_file_id)
+    let video = media_files::get_video(db, media_file_id)
         .await?
         .ok_or(StreamError::NotFound)?;
     let qualities = qualities(&video);
@@ -224,18 +225,34 @@ pub async fn get_master_playlist(
 
 /// Returns the Media Files the Player plays, in watching order, each Part of the Media once: for
 /// each Part not held by a file already playing, the copy holding the most of its Parts, then the
-/// oldest, which the database reads in that order.
+/// oldest.
 fn media_files_to_play(held_parts: &[HeldPartRow]) -> Vec<PlaybackMediaFile> {
+    let mut parts_held: HashMap<MediaFileId, usize> = HashMap::new();
+    for part in held_parts {
+        *parts_held.entry(part.media_file_id).or_default() += 1;
+    }
+
+    let mut ordered: Vec<&HeldPartRow> = held_parts.iter().collect();
+    ordered.sort_by_key(|part| {
+        (
+            part.part_number,
+            Reverse(parts_held[&part.media_file_id]),
+            part.media_file_id,
+        )
+    });
+
     let mut media_files: Vec<PlaybackMediaFile> = Vec::new();
     let mut parts_played: BTreeSet<i32> = BTreeSet::new();
 
-    for part in held_parts {
+    for part in &ordered {
         if parts_played.contains(&part.part_number) {
             continue;
         }
-        // The first file of a Part is the one to play, and it holds every Part it shares with it
-        let file_parts: Vec<&HeldPartRow> = held_parts
+        // The first file of a Part is the one to play, and it holds every Part it shares with it,
+        // already in watching order
+        let file_parts: Vec<&HeldPartRow> = ordered
             .iter()
+            .copied()
             .filter(|other| other.media_file_id == part.media_file_id)
             .collect();
         parts_played.extend(file_parts.iter().map(|part| part.part_number));
@@ -261,9 +278,13 @@ mod tests {
 
     use super::*;
 
+    fn id(media_file: u128) -> MediaFileId {
+        MediaFileId::from_bytes(*Uuid::from_u128(media_file).as_bytes())
+    }
+
     fn held(media_file: u128, part_number: i32) -> HeldPartRow {
         HeldPartRow {
-            media_file_id: MediaFileId::from_bytes(*Uuid::from_u128(media_file).as_bytes()),
+            media_file_id: id(media_file),
             part_number,
             part_name: None,
         }
@@ -297,10 +318,38 @@ mod tests {
         let media_files = media_files_to_play(&parts);
 
         assert_eq!(media_files.len(), 2);
-        assert_eq!(
-            media_files[0].media_file_id.to_string(),
-            Uuid::from_u128(1).to_string()
-        );
+        assert_eq!(media_files[0].media_file_id, id(1));
         assert_eq!(media_files[1].parts[0].number, 2);
+    }
+
+    #[test]
+    fn picks_the_file_holding_the_most_parts_then_the_oldest_from_unsorted_rows() {
+        // Unsorted: Part 2 before Part 1, a newer single-Part file before an older one, and a
+        // newer two-Part file (id 5) after an older single-Part file (id 1)
+        let parts = [
+            held(4, 2),
+            held(5, 2),
+            held(3, 1),
+            held(1, 1),
+            held(5, 1),
+            // Part 3 has two copies of one Part each: the older (id 2) must win over the newer (id 6)
+            held(6, 3),
+            held(2, 3),
+        ];
+
+        let media_files = media_files_to_play(&parts);
+
+        assert_eq!(media_files.len(), 2);
+        assert_eq!(media_files[0].media_file_id, id(5));
+        assert_eq!(
+            media_files[0]
+                .parts
+                .iter()
+                .map(|part| part.number)
+                .collect::<Vec<_>>(),
+            [1, 2],
+        );
+        assert_eq!(media_files[1].media_file_id, id(2));
+        assert_eq!(media_files[1].parts[0].number, 3);
     }
 }

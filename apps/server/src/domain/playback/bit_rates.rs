@@ -9,6 +9,7 @@
 use std::{ops::Add, time::Duration};
 
 use super::segments::Segments;
+use crate::domain::library::tracks::Keyframe;
 
 /// The shortest and longest run of segments the peak is measured over, as a share of the target
 /// duration: what RFC 8216 asks `BANDWIDTH` to state, and about what a player downloads before it
@@ -61,17 +62,13 @@ impl Add for BitRates {
 ///
 /// A Matroska file's bytes are an estimate, which counts the other tracks in when the file doesn't
 /// state what they take, so its Original can look heavier than it is.
-pub(super) fn of_original(
-    keyframe_times: &[f64],
-    keyframe_bytes: &[i64],
-    duration: Duration,
-) -> Option<BitRates> {
-    let segments = Segments::of_keyframes(keyframe_times, duration);
-    let bytes = segment_bytes(&segments, keyframe_times, keyframe_bytes);
+pub(super) fn of_original(keyframes: &[Keyframe], duration: Duration) -> Option<BitRates> {
+    let segments = Segments::of_keyframes(keyframes, duration);
+    let bytes = segment_bytes(&segments, keyframes);
 
-    let total: i64 = bytes.iter().sum();
+    let total: u64 = bytes.iter().copied().fold(0_u64, u64::saturating_add);
     let seconds = duration.as_secs_f64();
-    if total <= 0 || seconds <= 0.0 {
+    if total == 0 || seconds <= 0.0 {
         return None;
     }
 
@@ -84,24 +81,20 @@ pub(super) fn of_original(
 }
 
 /// Returns how many bytes of video each segment holds, from the Keyframes that play in it.
-fn segment_bytes(segments: &Segments, keyframe_times: &[f64], keyframe_bytes: &[i64]) -> Vec<i64> {
-    let mut keyframes = keyframe_times
-        .iter()
-        .copied()
-        .zip(keyframe_bytes.iter().copied())
-        .peekable();
+fn segment_bytes(segments: &Segments, keyframes: &[Keyframe]) -> Vec<u64> {
+    let mut keyframes = keyframes.iter().peekable();
     let mut bytes = Vec::with_capacity(segments.count());
 
     for number in 0..segments.count() {
         // The Keyframes before the next segment starts, and in the last segment every one left,
         // such as a Keyframe past a duration its file understates
         let next_segment_starts = segments.start(number + 1);
-        let mut held = 0_i64;
-        while let Some(&(time, keyframe)) = keyframes.peek() {
-            if next_segment_starts.is_some_and(|start| time >= start) {
+        let mut held = 0_u64;
+        while let Some(&keyframe) = keyframes.peek() {
+            if next_segment_starts.is_some_and(|start| keyframe.time.as_secs_f64() >= start) {
                 break;
             }
-            held = held.saturating_add(keyframe);
+            held = held.saturating_add(keyframe.bytes);
             keyframes.next();
         }
 
@@ -117,13 +110,13 @@ fn segment_bytes(segments: &Segments, keyframe_times: &[f64], keyframe_bytes: &[
     clippy::cast_precision_loss,
     reason = "a target duration is seconds, which an f64 counts exactly"
 )]
-fn peak_bit_rate(segments: &Segments, segment_bytes: &[i64]) -> Option<i64> {
+fn peak_bit_rate(segments: &Segments, segment_bytes: &[u64]) -> Option<i64> {
     let target_duration = segments.target_duration() as f64;
     let mut peak: Option<i64> = None;
 
     for first in 0..segments.count() {
         let run_starts = segments.start(first).unwrap_or_default();
-        let mut bytes = 0_i64;
+        let mut bytes = 0_u64;
 
         for (number, segment) in segment_bytes.iter().enumerate().skip(first) {
             bytes = bytes.saturating_add(*segment);
@@ -146,7 +139,7 @@ fn peak_bit_rate(segments: &Segments, segment_bytes: &[i64]) -> Option<i64> {
     clippy::cast_possible_truncation,
     reason = "a film's bytes and bit rate are far short of what an f64 counts exactly"
 )]
-fn bits_per_second(bytes: i64, seconds: f64) -> i64 {
+fn bits_per_second(bytes: u64, seconds: f64) -> i64 {
     ((bytes as f64) * 8.0 / seconds).round() as i64
 }
 
@@ -155,18 +148,27 @@ mod tests {
     use super::*;
 
     /// A Keyframe every 6 seconds, so that each one is a segment of its own.
-    fn every_six_seconds(bytes: &[i64]) -> (Vec<f64>, Duration) {
-        let count = u32::try_from(bytes.len()).unwrap();
-        let times = (0..count).map(|number| f64::from(number) * 6.0).collect();
-        (times, Duration::from_secs(u64::from(count) * 6))
+    fn every_six_seconds(bytes: &[u64]) -> (Vec<Keyframe>, Duration) {
+        let keyframes = bytes
+            .iter()
+            .enumerate()
+            .map(|(number, &bytes)| Keyframe {
+                time: Duration::from_secs(u64::try_from(number).unwrap() * 6),
+                bytes,
+            })
+            .collect();
+        (
+            keyframes,
+            Duration::from_secs(u64::try_from(bytes.len()).unwrap() * 6),
+        )
     }
 
     #[test]
     fn averages_the_video_over_its_duration() {
         let bytes = vec![750_000; 10];
-        let (times, duration) = every_six_seconds(&bytes);
+        let (keyframes, duration) = every_six_seconds(&bytes);
 
-        let measured = of_original(&times, &bytes, duration).unwrap();
+        let measured = of_original(&keyframes, duration).unwrap();
 
         // 750 kB every 6 seconds is a megabit a second
         assert_eq!(measured.average, 1_000_000);
@@ -177,9 +179,9 @@ mod tests {
         // A burst in the middle, three times what the rest of the film takes
         let mut bytes = vec![750_000; 10];
         bytes[5] = 2_250_000;
-        let (times, duration) = every_six_seconds(&bytes);
+        let (keyframes, duration) = every_six_seconds(&bytes);
 
-        let measured = of_original(&times, &bytes, duration).unwrap();
+        let measured = of_original(&keyframes, duration).unwrap();
 
         assert_eq!(measured.peak, 3_000_000);
         assert!(measured.average < measured.peak, "{measured:?}");
@@ -188,10 +190,15 @@ mod tests {
     #[test]
     fn counts_every_keyframe_of_a_segment() {
         // Three Keyframes a segment: the cuts only fall on those every 6 seconds
-        let times = vec![0.0, 2.0, 4.0, 6.0, 8.0, 10.0];
-        let bytes = vec![250_000; 6];
+        let keyframes: Vec<Keyframe> = [0, 2, 4, 6, 8, 10]
+            .into_iter()
+            .map(|seconds| Keyframe {
+                time: Duration::from_secs(seconds),
+                bytes: 250_000,
+            })
+            .collect();
 
-        let measured = of_original(&times, &bytes, Duration::from_secs(12)).unwrap();
+        let measured = of_original(&keyframes, Duration::from_secs(12)).unwrap();
 
         assert_eq!(measured.average, 1_000_000);
         assert_eq!(measured.peak, 1_000_000);
@@ -199,10 +206,12 @@ mod tests {
 
     #[test]
     fn measures_a_video_shorter_than_a_run_from_its_average() {
-        let times = vec![0.0];
-        let bytes = vec![250_000];
+        let keyframes = [Keyframe {
+            time: Duration::ZERO,
+            bytes: 250_000,
+        }];
 
-        let measured = of_original(&times, &bytes, Duration::from_secs(2)).unwrap();
+        let measured = of_original(&keyframes, Duration::from_secs(2)).unwrap();
 
         assert_eq!(measured.peak, measured.average);
         assert_eq!(measured.average, 1_000_000);
@@ -211,19 +220,31 @@ mod tests {
     #[test]
     fn measures_nothing_from_a_video_without_bytes() {
         let bytes = vec![0; 4];
-        let (times, duration) = every_six_seconds(&bytes);
+        let (keyframes, duration) = every_six_seconds(&bytes);
 
-        assert_eq!(of_original(&times, &bytes, duration), None);
-        assert_eq!(of_original(&[], &[], duration), None);
+        assert_eq!(of_original(&keyframes, duration), None);
+        assert_eq!(of_original(&[], duration), None);
     }
 
     #[test]
     fn counts_the_bytes_past_a_duration_a_file_understates() {
         // Its last Keyframe starts after the duration its file states, so no segment starts there
-        let times = vec![0.0, 6.0, 12.5];
-        let bytes = vec![750_000, 750_000, 750_000];
+        let keyframes = [
+            Keyframe {
+                time: Duration::from_secs(0),
+                bytes: 750_000,
+            },
+            Keyframe {
+                time: Duration::from_secs(6),
+                bytes: 750_000,
+            },
+            Keyframe {
+                time: Duration::from_secs_f64(12.5),
+                bytes: 750_000,
+            },
+        ];
 
-        let measured = of_original(&times, &bytes, Duration::from_secs(12)).unwrap();
+        let measured = of_original(&keyframes, Duration::from_secs(12)).unwrap();
 
         assert_eq!(measured.average, 1_500_000);
     }
