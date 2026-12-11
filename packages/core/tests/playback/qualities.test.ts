@@ -4,6 +4,7 @@ import {
   formatAutoQualityLabel,
   formatQualityLabel,
   isOriginalQualityUrl,
+  orderQualityOptions,
   type QualityLabels,
   type StreamQualityLevel,
 } from '../../src/playback/qualities';
@@ -15,10 +16,11 @@ const LABELS: QualityLabels = {
   autoWithHeight: height => `Auto (${height}p)`,
 };
 
-function level(name: string, height: number): StreamQualityLevel {
+function level(name: string, height: number, bitrate?: number): StreamQualityLevel {
   return {
     url: `http://localhost:5000/api/media-files/file-1/stream/video/track-1/${name}.m3u8?token=abc`,
     height,
+    bitrate,
   };
 }
 
@@ -82,6 +84,40 @@ describe('duplicateQualityIndices', () => {
     const levels = [level('720p', 720), level('original', 720), level('720p', 720)];
 
     expect(duplicateQualityIndices(levels)).toEqual([2, 0]);
+  });
+});
+
+describe('orderQualityOptions', () => {
+  it('keeps Auto first and sorts renditions from highest height to lowest', () => {
+    const options = [{value: 'auto'}, {value: '0'}, {value: '1'}, {value: '2'}];
+    const levelsById = new Map<string, StreamQualityLevel>([
+      ['0', level('480p', 480, 1_000_000)],
+      ['1', level('720p', 720, 2_200_000)],
+      ['2', level('original', 1080, 5_000_000)],
+    ]);
+
+    expect(orderQualityOptions(options, levelsById).map(option => option.value)).toEqual([
+      'auto',
+      '2',
+      '1',
+      '0',
+    ]);
+  });
+
+  it('places the Original ahead of another level at the same height, then higher bitrate first', () => {
+    const options = [{value: 'auto'}, {value: '0'}, {value: '1'}, {value: '2'}];
+    const levelsById = new Map<string, StreamQualityLevel>([
+      ['0', level('720p', 720, 1_500_000)],
+      ['1', level('720p', 720, 2_500_000)],
+      ['2', level('original', 720, 900_000)],
+    ]);
+
+    expect(orderQualityOptions(options, levelsById).map(option => option.value)).toEqual([
+      'auto',
+      '2',
+      '1',
+      '0',
+    ]);
   });
 });
 

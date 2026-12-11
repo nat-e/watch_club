@@ -9,6 +9,8 @@ export interface StreamQualityLevel {
   url?: string;
   /** The video's height in pixels, such as 720 */
   height?: number;
+  /** The level's peak bandwidth in bits per second, used only to break ties at the same height */
+  bitrate?: number;
 }
 
 /** Localized formatters for Quality menu labels. */
@@ -66,6 +68,39 @@ export function duplicateQualityIndices(levels: readonly StreamQualityLevel[]): 
     }
   }
   return indices;
+}
+
+/**
+ * Returns the Quality menu options ordered with Auto first, then highest height to lowest (with
+ * the Original before any same-height level, and higher bitrates first on a tie). hls.js stores
+ * levels in ascending bitrate order, which would otherwise show 480p above 1080p.
+ */
+export function orderQualityOptions<Option extends {value: string}>(
+  options: readonly Option[],
+  levelsById: ReadonlyMap<string, StreamQualityLevel>,
+): Option[] {
+  const autoOptions = options.filter(option => option.value === 'auto');
+  const renditionOptions = options.filter(option => option.value !== 'auto');
+
+  renditionOptions.sort((left, right) => {
+    const leftLevel = levelsById.get(left.value);
+    const rightLevel = levelsById.get(right.value);
+
+    const heightDiff = (rightLevel?.height ?? 0) - (leftLevel?.height ?? 0);
+    if (heightDiff !== 0) {
+      return heightDiff;
+    }
+
+    const leftIsOriginal = leftLevel?.url !== undefined && isOriginalQualityUrl(leftLevel.url);
+    const rightIsOriginal = rightLevel?.url !== undefined && isOriginalQualityUrl(rightLevel.url);
+    if (leftIsOriginal !== rightIsOriginal) {
+      return rightIsOriginal ? 1 : -1;
+    }
+
+    return (rightLevel?.bitrate ?? 0) - (leftLevel?.bitrate ?? 0);
+  });
+
+  return [...autoOptions, ...renditionOptions];
 }
 
 /**
