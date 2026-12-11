@@ -3,12 +3,11 @@ import {TimeSlider} from '@videojs/react';
 /**
  * The Player's seek bar: displays progress and buffered range, scrubs smoothly while dragging,
  * and shows the timestamp under the pointer.
- *
- * Each seek makes the server encode a new segment, so `changeThrottle` uses the largest browser
- * timer delay (2^31 - 1 ms) to keep a drag to at most two seeks — on press and on release — while
- * the fill and thumb follow the pointer continuously.
  */
 export function SeekBar() {
+  // Each seek makes the server encode a new segment, so changeThrottle uses the largest browser
+  // timer delay (2^31 - 1 ms) to keep a drag to at most two seeks — on press and on release —
+  // while the fill and thumb follow the pointer continuously.
   return (
     <TimeSlider.Root
       step={10}

@@ -137,6 +137,7 @@ export default {
     autoWithHeight: 'Auto ({{height}}p)',
     original: 'Original',
     originalWithHeight: 'Original ({{height}}p)',
+    playTarget: 'Lire {{name}}',
     quality: 'Qualité',
     settings: 'Paramètres',
     subtitles: 'Sous-titres',

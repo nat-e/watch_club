@@ -134,6 +134,7 @@ export default {
     autoWithHeight: 'Auto ({{height}}p)',
     original: 'Original',
     originalWithHeight: 'Original ({{height}}p)',
+    playTarget: 'Play {{name}}',
     quality: 'Quality',
     settings: 'Settings',
     subtitles: 'Subtitles',

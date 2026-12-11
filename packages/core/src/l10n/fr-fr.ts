@@ -228,7 +228,6 @@ export default {
     notFound: "On n'a pas trouvé cette vidéo.",
     part: 'Partie {{number}}',
     playFailed: "On n'a pas pu lire cette vidéo. Réessaie dans un instant.",
-    playTarget: 'Lire {{name}}',
   },
   playlists: {
     accessFor: 'Accès de {{name}}',

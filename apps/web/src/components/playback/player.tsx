@@ -1,16 +1,4 @@
-import {
-  BufferingIndicator,
-  Container,
-  Controls,
-  Gesture,
-  Hotkey,
-  PlayButton,
-  SeekButton,
-  StatusAnnouncer,
-  selectError,
-  Time,
-  usePlayer,
-} from '@videojs/react';
+import * as videojs from '@videojs/react';
 import {I18nProvider} from '@videojs/react/i18n';
 import {type HlsJsAdapter, HlsJsVideo} from '@videojs/react/media/hlsjs-video';
 import {VideoPlayer} from '@videojs/react/video';
@@ -22,21 +10,12 @@ import {
 import {duplicateQualityIndices} from '@watchclub/core/playback/qualities';
 import {cn} from 'cn';
 import Hls from 'hls.js';
-import {
-  ArrowLeftIcon,
-  LoaderCircleIcon,
-  PauseIcon,
-  PlayIcon,
-  RotateCcwIcon,
-  RotateCwIcon,
-  SkipBackIcon,
-  SkipForwardIcon,
-} from 'lucide-react';
-import {useEffect, useState} from 'react';
+import * as icons from 'lucide-react';
+import {type ReactNode, useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
+import {PLAYER_ICON_BUTTON_CLASS, PlayerTopBarActions} from '@/components/playback/menus';
+import {SeekBar} from '@/components/playback/seek-bar';
 import {Button} from '@/components/ui/button';
-import {PLAYER_ICON_BUTTON_CLASS, PlayerTopBarActions} from './menus';
-import {SeekBar} from './seek-bar';
 
 /**
  * The Player, where a User watches a Media: full-viewport HLS video, Phoenix-style auto-hiding
@@ -55,7 +34,6 @@ export function Player({
   /** Leaves the Player, such as when the Media ends */
   onClose: () => void;
 }) {
-  const {t} = useTranslation('core');
   const playback = usePlayerPlayback(mediaId, {openMedia: onOpenMedia, close: onClose});
 
   return (
@@ -74,21 +52,15 @@ export function Player({
         />
       ) : (
         <>
-          <header className="absolute inset-x-0 top-0 z-30 flex h-24 items-center gap-related px-related">
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label={t($ => $.core.controls.back)}
-              title={t($ => $.core.controls.back)}
-              className={PLAYER_ICON_BUTTON_CLASS}
-            >
-              <ArrowLeftIcon />
-            </button>
-            <PlayerHeading title={playback.title} subtitle={playback.subtitle} />
-          </header>
+          <PlayerHeader
+            title={playback.title}
+            subtitle={playback.subtitle}
+            onClose={onClose}
+            className="absolute inset-x-0 top-0 z-30"
+          />
 
           {playback.stream.status === 'failed' ? (
-            <p role="alert" className="px-group text-center text-sm text-white/70">
+            <p role="alert" className="max-w-panel px-group text-center text-sm text-white/70">
               {playback.stream.message}
             </p>
           ) : (
@@ -127,12 +99,30 @@ function Stream({
   const [adapter, setAdapter] = useState<HlsJsAdapter | null>(null);
   const renditionUrlsById = useStreamQualities(adapter);
 
+  if (retry.errorMessage !== null) {
+    // Replaces VideoPlayer so the Back button stays clickable and document hotkeys unmount
+    return (
+      <>
+        <PlayerHeader
+          title={title}
+          subtitle={subtitle}
+          onClose={onClose}
+          className="absolute inset-x-0 top-0 z-30"
+        />
+
+        <p role="alert" className="max-w-panel px-page text-center text-sm text-white/70">
+          {retry.errorMessage}
+        </p>
+      </>
+    );
+  }
+
   return (
     <div className="relative size-full">
       <I18nProvider locale={i18n.language}>
         <VideoPlayer key={retry.count}>
           {/* The browser draws captions raised by the footer's height while the controls show */}
-          <Container
+          <videojs.Container
             data-player-container=""
             className="@container/player group/player relative block size-full overflow-hidden bg-black focus-visible:-outline-offset-2 not-data-controls-visible:cursor-none [--media-caption-track-duration:150ms] data-controls-visible:[--media-caption-track-y:calc(--spacing(24)*-1)]"
           >
@@ -154,23 +144,23 @@ function Stream({
               onEnded={onEnded}
             />
 
-            <Gesture type="tap" action="togglePaused" pointer="mouse" />
-            <Gesture type="tap" action="toggleControls" pointer="touch" />
-            <Hotkey keys="k" action="togglePaused" target="document" />
-            <Hotkey keys="Space" action="togglePaused" target="document" />
-            <Hotkey keys="m" action="toggleMuted" target="document" />
-            <Hotkey keys="f" action="toggleFullscreen" target="document" />
-            <Hotkey keys="ArrowLeft" action="seekStep" value={-10} target="document" />
-            <Hotkey keys="ArrowRight" action="seekStep" value={10} target="document" />
+            <videojs.Gesture type="tap" action="togglePaused" pointer="mouse" />
+            <videojs.Gesture type="tap" action="toggleControls" pointer="touch" />
+            <videojs.Hotkey keys="k" action="togglePaused" target="document" />
+            <videojs.Hotkey keys="Space" action="togglePaused" target="document" />
+            <videojs.Hotkey keys="m" action="toggleMuted" target="document" />
+            <videojs.Hotkey keys="f" action="toggleFullscreen" target="document" />
+            <videojs.Hotkey keys="ArrowLeft" action="seekStep" value={-10} target="document" />
+            <videojs.Hotkey keys="ArrowRight" action="seekStep" value={10} target="document" />
 
-            <BufferingIndicator
+            <videojs.BufferingIndicator
               data-buffering-indicator=""
               className="pointer-events-none absolute inset-0 z-20 opacity-0 transition-opacity data-visible:opacity-100"
             >
               <PlayerLoader className="size-full" />
-            </BufferingIndicator>
+            </videojs.BufferingIndicator>
 
-            <StatusAnnouncer className="sr-only" />
+            <videojs.StatusAnnouncer className="sr-only" />
 
             <PlayerControls
               title={title}
@@ -180,20 +170,11 @@ function Stream({
               renditionUrlsById={renditionUrlsById}
               onClose={onClose}
             />
-          </Container>
+          </videojs.Container>
 
           <PlaybackErrors onError={retry.handleError} />
         </VideoPlayer>
       </I18nProvider>
-
-      {retry.errorMessage !== null ? (
-        <div
-          role="alert"
-          className="absolute inset-0 z-40 grid place-items-center bg-scrim px-page text-center"
-        >
-          <p className="max-w-panel text-sm text-white">{retry.errorMessage}</p>
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -307,57 +288,47 @@ function PlayerControls({
   renditionUrlsById: ReadonlyMap<string, string>;
   onClose: () => void;
 }) {
-  const {t} = useTranslation('core');
+  const {t} = useTranslation('web');
 
   return (
-    <Controls.Root>
-      <Controls.Group className="group/controls pointer-events-none absolute inset-0 z-30 flex flex-col justify-between bg-linear-to-t from-black/80 via-transparent to-black/80 opacity-0 transition-opacity has-focus-visible:opacity-100 data-visible:opacity-100">
-        <header
-          data-interactive=""
-          className="flex h-24 items-center gap-related px-related group-data-visible/controls:pointer-events-auto"
+    <videojs.Controls.Root>
+      <videojs.Controls.Group className="group/controls pointer-events-none absolute inset-0 z-30 flex flex-col justify-between bg-linear-to-t from-black/80 via-transparent to-black/80 opacity-0 transition-opacity has-focus-visible:opacity-100 data-visible:opacity-100">
+        <PlayerHeader
+          title={title}
+          subtitle={subtitle}
+          onClose={onClose}
+          className="group-data-visible/controls:pointer-events-auto"
         >
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t($ => $.core.controls.back)}
-            title={t($ => $.core.controls.back)}
-            className={PLAYER_ICON_BUTTON_CLASS}
-          >
-            <ArrowLeftIcon />
-          </button>
-
-          <PlayerHeading title={title} subtitle={subtitle} />
-
           <PlayerTopBarActions renditionUrlsById={renditionUrlsById} />
-        </header>
+        </PlayerHeader>
 
         <div className="pointer-events-none flex items-center justify-center">
           <div
             data-interactive=""
             className="flex items-center justify-center gap-related opacity-90 transition-opacity group-has-[[data-buffering-indicator][data-visible]]/player:pointer-events-none! group-has-[[data-buffering-indicator][data-visible]]/player:opacity-0 group-data-visible/controls:pointer-events-auto"
           >
-            <SeekButton
+            <videojs.SeekButton
               seconds={-10}
               className={cn(PLAYER_ICON_BUTTON_CLASS, 'relative size-20! sm:size-24!')}
             >
-              <RotateCcwIcon className="size-12! sm:size-16!" />
+              <icons.RotateCcwIcon className="size-12! sm:size-16!" />
               <span className="absolute mt-1 font-semibold text-xs">10</span>
-            </SeekButton>
+            </videojs.SeekButton>
 
-            <PlayButton
+            <videojs.PlayButton
               className={cn(PLAYER_ICON_BUTTON_CLASS, 'group/play relative size-24! sm:size-28!')}
             >
-              <PlayIcon className="hidden size-20! group-data-paused/play:block sm:size-24!" />
-              <PauseIcon className="size-20! group-data-paused/play:hidden sm:size-24!" />
-            </PlayButton>
+              <icons.PlayIcon className="hidden size-20! group-data-paused/play:block sm:size-24!" />
+              <icons.PauseIcon className="size-20! group-data-paused/play:hidden sm:size-24!" />
+            </videojs.PlayButton>
 
-            <SeekButton
+            <videojs.SeekButton
               seconds={10}
               className={cn(PLAYER_ICON_BUTTON_CLASS, 'relative size-20! sm:size-24!')}
             >
-              <RotateCwIcon className="size-12! sm:size-16!" />
+              <icons.RotateCwIcon className="size-12! sm:size-16!" />
               <span className="absolute mt-1 font-semibold text-xs">10</span>
-            </SeekButton>
+            </videojs.SeekButton>
           </div>
         </div>
 
@@ -367,40 +338,78 @@ function PlayerControls({
         >
           <SeekBar />
 
-          <div className="relative flex items-center justify-center">
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-related">
             {previous !== undefined ? (
               <Button
                 variant="secondary"
                 onClick={previous.play}
-                aria-label={t($ => $.core.player.playTarget, {name: previous.name})}
-                className="absolute left-0"
+                aria-label={t($ => $.web.player.playTarget, {name: previous.name})}
+                className="col-start-1 min-w-0 max-w-full justify-self-start"
               >
-                <SkipBackIcon />
-                {previous.name}
+                <icons.SkipBackIcon />
+                <span className="truncate">{previous.name}</span>
               </Button>
             ) : null}
 
-            <div className="flex items-center gap-tight text-sm text-white/90 tabular-nums has-data-unavailable:invisible">
-              <Time.Value type="current" />
+            <div className="col-start-2 flex items-center gap-tight text-sm text-white/90 tabular-nums has-data-unavailable:invisible">
+              <videojs.Time.Value type="current" />
               <span className="text-white/60">/</span>
-              <Time.Value type="duration" />
+              <videojs.Time.Value type="duration" />
             </div>
 
             {next !== undefined ? (
               <Button
                 variant="secondary"
                 onClick={next.play}
-                aria-label={t($ => $.core.player.playTarget, {name: next.name})}
-                className="absolute right-0"
+                aria-label={t($ => $.web.player.playTarget, {name: next.name})}
+                className="col-start-3 min-w-0 max-w-full justify-self-end"
               >
-                <SkipForwardIcon />
-                {next.name}
+                <icons.SkipForwardIcon />
+                <span className="truncate">{next.name}</span>
               </Button>
             ) : null}
           </div>
         </footer>
-      </Controls.Group>
-    </Controls.Root>
+      </videojs.Controls.Group>
+    </videojs.Controls.Root>
+  );
+}
+
+/** The Player's top bar: Back button, title and optional subtitle, and optional right-hand actions. */
+function PlayerHeader({
+  title,
+  subtitle,
+  onClose,
+  className,
+  children,
+}: {
+  title: string;
+  subtitle: string | null;
+  onClose: () => void;
+  className?: string;
+  children?: ReactNode;
+}) {
+  const {t} = useTranslation('core');
+
+  return (
+    <header
+      data-interactive=""
+      className={cn('flex h-24 items-center gap-related px-related', className)}
+    >
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label={t($ => $.core.controls.back)}
+        title={t($ => $.core.controls.back)}
+        className={PLAYER_ICON_BUTTON_CLASS}
+      >
+        <icons.ArrowLeftIcon />
+      </button>
+
+      <PlayerHeading title={title} subtitle={subtitle} />
+
+      {children}
+    </header>
   );
 }
 
@@ -422,7 +431,7 @@ function PlayerLoader({className}: {className?: string}) {
       aria-hidden="true"
     >
       <div className="grid size-24 place-items-center rounded-full bg-black/60 backdrop-blur-sm">
-        <LoaderCircleIcon className="size-14 animate-spin text-white/90" />
+        <icons.LoaderCircleIcon className="size-14 animate-spin text-white/90" />
       </div>
     </div>
   );
@@ -430,7 +439,7 @@ function PlayerLoader({className}: {className?: string}) {
 
 /** The errors that stop the video, which the Player reloads the stream after, then gives up on. */
 function PlaybackErrors({onError}: {onError: () => void}) {
-  const error = usePlayer(selectError)?.error ?? null;
+  const error = videojs.usePlayer(videojs.selectError)?.error ?? null;
 
   useEffect(() => {
     if (error !== null) {
