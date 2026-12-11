@@ -69,8 +69,13 @@ const AUDIO_LOOK_BEHIND: f64 = 0.5;
 
 /// The options of the fMP4 segments: fragments that hold the file's own times, with headers that
 /// every run writes the same way, so that players join the segments of any two runs.
+///
+/// `flush_packets` writes a segment to disk before ffmpeg names it on its output. Without it,
+/// ffmpeg names a finished segment while its bytes are still in the muxer's buffer, and only
+/// writes them when it opens the next one: the server would move and serve a segment that holds
+/// nothing yet, and the run it stops on its last segment would never write that one at all.
 const MP4_OPTIONS: &str = "movflags=+frag_custom+delay_moov+default_base_moof+empty_moov+frag_discont\
-    :use_editlist=0:movie_timescale=1000:avoid_negative_ts=disabled";
+    :use_editlist=0:movie_timescale=1000:avoid_negative_ts=disabled:flush_packets=1";
 
 /// What one ffmpeg run makes: a stretch of one stream of a Media File.
 pub(super) struct RunPlan {
