@@ -181,9 +181,9 @@ export interface PlayOffer {
   /** The action and the Content's title, for a button that shows only its icon */
   labelWithTitle: string;
   /**
-   * The Media the Player opens, which the API names: a Movie's, or a TV Show's first Episode in
-   * the Library. Null for a Book, which Users read, and for the Content Types the Player doesn't
-   * play yet, so the button shows as disabled.
+   * The Media the Player opens, which the API names: a Movie's or a Sports Event's Media, or a TV
+   * Show's first Episode in the Library. Null for a Book, which Users read instead, so the button
+   * shows as disabled.
    */
   mediaId: string | null;
 }
