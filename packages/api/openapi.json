@@ -8753,7 +8753,7 @@
         "oneOf": [
           {
             "type": "object",
-            "description": "It has Media Files, and Play opens this Media: the first one in the Library in watching\norder, such as a TV Show's first Episode",
+            "description": "It has Media Files, and `media_id` is its first Media in the Library in watching order,\nsuch as a TV Show's first Episode: the Media that Play opens, for the Content Types the\napps play. A Book names its Ebook too, which Users read rather than play",
             "required": [
               "media_id",
               "kind"
