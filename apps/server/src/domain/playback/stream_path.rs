@@ -107,61 +107,47 @@ impl StreamPath {
     /// Reads the path of a stream file, such as `video/{track}/720p/12.m4s`, or returns None when
     /// no stream file has that path.
     pub(super) fn parse(path: &str) -> Option<Self> {
-        let parts: Vec<&str> = path.split('/').collect();
-        match parts.as_slice() {
-            ["video", track, playlist] => Some(Self {
-                stream: StreamId::Video {
-                    track: parse_track(track)?,
-                    quality: QualityName::parse(playlist.strip_suffix(".m3u8")?)?,
-                },
+        if let Some(playlist) = path.strip_suffix(".m3u8") {
+            let parts: Vec<&str> = playlist.split('/').collect();
+            return Some(Self {
+                stream: StreamId::parse(&parts)?,
                 file: StreamFileKind::Playlist,
-            }),
-            ["video", track, quality, file] => Some(Self {
-                stream: StreamId::Video {
-                    track: parse_track(track)?,
-                    quality: QualityName::parse(quality)?,
-                },
-                file: StreamFileKind::parse(file)?,
-            }),
-            ["audio", playlist] => Some(Self {
-                stream: StreamId::Audio {
-                    track: parse_track(playlist.strip_suffix(".m3u8")?)?,
-                },
-                file: StreamFileKind::Playlist,
-            }),
-            ["audio", track, file] => Some(Self {
-                stream: StreamId::Audio {
-                    track: parse_track(track)?,
-                },
-                file: StreamFileKind::parse(file)?,
-            }),
-            ["subtitles", playlist] => Some(Self {
-                stream: StreamId::Subtitles {
-                    track: parse_track(playlist.strip_suffix(".m3u8")?)?,
-                },
-                file: StreamFileKind::Playlist,
-            }),
-            // A WebVTT segment stands on its own, so a subtitle stream has no header to ask for
-            ["subtitles", track, file] => Some(Self {
-                stream: StreamId::Subtitles {
-                    track: parse_track(track)?,
-                },
-                file: StreamFileKind::Segment(file_number(file, SegmentFormat::WebVtt.suffix())?),
-            }),
-            _ => None,
+            });
         }
+
+        let parts: Vec<&str> = path.split('/').collect();
+        let (file, stream_parts) = parts.split_last()?;
+        let stream = StreamId::parse(stream_parts)?;
+        Some(Self {
+            stream,
+            file: StreamFileKind::parse(stream.format(), file)?,
+        })
     }
 }
 
 impl StreamId {
+    /// Reads the parts of a stream's path, such as `["video", track, "720p"]`, or returns None
+    /// when they name no stream.
+    fn parse(parts: &[&str]) -> Option<Self> {
+        match parts {
+            ["video", track, quality] => Some(Self::Video {
+                track: track.parse().ok()?,
+                quality: QualityName::parse(quality)?,
+            }),
+            ["audio", track] => Some(Self::Audio {
+                track: track.parse().ok()?,
+            }),
+            ["subtitles", track] => Some(Self::Subtitles {
+                track: track.parse().ok()?,
+            }),
+            _ => None,
+        }
+    }
+
     /// Returns the path of its media playlist, under the Media File's stream, which the master
     /// playlist writes.
     pub(super) fn playlist_path(self) -> String {
-        match self {
-            Self::Video { track, quality } => format!("video/{track}/{quality}.m3u8"),
-            Self::Audio { track } => format!("audio/{track}.m3u8"),
-            Self::Subtitles { track } => format!("subtitles/{track}.m3u8"),
-        }
+        format!("{}.m3u8", self.segments_path())
     }
 
     /// Returns what its segments are made of, which says how they're named and served.
@@ -250,26 +236,22 @@ pub(super) fn segment_pattern(folder: &Path) -> PathBuf {
     folder.join(format!("%d{SEGMENT_SUFFIX}"))
 }
 
-/// Returns the number an fMP4 segment's file name holds, such as 12 for `12.m4s`: the name a
-/// request asks for, or the path ffmpeg names on its output. Returns None for any other file, such
-/// as a stream's header.
-pub(super) fn segment_number(path: &str) -> Option<usize> {
-    file_number(path, SEGMENT_SUFFIX)
-}
-
-/// Returns the number a file's name holds before this extension, such as 12 for `12.vtt`.
-fn file_number(path: &str, suffix: &str) -> Option<usize> {
-    let name = path.trim().rsplit('/').next()?;
-    name.strip_suffix(suffix)?.parse().ok()
+/// Returns the number of an fMP4 segment that ffmpeg named on its output, such as 12 for
+/// `/cache/runs/1/12.m4s`, or None for any other line, such as a stream's header.
+pub(super) fn segment_number(line: &str) -> Option<usize> {
+    let name = line.trim().rsplit('/').next()?;
+    name.strip_suffix(SEGMENT_SUFFIX)?.parse().ok()
 }
 
 impl StreamFileKind {
-    /// Reads the name of a stream file: its header, or a segment such as `12.m4s`.
-    fn parse(file: &str) -> Option<Self> {
-        if file == HEADER_FILE_NAME {
+    /// Reads the name of a file inside a stream's folder: its header when the format uses one, or
+    /// a segment such as `12.m4s` or `0.vtt`.
+    fn parse(format: SegmentFormat, file: &str) -> Option<Self> {
+        if format == SegmentFormat::Fmp4 && file == HEADER_FILE_NAME {
             return Some(Self::Header);
         }
-        segment_number(file).map(Self::Segment)
+        let number = file.strip_suffix(format.suffix())?.parse().ok()?;
+        Some(Self::Segment(number))
     }
 }
 
@@ -295,10 +277,6 @@ impl Display for QualityName {
             Self::Height(height) => write!(formatter, "{height}p"),
         }
     }
-}
-
-fn parse_track(id: &str) -> Option<TrackId> {
-    id.parse().ok()
 }
 
 #[cfg(test)]
@@ -402,6 +380,7 @@ mod tests {
             "audio/00000000-0000-0000-0000-000000000001/12.ts",
             "video/00000000-0000-0000-0000-000000000001/720/12.m4s",
             "video/00000000-0000-0000-0000-000000000001/0p/12.m4s",
+            "audio/00000000-0000-0000-0000-000000000001/ 12.m4s ",
             "audio/00000000-0000-0000-0000-000000000001/../secret",
         ] {
             assert_eq!(StreamPath::parse(path), None, "{path} is no stream file");

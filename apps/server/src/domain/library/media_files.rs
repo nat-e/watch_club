@@ -67,7 +67,22 @@ const BATCH_SIZE: usize = 20;
 const EBOOK_EXTENSIONS: &[&str] = &["azw", "azw3", "epub", "mobi", "pdf"];
 
 /// The unique ID of a Media File. An import keeps it while the file stays at its path.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type, ToSchema)]
+///
+/// It's a `UUIDv7`, so its order is when the file was first imported: oldest first.
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    Serialize,
+    Deserialize,
+    sqlx::Type,
+    ToSchema,
+)]
 #[sqlx(transparent)]
 pub struct MediaFileId(Uuid);
 

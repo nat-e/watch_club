@@ -24,8 +24,7 @@ pub(super) struct MediaRow {
     pub(super) content_title: String,
 }
 
-/// A Part of a Media that one of its Media Files holds. They come in the order the Player plays
-/// them: by Part, and for each Part the copy that holds the most of them, then the oldest.
+/// A Part of a Media that one of its Media Files holds.
 pub(super) struct HeldPartRow {
     pub(super) media_file_id: MediaFileId,
     pub(super) part_number: i32,
@@ -99,37 +98,26 @@ pub(super) async fn read_media(
     }))
 }
 
-/// Returns the Parts of the Media that its Media Files hold, by Part in watching order, and for
-/// each Part the Media File to play first: the copy holding the most of its Parts, then the oldest.
+/// Returns the Parts of the Media that its Media Files hold.
 pub(super) async fn read_held_parts(
     transaction: &mut Transaction,
     media_id: MediaId,
 ) -> anyhow::Result<Vec<HeldPartRow>> {
-    let rows = sqlx::query!(
+    sqlx::query_as!(
+        HeldPartRow,
         r#"
         SELECT fp.media_file_id AS "media_file_id: MediaFileId", p.number AS part_number,
-            p.name AS part_name,
-            count(*) OVER (PARTITION BY fp.media_file_id) AS "parts_held!"
+            p.name AS part_name
         FROM media_parts p
         JOIN media_file_parts fp ON fp.media_part_id = p.id
         WHERE p.media_id = $1
-        ORDER BY p.number, "parts_held!" DESC, fp.media_file_id
         "#,
         media_id as MediaId,
     )
     .with_operation("SELECT", "media_parts")
     .fetch_all(&mut *transaction)
     .await
-    .context("failed to read the Media Files to play")?;
-
-    Ok(rows
-        .into_iter()
-        .map(|row| HeldPartRow {
-            media_file_id: row.media_file_id,
-            part_number: row.part_number,
-            part_name: row.part_name,
-        })
-        .collect())
+    .context("failed to read the Media Files to play")
 }
 
 /// Returns the TV Show Episodes in the Library the Player moves to from the Media: the one before
