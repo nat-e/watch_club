@@ -22,17 +22,15 @@ use serde_json::Value;
 use sqlx::PgExecutor;
 use uuid::Uuid;
 
-pub use self::runner::{run, run_available};
+pub use self::runner::{run, run_due_jobs_until_idle};
 use crate::{
-    api_client::HttpClient,
-    db::Pool,
+    AppContext,
     domain::{
         accounts::jobs::DeleteExpiredSessions,
-        contents::{jobs::RefreshContent, metadata::MetadataProviders},
+        contents::jobs::RefreshContent,
         requests::jobs::{RefreshContentRequests, SubmitContentRequest},
         sources::jobs::{ImportMediaFiles, QueueMediaImports},
     },
-    utils::encryption::EncryptionKey,
 };
 
 /// Work that runs in the background: a struct with the job's arguments, which also sets its
@@ -62,18 +60,7 @@ pub trait Job: Serialize + DeserializeOwned {
     const SCHEDULE: Option<&'static str> = None;
 
     /// Does the job's work.
-    fn run(self, context: &JobContext) -> impl Future<Output = Result<(), JobError>> + Send;
-}
-
-/// What jobs share: the database, the Metadata Providers, the key that reads the Sources' saved
-/// secrets and the connections to other services, as the requests have them in `ApiContext`.
-#[derive(Clone, Debug)]
-pub struct JobContext {
-    pub db: Pool,
-    pub metadata_providers: MetadataProviders,
-    pub encryption_key: EncryptionKey,
-    /// The connections that the calls to Sources' apps share
-    pub http_client: HttpClient,
+    fn run(self, context: &AppContext) -> impl Future<Output = Result<(), JobError>> + Send;
 }
 
 /// The reason a job didn't complete. A job with nothing left to do, such as when what it works on
@@ -176,7 +163,7 @@ impl AnyJob {
 
     /// Does the job's work, on the heap: every kind's future would otherwise take as much room as
     /// the largest, such as the Contents a refresh or an import fetches.
-    async fn run(self, context: &JobContext) -> Result<(), JobError> {
+    async fn run(self, context: &AppContext) -> Result<(), JobError> {
         match self {
             Self::DeleteExpiredSessions(job) => Box::pin(job.run(context)).await,
             Self::RefreshContent(job) => Box::pin(job.run(context)).await,

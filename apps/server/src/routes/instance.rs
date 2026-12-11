@@ -15,9 +15,8 @@ use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
-    ApiContext,
+    AppContext,
     auth::SessionCookie,
-    db::Pool,
     domain::accounts::{
         instance_administrator::{self, CreateInstanceAdministratorError},
         preferences::Locale,
@@ -31,7 +30,7 @@ use crate::{
     },
 };
 
-pub(super) fn routes() -> OpenApiRouter<ApiContext> {
+pub(super) fn routes() -> OpenApiRouter<AppContext> {
     OpenApiRouter::new()
         .routes(routes!(get_instance))
         .routes(routes!(create_instance_administrator))
@@ -41,7 +40,7 @@ pub(super) fn routes() -> OpenApiRouter<ApiContext> {
 /// in too.
 #[utoipa::path(get, path = "/instance", responses((status = OK, body = GetInstanceResponse)))]
 async fn get_instance(
-    State(context): State<ApiContext>,
+    State(context): State<AppContext>,
 ) -> Result<Json<GetInstanceResponse>, ApiError> {
     let needs_setup = !instance_administrator::exists(&context.db).await?;
     Ok(Json(GetInstanceResponse {
@@ -88,7 +87,7 @@ struct GetInstanceResponse {
     ),
 )]
 async fn create_instance_administrator(
-    State(db): State<Pool>,
+    State(context): State<AppContext>,
     cookie: SessionCookie,
     Json(request): Json<CreateInstanceAdministratorRequest>,
 ) -> Result<
@@ -102,7 +101,8 @@ async fn create_instance_administrator(
     } = request;
     let username = Username::parse(&username).map_err(ApiUsernameError::from)?;
     let password = Password::parse(password).map_err(ApiPasswordError::from)?;
-    let (user, token) = instance_administrator::create(&db, username, password, locale).await?;
+    let (user, token) =
+        instance_administrator::create(&context, username, password, locale).await?;
     Ok((StatusCode::CREATED, cookie.set(&token), Json(user.into())))
 }
 

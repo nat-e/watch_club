@@ -14,9 +14,8 @@ use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
-    ApiContext,
+    AppContext,
     auth::CurrentSession,
-    db::Pool,
     domain::accounts::{
         preferences::{self, AudioLanguage, Locale, TrackLanguage, UserPreferences},
         users::{self, ChangePasswordError, CurrentUser, Password, UserId},
@@ -25,7 +24,7 @@ use crate::{
     routes::{Json, users::ApiPasswordError},
 };
 
-pub(super) fn routes() -> OpenApiRouter<ApiContext> {
+pub(super) fn routes() -> OpenApiRouter<AppContext> {
     OpenApiRouter::new()
         .routes(routes!(get_current_user))
         .routes(routes!(update_preferences))
@@ -52,11 +51,11 @@ async fn get_current_user(current_user: CurrentUser) -> Json<CurrentUserResponse
     security(("session_cookie" = []), ("session_token" = [])),
 )]
 async fn update_preferences(
-    State(db): State<Pool>,
+    State(context): State<AppContext>,
     current_user: CurrentUser,
     Json(body): Json<UserPreferencesBody>,
 ) -> Result<Json<CurrentUserResponse>, ApiError> {
-    let current_user = preferences::save(&db, current_user.id, &body.into()).await?;
+    let current_user = preferences::save(&context, current_user.id, &body.into()).await?;
     Ok(Json(current_user.into()))
 }
 
@@ -72,13 +71,13 @@ async fn update_preferences(
     security(("session_cookie" = []), ("session_token" = [])),
 )]
 async fn change_password(
-    State(db): State<Pool>,
+    State(context): State<AppContext>,
     session: CurrentSession,
     Json(request): Json<ChangePasswordRequest>,
 ) -> Result<StatusCode, ChangePasswordRequestError> {
     let new_password = Password::parse(request.new_password).map_err(ApiPasswordError::from)?;
     users::change_password(
-        &db,
+        &context,
         session.user.id,
         &session.token,
         request.current_password,

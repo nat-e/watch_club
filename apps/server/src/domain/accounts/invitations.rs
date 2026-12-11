@@ -16,7 +16,7 @@ use super::{
     sessions::{self, SessionToken},
     users::{self, CurrentUser, Password, Username},
 };
-use crate::db::Pool;
+use crate::{AppContext, db::Pool};
 
 /// The unique ID of an Invitation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type, ToSchema)]
@@ -103,7 +103,11 @@ pub async fn list_redeemable(db: &Pool) -> anyhow::Result<Vec<Invitation>> {
 
 /// Creates an Invitation with a random code, which works for `INVITATION_VALIDITY_DURATION`.
 #[tracing::instrument(skip_all)]
-pub async fn create(db: &Pool, max_uses: Option<NonZeroU32>) -> anyhow::Result<Invitation> {
+pub async fn create(
+    context: &AppContext,
+    max_uses: Option<NonZeroU32>,
+) -> anyhow::Result<Invitation> {
+    let db = &context.db;
     let code = random_code().context("failed to generate an Invitation's code")?;
     // The database's clock, which redeeming checks the expiry against
     let row = sqlx::query_as!(
@@ -139,10 +143,11 @@ pub enum UpdateInvitationError {
 /// Changes the Invitation's Max Uses, or removes the limit when None, and returns the Invitation.
 #[tracing::instrument(skip_all, fields(invitation.id = %invitation_id))]
 pub async fn update(
-    db: &Pool,
+    context: &AppContext,
     invitation_id: InvitationId,
     max_uses: Option<NonZeroU32>,
 ) -> Result<Invitation, UpdateInvitationError> {
+    let db = &context.db;
     let changed = sqlx::query_as!(
         InvitationRow,
         r#"
@@ -181,7 +186,11 @@ pub enum DeleteInvitationError {
 
 /// Deletes the Invitation, so that nobody can redeem it anymore. The Users it created stay.
 #[tracing::instrument(skip_all, fields(invitation.id = %invitation_id))]
-pub async fn delete(db: &Pool, invitation_id: InvitationId) -> Result<(), DeleteInvitationError> {
+pub async fn delete(
+    context: &AppContext,
+    invitation_id: InvitationId,
+) -> Result<(), DeleteInvitationError> {
+    let db = &context.db;
     let deleted = sqlx::query!(
         "DELETE FROM invitations WHERE id = $1",
         invitation_id as InvitationId,
@@ -231,12 +240,13 @@ pub enum RedeemInvitationError {
 /// them in on a new device and returns them as the current User. The Invitation counts one more use.
 #[tracing::instrument(skip_all)]
 pub async fn redeem(
-    db: &Pool,
+    context: &AppContext,
     code: &str,
     username: Username,
     password: Password,
     locale: Locale,
 ) -> Result<(CurrentUser, SessionToken), RedeemInvitationError> {
+    let db = &context.db;
     let password_hash = password.hash().await;
 
     let mut transaction = db.begin().await.context("failed to start a transaction")?;

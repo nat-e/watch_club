@@ -131,6 +131,10 @@ export default {
     usernameTooLong: "Le nom d'utilisateur ne peut pas dépasser {{max}} caractères",
     usernameTooShort: "Le nom d'utilisateur doit contenir au moins {{min}} caractères",
   },
+  playlists: {
+    backToPlaylists: 'Retour à Playlists',
+    save: 'Enregistrer',
+  },
   problemReports: {
     title: 'Signalements',
   },

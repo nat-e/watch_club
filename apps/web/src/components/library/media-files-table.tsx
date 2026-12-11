@@ -1,8 +1,8 @@
 import type {MediaFile, MediaFilePage, MediaFileSort} from '@watchclub/api';
-import type {LanguageFacts} from '@watchclub/core/l10n';
+import type {LanguageLabel} from '@watchclub/core/l10n';
 import {
   type MediaBrowserQuery,
-  mediaFileFacts,
+  mediaFileDetails,
   mediaFilesPagination,
   sortBy,
   sortDirection,
@@ -161,7 +161,7 @@ function MediaFileRow({
 }) {
   const {t, i18n} = useTranslation('web');
   const mediaTypeNames = useMediaTypeNames();
-  const facts = mediaFileFacts(mediaFile, i18n.language);
+  const details = mediaFileDetails(mediaFile, i18n.language);
   const MediaTypeIcon = MEDIA_TYPE_ICONS[mediaFile.media_type];
 
   return (
@@ -179,22 +179,22 @@ function MediaFileRow({
               aria-current={isSelected ? 'true' : undefined}
               className="flex min-w-0 items-center gap-2 text-start outline-none"
             >
-              <span className="truncate font-semibold">{facts.title}</span>
+              <span className="truncate font-semibold">{details.title}</span>
               {mediaFile.content &&
-                (facts.partNames.length > 0 ? (
+                (details.partNames.length > 0 ? (
                   <Badge variant="secondary" size="sm" className="tabular-nums">
-                    {facts.partNames.join(' · ')}
+                    {details.partNames.join(' · ')}
                   </Badge>
                 ) : (
-                  facts.date && (
-                    <span className="shrink-0 text-subtle-foreground">{facts.date}</span>
+                  details.date && (
+                    <span className="shrink-0 text-subtle-foreground">{details.date}</span>
                   )
                 ))}
             </button>
             <div className="flex min-w-0 items-center gap-2 text-xs text-subtle-foreground">
               {mediaFile.content ? (
-                <span className="min-w-0 flex-1 truncate" title={facts.fileName}>
-                  {facts.fileName}
+                <span className="min-w-0 flex-1 truncate" title={details.fileName}>
+                  {details.fileName}
                 </span>
               ) : (
                 <span className="flex-1">
@@ -205,7 +205,7 @@ function MediaFileRow({
                 </span>
               )}
               <time dateTime={mediaFile.added_at} className="shrink-0 @sm:hidden">
-                {facts.added}
+                {details.added}
               </time>
             </div>
           </div>
@@ -218,20 +218,20 @@ function MediaFileRow({
         </span>
       </TableCell>
       <TableCell className="hidden @3xl:table-cell">
-        <LanguageFlags languages={facts.audioLanguages} />
+        <LanguageFlags languages={details.audioLanguages} />
       </TableCell>
       <TableCell className="hidden @3xl:table-cell">
-        <LanguageFlags languages={facts.subtitleLanguages} />
+        <LanguageFlags languages={details.subtitleLanguages} />
       </TableCell>
       <TableCell className="hidden text-muted-foreground @sm:table-cell">
-        <time dateTime={mediaFile.added_at}>{facts.added}</time>
+        <time dateTime={mediaFile.added_at}>{details.added}</time>
       </TableCell>
     </TableRow>
   );
 }
 
 /** The flags of the first languages, named on hover, then the number of the others. */
-function LanguageFlags({languages}: {languages: readonly LanguageFacts[]}) {
+function LanguageFlags({languages}: {languages: readonly LanguageLabel[]}) {
   if (languages.length === 0) {
     // i18next-instrument-ignore: a dash for none, the same in every language
     return <span className="text-xs text-subtle-foreground">—</span>;

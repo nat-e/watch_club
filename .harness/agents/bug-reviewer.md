@@ -1,11 +1,8 @@
 ---
 name: bug-reviewer
 description: Reviews a change for bugs, including vulnerabilities an attacker could exploit.
-claude-code:
-  model: opus
-  effort: high
 pi:
-  model: openai/gpt-6.1-sol
+  model: openai/gpt-6.2-sol
   thinking: high
 ---
 

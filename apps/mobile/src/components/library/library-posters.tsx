@@ -23,6 +23,7 @@ import {ChoiceChips} from '@/components/choice-chips';
 import {openContentScreen} from '@/components/contents/content-screen';
 import {Poster} from '@/components/contents/poster';
 import {Message} from '@/components/message';
+import {PlayOrRequestCircle} from '@/components/requests/play-or-request-button';
 import {useAnnouncement} from '@/components/text';
 
 /** The space around and between the posters, in points */
@@ -103,23 +104,35 @@ function ContentTypes({
   );
 }
 
-/** A Content's poster, `width` points wide, with its title under it, which opens its screen. */
+/**
+ * A Content's poster, `width` points wide, with its title under it, which opens its screen. Its
+ * Play or Request button sits on the poster, as on Browse's cards on the web.
+ */
 function PosterTile({content, width}: {content: LibraryContent; width: number}) {
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={content.title}
-      onPress={() => {
-        openContentScreen(content);
-      }}
-      className="gap-1 rounded-lg active:opacity-70 focus:bg-accent"
-      style={{width}}
-    >
-      <Poster image={content.poster} width={width} />
+    <View style={{width}} className="gap-1">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={content.title}
+        onPress={() => {
+          openContentScreen(content);
+        }}
+        className="rounded-lg active:opacity-70 focus:bg-accent"
+      >
+        <Poster image={content.poster} width={width} />
+      </Pressable>
+      {/* Over the middle of the poster, which taps beside the circle, or on one that has nothing
+          to do, still open */}
+      <View
+        pointerEvents="box-none"
+        className="absolute inset-x-0 top-0 aspect-2/3 items-center justify-center"
+      >
+        <PlayOrRequestCircle content={content} />
+      </View>
       <Text className="text-xs text-muted-foreground" numberOfLines={1}>
         {content.title}
       </Text>
-    </Pressable>
+    </View>
   );
 }
 

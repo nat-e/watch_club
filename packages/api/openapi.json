@@ -339,27 +339,119 @@
         ]
       }
     },
-    "/api/contents/{content_id}/availability": {
+    "/api/changes": {
       "get": {
-        "summary": "Returns what the Content's page offers the signed-in User: Play once it's in the Library,\nRequest while they can request it, or the Content Request Status of the one they follow.",
-        "operationId": "get_availability",
+        "summary": "Streams what changes for the signed-in User, so that their app reloads what a change names.",
+        "description": "The response body stays open, as Server-Sent Events: each `message` event carries a change,\nand a `ping` event every 15 seconds shows that the stream is alive. Read it with an SSE\nreader, such as `eventsource`, rather than with the generated client, which waits for a whole\nresponse.\n\nThe stream ends when the server stops, or when the app falls so far behind that changes were\ndropped: the app then opens another stream, and reloads what it shows.",
+        "operationId": "stream_changes",
+        "responses": {
+          "200": {
+            "description": "The changes for the User, one `message` event each, until the stream ends",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/Change"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
+    "/api/contents/availability": {
+      "get": {
+        "summary": "Returns what each Content's Play or Request button offers the signed-in User, by Content ID:\nPlay once it's in the Library, Request while they can request it, or the Content Request Status\nof the one they follow.",
+        "operationId": "get_availability_by_content",
         "parameters": [
           {
-            "name": "content_id",
-            "in": "path",
-            "description": "The Content's ID in WatchClub",
+            "name": "content_ids",
+            "in": "query",
+            "description": "The Contents' IDs in WatchClub, such as\n`content_ids=01a1f51d-b4d0-7612-b428-7d695b6a08c4&content_ids=…`",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/ContentId"
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ContentId"
+              },
+              "maxItems": 100
             }
           }
         ],
         "responses": {
           "200": {
+            "description": "What each Content offers, by Content ID",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Availability"
+                  "type": "object",
+                  "additionalProperties": {
+                    "$ref": "#/components/schemas/Availability"
+                  },
+                  "propertyNames": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The unique ID of a Content in WatchClub. Actions take it rather than an External ID, which a\nMetadata Provider can change."
+                  }
                 }
               }
             }
@@ -416,12 +508,12 @@
               }
             }
           },
-          "404": {
-            "description": "There's no such Content",
+          "422": {
+            "description": "One of the IDs is no Content's",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorBody_GetAvailabilityRequestError"
+                  "$ref": "#/components/schemas/ErrorBody_GetAvailabilityByContentRequestError"
                 }
               }
             }
@@ -486,6 +578,123 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/Media"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
+    "/api/contents/{content_id}/playlists": {
+      "get": {
+        "summary": "Returns the IDs of the signed-in User's Playlists, owned or shared with them, that hold the\nContent, which its page shows.",
+        "operationId": "list_playlists_holding_content",
+        "parameters": [
+          {
+            "name": "content_id",
+            "in": "path",
+            "description": "The Content's ID in WatchClub",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ContentId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlaylistId"
                   }
                 }
               }
@@ -4909,6 +5118,1612 @@
         }
       }
     },
+    "/api/playlists": {
+      "get": {
+        "summary": "Returns the signed-in User's Playlists: those they own, the oldest first, then those shared with\nthem, the last shared first, with their posters in the User's Locale.",
+        "operationId": "list_my_playlists",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyPlaylists"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Creates an empty, private Playlist that the signed-in User owns.",
+        "operationId": "create_playlist",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPlaylistName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewPlaylist"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "payload_too_large"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body isn't JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unsupported_media_type"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The name is blank or too long",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_CreatePlaylistRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
+    "/api/playlists/seen": {
+      "put": {
+        "summary": "Saves that the signed-in User saw the Playlists shared with them, which are no longer Shared\nUnseen. The apps call it when the User leaves their Playlists.",
+        "operationId": "mark_shared_playlists_seen",
+        "responses": {
+          "204": {
+            "description": "None of the Playlists shared with the User is Shared Unseen"
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
+    "/api/playlists/unseen-count": {
+      "get": {
+        "summary": "Returns the number of the signed-in User's Shared Unseen Playlists, those shared with them since\nthey last left their Playlists, which the link to Playlists shows.",
+        "operationId": "count_shared_unseen_playlists",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedUnseenCount"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
+    "/api/playlists/{playlist_id}": {
+      "delete": {
+        "summary": "Deletes the Playlist, if the signed-in User owns it, for the Users it's shared with too.",
+        "operationId": "delete_playlist",
+        "parameters": [
+          {
+            "name": "playlist_id",
+            "in": "path",
+            "description": "The Playlist's ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PlaylistId"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The User doesn't own it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_PlaylistRequestError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There's no such Playlist, or it isn't shared with the User",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_PlaylistRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      },
+      "patch": {
+        "summary": "Renames the Playlist, if the signed-in User owns it and it isn't To Watch.",
+        "operationId": "rename_playlist",
+        "parameters": [
+          {
+            "name": "playlist_id",
+            "in": "path",
+            "description": "The Playlist's ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PlaylistId"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPlaylistName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Renamed"
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The User doesn't own it, or it's To Watch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_RenamePlaylistRequestError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There's no such Playlist, or it isn't shared with the User",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_RenamePlaylistRequestError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "payload_too_large"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body isn't JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unsupported_media_type"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The name is blank or too long",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_RenamePlaylistRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
+    "/api/playlists/{playlist_id}/access": {
+      "get": {
+        "summary": "Returns every other User, with their Playlist Access to the Playlist, if the signed-in User owns\nit: those with access first, then by Username.",
+        "operationId": "list_playlist_access",
+        "parameters": [
+          {
+            "name": "playlist_id",
+            "in": "path",
+            "description": "The Playlist's ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PlaylistId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserAccess"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The User doesn't own it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_PlaylistRequestError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There's no such Playlist, or it isn't shared with the User",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_PlaylistRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      },
+      "put": {
+        "summary": "Shares the Playlist, if the signed-in User owns it, with exactly these Users: the others lose\ntheir access. It's Shared Unseen for those who didn't have access. A User given twice gets their\nlast access, and the owner among them counts for nothing.",
+        "operationId": "share_playlist",
+        "parameters": [
+          {
+            "name": "playlist_id",
+            "in": "path",
+            "description": "The Playlist's ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PlaylistId"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Share"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Shared with exactly these Users"
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The User doesn't own it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_SharePlaylistRequestError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There's no such Playlist, or it isn't shared with the User",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_SharePlaylistRequestError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "payload_too_large"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body isn't JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unsupported_media_type"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "One of the Users doesn't exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_SharePlaylistRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
+    "/api/playlists/{playlist_id}/held": {
+      "get": {
+        "summary": "Returns those of the search results that the Playlist holds, with their IDs in WatchClub, if the\nsigned-in User can see it.",
+        "operationId": "list_held_contents",
+        "parameters": [
+          {
+            "name": "playlist_id",
+            "in": "path",
+            "description": "The Playlist's ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PlaylistId"
+            }
+          },
+          {
+            "name": "ids",
+            "in": "query",
+            "description": "Each search result's Content Type and External ID, such as `movie:603`, a parameter each:\n`ids=movie:603&ids=tv_show:1399`",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HeldContent"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There's no such Playlist, or it isn't shared with the User",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_PlaylistRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
+    "/api/playlists/{playlist_id}/items": {
+      "get": {
+        "summary": "Returns a page of the Playlist's Contents, the last added first, with their texts in the\nsigned-in User's Locale, if they can see it.",
+        "operationId": "list_playlist_items",
+        "parameters": [
+          {
+            "name": "playlist_id",
+            "in": "path",
+            "description": "The Playlist's ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PlaylistId"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The previous page's `next_after`, or none for the first page",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/PlaylistItemId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaylistItemsPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There's no such Playlist, or it isn't shared with the User",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_PlaylistRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
+    "/api/playlists/{playlist_id}/items/{content_id}": {
+      "put": {
+        "summary": "Adds the Content to the Playlist, if the signed-in User owns it or can Edit it. Does nothing when\nthe Playlist holds it already.",
+        "operationId": "add_to_playlist",
+        "parameters": [
+          {
+            "name": "playlist_id",
+            "in": "path",
+            "description": "The Playlist's ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PlaylistId"
+            }
+          },
+          {
+            "name": "content_id",
+            "in": "path",
+            "description": "The Content's ID in WatchClub",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ContentId"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The Playlist holds the Content"
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The User can only View the Playlist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_AddToPlaylistRequestError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There's no such Playlist, or it isn't shared with the User, or there's no such Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_AddToPlaylistRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      },
+      "delete": {
+        "summary": "Removes the Content from the Playlist, if the signed-in User owns it or can Edit it. Does nothing\nwhen the Playlist doesn't hold it.",
+        "operationId": "remove_from_playlist",
+        "parameters": [
+          {
+            "name": "playlist_id",
+            "in": "path",
+            "description": "The Playlist's ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PlaylistId"
+            }
+          },
+          {
+            "name": "content_id",
+            "in": "path",
+            "description": "The Content's ID in WatchClub",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ContentId"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The Playlist doesn't hold the Content"
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The User can only View the Playlist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_PlaylistRequestError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There's no such Playlist, or it isn't shared with the User",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_PlaylistRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
     "/api/search": {
       "get": {
         "summary": "Returns a page of the Content of the scope that matches the query, in their Metadata Provider's\norder, with their texts in the signed-in User's language when it has them.",
@@ -6804,6 +8619,55 @@
   },
   "components": {
     "schemas": {
+      "AddToPlaylistRequestError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "No such Playlist, or it isn't shared with the User: the API doesn't tell which",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "playlist_not_found"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The User can only View the Playlist",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_allowed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "content_not_found"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The failures of a request to add a Content to a Playlist."
+      },
       "AppSession": {
         "type": "object",
         "description": "The session token a mobile app signed in with, and its User.",
@@ -6889,8 +8753,9 @@
         "oneOf": [
           {
             "type": "object",
-            "description": "It has Media Files",
+            "description": "It has Media Files, and Play opens this Media: the first one in the Library in watching\norder, such as a TV Show's first Episode",
             "required": [
+              "media_id",
               "kind"
             ],
             "properties": {
@@ -6899,6 +8764,9 @@
                 "enum": [
                   "in_library"
                 ]
+              },
+              "media_id": {
+                "$ref": "#/components/schemas/MediaId"
               }
             }
           },
@@ -6952,7 +8820,31 @@
             }
           }
         ],
-        "description": "What a Content's page offers a User: Play once it's in the Library, Request while they can\nrequest it, or the Content Request Status of the one they follow."
+        "description": "What a Content's Play or Request button offers a User, on its page or on its poster: Play once\nit's in the Library, Request while they can request it, or the Content Request Status of the\none they follow."
+      },
+      "Change": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "What the Content's Play or Request button offers changed",
+            "required": [
+              "content_id",
+              "kind"
+            ],
+            "properties": {
+              "content_id": {
+                "$ref": "#/components/schemas/ContentId"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "availability"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Something that changed, which the apps reload: its kind, and the ID of what it's about."
       },
       "ChangePasswordRequestError": {
         "oneOf": [
@@ -7294,7 +9186,7 @@
           },
           {
             "type": "object",
-            "description": "A Source downloaded its file, which WatchClub hasn't imported yet",
+            "description": "A Source downloaded it, and WatchClub hasn't imported its files yet",
             "required": [
               "kind"
             ],
@@ -7324,7 +9216,7 @@
           },
           {
             "type": "object",
-            "description": "Its Content has had Media Files",
+            "description": "A Source downloaded it, and its Content then had Media Files",
             "required": [
               "kind"
             ],
@@ -7349,6 +9241,23 @@
           "sports_event",
           "book"
         ]
+      },
+      "ContentTypeCount": {
+        "type": "object",
+        "description": "The number of a Playlist's Contents of one Content Type.",
+        "required": [
+          "content_type",
+          "count"
+        ],
+        "properties": {
+          "content_type": {
+            "$ref": "#/components/schemas/ContentType"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "Conversation": {
         "type": "object",
@@ -7532,6 +9441,45 @@
           }
         ],
         "description": "The failures of a request to create a Password Reset Link."
+      },
+      "CreatePlaylistRequestError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Nothing but spaces",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "name_empty"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "max",
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "name_too_long"
+                ]
+              },
+              "max": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        ],
+        "description": "The failures of a request to create a Playlist."
       },
       "CreateSourceRequestError": {
         "oneOf": [
@@ -7732,6 +9680,93 @@
           }
         ],
         "description": "The failures of a request to delete a User."
+      },
+      "EpisodeCounts": {
+        "type": "object",
+        "description": "How many of a TV Show's episodes have aired, and how many of those have Media Files.",
+        "required": [
+          "aired",
+          "ready"
+        ],
+        "properties": {
+          "aired": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "ready": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The aired episodes with Media Files, which Users can watch",
+            "minimum": 0
+          }
+        }
+      },
+      "ErrorBody_AddToPlaylistRequestError": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "No such Playlist, or it isn't shared with the User: the API doesn't tell which",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "playlist_not_found"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "The User can only View the Playlist",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "not_allowed"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "content_not_found"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "The failures of a request to add a Content to a Playlist."
+          },
+          {
+            "type": "object",
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "The failure in English, for developers rather than users"
+              }
+            }
+          }
+        ],
+        "description": "The body of every error response: the error's `code` and details, and a message."
       },
       "ErrorBody_ChangePasswordRequestError": {
         "allOf": [
@@ -8010,6 +10045,62 @@
         ],
         "description": "The body of every error response: the error's `code` and details, and a message."
       },
+      "ErrorBody_CreatePlaylistRequestError": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "Nothing but spaces",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "name_empty"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "max",
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "name_too_long"
+                    ]
+                  },
+                  "max": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            ],
+            "description": "The failures of a request to create a Playlist."
+          },
+          {
+            "type": "object",
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "The failure in English, for developers rather than users"
+              }
+            }
+          }
+        ],
+        "description": "The body of every error response: the error's `code` and details, and a message."
+      },
       "ErrorBody_CreateSourceRequestError": {
         "allOf": [
           {
@@ -8190,12 +10281,13 @@
         ],
         "description": "The body of every error response: the error's `code` and details, and a message."
       },
-      "ErrorBody_GetAvailabilityRequestError": {
+      "ErrorBody_GetAvailabilityByContentRequestError": {
         "allOf": [
           {
             "oneOf": [
               {
                 "type": "object",
+                "description": "One of the IDs is no Content's, which only a bug in the app asks about: WatchClub never\ndeletes a Content",
                 "required": [
                   "code"
                 ],
@@ -8203,13 +10295,13 @@
                   "code": {
                     "type": "string",
                     "enum": [
-                      "not_found"
+                      "unknown_content"
                     ]
                   }
                 }
               }
             ],
-            "description": "The failures of a request for what a Content's page offers."
+            "description": "The failures of a request for what some Contents offer."
           },
           {
             "type": "object",
@@ -8368,6 +10460,58 @@
               }
             ],
             "description": "The failures of a request to match a Media File by hand."
+          },
+          {
+            "type": "object",
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "The failure in English, for developers rather than users"
+              }
+            }
+          }
+        ],
+        "description": "The body of every error response: the error's `code` and details, and a message."
+      },
+      "ErrorBody_PlaylistRequestError": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "No such Playlist, or it isn't shared with the User: the API doesn't tell which",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "not_found"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "The User's Playlist Access doesn't allow it",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "not_allowed"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "The failures of a request about a Playlist that only its access decides."
           },
           {
             "type": "object",
@@ -8712,6 +10856,92 @@
         ],
         "description": "The body of every error response: the error's `code` and details, and a message."
       },
+      "ErrorBody_RenamePlaylistRequestError": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "No such Playlist, or it isn't shared with the User: the API doesn't tell which",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "not_found"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "The User doesn't own it, or it's To Watch, which has no name",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "not_allowed"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "Nothing but spaces",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "name_empty"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "max",
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "name_too_long"
+                    ]
+                  },
+                  "max": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            ],
+            "description": "The failures of a request to rename a Playlist."
+          },
+          {
+            "type": "object",
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "The failure in English, for developers rather than users"
+              }
+            }
+          }
+        ],
+        "description": "The body of every error response: the error's `code` and details, and a message."
+      },
       "ErrorBody_RequestContentRequestError": {
         "allOf": [
           {
@@ -8732,7 +10962,7 @@
               },
               {
                 "type": "object",
-                "description": "It's in the Library, or it's neither a Movie nor a Book",
+                "description": "It's in the Library, or its Content Type can't be requested yet",
                 "required": [
                   "code"
                 ],
@@ -8802,6 +11032,72 @@
               }
             ],
             "description": "The failures of a request to reset a password."
+          },
+          {
+            "type": "object",
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "The failure in English, for developers rather than users"
+              }
+            }
+          }
+        ],
+        "description": "The body of every error response: the error's `code` and details, and a message."
+      },
+      "ErrorBody_SharePlaylistRequestError": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "No such Playlist, or it isn't shared with the User: the API doesn't tell which",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "not_found"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "The User doesn't own it",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "not_allowed"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "unknown_user"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "The failures of a request to share a Playlist."
           },
           {
             "type": "object",
@@ -9105,10 +11401,11 @@
           "western"
         ]
       },
-      "GetAvailabilityRequestError": {
+      "GetAvailabilityByContentRequestError": {
         "oneOf": [
           {
             "type": "object",
+            "description": "One of the IDs is no Content's, which only a bug in the app asks about: WatchClub never\ndeletes a Content",
             "required": [
               "code"
             ],
@@ -9116,13 +11413,13 @@
               "code": {
                 "type": "string",
                 "enum": [
-                  "not_found"
+                  "unknown_content"
                 ]
               }
             }
           }
         ],
-        "description": "The failures of a request for what a Content's page offers."
+        "description": "The failures of a request for what some Contents offer."
       },
       "GetContentRequestError": {
         "oneOf": [
@@ -9173,6 +11470,25 @@
           "dolby_vision_hlg",
           "dolby_vision_sdr"
         ]
+      },
+      "HeldContent": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ExternalContentId"
+          },
+          {
+            "type": "object",
+            "required": [
+              "content_id"
+            ],
+            "properties": {
+              "content_id": {
+                "$ref": "#/components/schemas/ContentId"
+              }
+            }
+          }
+        ],
+        "description": "A search result that a Playlist holds, with its ID in WatchClub, which removing it takes."
       },
       "HeldPart": {
         "type": "object",
@@ -9500,7 +11816,7 @@
       },
       "LibraryPage": {
         "type": "object",
-        "description": "A page of Browse: 60 Contents at most.",
+        "description": "A page of Browse: 40 Contents at most.",
         "required": [
           "contents",
           "next_after"
@@ -10001,6 +12317,30 @@
           }
         }
       },
+      "MyPlaylists": {
+        "type": "object",
+        "description": "The Playlists a User sees.",
+        "required": [
+          "owned",
+          "shared"
+        ],
+        "properties": {
+          "owned": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Playlist"
+            },
+            "description": "Those they own, the oldest first"
+          },
+          "shared": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Playlist"
+            },
+            "description": "Those shared with them, the last shared first"
+          }
+        }
+      },
       "MyRequests": {
         "type": "object",
         "description": "The Content Requests a User follows, in My Requests.",
@@ -10068,6 +12408,31 @@
           "text": {
             "type": "string",
             "description": "1 to 2,000 characters, without the spaces around it"
+          }
+        }
+      },
+      "NewPlaylist": {
+        "type": "object",
+        "description": "The Playlist that was created.",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/PlaylistId"
+          }
+        }
+      },
+      "NewPlaylistName": {
+        "type": "object",
+        "description": "A Playlist's name.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "1 to 30 characters, without the spaces around it"
           }
         }
       },
@@ -10321,6 +12686,240 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "Playlist": {
+        "type": "object",
+        "description": "A Playlist, as the Playlists page lists it and its header shows it, with its poster in one\nLocale.",
+        "required": [
+          "id",
+          "name",
+          "is_to_watch",
+          "owner",
+          "shared_with",
+          "poster",
+          "content_counts",
+          "is_shared_unseen"
+        ],
+        "properties": {
+          "content_counts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContentTypeCount"
+            },
+            "description": "The number of its Contents of each Content Type it holds, in the Content Types' order"
+          },
+          "id": {
+            "$ref": "#/components/schemas/PlaylistId"
+          },
+          "is_shared_unseen": {
+            "type": "boolean",
+            "description": "Whether it's Shared Unseen for the User; never for its owner"
+          },
+          "is_to_watch": {
+            "type": "boolean",
+            "description": "Whether it's the To Watch its owner started with"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "None for To Watch, which the apps name in the User's language"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/UserSummary"
+          },
+          "poster": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Image",
+                "description": "The poster of its last added Content, or None while it's empty or that Content has none"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shared_with": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaylistShare"
+            },
+            "description": "By Username; none while it's private"
+          }
+        }
+      },
+      "PlaylistAccess": {
+        "type": "string",
+        "description": "What a User a Playlist is shared with can do: View it, or Edit it to also add and remove\nContent.",
+        "enum": [
+          "view",
+          "edit"
+        ]
+      },
+      "PlaylistContent": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ExternalContentId"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "poster",
+              "release_date"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/ContentId"
+              },
+              "poster": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Image"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "release_date": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date",
+                "description": "The day it came out, first aired or takes place"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "The Content of a Playlist Item, with its texts in one Locale."
+      },
+      "PlaylistId": {
+        "type": "string",
+        "format": "uuid",
+        "description": "The unique ID of a Playlist."
+      },
+      "PlaylistItem": {
+        "type": "object",
+        "description": "A Content in a Playlist, with who added it and when.",
+        "required": [
+          "id",
+          "content",
+          "added_by",
+          "added_at"
+        ],
+        "properties": {
+          "added_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "added_by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UserSummary",
+                "description": "None once the User is deleted"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "content": {
+            "$ref": "#/components/schemas/PlaylistContent"
+          },
+          "id": {
+            "$ref": "#/components/schemas/PlaylistItemId"
+          }
+        }
+      },
+      "PlaylistItemId": {
+        "type": "string",
+        "format": "uuid",
+        "description": "The unique ID of a Playlist Item. A `UUIDv7`, so IDs sort in the order Contents were added."
+      },
+      "PlaylistItemsPage": {
+        "type": "object",
+        "description": "A page of a Playlist's Contents, the last added first: 40 at most.",
+        "required": [
+          "items",
+          "next_after"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaylistItem"
+            }
+          },
+          "next_after": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlaylistItemId",
+                "description": "The `after` of the next page, which is this page's last item, or null on the last page"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "PlaylistRequestError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "No such Playlist, or it isn't shared with the User: the API doesn't tell which",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_found"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The User's Playlist Access doesn't allow it",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_allowed"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The failures of a request about a Playlist that only its access decides."
+      },
+      "PlaylistShare": {
+        "type": "object",
+        "description": "A User a Playlist is shared with, and their Playlist Access.",
+        "required": [
+          "user",
+          "access"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/PlaylistAccess"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserSummary"
           }
         }
       },
@@ -10710,6 +13309,75 @@
         ],
         "description": "The failures of a request to remove a Media File."
       },
+      "RenamePlaylistRequestError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "No such Playlist, or it isn't shared with the User: the API doesn't tell which",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_found"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The User doesn't own it, or it's To Watch, which has no name",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_allowed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Nothing but spaces",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "name_empty"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "max",
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "name_too_long"
+                ]
+              },
+              "max": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        ],
+        "description": "The failures of a request to rename a Playlist."
+      },
       "RequestContentRequestError": {
         "oneOf": [
           {
@@ -10728,7 +13396,7 @@
           },
           {
             "type": "object",
-            "description": "It's in the Library, or it's neither a Movie nor a Book",
+            "description": "It's in the Library, or its Content Type can't be requested yet",
             "required": [
               "code"
             ],
@@ -10750,11 +13418,23 @@
         "required": [
           "content",
           "status",
-          "is_unseen"
+          "is_unseen",
+          "episodes"
         ],
         "properties": {
           "content": {
             "$ref": "#/components/schemas/RequestedContent"
+          },
+          "episodes": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EpisodeCounts",
+                "description": "A TV Show's aired episodes, and those with Media Files. Null for other Content"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "is_unseen": {
             "type": "boolean",
@@ -11147,6 +13827,84 @@
           "url": {
             "type": "string",
             "description": "The address WatchClub calls the app at"
+          }
+        }
+      },
+      "Share": {
+        "type": "object",
+        "description": "A User to share a Playlist with, and their Playlist Access.",
+        "required": [
+          "user_id",
+          "access"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/PlaylistAccess"
+          },
+          "user_id": {
+            "$ref": "#/components/schemas/UserId"
+          }
+        }
+      },
+      "SharePlaylistRequestError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "No such Playlist, or it isn't shared with the User: the API doesn't tell which",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_found"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The User doesn't own it",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_allowed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "unknown_user"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The failures of a request to share a Playlist."
+      },
+      "SharedUnseenCount": {
+        "type": "object",
+        "description": "The number of a User's Shared Unseen Playlists.",
+        "required": [
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -11631,6 +14389,30 @@
           },
           "username": {
             "type": "string"
+          }
+        }
+      },
+      "UserAccess": {
+        "type": "object",
+        "description": "A User, and their Playlist Access to a Playlist, if any.",
+        "required": [
+          "user",
+          "access"
+        ],
+        "properties": {
+          "access": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlaylistAccess",
+                "description": "None when the Playlist isn't shared with them"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserSummary"
           }
         }
       },

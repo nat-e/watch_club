@@ -24,14 +24,10 @@ async fn counts_the_requests_until_the_user_sees_them_then_once_they_complete(db
     let seen = browser.post_without_body("/api/me/requests/seen").await;
     let after_seen = browser.get("/api/me/requests/unseen-count").await;
     support::add_to_library(&db, content_id).await;
-    requests::refresh(
-        &db,
-        &support::unreachable_metadata_providers(),
-        &support::encryption_key(),
-        &support::http_client(),
-    )
-    .await
-    .unwrap();
+    support::finish_download(&db, content_id).await;
+    requests::sync_content_requests_with_sources(&support::app_context(&db).await)
+        .await
+        .unwrap();
     let completed = browser.get("/api/me/requests/unseen-count").await;
 
     assert_eq!(requested.status, StatusCode::OK, "{requested:?}");

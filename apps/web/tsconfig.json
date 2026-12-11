@@ -1,7 +1,12 @@
 {
-  // The app runs in the browser and its Vite config in Node, so each has its own types
+  // The app runs in the browser and its Vite config in Node, so each has its own types. The
+  // prototypes' project lets Vite and editors resolve their `@/` imports; `pnpm check` skips it
   "files": [],
-  "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.node.json" }],
+  "references": [
+    { "path": "./tsconfig.app.json" },
+    { "path": "./tsconfig.node.json" },
+    { "path": "./tsconfig.prototypes.json" }
+  ],
   // For the shadcn CLI, which reads the `@/` alias from this file
   "compilerOptions": {
     "paths": {

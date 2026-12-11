@@ -17,6 +17,7 @@
 'source_type' = "::watch_club::domain::sources::SourceType"
 'hdr_format' = "::watch_club::domain::library::tracks::HdrFormat"
 'download_state' = "::watch_club::domain::requests::DownloadStateKind"
+'playlist_access' = "::watch_club::domain::playlists::PlaylistAccess"
 
 [macros.table-overrides.'users']
 'id' = "::watch_club::domain::accounts::users::UserId"
@@ -98,3 +99,17 @@
 'content_id' = "::watch_club::domain::contents::ContentId"
 'source_id' = "::watch_club::domain::sources::SourceId"
 'item_id' = "::watch_club::domain::sources::servarr::ServarrItemId"
+
+[macros.table-overrides.'playlists']
+'id' = "::watch_club::domain::playlists::PlaylistId"
+'owner_id' = "::watch_club::domain::accounts::users::UserId"
+
+[macros.table-overrides.'playlist_items']
+'id' = "::watch_club::domain::playlists::PlaylistItemId"
+'playlist_id' = "::watch_club::domain::playlists::PlaylistId"
+'content_id' = "::watch_club::domain::contents::ContentId"
+'added_by_id' = "::watch_club::domain::accounts::users::UserId"
+
+[macros.table-overrides.'playlist_accesses']
+'playlist_id' = "::watch_club::domain::playlists::PlaylistId"
+'user_id' = "::watch_club::domain::accounts::users::UserId"

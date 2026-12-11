@@ -28,5 +28,7 @@ export default defineConfig({
       'accessibilityHint',
     ],
     checkTranslationPlaceholders: 'error',
+    // The developer tools, such as prototypes, which only developers see, in English
+    ignore: ['apps/web/src/components/prototypes/**', 'apps/web/src/routes/_dev/**'],
   },
 });

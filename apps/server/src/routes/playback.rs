@@ -12,7 +12,7 @@ use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
-    ApiContext,
+    AppContext,
     auth::{self, CurrentSession, StreamRequest},
     db::Pool,
     domain::{
@@ -29,7 +29,7 @@ use crate::{
     utils::encryption::EncryptionKey,
 };
 
-pub(super) fn routes() -> OpenApiRouter<ApiContext> {
+pub(super) fn routes() -> OpenApiRouter<AppContext> {
     OpenApiRouter::new()
         .routes(routes!(get_playback))
         .routes(routes!(get_master_playlist))

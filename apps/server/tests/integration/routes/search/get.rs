@@ -17,9 +17,13 @@ use crate::support::{
 async fn returns_a_page_of_movies_and_tv_shows_in_the_users_language(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    preferences::save(&db, user.id, &UserPreferences::new(Locale::FrFr))
-        .await
-        .unwrap();
+    preferences::save(
+        &support::app_context(&db).await,
+        user.id,
+        &UserPreferences::new(Locale::FrFr),
+    )
+    .await
+    .unwrap();
     let tmdb = FakeTmdb::start().await;
     let mut page_2 = fixture("search_multi");
     page_2["page"] = json!(2);

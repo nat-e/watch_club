@@ -68,8 +68,7 @@ async fn media_id_of_episode(db: &Pool, tmdb_id: u32, episode_number: i32) -> Me
 /// Matches a file with this identity to its Movie at the TMDB, and returns the Parts it holds.
 async fn match_movie(db: &Pool, tmdb: &FakeTmdb, identity: MovieIdentity) -> Vec<MatchedPart> {
     matching::match_media(
-        db,
-        &tmdb.metadata_providers(),
+        &crate::support::app_context_with(db, tmdb.metadata_providers()).await,
         &MediaIdentity::Movie(identity),
     )
     .await
@@ -227,8 +226,7 @@ async fn match_media_asks_tmdb_nothing_when_the_file_says_nothing_of_its_movie(d
     let db = watch_club::db::instrument(db);
 
     let parts = matching::match_media(
-        &db,
-        &crate::support::unreachable_metadata_providers(),
+        &crate::support::app_context(&db).await,
         &MediaIdentity::Movie(MovieIdentity::default()),
     )
     .await
@@ -256,9 +254,12 @@ async fn match_episodes(
         .collect();
     let identity = MediaIdentity::TvShowEpisodes(TvShowEpisodesIdentity { tv_show, episodes });
 
-    matching::match_media(db, &tmdb.metadata_providers(), &identity)
-        .await
-        .unwrap()
+    matching::match_media(
+        &crate::support::app_context_with(db, tmdb.metadata_providers()).await,
+        &identity,
+    )
+    .await
+    .unwrap()
 }
 
 /// Answers TMDB's search for a TV Show with this ID from another catalog, `tvdb_id` or `imdb_id`,
@@ -403,13 +404,9 @@ async fn match_media_asks_tmdb_nothing_when_the_file_names_no_episode(db: PgPool
         episodes: Vec::new(),
     });
 
-    let parts = matching::match_media(
-        &db,
-        &crate::support::unreachable_metadata_providers(),
-        &identity,
-    )
-    .await
-    .unwrap();
+    let parts = matching::match_media(&crate::support::app_context(&db).await, &identity)
+        .await
+        .unwrap();
 
     assert_eq!(parts, []);
 }
@@ -442,8 +439,7 @@ async fn match_sports_event(
     identity: SportsEventIdentity,
 ) -> Vec<MatchedPart> {
     matching::match_media(
-        db,
-        &sportarr.metadata_providers(),
+        &crate::support::app_context_with(db, sportarr.metadata_providers()).await,
         &MediaIdentity::SportsEvent(identity),
     )
     .await

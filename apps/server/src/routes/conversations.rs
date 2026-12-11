@@ -11,7 +11,7 @@ use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
-    ApiContext,
+    AppContext,
     db::Pool,
     domain::{
         accounts::users::{CurrentUser, UserId, UserSummary},
@@ -25,7 +25,7 @@ use crate::{
     routes::{Json, Path},
 };
 
-pub(super) fn routes() -> OpenApiRouter<ApiContext> {
+pub(super) fn routes() -> OpenApiRouter<AppContext> {
     OpenApiRouter::new()
         .routes(routes!(list_conversations, recommend_content))
         .routes(routes!(count_unread_conversations))
@@ -66,7 +66,7 @@ async fn list_conversations(
     security(("session_cookie" = []), ("session_token" = [])),
 )]
 async fn recommend_content(
-    State(db): State<Pool>,
+    State(context): State<AppContext>,
     current_user: CurrentUser,
     Json(request): Json<RecommendationRequest>,
 ) -> Result<(StatusCode, Json<NewConversation>), RecommendContentRequestError> {
@@ -78,7 +78,7 @@ async fn recommend_content(
         }
     };
     let id = conversations::recommend_content(
-        &db,
+        &context,
         current_user.id,
         request.content_id,
         &request.recipient_ids,
@@ -179,13 +179,14 @@ async fn get_conversation(
     security(("session_cookie" = []), ("session_token" = [])),
 )]
 async fn post_message(
-    State(db): State<Pool>,
+    State(context): State<AppContext>,
     current_user: CurrentUser,
     Path(conversation_id): Path<ConversationId>,
     Json(request): Json<NewMessageRequest>,
 ) -> Result<(StatusCode, Json<Message>), PostMessageRequestError> {
     let text = MessageText::parse(&request.text)?;
-    let message = conversations::post_message(&db, current_user.id, conversation_id, text).await?;
+    let message =
+        conversations::post_message(&context, current_user.id, conversation_id, text).await?;
     Ok((StatusCode::CREATED, Json(message)))
 }
 
@@ -211,12 +212,18 @@ struct NewMessageRequest {
     security(("session_cookie" = []), ("session_token" = [])),
 )]
 async fn mark_read(
-    State(db): State<Pool>,
+    State(context): State<AppContext>,
     current_user: CurrentUser,
     Path(conversation_id): Path<ConversationId>,
     Json(request): Json<ReadMarkerRequest>,
 ) -> Result<StatusCode, ConversationRequestError> {
-    conversations::mark_read(&db, current_user.id, conversation_id, request.message_id).await?;
+    conversations::mark_read(
+        &context,
+        current_user.id,
+        conversation_id,
+        request.message_id,
+    )
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

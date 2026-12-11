@@ -36,7 +36,7 @@ model {
 
   watchclub.server.domains.sources -> automationApps 'checks them, lists their files, requests Content and follows its downloads' {
     technology 'JSON over HTTP'
-    description 'Checks each app and lists its quality profiles and root folders, and Chaptarr\'s metadata profiles, when the Instance Administrator sets it up, and lists the files of its Movies, TV Show Episodes, Sports Events or ebooks for Media Imports. Radarr gets the Content Requests of Movies, and Chaptarr those of Books: Sources follows their downloads, and reads the files of the Content they downloaded'
+    description 'Checks each app and lists its quality profiles and root folders, and Chaptarr\'s metadata profiles, when the Instance Administrator sets it up, and lists the files of its Movies, TV Show Episodes, Sports Events or ebooks for Media Imports. Radarr gets the Content Requests of Movies, Sonarr those of TV Shows, and Chaptarr those of Books: Sources follows their downloads, and reads the files they have of that Content'
   }
 
   watchclub.server.domains.sources -> filesystem 'reads the Sources\' folders' {
