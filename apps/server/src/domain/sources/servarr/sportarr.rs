@@ -3,7 +3,6 @@
 use anyhow::Context;
 use jiff::civil::Date;
 use serde::Deserialize;
-use tracing::Level;
 
 use super::{CommonServarrConfiguration, LIBRARY_TIMEOUT, ServarrImportCandidate, ServarrItemId};
 use crate::{
@@ -33,19 +32,11 @@ pub(super) async fn list_import_candidates(
         .await
         .context("failed to list the Sports Events of the Source's Sportarr")?;
 
-    let candidates: Vec<_> = events
+    Ok(events
         .into_iter()
         .filter(|event| event.quality_profile_id == Some(configuration.quality_profile.id))
         .flat_map(|event| event.into_candidates(configuration))
-        .collect();
-    tracing::event!(
-        name: "sources.sportarr.listed",
-        Level::INFO,
-        import.candidates = candidates.len(),
-        "listed the files of the Source's Sportarr",
-    );
-
-    Ok(candidates)
+        .collect())
 }
 
 /// A Sports Event of a Sportarr library, from `GET /api/events`.

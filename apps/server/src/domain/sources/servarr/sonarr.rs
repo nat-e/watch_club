@@ -64,12 +64,6 @@ pub(super) async fn list_import_candidates(
         };
         candidates.extend(series.into_candidates(episodes, configuration));
     }
-    tracing::event!(
-        name: "sources.sonarr.listed",
-        Level::INFO,
-        import.candidates = candidates.len(),
-        "listed the files of the Source's Sonarr",
-    );
 
     Ok(candidates)
 }

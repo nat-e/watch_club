@@ -41,18 +41,10 @@ pub(super) async fn list_import_candidates(
         .await
         .context("failed to list the Movies of the Source's Radarr")?;
 
-    let candidates: Vec<_> = movies
+    Ok(movies
         .into_iter()
         .filter_map(|movie| movie.into_candidate(configuration))
-        .collect();
-    tracing::event!(
-        name: "sources.radarr.listed",
-        Level::INFO,
-        import.candidates = candidates.len(),
-        "listed the files of the Source's Radarr",
-    );
-
-    Ok(candidates)
+        .collect())
 }
 
 /// Returns Radarr's ID of the Movie, after adding it in the Source's quality profile and root

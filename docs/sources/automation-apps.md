@@ -19,6 +19,8 @@ Each import asks the app for its files, with what it knows of them:
 - **Sportarr** gives each Sports Event's sportarr.net ID, and the Part each file holds, such as the Main Card. WatchClub leaves out the files that Sportarr hides from media servers, such as a UFC event's Parts once Sportarr has the whole event.
 - **Chaptarr** gives each Book's title, author and Hardcover ID. WatchClub calls the Readarr-compatible API Chaptarr serves for ebooks, at `/ebook/api/v1`, so it only imports ebooks: EPUB, MOBI, AZW, AZW3 and PDF files. It leaves out the files Chaptarr didn't match to a Book.
 
+Radarr, Sonarr and Sportarr download whatever format they find, so WatchClub imports their `.mkv`, `.mp4` and `.avi` files, and leaves out their other videos.
+
 WatchClub then finds the Content at its Metadata Provider, as [Matching](matching.md) describes.
 
 ## Requests
@@ -27,7 +29,7 @@ A User requests a Movie, a TV Show or a Book from its page, when it isn't in the
 
 Every 30 seconds, WatchClub asks Radarr, Sonarr and Chaptarr how the downloads are going. Once one has downloaded a Movie, a Book or an episode, WatchClub imports it then, without waiting for the next import.
 
-A request is ready once the app has every file it monitors for the Content, and the Content is in the Library. Content that comes in another way, such as from a folder, doesn't complete the request.
+A request is ready once the app has every file it monitors for the Content, and the Content is in the Library. Content that comes in another way, such as from a folder, doesn't complete the request, and a video downloaded in a format WatchClub doesn't import never joins the Library, so its request stays open.
 
 Sonarr has its own rules:
 

@@ -7,6 +7,7 @@
 //! and the Player will read.
 
 mod ffprobe;
+mod keyframes;
 mod languages;
 mod titles;
 
@@ -16,13 +17,15 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use self::{ffprobe::Probe, languages::language_of, titles::Title};
+use crate::utils::filesystem::extension;
 
 /// The fewest lines per minute of its video a full Text Track has, as a forced one only translates
 /// a few lines. Some full ones have fewer, such as EO's at 2.3, so this count only checks a track
 /// that a flag or a name says is forced
 const FULL_TRACK_MIN_LINES_PER_MINUTE: f64 = 5.0;
 
-/// What a video holds: its format, duration and bit rate, and its tracks, corrected.
+/// What a video holds: its format, duration and bit rate, its tracks, corrected, and its
+/// Keyframes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct VideoContents {
     /// ffprobe's name of its container, such as `matroska,webm`
@@ -34,6 +37,20 @@ pub struct VideoContents {
     pub audio_tracks: Vec<AudioTrack>,
     /// Those in the video, without its Subtitle Files'
     pub text_tracks: Vec<TextTrack>,
+    /// Those of its Default Video Track, in order
+    pub keyframes: Vec<Keyframe>,
+}
+
+/// A Keyframe of a video: when it shows, and how many bytes of video it starts, up to the next
+/// one.
+///
+/// An MP4 and an AVI say how many bytes their video's own frames take. A Matroska file says only
+/// how many bytes every track takes together, which the bit rates it states take the other tracks
+/// out of, so its Keyframes' bytes are an estimate.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Keyframe {
+    pub time: Duration,
+    pub bytes: u64,
 }
 
 /// A picture stream of a video, which cover art isn't.
@@ -123,14 +140,31 @@ pub enum HdrFormat {
     DolbyVisionSdr,
 }
 
-/// Reads the video with ffprobe, within 2 minutes, and returns what it holds, with its tracks
-/// corrected.
+/// Reads the video with ffprobe, and returns what it holds, with its tracks corrected and the
+/// Keyframes of its Default Video Track.
 ///
-/// It fails when ffprobe can't read the file, or when the file has no video stream or no
-/// duration: no Player could play it.
+/// It fails when ffprobe can't read the file, when the file has no video stream or no duration, and
+/// when it indexes no Keyframe: no Player could play it.
 pub(in crate::domain::library) async fn read_video(path: &Path) -> anyhow::Result<VideoContents> {
     let probe = ffprobe::probe(path).await?;
-    video_contents(&probe)
+    // What a Player needs comes first: a file no Player could play is skipped whatever its index
+    // holds
+    let video = PlayableVideo::of(probe)?;
+
+    // The Player cuts the video where the track it plays has a Keyframe
+    let keyframes = keyframes::read(path, &video.probe, video.default_video_track()).await?;
+
+    Ok(video.contents(keyframes))
+}
+
+/// Returns whether the file is a video an import brings in, from its name: the three formats whose
+/// index gives the Keyframes a Player cuts at, which `keyframes` reads.
+///
+/// `media_files::imports_file` answers it for every Media Type, which is what the Sources ask.
+pub(in crate::domain::library) fn imports_video(file_name: &str) -> bool {
+    extension(file_name)
+        .and_then(|extension| keyframes::Container::of_extension(&extension))
+        .is_some()
 }
 
 /// Reads the Subtitle File with ffprobe, within 2 minutes, and returns its Text Tracks, corrected
@@ -149,45 +183,96 @@ pub(in crate::domain::library) async fn read_subtitle_file(
     subtitle_file_tracks(&probe, label, video_duration)
 }
 
-/// Returns what ffprobe says the video holds, with its tracks corrected.
-fn video_contents(probe: &Probe) -> anyhow::Result<VideoContents> {
-    let Some(duration) = probe.format.duration() else {
-        anyhow::bail!("ffprobe found no duration in the file");
-    };
-    let Some(bit_rate) = probe.format.bit_rate() else {
-        anyhow::bail!("ffprobe found no bit rate in the file");
-    };
+/// A video a Player could play, from what ffprobe says of it: it lasts a while, has a bit rate and
+/// holds at least one Video Track, corrected.
+///
+/// It keeps what ffprobe said, which its Keyframes are read with, and `contents` then says what the
+/// video holds, with them.
+#[derive(Debug)]
+struct PlayableVideo {
+    probe: Probe,
+    duration: Duration,
+    /// In bits per second
+    bit_rate: i64,
+    video_tracks: Vec<VideoTrack>,
+}
 
-    let video_tracks: Vec<VideoTrack> = probe
+impl PlayableVideo {
+    /// Returns what ffprobe says of the video, or fails when no Player could play the file: one
+    /// without a duration, a bit rate or a video stream is no video.
+    fn of(probe: Probe) -> anyhow::Result<Self> {
+        let Some(duration) = probe.format.duration() else {
+            anyhow::bail!("ffprobe found no duration in the file");
+        };
+        let Some(bit_rate) = probe.format.bit_rate() else {
+            anyhow::bail!("ffprobe found no bit rate in the file");
+        };
+
+        let video_tracks = video_tracks(&probe);
+        if video_tracks.is_empty() {
+            anyhow::bail!("the file has no video stream");
+        }
+
+        Ok(Self {
+            probe,
+            duration,
+            bit_rate,
+            video_tracks,
+        })
+    }
+
+    /// Returns its Default Video Track, the one the Player plays and the Keyframes come from.
+    fn default_video_track(&self) -> &VideoTrack {
+        default_video_track(&self.video_tracks)
+            .expect("a playable video holds at least one Video Track")
+    }
+
+    /// Returns what the video holds: its format and tracks, with its Keyframes.
+    fn contents(self, keyframes: Vec<Keyframe>) -> VideoContents {
+        let audio_tracks: Vec<AudioTrack> = self
+            .probe
+            .streams
+            .iter()
+            .filter(|stream| stream.is_audio())
+            .filter_map(audio_track)
+            .collect();
+        let text_tracks = self
+            .probe
+            .streams
+            .iter()
+            .filter(|stream| stream.is_subtitle())
+            .filter_map(|stream| video_text_track(stream, self.duration, &audio_tracks))
+            .collect();
+
+        VideoContents {
+            format: self.probe.format.name,
+            duration: self.duration,
+            bit_rate: self.bit_rate,
+            video_tracks: self.video_tracks,
+            audio_tracks,
+            text_tracks,
+            keyframes,
+        }
+    }
+}
+
+/// Returns the Video Tracks of the video's picture streams, in the order the file holds them.
+fn video_tracks(probe: &Probe) -> Vec<VideoTrack> {
+    probe
         .streams
         .iter()
         .filter(|stream| stream.is_video())
         .filter_map(video_track)
-        .collect();
-    if video_tracks.is_empty() {
-        anyhow::bail!("the file has no video stream");
-    }
-    let audio_tracks: Vec<AudioTrack> = probe
-        .streams
-        .iter()
-        .filter(|stream| stream.is_audio())
-        .filter_map(audio_track)
-        .collect();
-    let text_tracks = probe
-        .streams
-        .iter()
-        .filter(|stream| stream.is_subtitle())
-        .filter_map(|stream| video_text_track(stream, duration, &audio_tracks))
-        .collect();
+        .collect()
+}
 
-    Ok(VideoContents {
-        format: probe.format.name.clone(),
-        duration,
-        bit_rate,
-        video_tracks,
-        audio_tracks,
-        text_tracks,
-    })
+/// Returns the Default Video Track, the one a Media File plays: the Video Track its file marks
+/// default, else its first. None without a Video Track.
+fn default_video_track(video_tracks: &[VideoTrack]) -> Option<&VideoTrack> {
+    video_tracks
+        .iter()
+        .find(|track| track.is_default)
+        .or_else(|| video_tracks.first())
 }
 
 /// Returns the Text Tracks of what ffprobe says the Subtitle File holds, corrected with its label.
@@ -320,13 +405,20 @@ mod tests {
 
     use super::*;
 
-    /// Returns what a video of 90 minutes holds, from what ffprobe says of its streams.
+    /// Returns what a video of 90 minutes holds, from what ffprobe says of its streams, without
+    /// the Keyframes, which only reading the file itself gives.
     fn contents(streams: serde_json::Value) -> anyhow::Result<VideoContents> {
+        let probe = probe_of(streams);
+        Ok(PlayableVideo::of(probe)?.contents(Vec::new()))
+    }
+
+    /// Returns what ffprobe says of a video of 90 minutes with these streams.
+    fn probe_of(streams: serde_json::Value) -> Probe {
         let mut probe = json!({
             "format": {"format_name": "matroska,webm", "duration": "5400.000000", "size": "4050000000"},
         });
         probe["streams"] = streams;
-        video_contents(&serde_json::from_value(probe).unwrap())
+        serde_json::from_value(probe).unwrap()
     }
 
     /// Returns what ffprobe says of a 4K HEVC stream, with the extra fields.
@@ -448,6 +540,37 @@ mod tests {
             .map(|track| track.stream_index)
             .collect();
         assert_eq!(indexes, [1]);
+    }
+
+    #[test]
+    fn plays_the_video_track_the_file_marks_default() {
+        let contents = contents(json!([
+            video(0, json!({})),
+            video(1, json!({"disposition": {"default": 1}})),
+        ]))
+        .unwrap();
+
+        let track = default_video_track(&contents.video_tracks).unwrap();
+
+        assert_eq!(track.stream_index, 1);
+    }
+
+    #[test]
+    fn plays_the_first_video_track_when_the_file_marks_none() {
+        let contents = contents(json!([
+            video(
+                0,
+                json!({"disposition": {"attached_pic": 1}, "codec_name": "mjpeg"})
+            ),
+            video(1, json!({})),
+            video(2, json!({})),
+        ]))
+        .unwrap();
+
+        let track = default_video_track(&contents.video_tracks).unwrap();
+
+        // Cover art is no Video Track, so the first one is the second stream
+        assert_eq!(track.stream_index, 1);
     }
 
     #[test]
@@ -671,7 +794,7 @@ mod tests {
         }))
         .unwrap();
         assert!(
-            video_contents(&probe)
+            PlayableVideo::of(probe)
                 .unwrap_err()
                 .to_string()
                 .contains("no duration")

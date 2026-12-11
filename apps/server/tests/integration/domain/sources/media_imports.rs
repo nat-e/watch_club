@@ -386,6 +386,25 @@ async fn saved_video(db: &Pool, source_id: SourceId, path: &str) -> SavedVideo {
     }
 }
 
+/// Returns when each Keyframe of the Source's Media File at this path shows, in seconds, and the
+/// bytes it holds.
+async fn keyframes(db: &Pool, source_id: SourceId, path: &str) -> Vec<(f64, i64)> {
+    let row = sqlx::query!(
+        r#"
+        SELECT keyframe_times AS "times!", keyframe_bytes AS "bytes!"
+        FROM media_files
+        WHERE source_id = $1 AND path = $2
+        "#,
+        source_id as SourceId,
+        path,
+    )
+    .fetch_one(db)
+    .await
+    .unwrap();
+
+    row.times.into_iter().zip(row.bytes).collect()
+}
+
 /// Returns the codec, width and height of the Video Tracks of the Source's Media Files.
 async fn video_tracks(db: &Pool, source_id: SourceId) -> Vec<(String, i32, i32)> {
     sqlx::query!(
@@ -671,6 +690,74 @@ async fn saves_the_tracks_of_the_videos_it_reads(db: PgPool) {
         audio_tracks(&db, source_id).await,
         [(Some("fr-CA".to_owned()), Some("Français VFQ".to_owned()))]
     );
+}
+
+#[database_test]
+async fn saves_the_keyframes_of_the_videos_it_reads(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    tmdb.answer_fixtures().await;
+    let folder = SourceFolder::new();
+    // The same video twice, in the two formats that index their Keyframes differently: a Matroska
+    // file in its Cues, and an MP4 in its sample tables
+    let matroska = amelie("Amélie (2001)");
+    let mp4 = format!("Amélie (2001) {{tmdb-{}}}.mp4", fake_tmdb::MOVIE_ID);
+    folder.write_video(&matroska, videos::long_mkv());
+    folder.write_video(&mp4, videos::long_mp4());
+    let source_id = create_folder_source(&db, &folder).await;
+
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
+
+    let from_the_cues = keyframes(&db, source_id, &matroska).await;
+    let from_the_sample_tables = keyframes(&db, source_id, &mp4).await;
+    // A video of 30 seconds holds a Keyframe every 1.2 seconds
+    assert!(from_the_cues.len() > 20, "{}", from_the_cues.len());
+    assert_eq!(from_the_cues.len(), from_the_sample_tables.len());
+    let times: Vec<f64> = from_the_cues.iter().map(|(time, _)| *time).collect();
+    assert!(
+        times.windows(2).all(|pair| pair[1] > pair[0]),
+        "the Keyframes come in order: {times:?}"
+    );
+    for ((cue_time, _), (sample_time, _)) in from_the_cues.iter().zip(&from_the_sample_tables) {
+        let difference = (cue_time - sample_time).abs();
+        assert!(difference < 0.001, "{cue_time} against {sample_time}");
+    }
+    // Each Keyframe holds the bytes of the video it starts, which are a part of the file
+    let bytes: i64 = from_the_cues.iter().map(|(_, bytes)| bytes).sum();
+    let file_size = i64::try_from(fs::metadata(videos::long_mkv()).unwrap().len()).unwrap();
+    assert!(bytes > 0 && bytes <= file_size, "{bytes} of {file_size}");
+}
+
+#[database_test]
+async fn skips_a_video_that_indexes_none_of_its_keyframes(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    tmdb.answer_fixtures().await;
+    let folder = SourceFolder::new();
+    let video = amelie("Amélie (2001)");
+    folder.write_video(&video, videos::long_mkv());
+    // A fragmented MP4 keeps its frames' places in its fragments: no Player could cut it
+    let in_fragments = format!("Amélie (2001) {{tmdb-{}}}.mp4", fake_tmdb::MOVIE_ID);
+    folder.write_video(&in_fragments, videos::fragmented_mp4());
+    let source_id = create_folder_source(&db, &folder).await;
+
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(media_files(&db, source_id).await, [(video, true)]);
 }
 
 #[database_test]
@@ -1428,6 +1515,51 @@ async fn imports_the_files_of_the_movies_radarr_downloaded_to_its_root_folder(db
     assert_eq!(
         subtitle_files(&db, source_id).await,
         ["Amélie (2001)/Amélie (2001).en.srt"]
+    );
+}
+
+#[database_test]
+async fn leaves_out_the_videos_watchclub_doesnt_import(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    tmdb.answer_fixtures().await;
+    let radarr = FakeServarr::radarr().await;
+    let folder = SourceFolder::new();
+    folder.write_video("Amélie (2001)/Amélie (2001).mkv", videos::short());
+    // Radarr downloads whatever format it finds, and lists it like the others
+    folder.write_video("Other (2001)/Other (2001).mov", videos::short());
+    radarr
+        .answer_movies(vec![
+            fake_servarr::movie(
+                1,
+                fake_tmdb::MOVIE_ID,
+                "Amélie",
+                2001,
+                "Amélie (2001)/Amélie (2001).mkv",
+            ),
+            fake_servarr::movie(
+                2,
+                fake_tmdb::MOVIE_ID,
+                "Other",
+                2001,
+                "Other (2001)/Other (2001).mov",
+            ),
+        ])
+        .await;
+    let source_id = create_servarr_source(&db, &radarr, &folder).await;
+
+    import(
+        &db,
+        &tmdb.metadata_providers(),
+        source_id,
+        ImportScope::NewAndChanged,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        media_files(&db, source_id).await,
+        [("Amélie (2001)/Amélie (2001).mkv".to_owned(), true)]
     );
 }
 
