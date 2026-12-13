@@ -39,7 +39,7 @@ const LOOKS_BY_SIZE: Record<PlayOrRequestSize, PlayOrRequestLook> = {
   lg: {
     isRound: false,
     button: {size: 'lg', className: 'w-full'},
-    frameClassName: 'rounded-control',
+    frameClassName: 'w-full rounded-control',
     progressClassName: 'h-control-lg w-full rounded-control px-cluster text-base',
   },
   default: {
@@ -51,13 +51,13 @@ const LOOKS_BY_SIZE: Record<PlayOrRequestSize, PlayOrRequestLook> = {
   icon: {
     isRound: true,
     button: {size: 'icon', className: 'rounded-full!'},
-    frameClassName: 'rounded-full has-disabled:bg-background',
+    frameClassName: 'rounded-full',
     progressClassName: 'size-control-md',
   },
   poster: {
     isRound: true,
     button: {size: 'icon-lg', className: 'rounded-full!'},
-    frameClassName: 'rounded-full shadow-overlay has-disabled:bg-background',
+    frameClassName: 'rounded-full shadow-overlay',
     progressClassName: 'size-control-lg shadow-overlay',
   },
 };
@@ -81,8 +81,8 @@ export function PlayOrRequestButton({
     return <RequestProgress offer={offer} look={look} />;
   }
   return (
-    // On a solid shape, so a poster doesn't show through the button while it's disabled
-    <span className={cn('flex', look.frameClassName)}>
+    // Solid only while disabled, so a backdrop doesn't show through and an enabled button has no dark ring
+    <span className={cn('flex has-disabled:bg-background', look.frameClassName)}>
       <Button
         {...look.button}
         {...labelProps(offer, look.isRound)}

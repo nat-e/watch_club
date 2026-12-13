@@ -228,8 +228,7 @@ function Hero({
         {recommendation.text !== null && (
           <RecommendationText text={recommendation.text} className="max-w-readable text-lg" />
         )}
-        {/* On a solid background, so the backdrop doesn't show through it while it's disabled */}
-        <span ref={playRef} className="flex min-w-64 rounded-md bg-background">
+        <span ref={playRef} className="flex min-w-64">
           <PlayOrRequestButton content={content} />
         </span>
       </div>
@@ -259,7 +258,7 @@ function CompactBar({conversation, thread}: {conversation: Conversation; thread:
       <span className="md:hidden">
         <PlayOrRequestButton content={content} size="icon" />
       </span>
-      <span className="flex rounded-md bg-background max-md:hidden">
+      <span className="flex max-md:hidden">
         <PlayOrRequestButton content={content} size="default" />
       </span>
     </div>

@@ -380,9 +380,7 @@ function Actions({content}: {content: Content}) {
   const markAsWatchedLabel = useMarkAsWatchedLabel(content.content_type);
   return (
     <div className="flex flex-col gap-4 @3xl:flex-row @3xl:flex-wrap @3xl:items-start @3xl:gap-x-6">
-      {/* On a solid background, so the backdrop doesn't show through it while it's disabled. Its
-          fill runs under its transparent border, which would show the background as a dark ring */}
-      <span className="flex w-full rounded-md bg-background @max-3xl:mx-auto @max-3xl:max-w-sm @3xl:w-auto @3xl:min-w-64">
+      <span className="flex w-full @max-3xl:mx-auto @max-3xl:max-w-sm @3xl:w-auto @3xl:min-w-64">
         <PlayOrRequestButton content={content} />
       </span>
       <div className="flex justify-center gap-4 @3xl:justify-start">
