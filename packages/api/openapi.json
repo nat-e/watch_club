@@ -4801,7 +4801,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PlaybackResponse"
+                  "$ref": "#/components/schemas/Playback"
                 }
               }
             }
@@ -12138,7 +12138,7 @@
       "MediaFileId": {
         "type": "string",
         "format": "uuid",
-        "description": "The unique ID of a Media File. An import keeps it while the file stays at its path."
+        "description": "The unique ID of a Media File. An import keeps it while the file stays at its path.\n\nIt's a `UUIDv7`, so its order is when the file was first imported: oldest first."
       },
       "MediaFileMedia": {
         "type": "object",
@@ -12536,6 +12536,54 @@
           }
         }
       },
+      "Playback": {
+        "type": "object",
+        "description": "What the Player plays for a Media, as the API sends it: each Media File comes with the URL its\nplayer streams it from, and the TV Show Episodes it moves to.",
+        "required": [
+          "content",
+          "media",
+          "media_files",
+          "previous_media_id",
+          "next_media_id"
+        ],
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/PlaybackContent"
+          },
+          "media": {
+            "$ref": "#/components/schemas/PlaybackMedia"
+          },
+          "media_files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaybackMediaFile"
+            },
+            "description": "Each Part of the Media once, in watching order"
+          },
+          "next_media_id": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MediaId",
+                "description": "The next TV Show Episode in the Library that its Media Files don't hold, which Next and the\nend of its last Media File go to"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "previous_media_id": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MediaId",
+                "description": "The TV Show Episode in the Library before it, which Previous goes to"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "PlaybackContent": {
         "allOf": [
           {
@@ -12596,7 +12644,7 @@
           }
         }
       },
-      "PlaybackMediaFileResponse": {
+      "PlaybackMediaFile": {
         "type": "object",
         "description": "A Media File the Player plays, with where its player streams it from.",
         "required": [
@@ -12639,54 +12687,6 @@
             "type": "integer",
             "format": "int32",
             "description": "From 1, in watching order: 1 for the whole of most Media"
-          }
-        }
-      },
-      "PlaybackResponse": {
-        "type": "object",
-        "description": "What the Player plays for a Media, as the API sends it: each Media File comes with the URL its\nplayer streams it from, and the TV Show Episodes it moves to.",
-        "required": [
-          "content",
-          "media",
-          "media_files",
-          "previous_media_id",
-          "next_media_id"
-        ],
-        "properties": {
-          "content": {
-            "$ref": "#/components/schemas/PlaybackContent"
-          },
-          "media": {
-            "$ref": "#/components/schemas/PlaybackMedia"
-          },
-          "media_files": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PlaybackMediaFileResponse"
-            },
-            "description": "Each Part of the Media once, in watching order"
-          },
-          "next_media_id": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/MediaId",
-                "description": "The next TV Show Episode in the Library that its Media Files don't hold, which Next and the\nend of its last Media File go to"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "previous_media_id": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/MediaId",
-                "description": "The TV Show Episode in the Library before it, which Previous goes to"
-              },
-              {
-                "type": "null"
-              }
-            ]
           }
         }
       },

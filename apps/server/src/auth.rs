@@ -32,7 +32,7 @@ use crate::{
         library::media_files::MediaFileId,
     },
     error::ApiError,
-    utils::encryption::{EncryptedSecret, EncryptionKey},
+    utils::encryption::EncryptionKey,
 };
 
 pub(crate) const SESSION_COOKIE: &str = "session";
@@ -133,7 +133,7 @@ pub(crate) fn mint_stream_token(
     let mut ids = Vec::with_capacity(SessionId::BYTES + 16);
     ids.extend_from_slice(session.id().as_bytes());
     ids.extend_from_slice(media_file_id.as_bytes());
-    URL_SAFE_NO_PAD.encode(key.encrypt_bytes(&ids).as_bytes())
+    URL_SAFE_NO_PAD.encode(key.encrypt_bytes(&ids))
 }
 
 /// A stream request, which carries its token in its query string rather than a cookie or a header:
@@ -201,7 +201,7 @@ struct StreamMediaFile {
 /// Returns the session and the Media File that a stream token was minted for, or None when another
 /// key sealed it, or nothing did.
 fn read_stream_token(key: &EncryptionKey, token: &str) -> Option<(SessionId, MediaFileId)> {
-    let sealed = EncryptedSecret::from_bytes(URL_SAFE_NO_PAD.decode(token).ok()?);
+    let sealed = URL_SAFE_NO_PAD.decode(token).ok()?;
     let ids = key.decrypt_bytes(&sealed).ok()?;
     let (session_id, media_file_id) = ids.split_at_checked(SessionId::BYTES)?;
     Some((

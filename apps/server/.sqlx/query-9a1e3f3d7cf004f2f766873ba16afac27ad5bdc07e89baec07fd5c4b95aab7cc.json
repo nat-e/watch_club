@@ -1,13 +1,18 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT\n            coalesce(s.local_root_folder_path, s.root_folder_path, s.path) AS \"folder!\",\n            f.path, extract(epoch FROM f.duration)::double precision AS \"duration!\",\n            f.bit_rate AS \"bit_rate!\", f.keyframe_times AS \"keyframe_times!\",\n            f.keyframe_bytes AS \"keyframe_bytes!\", content.original_language\n        FROM media_files f\n        JOIN sources s ON s.id = f.source_id\n        -- The Content of its first Part, as a file holds Parts of one Content\n        LEFT JOIN LATERAL (\n            SELECT c.original_language\n            FROM media_file_parts fp\n            JOIN media_parts p ON p.id = fp.media_part_id\n            JOIN media m ON m.id = p.media_id\n            JOIN contents c ON c.id = m.content_id\n            WHERE fp.media_file_id = f.id\n            ORDER BY p.number, p.id\n            LIMIT 1\n        ) content ON true\n        WHERE f.id = $1 AND f.duration IS NOT NULL\n        ",
+  "query": "\n        SELECT f.source_id, f.path,\n            extract(epoch FROM f.duration)::double precision AS \"duration!\",\n            f.bit_rate AS \"bit_rate!\", f.keyframe_times AS \"keyframe_times!\",\n            f.keyframe_bytes AS \"keyframe_bytes!\", content.original_language\n        FROM media_files f\n        -- The Content of its first Part, as a file holds Parts of one Content\n        LEFT JOIN LATERAL (\n            SELECT c.original_language\n            FROM media_file_parts fp\n            JOIN media_parts p ON p.id = fp.media_part_id\n            JOIN media m ON m.id = p.media_id\n            JOIN contents c ON c.id = m.content_id\n            WHERE fp.media_file_id = f.id\n            ORDER BY p.number, p.id\n            LIMIT 1\n        ) content ON true\n        WHERE f.id = $1 AND f.duration IS NOT NULL\n        ",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "folder!",
-        "type_info": "Text",
-        "origin": "Expression"
+        "name": "source_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "source_id"
+          }
+        }
       },
       {
         "ordinal": 1,
@@ -77,7 +82,7 @@
       ]
     },
     "nullable": [
-      null,
+      false,
       false,
       null,
       true,
@@ -86,5 +91,5 @@
       true
     ]
   },
-  "hash": "c76438abfcc80e1430151c9547c912c3c708cd627d1a6a74b2c7cb8f44f038de"
+  "hash": "9a1e3f3d7cf004f2f766873ba16afac27ad5bdc07e89baec07fd5c4b95aab7cc"
 }

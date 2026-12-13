@@ -127,12 +127,12 @@ function Stream({streamUrl, onEnded}: {streamUrl: string; onEnded: () => void}) 
         </VideoPlayer>
       </I18nProvider>
 
-      {retry.hasFailed ? (
+      {retry.errorMessage !== null ? (
         <p
           role="alert"
           className="absolute inset-x-0 bottom-24 z-10 px-group text-center text-sm text-white"
         >
-          {retry.message}
+          {retry.errorMessage}
         </p>
       ) : null}
     </>

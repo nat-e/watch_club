@@ -11,13 +11,46 @@ mod keyframes;
 mod languages;
 mod titles;
 
-use std::{path::Path, time::Duration};
+use std::{
+    fmt::{self, Display, Formatter},
+    path::Path,
+    str::FromStr,
+    time::Duration,
+};
 
 use serde::Serialize;
 use utoipa::ToSchema;
+use uuid::Uuid;
 
 use self::{ffprobe::Probe, languages::language_of, titles::Title};
 use crate::utils::filesystem::extension;
+
+/// The unique ID of a Video, Audio or Text Track, which an import gives again whenever it reads
+/// its file, so that a changed file never reuses the stream files of its old tracks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, sqlx::Type)]
+#[sqlx(transparent)]
+pub struct TrackId(Uuid);
+
+impl TrackId {
+    /// Returns the ID for this UUID.
+    pub const fn new(id: Uuid) -> Self {
+        Self(id)
+    }
+}
+
+impl Display for TrackId {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        self.0.fmt(formatter)
+    }
+}
+
+impl FromStr for TrackId {
+    type Err = uuid::Error;
+
+    fn from_str(id: &str) -> Result<Self, Self::Err> {
+        id.parse().map(Self)
+    }
+}
 
 /// The fewest lines per minute of its video a full Text Track has, as a forced one only translates
 /// a few lines. Some full ones have fewer, such as EO's at 2.3, so this count only checks a track
@@ -161,7 +194,7 @@ pub(in crate::domain::library) async fn read_video(path: &Path) -> anyhow::Resul
 /// index gives the Keyframes a Player cuts at, which `keyframes` reads.
 ///
 /// `media_files::imports_file` answers it for every Media Type, which is what the Sources ask.
-pub(in crate::domain::library) fn imports_video(file_name: &str) -> bool {
+pub(crate) fn imports_video(file_name: &str) -> bool {
     extension(file_name)
         .and_then(|extension| keyframes::Container::of_extension(&extension))
         .is_some()
@@ -266,12 +299,20 @@ fn video_tracks(probe: &Probe) -> Vec<VideoTrack> {
         .collect()
 }
 
+impl AsRef<VideoTrack> for VideoTrack {
+    fn as_ref(&self) -> &VideoTrack {
+        self
+    }
+}
+
 /// Returns the Default Video Track, the one a Media File plays: the Video Track its file marks
 /// default, else its first. None without a Video Track.
-fn default_video_track(video_tracks: &[VideoTrack]) -> Option<&VideoTrack> {
+pub(in crate::domain::library) fn default_video_track<T: AsRef<VideoTrack>>(
+    video_tracks: &[T],
+) -> Option<&T> {
     video_tracks
         .iter()
-        .find(|track| track.is_default)
+        .find(|track| track.as_ref().is_default)
         .or_else(|| video_tracks.first())
 }
 

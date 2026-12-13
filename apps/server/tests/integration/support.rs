@@ -125,7 +125,7 @@ async fn streams(db: &Pool) -> Streams {
     static TESTS: AtomicU64 = AtomicU64::new(0);
     let test = TESTS.fetch_add(1, Ordering::Relaxed);
     let folder = std::env::temp_dir().join(format!("watch_club-test-{}-{test}", process::id()));
-    Streams::start_in_cache_folder(db.clone(), &folder)
+    Streams::start_in_cache_folder(db.clone(), &folder, CancellationToken::new())
         .await
         .expect("the cache folder opens")
 }

@@ -17,21 +17,24 @@ use std::{
     collections::HashMap,
     fs,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
     time::{Duration, SystemTime},
 };
 
 use anyhow::Context;
 use tokio::time::{self, MissedTickBehavior};
-use tokio_util::sync::CancellationToken;
+use tokio_util::sync::{CancellationToken, DropGuard};
 use tracing::Level;
 
 use super::{
-    StreamError, StreamFile, store,
-    stream::{PlayingStream, StreamSource},
+    StreamError, StreamFile,
+    stream::PlayingStream,
     stream_path::{self, StreamId, StreamPath},
 };
-use crate::{db::Pool, domain::library::media_files::MediaFileId};
+use crate::{
+    db::Pool,
+    domain::library::media_files::{self, MediaFileId},
+};
 
 /// How long a segment stays in the cache folder after it's made
 const SEGMENT_LIFETIME: Duration = Duration::from_mins(30);
@@ -53,29 +56,29 @@ struct StreamsState {
     /// Each stream being played, while its Media File plays: what it's made from and the runs
     /// making its segments
     playing: Mutex<HashMap<(MediaFileId, StreamId), Arc<PlayingStream>>>,
-    /// Stops the runs and the cleanup when the server stops
-    shutdown: CancellationToken,
+    /// Stops the runs and the cleanup when the server stops or these `Streams` are dropped
+    shutdown: DropGuard,
 }
 
 impl Streams {
     /// The streams of the Media Files played from this cache folder, which the runs fill as
     /// players ask for their files. It touches no folder until then.
     pub fn in_cache_folder(db: Pool, cache_folder: &Path) -> Self {
-        Self(Arc::new(StreamsState {
-            db,
-            folder: cache_folder.join("streams"),
-            playing: Mutex::default(),
-            shutdown: CancellationToken::new(),
-        }))
+        Self::new(db, cache_folder, CancellationToken::new())
     }
 
     /// The streams of the server that owns the cache folder: it deletes what the last one's runs
-    /// left there, and deletes old segments every minute until `stop_runs`.
+    /// left there, and deletes old segments every minute until `shutdown` is cancelled or every
+    /// handle is dropped.
     ///
     /// Only the server opens the folder this way, so another program that shares it, such as the
     /// seed, leaves a playing server's runs alone.
-    pub async fn start_in_cache_folder(db: Pool, cache_folder: &Path) -> anyhow::Result<Self> {
-        let streams = Self::in_cache_folder(db, cache_folder);
+    pub async fn start_in_cache_folder(
+        db: Pool,
+        cache_folder: &Path,
+        shutdown: CancellationToken,
+    ) -> anyhow::Result<Self> {
+        let streams = Self::new(db, cache_folder, shutdown.child_token());
 
         // Making the folder and emptying it are disk work, which would hold up the runtime
         let opened = streams.0.folder.clone();
@@ -87,8 +90,17 @@ impl Streams {
         .await
         .context("the cache folder's cleanup panicked")??;
 
-        streams.clone().delete_old_segments_every_minute();
+        delete_old_segments_every_minute(&streams.0);
         Ok(streams)
+    }
+
+    fn new(db: Pool, cache_folder: &Path, shutdown: CancellationToken) -> Self {
+        Self(Arc::new(StreamsState {
+            db,
+            folder: cache_folder.join("streams"),
+            playing: Mutex::default(),
+            shutdown: shutdown.drop_guard(),
+        }))
     }
 
     /// Returns a file that every viewer of the Media File shares: a media playlist, a header or a
@@ -115,12 +127,6 @@ impl Streams {
         stream.get_or_make(path.file, stream_token).await
     }
 
-    /// Stops the runs, as the server stops.
-    pub fn stop_runs(&self) {
-        self.0.shutdown.cancel();
-        self.playing().clear();
-    }
-
     /// Returns what the server knows of the stream, reading its Media File's video the first time:
     /// where the file is, which track to read and where it's cut.
     ///
@@ -132,71 +138,44 @@ impl Streams {
         media_file_id: MediaFileId,
         id: StreamId,
     ) -> Result<Arc<PlayingStream>, StreamError> {
-        if let Some(playing) = self.playing().get(&(media_file_id, id)) {
+        if let Some(playing) = self.0.playing().get(&(media_file_id, id)) {
             return Ok(Arc::clone(playing));
         }
 
-        let video = store::read_media_file_video(&self.0.db, media_file_id)
+        let video = media_files::get_video(&self.0.db, media_file_id)
             .await?
             .ok_or(StreamError::NotFound)?;
-        let source = StreamSource::of(&video, id).ok_or(StreamError::NotFound)?;
+        let opened = PlayingStream::open(
+            &video,
+            media_file_id,
+            id,
+            &self.0.folder,
+            self.0.shutdown.token().clone(),
+        )
+        .ok_or(StreamError::NotFound)?;
 
-        // Two requests for a stream nobody was playing both read it, and either will do
+        // Two requests for a stream nobody was playing both open it, and either will do
         let playing = self
+            .0
             .playing()
             .entry((media_file_id, id))
-            .or_insert_with(|| {
-                Arc::new(PlayingStream::new(
-                    media_file_id,
-                    id,
-                    source,
-                    stream_path::stream_folder(&self.0.folder, media_file_id, id),
-                    stream_path::runs_folder(&self.0.folder),
-                    self.0.shutdown.clone(),
-                ))
-            })
+            .or_insert_with(|| Arc::new(opened))
             .clone();
         Ok(playing)
     }
+}
 
+impl StreamsState {
     /// Returns the streams being played. A panicking request leaves them whole, as they only hold
     /// what the database and the runs say, so a poisoned lock goes on serving.
     fn playing(&self) -> MutexGuard<'_, HashMap<(MediaFileId, StreamId), Arc<PlayingStream>>> {
-        self.0
-            .playing
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// Deletes the segments made over 30 minutes ago, every minute, until the server stops.
-    fn delete_old_segments_every_minute(self) {
-        tokio::spawn(async move {
-            let mut every_minute = time::interval(CLEANUP_INTERVAL);
-            // A cleanup that took longer than a minute doesn't start the next one at once
-            every_minute.set_missed_tick_behavior(MissedTickBehavior::Delay);
-            loop {
-                tokio::select! {
-                    () = self.0.shutdown.cancelled() => return,
-                    _ = every_minute.tick() => (),
-                }
-
-                if let Err(error) = self.delete_old_segments_now().await {
-                    tracing::event!(
-                        name: "playback.cache.cleanup_failed",
-                        Level::WARN,
-                        exception.message = %format_args!("{error:#}"),
-                        "failed to delete the segments made over 30 minutes ago",
-                    );
-                }
-                self.forget_streams_without_runs();
-            }
-        });
+        self.playing.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Deletes the segments of the format this server serves made over 30 minutes ago.
     async fn delete_old_segments_now(&self) -> anyhow::Result<()> {
         // Reading the cache folder is disk work, which would hold up the runtime
-        let folder = self.0.folder.join(stream_path::format_folder_name());
+        let folder = self.folder.join(stream_path::format_folder_name());
         tokio::task::spawn_blocking(move || delete_old_segments(&folder))
             .await
             .context("the cache folder's cleanup panicked")??;
@@ -207,6 +186,37 @@ impl Streams {
     fn forget_streams_without_runs(&self) {
         self.playing().retain(|_, playing| playing.is_running());
     }
+}
+
+/// Deletes the segments made over 30 minutes ago, every minute, until the server stops or every
+/// handle to these streams is dropped.
+fn delete_old_segments_every_minute(state: &Arc<StreamsState>) {
+    let shutdown = state.shutdown.token().clone();
+    let state: Weak<StreamsState> = Arc::downgrade(state);
+    tokio::spawn(async move {
+        let mut every_minute = time::interval(CLEANUP_INTERVAL);
+        // A cleanup that took longer than a minute doesn't start the next one at once
+        every_minute.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        loop {
+            tokio::select! {
+                () = shutdown.cancelled() => return,
+                _ = every_minute.tick() => (),
+            }
+            let Some(state) = state.upgrade() else {
+                return;
+            };
+
+            if let Err(error) = state.delete_old_segments_now().await {
+                tracing::event!(
+                    name: "playback.cache.cleanup_failed",
+                    Level::WARN,
+                    exception.message = %format_args!("{error:#}"),
+                    "failed to delete the segments made over 30 minutes ago",
+                );
+            }
+            state.forget_streams_without_runs();
+        }
+    });
 }
 
 /// Deletes what the last server left: the runs' folders, and the segments of older formats, which
@@ -269,4 +279,53 @@ fn delete_old_files(folder: &Path) -> anyhow::Result<bool> {
         }
     }
     Ok(is_empty)
+}
+
+#[cfg(test)]
+mod tests {
+    use sqlx::postgres::PgPoolOptions;
+
+    use super::*;
+
+    fn unused_pool() -> Pool {
+        let pool = PgPoolOptions::new()
+            .connect_lazy("postgres://localhost/unused")
+            .unwrap();
+        crate::db::instrument(pool)
+    }
+
+    #[tokio::test]
+    async fn dropping_streams_stops_its_cleanup_task_without_cancelling_the_parent() {
+        let cache = tempfile::tempdir().unwrap();
+        let parent_shutdown = CancellationToken::new();
+        let streams =
+            Streams::start_in_cache_folder(unused_pool(), cache.path(), parent_shutdown.clone())
+                .await
+                .unwrap();
+        let child_shutdown = streams.0.shutdown.token().clone();
+        let state = Arc::downgrade(&streams.0);
+
+        drop(streams);
+        // Lets the first cleanup tick finish if it upgraded right as `streams` dropped
+        tokio::task::yield_now().await;
+        time::timeout(Duration::from_secs(1), child_shutdown.cancelled())
+            .await
+            .expect("dropping Streams cancels its child shutdown token");
+
+        assert!(state.upgrade().is_none());
+        assert!(!parent_shutdown.is_cancelled());
+    }
+
+    #[tokio::test]
+    async fn cancelling_shutdown_stops_streams_right_away() {
+        let cache = tempfile::tempdir().unwrap();
+        let shutdown = CancellationToken::new();
+        let streams = Streams::start_in_cache_folder(unused_pool(), cache.path(), shutdown.clone())
+            .await
+            .unwrap();
+
+        shutdown.cancel();
+
+        assert!(streams.0.shutdown.token().is_cancelled());
+    }
 }

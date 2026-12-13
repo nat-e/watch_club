@@ -12,11 +12,10 @@ use super::{
     bit_rates::BitRates,
     qualities::Quality,
     segments::Segments,
-    store::MediaFileVideo,
     stream_path::StreamId,
     tracks::{self, PlayerTrack},
 };
-use crate::domain::accounts::preferences::UserPreferences;
+use crate::domain::{accounts::preferences::UserPreferences, library::media_files::SavedVideo};
 
 /// The group that holds every Audio Track of a Media File, which each Quality plays with
 const AUDIO_GROUP: &str = "audio";
@@ -32,7 +31,7 @@ const SEGMENT_LINES_LENGTH: usize = 80;
 /// Track Choices, named in their Locale, with their Preferred Audio Track and Preferred Text Track
 /// as the defaults.
 pub(super) fn master_playlist(
-    video: &MediaFileVideo,
+    video: &SavedVideo,
     qualities: &[Quality],
     preferences: &UserPreferences,
     stream_token: &str,

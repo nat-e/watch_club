@@ -55,51 +55,38 @@ impl EncryptionKey {
 
     /// Returns the secret encrypted, differently each time.
     pub fn encrypt(&self, secret: &SecretString) -> EncryptedSecret {
-        self.encrypt_bytes(secret.expose_secret().as_bytes())
+        EncryptedSecret(self.encrypt_bytes(secret.expose_secret().as_bytes()))
     }
 
     /// Returns the secret that `encrypt` encrypted with this key.
     pub fn decrypt(&self, encrypted: &EncryptedSecret) -> Result<SecretString, DecryptionError> {
-        let secret = self.decrypt_bytes(encrypted)?;
+        let secret = self.decrypt_bytes(&encrypted.0)?;
 
         // `encrypt` only takes text, and the tag proves this key encrypted it
         let secret = String::from_utf8(secret).map_err(|_| DecryptionError)?;
         Ok(secret.into())
     }
 
-    /// Returns the bytes encrypted, differently each time, for what isn't text: a stream token
-    /// seals the IDs it carries this way.
-    pub fn encrypt_bytes(&self, bytes: &[u8]) -> EncryptedSecret {
+    /// Returns the bytes encrypted, differently each time, for what isn't a stored secret: a
+    /// stream token seals the IDs it carries this way.
+    pub fn encrypt_bytes(&self, bytes: &[u8]) -> Vec<u8> {
         let nonce = Nonce::generate();
         let ciphertext = self
             .0
             .encrypt(&nonce, bytes)
             .expect("a secret is shorter than the 64 GB that AES-GCM encrypts at once");
-        EncryptedSecret([nonce.as_slice(), &ciphertext].concat())
+        [nonce.as_slice(), &ciphertext].concat()
     }
 
     /// Returns the bytes that `encrypt_bytes` encrypted with this key.
-    pub fn decrypt_bytes(&self, encrypted: &EncryptedSecret) -> Result<Vec<u8>, DecryptionError> {
-        let (nonce, ciphertext) = encrypted
-            .0
+    pub fn decrypt_bytes(&self, sealed: &[u8]) -> Result<Vec<u8>, DecryptionError> {
+        let (nonce, ciphertext) = sealed
             .split_at_checked(NONCE_LENGTH)
             .ok_or(DecryptionError)?;
         let nonce = Nonce::try_from(nonce).expect("the nonce has the length that AES-GCM takes");
         self.0
             .decrypt(&nonce, ciphertext)
             .map_err(|_| DecryptionError)
-    }
-}
-
-impl EncryptedSecret {
-    /// Returns its bytes, which only `EncryptionKey::decrypt` reads: a stream token carries them.
-    pub fn as_bytes(&self) -> &[u8] {
-        &self.0
-    }
-
-    /// Returns the secret from the bytes `as_bytes` gave.
-    pub fn from_bytes(bytes: Vec<u8>) -> Self {
-        Self(bytes)
     }
 }
 

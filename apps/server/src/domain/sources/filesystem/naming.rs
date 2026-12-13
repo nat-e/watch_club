@@ -16,27 +16,21 @@ use std::{path::Path, sync::LazyLock};
 use fancy_regex::Regex;
 
 use crate::{
-    domain::contents::{
-        matching::{
-            BookIdentity, EpisodeIdentity, MovieIdentity, PartIdentity, SportsEventIdentity,
-            TvShowEpisodesIdentity, TvShowIdentity,
+    domain::{
+        contents::{
+            matching::{
+                BookIdentity, EpisodeIdentity, MovieIdentity, PartIdentity, SportsEventIdentity,
+                TvShowEpisodesIdentity, TvShowIdentity,
+            },
+            metadata::{SportarrId, TmdbId},
         },
-        metadata::{SportarrId, TmdbId},
+        library::tracks,
     },
-    utils::filesystem::{extension, stem},
+    utils::filesystem::stem,
 };
 
 /// What separates the parts of a Book's file name, such as its author's name and its title
 const BOOK_PART_SEPARATOR: &str = " - ";
-
-/// The extensions a file's name keeps when its title is read, so that a name such as
-/// `My Movie 2013.12.09` doesn't lose its `.09`
-const MEDIA_EXTENSIONS: &[&str] = &[
-    "mkv", "mp4", "avi", "mov", "m4v", "mpg", "mpeg", "ogg", "ogv", "ogm", "wmv", "flv", "webm",
-    "ts", "m2ts", "mts", "vob", "iso", "img", "bin", "nrg", "rec", "wtv", "dvr-ms", "3gp", "3g2",
-    "asf", "asx", "divx", "dv", "f4v", "ifo", "m2t", "m2v", "mxf", "nsv", "nuv", "pva", "qt", "rm",
-    "rmvb", "strm", "svq3", "tp",
-];
 
 /// The folders an import never looks into, from Jellyfin's list: other apps' data, and the extras
 /// that aren't Media of their own
@@ -618,12 +612,14 @@ fn ends_with_word(name: &str, word: &str) -> bool {
             .any(|separator| name.ends_with(&format!("{separator}{word}")))
 }
 
-/// Returns the file's name without the extension of a media file, keeping any other end, such as
-/// the `.09` of `My Movie 2013.12.09`.
+/// Returns the file's name without the extension of a video WatchClub imports, keeping any other
+/// end, such as the `.09` of `My Movie 2013.12.09`.
 fn drop_extension(file_name: &str) -> &str {
-    let is_media = extension(file_name)
-        .is_some_and(|extension| MEDIA_EXTENSIONS.contains(&extension.as_str()));
-    if is_media { stem(file_name) } else { file_name }
+    if tracks::imports_video(file_name) {
+        stem(file_name)
+    } else {
+        file_name
+    }
 }
 
 /// Returns the name without the year it holds, with that year, such as `(The Matrix, 1999)` for

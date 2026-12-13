@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT t.id, t.stream_index, t.codec, t.language, t.is_forced, t.is_sdh,\n            s.path AS \"subtitle_file_path?\"\n        FROM text_tracks t\n        LEFT JOIN subtitle_files s ON s.id = t.subtitle_file_id\n        WHERE t.media_file_id = $1\n        ORDER BY s.path NULLS FIRST, t.stream_index\n        ",
+  "query": "\n        SELECT t.id, t.stream_index, t.codec, t.language, t.title, t.is_default, t.is_forced,\n            t.is_sdh, s.path AS \"subtitle_file_path?\"\n        FROM text_tracks t\n        LEFT JOIN subtitle_files s ON s.id = t.subtitle_file_id\n        WHERE t.media_file_id = $1\n        ORDER BY s.path NULLS FIRST, t.stream_index\n        ",
   "describe": {
     "columns": [
       {
@@ -49,6 +49,28 @@
       },
       {
         "ordinal": 4,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "is_default",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "is_default"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
         "name": "is_forced",
         "type_info": "Bool",
         "origin": {
@@ -59,7 +81,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 7,
         "name": "is_sdh",
         "type_info": "Bool",
         "origin": {
@@ -70,7 +92,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 8,
         "name": "subtitle_file_path?",
         "type_info": "Text",
         "origin": {
@@ -91,10 +113,12 @@
       false,
       false,
       true,
+      true,
+      false,
       false,
       false,
       false
     ]
   },
-  "hash": "ac6dc778712a7a94fa5f6b5130511bc080ae90c2c70c6ad71b45e175ab74df81"
+  "hash": "812cab443457cd8ede2f1ffd90da14c954b787f1b7b665afec3f1e9eca79bc14"
 }

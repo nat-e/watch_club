@@ -74,6 +74,7 @@ function Screens() {
         </Stack.Protected>
         <Stack.Protected guard={user !== null}>
           <Stack.Screen name="(signed-in)" />
+          <Stack.Screen name="watch/[mediaId]" />
         </Stack.Protected>
       </Stack>
     </ThemeProvider>

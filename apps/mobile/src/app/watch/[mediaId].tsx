@@ -1,12 +1,10 @@
 import {router, useLocalSearchParams} from 'expo-router';
 import {StatusBar} from 'expo-status-bar';
 import {Player} from '@/components/playback/player';
-import {useHiddenTabBar} from '@/tab-bar';
 
-/** The Player's screen, which fills the screen: no header, no tab bar. */
+/** The Player's screen, which opens over any tab and fills the screen. */
 export default function WatchScreen() {
   const {mediaId} = useLocalSearchParams<{mediaId: string}>();
-  useHiddenTabBar();
 
   return (
     <>

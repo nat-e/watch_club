@@ -26,7 +26,12 @@ use self::servarr::{
     CommonServarrConfiguration, MetadataProfile, QualityProfile, ServarrAppKind,
     ServarrConfiguration,
 };
-use crate::{AppContext, db::Pool, domain::contents::MediaType, utils::filesystem::AbsoluteFolder};
+use crate::{
+    AppContext,
+    db::{Pool, Transaction},
+    domain::contents::MediaType,
+    utils::filesystem::AbsoluteFolder,
+};
 
 /// The unique ID of a Source.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type, ToSchema)]
@@ -110,6 +115,15 @@ impl Source {
         match self {
             Self::Filesystem { media_type, .. } => *media_type,
             Self::Servarr { configuration, .. } => configuration.app_kind().media_type(),
+        }
+    }
+
+    /// Returns the folder on disk that the Source's files' paths are relative to: a Filesystem
+    /// Source's folder, or the root folder of an Automation App Source's app, as WatchClub sees it.
+    pub fn folder(&self) -> &str {
+        match self {
+            Self::Filesystem { path, .. } => path.as_str(),
+            Self::Servarr { configuration, .. } => configuration.common().local_root_folder(),
         }
     }
 }
@@ -240,6 +254,27 @@ pub async fn get(db: &Pool, id: SourceId) -> anyhow::Result<Option<Source>> {
     )
     .with_operation("SELECT", "sources")
     .fetch_optional(db)
+    .await
+    .context("failed to find the Source")?;
+
+    Ok(row.map(SourceRow::into_source))
+}
+
+/// Returns the Source with this ID in the transaction, or None when there's none.
+#[tracing::instrument(skip_all, fields(source.id = %id))]
+pub async fn get_in(transaction: &mut Transaction, id: SourceId) -> anyhow::Result<Option<Source>> {
+    let row = sqlx::query_as!(
+        SourceRow,
+        r#"
+        SELECT id, source_type, media_type, path, url, quality_profile_id, quality_profile_name,
+            root_folder_path, local_root_folder_path, metadata_profile_id, metadata_profile_name
+        FROM sources
+        WHERE id = $1
+        "#,
+        id as SourceId,
+    )
+    .with_operation("SELECT", "sources")
+    .fetch_optional(&mut *transaction)
     .await
     .context("failed to find the Source")?;
 

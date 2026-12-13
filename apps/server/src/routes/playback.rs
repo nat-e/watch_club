@@ -44,6 +44,7 @@ pub(super) fn routes() -> OpenApiRouter<AppContext> {
 /// What the Player plays for a Media, as the API sends it: each Media File comes with the URL its
 /// player streams it from, and the TV Show Episodes it moves to.
 #[derive(Debug, Serialize, ToSchema)]
+#[schema(as = Playback)]
 struct PlaybackResponse {
     content: PlaybackContent,
     media: PlaybackMedia,
@@ -60,6 +61,7 @@ struct PlaybackResponse {
 
 /// A Media File the Player plays, with where its player streams it from.
 #[derive(Debug, Serialize, ToSchema)]
+#[schema(as = PlaybackMediaFile)]
 struct PlaybackMediaFileResponse {
     media_file_id: MediaFileId,
     /// Its master playlist, with a token that works while the User's session lasts
@@ -224,30 +226,21 @@ impl IntoResponse for GetPlaybackRequestError {
 
 /// The failures of a request for a file of a stream, which answer without a body: players show
 /// their own error, and only the status tells them what to do.
-#[derive(Debug, thiserror::Error)]
-enum StreamFileError {
-    #[error("no such file in the stream")]
-    NotFound,
-    #[error(transparent)]
-    Internal(#[from] anyhow::Error),
-}
+struct StreamFileError(StreamError);
 
 impl From<StreamError> for StreamFileError {
     fn from(error: StreamError) -> Self {
-        match error {
-            StreamError::NotFound => Self::NotFound,
-            StreamError::Internal(error) => Self::Internal(error),
-        }
+        Self(error)
     }
 }
 
 impl IntoResponse for StreamFileError {
     fn into_response(self) -> Response {
-        match self {
+        match self.0 {
             // A playlist a player kept after an import read its file again, so it reloads the
             // stream rather than reporting an error
-            Self::NotFound => StatusCode::NOT_FOUND.into_response(),
-            Self::Internal(error) => ApiError::from(error).into_response(),
+            StreamError::NotFound => StatusCode::NOT_FOUND.into_response(),
+            StreamError::Internal(error) => ApiError::from(error).into_response(),
         }
     }
 }
