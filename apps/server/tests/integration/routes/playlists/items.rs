@@ -15,7 +15,7 @@ async fn adds_lists_and_removes_contents(db: PgPool) {
     let ada = support::create_user(&db, "ada").await;
     let amelie =
         support::create_content(&db, ContentType::Movie, "194", "Amélie", Some("2001-04-25")).await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&ada).await;
     let created = browser
         .post("/api/playlists", json!({ "name": "Weekend" }))
@@ -70,11 +70,11 @@ async fn refuses_view_access_strangers_and_unknown_contents(db: PgPool) {
     let remy = support::create_user(&db, "remy").await;
     let eve = support::create_user(&db, "eve").await;
     let amelie = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
-    let mut ada_browser = Client::new(&db);
+    let mut ada_browser = Client::new(&db).await;
     ada_browser.sign_in(&ada).await;
-    let mut remy_browser = Client::new(&db);
+    let mut remy_browser = Client::new(&db).await;
     remy_browser.sign_in(&remy).await;
-    let mut eve_browser = Client::new(&db);
+    let mut eve_browser = Client::new(&db).await;
     eve_browser.sign_in(&eve).await;
     let created = ada_browser
         .post("/api/playlists", json!({ "name": "Weekend" }))
@@ -127,7 +127,7 @@ async fn tells_which_search_results_it_holds(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let ada = support::create_user(&db, "ada").await;
     let matrix = support::create_content(&db, ContentType::Movie, "603", "The Matrix", None).await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&ada).await;
     let created = browser
         .post("/api/playlists", json!({ "name": "Weekend" }))

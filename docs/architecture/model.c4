@@ -86,9 +86,9 @@ model {
     }
   }
 
-  // The server's folders, where the Media Files are
+  // The server's folders: the Sources' files, and the cache of the segments the Player streams
   filesystem = externalSystem 'Filesystem' {
-    description 'Folders of Media Files'
+    description 'Folders of Media Files, and the cache folder of the segments being played'
     style {
       shape storage
     }

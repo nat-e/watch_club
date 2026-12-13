@@ -35,6 +35,9 @@ pub struct AppContext {
     pub apps_sentry: AppsSentry,
     pub metadata_providers: domain::contents::metadata::MetadataProviders,
     pub encryption_key: utils::encryption::EncryptionKey,
+    /// The streams of the Media Files being played, which the Player's requests read. The server
+    /// opens them in its cache folder and stops their runs when it's done
+    pub streams: domain::playback::Streams,
     /// The connections that the calls to Sources' apps share
     pub http_client: api_client::HttpClient,
     /// The changes the domains publish, which the apps' streams read
@@ -43,7 +46,7 @@ pub struct AppContext {
 
 impl AppContext {
     /// Builds the context from the host's settings, with the database and the connections to other
-    /// services it shares.
+    /// services it shares, and the streams its caller opened.
     ///
     /// The changes streams it hands out end when `shutdown` is cancelled, so that the server stops
     /// rather than wait for them.
@@ -51,6 +54,7 @@ impl AppContext {
         config: config::Config,
         db: db::Pool,
         http_client: api_client::HttpClient,
+        streams: domain::playback::Streams,
         shutdown: CancellationToken,
     ) -> anyhow::Result<Self> {
         let metadata_providers = domain::contents::metadata::MetadataProviders::new(
@@ -68,6 +72,7 @@ impl AppContext {
             },
             metadata_providers,
             encryption_key: config.encryption_key,
+            streams,
             http_client,
             changes: changes::Changes::new(shutdown),
         })

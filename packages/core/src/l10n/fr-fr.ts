@@ -223,6 +223,10 @@ export default {
     tooShort: 'Le mot de passe doit contenir au moins {{min}} caractères',
     wrongCurrentPassword: 'Mot de passe actuel incorrect',
   },
+  player: {
+    notFound: "On n'a pas trouvé cette vidéo.",
+    playFailed: "On n'a pas pu lire cette vidéo. Réessaie dans un instant.",
+  },
   playlists: {
     accessFor: 'Accès de {{name}}',
     actionsFor: 'Actions pour {{playlist}}',

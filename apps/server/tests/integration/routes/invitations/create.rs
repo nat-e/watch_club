@@ -10,7 +10,7 @@ use crate::support::{self, Client};
 async fn creates_an_invitation_that_works_for_7_days(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let admin = support::create_instance_administrator(&db).await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&admin).await;
 
     let response = browser
@@ -39,7 +39,7 @@ async fn creates_an_invitation_that_works_for_7_days(db: PgPool) {
 async fn creates_an_invitation_without_a_limit(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let admin = support::create_instance_administrator(&db).await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&admin).await;
 
     let response = browser
@@ -54,7 +54,7 @@ async fn creates_an_invitation_without_a_limit(db: PgPool) {
 async fn refuses_a_limit_of_0(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let admin = support::create_instance_administrator(&db).await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&admin).await;
 
     let response = browser
@@ -68,7 +68,7 @@ async fn refuses_a_limit_of_0(db: PgPool) {
 async fn refuses_other_users(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser

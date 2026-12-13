@@ -2,7 +2,7 @@
 //! OpenTelemetry SDK reads the rest of its standard variables itself, such as
 //! `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_RESOURCE_ATTRIBUTES`.
 
-use std::env;
+use std::{env, path::PathBuf};
 
 use anyhow::{Context, bail};
 use secrecy::SecretString;
@@ -27,6 +27,9 @@ pub struct Config {
     /// The key the server encrypts the secrets it stores with, from `ENCRYPTION_KEY`: the one built
     /// into WatchClub when it's unset
     pub encryption_key: EncryptionKey,
+    /// The folder the segments of the streams being played go in, from `CACHE_DIR`: `watch_club`
+    /// in the system's temporary folder when it's unset
+    pub cache_dir: PathBuf,
     /// The settings of the server's logs, telemetry and error reports
     pub observability: ObservabilityConfig,
 }
@@ -100,6 +103,7 @@ impl Config {
             tmdb_api_token: required_var("TMDB_API_TOKEN")?.into(),
             hardcover_api_token: required_var("HARDCOVER_API_TOKEN")?.into(),
             encryption_key: encryption_key()?,
+            cache_dir: cache_dir(),
             observability: ObservabilityConfig::from_env()?,
         })
     }
@@ -181,6 +185,12 @@ fn encryption_key() -> anyhow::Result<EncryptionKey> {
         Some(key) => EncryptionKey::from_base64(&key).context("ENCRYPTION_KEY isn't a key"),
         None => Ok(EncryptionKey::built_in()),
     }
+}
+
+/// Returns the folder the segments of the streams being played go in, from `CACHE_DIR`, or
+/// `watch_club` in the system's temporary folder. The Docker image sets it to `/cache`, a volume.
+fn cache_dir() -> PathBuf {
+    optional_var("CACHE_DIR").map_or_else(|| env::temp_dir().join("watch_club"), PathBuf::from)
 }
 
 /// Returns whether `OTEL_{signal}_EXPORTER` turns the signal on.

@@ -42,35 +42,37 @@ pub struct Response {
     pub headers: HeaderMap,
     /// The JSON body, or `Null` when there's none
     pub body: Value,
+    /// The body as it came, which the files of a stream answer with
+    pub bytes: Vec<u8>,
 }
 
 impl Client {
     /// Calls an app whose calls to the Metadata Providers fail, as nothing answers them.
-    pub fn new(db: &Pool) -> Self {
-        Self::with_context(app_context(db))
+    pub async fn new(db: &Pool) -> Self {
+        Self::with_context(app_context(db).await)
     }
 
     /// Calls an app that calls these Metadata Providers, such as a `FakeTmdb`'s.
-    pub fn with_metadata_providers(db: &Pool, metadata_providers: MetadataProviders) -> Self {
+    pub async fn with_metadata_providers(db: &Pool, metadata_providers: MetadataProviders) -> Self {
         Self::with_context(AppContext {
             metadata_providers,
-            ..app_context(db)
+            ..app_context(db).await
         })
     }
 
     /// Calls an app whose host named the Instance.
-    pub fn with_instance_name(db: &Pool, instance_name: &str) -> Self {
+    pub async fn with_instance_name(db: &Pool, instance_name: &str) -> Self {
         Self::with_context(AppContext {
             instance_name: instance_name.into(),
-            ..app_context(db)
+            ..app_context(db).await
         })
     }
 
     /// Calls an app whose host set these Sentry settings for the apps.
-    pub fn with_apps_sentry(db: &Pool, apps_sentry: AppsSentry) -> Self {
+    pub async fn with_apps_sentry(db: &Pool, apps_sentry: AppsSentry) -> Self {
         Self::with_context(AppContext {
             apps_sentry,
-            ..app_context(db)
+            ..app_context(db).await
         })
     }
 
@@ -173,6 +175,7 @@ impl Client {
             status,
             headers,
             body,
+            bytes: bytes.to_vec(),
         }
     }
 

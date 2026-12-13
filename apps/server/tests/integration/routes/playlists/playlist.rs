@@ -11,7 +11,7 @@ use crate::support::{self, Client};
 async fn creates_lists_renames_and_deletes_a_playlist(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let ada = support::create_user(&db, "ada").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&ada).await;
 
     let created = browser
@@ -54,7 +54,7 @@ async fn creates_lists_renames_and_deletes_a_playlist(db: PgPool) {
 async fn refuses_a_blank_or_long_name(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let ada = support::create_user(&db, "ada").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&ada).await;
 
     let blank = browser
@@ -77,11 +77,11 @@ async fn only_the_owner_renames_or_deletes_and_never_renames_to_watch(db: PgPool
     let ada = support::create_user(&db, "ada").await;
     let remy = support::create_user(&db, "remy").await;
     let eve = support::create_user(&db, "eve").await;
-    let mut ada_browser = Client::new(&db);
+    let mut ada_browser = Client::new(&db).await;
     ada_browser.sign_in(&ada).await;
-    let mut remy_browser = Client::new(&db);
+    let mut remy_browser = Client::new(&db).await;
     remy_browser.sign_in(&remy).await;
-    let mut eve_browser = Client::new(&db);
+    let mut eve_browser = Client::new(&db).await;
     eve_browser.sign_in(&eve).await;
     let to_watch_id = sqlx::query_scalar!(
         r#"INSERT INTO playlists (owner_id, is_to_watch) VALUES ($1, true) RETURNING id AS "id: uuid::Uuid""#,

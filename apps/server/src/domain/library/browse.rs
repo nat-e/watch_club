@@ -141,10 +141,7 @@ pub async fn browse(
             JOIN content_localizations l ON l.content_id = c.id AND l.locale = $2
             WHERE c.content_type = $1
                 AND EXISTS (
-                    SELECT FROM media m
-                    JOIN media_parts p ON p.media_id = m.id
-                    JOIN media_file_parts f ON f.media_part_id = p.id
-                    WHERE m.content_id = c.id
+                    SELECT FROM media_in_library i WHERE i.content_id = c.id
                 )
                 AND (cardinality($3::genre[]) = 0 OR c.genres && $3)
                 AND (
@@ -242,10 +239,7 @@ pub async fn filter_choices(db: &Pool, content_type: ContentType) -> anyhow::Res
             FROM contents c
             WHERE c.content_type = $1
                 AND EXISTS (
-                    SELECT FROM media m
-                    JOIN media_parts p ON p.media_id = m.id
-                    JOIN media_file_parts f ON f.media_part_id = p.id
-                    WHERE m.content_id = c.id
+                    SELECT FROM media_in_library i WHERE i.content_id = c.id
                 )
         )
         SELECT

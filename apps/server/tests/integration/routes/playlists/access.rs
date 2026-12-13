@@ -15,9 +15,9 @@ async fn shares_a_playlist_which_is_shared_unseen_until_the_user_leaves_their_pl
     let db = watch_club::db::instrument(db);
     let ada = support::create_user(&db, "ada").await;
     let remy = support::create_user(&db, "remy").await;
-    let mut ada_browser = Client::new(&db);
+    let mut ada_browser = Client::new(&db).await;
     ada_browser.sign_in(&ada).await;
-    let mut remy_browser = Client::new(&db);
+    let mut remy_browser = Client::new(&db).await;
     remy_browser.sign_in(&remy).await;
     let created = ada_browser
         .post("/api/playlists", json!({ "name": "Weekend" }))
@@ -62,9 +62,9 @@ async fn only_the_owner_shares_with_users_who_exist(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let ada = support::create_user(&db, "ada").await;
     let remy = support::create_user(&db, "remy").await;
-    let mut ada_browser = Client::new(&db);
+    let mut ada_browser = Client::new(&db).await;
     ada_browser.sign_in(&ada).await;
-    let mut remy_browser = Client::new(&db);
+    let mut remy_browser = Client::new(&db).await;
     remy_browser.sign_in(&remy).await;
     let created = ada_browser
         .post("/api/playlists", json!({ "name": "Weekend" }))

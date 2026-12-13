@@ -187,11 +187,15 @@ pub async fn list_media(
     let media = sqlx::query!(
         r#"
         SELECT m.id, m.group_number, m.number_in_group, l.title, l.overview, m.image,
-            m.release_date, m.runtime_seconds
+            m.release_date, m.runtime_seconds,
+            EXISTS (
+                SELECT FROM media_in_library i WHERE i.media_id = m.id
+            ) AS "is_in_library!"
         FROM media m
         JOIN media_localizations l ON l.media_id = m.id AND l.locale = $2
+        JOIN media_in_watching_order o ON o.media_id = m.id
         WHERE m.content_id = $1
-        ORDER BY m.group_number, m.number_in_group
+        ORDER BY o.watching_order
         "#,
         content_id as ContentId,
         locale as Locale,
@@ -212,6 +216,7 @@ pub async fn list_media(
             image: row.image.map(|Json(image)| image),
             release_date: row.release_date.map(jiff_sqlx::Date::to_jiff),
             runtime_seconds: row.runtime_seconds,
+            is_in_library: row.is_in_library,
         })
         .collect())
 }

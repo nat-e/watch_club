@@ -217,7 +217,7 @@ async fn refuses_a_body_that_isnt_a_configuration(db: PgPool) {
 async fn refuses_users_other_than_the_instance_administrator(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     let configuration = json!({ "type": "filesystem", "media_type": "movie", "path": FOLDER });
 
     let signed_out = browser.post("/api/sources", configuration.clone()).await;

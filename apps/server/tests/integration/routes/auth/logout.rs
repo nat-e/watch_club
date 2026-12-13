@@ -8,7 +8,7 @@ use crate::support::{self, Client};
 async fn ends_the_browsers_session(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     let mut copy = browser.clone();
 
@@ -27,7 +27,7 @@ async fn ends_the_browsers_session(db: PgPool) {
 async fn ends_the_apps_session(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let mut app = Client::new(&db);
+    let mut app = Client::new(&db).await;
     app.sign_in_app(&user).await;
 
     let response = app.post_without_body("/api/auth/logout").await;
@@ -39,7 +39,10 @@ async fn ends_the_apps_session(db: PgPool) {
 #[database_test]
 async fn succeeds_when_signed_out_already(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    let response = Client::new(&db).post_without_body("/api/auth/logout").await;
+    let response = Client::new(&db)
+        .await
+        .post_without_body("/api/auth/logout")
+        .await;
 
     assert_eq!(response.status, StatusCode::NO_CONTENT);
 }

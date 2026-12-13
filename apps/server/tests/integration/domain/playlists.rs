@@ -126,7 +126,7 @@ mod to_watch {
         let db = watch_club::db::instrument(db);
 
         let (admin, _) = instance_administrator::create(
-            &support::app_context(&db),
+            &support::app_context(&db).await,
             Username::parse("admin").unwrap(),
             Password::parse(support::PASSWORD.into()).unwrap(),
             Locale::FrFr,
@@ -550,7 +550,7 @@ mod share {
         let gone = support::create_user(&db, "gone").await;
         let playlist_id = create_playlist(&db, &ada, "Weekend").await;
         share(&db, &ada, playlist_id, &[(&remy, PlaylistAccess::View)]).await;
-        users::delete(&support::app_context(&db), gone.id)
+        users::delete(&support::app_context(&db).await, gone.id)
             .await
             .unwrap();
 
@@ -695,7 +695,7 @@ mod deleted_users {
         let playlist_id = create_playlist(&db, &ada, "Weekend").await;
         share(&db, &ada, playlist_id, &[(&remy, PlaylistAccess::View)]).await;
 
-        users::delete(&support::app_context(&db), ada.id)
+        users::delete(&support::app_context(&db).await, ada.id)
             .await
             .unwrap();
 
@@ -713,7 +713,7 @@ mod deleted_users {
         let amelie = create_movie(&db, "194", "Amélie").await;
         add(&db, &remy, playlist_id, amelie).await;
 
-        users::delete(&support::app_context(&db), remy.id)
+        users::delete(&support::app_context(&db).await, remy.id)
             .await
             .unwrap();
 

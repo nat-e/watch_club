@@ -12,6 +12,7 @@ async fn says_whose_password_the_link_resets(db: PgPool) {
     let token = support::create_password_reset_link(&db, user.id).await;
 
     let response = Client::new(&db)
+        .await
         .get(&format!("/api/password-reset?token={token}"))
         .await;
 
@@ -28,6 +29,7 @@ async fn says_nobody_once_the_link_no_longer_works(db: PgPool) {
     let grace = support::create_user(&db, "grace").await;
     let used = support::create_password_reset_link(&db, grace.id).await;
     Client::new(&db)
+        .await
         .post(
             "/api/password-reset",
             json!({ "token": used, "password": "new password" }),
@@ -37,6 +39,7 @@ async fn says_nobody_once_the_link_no_longer_works(db: PgPool) {
 
     for token in [expired.as_str(), used.as_str(), &unknown, "not-a-token"] {
         let response = Client::new(&db)
+            .await
             .get(&format!("/api/password-reset?token={token}"))
             .await;
 

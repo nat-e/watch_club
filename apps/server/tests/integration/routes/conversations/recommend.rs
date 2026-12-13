@@ -14,9 +14,9 @@ async fn starts_a_conversation_in_the_recipients_inbox(db: PgPool) {
     let ada = support::create_user(&db, "ada").await;
     let remy = support::create_user(&db, "remy").await;
     let content_id = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
-    let mut ada_browser = Client::new(&db);
+    let mut ada_browser = Client::new(&db).await;
     ada_browser.sign_in(&ada).await;
-    let mut remy_browser = Client::new(&db);
+    let mut remy_browser = Client::new(&db).await;
     remy_browser.sign_in(&remy).await;
 
     let response = ada_browser
@@ -43,7 +43,7 @@ async fn refuses_a_recommendation_without_another_recipient(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let ada = support::create_user(&db, "ada").await;
     let content_id = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&ada).await;
 
     let response = browser
@@ -62,7 +62,7 @@ async fn refuses_an_unknown_recipient(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let ada = support::create_user(&db, "ada").await;
     let content_id = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&ada).await;
 
     let response = browser
@@ -85,7 +85,7 @@ async fn refuses_text_longer_than_2000_characters(db: PgPool) {
     let ada = support::create_user(&db, "ada").await;
     let remy = support::create_user(&db, "remy").await;
     let content_id = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&ada).await;
 
     let response = browser
@@ -105,7 +105,7 @@ async fn answers_not_found_for_an_unknown_content(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let ada = support::create_user(&db, "ada").await;
     let remy = support::create_user(&db, "remy").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&ada).await;
 
     let response = browser
@@ -125,7 +125,7 @@ async fn answers_not_found_for_an_unknown_content(db: PgPool) {
 #[database_test]
 async fn refuses_requests_without_a_session(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    let mut client = Client::new(&db);
+    let mut client = Client::new(&db).await;
 
     let recommend = client.post("/api/conversations", json!({})).await;
     let inbox = client.get("/api/conversations").await;

@@ -9,7 +9,7 @@ async fn lists_every_user_the_first_to_join_first(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let admin = support::create_instance_administrator(&db).await;
     support::create_user(&db, "ada").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&admin).await;
 
     let response = browser.get("/api/users").await;
@@ -29,7 +29,7 @@ async fn lists_every_user_the_first_to_join_first(db: PgPool) {
 async fn refuses_other_users(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser.get("/api/users").await;
@@ -41,7 +41,7 @@ async fn refuses_other_users(db: PgPool) {
 async fn refuses_visitors_who_are_not_signed_in(db: PgPool) {
     let db = watch_club::db::instrument(db);
 
-    let response = Client::new(&db).get("/api/users").await;
+    let response = Client::new(&db).await.get("/api/users").await;
 
     assert_eq!(response.status, StatusCode::UNAUTHORIZED);
 }

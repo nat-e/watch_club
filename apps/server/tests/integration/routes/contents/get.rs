@@ -13,7 +13,7 @@ async fn returns_a_movie_in_the_users_locale(db: PgPool) {
     let user = support::create_user(&db, "ada").await;
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let mut browser = Client::with_metadata_providers(&db, tmdb.metadata_providers());
+    let mut browser = Client::with_metadata_providers(&db, tmdb.metadata_providers()).await;
     browser.sign_in(&user).await;
 
     let response = browser.get("/api/contents/movie/194").await;
@@ -59,7 +59,7 @@ async fn returns_a_tv_show_with_its_number_of_seasons(db: PgPool) {
     let user = support::create_user(&db, "ada").await;
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let mut browser = Client::with_metadata_providers(&db, tmdb.metadata_providers());
+    let mut browser = Client::with_metadata_providers(&db, tmdb.metadata_providers()).await;
     browser.sign_in(&user).await;
 
     let response = browser.get("/api/contents/tv_show/87108").await;
@@ -78,7 +78,7 @@ async fn returns_a_sports_event(db: PgPool) {
     sportarr
         .answer("/lookup/event/ev-575969", fake_sportarr::fixture("event"))
         .await;
-    let mut browser = Client::with_metadata_providers(&db, sportarr.metadata_providers());
+    let mut browser = Client::with_metadata_providers(&db, sportarr.metadata_providers()).await;
     browser.sign_in(&user).await;
 
     let response = browser.get("/api/contents/sports_event/ev-575969").await;
@@ -97,7 +97,7 @@ async fn returns_a_book(db: PgPool) {
     hardcover
         .answer("Book", fake_hardcover::fixture("book"))
         .await;
-    let mut browser = Client::with_metadata_providers(&db, hardcover.metadata_providers());
+    let mut browser = Client::with_metadata_providers(&db, hardcover.metadata_providers()).await;
     browser.sign_in(&user).await;
 
     let response = browser.get("/api/contents/book/442623").await;
@@ -114,10 +114,10 @@ async fn returns_a_saved_content_when_tmdb_is_down(db: PgPool) {
     let user = support::create_user(&db, "ada").await;
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    let mut browser = Client::with_metadata_providers(&db, tmdb.metadata_providers());
+    let mut browser = Client::with_metadata_providers(&db, tmdb.metadata_providers()).await;
     browser.sign_in(&user).await;
     let saved = browser.get("/api/contents/movie/194").await;
-    let mut browser_without_tmdb = Client::new(&db);
+    let mut browser_without_tmdb = Client::new(&db).await;
     browser_without_tmdb.sign_in(&user).await;
 
     let response = browser_without_tmdb.get("/api/contents/movie/194").await;
@@ -132,7 +132,7 @@ async fn fails_when_tmdb_has_no_such_content(db: PgPool) {
     let user = support::create_user(&db, "ada").await;
     // Answers 404 to every request
     let tmdb = FakeTmdb::start().await;
-    let mut browser = Client::with_metadata_providers(&db, tmdb.metadata_providers());
+    let mut browser = Client::with_metadata_providers(&db, tmdb.metadata_providers()).await;
     browser.sign_in(&user).await;
 
     let response = browser.get("/api/contents/movie/194").await;
@@ -148,7 +148,7 @@ async fn fails_when_tmdb_has_no_such_content(db: PgPool) {
 async fn fails_when_tmdb_is_down_and_nothing_is_saved(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser.get("/api/contents/movie/194").await;
@@ -162,7 +162,7 @@ async fn fails_when_the_id_cant_be_one_of_the_metadata_provider(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
     let tmdb = FakeTmdb::start().await;
-    let mut browser = Client::with_metadata_providers(&db, tmdb.metadata_providers());
+    let mut browser = Client::with_metadata_providers(&db, tmdb.metadata_providers()).await;
     browser.sign_in(&user).await;
 
     let response = browser.get("/api/contents/movie/amelie").await;
@@ -176,7 +176,7 @@ async fn fails_when_the_id_cant_be_one_of_the_metadata_provider(db: PgPool) {
 async fn refuses_an_unknown_type_of_content(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser.get("/api/contents/podcast/194").await;
@@ -188,7 +188,7 @@ async fn refuses_an_unknown_type_of_content(db: PgPool) {
 #[database_test]
 async fn refuses_requests_without_a_session(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    let response = Client::new(&db).get("/api/contents/movie/194").await;
+    let response = Client::new(&db).await.get("/api/contents/movie/194").await;
 
     assert_eq!(response.status, StatusCode::UNAUTHORIZED);
 }

@@ -14,9 +14,9 @@ async fn recommend_amelie(db: &watch_club::db::Pool) -> (String, Client, Client)
     let ada = support::create_user(db, "ada").await;
     let remy = support::create_user(db, "remy").await;
     let content_id = support::create_content(db, ContentType::Movie, "194", "Amélie", None).await;
-    let mut ada_browser = Client::new(db);
+    let mut ada_browser = Client::new(db).await;
     ada_browser.sign_in(&ada).await;
-    let mut remy_browser = Client::new(db);
+    let mut remy_browser = Client::new(db).await;
     remy_browser.sign_in(&remy).await;
     let response = ada_browser
         .post(
@@ -88,7 +88,7 @@ async fn answers_not_found_to_a_user_who_isnt_a_participant(db: PgPool) {
         .body["messages"][0]["id"]
         .clone();
     let zoe = support::create_user(&db, "zoe").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&zoe).await;
 
     let opened = browser.get(&format!("/api/conversations/{id}")).await;
@@ -118,7 +118,7 @@ async fn answers_not_found_to_a_user_who_isnt_a_participant(db: PgPool) {
 async fn refuses_requests_without_a_session(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let (id, _, _) = recommend_amelie(&db).await;
-    let mut client = Client::new(&db);
+    let mut client = Client::new(&db).await;
 
     let opened = client.get(&format!("/api/conversations/{id}")).await;
     let posted = client

@@ -48,7 +48,7 @@ async fn refuses_users_other_than_the_instance_administrator(db: PgPool) {
     let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
     let media_file_id = support::create_media_file(&db, source_id, "Amélie.mkv").await;
     let uri = format!("/api/media-files/{media_file_id}");
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
 
     let signed_out = browser.delete(&uri).await;
     browser.sign_in(&user).await;

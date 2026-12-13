@@ -1,0 +1,291 @@
+//! What the database says of what the Player plays: the Media a Media File holds Parts of, and the
+//! video, tracks and Keyframes its streams are made from.
+
+use std::{path::PathBuf, time::Duration};
+
+use anyhow::Context;
+use sqlx_otel::QueryAnnotateExt;
+
+use super::stream_path::TrackId;
+use crate::{
+    db::Pool,
+    domain::{
+        accounts::preferences::Locale,
+        contents::{ContentId, ExternalContentId, MediaId},
+        library::{media_files::MediaFileId, tracks::HdrFormat},
+    },
+};
+
+/// The Media the Player plays, with its Content, in one Locale.
+pub(super) struct MediaRow {
+    pub(super) media_id: MediaId,
+    pub(super) media_title: Option<String>,
+    pub(super) group_number: Option<i32>,
+    pub(super) number_in_group: Option<i32>,
+    pub(super) content_id: ContentId,
+    pub(super) external_content_id: ExternalContentId,
+    pub(super) content_title: String,
+}
+
+/// A Part of a Media that one of its Media Files holds. They come in the order the Player plays
+/// them: by Part, and for each Part the copy that holds the most of them, then the oldest.
+pub(super) struct HeldPartRow {
+    pub(super) media_file_id: MediaFileId,
+    pub(super) part_number: i32,
+    pub(super) part_name: Option<String>,
+}
+
+/// A Media File's video, as the Player streams it: where it is on disk, how long it plays, where it
+/// can be cut, and the tracks it holds.
+pub(super) struct MediaFileVideo {
+    /// Where it is on disk: its Source's folder and its path
+    pub(super) path: PathBuf,
+    pub(super) duration: Duration,
+    /// The whole file's, in bits per second
+    pub(super) bit_rate: i64,
+    /// When its Default Video Track can be cut, in seconds from its first frame, in order
+    pub(super) keyframe_times: Vec<f64>,
+    /// The Default Video Track, the one the Player plays
+    pub(super) video_track: VideoTrack,
+    pub(super) audio_tracks: Vec<AudioTrack>,
+    /// The language its Content was made in, as an ISO 639-1 code, which the Preferred Audio Track
+    /// falls back to
+    pub(super) original_language: Option<String>,
+}
+
+/// The Video Track the Player plays, with what says which Qualities it offers.
+pub(super) struct VideoTrack {
+    pub(super) id: TrackId,
+    /// Its place among the file's streams, which ffmpeg maps
+    pub(super) stream_index: i32,
+    /// Such as `hevc`
+    pub(super) codec: String,
+    /// Such as `Main 10`
+    pub(super) profile: Option<String>,
+    pub(super) level: Option<i32>,
+    pub(super) width: i32,
+    pub(super) height: i32,
+    pub(super) frame_rate: Option<f64>,
+    /// In bits per second, when the file states it
+    pub(super) bit_rate: Option<i64>,
+    pub(super) bit_depth: Option<i32>,
+    /// None for SDR
+    pub(super) hdr_format: Option<HdrFormat>,
+}
+
+/// An Audio Track the Player offers, with what names it and says whether it's the Preferred Audio
+/// Track.
+#[derive(Clone, Debug)]
+pub(super) struct AudioTrack {
+    pub(super) id: TrackId,
+    /// Its place among the file's streams, which ffmpeg maps
+    pub(super) stream_index: i32,
+    /// Its language as a canonical BCP 47 tag, such as `fr-CA`
+    pub(super) language: Option<String>,
+    /// As the file names it, such as `VFQ`
+    pub(super) title: Option<String>,
+    pub(super) is_default: bool,
+    pub(super) is_commentary: bool,
+    pub(super) is_audio_description: bool,
+}
+
+/// Returns the Media in the Library with this ID, with its Content, in the Locale, or None when
+/// there's no such Media or no Media File holds one of its Parts.
+pub(super) async fn read_media(
+    db: &Pool,
+    media_id: MediaId,
+    locale: Locale,
+) -> anyhow::Result<Option<MediaRow>> {
+    let row = sqlx::query!(
+        r#"
+        SELECT m.id AS "media_id: MediaId", ml.title AS media_title, m.group_number,
+            m.number_in_group, c.id AS "content_id: ContentId", c.content_type,
+            c.main_external_id,
+            coalesce(cl.title, c.original_title) AS "content_title!"
+        FROM media_in_library i
+        JOIN media m ON m.id = i.media_id
+        JOIN contents c ON c.id = m.content_id
+        -- A Media or a Content whose texts a refresh didn't save in the Locale still plays
+        LEFT JOIN media_localizations ml ON ml.media_id = m.id AND ml.locale = $2
+        LEFT JOIN content_localizations cl ON cl.content_id = c.id AND cl.locale = $2
+        WHERE i.media_id = $1
+        "#,
+        media_id as MediaId,
+        locale as Locale,
+    )
+    .with_operation("SELECT", "media_in_library")
+    .fetch_optional(db)
+    .await
+    .context("failed to read the Media to play")?;
+
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let external_content_id =
+        ExternalContentId::from_saved(row.content_type, &row.main_external_id)?;
+    Ok(Some(MediaRow {
+        media_id: row.media_id,
+        media_title: row.media_title,
+        group_number: row.group_number,
+        number_in_group: row.number_in_group,
+        content_id: row.content_id,
+        external_content_id,
+        content_title: row.content_title,
+    }))
+}
+
+/// Returns the Parts of the Media that its Media Files hold, by Part in watching order, and for
+/// each Part the Media File to play first: the copy holding the most of its Parts, then the oldest.
+pub(super) async fn read_held_parts(
+    db: &Pool,
+    media_id: MediaId,
+) -> anyhow::Result<Vec<HeldPartRow>> {
+    let rows = sqlx::query!(
+        r#"
+        SELECT fp.media_file_id AS "media_file_id: MediaFileId", p.number AS part_number,
+            p.name AS part_name,
+            count(*) OVER (PARTITION BY fp.media_file_id) AS "parts_held!"
+        FROM media_parts p
+        JOIN media_file_parts fp ON fp.media_part_id = p.id
+        WHERE p.media_id = $1
+        ORDER BY p.number, "parts_held!" DESC, fp.media_file_id
+        "#,
+        media_id as MediaId,
+    )
+    .with_operation("SELECT", "media_parts")
+    .fetch_all(db)
+    .await
+    .context("failed to read the Media Files to play")?;
+
+    Ok(rows
+        .into_iter()
+        .map(|row| HeldPartRow {
+            media_file_id: row.media_file_id,
+            part_number: row.part_number,
+            part_name: row.part_name,
+        })
+        .collect())
+}
+
+/// Returns the Media File's video, with its tracks and Keyframes, or None when there's no such
+/// Media File, when it's an ebook's or when it has no Video Track.
+pub(super) async fn read_media_file_video(
+    db: &Pool,
+    media_file_id: MediaFileId,
+) -> anyhow::Result<Option<MediaFileVideo>> {
+    let file = sqlx::query!(
+        r#"
+        SELECT
+            coalesce(s.local_root_folder_path, s.root_folder_path, s.path) AS "folder!",
+            f.path, extract(epoch FROM f.duration)::double precision AS "duration!",
+            f.bit_rate AS "bit_rate!", f.keyframe_times AS "keyframe_times!",
+            content.original_language
+        FROM media_files f
+        JOIN sources s ON s.id = f.source_id
+        -- The Content of its first Part, as a file holds Parts of one Content
+        LEFT JOIN LATERAL (
+            SELECT c.original_language
+            FROM media_file_parts fp
+            JOIN media_parts p ON p.id = fp.media_part_id
+            JOIN media m ON m.id = p.media_id
+            JOIN contents c ON c.id = m.content_id
+            WHERE fp.media_file_id = f.id
+            ORDER BY p.number, p.id
+            LIMIT 1
+        ) content ON true
+        WHERE f.id = $1 AND f.duration IS NOT NULL
+        "#,
+        media_file_id as MediaFileId,
+    )
+    .with_operation("SELECT", "media_files")
+    .fetch_optional(db)
+    .await
+    .context("failed to read the Media File to stream")?;
+
+    let Some(file) = file else {
+        return Ok(None);
+    };
+    let Some(video_track) = read_video_track(db, media_file_id).await? else {
+        return Ok(None);
+    };
+    let audio_tracks = read_audio_tracks(db, media_file_id).await?;
+
+    Ok(Some(MediaFileVideo {
+        path: PathBuf::from(file.folder).join(file.path),
+        duration: Duration::try_from_secs_f64(file.duration).unwrap_or_default(),
+        bit_rate: file.bit_rate,
+        keyframe_times: file.keyframe_times,
+        video_track,
+        audio_tracks,
+        original_language: file.original_language,
+    }))
+}
+
+/// Returns the Media File's Default Video Track: the one its file marks default, else its first.
+async fn read_video_track(
+    db: &Pool,
+    media_file_id: MediaFileId,
+) -> anyhow::Result<Option<VideoTrack>> {
+    let row = sqlx::query!(
+        r#"
+        SELECT id, stream_index, codec, profile, level, width, height, frame_rate, bit_rate,
+            bit_depth, hdr_format AS "hdr_format: HdrFormat"
+        FROM video_tracks
+        WHERE media_file_id = $1
+        ORDER BY is_default DESC, stream_index
+        LIMIT 1
+        "#,
+        media_file_id as MediaFileId,
+    )
+    .with_operation("SELECT", "video_tracks")
+    .fetch_optional(db)
+    .await
+    .context("failed to read a Media File's Video Track")?;
+
+    Ok(row.map(|row| VideoTrack {
+        id: TrackId::new(row.id),
+        stream_index: row.stream_index,
+        codec: row.codec,
+        profile: row.profile,
+        level: row.level,
+        width: row.width,
+        height: row.height,
+        frame_rate: row.frame_rate,
+        bit_rate: row.bit_rate,
+        bit_depth: row.bit_depth,
+        hdr_format: row.hdr_format,
+    }))
+}
+
+/// Returns the Media File's Audio Tracks, in the order its file holds them.
+async fn read_audio_tracks(
+    db: &Pool,
+    media_file_id: MediaFileId,
+) -> anyhow::Result<Vec<AudioTrack>> {
+    let rows = sqlx::query!(
+        r#"
+        SELECT id, stream_index, language, title, is_default, is_commentary, is_audio_description
+        FROM audio_tracks
+        WHERE media_file_id = $1
+        ORDER BY stream_index
+        "#,
+        media_file_id as MediaFileId,
+    )
+    .with_operation("SELECT", "audio_tracks")
+    .fetch_all(db)
+    .await
+    .context("failed to read a Media File's Audio Tracks")?;
+
+    Ok(rows
+        .into_iter()
+        .map(|row| AudioTrack {
+            id: TrackId::new(row.id),
+            stream_index: row.stream_index,
+            language: row.language,
+            title: row.title,
+            is_default: row.is_default,
+            is_commentary: row.is_commentary,
+            is_audio_description: row.is_audio_description,
+        })
+        .collect())
+}

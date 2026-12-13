@@ -71,6 +71,10 @@ mod routes {
         mod match_media;
         mod remove;
     }
+    mod playback {
+        mod get_playback;
+        mod stream;
+    }
     mod password_reset {
         mod check;
         mod reset;

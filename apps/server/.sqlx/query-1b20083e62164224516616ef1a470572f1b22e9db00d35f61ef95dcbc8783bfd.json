@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT fp.media_file_id AS \"media_file_id: MediaFileId\", p.number AS part_number,\n            p.name AS part_name,\n            count(*) OVER (PARTITION BY fp.media_file_id) AS \"parts_held!\"\n        FROM media_parts p\n        JOIN media_file_parts fp ON fp.media_part_id = p.id\n        WHERE p.media_id = $1\n        ORDER BY p.number, \"parts_held!\" DESC, fp.media_file_id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "media_file_id: MediaFileId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media_file_parts",
+            "name": "media_file_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "part_number",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media_parts",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "part_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_parts",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "parts_held!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "1b20083e62164224516616ef1a470572f1b22e9db00d35f61ef95dcbc8783bfd"
+}

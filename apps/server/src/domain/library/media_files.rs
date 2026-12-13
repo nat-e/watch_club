@@ -68,6 +68,18 @@ const EBOOK_EXTENSIONS: &[&str] = &["azw", "azw3", "epub", "mobi", "pdf"];
 #[sqlx(transparent)]
 pub struct MediaFileId(Uuid);
 
+impl MediaFileId {
+    /// Returns its 16 bytes, which a stream token carries.
+    pub(crate) const fn as_bytes(&self) -> &[u8; 16] {
+        self.0.as_bytes()
+    }
+
+    /// Returns the ID from the bytes [`as_bytes`](Self::as_bytes) gave.
+    pub(crate) const fn from_bytes(bytes: [u8; 16]) -> Self {
+        Self(Uuid::from_bytes(bytes))
+    }
+}
+
 impl Display for MediaFileId {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         self.0.fmt(formatter)

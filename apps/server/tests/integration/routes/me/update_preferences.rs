@@ -18,7 +18,7 @@ fn preferences() -> Value {
 async fn saves_the_users_preferences(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser.put("/api/me/preferences", preferences()).await;
@@ -35,7 +35,7 @@ async fn saves_the_users_preferences(db: PgPool) {
 async fn refuses_a_language_watchclub_does_not_have(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     for (field, language) in [
@@ -57,7 +57,7 @@ async fn refuses_a_language_watchclub_does_not_have(db: PgPool) {
 async fn refuses_preferences_without_the_subtitles(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     let mut body = preferences();
     body.as_object_mut().unwrap().remove("subtitle_language");
@@ -71,6 +71,7 @@ async fn refuses_preferences_without_the_subtitles(db: PgPool) {
 async fn refuses_requests_without_a_session(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let response = Client::new(&db)
+        .await
         .put("/api/me/preferences", preferences())
         .await;
 

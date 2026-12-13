@@ -45,7 +45,7 @@ async fn returns_a_page_of_the_library_in_the_users_locale(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
     preferences::save(
-        &support::app_context(&db),
+        &support::app_context(&db).await,
         user.id,
         &UserPreferences::new(Locale::FrFr),
     )
@@ -65,7 +65,7 @@ async fn returns_a_page_of_the_library_in_the_users_locale(db: PgPool) {
     .execute(&db)
     .await
     .unwrap();
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser
@@ -109,7 +109,7 @@ async fn returns_the_page_after_a_content(db: PgPool) {
     let user = support::create_user(&db, "ada").await;
     let amelie = add_movie(&db, "194", "Amélie", "comedy").await;
     add_movie(&db, "68", "Brazil", "drama").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser
@@ -127,7 +127,7 @@ async fn returns_the_page_after_a_content(db: PgPool) {
 async fn refuses_an_unknown_genre(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser
@@ -142,6 +142,7 @@ async fn refuses_an_unknown_genre(db: PgPool) {
 async fn refuses_requests_without_a_session(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let response = Client::new(&db)
+        .await
         .get("/api/library?content_type=movie")
         .await;
 

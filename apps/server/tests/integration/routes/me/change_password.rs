@@ -19,9 +19,9 @@ async fn sign_in_status(client: &mut Client, username: &str, password: &str) -> 
 async fn changes_the_password_and_signs_out_the_other_devices(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
-    let mut phone = Client::new(&db);
+    let mut phone = Client::new(&db).await;
     phone.sign_in_app(&user).await;
 
     let response = browser
@@ -34,7 +34,7 @@ async fn changes_the_password_and_signs_out_the_other_devices(db: PgPool) {
     assert_eq!(response.status, StatusCode::NO_CONTENT, "{response:?}");
     assert_eq!(browser.get("/api/me").await.status, StatusCode::OK);
     assert_eq!(phone.get("/api/me").await.status, StatusCode::UNAUTHORIZED);
-    let mut other = Client::new(&db);
+    let mut other = Client::new(&db).await;
     assert_eq!(
         sign_in_status(&mut other, "ada", PASSWORD).await,
         StatusCode::UNPROCESSABLE_ENTITY
@@ -49,7 +49,7 @@ async fn changes_the_password_and_signs_out_the_other_devices(db: PgPool) {
 async fn keeps_the_mobile_apps_session(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let mut phone = Client::new(&db);
+    let mut phone = Client::new(&db).await;
     phone.sign_in_app(&user).await;
 
     let response = phone
@@ -67,7 +67,7 @@ async fn keeps_the_mobile_apps_session(db: PgPool) {
 async fn refuses_a_wrong_current_password(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser
@@ -80,7 +80,7 @@ async fn refuses_a_wrong_current_password(db: PgPool) {
     assert_eq!(response.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(response.body["code"], "wrong_password");
     assert_eq!(
-        sign_in_status(&mut Client::new(&db), "ada", PASSWORD).await,
+        sign_in_status(&mut Client::new(&db).await, "ada", PASSWORD).await,
         StatusCode::OK
     );
 }
@@ -89,7 +89,7 @@ async fn refuses_a_wrong_current_password(db: PgPool) {
 async fn says_which_rule_the_new_password_breaks(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser
@@ -112,7 +112,7 @@ async fn stops_the_password_reset_link(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
     let token = support::create_password_reset_link(&db, user.id).await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     browser
@@ -134,6 +134,7 @@ async fn refuses_visitors_who_are_not_signed_in(db: PgPool) {
     support::create_user(&db, "ada").await;
 
     let response = Client::new(&db)
+        .await
         .put(
             "/api/me/password",
             password_change(PASSWORD, "new password"),

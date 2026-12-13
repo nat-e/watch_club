@@ -36,7 +36,7 @@ async fn recommend(
     let recipient_ids: Vec<UserId> = recipients.iter().map(|recipient| recipient.id).collect();
     let text = text.map(|text| MessageText::parse(text).unwrap());
     conversations::recommend_content(
-        &support::app_context(db),
+        &support::app_context(db).await,
         sender.id,
         content_id,
         &recipient_ids,
@@ -53,7 +53,7 @@ async fn post(
     text: &str,
 ) -> MessageId {
     conversations::post_message(
-        &support::app_context(db),
+        &support::app_context(db).await,
         author.id,
         conversation_id,
         MessageText::parse(text).unwrap(),
@@ -86,7 +86,7 @@ async fn mark_read(
     message_id: MessageId,
 ) {
     conversations::mark_read(
-        &support::app_context(db),
+        &support::app_context(db).await,
         user.id,
         conversation_id,
         message_id,
@@ -188,7 +188,7 @@ mod recommend_content {
         let content_id = create_amelie(&db).await;
 
         let to_herself = conversations::recommend_content(
-            &support::app_context(&db),
+            &support::app_context(&db).await,
             ada.id,
             content_id,
             &[ada.id],
@@ -196,7 +196,7 @@ mod recommend_content {
         )
         .await;
         let to_nobody = conversations::recommend_content(
-            &support::app_context(&db),
+            &support::app_context(&db).await,
             ada.id,
             content_id,
             &[],
@@ -221,12 +221,12 @@ mod recommend_content {
         let ada = support::create_user(&db, "ada").await;
         let remy = support::create_user(&db, "remy").await;
         let content_id = create_amelie(&db).await;
-        users::delete(&support::app_context(&db), remy.id)
+        users::delete(&support::app_context(&db).await, remy.id)
             .await
             .unwrap();
 
         let result = conversations::recommend_content(
-            &support::app_context(&db),
+            &support::app_context(&db).await,
             ada.id,
             content_id,
             &[remy.id],
@@ -253,7 +253,7 @@ mod recommend_content {
             .unwrap();
 
         let result = conversations::recommend_content(
-            &support::app_context(&db),
+            &support::app_context(&db).await,
             ada.id,
             content_id,
             &[remy.id],
@@ -388,14 +388,14 @@ mod get {
 
         let opened = conversations::get(&db, zoe.id, conversation_id, Locale::EnUs).await;
         let posted = conversations::post_message(
-            &support::app_context(&db),
+            &support::app_context(&db).await,
             zoe.id,
             conversation_id,
             MessageText::parse("Hi").unwrap(),
         )
         .await;
         let marked = conversations::mark_read(
-            &support::app_context(&db),
+            &support::app_context(&db).await,
             zoe.id,
             conversation_id,
             recommendation_id,
@@ -509,7 +509,7 @@ mod deletions {
         let conversation_id =
             recommend(&db, &ada, content_id, &[&remy, &zoe], Some("Watch it")).await;
 
-        users::delete(&support::app_context(&db), ada.id)
+        users::delete(&support::app_context(&db).await, ada.id)
             .await
             .unwrap();
 

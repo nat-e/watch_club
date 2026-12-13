@@ -197,7 +197,7 @@ async fn refuses_users_other_than_the_instance_administrator(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
     let radarr = FakeServarr::radarr().await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     let request = connection("radarr", &radarr.url(), API_KEY);
     let source_request = json!({ "url": radarr.url() });
 

@@ -13,7 +13,7 @@ fn redemption(code: &str, username: &str) -> Value {
 async fn creates_the_user_and_signs_them_in(db: PgPool) {
     let db = watch_club::db::instrument(db);
     support::create_invitation(&db, "FRIENDS", None).await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
 
     let response = browser
         .post("/api/invitations/redeem", redemption("FRIENDS", "ada"))
@@ -36,6 +36,7 @@ async fn stops_at_the_max_uses(db: PgPool) {
     let mut statuses = Vec::new();
     for username in ["ada", "grace", "hedy"] {
         let response = Client::new(&db)
+            .await
             .post("/api/invitations/redeem", redemption("FRIENDS", username))
             .await;
         statuses.push((response.status, response.body["code"].clone()));
@@ -52,7 +53,7 @@ async fn stops_at_the_max_uses(db: PgPool) {
             ),
         ]
     );
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&admin).await;
     let users = browser.get("/api/users").await;
     assert_eq!(users.body.as_array().unwrap().len(), 3);
@@ -66,6 +67,7 @@ async fn refuses_an_expired_or_unknown_invitation(db: PgPool) {
 
     for code in ["EXPIRED", "UNKNOWN"] {
         let response = Client::new(&db)
+            .await
             .post("/api/invitations/redeem", redemption(code, "ada"))
             .await;
 
@@ -81,12 +83,14 @@ async fn refuses_a_taken_username_and_gives_the_use_back(db: PgPool) {
     support::create_invitation(&db, "FRIENDS", Some(1)).await;
 
     let response = Client::new(&db)
+        .await
         .post("/api/invitations/redeem", redemption("FRIENDS", "ada"))
         .await;
 
     assert_eq!(response.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(response.body["code"], "username_taken");
     let check = Client::new(&db)
+        .await
         .get("/api/invitations/redeemable?code=FRIENDS")
         .await;
     assert_eq!(check.body["redeemable"], true);
@@ -98,6 +102,7 @@ async fn says_which_rule_the_username_breaks(db: PgPool) {
     support::create_invitation(&db, "FRIENDS", None).await;
 
     let response = Client::new(&db)
+        .await
         .post("/api/invitations/redeem", redemption("FRIENDS", "Ada!"))
         .await;
 
@@ -120,6 +125,7 @@ async fn says_which_rule_the_password_breaks(db: PgPool) {
         json!({ "code": "FRIENDS", "username": "ada", "password": "short", "locale": "en-US" });
 
     let response = Client::new(&db)
+        .await
         .post("/api/invitations/redeem", account)
         .await;
 

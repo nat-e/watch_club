@@ -9,7 +9,10 @@ pub mod fake_sportarr;
 pub mod fake_tmdb;
 pub mod videos;
 
-use std::process::Command;
+use std::{
+    process::{self, Command},
+    sync::atomic::{AtomicU64, Ordering},
+};
 
 use secrecy::ExposeSecret;
 use sqlx::postgres::PgBindIterExt;
@@ -30,6 +33,7 @@ use watch_club::{
             metadata::{MetadataProvider, MetadataProviders},
         },
         library::media_files::MediaFileId,
+        playback::Streams,
         sources::{
             self, SourceId,
             servarr::{CommonServarrConfiguration, QualityProfile, ServarrAppKind},
@@ -94,12 +98,12 @@ pub async fn saved_api_key(db: &Pool, source_id: &str) -> EncryptedSecret {
 
 /// Returns the context a test app runs with: this database, an Instance with the default settings,
 /// Metadata Providers that nothing answers, and the tests' `ENCRYPTION_KEY`.
-pub fn app_context(db: &Pool) -> AppContext {
-    app_context_with(db, unreachable_metadata_providers())
+pub async fn app_context(db: &Pool) -> AppContext {
+    app_context_with(db, unreachable_metadata_providers()).await
 }
 
 /// Returns the context a test app runs with, which finds Content at these Metadata Providers.
-pub fn app_context_with(db: &Pool, metadata_providers: MetadataProviders) -> AppContext {
+pub async fn app_context_with(db: &Pool, metadata_providers: MetadataProviders) -> AppContext {
     AppContext {
         db: db.clone(),
         instance_name: "WatchClub".into(),
@@ -110,9 +114,20 @@ pub fn app_context_with(db: &Pool, metadata_providers: MetadataProviders) -> App
         },
         metadata_providers,
         encryption_key: encryption_key(),
+        streams: streams(db).await,
         http_client: http_client(),
         changes: Changes::new(CancellationToken::new()),
     }
+}
+
+/// Returns the streams of a test, in a cache folder of its own, which the system empties.
+async fn streams(db: &Pool) -> Streams {
+    static TESTS: AtomicU64 = AtomicU64::new(0);
+    let test = TESTS.fetch_add(1, Ordering::Relaxed);
+    let folder = std::env::temp_dir().join(format!("watch_club-test-{}-{test}", process::id()));
+    Streams::start_in_cache_folder(db.clone(), &folder)
+        .await
+        .expect("the cache folder opens")
 }
 
 /// Returns the Metadata Providers of an instance whose calls to them fail, as nothing answers them.
@@ -137,7 +152,7 @@ pub async fn create_instance_administrator(db: &Pool) -> CurrentUser {
 /// Creates the Instance Administrator, and returns a client signed in as them.
 pub async fn admin_browser(db: &Pool) -> Client {
     let admin = create_instance_administrator(db).await;
-    let mut browser = Client::new(db);
+    let mut browser = Client::new(db).await;
     browser.sign_in(&admin).await;
     browser
 }
@@ -213,7 +228,7 @@ pub async fn expire_invitation(db: &Pool, invitation_id: InvitationId) {
 /// Creates a Password Reset Link for the User, as the Instance Administrator does, and returns its
 /// token.
 pub async fn create_password_reset_link(db: &Pool, user_id: UserId) -> String {
-    let token = users::create_password_reset_link(&app_context(db), user_id)
+    let token = users::create_password_reset_link(&app_context(db).await, user_id)
         .await
         .unwrap();
     token.expose_secret().to_owned()
@@ -283,7 +298,8 @@ pub async fn create_content(
 
 /// Brings the Content into the Library, as an import does: a Media File of a Filesystem Source
 /// holds a Part of its first Media, and the Content joins the Library now, unless it already had.
-pub async fn add_to_library(db: &Pool, content_id: ContentId) {
+/// Returns that Media, which Play opens.
+pub async fn add_to_library(db: &Pool, content_id: ContentId) -> MediaId {
     let first_media = sqlx::query!(
         r#"
         SELECT id AS "id: MediaId", media_type AS "media_type: MediaType"
@@ -313,6 +329,8 @@ pub async fn add_to_library(db: &Pool, content_id: ContentId) {
     .execute(db)
     .await
     .unwrap();
+
+    first_media.id
 }
 
 /// Has a Source of the app that downloads the Content's type show its Content Request Downloaded,
@@ -339,7 +357,7 @@ pub async fn finish_download(db: &Pool, content_id: ContentId) {
         local_root_folder_path: None,
     };
     let source = sources::servarr::create(
-        &app_context(db),
+        &app_context(db).await,
         fake_servarr::configuration_of(app, common),
         &fake_servarr::API_KEY.into(),
     )
@@ -362,7 +380,7 @@ pub async fn finish_download(db: &Pool, content_id: ContentId) {
 /// Creates a Source of the fake app, and returns its ID.
 pub async fn create_app_source(db: &Pool, app: &FakeServarr) -> SourceId {
     watch_club::domain::sources::servarr::create(
-        &app_context(db),
+        &app_context(db).await,
         app.source_configuration(),
         &app.api_key(),
     )

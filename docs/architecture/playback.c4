@@ -1,0 +1,15 @@
+// Playback: what a Media plays, and the HLS streams of its Media Files, which ffmpeg makes from the
+// files while someone watches.
+model {
+  extend watchclub.server.domains {
+    playback = component 'Playback' {
+      description 'What the Player plays for a Media, the HLS playlists of its Media Files, and the segments ffmpeg makes from them in the cache folder while someone watches'
+      link ../../apps/server/src/domain/playback.rs 'Server code'
+      link ../../packages/core/src/playback 'Apps code'
+    }
+  }
+
+  watchclub.server.domains.playback -> filesystem 'reads the Media Files it streams, and keeps their segments for 30 minutes' {
+    technology 'file system, ffmpeg'
+  }
+}

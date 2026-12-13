@@ -214,6 +214,10 @@ export default {
     tooShort: 'Password must be at least {{min}} characters',
     wrongCurrentPassword: 'Wrong current password',
   },
+  player: {
+    notFound: "We couldn't find this video.",
+    playFailed: "We couldn't play this video. Try again in a moment.",
+  },
   playlists: {
     accessFor: 'Access for {{name}}',
     actionsFor: 'Actions for {{playlist}}',

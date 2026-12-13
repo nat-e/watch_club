@@ -118,13 +118,13 @@ async fn match_by_hand(
     media_ids: &[MediaId],
 ) -> Result<(), MatchByHandError> {
     let media_ids: BTreeSet<MediaId> = media_ids.iter().copied().collect();
-    media_files::match_by_hand(&support::app_context(db), media_file_id, &media_ids).await
+    media_files::match_by_hand(&support::app_context(db).await, media_file_id, &media_ids).await
 }
 
 /// Saves a Media File and removes it, and returns its ID, which no Media File has anymore.
 async fn removed_media_file(db: &Pool, source_id: SourceId) -> MediaFileId {
     let media_file_id = support::create_media_file(db, source_id, "Gone.mkv").await;
-    media_files::delete_media_file(&support::app_context(db), media_file_id)
+    media_files::delete_media_file(&support::app_context(db).await, media_file_id)
         .await
         .unwrap();
     media_file_id
@@ -504,7 +504,7 @@ mod match_by_hand {
     #[database_test]
     async fn tells_every_app_that_a_content_joined_the_library(db: PgPool) {
         let db = watch_club::db::instrument(db);
-        let context = support::app_context(&db);
+        let context = support::app_context(&db).await;
         let user = support::create_user(&db, "ada").await;
         let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
         let media_file_id = support::create_media_file(&db, source_id, "Amélie.mkv").await;
@@ -525,7 +525,7 @@ mod match_by_hand {
     #[database_test]
     async fn tells_every_app_about_a_content_that_was_in_the_library_already(db: PgPool) {
         let db = watch_club::db::instrument(db);
-        let context = support::app_context(&db);
+        let context = support::app_context(&db).await;
         let user = support::create_user(&db, "ada").await;
         let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
         let media_file_id = support::create_media_file(&db, source_id, "Am\u{e9}lie 4K.mkv").await;
@@ -593,7 +593,7 @@ mod match_by_hand {
     #[database_test]
     async fn tells_every_app_about_the_content_the_file_leaves(db: PgPool) {
         let db = watch_club::db::instrument(db);
-        let context = support::app_context(&db);
+        let context = support::app_context(&db).await;
         let user = support::create_user(&db, "ada").await;
         let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
         let media_file_id = support::create_media_file(&db, source_id, "Brazil.mkv").await;
@@ -721,14 +721,14 @@ mod match_by_hand {
         let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
         let media_file_id = support::create_media_file(&db, source_id, "Amélie.mkv").await;
         let (amelie_id, amelie) = create_movie(&db, 194, "Amélie").await;
-        requests::request_content(&support::app_context(&db), user.id, amelie_id)
+        requests::request_content(&support::app_context(&db).await, user.id, amelie_id)
             .await
             .unwrap();
         // A Source downloaded it, and its file came in Unmatched
         support::finish_download(&db, amelie_id).await;
 
         match_by_hand(&db, media_file_id, &[amelie]).await.unwrap();
-        requests::sync_content_requests_with_sources(&support::app_context(&db))
+        requests::sync_content_requests_with_sources(&support::app_context(&db).await)
             .await
             .unwrap();
 
@@ -768,7 +768,7 @@ mod delete_media_file {
         .await
         .unwrap();
 
-        media_files::delete_media_file(&support::app_context(&db), media_file_id)
+        media_files::delete_media_file(&support::app_context(&db).await, media_file_id)
             .await
             .unwrap();
 
@@ -802,7 +802,8 @@ mod delete_media_file {
         let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
         let media_file_id = removed_media_file(&db, source_id).await;
 
-        let error = media_files::delete_media_file(&support::app_context(&db), media_file_id).await;
+        let error =
+            media_files::delete_media_file(&support::app_context(&db).await, media_file_id).await;
 
         assert!(matches!(
             error,
@@ -813,7 +814,7 @@ mod delete_media_file {
     #[database_test]
     async fn tells_every_app_that_a_content_left_the_library(db: PgPool) {
         let db = watch_club::db::instrument(db);
-        let context = support::app_context(&db);
+        let context = support::app_context(&db).await;
         let user = support::create_user(&db, "ada").await;
         let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
         let media_file_id = support::create_media_file(&db, source_id, "Am\u{e9}lie.mkv").await;
@@ -835,7 +836,7 @@ mod delete_media_file {
     #[database_test]
     async fn tells_every_app_about_the_content_even_when_another_file_holds_it(db: PgPool) {
         let db = watch_club::db::instrument(db);
-        let context = support::app_context(&db);
+        let context = support::app_context(&db).await;
         let user = support::create_user(&db, "ada").await;
         let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
         let removed = support::create_media_file(&db, source_id, "Am\u{e9}lie.mkv").await;

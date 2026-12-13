@@ -56,7 +56,7 @@ async fn refuses_users_other_than_the_instance_administrator(db: PgPool) {
     let mut admin = support::admin_browser(&db).await;
     let uri = create(&mut admin).await;
     let user = support::create_user(&db, "ada").await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
 
     let signed_out = browser.delete(&uri).await;
     browser.sign_in(&user).await;

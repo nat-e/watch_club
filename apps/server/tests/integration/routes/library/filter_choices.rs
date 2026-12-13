@@ -24,7 +24,7 @@ async fn returns_the_choices_of_the_content_types_filters(db: PgPool) {
     .await
     .unwrap();
     support::add_to_library(&db, amelie).await;
-    let mut browser = Client::new(&db);
+    let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser
@@ -46,6 +46,7 @@ async fn returns_the_choices_of_the_content_types_filters(db: PgPool) {
 async fn refuses_requests_without_a_session(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let response = Client::new(&db)
+        .await
         .get("/api/library/filter-choices?content_type=movie")
         .await;
 

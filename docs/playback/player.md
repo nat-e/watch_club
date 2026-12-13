@@ -7,6 +7,8 @@ Users watch Movies, TV Show Episodes and Sports Events in the Player, on the web
 - **A Movie or a Sports Event** plays from its page.
 - **A TV Show** plays from its page its first Episode in the Library, with specials after the seasons. Each Episode in the Library also plays from the list of Episodes on the TV Show's page.
 
+A Movie, a TV Show or a Sports Event also plays from its poster in Browse and from a recommendation in the Inbox, which open the same Media as its page.
+
 ## What plays
 
 The Player plays a Media's Parts in order, such as a UFC event's Prelims, then its Main Card. When one file holds several Parts or Episodes, it plays that file. Of several copies, it plays the one that holds the most Parts, then the oldest.

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        WITH library AS (\n            SELECT c.genres, c.release_date, c.original_language\n            FROM contents c\n            WHERE c.content_type = $1\n                AND EXISTS (\n                    SELECT FROM media m\n                    JOIN media_parts p ON p.media_id = m.id\n                    JOIN media_file_parts f ON f.media_part_id = p.id\n                    WHERE m.content_id = c.id\n                )\n        )\n        SELECT\n            ARRAY(\n                SELECT genre\n                FROM library, unnest(library.genres) AS genre\n                GROUP BY genre\n                ORDER BY count(*) DESC, genre\n            ) AS \"genres!: Vec<Genre>\",\n            ARRAY(\n                SELECT DISTINCT extract(year FROM release_date)::integer / 10 * 10 AS decade\n                FROM library\n                WHERE release_date IS NOT NULL\n                ORDER BY decade DESC\n            ) AS \"decades!\",\n            ARRAY(\n                SELECT original_language\n                FROM library\n                WHERE original_language IS NOT NULL\n                GROUP BY original_language\n                ORDER BY count(*) DESC, original_language\n            ) AS \"original_languages!\"\n        ",
+  "query": "\n        WITH library AS (\n            SELECT c.genres, c.release_date, c.original_language\n            FROM contents c\n            WHERE c.content_type = $1\n                AND EXISTS (\n                    SELECT FROM media_in_library i WHERE i.content_id = c.id\n                )\n        )\n        SELECT\n            ARRAY(\n                SELECT genre\n                FROM library, unnest(library.genres) AS genre\n                GROUP BY genre\n                ORDER BY count(*) DESC, genre\n            ) AS \"genres!: Vec<Genre>\",\n            ARRAY(\n                SELECT DISTINCT extract(year FROM release_date)::integer / 10 * 10 AS decade\n                FROM library\n                WHERE release_date IS NOT NULL\n                ORDER BY decade DESC\n            ) AS \"decades!\",\n            ARRAY(\n                SELECT original_language\n                FROM library\n                WHERE original_language IS NOT NULL\n                GROUP BY original_language\n                ORDER BY count(*) DESC, original_language\n            ) AS \"original_languages!\"\n        ",
   "describe": {
     "columns": [
       {
@@ -85,5 +85,5 @@
       null
     ]
   },
-  "hash": "a41fd6212847120108e388cd56d4264fe5e38bcd982018a4f599bf96f4a6f200"
+  "hash": "fd45abb790b924f36bf283ecfbc6f4216e06ad7543f960fc42c72e2c06d6aca1"
 }

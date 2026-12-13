@@ -14,6 +14,7 @@ import {
   type RequestOffer,
   usePlayOrRequest,
 } from '@watchclub/core/requests/requests';
+import {router} from 'expo-router';
 import {SymbolView} from 'expo-symbols';
 import {Pressable, Text, View} from 'react-native';
 import {Circle, Svg} from 'react-native-svg';
@@ -38,20 +39,7 @@ export function PlayOrRequestButton({content}: {content: RequestableContent}) {
   if (offer.kind === 'requested') {
     return <RequestProgress offer={offer} />;
   }
-  // Play has no action until Users can play Media, so its button shows as disabled
-  const {action} = offer;
-  return (
-    <MainButton
-      label={offer.label}
-      onPress={
-        action === null
-          ? undefined
-          : () => {
-              sendRequest(action);
-            }
-      }
-    />
-  );
+  return <MainButton label={offer.label} onPress={offerPress(offer)} />;
 }
 
 /**
@@ -67,10 +55,9 @@ export function PlayOrRequestCircle({content}: {content: RequestableContent}) {
     return <ProgressRing offer={offer} />;
   }
 
-  // Without an action, such as Play until Users can play Media, it only shows what the Content
-  // offers
-  const {action} = offer;
-  if (action === null) {
+  // Without anything to do, such as Play on a Book, it only shows what the Content offers
+  const press = offerPress(offer);
+  if (press === undefined) {
     return (
       <View
         pointerEvents="none"
@@ -87,9 +74,7 @@ export function PlayOrRequestCircle({content}: {content: RequestableContent}) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={offer.labelWithTitle}
-      onPress={() => {
-        sendRequest(action);
-      }}
+      onPress={press}
       className="rounded-full active:opacity-70"
     >
       <ActionCircle offer={offer} content={content} hasAction />
@@ -139,6 +124,29 @@ function ActionSymbol({offer, content}: {offer: PlayOrRequest; content: Requesta
   }
 
   return <SymbolView name={symbolName()} tintColor={primaryForeground} size={SYMBOL_SIZE} />;
+}
+
+/**
+ * Returns what a press on the offer does: Play opens the Player on the Media the API names, and
+ * Request asks for the Content. None when there's nothing to do, such as Play on a Book, which
+ * Users can't read yet, or while the app loads what the Content offers.
+ */
+function offerPress(offer: PlayOffer | RequestOffer): (() => void) | undefined {
+  if (offer.kind === 'play') {
+    const {mediaId} = offer;
+    return mediaId === null
+      ? undefined
+      : () => {
+          router.push({pathname: '/watch/[mediaId]', params: {mediaId}});
+        };
+  }
+
+  const {action} = offer;
+  return action === null
+    ? undefined
+    : () => {
+        sendRequest(action);
+      };
 }
 
 /** Requests the Content, and tells the User that it's on its way or that it failed. */

@@ -12,7 +12,7 @@ use crate::support::{self, Client};
 #[database_test]
 async fn sends_the_changes_for_the_user(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    let context = support::app_context(&db);
+    let context = support::app_context(&db).await;
     let ada = support::create_user(&db, "ada").await;
     let grace = support::create_user(&db, "grace").await;
     let content_id = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
@@ -41,7 +41,7 @@ async fn sends_the_changes_for_the_user(db: PgPool) {
 async fn refuses_requests_without_a_session(db: PgPool) {
     let db = watch_club::db::instrument(db);
 
-    let response = Client::new(&db).get("/api/changes").await;
+    let response = Client::new(&db).await.get("/api/changes").await;
 
     assert_eq!(response.status, StatusCode::UNAUTHORIZED);
 }

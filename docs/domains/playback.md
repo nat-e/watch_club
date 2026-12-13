@@ -1,0 +1,50 @@
+# Playback
+
+Playback says what the Player plays for a Media, and streams its Media Files in HLS: it makes their playlists from the tracks and Keyframes the [Library](library.md) saved, and ffmpeg makes their segments from the files while someone watches. The [glossary](../glossary.md#playback) has its terms and rules, and [the Player](../playback/player.md) and [Streaming](../playback/streaming.md) describe both for Users and hosts.
+
+## Play a Movie
+
+Play opens the Player on the Media named by the Content's Availability, which its page and its posters read: a Movie's own Media. The Player asks what to play and gets the Media File with the URL of its stream. Its player then reads the master playlist, which is the User's: it names the Audio Tracks in their Locale and marks their Preferred Audio Track as the default. Everything below the master playlist belongs to the Media File, and every viewer shares it. The stream's URLs carry a token tied to the User's session, as players send no cookie or header.
+
+```mermaid
+sequenceDiagram
+  actor User
+  participant App as Web or mobile app
+  participant Server
+  participant Database
+
+  User->>App: plays a Movie
+  App->>Server: GET /api/media/{media_id}/playback
+  Server->>Database: reads its Parts and the Media Files that hold them
+  Server-->>App: the Media File to play, with its stream URL
+  App->>Server: GET …/stream/main.m3u8?token=…
+  Server->>Database: finds the session's User, then the file's tracks and bit rates
+  Server-->>App: the Qualities and Audio Tracks, named in the User's Locale
+  App->>Server: GET the playlists of a Quality and of the default Audio Track
+  Server->>Database: reads the file's Keyframes
+  Server-->>App: every segment of each stream, cut on the Keyframes
+```
+
+## Make the segments a player asks for
+
+A segment exists once a player asks for it. The request serves it from the cache folder, or starts an ffmpeg run that makes about 2 minutes of that stream and keeps going while the player watches. A run starts one segment earlier than the one asked for and throws that segment away, so that the frames it keeps are the ones a run from anywhere else would make. The server deletes the segments it made over 30 minutes ago.
+
+```mermaid
+sequenceDiagram
+  participant App as Web or mobile app
+  participant Server
+  participant ffmpeg
+  participant Cache as Cache folder
+
+  App->>Server: GET …/video/{track}/original/12.m4s?token=…
+  Server->>Cache: looks for the segment
+  Server->>ffmpeg: starts a run at segment 11, for about 2 minutes of video
+  ffmpeg->>Cache: writes the segments into the run's folder
+  ffmpeg-->>Server: names each segment it finishes
+  Server->>Cache: moves it into the stream's folder
+  Server-->>App: segment 12
+  App->>Server: GET …/13.m4s, then 14.m4s…
+  Server-->>App: from the cache, which the run filled ahead
+  App->>Server: GET …/300.m4s, after a seek
+  Server->>ffmpeg: starts a run at 299
+```
