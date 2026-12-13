@@ -25,6 +25,7 @@ pub(super) struct Format {
     /// Such as `matroska,webm`
     #[serde(rename = "format_name")]
     pub name: String,
+    start_time: Option<String>,
     duration: Option<String>,
     bit_rate: Option<String>,
     size: Option<String>,
@@ -77,6 +78,13 @@ pub(super) async fn probe_subtitle_file(path: &Path) -> anyhow::Result<Probe> {
     run(path, &["-count_packets"]).await
 }
 
+/// Returns the time in seconds, such as `1.500000`, or None when ffprobe gives none, which it
+/// writes `N/A`. A time before the start of the file counts as its start.
+fn seconds(value: &str) -> Option<Duration> {
+    let seconds: f64 = value.trim().parse().ok()?;
+    Duration::try_from_secs_f64(seconds.max(0.0)).ok()
+}
+
 /// Runs ffprobe on the file, with the extra arguments, and returns what it says of its format and
 /// streams.
 ///
@@ -106,19 +114,29 @@ async fn run(path: &Path, extra_args: &[&str]) -> anyhow::Result<Probe> {
 }
 
 impl Format {
+    /// Returns when the file's times start, which is zero for most files, or None when ffprobe
+    /// finds no stream with times.
+    pub fn start_time(&self) -> Option<Duration> {
+        seconds(self.start_time.as_deref()?)
+    }
+
     /// Returns how long the file plays, or None when ffprobe can't tell.
     pub fn duration(&self) -> Option<Duration> {
-        let seconds: f64 = self.duration.as_deref()?.parse().ok()?;
-        (seconds > 0.0)
-            .then(|| Duration::try_from_secs_f64(seconds).ok())
-            .flatten()
+        seconds(self.duration.as_deref()?).filter(|duration| !duration.is_zero())
+    }
+
+    /// Returns how many bytes the file holds, or None when ffprobe can't tell, as for what it
+    /// reads from a pipe.
+    pub fn size(&self) -> Option<u64> {
+        let size: u64 = self.size.as_deref()?.trim().parse().ok()?;
+        (size > 0).then_some(size)
     }
 
     /// Returns the file's bit rate, in bits per second, from ffprobe, else from its size and
     /// duration.
     pub fn bit_rate(&self) -> Option<i64> {
         positive(self.bit_rate.as_deref()).or_else(|| {
-            let size = positive(self.size.as_deref())?;
+            let size = self.size()?;
             let seconds = self.duration()?.as_secs_f64();
             // Truncating a bit rate drops less than a bit per second
             #[expect(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
@@ -142,6 +160,12 @@ impl Stream {
     /// Returns whether it's a subtitle stream, of text or pictures.
     pub fn is_subtitle(&self) -> bool {
         self.codec_type.as_deref() == Some("subtitle")
+    }
+
+    /// Returns whether it holds frames, which take up bytes all along the file, rather than an
+    /// attachment, such as a font or cover art.
+    pub fn holds_frames(&self) -> bool {
+        self.is_video() || self.is_audio() || self.is_subtitle()
     }
 
     /// Returns its codec, such as `hevc`, or None when ffprobe doesn't know it.

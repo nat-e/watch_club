@@ -1,0 +1,41 @@
+//! Reading pieces of a file where they sit, which the MP4 and AVI indexes need: both say where
+//! their tables are, so reading one is a few reads rather than a read of the file.
+
+use std::{fs::File, os::unix::fs::FileExt, path::Path};
+
+use anyhow::Context;
+
+/// A file being read piece by piece, wherever its index says they are.
+///
+/// Each read says where it starts, so the file keeps no place of its own: nothing a reader did
+/// before changes what the next read gives.
+pub(super) struct FileReader {
+    file: File,
+    /// Its bytes, which say where its last piece ends
+    pub(super) size: u64,
+}
+
+impl FileReader {
+    pub(super) fn open(path: &Path) -> anyhow::Result<Self> {
+        let file = File::open(path).context("failed to open the video to read its index")?;
+        let size = file
+            .metadata()
+            .context("failed to measure the video")?
+            .len();
+        Ok(Self { file, size })
+    }
+
+    /// Returns this many bytes of the file, from this place in it.
+    ///
+    /// It fails when the file ends before them, as a file cut short does, and when they're more
+    /// than this computer can hold at once.
+    pub(super) fn read_at(&self, position: u64, length: u64) -> anyhow::Result<Vec<u8>> {
+        let length = usize::try_from(length).context("the video's index is longer than memory")?;
+
+        let mut bytes = vec![0; length];
+        self.file
+            .read_exact_at(&mut bytes, position)
+            .context("failed to read the video, which ends in the middle of its index")?;
+        Ok(bytes)
+    }
+}

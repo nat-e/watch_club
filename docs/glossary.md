@@ -189,6 +189,12 @@ A subtitle file next to a **Media File**'s video, whose name starts with the vid
 **Video Track**:
 A picture stream in a **Media File**'s video, such as the film itself. Cover art isn't one.
 
+**Default Video Track**:
+The **Video Track** a **Media File** plays: the one its file marks default, else its first.
+
+**Keyframe**:
+A frame of a **Media File**'s video that shows on its own, without the frames before it: where its video can be cut. WatchClub keeps when each one shows and the bytes of video it holds up to the next, exact in an MP4 and an AVI, and an estimate in an MKV, whose index counts every track together.
+
 **Audio Track**:
 A sound stream in a **Media File**'s video, such as the dialogue in one language, a commentary or an audio description.
 
@@ -218,7 +224,8 @@ The WatchClub interface where the **Instance Administrator** looks through every
 - A **Media Import** only matches new files: a **Media File** keeps its **Parts**, those matched by hand included, or stays **Unmatched**, until the **Instance Administrator** matches it by hand or removes it
 - Removing a **Media File** in the **Media Browser** leaves its file on disk: the next **Media Import** of its **Source** brings it back, and matches it again
 - Reading a video with ffprobe gives its **Video**, **Audio** and **Text Tracks**, and reading a **Subtitle File** its **Text Tracks**: they replace those the file had. Files often mark their tracks wrongly, so titles and names correct them, unless a title is a release's name
-- An ebook isn't read: it has no tracks, duration or **Subtitle Files**
+- Reading a video also reads the **Keyframes** of its **Default Video Track**, from the index its file keeps of them: an MKV's Cues, an MP4's sample tables or an AVI's index, never its frames
+- An ebook isn't read: it has no tracks, duration, **Keyframes** or **Subtitle Files**
 - An **Audio Track**'s language is its file's, else the one its title names, else a code in its title. Its region is its file's, else one a code in its title gives, such as pt-BR, else one a word gives, such as VFQ or Latin American. Words such as Commentary say it's a commentary or an audio description
 - A **Text Track** gets its language and region as an **Audio Track** does, from its **Subtitle File**'s name when it's in one, such as `fr` in `The Kid (1921).fr.srt`. It's an **SDH Text Track** when its file flags it, or its title or name says SDH, CC or HI, unless HI is its language, Hindi
 - A **Text Track** in a video is forced when its title says Forced or Signs, and full when it says Full or Complet. Otherwise, one its file flags forced is forced when it has fewer than 5 lines per minute of the video, a count mkvmerge writes in the file, and without a count, when an **Audio Track** is in its language
@@ -290,6 +297,7 @@ One run that brings a **Source**'s files into WatchClub: it lists them, saves th
 - Only the **Instance Administrator** manages **Sources**
 - A **Source** has exactly one **Source Type** and one **Media Type**, which never change. A Filesystem **Source**'s **Media Type** is the one it was created with; Radarr brings **Movies**, Sonarr **TV Show Episodes**, Sportarr **Sports Events** and Chaptarr **Ebooks**
 - An **Automation App**'s **Source** needs it at a version WatchClub works with: Radarr 5.3, Sonarr 4.0.10, Sportarr 4.1.12, Chaptarr 0.9.1000, or later. Setting one up with an older app fails
+- A **Source** of videos brings in its MKV, MP4 and AVI files, and leaves out the videos in other formats, whatever its **Source Type**
 - A Filesystem **Source** of **Ebooks** brings in its EPUB, MOBI, AZW, AZW3 and PDF files. Unlike videos, it doesn't skip the files whose names end like a sample or an extra
 - A Chaptarr **Source** brings in the ebook files of the **Books** whose author is on its quality profile and in its root folder, with the extensions a Filesystem **Source** of **Ebooks** brings in. It leaves out Chaptarr's audiobooks
 - A file of the **Content** that a **Source Request** asked a Radarr, Sonarr or Chaptarr **Source** for holds that **Content**: a **Media Import** finds it by that **Content**'s ID before any other step, whatever ID the app gives it
@@ -297,7 +305,7 @@ One run that brings a **Source**'s files into WatchClub: it lists them, saves th
 - The **Instance Administrator** runs a **Media Import** for a **Source**, of its new and changed files or of all its files. Every 15 minutes, WatchClub runs one for every **Source**, of its new and changed files
 - A **Source** has one **Media Import** at a time: a new one can't start while another waits or runs
 - A file changed when its size, modification time or change time did. A new video is read and matched; a changed one is read again and keeps its **Parts**, as its path didn't change. Importing all its files reads every video and **Subtitle File** again. A new or changed **Subtitle File** is read without reading its video again. An ebook isn't read: a new one is matched, and a changed one keeps its **Parts**
-- A video that ffprobe can't read, or that has no video stream, no duration or no bit rate, fails like a video whose matching fails
+- A video that ffprobe can't read, or that has no video stream, no duration, no bit rate or no index of its **Keyframes** that WatchClub can read, fails like a video whose matching fails
 - A **Subtitle File** that ffprobe can't read, or that has no subtitle stream, isn't saved, and the next import tries it again
 - A **Media Import** finds a new video's **Movie** at TMDB by its TMDB ID, else its IMDb ID, else its title and year, and saves the **Movie** again when it was saved over 15 minutes ago. The **Media File** then holds the **Movie**'s first **Part**
 - A **Media Import** finds a new video's **TV Show** at TMDB by its TMDB ID, else its TVDB ID, else its IMDb ID, else its title and year, and saves the **TV Show** again when it was saved over 15 minutes ago. The **Media File** then holds a **Part** of each **TV Show Episode** the video has

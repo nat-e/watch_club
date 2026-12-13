@@ -83,9 +83,21 @@ pub struct ImportCandidate {
     pub identity: MediaIdentity,
 }
 
-/// Returns whether the file is an ebook WatchClub imports, by its extension: EPUB, MOBI, AZW,
+/// Returns whether an import of a Source of this Media Type brings in the file, by its name,
+/// whatever the Source Type: the Library reads the videos it imports and shows the ebooks, and
+/// leaves out every other file.
+pub fn imports_file(media_type: MediaType, file_name: &str) -> bool {
+    match media_type {
+        MediaType::Movie | MediaType::TvShowEpisode | MediaType::SportsEvent => {
+            tracks::imports_video(file_name)
+        }
+        MediaType::Ebook => imports_ebook(file_name),
+    }
+}
+
+/// Returns whether the file is an ebook an import brings in, by its extension: EPUB, MOBI, AZW,
 /// AZW3 or PDF.
-pub fn is_supported_ebook(file_name: &str) -> bool {
+fn imports_ebook(file_name: &str) -> bool {
     extension(file_name).is_some_and(|extension| EBOOK_EXTENSIONS.contains(&extension.as_str()))
 }
 
@@ -395,7 +407,7 @@ mod tests {
             "Dune.azw",
             "Dune.mobi",
         ] {
-            assert!(is_supported_ebook(supported), "{supported}");
+            assert!(imports_file(MediaType::Ebook, supported), "{supported}");
         }
         for unsupported in [
             "Dune.fb2",
@@ -404,8 +416,32 @@ mod tests {
             "Dune.txt",
             "cover.jpg",
             "metadata.opf",
+            // A video, which an Ebook Source leaves out
+            "Dune.mkv",
         ] {
-            assert!(!is_supported_ebook(unsupported), "{unsupported}");
+            assert!(
+                !imports_file(MediaType::Ebook, unsupported),
+                "{unsupported}"
+            );
+        }
+    }
+
+    #[test]
+    fn brings_in_the_video_formats_watchclub_reads_but_not_other_files() {
+        for brought_in in ["The Matrix.mkv", "The Matrix.MP4", "The Matrix.avi"] {
+            assert!(imports_file(MediaType::Movie, brought_in), "{brought_in}");
+        }
+        for left_out in [
+            // Videos whose Keyframes WatchClub doesn't read
+            "The Matrix.mov",
+            "The Matrix.webm",
+            "The Matrix.ts",
+            "The Matrix.nfo",
+            "The Matrix.en.srt",
+            "The Matrix.epub",
+            "The Matrix",
+        ] {
+            assert!(!imports_file(MediaType::Movie, left_out), "{left_out}");
         }
     }
 }

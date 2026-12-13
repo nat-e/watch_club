@@ -48,7 +48,7 @@ sequenceDiagram
       Server->>Apps: lists the files of their Content, or a TV Show's episodes, then its downloads when some have no file, which it asks the app to refresh while downloading
       Server->>Database: saves the Download States that changed
       opt the app has files of their Content
-        Server->>Filesystem: reads the new and changed videos with ffprobe
+        Server->>Filesystem: reads the new and changed videos with ffprobe, then their Keyframes from their index
         Server->>Database: saves them as Media Files, as a Media Import does
       end
     end

@@ -162,6 +162,18 @@ model {
       bit_rate = column 'bit_rate' {
         metadata { type 'bigint' doc 'bits per second, null for an ebook' }
       }
+      keyframe_times = column 'keyframe_times' {
+        metadata {
+          type 'double precision[]'
+          doc 'when each Keyframe of its Default Video Track shows, in seconds, null for an ebook'
+        }
+      }
+      keyframe_bytes = column 'keyframe_bytes' {
+        metadata {
+          type 'bigint[]'
+          doc 'the bytes of video each Keyframe starts, up to the next, null for an ebook'
+        }
+      }
     }
 
     media_file_parts = table 'media_file_parts' {

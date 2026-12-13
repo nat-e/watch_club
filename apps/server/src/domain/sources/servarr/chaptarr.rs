@@ -25,7 +25,7 @@ use crate::{
             matching::{BookIdentity, MediaIdentity},
             metadata::HardcoverId,
         },
-        library::media_files::{self, ImportCandidate},
+        library::media_files::ImportCandidate,
     },
 };
 
@@ -60,14 +60,7 @@ pub(super) async fn list_import_candidates(
         .collect();
     let books = read_books(api, &book_ids).await?;
 
-    let candidates = candidates(configuration, files, &books, &authors);
-    tracing::event!(
-        name: "sources.chaptarr.listed",
-        Level::INFO,
-        import.candidates = candidates.len(),
-        "listed the files of the Source's Chaptarr",
-    );
-    Ok(candidates)
+    Ok(candidates(configuration, files, &books, &authors))
 }
 
 /// Returns Chaptarr's ID of the Book's ebook, after adding it, with its author when Chaptarr
@@ -275,9 +268,8 @@ async fn list_book_files(
 }
 
 /// Returns the files as import candidates of the Source, with what Chaptarr says of their Book. It
-/// leaves out those it keeps outside the root folder, where WatchClub doesn't look, those of a
-/// Book or author that isn't the Source's, and those that aren't an ebook WatchClub imports, such
-/// as a TXT, which Chaptarr's Unknown quality can be.
+/// leaves out those it keeps outside the root folder, where WatchClub doesn't look, and those of a
+/// Book or author that isn't the Source's.
 fn candidates(
     configuration: &CommonServarrConfiguration,
     files: Vec<ChaptarrBookFile>,
@@ -288,10 +280,6 @@ fn candidates(
         .into_iter()
         .filter_map(|file| {
             let path = configuration.relative_path(file.path.as_deref()?)?;
-            let name = path.rsplit_once('/').map_or(path, |(_, name)| name);
-            if !media_files::is_supported_ebook(name) {
-                return None;
-            }
             let book = books.get(&file.book_id)?;
             let author = authors.get(&book.author_id)?;
 

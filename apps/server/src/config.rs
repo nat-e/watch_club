@@ -106,8 +106,9 @@ impl Config {
 }
 
 /// The logs the server writes when `LOG_LEVEL` is unset: `info`, without the notices Postgres sends
-/// on every start, such as the one saying the table `_sqlx_migrations` already exists.
-const DEFAULT_LOG_LEVEL: &str = "info,sqlx::postgres::notice=warn";
+/// on every start, such as the one saying the table `_sqlx_migrations` already exists, and without
+/// what `mkv-element` says of every element of a video it skips while reading its index.
+const DEFAULT_LOG_LEVEL: &str = "info,sqlx::postgres::notice=warn,mkv_element=error";
 
 impl ObservabilityConfig {
     fn from_env() -> anyhow::Result<Self> {

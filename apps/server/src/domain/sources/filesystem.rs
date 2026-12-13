@@ -86,8 +86,11 @@ pub async fn update(
 /// How a Filesystem Source finds the files of its Media Type in its folder.
 #[derive(Clone, Copy)]
 struct FileRules {
-    /// Whether it brings in the file, from its name
-    takes: fn(&str) -> bool,
+    /// The Media Type of the Source's files, which says which of them the Library imports
+    media_type: MediaType,
+    /// Whether an import skips the file by its name, though the Library imports its format, such
+    /// as a video's sample or extra
+    skips: fn(&str) -> bool,
     /// What a file's path says of its Media, from the Source's folder and the file's path
     identify: fn(&Path, &Path) -> MediaIdentity,
 }
@@ -104,26 +107,29 @@ pub(super) async fn list_import_candidates(
     folder: &Path,
     media_type: MediaType,
 ) -> anyhow::Result<Vec<ImportCandidate>> {
-    let is_video_file = |name: &str| naming::is_video(name) && !naming::is_ignored_file(name);
     let rules = match media_type {
         MediaType::Movie => FileRules {
-            takes: is_video_file,
+            media_type,
+            skips: naming::is_sample_or_extra,
             identify: |_, path| MediaIdentity::Movie(naming::movie_identity(path)),
         },
         MediaType::TvShowEpisode => FileRules {
-            takes: is_video_file,
+            media_type,
+            skips: naming::is_sample_or_extra,
             identify: |folder, path| {
                 MediaIdentity::TvShowEpisodes(naming::tv_show_episodes_identity(folder, path))
             },
         },
         MediaType::SportsEvent => FileRules {
-            takes: is_video_file,
+            media_type,
+            skips: naming::is_sample_or_extra,
             identify: |_, path| MediaIdentity::SportsEvent(naming::sports_event_identity(path)),
         },
         // Not the rules that skip a video's samples and extras by name, which would skip Books
         // such as The Other
         MediaType::Ebook => FileRules {
-            takes: media_files::is_supported_ebook,
+            media_type,
+            skips: |_| false,
             identify: |folder, path| MediaIdentity::Ebook(naming::book_identity(folder, path)),
         },
     };
@@ -135,8 +141,8 @@ pub(super) async fn list_import_candidates(
         .context("failed to list the Source's folder")?
 }
 
-/// Walks the folder, which blocks, and returns the files in it that the rules take, in path order,
-/// with what they read of their Media from the folder and their path.
+/// Walks the folder, which blocks, and returns the files in it that an import brings in, in path
+/// order, with what they read of their Media from the folder and their path.
 fn walk_folder(folder: &Path, rules: FileRules) -> anyhow::Result<Vec<ImportCandidate>> {
     let mut candidates = Vec::new();
     let mut entries = WalkDir::new(folder)
@@ -184,7 +190,8 @@ fn walk_folder(folder: &Path, rules: FileRules) -> anyhow::Result<Vec<ImportCand
         // A symlink can lead anywhere, such as back into the folder
         let is_taken = entry.file_type().is_file()
             && !naming::is_hidden_or_trickplay(name)
-            && (rules.takes)(name);
+            && media_files::imports_file(rules.media_type, name)
+            && !(rules.skips)(name);
         if !is_taken {
             continue;
         }

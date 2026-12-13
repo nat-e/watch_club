@@ -57,6 +57,11 @@ icu_locale = "2.4.0"
 isolang = { version = "2.4.0", features = ["list_languages", "local_names"] }
 jiff = { version = "0.2.43", features = ["serde"] }
 jiff-sqlx = { version = "0.2.2", features = ["postgres"] }
+# Reads the index of a Matroska file: `utils` gives the view that reads its elements without its
+# Clusters, which hold its frames
+mkv-element = { version = "0.4.0", features = ["utils"] }
+# Mozilla's reader of MP4 boxes, as Firefox reads them, which gives a file's sample tables
+mp4parse = "0.17.0"
 opentelemetry = "0.33.1"
 # `experimental_span_attributes` copies the fields of the request's or job's span onto its logs
 opentelemetry-appender-tracing = { version = "0.33.1", features = ["experimental_span_attributes"] }
