@@ -11,13 +11,13 @@ import {useTranslation} from 'react-i18next';
 
 /** Shared style for icon buttons in the Player's controls overlay. */
 export const PLAYER_ICON_BUTTON_CLASS =
-  'inline-flex size-10 sm:size-12 [&_svg]:size-6 sm:[&_svg]:size-7 items-center justify-center rounded-md text-white outline-none cursor-pointer hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white/80';
+  'inline-flex size-10 sm:size-12 [&_svg]:size-6 sm:[&_svg]:size-7 items-center justify-center rounded-md text-white outline-none cursor-pointer hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white/80 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent';
 
 const POPUP_CLASS =
   'z-50 m-0 w-max min-w-48 max-w-[min(--spacing(72),var(--media-menu-available-width))] max-h-(--media-menu-available-height) overflow-y-auto overscroll-contain rounded-control border border-white/10 bg-black/90 p-tight text-left text-sm text-white shadow-overlay backdrop-blur-sm [--media-popover-boundary-offset:--spacing(2)] [--media-popover-side-offset:--spacing(2)]';
 
 const MENU_ITEM_CLASS =
-  'flex min-h-touch-target w-full cursor-pointer items-center gap-related rounded-control px-related text-left outline-none data-highlighted:bg-white/20 [&>svg]:size-icon-sm [&>svg]:shrink-0 [&>svg]:text-white/60';
+  'flex min-h-touch-target w-full cursor-pointer items-center gap-related rounded-control px-related text-left outline-none data-highlighted:bg-white/20 aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:data-highlighted:bg-transparent [&>svg]:size-icon-sm [&>svg]:shrink-0 [&>svg]:text-white/60';
 
 const RADIO_ITEM_CLASS =
   'flex min-h-touch-target w-full cursor-pointer items-center gap-related rounded-control px-related text-left outline-none data-highlighted:bg-white/20';
@@ -32,7 +32,7 @@ interface PlayerMenuOption {
   disabled?: boolean;
 }
 
-/** One visible Player menu (Quality, Audio, or Subtitles) with its current selection and choices. */
+/** One Player menu (Quality, Audio, or Subtitles) with its current selection and choices. */
 interface PlayerMenu {
   key: 'quality' | 'audio' | 'subtitles';
   label: string;
@@ -41,13 +41,14 @@ interface PlayerMenu {
   selectedLabel: string;
   disabled: boolean;
   options: PlayerMenuOption[];
-  onSelect: (value: string) => void;
+  onSelect?: (value: string) => void;
 }
 
 /**
- * The right-hand controls of the Player's top bar: Quality, Audio, and Subtitles menus on wide
- * screens (each hidden when unavailable), Mute on pointer devices, Fullscreen, and a Settings
- * menu folding the available menus into submenus on narrow screens.
+ * The right-hand controls of the Player's top bar: Quality (when more than one exists), Audio,
+ * and Subtitles menus on wide screens (greyed out when a track menu has no tracks), Mute on
+ * pointer devices, Fullscreen, and a Settings menu folding those menus into submenus on narrow
+ * screens.
  */
 export function PlayerTopBarActions({
   renditionUrlsById,
@@ -81,8 +82,9 @@ export function PlayerTopBarActions({
 }
 
 /**
- * Returns the currently available Player menus (Quality, Audio, and Subtitles), omitting hidden
- * ones and applying WatchClub's Quality ordering/labels and localized Subtitles "Off" label.
+ * Returns the Player menus (Quality when more than one exists, plus Audio and Subtitles always,
+ * disabled when empty), applying WatchClub's Quality ordering/labels and localized Subtitles
+ * "Off" label.
  */
 function usePlayerMenus(renditionUrlsById: ReadonlyMap<string, string>): PlayerMenu[] {
   const {t} = useTranslation('web');
@@ -130,40 +132,45 @@ function usePlayerMenus(renditionUrlsById: ReadonlyMap<string, string>): PlayerM
     });
   }
 
-  if (audio !== null && !audio.hidden) {
-    menus.push({
-      key: 'audio',
-      label: t($ => $.web.player.audio),
-      icon: <icons.LanguagesIcon />,
-      value: audio.value,
-      selectedLabel: audio.selectedLabel,
-      disabled: audio.disabled,
-      options: audio.options.map(option => ({
-        value: option.value,
-        label: option.label,
-        disabled: option.disabled,
-      })),
-      onSelect: audio.setValue,
-    });
-  }
+  // Video.js hides Audio when only one track exists; keep it openable so the User still sees its language
+  const audioOptions = audio?.options ?? [];
+  menus.push({
+    key: 'audio',
+    label: t($ => $.web.player.audio),
+    icon: <icons.LanguagesIcon />,
+    value: audio?.value ?? '',
+    selectedLabel: audio?.selectedLabel ?? '',
+    disabled: audio === null || audioOptions.length === 0,
+    options: audioOptions.map(option => ({
+      value: option.value,
+      label: option.label,
+      disabled: option.disabled,
+    })),
+    onSelect: audio?.setValue,
+  });
 
-  if (subtitles !== null && !subtitles.hidden) {
-    const subtitlesOffLabel = t($ => $.web.player.subtitlesOff);
-    menus.push({
-      key: 'subtitles',
-      label: t($ => $.web.player.subtitles),
-      icon: <icons.CaptionsIcon />,
-      value: subtitles.value,
-      selectedLabel: subtitles.value === 'off' ? subtitlesOffLabel : subtitles.selectedLabel,
-      disabled: subtitles.disabled,
-      options: subtitles.options.map(option => ({
-        value: option.value,
-        label: option.value === 'off' ? subtitlesOffLabel : option.label,
-        disabled: option.disabled,
-      })),
-      onSelect: subtitles.setValue,
-    });
-  }
+  // Video.js always prepends "off", so a single option means no subtitle tracks exist
+  const subtitleOptions = subtitles?.options ?? [];
+  const hasSubtitles = subtitleOptions.length > 1;
+  const subtitlesOffLabel = t($ => $.web.player.subtitlesOff);
+  menus.push({
+    key: 'subtitles',
+    label: t($ => $.web.player.subtitles),
+    icon: <icons.CaptionsIcon />,
+    value: subtitles?.value ?? 'off',
+    selectedLabel: !hasSubtitles
+      ? ''
+      : subtitles?.value === 'off'
+        ? subtitlesOffLabel
+        : (subtitles?.selectedLabel ?? ''),
+    disabled: subtitles === null || !hasSubtitles,
+    options: subtitleOptions.map(option => ({
+      value: option.value,
+      label: option.value === 'off' ? subtitlesOffLabel : option.label,
+      disabled: option.disabled,
+    })),
+    onSelect: subtitles?.setValue,
+  });
 
   return menus;
 }
@@ -191,16 +198,9 @@ function StandaloneMenu({menu}: {menu: PlayerMenu}) {
   );
 }
 
-/**
- * Narrow-screen Settings menu folding the available Player menus into submenus. Returns null when
- * no menu has options to pick from.
- */
+/** Narrow-screen Settings menu folding the Player menus into submenus. */
 function SettingsMenu({menus}: {menus: readonly PlayerMenu[]}) {
   const {t} = useTranslation('web');
-  if (menus.length === 0) {
-    return null;
-  }
-
   const settingsLabel = t($ => $.web.player.settings);
 
   return (
@@ -223,7 +223,7 @@ function SettingsMenu({menus}: {menus: readonly PlayerMenu[]}) {
                 {menu.icon}
                 <span className="flex-1 whitespace-nowrap">{menu.label}</span>
                 <span className="min-w-0 truncate text-white/60">{menu.selectedLabel}</span>
-                <icons.ChevronRightIcon />
+                {!menu.disabled && <icons.ChevronRightIcon />}
               </videojs.Menu.Trigger>
 
               <videojs.Menu.Content className="block outline-none">
@@ -246,7 +246,9 @@ function MenuRadioOptions({menu}: {menu: PlayerMenu}) {
   return (
     <videojs.Menu.RadioGroup
       value={menu.value}
-      onValueChange={menu.onSelect}
+      onValueChange={value => {
+        menu.onSelect?.(value);
+      }}
       aria-label={menu.label}
       aria-disabled={menu.disabled || undefined}
     >
