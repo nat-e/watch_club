@@ -9,7 +9,8 @@
 //! ├── runs/{run}/                              what the runs write; deleted at every start
 //! └── v{format}/{media_file}/
 //!     ├── video/{video_track}/{quality}/       init.mp4 and {n}.m4s
-//!     └── audio/{audio_track}/                 init.mp4 and {n}.m4s
+//!     ├── audio/{audio_track}/                 init.mp4 and {n}.m4s
+//!     └── subtitles/{text_track}/              {n}.vtt
 //! ```
 
 use std::{

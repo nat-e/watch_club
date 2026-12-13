@@ -1,0 +1,100 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT t.id, t.stream_index, t.codec, t.language, t.is_forced, t.is_sdh,\n            s.path AS \"subtitle_file_path?\"\n        FROM text_tracks t\n        LEFT JOIN subtitle_files s ON s.id = t.subtitle_file_id\n        WHERE t.media_file_id = $1\n        ORDER BY s.path NULLS FIRST, t.stream_index\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "stream_index",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "stream_index"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "codec",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "codec"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "language",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "language"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "is_forced",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "is_forced"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "is_sdh",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "text_tracks",
+            "name": "is_sdh"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "subtitle_file_path?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "subtitle_files",
+            "name": "path"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "ac6dc778712a7a94fa5f6b5130511bc080ae90c2c70c6ad71b45e175ab74df81"
+}

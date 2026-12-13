@@ -248,8 +248,14 @@ A version of a **Media File**'s video that the **Player** can play: the **Origin
 **Original**:
 A **Media File**'s own video, as its file holds it.
 
+**Text Track Choice**:
+A **Text Track** a **User** can pick in the **Player**. The **Player** offers one per language and region among the **Track Languages** and the **Content**'s original language, and the **Forced Text Track** of each.
+
 **Preferred Audio Track**:
 The **Audio Track** a **Media File** starts with, from its **User**'s **User Preferences**.
+
+**Preferred Text Track**:
+The **Text Track** a **Media File** starts with, from its **User**'s **User Preferences**, or none.
 
 ### Rules
 
@@ -258,8 +264,11 @@ The **Audio Track** a **Media File** starts with, from its **User**'s **User Pre
 - Of several **Media Files** that hold the same **Part**, the **Player** plays the oldest
 - The **Original** plays on the devices that decode it, when it's H.264, HEVC or AV1. A **Media File** also has a **Quality** in H.264 at its height, up to 1080p, when no device plays its **Original** as it is, or it isn't H.264. A **Quality** is made only while someone plays it
 - Audio plays in stereo, from any **Audio Track**
-- A **Media File** starts with its **Preferred Audio Track**. The **User** can switch to any **Audio Track** until the **Media File** ends
+- A **Media File** starts with its **Preferred Audio Track** and **Preferred Text Track**. The **User** can switch to any **Audio Track** or **Text Track Choice**, or turn subtitles off, until the **Media File** ends
 - The **Preferred Audio Track** is in the **Preferred Audio Language**, else in the **Content**'s original language, else the file's default **Audio Track**. It's never a commentary or an audio description unless the file has nothing else. An **Audio Track** without a language counts as in the **Content**'s original language
+- A **Text Track Choice** is a regular **Text Track** when its language and region have one, else an **SDH Text Track**. A picture-based **Text Track**, and one whose language its file leaves out, are never choices
+- The **Preferred Text Track** is the **Text Track Choice** in the **Preferred Subtitle Language**, unless the audio is in one of the **Languages Without Subtitles**. Otherwise, it's the **Forced Text Track** in the **Preferred Subtitle Language**, else the one in the audio's language, else none
+- Of several **Text Track Choices** in that language, such as French and Canadian French, the **Preferred Text Track** is the one in the region of the **User**'s **Locale**, else the one without a region, else the first
 
 ## Playlists
 

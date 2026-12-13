@@ -1,5 +1,6 @@
-//! The HLS playlists a player reads: the User's master playlist, which lists the Qualities and
-//! Audio Tracks of a Media File, and the media playlist of each stream, which lists its segments.
+//! The HLS playlists a player reads: the User's master playlist, which lists the Qualities, Audio
+//! Tracks and Text Track Choices of a Media File, and the media playlist of each stream, which
+//! lists its segments.
 //!
 //! Every URL they write carries the stream token of the request they answer, as players send no
 //! cookie or header with the files they fetch next.
@@ -12,19 +13,23 @@ use super::{
     segments::Segments,
     store::MediaFileVideo,
     stream_path::StreamId,
-    tracks::{audio_track_name, preferred_audio_track},
+    tracks::{self, PlayerTrack},
 };
 use crate::domain::accounts::preferences::UserPreferences;
 
 /// The group that holds every Audio Track of a Media File, which each Quality plays with
 const AUDIO_GROUP: &str = "audio";
 
+/// The group that holds every Text Track Choice of a Media File, which each Quality plays with
+const SUBTITLES_GROUP: &str = "subtitles";
+
 /// About how long a segment's two lines are in a media playlist, without its token: enough to
 /// write a long playlist without growing it again
 const SEGMENT_LINES_LENGTH: usize = 80;
 
-/// Returns the User's master playlist of the Media File: its Qualities and Audio Tracks, named in
-/// their Locale, with their Preferred Audio Track as the default.
+/// Returns the User's master playlist of the Media File: its Qualities, Audio Tracks and Text
+/// Track Choices, named in their Locale, with their Preferred Audio Track and Preferred Text Track
+/// as the defaults.
 pub(super) fn master_playlist(
     video: &MediaFileVideo,
     qualities: &[Quality],
@@ -32,36 +37,28 @@ pub(super) fn master_playlist(
     stream_token: &str,
 ) -> String {
     let mut playlist = String::from("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n");
+    let tracks = tracks::player_tracks(video, preferences);
 
-    let preferred = preferred_audio_track(
-        &video.audio_tracks,
-        preferences,
-        video.original_language.as_deref(),
-    );
-    for track in &video.audio_tracks {
-        let stream = StreamId::Audio { track: track.id };
-        let is_default = preferred.is_some_and(|preferred| preferred.id == track.id);
-        let name = attribute_text(&audio_track_name(
-            track,
-            preferences.locale,
-            video.original_language.as_deref(),
-        ));
-        let language = track
-            .language
-            .as_deref()
-            .map(|language| format!(",LANGUAGE=\"{}\"", attribute_text(language)))
-            .unwrap_or_default();
-        let default = if is_default { "YES" } else { "NO" };
-        let url = url(&stream.playlist_path(), stream_token);
+    for track in &tracks.audio {
         let _ = writeln!(
             playlist,
-            "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"{AUDIO_GROUP}\",NAME=\"{name}\"{language},\
-             DEFAULT={default},AUTOSELECT={default},CHANNELS=\"{}\",URI=\"{url}\"",
+            "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"{AUDIO_GROUP}\",{},CHANNELS=\"{}\",URI=\"{}\"",
+            track_attributes(track),
             audio::CHANNELS,
+            url(&track.stream.playlist_path(), stream_token),
         );
     }
 
-    let has_audio = !video.audio_tracks.is_empty();
+    for track in &tracks.subtitles {
+        let _ = writeln!(
+            playlist,
+            "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"{SUBTITLES_GROUP}\",{},URI=\"{}\"",
+            track_attributes(track),
+            url(&track.stream.playlist_path(), stream_token),
+        );
+    }
+
+    let has_audio = !tracks.audio.is_empty();
     for quality in qualities {
         let stream = StreamId::Video {
             track: video.video_track.id,
@@ -75,10 +72,15 @@ pub(super) fn master_playlist(
         } else {
             String::new()
         };
+        let subtitles = if tracks.subtitles.is_empty() {
+            String::new()
+        } else {
+            format!(",SUBTITLES=\"{SUBTITLES_GROUP}\"")
+        };
         let bandwidth = quality.bandwidth.max(1);
         let _ = writeln!(
             playlist,
-            "#EXT-X-STREAM-INF:BANDWIDTH={bandwidth},RESOLUTION={}x{}{codecs}{audio}\n{}",
+            "#EXT-X-STREAM-INF:BANDWIDTH={bandwidth},RESOLUTION={}x{}{codecs}{audio}{subtitles}\n{}",
             quality.width,
             quality.height,
             url(&stream.playlist_path(), stream_token),
@@ -89,13 +91,16 @@ pub(super) fn master_playlist(
 }
 
 /// Returns the media playlist of the stream: its segments, which exist once a player asks for
-/// them, with the header they all need.
+/// them, with the header that video and audio segments need.
 pub(super) fn media_playlist(stream: StreamId, segments: &Segments, stream_token: &str) -> String {
+    let map = stream
+        .header_url()
+        .map(|header| format!("#EXT-X-MAP:URI=\"{}\"\n", url(&header, stream_token)))
+        .unwrap_or_default();
     let header = format!(
         "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-TARGETDURATION:{}\n\
-         #EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-MAP:URI=\"{}\"\n",
+         #EXT-X-MEDIA-SEQUENCE:0\n{map}",
         segments.target_duration(),
-        url(&stream.header_url(), stream_token),
     );
     // Each segment takes a line of its length and a line of its URL, which the token lengthens
     let mut playlist = String::with_capacity(
@@ -125,6 +130,25 @@ fn stream_codecs(quality: &Quality, has_audio: bool) -> Option<String> {
     } else {
         Some(video.to_owned())
     }
+}
+
+/// Returns the attributes every track of the master playlist carries: its name in the User's
+/// Locale, its language, and whether the Media File starts with it.
+///
+/// A track the Media File doesn't start with is never selected on its own, so that the player's
+/// own language settings don't override the User's.
+fn track_attributes(track: &PlayerTrack) -> String {
+    let language = track
+        .language
+        .as_deref()
+        .map(|language| format!(",LANGUAGE=\"{}\"", attribute_text(language)))
+        .unwrap_or_default();
+    let default = if track.is_default { "YES" } else { "NO" };
+
+    format!(
+        "NAME=\"{}\"{language},DEFAULT={default},AUTOSELECT={default}",
+        attribute_text(&track.name),
+    )
 }
 
 /// Returns the URL of a stream file, relative to the playlist that writes it, with the token the

@@ -1,5 +1,6 @@
-//! One stream of a Media File: a Quality of its video, or one of its Audio Tracks. It knows where
-//! it's cut, where its files are in the cache folder, and which runs are making more segments.
+//! One stream of a Media File: a Quality of its video, one of its Audio Tracks, or one of its Text
+//! Track Choices. It knows where it's cut, where its files are in the cache folder, and which runs
+//! are making more segments.
 //!
 //! Every viewer of the Media File shares its streams, whatever their language: a segment is made
 //! once, by the first player that asks for it.
@@ -47,9 +48,10 @@ pub(super) struct PlayingStream {
     shutdown: CancellationToken,
 }
 
-/// What a stream is made from: the video on disk, where it's cut, and what ffmpeg makes of it.
+/// What a stream is made from: the file on disk, where it's cut, and what ffmpeg makes of it.
 #[derive(Debug)]
 pub(super) struct StreamSource {
+    /// The video, or the Subtitle File a Text Track is in
     file: PathBuf,
     /// The track's place among the file's streams
     stream_index: i32,
@@ -93,7 +95,9 @@ impl StreamSource {
     /// Returns what the stream of this Media File is made from, or None when it has no such track
     /// or Quality, such as after an import read its file again.
     pub(super) fn of(video: &MediaFileVideo, stream: StreamId) -> Option<Self> {
-        let segments = Segments::of_keyframes(&video.keyframe_times, video.duration);
+        // Where the video is cut, which its audio shares and its subtitles are cut over
+        let video_segments = Segments::of_keyframes(&video.keyframe_times, video.duration);
+
         match stream {
             StreamId::Video { track, quality } => {
                 if video.video_track.id != track {
@@ -112,7 +116,7 @@ impl StreamSource {
                     file: video.path.clone(),
                     stream_index: video.video_track.stream_index,
                     output,
-                    segments,
+                    segments: video_segments,
                 })
             }
             StreamId::Audio { track } => {
@@ -121,7 +125,19 @@ impl StreamSource {
                     file: video.path.clone(),
                     stream_index: audio.stream_index,
                     output: RunOutput::Audio,
-                    segments,
+                    segments: video_segments,
+                })
+            }
+            StreamId::Subtitles { track } => {
+                let text = video
+                    .text_track_choices
+                    .iter()
+                    .find(|text| text.id == track)?;
+                Some(Self {
+                    file: text.path.clone(),
+                    stream_index: text.stream_index,
+                    output: RunOutput::Subtitles,
+                    segments: Segments::of_subtitles(&video_segments),
                 })
             }
         }
@@ -204,11 +220,12 @@ impl PlayingStream {
             return Err(StreamError::NotFound);
         }
         let asked_at = Instant::now();
-        let path = stream_path::segment_path(&self.folder, number);
+        let format = self.id.format();
+        let path = stream_path::segment_path(format, &self.folder, number);
 
         if let Some(segment) = read_file(&path).await? {
             observability::segment_served(self.kind(), SegmentSource::Cache, asked_at.elapsed());
-            return Ok(StreamFile::segment(segment));
+            return Ok(StreamFile::segment(segment, format));
         }
 
         for _ in 0..ATTEMPTS {
@@ -219,7 +236,7 @@ impl PlayingStream {
             }
             if let Some(segment) = read_file(&path).await? {
                 observability::segment_served(self.kind(), SegmentSource::Run, asked_at.elapsed());
-                return Ok(StreamFile::segment(segment));
+                return Ok(StreamFile::segment(segment, format));
             }
         }
 
@@ -230,13 +247,15 @@ impl PlayingStream {
     }
 
     /// Returns what a run that makes this segment does: it starts one segment earlier, unless the
-    /// stream starts there, and stops after about 2 minutes of video.
+    /// stream starts there, and stops after about 2 minutes of video. A subtitle run makes its one
+    /// segment.
     fn plan(&self, segment: usize) -> RunPlan {
         RunPlan {
             media_file_id: self.media_file_id,
             file: self.source.file.clone(),
             stream_index: self.source.stream_index,
             output: self.source.output.clone(),
+            format: self.id.format(),
             segments: self.source.segments.clone(),
             segment,
             runs_folder: self.runs_folder.clone(),

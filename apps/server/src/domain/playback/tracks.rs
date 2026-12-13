@@ -1,5 +1,5 @@
-//! The Audio Tracks a Media File offers: which one it starts with, and how the master playlist
-//! names them in the User's Locale.
+//! The tracks a Media File offers in the Player: its Audio Tracks and its Text Track Choices,
+//! which ones it starts with, and how the master playlist names them in the User's Locale.
 
 use icu_locale::{
     LanguageIdentifier,
@@ -7,10 +7,78 @@ use icu_locale::{
         DisplayNamesPreferences, LanguageIdentifierDisplayName,
         LanguageIdentifierDisplayNameOptions,
     },
+    subtags::{Language, Region},
 };
 
-use super::store::AudioTrack;
-use crate::domain::accounts::preferences::{AudioLanguage, Locale, UserPreferences};
+use super::{
+    store::{AudioTrack, MediaFileVideo, TextTrack},
+    stream_path::StreamId,
+};
+use crate::domain::accounts::preferences::{Locale, TrackLanguage, UserPreferences};
+
+/// The codecs of the Text Tracks made of pictures, which come from DVDs and Blu-rays: only OCR
+/// could turn them into the WebVTT the Player shows
+const PICTURE_CODECS: [&str; 4] = ["hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "xsub"];
+
+/// What the Player offers the User for a Media File: the tracks of its audio and subtitle menus,
+/// in the order those menus show them.
+pub(super) struct PlayerTracks {
+    /// Every Audio Track, in the file's order
+    pub(super) audio: Vec<PlayerTrack>,
+    /// Its Text Track Choices, by name
+    pub(super) subtitles: Vec<PlayerTrack>,
+}
+
+/// A track one of the Player's menus offers, as the master playlist lists it.
+pub(super) struct PlayerTrack {
+    /// The stream it plays
+    pub(super) stream: StreamId,
+    /// Its name in the User's Locale, such as "French (forced)"
+    pub(super) name: String,
+    /// Its language as a BCP 47 tag, such as `pt-BR`, or none when its file leaves it out
+    pub(super) language: Option<String>,
+    /// Whether the Media File starts with it: its Preferred Audio Track or Preferred Text Track
+    pub(super) is_default: bool,
+}
+
+/// Returns what the Player offers the User for the Media File: its Audio Tracks, in the file's
+/// order, and its Text Track Choices, in alphabetical order, each named in the User's Locale, with
+/// its Preferred Audio Track and Preferred Text Track marked.
+pub(super) fn player_tracks(video: &MediaFileVideo, preferences: &UserPreferences) -> PlayerTracks {
+    let original_language = video.original_language.as_deref();
+
+    let preferred_audio =
+        preferred_audio_track(&video.audio_tracks, preferences, original_language);
+    let audio = video
+        .audio_tracks
+        .iter()
+        .map(|track| PlayerTrack {
+            stream: StreamId::Audio { track: track.id },
+            name: audio_track_name(track, preferences.locale, original_language),
+            language: track.language.clone(),
+            is_default: preferred_audio.is_some_and(|preferred| preferred.id == track.id),
+        })
+        .collect();
+
+    let preferred_text = preferred_text_track(
+        &video.text_track_choices,
+        preferences,
+        audio_track_language(preferred_audio, original_language),
+    );
+    let mut subtitles: Vec<PlayerTrack> = video
+        .text_track_choices
+        .iter()
+        .map(|track| PlayerTrack {
+            stream: StreamId::Subtitles { track: track.id },
+            name: text_track_name(track, preferences.locale),
+            language: track.language.clone(),
+            is_default: preferred_text.is_some_and(|preferred| preferred.id == track.id),
+        })
+        .collect();
+    subtitles.sort_by(|track, other| track.name.cmp(&other.name));
+
+    PlayerTracks { audio, subtitles }
+}
 
 /// Returns the Audio Track a Media File starts with for the User: the one in their Preferred Audio
 /// Language, else in the Content's original language, else the file's default. It skips
@@ -18,16 +86,16 @@ use crate::domain::accounts::preferences::{AudioLanguage, Locale, UserPreference
 ///
 /// A track without a language counts as in the Content's original language, as files often leave
 /// out the language of the audio they were made with.
-pub(super) fn preferred_audio_track<'a>(
+fn preferred_audio_track<'a>(
     tracks: &'a [AudioTrack],
     preferences: &UserPreferences,
     original_language: Option<&str>,
 ) -> Option<&'a AudioTrack> {
-    let wanted = match preferences.audio_language {
-        AudioLanguage::Original => original_language,
-        AudioLanguage::En => Some("en"),
-        AudioLanguage::Fr => Some("fr"),
-    };
+    let wanted = preferences
+        .audio_language
+        .track_language()
+        .map(TrackLanguage::code)
+        .or(original_language);
 
     // A commentary or an audio description only plays when the file holds nothing else
     let dialogue: Vec<&AudioTrack> = tracks
@@ -53,19 +121,227 @@ pub(super) fn preferred_audio_track<'a>(
         .or_else(|| choices.first().copied())
 }
 
-/// Returns whether the Audio Track is in this language, as ISO 639-1 codes compare: a track whose
+/// Returns whether the Audio Track is in this language, whatever their regions: a track whose
 /// language the file leaves out is in the Content's original language.
 fn speaks(track: &AudioTrack, language: &str, original_language: Option<&str>) -> bool {
     match track.language.as_deref() {
-        Some(track_language) => base_language(track_language) == base_language(language),
-        None => original_language
-            .is_some_and(|original| base_language(original) == base_language(language)),
+        Some(track_language) => same_language(track_language, language),
+        None => original_language.is_some_and(|original| same_language(original, language)),
     }
 }
 
-/// Returns a language tag without its region or script, such as `fr` for `fr-CA`.
-fn base_language(tag: &str) -> &str {
-    tag.split(['-', '_']).next().unwrap_or(tag)
+/// Returns the language the audio plays in, which the Preferred Text Track follows: the Audio
+/// Track's, else the Content's original language, which a track without a language is in.
+fn audio_track_language<'a>(
+    track: Option<&'a AudioTrack>,
+    original_language: Option<&'a str>,
+) -> Option<&'a str> {
+    track
+        .and_then(|track| track.language.as_deref())
+        .or(original_language)
+}
+
+/// Returns the Text Track Choices among the Media File's Text Tracks, in the file's order: one
+/// Text Track per language and region among the Track Languages and the Content's original
+/// language, and the Forced Text Track of each.
+///
+/// A choice is a regular Text Track when its language and region have one, else an SDH Text Track,
+/// which also describes sounds. A picture-based Text Track is never a choice, as only OCR could
+/// show it, and neither is one without a language, as nothing says what it reads.
+pub(super) fn text_track_choices(
+    tracks: Vec<TextTrack>,
+    original_language: Option<&str>,
+) -> Vec<TextTrack> {
+    let offered: Vec<&TextTrack> = tracks
+        .iter()
+        .filter(|track| is_text(track) && is_offered(track, original_language))
+        .collect();
+
+    let mut chosen = Vec::new();
+    for language in languages_of(&offered) {
+        let track_where = |is_wanted: fn(&TextTrack) -> bool| {
+            offered
+                .iter()
+                .copied()
+                .find(|track| track.language.as_deref() == Some(language) && is_wanted(track))
+        };
+        let regular = track_where(|track| !track.is_forced && !track.is_sdh);
+        let sdh = track_where(|track| !track.is_forced && track.is_sdh);
+        let forced = track_where(|track| track.is_forced);
+
+        // A regular Text Track reads better than an SDH one, which also describes sounds
+        chosen.extend(
+            regular
+                .or(sdh)
+                .into_iter()
+                .chain(forced)
+                .map(|track| track.id),
+        );
+    }
+
+    tracks
+        .into_iter()
+        .filter(|track| chosen.contains(&track.id))
+        .collect()
+}
+
+/// Returns the Text Track a Media File starts with for the User: the Text Track Choice in their
+/// Preferred Subtitle Language, unless the audio is in one of their Languages Without Subtitles.
+///
+/// Otherwise, the Forced Text Track in their Preferred Subtitle Language, else the one in the
+/// audio's language, else none: forced subtitles translate what the audio's language doesn't
+/// cover, so they play even for a User who asked for no subtitles.
+fn preferred_text_track<'a>(
+    choices: &'a [TextTrack],
+    preferences: &UserPreferences,
+    audio_language: Option<&str>,
+) -> Option<&'a TextTrack> {
+    let wanted = preferences.subtitle_language.map(TrackLanguage::code);
+    let watches_without_subtitles = audio_language.is_some_and(|audio| {
+        preferences
+            .languages_without_subtitles
+            .iter()
+            .any(|language| same_language(audio, language.code()))
+    });
+
+    // The choice the Player starts with among those reading a language: the one of the User's
+    // region, regular or forced
+    let choice_where = |language: &str, is_wanted: fn(&TextTrack) -> bool| {
+        let reading: Vec<&TextTrack> = choices
+            .iter()
+            .filter(|choice| reads(choice, language) && is_wanted(choice))
+            .collect();
+        in_the_users_region(&reading, preferences.locale)
+    };
+    let regular_in = |language: &str| choice_where(language, |choice| !choice.is_forced);
+    let forced_in = |language: &str| choice_where(language, |choice| choice.is_forced);
+
+    if let Some(wanted) = wanted
+        && !watches_without_subtitles
+        && let Some(choice) = regular_in(wanted)
+    {
+        return Some(choice);
+    }
+
+    wanted
+        .and_then(forced_in)
+        .or_else(|| audio_language.and_then(forced_in))
+}
+
+/// Returns the Text Track the Player starts with among those reading the same language, such as
+/// French and Canadian French: the one in the region of the User's Locale, else the one without a
+/// region, else the first.
+fn in_the_users_region<'a>(tracks: &[&'a TextTrack], locale: Locale) -> Option<&'a TextTrack> {
+    let in_the_region = tracks.iter().find(|track| {
+        track
+            .language
+            .as_deref()
+            .and_then(region_of)
+            .is_some_and(|region| region.as_str() == locale.country())
+    });
+    let without_a_region = tracks
+        .iter()
+        .find(|track| track.language.as_deref().and_then(region_of).is_none());
+
+    in_the_region
+        .or(without_a_region)
+        .or(tracks.first())
+        .copied()
+}
+
+/// Returns the region of a language tag, such as `CA` for `fr-CA`, or None when it names none, as
+/// `fr` and `zh-Hans` do.
+fn region_of(tag: &str) -> Option<Region> {
+    tag.parse::<LanguageIdentifier>()
+        .ok()
+        .and_then(|tag| tag.region)
+}
+
+/// Returns whether the Player can show the Text Track: its subtitles are text, not pictures.
+fn is_text(track: &TextTrack) -> bool {
+    !PICTURE_CODECS.contains(&track.codec.as_str())
+}
+
+/// Returns whether the Text Track is in a language the Player offers: a Track Language, or the
+/// Content's original language. A track whose language the file leaves out is in none of them, as
+/// nothing says which one it reads.
+fn is_offered(track: &TextTrack, original_language: Option<&str>) -> bool {
+    let Some(language) = track.language.as_deref() else {
+        return false;
+    };
+    TrackLanguage::ALL
+        .iter()
+        .map(|offered| offered.code())
+        .chain(original_language)
+        .any(|offered| same_language(language, offered))
+}
+
+/// Returns the languages of the Text Tracks, with their regions, each once, in the file's order,
+/// such as `fr` and `fr-CA`.
+fn languages_of<'a>(tracks: &[&'a TextTrack]) -> Vec<&'a str> {
+    let mut languages: Vec<&str> = Vec::new();
+    for language in tracks.iter().filter_map(|track| track.language.as_deref()) {
+        if !languages.contains(&language) {
+            languages.push(language);
+        }
+    }
+    languages
+}
+
+/// Returns whether the Text Track reads in this language, as ISO 639-1 codes compare.
+fn reads(track: &TextTrack, language: &str) -> bool {
+    track
+        .language
+        .as_deref()
+        .is_some_and(|track_language| same_language(track_language, language))
+}
+
+/// Returns whether the two language tags are the same language, whatever their regions, such as
+/// `fr-CA` and `fr`.
+fn same_language(tag: &str, other: &str) -> bool {
+    match (language_of(tag), language_of(other)) {
+        (Some(language), Some(other_language)) => language == other_language,
+        // A tag ICU reads as no language, which a file's wrong metadata gives, is in none
+        _ => false,
+    }
+}
+
+/// Returns the language a tag reads in, without its script and region, such as `fr` for `fr-CA`.
+fn language_of(tag: &str) -> Option<Language> {
+    tag.parse::<LanguageIdentifier>()
+        .ok()
+        .map(|tag| tag.language)
+}
+
+/// Returns the name of the Text Track Choice in the Locale, as the Player's subtitle menu shows
+/// it, such as "French (forced)" or "English (SDH)": its language, and what it adds to it.
+fn text_track_name(track: &TextTrack, locale: Locale) -> String {
+    let language = language_name(track.language.as_deref(), locale);
+    if track.is_forced {
+        return format!("{language} ({})", forced_name(locale));
+    }
+    if track.is_sdh {
+        return format!("{language} ({})", sdh_name(locale));
+    }
+    language
+}
+
+/// Returns what the Player calls a Forced Text Track in the Locale, which only translates what the
+/// audio's language doesn't cover.
+const fn forced_name(locale: Locale) -> &'static str {
+    match locale {
+        Locale::EnUs => "forced",
+        Locale::FrFr => "forcés",
+    }
+}
+
+/// Returns what the Player calls an SDH Text Track in the Locale, which also describes sounds for
+/// deaf and hard of hearing viewers.
+const fn sdh_name(locale: Locale) -> &'static str {
+    match locale {
+        Locale::EnUs => "SDH",
+        Locale::FrFr => "SME",
+    }
 }
 
 /// Returns the name of the Audio Track in the Locale, as the Player's audio menu shows it, such as
@@ -73,11 +349,7 @@ fn base_language(tag: &str) -> &str {
 ///
 /// A track without a language is named after the Content's original language, which it counts as
 /// being in.
-pub(super) fn audio_track_name(
-    track: &AudioTrack,
-    locale: Locale,
-    original_language: Option<&str>,
-) -> String {
+fn audio_track_name(track: &AudioTrack, locale: Locale, original_language: Option<&str>) -> String {
     let language = language_name(track.language.as_deref().or(original_language), locale);
     match &track.title {
         Some(title) if !title.trim().is_empty() => format!("{language} ({})", title.trim()),
@@ -125,12 +397,15 @@ fn locale_id(locale: Locale) -> LanguageIdentifier {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use std::{collections::BTreeSet, path::PathBuf, time::Duration};
 
     use uuid::Uuid;
 
     use super::*;
-    use crate::domain::playback::stream_path::TrackId;
+    use crate::domain::{
+        accounts::preferences::AudioLanguage,
+        playback::{store::VideoTrack, stream_path::TrackId},
+    };
 
     fn track(stream_index: i32, language: Option<&str>) -> AudioTrack {
         AudioTrack {
@@ -144,6 +419,33 @@ mod tests {
         }
     }
 
+    /// A Text Track of the video, in this language, with the name its tests go by.
+    fn text_track(stream_index: i32, language: &str) -> TextTrack {
+        TextTrack {
+            id: TrackId::new(Uuid::from_u128(u128::try_from(stream_index).unwrap())),
+            path: PathBuf::from("/movies/film.mkv"),
+            stream_index,
+            codec: "subrip".to_owned(),
+            language: Some(language.to_owned()),
+            is_forced: false,
+            is_sdh: false,
+        }
+    }
+
+    fn forced(stream_index: i32, language: &str) -> TextTrack {
+        TextTrack {
+            is_forced: true,
+            ..text_track(stream_index, language)
+        }
+    }
+
+    fn sdh(stream_index: i32, language: &str) -> TextTrack {
+        TextTrack {
+            is_sdh: true,
+            ..text_track(stream_index, language)
+        }
+    }
+
     fn preferences(audio_language: AudioLanguage) -> UserPreferences {
         UserPreferences {
             locale: Locale::EnUs,
@@ -151,6 +453,64 @@ mod tests {
             subtitle_language: None,
             languages_without_subtitles: BTreeSet::new(),
         }
+    }
+
+    /// The preferences of a User who wants subtitles in this language, and none when the audio is
+    /// already in one of these.
+    fn subtitle_preferences(
+        subtitle_language: Option<TrackLanguage>,
+        without_subtitles: &[TrackLanguage],
+    ) -> UserPreferences {
+        UserPreferences {
+            subtitle_language,
+            languages_without_subtitles: without_subtitles.iter().copied().collect(),
+            ..preferences(AudioLanguage::Original)
+        }
+    }
+
+    /// A Media File's video with these Text Tracks, its Text Track Choices among them, playing a
+    /// Content made in this language, which its one Audio Track is in.
+    fn video(text_tracks: Vec<TextTrack>, original_language: &str) -> MediaFileVideo {
+        MediaFileVideo {
+            path: PathBuf::from("/movies/film.mkv"),
+            duration: Duration::from_secs(120),
+            bit_rate: 1_000_000,
+            keyframe_times: vec![0.0],
+            video_track: VideoTrack {
+                id: TrackId::new(Uuid::from_u128(0)),
+                stream_index: 0,
+                codec: "h264".to_owned(),
+                profile: None,
+                level: None,
+                width: 1920,
+                height: 1080,
+                frame_rate: None,
+                bit_rate: None,
+                bit_depth: Some(8),
+                hdr_format: None,
+            },
+            audio_tracks: vec![track(1, Some(original_language))],
+            text_track_choices: text_track_choices(text_tracks, Some(original_language)),
+            original_language: Some(original_language.to_owned()),
+        }
+    }
+
+    /// The names of the subtitles the Player's menu offers, in the order it shows them.
+    fn subtitle_names(video: &MediaFileVideo, preferences: &UserPreferences) -> Vec<String> {
+        player_tracks(video, preferences)
+            .subtitles
+            .into_iter()
+            .map(|track| track.name)
+            .collect()
+    }
+
+    /// The name of the subtitles the Media File starts with, or None when it starts with none.
+    fn default_subtitles(video: &MediaFileVideo, preferences: &UserPreferences) -> Option<String> {
+        player_tracks(video, preferences)
+            .subtitles
+            .into_iter()
+            .find(|track| track.is_default)
+            .map(|track| track.name)
     }
 
     #[test]
@@ -229,5 +589,161 @@ mod tests {
             audio_track_name(&track, Locale::EnUs, None),
             "Unknown language",
         );
+    }
+
+    #[test]
+    fn offers_one_choice_per_language_and_region() {
+        // A Spanish track is in none of the languages the Player offers
+        let film = video(
+            vec![
+                text_track(1, "en"),
+                text_track(2, "fr"),
+                text_track(3, "fr-CA"),
+                text_track(4, "es"),
+            ],
+            "en",
+        );
+
+        let names = subtitle_names(&film, &subtitle_preferences(None, &[]));
+
+        // The menu lists them by name, in the User's Locale
+        assert_eq!(names, ["Canadian French", "English", "French"]);
+    }
+
+    #[test]
+    fn offers_the_contents_original_language() {
+        let film = video(vec![text_track(1, "ja"), text_track(2, "de")], "ja");
+
+        let names = subtitle_names(&film, &subtitle_preferences(None, &[]));
+
+        assert_eq!(names, ["Japanese"]);
+    }
+
+    #[test]
+    fn offers_an_sdh_track_when_its_language_has_no_other() {
+        let film = video(vec![sdh(1, "en"), sdh(2, "fr"), text_track(3, "fr")], "en");
+
+        let names = subtitle_names(&film, &subtitle_preferences(None, &[]));
+
+        assert_eq!(names, ["English (SDH)", "French"]);
+    }
+
+    #[test]
+    fn offers_a_forced_track_beside_its_language() {
+        let film = video(vec![text_track(1, "en"), forced(2, "fr")], "en");
+        let french = UserPreferences {
+            locale: Locale::FrFr,
+            ..subtitle_preferences(None, &[])
+        };
+
+        let names = subtitle_names(&film, &subtitle_preferences(None, &[]));
+
+        assert_eq!(names, ["English", "French (forced)"]);
+        assert_eq!(
+            subtitle_names(&film, &french),
+            ["Anglais", "Fran\u{e7}ais (forc\u{e9}s)"],
+        );
+    }
+
+    #[test]
+    fn never_offers_picture_subtitles() {
+        let pictures = TextTrack {
+            codec: "hdmv_pgs_subtitle".to_owned(),
+            ..text_track(1, "en")
+        };
+        let film = video(vec![pictures, text_track(2, "fr")], "en");
+
+        let names = subtitle_names(&film, &subtitle_preferences(None, &[]));
+
+        assert_eq!(names, ["French"]);
+    }
+
+    #[test]
+    fn never_offers_a_track_without_a_language() {
+        let without_a_language = TextTrack {
+            language: None,
+            ..text_track(1, "en")
+        };
+        let film = video(vec![without_a_language], "en");
+
+        let names = subtitle_names(&film, &subtitle_preferences(None, &[]));
+
+        assert!(names.is_empty(), "{names:?}");
+    }
+
+    #[test]
+    fn starts_with_the_preferred_subtitle_language() {
+        let film = video(vec![text_track(1, "en"), text_track(2, "fr")], "en");
+        let preferences = subtitle_preferences(Some(TrackLanguage::Fr), &[TrackLanguage::Fr]);
+
+        let preferred = default_subtitles(&film, &preferences);
+
+        assert_eq!(preferred.as_deref(), Some("French"));
+    }
+
+    #[test]
+    fn starts_with_the_subtitles_of_the_users_region() {
+        let french_regions = vec![
+            text_track(1, "fr-CA"),
+            text_track(2, "fr"),
+            text_track(3, "fr-FR"),
+        ];
+        let film = video(french_regions, "en");
+        let preferences = UserPreferences {
+            locale: Locale::FrFr,
+            ..subtitle_preferences(Some(TrackLanguage::Fr), &[])
+        };
+
+        let preferred = default_subtitles(&film, &preferences);
+
+        assert_eq!(preferred.as_deref(), Some("Fran\u{e7}ais (France)"));
+    }
+
+    #[test]
+    fn starts_with_the_subtitles_without_a_region_when_the_users_has_none() {
+        let preferences = UserPreferences {
+            locale: Locale::FrFr,
+            ..subtitle_preferences(Some(TrackLanguage::Fr), &[])
+        };
+        let film = video(vec![text_track(1, "fr-CA"), text_track(2, "fr")], "en");
+
+        let preferred = default_subtitles(&film, &preferences);
+        assert_eq!(preferred.as_deref(), Some("Fran\u{e7}ais"));
+
+        // A language with one region only, which the User reads all the same
+        let canadian = video(vec![text_track(1, "fr-CA")], "en");
+        assert_eq!(
+            default_subtitles(&canadian, &preferences).as_deref(),
+            Some("Fran\u{e7}ais canadien"),
+        );
+    }
+
+    #[test]
+    fn starts_with_the_forced_track_when_the_audio_needs_no_subtitles() {
+        // A User who wants French subtitles, but none for French audio, playing a French film
+        let film = video(vec![text_track(1, "fr"), forced(2, "fr")], "fr");
+        let preferences = subtitle_preferences(Some(TrackLanguage::Fr), &[TrackLanguage::Fr]);
+
+        let preferred = default_subtitles(&film, &preferences);
+
+        assert_eq!(preferred.as_deref(), Some("French (forced)"));
+    }
+
+    #[test]
+    fn starts_with_the_forced_track_in_the_audios_language_without_a_preference() {
+        let film = video(vec![forced(1, "en"), text_track(2, "fr")], "en");
+        let preferences = subtitle_preferences(None, &[]);
+
+        let preferred = default_subtitles(&film, &preferences);
+
+        assert_eq!(preferred.as_deref(), Some("English (forced)"));
+    }
+
+    #[test]
+    fn starts_without_subtitles_when_no_choice_matches() {
+        let film = video(vec![text_track(1, "en")], "en");
+        let preferences = subtitle_preferences(Some(TrackLanguage::Fr), &[]);
+
+        assert_eq!(default_subtitles(&film, &preferences), None);
     }
 }

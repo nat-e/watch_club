@@ -93,6 +93,19 @@ pub enum TrackLanguage {
     Fr,
 }
 
+impl TrackLanguage {
+    /// Every language a User can choose
+    pub const ALL: [Self; 2] = [Self::En, Self::Fr];
+
+    /// Returns its ISO 639-1 code, such as `en`.
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::En => "en",
+            Self::Fr => "fr",
+        }
+    }
+}
+
 /// The language a User wants to hear: the Content's original language, or a Track Language.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "lowercase")]
@@ -101,6 +114,17 @@ pub enum AudioLanguage {
     Original,
     En,
     Fr,
+}
+
+impl AudioLanguage {
+    /// Returns the language it asks for, or None for the Content's original language.
+    pub const fn track_language(self) -> Option<TrackLanguage> {
+        match self {
+            Self::Original => None,
+            Self::En => Some(TrackLanguage::En),
+            Self::Fr => Some(TrackLanguage::Fr),
+        }
+    }
 }
 
 /// Saves the User's preferences, and returns the current User with the new preferences.

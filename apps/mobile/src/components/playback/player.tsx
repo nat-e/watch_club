@@ -1,14 +1,14 @@
 import {usePlayerPlayback, useStreamRetry} from '@watchclub/core/playback/player';
 import {useEventListener} from 'expo';
 import {useVideoPlayer, VideoView} from 'expo-video';
-import {useEffect} from 'react';
+import {useEffect, useRef} from 'react';
 import {useTranslation} from 'react-i18next';
 import {ActivityIndicator, Text, View} from 'react-native';
 
 /**
  * The Player, where a User watches a Media: the video with the phone's or the TV's own controls,
- * which hold its audio menu. When an error stops it, it reloads the stream once from where it
- * stopped, then shows the error.
+ * which hold its audio and subtitle menus. When an error stops it, it reloads the stream once from
+ * where it stopped, then shows the error.
  */
 export function Player({
   mediaId,
@@ -50,6 +50,21 @@ function Stream({streamUrl, onEnded}: {streamUrl: string; onEnded: () => void}) 
     if (status === 'error') {
       retry.handleError();
     }
+  });
+
+  // What the player has loaded: the stream, loaded again at every retry
+  const loadedStream = `${streamUrl}#${retry.count}`;
+
+  // Android's player starts on the stream's default Audio Track but not on its default subtitles,
+  // so the Player picks them itself, once per stream it loads: what the User picks then stays,
+  // while the next stream starts on its own default again
+  const pickedSubtitlesFor = useRef<string | null>(null);
+  useEventListener(player, 'availableSubtitleTracksChange', ({availableSubtitleTracks}) => {
+    if (pickedSubtitlesFor.current === loadedStream) {
+      return;
+    }
+    pickedSubtitlesFor.current = loadedStream;
+    player.subtitleTrack = availableSubtitleTracks.find(track => track.isDefault) ?? null;
   });
 
   useEventListener(player, 'timeUpdate', ({currentTime}) => {
