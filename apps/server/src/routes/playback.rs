@@ -20,8 +20,8 @@ use crate::{
         contents::MediaId,
         library::media_files::MediaFileId,
         playback::{
-            self, GetPlaybackError, Playback, PlaybackContent, PlaybackMedia, PlaybackPart,
-            StreamError, StreamFile, Streams,
+            self, GetPlaybackError, Playback, PlaybackContent, PlaybackEpisode, PlaybackMedia,
+            PlaybackPart, StreamError, StreamFile, Streams,
         },
     },
     error::{self, ApiError, ErrorBody},
@@ -52,11 +52,11 @@ struct PlaybackResponse {
     media_files: Vec<PlaybackMediaFileResponse>,
     /// The TV Show Episode in the Library before it, which Previous goes to
     #[schema(required = true)]
-    previous_media_id: Option<MediaId>,
+    previous_episode: Option<PlaybackEpisode>,
     /// The next TV Show Episode in the Library that its Media Files don't hold, which Next and the
     /// end of its last Media File go to
     #[schema(required = true)]
-    next_media_id: Option<MediaId>,
+    next_episode: Option<PlaybackEpisode>,
 }
 
 /// A Media File the Player plays, with where its player streams it from.
@@ -175,8 +175,8 @@ fn response(
                 }
             })
             .collect(),
-        previous_media_id: playback.previous_media_id,
-        next_media_id: playback.next_media_id,
+        previous_episode: playback.previous_episode,
+        next_episode: playback.next_episode,
     }
 }
 

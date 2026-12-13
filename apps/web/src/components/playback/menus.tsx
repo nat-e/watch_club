@@ -1,0 +1,270 @@
+import * as videojs from '@videojs/react';
+import {
+  type QualityLabels,
+  type QualityLevel,
+  qualityMenu,
+} from '@watchclub/core/playback/qualities';
+import {cn} from 'cn';
+import * as icons from 'lucide-react';
+import type {ReactNode} from 'react';
+import {useTranslation} from 'react-i18next';
+
+/** Shared style for icon buttons in the Player's controls overlay. */
+export const PLAYER_ICON_BUTTON_CLASS =
+  'inline-flex size-10 sm:size-12 [&_svg]:size-6 sm:[&_svg]:size-7 items-center justify-center rounded-md text-white outline-none cursor-pointer hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white/80 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent';
+
+const POPUP_CLASS =
+  'z-50 m-0 w-max min-w-48 max-w-[min(--spacing(72),var(--media-menu-available-width))] max-h-(--media-menu-available-height) overflow-y-auto overscroll-contain rounded-control border border-white/10 bg-black/90 p-tight text-left text-sm text-white shadow-overlay backdrop-blur-sm [--media-popover-boundary-offset:--spacing(2)] [--media-popover-side-offset:--spacing(2)]';
+
+const MENU_ITEM_CLASS =
+  'flex min-h-touch-target w-full cursor-pointer items-center gap-related rounded-control px-related text-left outline-none data-highlighted:bg-white/20 aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:data-highlighted:bg-transparent [&>svg]:size-icon-sm [&>svg]:shrink-0 [&>svg]:text-white/60';
+
+const RADIO_ITEM_CLASS =
+  'flex min-h-touch-target w-full cursor-pointer items-center gap-related rounded-control px-related text-left outline-none data-highlighted:bg-white/20';
+
+const MENU_TITLE_CLASS =
+  'px-related py-tight text-xs font-semibold uppercase tracking-wider text-white/60';
+
+/** One selectable option inside a Player menu. */
+interface PlayerMenuOption {
+  value: string;
+  label: string;
+  disabled?: boolean;
+}
+
+/** One Player menu (Quality, Audio, or Subtitles) with its current selection and choices. */
+interface PlayerMenu {
+  key: 'quality' | 'audio' | 'subtitles';
+  label: string;
+  icon: ReactNode;
+  value: string;
+  selectedLabel: string;
+  disabled: boolean;
+  options: PlayerMenuOption[];
+  onSelect?: (value: string) => void;
+}
+
+/**
+ * The right-hand controls of the Player's top bar: Quality (when more than one exists), Audio,
+ * and Subtitles menus on wide screens (greyed out when a track menu has no tracks), Mute on
+ * pointer devices, Fullscreen, and a Settings menu folding those menus into submenus on narrow
+ * screens.
+ */
+export function PlayerTopBarActions({
+  renditionUrlsById,
+}: {
+  renditionUrlsById: ReadonlyMap<string, string>;
+}) {
+  const menus = usePlayerMenus(renditionUrlsById);
+
+  return (
+    <div className="flex shrink-0 items-center gap-tight">
+      {menus.map(menu => (
+        <StandaloneMenu key={menu.key} menu={menu} />
+      ))}
+
+      {/* Phones use their hardware volume buttons */}
+      <videojs.MuteButton
+        className={cn('group/mute pointer-coarse:hidden', PLAYER_ICON_BUTTON_CLASS)}
+      >
+        <icons.Volume2Icon className="group-data-muted/mute:hidden" />
+        <icons.VolumeXIcon className="hidden group-data-muted/mute:block" />
+      </videojs.MuteButton>
+
+      <videojs.FullscreenButton className={cn('group/fullscreen', PLAYER_ICON_BUTTON_CLASS)}>
+        <icons.MaximizeIcon className="group-data-fullscreen/fullscreen:hidden" />
+        <icons.MinimizeIcon className="hidden group-data-fullscreen/fullscreen:block" />
+      </videojs.FullscreenButton>
+
+      <SettingsMenu menus={menus} />
+    </div>
+  );
+}
+
+/**
+ * Returns the Player menus (Quality when more than one exists, plus Audio and Subtitles always,
+ * disabled when empty), applying WatchClub's Quality ordering/labels and localized Subtitles
+ * "Off" label.
+ */
+function usePlayerMenus(renditionUrlsById: ReadonlyMap<string, string>): PlayerMenu[] {
+  const {t} = useTranslation('web');
+  const quality = videojs.useQualityOptions();
+  const qualityState = videojs.usePlayer(videojs.selectQuality);
+  const audio = videojs.useAudioTrackOptions();
+  const subtitles = videojs.useCaptionsOptions();
+
+  const menus: PlayerMenu[] = [];
+
+  if (quality !== null && !quality.hidden) {
+    const qualityLabels: QualityLabels = {
+      auto: t($ => $.web.player.auto),
+      autoWithHeight: height => t($ => $.web.player.autoWithHeight, {height}),
+      original: t($ => $.web.player.original),
+      originalWithHeight: height => t($ => $.web.player.originalWithHeight, {height}),
+    };
+    const levels: QualityLevel[] = Array.from(
+      qualityState?.videoRenditionList ?? [],
+      rendition => ({
+        id: rendition.id,
+        url: renditionUrlsById.get(rendition.id),
+        height: rendition.height,
+        bitrate: rendition.bitrate,
+      }),
+    );
+    const builtQualityMenu = qualityMenu(levels, {
+      selectedId: quality.value === 'auto' ? null : quality.value,
+      activeHeight: qualityState?.activeVideoRendition?.height,
+      labels: qualityLabels,
+    });
+
+    menus.push({
+      key: 'quality',
+      label: t($ => $.web.player.quality),
+      icon: <icons.SettingsIcon />,
+      value: quality.value,
+      selectedLabel: builtQualityMenu.selectedLabel,
+      disabled: quality.disabled,
+      options: builtQualityMenu.options.map(option => ({
+        value: option.id ?? 'auto',
+        label: option.label,
+      })),
+      onSelect: quality.setValue,
+    });
+  }
+
+  // Video.js hides Audio when only one track exists; keep it openable so the User still sees its language
+  const audioOptions = audio?.options ?? [];
+  menus.push({
+    key: 'audio',
+    label: t($ => $.web.player.audio),
+    icon: <icons.LanguagesIcon />,
+    value: audio?.value ?? '',
+    selectedLabel: audio?.selectedLabel ?? '',
+    disabled: audio === null || audioOptions.length === 0,
+    options: audioOptions.map(option => ({
+      value: option.value,
+      label: option.label,
+      disabled: option.disabled,
+    })),
+    onSelect: audio?.setValue,
+  });
+
+  // Video.js always prepends "off", so a single option means no subtitle tracks exist
+  const subtitleOptions = subtitles?.options ?? [];
+  const hasSubtitles = subtitleOptions.length > 1;
+  const subtitlesOffLabel = t($ => $.web.player.subtitlesOff);
+  menus.push({
+    key: 'subtitles',
+    label: t($ => $.web.player.subtitles),
+    icon: <icons.CaptionsIcon />,
+    value: subtitles?.value ?? 'off',
+    selectedLabel: !hasSubtitles
+      ? ''
+      : subtitles?.value === 'off'
+        ? subtitlesOffLabel
+        : (subtitles?.selectedLabel ?? ''),
+    disabled: subtitles === null || !hasSubtitles,
+    options: subtitleOptions.map(option => ({
+      value: option.value,
+      label: option.value === 'off' ? subtitlesOffLabel : option.label,
+      disabled: option.disabled,
+    })),
+    onSelect: subtitles?.setValue,
+  });
+
+  return menus;
+}
+
+/** One standalone top-bar menu on wide screens (Quality, Audio, or Subtitles). */
+function StandaloneMenu({menu}: {menu: PlayerMenu}) {
+  return (
+    <videojs.Menu.Root side="bottom" align="end" boundary="container">
+      <videojs.Menu.Trigger
+        disabled={menu.disabled}
+        className={cn(PLAYER_ICON_BUTTON_CLASS, '@max-xl/player:hidden')}
+        aria-label={menu.label}
+        title={menu.label}
+      >
+        {menu.icon}
+      </videojs.Menu.Trigger>
+
+      <videojs.Menu.Popup className={POPUP_CLASS}>
+        <videojs.Menu.Content className="block outline-none">
+          <p className={MENU_TITLE_CLASS}>{menu.label}</p>
+          <MenuRadioOptions menu={menu} />
+        </videojs.Menu.Content>
+      </videojs.Menu.Popup>
+    </videojs.Menu.Root>
+  );
+}
+
+/** Narrow-screen Settings menu folding the Player menus into submenus. */
+function SettingsMenu({menus}: {menus: readonly PlayerMenu[]}) {
+  const {t} = useTranslation('web');
+  const settingsLabel = t($ => $.web.player.settings);
+
+  return (
+    <videojs.Menu.Root side="bottom" align="end" boundary="container">
+      <videojs.Menu.Trigger
+        className={cn(PLAYER_ICON_BUTTON_CLASS, '@xl/player:hidden')}
+        aria-label={settingsLabel}
+        title={settingsLabel}
+      >
+        <icons.SettingsIcon />
+      </videojs.Menu.Trigger>
+
+      <videojs.Menu.Popup className={POPUP_CLASS}>
+        <videojs.Menu.Content className="block outline-none data-child-open:hidden">
+          <p className={MENU_TITLE_CLASS}>{settingsLabel}</p>
+
+          {menus.map(menu => (
+            <videojs.Menu.Root key={menu.key}>
+              <videojs.Menu.Trigger disabled={menu.disabled} className={MENU_ITEM_CLASS}>
+                {menu.icon}
+                <span className="flex-1 whitespace-nowrap">{menu.label}</span>
+                <span className="min-w-0 truncate text-white/60">{menu.selectedLabel}</span>
+                {!menu.disabled && <icons.ChevronRightIcon />}
+              </videojs.Menu.Trigger>
+
+              <videojs.Menu.Content className="block outline-none">
+                <videojs.Menu.Item className={MENU_ITEM_CLASS}>
+                  <icons.ChevronLeftIcon />
+                  <span className="flex-1 whitespace-nowrap font-semibold">{menu.label}</span>
+                </videojs.Menu.Item>
+                <MenuRadioOptions menu={menu} />
+              </videojs.Menu.Content>
+            </videojs.Menu.Root>
+          ))}
+        </videojs.Menu.Content>
+      </videojs.Menu.Popup>
+    </videojs.Menu.Root>
+  );
+}
+
+/** The selectable radio options of one Player menu, with a leading checkmark on the active choice. */
+function MenuRadioOptions({menu}: {menu: PlayerMenu}) {
+  return (
+    <videojs.Menu.RadioGroup
+      value={menu.value}
+      onValueChange={value => {
+        menu.onSelect?.(value);
+      }}
+      aria-label={menu.label}
+      aria-disabled={menu.disabled || undefined}
+    >
+      {menu.options.map(option => (
+        <videojs.Menu.RadioItem
+          key={option.value}
+          value={option.value}
+          disabled={option.disabled}
+          className={RADIO_ITEM_CLASS}
+        >
+          <videojs.Menu.ItemIndicator forceMount className="opacity-0 in-aria-checked:opacity-100">
+            <icons.CheckIcon className="size-icon-sm" />
+          </videojs.Menu.ItemIndicator>
+          <span className="whitespace-nowrap">{option.label}</span>
+        </videojs.Menu.RadioItem>
+      ))}
+    </videojs.Menu.RadioGroup>
+  );
+}

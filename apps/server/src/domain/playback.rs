@@ -48,10 +48,10 @@ pub struct Playback {
     /// Each Part of the Media once, in watching order
     pub media_files: Vec<PlaybackMediaFile>,
     /// The TV Show Episode in the Library before it, which Previous goes to
-    pub previous_media_id: Option<MediaId>,
+    pub previous_episode: Option<PlaybackEpisode>,
     /// The next TV Show Episode in the Library that its Media Files don't hold, which Next and the
     /// end of its last Media File go to
-    pub next_media_id: Option<MediaId>,
+    pub next_episode: Option<PlaybackEpisode>,
 }
 
 /// The Content of the Media being played, with its texts in the User's Locale.
@@ -73,6 +73,18 @@ pub struct PlaybackMedia {
     /// The group it's in, such as a TV Show Episode's season
     #[schema(required = true)]
     pub group_number: Option<i32>,
+    #[schema(required = true)]
+    pub number_in_group: Option<i32>,
+}
+
+/// A TV Show Episode the Player moves to from the one it plays.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub struct PlaybackEpisode {
+    pub id: MediaId,
+    /// Its season number
+    #[schema(required = true)]
+    pub group_number: Option<i32>,
+    /// Its number in its season
     #[schema(required = true)]
     pub number_in_group: Option<i32>,
 }
@@ -192,8 +204,8 @@ pub async fn get_playback(
             number_in_group: media.number_in_group,
         },
         media_files,
-        previous_media_id: episodes_around.previous_media_id,
-        next_media_id: episodes_around.next_media_id,
+        previous_episode: episodes_around.previous,
+        next_episode: episodes_around.next,
     })
 }
 

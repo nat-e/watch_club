@@ -12543,8 +12543,8 @@
           "content",
           "media",
           "media_files",
-          "previous_media_id",
-          "next_media_id"
+          "previous_episode",
+          "next_episode"
         ],
         "properties": {
           "content": {
@@ -12560,10 +12560,10 @@
             },
             "description": "Each Part of the Media once, in watching order"
           },
-          "next_media_id": {
+          "next_episode": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/MediaId",
+                "$ref": "#/components/schemas/PlaybackEpisode",
                 "description": "The next TV Show Episode in the Library that its Media Files don't hold, which Next and the\nend of its last Media File go to"
               },
               {
@@ -12571,10 +12571,10 @@
               }
             ]
           },
-          "previous_media_id": {
+          "previous_episode": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/MediaId",
+                "$ref": "#/components/schemas/PlaybackEpisode",
                 "description": "The TV Show Episode in the Library before it, which Previous goes to"
               },
               {
@@ -12606,6 +12606,36 @@
           }
         ],
         "description": "The Content of the Media being played, with its texts in the User's Locale."
+      },
+      "PlaybackEpisode": {
+        "type": "object",
+        "description": "A TV Show Episode the Player moves to from the one it plays.",
+        "required": [
+          "id",
+          "group_number",
+          "number_in_group"
+        ],
+        "properties": {
+          "group_number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Its season number"
+          },
+          "id": {
+            "$ref": "#/components/schemas/MediaId"
+          },
+          "number_in_group": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Its number in its season"
+          }
+        }
       },
       "PlaybackMedia": {
         "type": "object",

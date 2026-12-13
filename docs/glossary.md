@@ -244,7 +244,7 @@ A **User** watches a **Media** in the **Player**.
 The WatchClub interface where a **User** watches a **Media**, one **Media File** after the other.
 
 **Quality**:
-A version of a **Media File**'s video that the **Player** can play: the **Original**, or the video re-encoded in H.264 at a height, such as 720p. The **Player** picks one for its device and connection.
+A version of a **Media File**'s video that the **Player** can play: the **Original**, or the video re-encoded in H.264 at a height, such as 720p. The **Player** picks one for its device and connection, and on the web the **User** can pick one.
 
 **Original**:
 A **Media File**'s own video, as its file holds it.
@@ -266,6 +266,7 @@ The **Text Track** a **Media File** starts with, from its **User**'s **User Pref
 - When a **Media File** ends, the **Player** plays the next one, then the next **TV Show Episode** in the **Library** that the **Media**'s **Media Files** didn't hold. After the last, it closes
 - The web **Player**'s previous and next buttons go to the previous and next **Media File**, else to a **TV Show Episode** in the **Library**: next skips the **Episodes** the **Media**'s **Media Files** hold, as the end of a file does, and previous goes to the one just before it
 - The **Original** plays on the devices that decode it, when it's H.264, HEVC or AV1. The other **Qualities** are in H.264, each named after its height: 1080p, 720p and 480p, each one shorter and lighter than the **Qualities** above it, and one at the **Original**'s height, up to 1080p, when no device plays it as it is or it isn't H.264. A **Quality** is made only while someone plays it
+- On the web, the **Player** offers Auto and one **Quality** per height, highest first, using the **Original** when the browser decodes it and hiding the menu when only one **Quality** exists
 - Audio plays in stereo, from any **Audio Track**
 - A **Media File** starts with its **Preferred Audio Track** and **Preferred Text Track**. The **User** can switch to any **Audio Track** or **Text Track Choice**, or turn subtitles off, until the **Media File** ends
 - The **Preferred Audio Track** is in the **Preferred Audio Language**, else in the **Content**'s original language, else the file's default **Audio Track**. It's never a commentary or an audio description unless the file has nothing else. An **Audio Track** without a language counts as in the **Content**'s original language
