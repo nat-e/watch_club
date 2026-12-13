@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH playing AS (\n            SELECT content_id FROM media WHERE id = $1 AND media_type = 'tv_show_episode'\n        ),\n        episodes AS (\n            SELECT m.id, i.watching_order,\n                EXISTS (\n                    SELECT\n                    FROM media_parts p\n                    JOIN media_file_parts fp ON fp.media_part_id = p.id\n                    WHERE p.media_id = m.id AND fp.media_file_id = ANY($2)\n                ) AS is_in_the_files_playing\n            FROM media m\n            JOIN playing ON playing.content_id = m.content_id\n            JOIN media_in_library i ON i.media_id = m.id\n            WHERE m.media_type = 'tv_show_episode'\n        ),\n        -- Previous goes back one Episode, whatever the files playing hold\n        previous_episode AS (\n            SELECT id, lag(id) OVER (ORDER BY watching_order) AS media_id\n            FROM episodes\n        ),\n        -- Next leaves out the Episodes the files playing hold: they're watched by then\n        next_episode AS (\n            SELECT id, lead(id) OVER (ORDER BY watching_order) AS media_id\n            FROM episodes\n            WHERE id = $1 OR NOT is_in_the_files_playing\n        )\n        SELECT previous_episode.media_id AS \"previous_media_id: MediaId\",\n            next_episode.media_id AS \"next_media_id: MediaId\"\n        FROM previous_episode\n        JOIN next_episode ON next_episode.id = previous_episode.id\n        WHERE previous_episode.id = $1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "previous_media_id: MediaId",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "next_media_id: MediaId",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "0c1c3159a272b2a03350da3ad74d934ccb47b670a274197c930347244ea8414e"
+}

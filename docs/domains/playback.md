@@ -4,7 +4,7 @@ Playback says what the Player plays for a Media, and streams its Media Files in 
 
 ## Play a Movie
 
-Play opens the Player on the Media named by the Content's Availability, which its page and its posters read: a Movie's own Media. The Player asks what to play and gets the Media File with the URL of its stream. Its player then reads the master playlist, which is the User's: it names the Audio Tracks and Text Track Choices in their Locale and marks their Preferred Audio Track and Preferred Text Track as the defaults. Everything below the master playlist belongs to the Media File, and every viewer shares it. The stream's URLs carry a token tied to the User's session, as players send no cookie or header.
+Play opens the Player on the Media named by the Content's Availability, which its page and its posters read: a Movie's or a Sports Event's own Media. The Player asks what to play and gets the Media File with the URL of its stream. Its player then reads the master playlist, which is the User's: it names the Audio Tracks and Text Track Choices in their Locale and marks their Preferred Audio Track and Preferred Text Track as the defaults. Everything below the master playlist belongs to the Media File, and every viewer shares it. The stream's URLs carry a token tied to the User's session, as players send no cookie or header.
 
 ```mermaid
 sequenceDiagram
@@ -23,6 +23,26 @@ sequenceDiagram
   App->>Server: GET the playlists of a Quality, the default Audio Track and its subtitles
   Server->>Database: reads the file's Keyframes
   Server-->>App: every segment of each stream, cut on the Keyframes
+```
+
+## Play a TV Show, then move through its Episodes
+
+Play on a TV Show opens the first Episode in the Library, which its Availability names. What the Player plays then holds the Episodes around it: the one before it, and the next one the Media Files playing don't hold, so that after a file of Episodes 1 and 2 comes Episode 3. The Player streams the next Media File from what it already has, and asks again for an Episode.
+
+```mermaid
+sequenceDiagram
+  actor User
+  participant App as Web or mobile app
+  participant Server
+  participant Database
+
+  User->>App: plays a TV Show, which its Availability named its first Episode in the Library for
+  App->>Server: GET /api/media/{media_id}/playback
+  Server->>Database: reads its Media Files, then the Episodes around it
+  Server-->>App: the Media Files to play, and the Episodes before and after
+  Note over App: a Media File ends, or the User asks for the next one
+  App->>Server: GET /api/media/{next Episode}/playback
+  Server-->>App: its Media Files, and the Episodes around it
 ```
 
 ## Make the segments a player asks for

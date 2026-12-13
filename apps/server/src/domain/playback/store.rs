@@ -11,7 +11,7 @@ use sqlx_otel::QueryAnnotateExt;
 
 use super::{stream_path::TrackId, tracks};
 use crate::{
-    db::Pool,
+    db::{Pool, Transaction},
     domain::{
         accounts::preferences::Locale,
         contents::{ContentId, ExternalContentId, MediaId},
@@ -36,6 +36,15 @@ pub(super) struct HeldPartRow {
     pub(super) media_file_id: MediaFileId,
     pub(super) part_number: i32,
     pub(super) part_name: Option<String>,
+}
+
+/// The TV Show Episodes in the Library the Player moves to from the one it plays.
+#[derive(Default)]
+pub(super) struct EpisodesAround {
+    /// The Episode before it, which Previous goes to
+    pub(super) previous_media_id: Option<MediaId>,
+    /// The next Episode its Media Files don't hold, which Next and the end of its last file go to
+    pub(super) next_media_id: Option<MediaId>,
 }
 
 /// A Media File's video, as the Player streams it: where it is on disk, how long it plays, where it
@@ -112,10 +121,23 @@ pub(super) struct TextTrack {
     pub(super) is_sdh: bool,
 }
 
+/// Starts the transaction the reads of a Playback share, so that they all see the same database:
+/// an import could otherwise add a Media File between them, and the Episodes around would disagree
+/// with the files playing.
+pub(super) async fn begin_snapshot(db: &Pool) -> anyhow::Result<Transaction> {
+    let mut transaction = db.begin().await.context("failed to start a transaction")?;
+    sqlx::query!("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        .with_operation("SET", "transaction")
+        .execute(&mut transaction)
+        .await
+        .context("failed to take a snapshot of what the Player plays")?;
+    Ok(transaction)
+}
+
 /// Returns the Media in the Library with this ID, with its Content, in the Locale, or None when
 /// there's no such Media or no Media File holds one of its Parts.
 pub(super) async fn read_media(
-    db: &Pool,
+    transaction: &mut Transaction,
     media_id: MediaId,
     locale: Locale,
 ) -> anyhow::Result<Option<MediaRow>> {
@@ -137,7 +159,7 @@ pub(super) async fn read_media(
         locale as Locale,
     )
     .with_operation("SELECT", "media_in_library")
-    .fetch_optional(db)
+    .fetch_optional(&mut *transaction)
     .await
     .context("failed to read the Media to play")?;
 
@@ -160,7 +182,7 @@ pub(super) async fn read_media(
 /// Returns the Parts of the Media that its Media Files hold, by Part in watching order, and for
 /// each Part the Media File to play first: the copy holding the most of its Parts, then the oldest.
 pub(super) async fn read_held_parts(
-    db: &Pool,
+    transaction: &mut Transaction,
     media_id: MediaId,
 ) -> anyhow::Result<Vec<HeldPartRow>> {
     let rows = sqlx::query!(
@@ -176,7 +198,7 @@ pub(super) async fn read_held_parts(
         media_id as MediaId,
     )
     .with_operation("SELECT", "media_parts")
-    .fetch_all(db)
+    .fetch_all(&mut *transaction)
     .await
     .context("failed to read the Media Files to play")?;
 
@@ -188,6 +210,62 @@ pub(super) async fn read_held_parts(
             part_name: row.part_name,
         })
         .collect())
+}
+
+/// Returns the TV Show Episodes in the Library the Player moves to from the Media: the one before
+/// it, and the next one that the Media Files playing don't hold, such as Episode 3 after a file of
+/// Episodes 1 and 2. Both are None for a Movie or a Sports Event.
+pub(super) async fn read_episodes_around(
+    transaction: &mut Transaction,
+    media_id: MediaId,
+    media_file_ids_playing: &[MediaFileId],
+) -> anyhow::Result<EpisodesAround> {
+    let episodes = sqlx::query_as!(
+        EpisodesAround,
+        r#"
+        WITH playing AS (
+            SELECT content_id FROM media WHERE id = $1 AND media_type = 'tv_show_episode'
+        ),
+        episodes AS (
+            SELECT m.id, i.watching_order,
+                EXISTS (
+                    SELECT
+                    FROM media_parts p
+                    JOIN media_file_parts fp ON fp.media_part_id = p.id
+                    WHERE p.media_id = m.id AND fp.media_file_id = ANY($2)
+                ) AS is_in_the_files_playing
+            FROM media m
+            JOIN playing ON playing.content_id = m.content_id
+            JOIN media_in_library i ON i.media_id = m.id
+            WHERE m.media_type = 'tv_show_episode'
+        ),
+        -- Previous goes back one Episode, whatever the files playing hold
+        previous_episode AS (
+            SELECT id, lag(id) OVER (ORDER BY watching_order) AS media_id
+            FROM episodes
+        ),
+        -- Next leaves out the Episodes the files playing hold: they're watched by then
+        next_episode AS (
+            SELECT id, lead(id) OVER (ORDER BY watching_order) AS media_id
+            FROM episodes
+            WHERE id = $1 OR NOT is_in_the_files_playing
+        )
+        SELECT previous_episode.media_id AS "previous_media_id: MediaId",
+            next_episode.media_id AS "next_media_id: MediaId"
+        FROM previous_episode
+        JOIN next_episode ON next_episode.id = previous_episode.id
+        WHERE previous_episode.id = $1
+        "#,
+        media_id as MediaId,
+        media_file_ids_playing as &[MediaFileId],
+    )
+    .with_operation("SELECT", "media")
+    .fetch_optional(&mut *transaction)
+    .await
+    .context("failed to read the TV Show Episodes around the Media")?;
+
+    // No row for a Movie or a Sports Event, which no Episode follows
+    Ok(episodes.unwrap_or_default())
 }
 
 /// Returns the Media File's video, with its tracks and Keyframes, or None when there's no such

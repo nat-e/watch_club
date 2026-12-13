@@ -9,8 +9,9 @@ import {useTranslation} from 'react-i18next';
 import {longDate, useFormatRuntime} from './content';
 
 /**
- * Returns the query of a Content's Media in order, such as a TV Show's Episodes by season and
- * number, with their texts in the User's Locale.
+ * Returns the query of a Content's Media in watching order, such as a TV Show's Episodes by season
+ * and number, its specials last, with their texts in the User's Locale: the list the Episode rows
+ * show, in the order the server also picks the Media Play opens in.
  */
 export function mediaQuery(contentId: string) {
   // biome-ignore lint/style/useNamingConvention: the API's path parameters are snake_case
@@ -78,11 +79,15 @@ export function useEpisodes(contentId: string): Episodes {
 export interface EpisodeDetails {
   /** Its season and number, such as "S01E02" */
   code: string;
+  /** Its number in its season, which its labels name, such as 2 */
+  number: number;
   runtime: string | null;
   /** When it comes out, while it isn't out yet, such as "Out on June 3, 2026" */
   releaseNote: string | null;
   /** Whether it's out: it has a release date, today or before */
   isOut: boolean;
+  /** Whether Play opens it: a Media File holds it */
+  canPlay: boolean;
 }
 
 /** Returns the details of a TV Show Episode's row. */
@@ -100,9 +105,11 @@ export function useEpisodeDetails(episode: Media): EpisodeDetails {
   }
   return {
     code: episodeCode(episode),
+    number: episode.number_in_group ?? 0,
     runtime: episode.runtime_seconds === null ? null : formatRuntime(episode.runtime_seconds),
     releaseNote,
     isOut,
+    canPlay: episode.is_in_library,
   };
 }
 

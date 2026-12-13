@@ -25,6 +25,10 @@ function Watch() {
   return (
     <Player
       mediaId={mediaId}
+      onOpenMedia={id => {
+        // Replaces the Player's page: Back then leaves the Player rather than walking the Episodes
+        void navigate({to: '/watch/$id', params: {id}, replace: true});
+      }}
       onClose={() => {
         if (router.history.canGoBack()) {
           router.history.back();

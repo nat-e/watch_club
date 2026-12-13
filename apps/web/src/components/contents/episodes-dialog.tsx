@@ -1,9 +1,10 @@
 import {Radio} from '@base-ui/react/radio';
 import {RadioGroup} from '@base-ui/react/radio-group';
+import {Link} from '@tanstack/react-router';
 import type {Content, Media} from '@watchclub/api';
 import {useEpisodeDetails, useEpisodes} from '@watchclub/core/contents/media';
 import {cn} from 'cn';
-import {CircleIcon, ImageIcon, ListVideoIcon, TriangleAlertIcon} from 'lucide-react';
+import {CircleIcon, ImageIcon, ListVideoIcon, PlayIcon, TriangleAlertIcon} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
 import {RoundAction} from '@/components/contents/round-action';
 import {SizedImage} from '@/components/contents/sized-image';
@@ -122,12 +123,15 @@ function Episodes({contentId}: {contentId: string}) {
 }
 
 /**
- * A TV Show Episode: its still, its number, title, runtime and when it comes out, and the watched
- * check once it's out. The still is grey before it comes out. Its overview would crowd the list.
+ * A TV Show Episode: its still, with Play once it's in the Library, its number, title, runtime and
+ * when it comes out, and the watched check once it's out. The still is grey before it comes out.
+ * Its overview would crowd the list.
  */
 function EpisodeRow({episode}: {episode: Media}) {
   const {t} = useTranslation('core');
   const details = useEpisodeDetails(episode);
+  // The labels name the Episode by its number in its season, as its row shows it
+  const playLabel = t($ => $.core.episodes.playEpisode, {number: details.number});
   return (
     <li className="flex items-start gap-4 py-2">
       <div
@@ -144,6 +148,18 @@ function EpisodeRow({episode}: {episode: Media}) {
           />
         ) : (
           <ImageIcon className="size-1/4" />
+        )}
+        {details.canPlay && (
+          <Button
+            size="icon"
+            emphasis
+            aria-label={playLabel}
+            title={playLabel}
+            className="absolute rounded-full"
+            render={<Link to="/watch/$id" params={{id: episode.id}} />}
+          >
+            <PlayIcon />
+          </Button>
         )}
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -166,7 +182,7 @@ function EpisodeRow({episode}: {episode: Media}) {
           size="icon"
           disabled
           aria-pressed={false}
-          aria-label={t($ => $.core.episodes.watchedEpisode, {number: details.code})}
+          aria-label={t($ => $.core.episodes.watchedEpisode, {number: details.number})}
         >
           <CircleIcon />
         </Button>

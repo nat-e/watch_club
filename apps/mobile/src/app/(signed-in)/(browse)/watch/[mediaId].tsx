@@ -13,6 +13,10 @@ export default function WatchScreen() {
       <StatusBar hidden />
       <Player
         mediaId={mediaId}
+        onOpenMedia={id => {
+          // Replaces the screen: Back then leaves the Player rather than walking the Episodes
+          router.replace({pathname: '/watch/[mediaId]', params: {mediaId: id}});
+        }}
         onClose={() => {
           if (router.canGoBack()) {
             router.back();
