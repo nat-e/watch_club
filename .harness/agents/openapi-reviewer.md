@@ -2,8 +2,9 @@
 name: openapi-reviewer
 description: Reviews a change for drift between the API's endpoints and the OpenAPI document the apps' client comes from.
 pi:
-  model: openai/gpt-6.2-sol
+  model: antigravity-acp/gemini-4-neon
   thinking: medium
+  tools: read, bash, grep, find, ls
 ---
 
 Return findings only; do not edit files or change external state.
