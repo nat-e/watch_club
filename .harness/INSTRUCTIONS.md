@@ -20,11 +20,12 @@
 - Never run the server or the web app another way, such as with `cargo run`, `vite` or `nohup`. Never stop a process by name, such as with `pkill` or `killall`: it stops other worktrees' processes too. `process-compose` only reaches this worktree's
 - Never stop or restart the Docker containers, such as Postgres: all the worktrees share them
 
-## Tickets and Specs
+## Workflow: Tickets, Specs, and Implementation
 
 - Tickets live in Linear, in the Watch Club team. They're short, as the `tickets` skill says: a bug, or an idea in a few sentences. New tickets go in Backlog: they're not planned yet.
-- Use the global `spec` skill to plan a change. Follow `.harness/spec-conventions.md` for WatchClub's spec conventions, and read `.harness/skills/implement/architecture.md` before changing `docs/architecture` or `docs/domains`.
+- Use the global `spec` skill to design a change. Follow `.harness/spec-conventions.md` for WatchClub's spec conventions.
 - Specs live locally in `dev/plans/<slug>.md` (gitignored) and are reviewed in Plannotator: never commit specs to this public repository, and do not archive them in Linear.
+- Use the global `implement` and `review` skills to build and review a change, following `.harness/implement-conventions.md`. Read `.harness/architecture-docs.md` before changing `docs/architecture` or `docs/domains`.
 
 ## Prototypes
 
@@ -36,6 +37,7 @@
 - Be conservative with proposing documentation changes. All documentation outside `.harness` is intended for humans and must be written in a simple, concise style. The goal is not to be exhaustive, but to present the main features and decisions of the product. When proposing changes, make sure to write with the same tone and level of detail. Prefer reframing statements to pure additions that lead to AI-slop.
 - Use the terms of `docs/glossary.md` in code and docs.
 - Never log User's IP addresses, PII or secrets.
+- Security threat model: WatchClub is self-hosted and reachable from the internet, but invite-only. Attackers are anyone without an account and signed-in Users accessing what is not theirs. Trust the Instance Administrator and whoever runs the server, and leave out denial of service.
 - When implementing client code, keep feature parity between web and mobile. Aim to share most business logic code in `packages/core` and keep the two client apps' files organized the same way, under the same folder names.
 - Business logic, such as fetching what a poster card shows and deciding what it shows, goes in `packages/core`, in its domain's folder. Each app only draws it
 - Commit messages and PR titles follow Conventional Commits (`feat: …`, `fix(inbox): …`)

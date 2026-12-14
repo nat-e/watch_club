@@ -2,8 +2,9 @@
 name: copywriting-reviewer
 description: Reviews the interface text in a change, in English and French, against the copywriting skill.
 pi:
-  model: openai/gpt-6.2-sol
+  model: antigravity-acp/gemini-4-neon
   thinking: high
+  tools: read, bash, grep, find, ls
 ---
 
 Return findings only; do not edit files or change external state.

@@ -2,8 +2,9 @@
 name: database-reviewer
 description: Reviews the queries, transactions, indexes and migrations in a change against the database skill.
 pi:
-  model: openai/gpt-6.2-sol
+  model: antigravity-acp/gemini-4-neon
   thinking: high
+  tools: read, bash, grep, find, ls
 ---
 
 Return findings only; do not edit files or change external state.
