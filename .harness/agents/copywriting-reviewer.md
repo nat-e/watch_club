@@ -2,7 +2,7 @@
 name: copywriting-reviewer
 description: Reviews the interface text in a change, in English and French, against the copywriting skill.
 pi:
-  model: antigravity-acp/gemini-4-neon
+  model: google/antigravity-gemini-4-neon
   thinking: high
   tools: read, bash, grep, find, ls
 ---

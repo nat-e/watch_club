@@ -2,7 +2,7 @@
 name: database-reviewer
 description: Reviews the queries, transactions, indexes and migrations in a change against the database skill.
 pi:
-  model: antigravity-acp/gemini-4-neon
+  model: google/antigravity-gemini-4-neon
   thinking: high
   tools: read, bash, grep, find, ls
 ---

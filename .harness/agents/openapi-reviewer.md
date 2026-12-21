@@ -2,7 +2,7 @@
 name: openapi-reviewer
 description: Reviews a change for drift between the API's endpoints and the OpenAPI document the apps' client comes from.
 pi:
-  model: antigravity-acp/gemini-4-neon
+  model: google/antigravity-gemini-4-neon
   thinking: medium
   tools: read, bash, grep, find, ls
 ---
