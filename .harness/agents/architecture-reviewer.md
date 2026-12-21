@@ -2,7 +2,7 @@
 name: architecture-reviewer
 description: Reviews whether a change's code matches its spec, the LikeC4 model in docs/architecture and the domain pages in docs/domains.
 pi:
-  model: antigravity-acp/gemini-4-neon
+  model: google/antigravity-gemini-4-neon
   thinking: high
   tools: read, bash, grep, find, ls
 ---
