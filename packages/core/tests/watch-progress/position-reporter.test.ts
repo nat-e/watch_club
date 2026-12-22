@@ -7,12 +7,16 @@ client.setConfig({baseUrl: 'https://watchclub.example.com'});
 /** The positions the API received, in order */
 let received: number[];
 
+/** Answers a report. Tests replace it to fail, or to take their time */
+let answer: () => Promise<Response>;
+
 beforeEach(() => {
   received = [];
+  answer = async () => new Response(null, {status: 204});
   vi.stubGlobal('fetch', async (request: Request) => {
     const body: PlayerPosition = await request.json();
     received.push(body.position_seconds);
-    return new Response(null, {status: 204});
+    return await answer();
   });
 });
 
@@ -25,23 +29,22 @@ describe('createPositionReporter', () => {
     const reporter = createPositionReporter('file', 1800);
 
     // The video says 0 before it moves to its start, and may land just beside it
-    reporter.handleProgress(0);
-    reporter.handleProgress(1800.02);
-    reporter.report();
-    await reporter.waitForReports();
+    reporter.handleTimeUpdate(0);
+    expect(reporter.position()).toBe(1800);
+    reporter.handleTimeUpdate(1800.02);
+    await reporter.savePosition();
 
     expect(received).toEqual([]);
   });
 
-  it('saves every 10 seconds of video, and a jump at once', async () => {
+  it('saves every 10 seconds of video, and a jump of as much at once', async () => {
     const reporter = createPositionReporter('file', 0);
 
-    for (let second = 1; second <= 25; second += 1) {
-      reporter.handleProgress(second);
+    for (const second of [4, 8, 10, 14, 19, 20, 600, 30]) {
+      reporter.handleTimeUpdate(second);
+      // Lets the report reach the API before the video goes on
+      await new Promise(resolve => setTimeout(resolve));
     }
-    reporter.handleProgress(600);
-    reporter.handleProgress(30);
-    await reporter.waitForReports();
 
     expect(received).toEqual([10, 20, 600, 30]);
   });
@@ -49,43 +52,47 @@ describe('createPositionReporter', () => {
   it('saves a pause once, however often the app reports it', async () => {
     const reporter = createPositionReporter('file', 0);
 
-    reporter.handleProgress(4);
-    reporter.report();
-    reporter.report();
-    await reporter.waitForReports();
+    reporter.handleTimeUpdate(4);
+    await reporter.savePosition();
+    await reporter.savePosition();
 
     expect(received).toEqual([4]);
   });
 
-  it('saves the whole length once the video ends, even just after a report', async () => {
+  it('sends one report at a time, then only the latest position', async () => {
+    let answerFirst: (response: Response) => void = () => undefined;
+    answer = () =>
+      new Promise(resolve => {
+        answerFirst = resolve;
+      });
     const reporter = createPositionReporter('file', 0);
 
-    reporter.handleProgress(59.9);
-    reporter.handleEnded(60.1);
-    reporter.report();
-    await reporter.waitForReports();
+    reporter.handleTimeUpdate(10);
+    await vi.waitUntil(() => received.length === 1);
+    reporter.handleTimeUpdate(20);
+    reporter.handleTimeUpdate(32);
+    const saved = reporter.savePosition();
+    expect(received).toEqual([10]);
+    answer = async () => new Response(null, {status: 204});
+    answerFirst(new Response(null, {status: 204}));
+    await saved;
 
-    expect(received).toEqual([59.9, 61]);
+    expect(received).toEqual([10, 32]);
   });
 
-  it('sends one report at a time, and goes on after one fails', async () => {
-    const answers: Array<(response: Response) => void> = [];
-    vi.stubGlobal(
-      'fetch',
-      () =>
-        new Promise<Response>(resolve => {
-          answers.push(resolve);
-        }),
-    );
+  it.each([
+    ['the API refuses one', async () => new Response(null, {status: 500})],
+    ['the network is down', () => Promise.reject(new TypeError('Failed to fetch'))],
+  ])('goes on once %s', async (_reason, fail) => {
     const reporter = createPositionReporter('file', 0);
 
-    reporter.handleProgress(10);
-    reporter.handleProgress(20);
-    await vi.waitUntil(() => answers.length === 1);
-    answers[0]?.(new Response(null, {status: 500}));
-    await vi.waitUntil(() => answers.length === 2);
-    answers[1]?.(new Response(null, {status: 204}));
+    answer = fail;
+    reporter.handleTimeUpdate(10);
+    await expect(reporter.savePosition()).resolves.toBeUndefined();
+    answer = async () => new Response(null, {status: 204});
+    reporter.handleTimeUpdate(20);
+    await reporter.savePosition();
 
-    await expect(reporter.waitForReports()).resolves.toBeUndefined();
+    expect(received).toEqual([10, 20]);
   });
 });

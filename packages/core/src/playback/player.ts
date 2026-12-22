@@ -2,7 +2,7 @@
  * The Player: what each app shows while a User watches a Media, and what its controls do. Both apps
  * draw it and leave the rules here.
  */
-import {queryOptions, useQuery} from '@tanstack/react-query';
+import {queryOptions, useQuery, useQueryClient} from '@tanstack/react-query';
 import {
   client,
   getPlaybackOptions,
@@ -12,9 +12,11 @@ import {
   type PlaybackMediaFile,
   type PlaybackPart,
 } from '@watchclub/api';
-import {useCallback, useRef, useState} from 'react';
+import {useCallback, useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {episodeCode} from '../contents/media';
+import {createPositionReporter} from '../watch-progress/position-reporter';
+import {reloadWatchProgress} from '../watch-progress/watch-progress';
 
 /**
  * Returns the URL a player streams the Media File from: the API's, as the mobile app's player
@@ -26,14 +28,15 @@ function absoluteStreamUrl(path: string): string {
 }
 
 /** Returns the query of what the Player plays for a Media: its Media Files, with their stream URLs. */
-export function playbackQuery(mediaId: string) {
+function playbackQuery(mediaId: string) {
   return queryOptions({
     // biome-ignore lint/style/useNamingConvention: the API's path parameters are snake_case
     ...getPlaybackOptions({path: {media_id: mediaId}}),
     // Never read again while the Player plays it, even when the changes stream reopens: each answer
     // carries its own stream tokens, and a new one would start the Media File over
     staleTime: 'static',
-    // Forgotten once the Player closes, so that opening the Media again reads where the User stopped
+    // Forgotten once the Player closes, so that opening the Media again reads where the User
+    // stopped
     gcTime: 0,
   });
 }
@@ -61,8 +64,8 @@ export type PlaybackTarget =
  */
 export interface PlaybackStep {
   /**
-   * The Media File playing: the one picked by the Player's moves, else the one the User resumes, else
-   * the Media's first
+   * The Media File playing: the one picked by the Player's moves, else the one the User resumes,
+   * else the Media's first
    */
   mediaFile: PlaybackMediaFile;
   /** The second it starts at: where the User stopped when they open the Media, else 0 */
@@ -165,17 +168,22 @@ export type PlayerStream =
       /** The message the Player shows when it can't play the Media */
       message: string;
     }
-  | {
-      status: 'ready';
-      /** The Media File playing, which each app keys its player on */
-      mediaFileId: string;
-      /** Its master playlist, with the stream token */
-      url: string;
-      /** The second it starts at: where the User stopped, else 0 */
-      startAt: number;
-      /** The Content it's from, whose Watch Progress it moves */
-      contentId: string;
-    };
+  | ReadyStream;
+
+/** The stream of a Media File the Player can play. */
+export interface ReadyStream {
+  status: 'ready';
+  /**
+   * Its master playlist, with a stream token that changes each time the Player opens a Media, so
+   * each app keys its player on it
+   */
+  url: string;
+  mediaFileId: string;
+  /** The second it starts at: where the User stopped, else 0 */
+  startAt: number;
+  /** The Content it's from, whose Watch Progress it moves */
+  contentId: string;
+}
 
 /** A move to the next or previous Media File or TV Show Episode, with the name its button shows. */
 export interface PlaybackMove {
@@ -272,9 +280,8 @@ export function usePlayerPlayback(mediaId: string, navigation: PlayerNavigation)
   if (playback.isPending) {
     stream = {status: 'loading'};
   } else if (playback.data === undefined || step === undefined) {
-    // A Playback that names no Media File, like a Media that left the Library, is a video we
-    // don't have. Anything else that stopped the request is worth trying again
-    const isMissing = playback.isSuccess || hasCode(playback.error, 'not_in_library');
+    // Anything but a video we don't have is worth trying again
+    const isMissing = hasCode(playback.error, 'not_in_library');
     stream = {
       status: 'failed',
       message: isMissing ? t($ => $.core.player.notFound) : t($ => $.core.player.playFailed),
@@ -300,55 +307,58 @@ export function usePlayerPlayback(mediaId: string, navigation: PlayerNavigation)
   };
 }
 
-/** The Player's one reload after an error stops the video, from `useStreamRetry`. */
-export interface StreamRetry {
+/** The stream as it plays, from `useStreamPlayback`. */
+export interface StreamPlayback {
   /** The number of times an error made the Player reload the stream: 0, then 1 */
-  count: number;
-  /** The second the stream plays from: where it starts, then where the video stopped */
-  resumeAt: number;
+  reloadCount: number;
+  /** The second to play the stream from: its start, then the position an error stopped it at */
+  startAt: number;
   /** The message the Player shows once a reload didn't get past the error, or null until then */
   errorMessage: string | null;
-  /** Remembers where the video is, in seconds, so that a reload picks it up there */
-  handleProgress: (position: number) => void;
-  /** Reloads the stream once from where it stopped, then shows the error */
+  /** Takes the video's position, in seconds, as it plays */
+  handleTimeUpdate: (seconds: number) => void;
+  /** Saves the video's position now, such as when it pauses or the app is hidden */
+  savePosition: () => void;
+  /** Reloads the stream once from the position it stopped at, then shows the error */
   handleError: () => void;
 }
 
 /**
- * Returns what the Player does when an error stops the video: it reloads the stream once from
- * where it stopped, or from `startAt` when it stopped before it played, then shows the error. The
- * app only reloads its own player, when `count` goes up.
+ * Returns what the Player does as a stream plays, until the calling component unmounts. It saves
+ * the User's position, then reloads what shows their progress once they leave. When an error stops
+ * the video, it reloads the stream once, then shows the error. The app tells it what its player
+ * does, and reloads that player when `reloadCount` goes up.
  */
-export function useStreamRetry(startAt: number): StreamRetry {
+export function useStreamPlayback({mediaFileId, startAt, contentId}: ReadyStream): StreamPlayback {
   const {t} = useTranslation('core');
-  const [reload, setReload] = useState({count: 0, resumeAt: startAt});
-  const [hasFailed, setHasFailed] = useState(false);
-  // The video's position, which changes too often to draw
-  const position = useRef(startAt);
-  // The reloads, which `handleError` reads: a player that fails twice in a row calls it again
-  // before React draws the first reload, and the state would still say none happened
-  const reloads = useRef(0);
-
-  const handleProgress = useCallback((seconds: number) => {
-    // A video says 0 until it moves to where it starts
-    if (seconds > 0) {
-      position.current = seconds;
-    }
-  }, []);
+  const queryClient = useQueryClient();
+  // It holds the video's position, which changes too often to draw
+  const [reporter] = useState(() => createPositionReporter(mediaFileId, startAt));
+  const [playing, setPlaying] = useState({reloadCount: 0, startAt, hasFailed: false});
 
   const handleError = useCallback(() => {
-    if (reloads.current > 0) {
-      setHasFailed(true);
-      return;
-    }
-    reloads.current += 1;
-    setReload({count: reloads.current, resumeAt: position.current});
-  }, []);
+    const stoppedAt = reporter.position();
+    setPlaying(last =>
+      last.reloadCount === 0
+        ? {reloadCount: 1, startAt: stoppedAt, hasFailed: false}
+        : {...last, hasFailed: true},
+    );
+  }, [reporter]);
+
+  useEffect(
+    () => () => {
+      // Not before the last position is saved, or it would show the one before
+      void reporter.savePosition().then(() => reloadWatchProgress(queryClient, contentId));
+    },
+    [reporter, queryClient, contentId],
+  );
 
   return {
-    ...reload,
-    errorMessage: hasFailed ? t($ => $.core.player.playFailed) : null,
-    handleProgress,
+    reloadCount: playing.reloadCount,
+    startAt: playing.startAt,
+    errorMessage: playing.hasFailed ? t($ => $.core.player.playFailed) : null,
+    handleTimeUpdate: reporter.handleTimeUpdate,
+    savePosition: reporter.savePosition,
     handleError,
   };
 }

@@ -31,7 +31,6 @@
     "./requests/requests": "./src/requests/requests.ts",
     "./sources/sources": "./src/sources/sources.ts",
     "./theme.css": "./src/theme.css",
-    "./watch-progress/position-reporter": "./src/watch-progress/position-reporter.ts",
     "./watch-progress/watch-progress": "./src/watch-progress/watch-progress.ts"
   },
   "scripts": {
