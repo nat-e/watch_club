@@ -8,26 +8,13 @@ const TV_SHOW_TMDB_ID = '84836';
 test('Play waits for a missing Episode, until the TV Show is marked as watched', async ({
   signedIn: _,
   button,
-  openSection,
+  openContent,
   platform,
   screen,
-  screenTitle,
 }) => {
   await watchOnlyEpisode(TV_SHOW_TMDB_ID, 6);
 
-  // The TV Show's page, which a search opens, as in search.e2e.ts
-  await openSection('Browse');
-  if (platform === 'web') {
-    await screen.getByRole('combobox', 'Search').fill('BBS: The Documentary');
-    await screen.getByRole('combobox', 'Search').press('Enter');
-  } else {
-    await screen.getByRole('button', 'Search').tap();
-    await screen.getByRole('textbox', 'Search').fill('BBS: The Documentary');
-  }
-  await screen
-    .getByRole(platform === 'web' ? 'link' : 'button', /^BBS: The Documentary,? TV show\W+2005/)
-    .tap();
-  await screenTitle('BBS: The Documentary').waitFor();
+  await openContent({title: 'BBS: The Documentary', contentType: 'TV show', year: 2005});
 
   await expect(button('Play S01E07')).toBeVisible();
   await expect(screen.getByText("S01E07 isn't available yet.").first()).toBeVisible();

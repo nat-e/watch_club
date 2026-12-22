@@ -10,6 +10,15 @@ import {WORKTREE} from './worktree.ts';
 /** The time the development build takes at most to load the app from the Expo dev server */
 const APP_LOAD_TIMEOUT = 30_000;
 
+/** A Content to search for, as its search result names it. */
+interface SearchedContent {
+  title: string;
+  /** Its Content Type's name, such as "TV show" */
+  contentType: string;
+  /** The year it came out */
+  year: number;
+}
+
 /** The fixtures of a test that opens the app. */
 interface AppFixtures {
   /**
@@ -33,6 +42,8 @@ interface AppFixtures {
   signIn: (credentials: {username: string; password: string}) => Promise<void>;
   /** Opens a section of the app, such as Browse: a link of the main navigation on web, a tab on mobile. */
   openSection: (name: string) => Promise<void>;
+  /** Opens the page of a Content, which it searches for from Browse. */
+  openContent: (content: SearchedContent) => Promise<void>;
   /**
    * Opens an item of the signed-in User's own menu, such as Settings: on web, the menu of their name,
    * and on mobile, the You tab.
@@ -128,6 +139,23 @@ export const test = base.extend<AppFixtures, WorkerFixtures, typeof config>({
       } else {
         await tab(screen, name).tap();
       }
+    });
+  },
+
+  openContent: async ({openSection, platform, screen, screenTitle}, use) => {
+    await use(async ({title, contentType, year}) => {
+      await openSection('Browse');
+      // The web app searches from Browse's field, and the mobile app from a search bar it opens
+      if (platform === 'web') {
+        await screen.getByRole('combobox', 'Search').fill(title);
+        await screen.getByRole('combobox', 'Search').press('Enter');
+      } else {
+        await screen.getByRole('button', 'Search').tap();
+        await screen.getByRole('textbox', 'Search').fill(title);
+      }
+      const result = new RegExp(`^${title},? ${contentType}\\W+${year}`);
+      await screen.getByRole(platform === 'web' ? 'link' : 'button', result).tap();
+      await screenTitle(title).waitFor();
     });
   },
 

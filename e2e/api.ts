@@ -13,7 +13,7 @@ type Locale = 'en-US' | 'fr-FR';
 /** Sets the Instance Administrator's language. */
 export async function setAdminLocale(locale: Locale): Promise<void> {
   const token = await signInAdmin();
-  const user = await (await call('GET', '/api/me', undefined, token)).json();
+  const user = await call('GET', '/api/me', undefined, token);
   if (
     !hasProperty(user, 'preferences') ||
     typeof user.preferences !== 'object' ||
@@ -31,45 +31,54 @@ export async function setAdminLocale(locale: Locale): Promise<void> {
 export async function watchOnlyEpisode(tvShowTmdbId: string, episodeNumber: number): Promise<void> {
   const token = await signInAdmin();
   const tvShowPath = `/api/contents/tv_show/${tvShowTmdbId}`;
-  const tvShow = await (await call('GET', tvShowPath, undefined, token)).json();
-  if (!hasProperty(tvShow, 'id')) {
-    throw new Error("the API answered without the TV Show's ID");
-  }
-  const media = await (
-    await call('GET', `/api/contents/${tvShow.id}/media`, undefined, token)
-  ).json();
-  const episode = Array.isArray(media)
-    ? media.find(item => item.group_number === 1 && item.number_in_group === episodeNumber)
-    : undefined;
+  const tvShowId = idOf(await call('GET', tvShowPath, undefined, token));
 
+  const media = await call('GET', `/api/contents/${tvShowId}/media`, undefined, token);
+  if (!Array.isArray(media)) {
+    throw new Error("the API answered without the TV Show's Episodes");
+  }
+  const episodes: unknown[] = media;
+  const episode = episodes.find(
+    item =>
+      hasProperty(item, 'group_number') &&
+      item.group_number === 1 &&
+      hasProperty(item, 'number_in_group') &&
+      item.number_in_group === episodeNumber,
+  );
   if (episode === undefined) {
     throw new Error(`the TV Show has no Episode ${episodeNumber} in season 1`);
   }
 
-  const watchedPath = `/api/contents/${tvShow.id}/watched`;
+  const watchedPath = `/api/contents/${tvShowId}/watched`;
   // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
   await call('PUT', watchedPath, {is_watched: false, scope: {kind: 'all'}}, token);
-  const scope = {kind: 'media', media_id: episode.id};
+  const scope = {kind: 'media', media_id: idOf(episode)};
   await call('PUT', watchedPath, {is_watched: true, scope}, token);
   // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
 }
 
 /** Signs the Instance Administrator in, and returns their session's token. */
 async function signInAdmin(): Promise<string> {
-  const session = await (await call('POST', '/api/auth/login/token', ADMIN)).json();
+  const session = await call('POST', '/api/auth/login/token', ADMIN);
   if (!hasProperty(session, 'token') || typeof session.token !== 'string') {
     throw new Error('the API answered the sign-in without a session token');
   }
   return session.token;
 }
 
-/** Calls the API, and returns its answer, or throws when it fails. */
-async function call(
-  method: string,
-  path: string,
-  body?: object,
-  token?: string,
-): Promise<Response> {
+/** Returns the ID of what the API answered, such as a Content. */
+function idOf(value: unknown): string {
+  if (!hasProperty(value, 'id') || typeof value.id !== 'string') {
+    throw new Error('the API answered without an ID');
+  }
+  return value.id;
+}
+
+/**
+ * Calls the API, and returns its answer's JSON, or undefined when it answers without any. Throws
+ * when it fails.
+ */
+async function call(method: string, path: string, body?: object, token?: string): Promise<unknown> {
   const headers = new Headers({'Content-Type': 'application/json'});
   if (token !== undefined) {
     headers.set('Authorization', `Bearer ${token}`);
@@ -82,7 +91,11 @@ async function call(
   if (!response.ok) {
     throw new Error(`${method} ${path} answered ${response.status}: ${await response.text()}`);
   }
-  return response;
+  if (response.status === 204) {
+    return undefined;
+  }
+  const answer: unknown = await response.json();
+  return answer;
 }
 
 /** Whether the value is an object with the property. */
