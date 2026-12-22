@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.19](https://github.com/nat-e/watch_club/compare/v0.1.18...v0.1.19) (2026-12-22)
+
+
+### Bug Fixes
+
+* **deps:** update dependency ash_authentication to v4.15.2 [security] ([#184](https://github.com/nat-e/watch_club/issues/184)) ([581dcf2](https://github.com/nat-e/watch_club/commit/581dcf29cfb2870dced1fffbb9e489a0b4b5e4c1))
+* **deps:** update dependency ash_authentication to v4.15.3 [security] ([#191](https://github.com/nat-e/watch_club/issues/191)) ([2e7bce6](https://github.com/nat-e/watch_club/commit/2e7bce630b4fe1d216d66fc6badc83d1786de44e))
+* **deps:** update dependency ash_authentication to v4.15.4 [security] ([#223](https://github.com/nat-e/watch_club/issues/223)) ([1abc09d](https://github.com/nat-e/watch_club/commit/1abc09df956d57555e4010a926071ab75d50f22f))
+* **deps:** update dependency phoenix to v1.8.18 [security] ([#215](https://github.com/nat-e/watch_club/issues/215)) ([71ffdc1](https://github.com/nat-e/watch_club/commit/71ffdc11c533f14c03eae3489ade843c037c6cf1))
+* **deps:** update dependency phoenix_live_view to v1.2.16 [security] ([#205](https://github.com/nat-e/watch_club/issues/205)) ([b1d3d29](https://github.com/nat-e/watch_club/commit/b1d3d29f48d240a215dc3ed881fe5ea3f485f1af))
+* **deps:** update dependency postgrex to v0.23.1 [security] ([#227](https://github.com/nat-e/watch_club/issues/227)) ([3d02164](https://github.com/nat-e/watch_club/commit/3d02164b7ace99e352e150eee3738dd256ba3656))
+
 ## [0.1.18](https://github.com/nat-e/watch_club/compare/v0.1.17...v0.1.18) (2026-11-28)
 
 
