@@ -293,6 +293,12 @@ A **User** makes a **Content**, a season or a **TV Show Episode** **Watched** wi
 **Mark as Not Watched**:
 A **User** clears their **Watch Progress** of a **Content**, a season or a **TV Show Episode**.
 
+**Continue Watching**:
+The **Content** a **User** is in the middle of, the last watched first.
+
+**Hide from Continue Watching**:
+A **User** takes a **Content** out of their **Continue Watching** until they **Play** it again. It keeps its **Watch Progress**.
+
 ### Rules
 
 - **Mark as Watched** and **Mark as Not Watched** work on any **Content**, in the **Library** or not
@@ -303,6 +309,9 @@ A **User** clears their **Watch Progress** of a **Content**, a season or a **TV 
 - **Resume** plays the **Media File** the **User** last played. Once it's gone, such as when a better one replaced it, it plays the one that starts with the same **Part**, at the same position
 - In a **TV Show**, the **User** watches next the **TV Show Episode** they last played or marked while it has a position, else the one after it, in watching order, leaving out those neither released nor in the **Library**. Of several at the same time, such as a season they marked, the last in watching order counts. After the last one, or before they start any, it's the first one
 - What a **User** watches next depends on their **Watch Progress**, not on what the **Library** has: a missing **TV Show Episode** is never skipped, and marking it as **Watched** moves on to the next
+- **Continue Watching** has the **Movies** and **Sports Events** that the **User** is at least 10% into, and the **TV Shows** in progress with a **TV Show Episode** **Watched** or at least 10% played. A **TV Show** they finished comes back while they're at least 10% into one of its **TV Show Episodes** again. It shows each **TV Show** once, with the **TV Show Episode** they watch next
+- A **Content** leaves **Continue Watching** 90 days after its **User** last played or marked it. It stays when what they watch next isn't in the **Library**, with **Play** disabled
+- **Hide from Continue Watching** lasts until the **Player** next saves a position in that **Content**. **Mark as Watched** and **Mark as Not Watched** don't bring it back
 
 ## Playlists
 
@@ -442,3 +451,14 @@ The WatchClub interface where a **User** follows the **Content Requests** they'r
 - A **Completed Content Request**'s **Content Request Status** is Completed. Another's comes from its **Source Request** that got furthest: Importing when it's Downloaded, Downloading, or Failed when it Needs Attention. Without one, it's Not Released before the **Content**'s release date, else Searching for the first 5 minutes of the request, and Not Found after
 - Deleting a **User** keeps their **Content Requests**, and ends their place among the **Request Subscribers**
 - Deleting a **Source** deletes its **Source Requests**
+
+## Home
+
+### Terms
+
+**Home**:
+The WatchClub interface that opens after signing in, where a **User** sees what's up next for them.
+
+### Rules
+
+- **Home** shows the latest of **Continue Watching** in its spotlight, and the rest in its Up next row
