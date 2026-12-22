@@ -162,7 +162,7 @@ export function areEpisodesWatched(
   scope: api.WatchedScope,
   savingMarks: readonly WatchedMark[],
 ): boolean | null {
-  const released = episodes.filter(episode => isReleased(episode) && isInScope(episode, scope));
+  const released = episodes.filter(episode => isInScope(episode, scope) && isReleased(episode));
   if (released.length === 0) {
     return null;
   }

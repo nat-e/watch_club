@@ -70,8 +70,9 @@ const LOOKS_BY_SIZE: Record<PlayOrRequestSize, PlayOrRequestLook> = {
 
 /**
  * A Content's main action, as in the Phoenix app: Play once it's in the Library, or Read for a
- * Book, disabled until Users can read it or while the Episode they watch next is missing, Request while the User can request it, or how
- * far the Content Request they follow got, in Play's spot.
+ * Book, Request while the User can request it, or how far the Content Request they follow got, in
+ * Play's spot. Read is disabled until Users can read a Book, and Play while the Episode they watch
+ * next is missing, which it says.
  */
 export function PlayOrRequestButton({
   content,

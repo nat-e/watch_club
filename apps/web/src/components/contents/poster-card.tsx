@@ -64,8 +64,8 @@ function useTapToReveal(): TapToReveal {
  * A Content's poster that opens its page, as the Phoenix app's poster card: its title shows on
  * hover or focus, over a shade, with its `details` when given: its rating, original language and
  * year, and its `actionButton`, such as its Play or Request button. A new one is ringed, with a New
- * badge, and one the User watched or is watching has its `watchBadge`. `width` is the widest it shows, in pixels, for the browser to download the smallest sharp
- * size; its parent sets its width.
+ * badge, and one the User watched or is watching has its `watchBadge`. `width` is the widest it
+ * shows, in pixels, for the browser to download the smallest sharp size; its parent sets its width.
  *
  * On a screen that can't hover, the first tap on a card with an action shows them, and the next
  * one opens the Content or does the action.

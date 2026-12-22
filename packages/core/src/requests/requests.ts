@@ -26,7 +26,8 @@ export const myRequestsQuery = queryOptions(api.listMyRequestsOptions());
 export const unseenCountQuery = queryOptions(api.countUnseenRequestsOptions());
 
 /**
- * Returns the queries to reload once what a Content offers changed: its play state, My Requests and the number of Unseen ones, which all show its Content Request.
+ * Returns the queries to reload once what a Content offers changed: its play state, My Requests and
+ * the number of Unseen ones, which all show its Content Request.
  */
 export function queryKeysShowingAvailability(contentId: string): QueryKey[] {
   return [playStateQuery(contentId).queryKey, myRequestsQuery.queryKey, unseenCountQuery.queryKey];
