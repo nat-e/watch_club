@@ -4,7 +4,7 @@ Playback says what the Player plays for a Media, and streams its Media Files in 
 
 ## Play a Movie
 
-Play opens the Player on the Media the User watches next, which the Content's [play state](watch-progress.md#play-what-comes-next) names: a Movie's or a Sports Event's own Media. The Player asks what to play and gets the Media File with the URL of its stream. Its player then reads the master playlist, which is the User's: it names the Audio Tracks and Text Track Choices in their Locale and marks their Preferred Audio Track and Preferred Text Track as the defaults. Everything below the master playlist belongs to the Media File, and every viewer shares it. The stream's URLs carry a token tied to the User's session, as players send no cookie or header.
+Play opens the Player on the Media the User watches next, which the Content's [play state](watch-progress.md#play-what-comes-next) names: a Movie's or a Sports Event's own Media. The Player asks what to play and gets the Media File with the URL of its stream, and where the User stopped in it, which [Watch Progress](watch-progress.md#save-a-position) saved. It asks each time it opens, and never while it plays, as each answer has a new token. Of several copies, the one the User last played plays again. Its player then reads the master playlist, which is the User's: it names the Audio Tracks and Text Track Choices in their Locale and marks their Preferred Audio Track and Preferred Text Track as the defaults. Everything below the master playlist belongs to the Media File, and every viewer shares it. The stream's URLs carry a token tied to the User's session, as players send no cookie or header.
 
 The master playlist also says how fast a connection each Quality needs, so the player picks one and switches as the connection changes: the Original's comes from the bytes of video its Keyframes hold, which the import read, and a re-encoded Quality's from the rate ffmpeg encodes it at. Those rates scale from the Original's, so that a light file gets light copies: players order the Qualities by bandwidth, and a lower one that wouldn't be lighter than every Quality above it is left out.
 
@@ -17,8 +17,8 @@ sequenceDiagram
 
   User->>App: plays a Movie
   App->>Server: GET /api/media/{media_id}/playback
-  Server->>Database: reads its Parts and the Media Files that hold them
-  Server-->>App: the Media File to play, with its stream URL
+  Server->>Database: reads what the User last played of it, its Parts and the Media Files that hold them
+  Server-->>App: the Media File to play, with its stream URL and where to start
   App->>Server: GET …/stream/main.m3u8?token=…
   Server->>Database: finds the session's User, then the file's tracks, bit rates and Keyframes
   Server-->>App: the Qualities, Audio Tracks and Text Track Choices, in the User's Locale
@@ -29,7 +29,7 @@ sequenceDiagram
 
 ## Play a TV Show, then move through its Episodes
 
-Play on a TV Show opens the Episode the User watches next, which its play state names. What the Player plays then holds the Episodes around it: the one before it, and the next one the Media Files playing don't hold, so that after a file of Episodes 1 and 2 comes Episode 3. The Player streams the next Media File from what it already has, and asks again for an Episode.
+Play on a TV Show opens the Episode the User watches next, which its play state names. What the Player plays then holds the Episodes around it: the one before it, and the next one the Media Files playing don't hold, so that after a file of Episodes 1 and 2 comes Episode 3. When a released one is missing from the Library, the answer says so, and the Player stops before it rather than skip it. The Player streams the next Media File from what it already has, and asks again for an Episode.
 
 ```mermaid
 sequenceDiagram
