@@ -40,9 +40,9 @@ export async function watchOnlyEpisode(tvShowTmdbId: string, episodeNumber: numb
   // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
 }
 
-/** Where the Instance Administrator resumes an Episode. */
+/** An Episode that the Instance Administrator stopped in the middle of. */
 interface ResumedEpisode {
-  /** Returns the second of its video they resume it from now, or null to play it from its beginning */
+  /** Returns the second of its video they'd resume it from, or null for its beginning */
   resumeSeconds: () => Promise<number | null>;
 }
 
@@ -59,25 +59,22 @@ export async function stopInEpisode(
   const {tvShowId, episodeId} = await findEpisode(tvShowTmdbId, episodeNumber, token);
   const playbackPath = `/api/media/${episodeId}/playback`;
 
-  // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
-  await call(
-    'PUT',
-    `/api/contents/${tvShowId}/watched`,
-    {is_watched: false, scope: {kind: 'all'}},
-    token,
-  );
+  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+  const notWatched = {is_watched: false, scope: {kind: 'all'}};
+  await call('PUT', `/api/contents/${tvShowId}/watched`, notWatched, token);
+
   const playback = await call('GET', playbackPath, undefined, token);
   const files: unknown[] =
     hasProperty(playback, 'media_files') && Array.isArray(playback.media_files)
       ? playback.media_files
       : [];
   const file = files[0];
-  if (!hasProperty(file, 'media_file_id')) {
+  if (!hasProperty(file, 'media_file_id') || typeof file.media_file_id !== 'string') {
     throw new Error('the API answered without a file to play');
   }
-  const positionPath = `/api/media-files/${String(file.media_file_id)}/position`;
+  const positionPath = `/api/media-files/${file.media_file_id}/position`;
+  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
   await call('PUT', positionPath, {position_seconds: seconds}, token);
-  // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
 
   return {
     resumeSeconds: async () => {

@@ -44,7 +44,7 @@ test('Resume plays an Episode from where the User stopped, and saves how far the
   screen,
 }) => {
   // Its video lasts 4 minutes
-  const episode = await stopInEpisode(TV_SHOW_TMDB_ID, 5, 60);
+  const episode = await stopInEpisode(TV_SHOW_TMDB_ID, /* episodeNumber= */ 5, /* seconds= */ 60);
 
   await openContent({title: 'BBS: The Documentary', contentType: 'TV show', year: 2005});
   const resume =
