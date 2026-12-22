@@ -12,3 +12,4 @@ pub mod playback;
 pub mod playlists;
 pub mod requests;
 pub mod sources;
+pub mod watch_progress;

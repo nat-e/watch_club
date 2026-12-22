@@ -12,12 +12,14 @@ mod library;
 mod me;
 mod media_files;
 mod password_reset;
+mod play_state;
 mod playback;
 mod playlists;
 mod requests;
 mod search;
 mod sources;
 mod users;
+mod watch_progress;
 
 use axum::{
     extract::{FromRequest, FromRequestParts},
@@ -50,10 +52,12 @@ pub(crate) fn routes() -> OpenApiRouter<AppContext> {
         .merge(conversations::routes())
         .merge(library::routes())
         .merge(media_files::routes())
+        .merge(play_state::routes())
         .merge(playback::routes())
         .merge(playlists::routes())
         .merge(requests::routes())
         .merge(sources::routes())
+        .merge(watch_progress::routes())
         // Unknown API paths aren't found, rather than showing the web app
         .fallback(unknown_endpoint);
     let app = OpenApiRouter::new()

@@ -21,6 +21,7 @@ mod domain {
     mod playlists;
     mod requests;
     mod sources;
+    mod watch_progress;
 }
 mod jobs;
 mod routes {
@@ -71,6 +72,9 @@ mod routes {
         mod match_media;
         mod remove;
     }
+    mod play_state {
+        mod get;
+    }
     mod playback {
         mod get_playback;
         mod stream;
@@ -85,7 +89,6 @@ mod routes {
         mod playlist;
     }
     mod requests {
-        mod availability;
         mod list;
         mod request;
         mod stop_getting_notified;
@@ -106,6 +109,10 @@ mod routes {
         mod create_password_reset_link;
         mod delete;
         mod list;
+    }
+    mod watch_progress {
+        mod get;
+        mod mark;
     }
 }
 mod support;

@@ -30,6 +30,8 @@ const MAX_CHANGES_BEHIND: usize = 256;
 pub enum Change {
     /// What the Content's Play or Request button offers changed
     Availability { content_id: ContentId },
+    /// What the User watched of the Content changed
+    WatchProgress { content_id: ContentId },
 }
 
 /// The Users a change concerns, which the other Users' streams leave out.

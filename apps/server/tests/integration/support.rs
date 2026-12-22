@@ -495,3 +495,40 @@ pub async fn add_episodes(
     }
     media_ids
 }
+
+/// Sets the day the Media comes out, such as `2019-05-06`.
+pub async fn set_release_date(db: &Pool, media_id: MediaId, release_date: &str) {
+    sqlx::query!(
+        "UPDATE media SET release_date = $2::text::date WHERE id = $1",
+        media_id as MediaId,
+        release_date,
+    )
+    .execute(db)
+    .await
+    .unwrap();
+}
+
+/// Adds a season 1 of Episodes that are all released to the TV Show, numbered from 1, and returns
+/// their IDs.
+pub async fn add_released_season(db: &Pool, tv_show_id: ContentId, count: i32) -> Vec<MediaId> {
+    let episodes: Vec<_> = (1..=count).map(|number| (1, number, "Episode")).collect();
+    let media_ids = add_episodes(db, tv_show_id, &episodes).await;
+    for &media_id in &media_ids {
+        set_release_date(db, media_id, "2019-05-06").await;
+    }
+    media_ids
+}
+
+/// Brings the Media, such as a TV Show Episode, into the Library, in a Media File of its own.
+pub async fn add_media_to_library(db: &Pool, media_id: MediaId) {
+    let media_type = sqlx::query_scalar!(
+        "SELECT media_type FROM media WHERE id = $1",
+        media_id as MediaId,
+    )
+    .fetch_one(db)
+    .await
+    .unwrap();
+    let source_id = create_filesystem_source(db, media_type).await;
+    let media_file_id = create_media_file(db, source_id, "episode.mkv").await;
+    hold_part(db, media_file_id, media_id, 1).await;
+}

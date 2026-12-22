@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        -- Locks the rows in the order `save_watched` does\n        WITH cleared AS (\n            SELECT w.media_id\n            FROM watch_progress w\n            JOIN media m ON m.id = w.media_id\n            WHERE w.user_id = $1\n                AND m.content_id = $2\n                AND ($3::integer IS NULL OR m.group_number = $3)\n                AND ($4::uuid IS NULL OR m.id = $4)\n            ORDER BY w.media_id\n            FOR UPDATE OF w\n        )\n        DELETE FROM watch_progress w\n        USING cleared\n        WHERE w.user_id = $1 AND w.media_id = cleared.media_id\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b55d01b6fd9028c60f9ba37fb6675e8018af5696ab2d72d498d58b7b97ada93e"
+}
