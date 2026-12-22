@@ -10,7 +10,7 @@ client.setConfig({baseUrl: 'https://watchclub.example.com'});
 const REQUESTABLE: PlayState = {
   availability: {kind: 'requestable'},
   // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-  watch_progress: {status: 'not_started', next_media: null, can_mark_watched: true},
+  watch_progress: {status: 'not_started', next_media: null, percent: null, can_mark_watched: true},
 };
 
 /** The Contents of each call the API answered, so a test sees how they were bundled. */

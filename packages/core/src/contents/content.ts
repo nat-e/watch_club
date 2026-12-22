@@ -188,10 +188,26 @@ export function useCreditRole(): (credit: Credit) => string | null {
   };
 }
 
-/** Returns the label of a Content's main action once it's in the Library: Play, or Read for a Book. */
-export function usePlayLabel(contentType: ContentType): string {
+/**
+ * Returns the function that names a Content's main action once it's in the Library: Play, or Resume
+ * when the User stopped in the middle, with the Episode it opens for a TV Show, such as "S01E04", or
+ * Read for a Book.
+ */
+export function usePlayLabel(
+  contentType: ContentType,
+): (canResume: boolean, episode: string | null) => string {
   const {t} = useTranslation('core');
-  return contentType === 'book' ? t($ => $.core.contents.read) : t($ => $.core.contents.play);
+  return (canResume, episode) => {
+    if (contentType === 'book') {
+      return t($ => $.core.contents.read);
+    }
+    if (episode !== null) {
+      return canResume
+        ? t($ => $.core.contents.resumeEpisode, {episode})
+        : t($ => $.core.contents.playNextEpisode, {episode});
+    }
+    return canResume ? t($ => $.core.contents.resume) : t($ => $.core.contents.play);
+  };
 }
 
 /** Returns a person's initials, such as "AT" for Audrey Tautou, for a photo they don't have. */

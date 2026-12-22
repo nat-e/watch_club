@@ -91,7 +91,10 @@ export type OfferAction = () => Promise<RequestMessage>;
 /** Play the Content, which is in the Library, or Read it for a Book. */
 export interface PlayOffer {
   kind: 'play';
-  /** The action: "Play", "Play S01E04" for a TV Show, or "Read" */
+  /**
+   * The action: "Play", or "Play S01E04" for a TV Show, "Resume" in place of "Play" when the User
+   * stopped in the middle, or "Read"
+   */
   label: string;
   /** The action and the Content's title, for a button that shows only its icon */
   labelWithTitle: string;
@@ -152,7 +155,7 @@ export function usePlayOrRequest(content: RequestableContent): PlayOrRequest {
   const {t} = useTranslation('core');
   const {data: playState} = useQuery(playStateQuery(content.id));
   const requestContent = useMutation(contentRequestMutation);
-  const actionLabel = usePlayLabel(content.content_type);
+  const playLabel = usePlayLabel(content.content_type);
   const sentMessage = useRequestSentMessage(content.title, content.content_type);
   const statusWords = useRequestStatusWords();
   const withTitle = (action: string) =>
@@ -164,10 +167,7 @@ export function usePlayOrRequest(content: RequestableContent): PlayOrRequest {
     const isPlayable = nextMedia?.is_in_library === true;
     const nextEpisode =
       nextMedia && nextMedia.number_in_group !== null ? episodeCode(nextMedia) : null;
-    const label =
-      nextEpisode === null
-        ? actionLabel
-        : t($ => $.core.contents.playNextEpisode, {episode: nextEpisode});
+    const label = playLabel(nextMedia?.can_resume === true, nextEpisode);
     return {
       kind: 'play',
       label,
