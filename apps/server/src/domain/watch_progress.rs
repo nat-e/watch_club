@@ -1,10 +1,13 @@
-//! Watch Progress: what each User watched, and what they watch next.
+//! Watch Progress: what each User watched, where they stopped, and what they watch next.
 //!
 //! It's saved per Media, so a Content's is worked out when it's read. A TV Show's then follows the
 //! Episodes that come out, without anything to update. What a User watches next only depends on
 //! what they watched: when it isn't in the Library, `is_in_library` says so, and Play waits for it.
+//!
+//! `playback` calls `record` as a Media plays, and `last_played` to resume it: it knows the Media
+//! Files, and this domain what a position in them means.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, time::Duration};
 
 use anyhow::Context;
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
@@ -20,6 +23,7 @@ use crate::{
     domain::{
         accounts::users::UserId,
         contents::{ContentId, MediaId},
+        library::media_files::MediaFileId,
     },
 };
 
@@ -28,7 +32,8 @@ use crate::{
 #[serde(rename_all = "snake_case")]
 pub enum WatchStatus {
     NotStarted,
-    /// A TV Show with an Episode Watched, but not all its released ones
+    /// Started, but not Watched. A TV Show is once one of its Episodes is Watched or started, until
+    /// all its released ones are Watched
     InProgress,
     Watched,
 }
@@ -41,6 +46,11 @@ pub struct ContentWatchProgress {
     /// Episodes
     #[schema(required = true)]
     pub next_media: Option<NextMedia>,
+    /// What its progress bar shows, from 0 to 100, or null without one: how far into a Movie or a
+    /// Sports Event the User is, or the share of the released Episodes they watched, for a TV Show
+    /// in progress
+    #[schema(required = true)]
+    pub percent: Option<u8>,
     /// Whether the User can mark all of it as watched: not a TV Show without a released Episode
     pub can_mark_watched: bool,
 }
@@ -57,12 +67,56 @@ pub struct NextMedia {
     pub number_in_group: Option<i32>,
     /// Whether Play can open it
     pub is_in_library: bool,
+    /// Whether it has a position to resume from
+    pub can_resume: bool,
 }
 
 /// A User's progress in a Media they started.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
 pub struct MediaWatchProgress {
+    /// Stays true while they play it again
     pub is_watched: bool,
+    /// How far into it they are, from 0 to 100, or null without a position to resume from
+    #[schema(required = true)]
+    pub percent: Option<u8>,
+}
+
+/// How far a User is in a Media, as the Player reports it.
+#[derive(Clone, Copy, Debug)]
+pub struct MediaPosition {
+    pub media_id: MediaId,
+    /// The Media File playing
+    pub media_file_id: MediaFileId,
+    /// Through all the Media Files that the Media plays from
+    pub position: Duration,
+    /// How long those Media Files play
+    pub duration: Duration,
+    pub resume_point: ResumePoint,
+}
+
+impl MediaPosition {
+    /// Returns whether the User finished the Media: they played 90% of it, which leaves out most
+    /// end credits.
+    fn is_watched(&self) -> bool {
+        self.position * 10 >= self.duration * 9
+    }
+}
+
+/// Where a User stopped in a Media: in the Media File that starts with this Part.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ResumePoint {
+    pub part_number: i32,
+    /// In that Media File
+    pub position: Duration,
+}
+
+/// What a User last played of a Media.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LastPlayed {
+    /// None once the Media File is gone, or when they only marked the Media as watched
+    pub media_file_id: Option<MediaFileId>,
+    /// None once they finished the Media, until they play it again
+    pub resume_point: Option<ResumePoint>,
 }
 
 /// The Media of a Content that a User marks as watched or not.
@@ -110,7 +164,7 @@ pub async fn progress_by_content(
         r#"
         WITH content_media AS (
             SELECT m.id, m.content_id, m.media_type, m.group_number, m.number_in_group,
-                o.watching_order, w.is_watched, w.last_watched_at,
+                o.watching_order, w.is_watched, w.last_watched_at, w.position, w.duration,
                 -- Only a TV Show waits for its Episodes to come out, as in `mark`
                 m.media_type <> 'tv_show_episode' OR coalesce(m.release_date <= $3, false)
                     AS is_released
@@ -123,29 +177,41 @@ pub async fn progress_by_content(
             SELECT content_id, count(last_watched_at) > 0 AS is_started,
                 -- Null, rather than true, when nothing is released
                 bool_and(coalesce(is_watched, false)) FILTER (WHERE is_released) AS is_watched,
-                bool_or(is_released) AS can_mark_watched
+                bool_or(is_released) AS can_mark_watched,
+                -- A TV Show's percentage, null when nothing is released
+                100 * count(*) FILTER (WHERE is_released AND is_watched)
+                    / nullif(count(*) FILTER (WHERE is_released), 0) AS percent_of_media_watched
             FROM content_media
             GROUP BY content_id
         ),
-        -- Marking a season gives its Episodes the same time: the last one counts
+        -- Marking a season gives its Episodes the same time, as playing a file of two does: the
+        -- last one counts
         last_watched AS (
-            SELECT DISTINCT ON (content_id) content_id, watching_order
+            SELECT DISTINCT ON (content_id) content_id, id, watching_order
             FROM content_media
             WHERE last_watched_at IS NOT NULL
             ORDER BY content_id, last_watched_at DESC, watching_order DESC
         ),
-        -- The first Media after the last watched that the User can expect to watch, else the first
+        -- The last watched Media while it has a position, else the first one after it that the User
+        -- can expect to watch, else the first
         next_media AS (
-            SELECT DISTINCT ON (m.content_id) m.content_id, m.id, m.group_number, m.number_in_group
+            SELECT DISTINCT ON (m.content_id) m.content_id, m.id, m.group_number, m.number_in_group,
+                m.media_type, m.position, m.duration
             FROM content_media m
             LEFT JOIN last_watched l ON l.content_id = m.content_id
             WHERE m.media_type <> 'ebook'
             ORDER BY m.content_id,
-                coalesce(m.watching_order > l.watching_order, false)
-                    AND (
-                        m.is_released
-                        OR EXISTS (SELECT FROM media_in_library i WHERE i.media_id = m.id)
-                    ) DESC,
+                coalesce(
+                    (m.id = l.id AND m.position IS NOT NULL)
+                    OR (
+                        m.watching_order > l.watching_order
+                        AND (
+                            m.is_released
+                            OR EXISTS (SELECT FROM media_in_library i WHERE i.media_id = m.id)
+                        )
+                    ),
+                    false
+                ) DESC,
                 m.watching_order
         )
         SELECT c.id, coalesce(p.is_started, false) AS "is_started!",
@@ -153,7 +219,13 @@ pub async fn progress_by_content(
             coalesce(p.can_mark_watched, false) AS "can_mark_watched!",
             n.id AS "next_media_id?", n.group_number AS "group_number?",
             n.number_in_group AS "number_in_group?",
-            EXISTS (SELECT FROM media_in_library i WHERE i.media_id = n.id) AS "is_in_library!"
+            EXISTS (SELECT FROM media_in_library i WHERE i.media_id = n.id) AS "is_in_library!",
+            n.position IS NOT NULL AS "can_resume!",
+            CASE
+                WHEN n.media_type <> 'tv_show_episode' THEN
+                    floor(100 * extract(epoch FROM n.position) / extract(epoch FROM n.duration))
+                WHEN p.is_started AND NOT coalesce(p.is_watched, false) THEN p.percent_of_media_watched
+            END::integer AS percent
         FROM contents c
         LEFT JOIN progress p ON p.content_id = c.id
         LEFT JOIN next_media n ON n.content_id = c.id
@@ -169,6 +241,7 @@ pub async fn progress_by_content(
     .context("failed to read a User's progress in Contents")?;
 
     let progress_by_content = rows.into_iter().map(|row| {
+        let percent = row.percent.map(u8::try_from).transpose()?;
         let status = if row.is_watched {
             WatchStatus::Watched
         } else if row.is_started {
@@ -181,15 +254,17 @@ pub async fn progress_by_content(
             group_number: row.group_number,
             number_in_group: row.number_in_group,
             is_in_library: row.is_in_library,
+            can_resume: row.can_resume,
         });
         let progress = ContentWatchProgress {
             status,
             next_media,
+            percent,
             can_mark_watched: row.can_mark_watched,
         };
-        (row.id, progress)
+        Ok((row.id, progress))
     });
-    Ok(progress_by_content.collect())
+    progress_by_content.collect()
 }
 
 /// Returns the User's progress in each Media of the Content they started, by Media. None when
@@ -202,7 +277,9 @@ pub async fn progress_by_media(
 ) -> anyhow::Result<HashMap<MediaId, MediaWatchProgress>> {
     let rows = sqlx::query!(
         r#"
-        SELECT w.media_id, w.is_watched
+        SELECT w.media_id, w.is_watched,
+            floor(100 * extract(epoch FROM w.position) / extract(epoch FROM w.duration))::integer
+                AS percent
         FROM watch_progress w
         JOIN media m ON m.id = w.media_id
         WHERE w.user_id = $1 AND m.content_id = $2
@@ -218,10 +295,146 @@ pub async fn progress_by_media(
     let progress_by_media = rows.into_iter().map(|row| {
         let progress = MediaWatchProgress {
             is_watched: row.is_watched,
+            percent: row.percent.map(u8::try_from).transpose()?,
         };
-        (row.media_id, progress)
+        Ok((row.media_id, progress))
     });
-    Ok(progress_by_media.collect())
+    progress_by_media.collect()
+}
+
+/// Returns what the User last played of the Media, or None when they didn't start it.
+#[tracing::instrument(skip_all, fields(media.id = %media_id))]
+pub async fn last_played(
+    db: &Pool,
+    user_id: UserId,
+    media_id: MediaId,
+) -> anyhow::Result<Option<LastPlayed>> {
+    let row = sqlx::query!(
+        r#"
+        SELECT last_media_file_id, resume_part_number,
+            extract(epoch FROM resume_position)::float8 AS resume_seconds
+        FROM watch_progress
+        WHERE user_id = $1 AND media_id = $2
+        "#,
+        user_id as UserId,
+        media_id as MediaId,
+    )
+    .with_operation("SELECT", "watch_progress")
+    .fetch_optional(db)
+    .await
+    .context("failed to read what a User last played of a Media")?;
+
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let resume_point = match row.resume_part_number.zip(row.resume_seconds) {
+        Some((part_number, seconds)) => Some(ResumePoint {
+            part_number,
+            position: Duration::try_from_secs_f64(seconds)?,
+        }),
+        None => None,
+    };
+    Ok(Some(LastPlayed {
+        media_file_id: row.last_media_file_id,
+        resume_point,
+    }))
+}
+
+/// Saves how far the User is in each of these Media, which they're playing at once: a Media File can
+/// hold several. From 90%, a Media is Watched, and its position clears so that it plays from its
+/// beginning next time.
+///
+/// The User's apps reload the Content's progress when a Media starts, passes 10% or is Watched,
+/// rather than at each position, as the Player reports one every 10 seconds.
+#[tracing::instrument(skip_all, fields(media.count = positions.len()))]
+pub async fn record(
+    context: &AppContext,
+    user_id: UserId,
+    positions: &[MediaPosition],
+) -> anyhow::Result<()> {
+    let mut media_ids = Vec::with_capacity(positions.len());
+    let mut media_file_ids = Vec::with_capacity(positions.len());
+    let mut are_watched = Vec::with_capacity(positions.len());
+    let mut position_seconds = Vec::with_capacity(positions.len());
+    let mut duration_seconds = Vec::with_capacity(positions.len());
+    let mut resume_part_numbers = Vec::with_capacity(positions.len());
+    let mut resume_seconds = Vec::with_capacity(positions.len());
+
+    for position in positions {
+        media_ids.push(position.media_id);
+        media_file_ids.push(position.media_file_id);
+        are_watched.push(position.is_watched());
+
+        let unfinished = (!position.is_watched()).then_some(position);
+        position_seconds.push(unfinished.map(|it| it.position.as_secs_f64()));
+        duration_seconds.push(unfinished.map(|it| it.duration.as_secs_f64()));
+        resume_part_numbers.push(unfinished.map(|it| it.resume_point.part_number));
+        resume_seconds.push(unfinished.map(|it| it.resume_point.position.as_secs_f64()));
+    }
+
+    let changed_content_ids = sqlx::query_scalar!(
+        r#"
+        WITH saved AS (
+            INSERT INTO watch_progress AS w (
+                user_id, media_id, last_media_file_id, is_watched, position, duration,
+                resume_part_number, resume_position, last_watched_at
+            )
+            SELECT $1, p.media_id, p.media_file_id, p.is_watched,
+                make_interval(secs => p.position_seconds),
+                make_interval(secs => p.duration_seconds), p.resume_part_number,
+                make_interval(secs => p.resume_seconds), now()
+            FROM unnest(
+                $2::uuid[], $3::uuid[], $4::boolean[], $5::float8[], $6::float8[], $7::integer[],
+                $8::float8[]
+            ) AS p (
+                media_id, media_file_id, is_watched, position_seconds, duration_seconds,
+                resume_part_number, resume_seconds
+            )
+            -- In the same order as `save_watched`, so that they can't deadlock
+            ORDER BY p.media_id
+            ON CONFLICT (user_id, media_id) DO UPDATE
+            SET last_media_file_id = excluded.last_media_file_id,
+                -- Playing a Watched Media again keeps it Watched
+                is_watched = w.is_watched OR excluded.is_watched,
+                position = excluded.position,
+                duration = excluded.duration,
+                resume_part_number = excluded.resume_part_number,
+                resume_position = excluded.resume_position,
+                last_watched_at = excluded.last_watched_at
+            RETURNING new.media_id,
+                -- It started, whether for the first time or again, or is now Watched
+                (old.position IS NULL) <> (new.position IS NULL)
+                    OR old.is_watched IS DISTINCT FROM new.is_watched
+                    -- Or it passed 10%
+                    OR (old.position * 10 < old.duration AND new.position * 10 >= new.duration)
+                    AS is_worth_a_reload
+        )
+        SELECT DISTINCT m.content_id
+        FROM saved
+        JOIN media m ON m.id = saved.media_id
+        WHERE saved.is_worth_a_reload
+        "#,
+        user_id as UserId,
+        &media_ids as &[MediaId],
+        &media_file_ids as &[MediaFileId],
+        &are_watched,
+        &position_seconds as &[Option<f64>],
+        &duration_seconds as &[Option<f64>],
+        &resume_part_numbers as &[Option<i32>],
+        &resume_seconds as &[Option<f64>],
+    )
+    .with_operation("INSERT", "watch_progress")
+    .fetch_all(&context.db)
+    .await
+    .context("failed to save a User's position in Media")?;
+
+    for content_id in changed_content_ids {
+        context.changes.publish(
+            Change::WatchProgress { content_id },
+            Audience::User(user_id),
+        );
+    }
+    Ok(())
 }
 
 /// Marks what the scope names in the Content as watched by the User, or as not watched, which
@@ -282,7 +495,8 @@ async fn scope_exists(
 }
 
 /// Saves that the User watched the released Media of the scope, those already Watched included:
-/// they watch next what follows the last one they marked.
+/// they watch next what follows the last one they marked. Their positions clear, as there's nothing
+/// left to resume.
 async fn save_watched(
     db: &Pool,
     user_id: UserId,
@@ -302,7 +516,8 @@ async fn save_watched(
         -- Two of these at once lock a User's rows in the same order, so they can't deadlock
         ORDER BY m.id
         ON CONFLICT (user_id, media_id) DO UPDATE
-        SET is_watched = excluded.is_watched, last_watched_at = excluded.last_watched_at
+        SET is_watched = excluded.is_watched, last_watched_at = excluded.last_watched_at,
+            position = NULL, duration = NULL, resume_part_number = NULL, resume_position = NULL
         "#,
         user_id as UserId,
         content_id as ContentId,

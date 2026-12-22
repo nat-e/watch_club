@@ -1,6 +1,8 @@
 //! What the database says of what the Player plays: the Media a Media File holds Parts of, the
 //! Parts its Media Files hold, and the TV Show Episodes around it.
 
+use std::time::Duration;
+
 use anyhow::Context;
 use sqlx_otel::QueryAnnotateExt;
 
@@ -25,19 +27,47 @@ pub(super) struct MediaRow {
     pub(super) content_title: String,
 }
 
-/// A Part of a Media that one of its Media Files holds.
-pub(super) struct HeldPartRow {
+/// A Part of a Media that one of its videos holds.
+pub(super) struct HeldPart {
+    pub(super) media_id: MediaId,
     pub(super) media_file_id: MediaFileId,
+    /// How long the whole video plays
+    pub(super) duration: Duration,
     pub(super) part_number: i32,
     pub(super) part_name: Option<String>,
 }
 
-/// The TV Show Episodes in the Library the Player moves to from the one it plays.
+/// A `HeldPart`, as the queries read it.
+struct HeldPartRow {
+    media_id: MediaId,
+    media_file_id: MediaFileId,
+    duration_seconds: f64,
+    part_number: i32,
+    part_name: Option<String>,
+}
+
+impl TryFrom<HeldPartRow> for HeldPart {
+    type Error = anyhow::Error;
+
+    fn try_from(row: HeldPartRow) -> anyhow::Result<Self> {
+        Ok(Self {
+            media_id: row.media_id,
+            media_file_id: row.media_file_id,
+            duration: Duration::try_from_secs_f64(row.duration_seconds)
+                .context("a Media File's duration doesn't fit a Duration")?,
+            part_number: row.part_number,
+            part_name: row.part_name,
+        })
+    }
+}
+
+/// The TV Show Episodes the Player moves to from the one it plays.
 #[derive(Default)]
 pub(super) struct EpisodesAround {
-    /// The Episode before it, which Previous goes to
+    /// The Episode in the Library before it, which Previous goes to
     pub(super) previous: Option<PlaybackEpisode>,
-    /// The next Episode its Media Files don't hold, which Next and the end of its last file go to
+    /// The next Episode, released or in the Library, that its Media Files don't hold: Next and the
+    /// end of its last file go to it
     pub(super) next: Option<PlaybackEpisode>,
 }
 
@@ -99,31 +129,72 @@ pub(super) async fn read_media(
     }))
 }
 
-/// Returns the Parts of the Media that its Media Files hold.
+/// Returns the Parts of the Media that its videos hold: none for a Book, whose files aren't videos.
 pub(super) async fn read_held_parts(
     transaction: &mut Transaction,
     media_id: MediaId,
-) -> anyhow::Result<Vec<HeldPartRow>> {
+) -> anyhow::Result<Vec<HeldPart>> {
     sqlx::query_as!(
         HeldPartRow,
         r#"
-        SELECT fp.media_file_id AS "media_file_id: MediaFileId", p.number AS part_number,
-            p.name AS part_name
+        SELECT p.media_id, f.id AS "media_file_id: MediaFileId",
+            extract(epoch FROM f.duration)::float8 AS "duration_seconds!",
+            p.number AS part_number, p.name AS part_name
         FROM media_parts p
         JOIN media_file_parts fp ON fp.media_part_id = p.id
-        WHERE p.media_id = $1
+        JOIN media_files f ON f.id = fp.media_file_id
+        WHERE p.media_id = $1 AND f.duration IS NOT NULL
         "#,
         media_id as MediaId,
     )
     .with_operation("SELECT", "media_parts")
     .fetch_all(&mut *transaction)
     .await
-    .context("failed to read the Media Files to play")
+    .context("failed to read the Media Files to play")?
+    .into_iter()
+    .map(HeldPart::try_from)
+    .collect()
 }
 
-/// Returns the TV Show Episodes in the Library the Player moves to from the Media: the one before
-/// it, and the next one that the Media Files playing don't hold, such as Episode 3 after a file of
-/// Episodes 1 and 2. Both are None for a Movie or a Sports Event.
+/// Returns the Parts that every video holds of the Media this Media File holds, such as both
+/// Episodes of a file of two: none when there's no such video, or when it's Unmatched.
+pub(super) async fn read_held_parts_of_media_in_file(
+    db: &Pool,
+    media_file_id: MediaFileId,
+) -> anyhow::Result<Vec<HeldPart>> {
+    sqlx::query_as!(
+        HeldPartRow,
+        r#"
+        SELECT p.media_id, f.id AS "media_file_id: MediaFileId",
+            extract(epoch FROM f.duration)::float8 AS "duration_seconds!",
+            p.number AS part_number, p.name AS part_name
+        FROM media_parts p
+        JOIN media_file_parts fp ON fp.media_part_id = p.id
+        JOIN media_files f ON f.id = fp.media_file_id
+        WHERE f.duration IS NOT NULL
+            AND p.media_id IN (
+                SELECT held.media_id
+                FROM media_file_parts file_part
+                JOIN media_parts held ON held.id = file_part.media_part_id
+                JOIN media_files file ON file.id = file_part.media_file_id
+                WHERE file.id = $1 AND file.duration IS NOT NULL
+            )
+        "#,
+        media_file_id as MediaFileId,
+    )
+    .with_operation("SELECT", "media_parts")
+    .fetch_all(db)
+    .await
+    .context("failed to read the Media that a Media File holds")?
+    .into_iter()
+    .map(HeldPart::try_from)
+    .collect()
+}
+
+/// Returns the TV Show Episodes the Player moves to from the Media: the one before it in the
+/// Library, and the next one that the Media Files playing don't hold, such as Episode 3 after a file
+/// of Episodes 1 and 2. The next one can be missing from the Library, as the Player never skips it,
+/// but not when it isn't released either. Both are None for a Movie or a Sports Event.
 pub(super) async fn read_episodes_around(
     transaction: &mut Transaction,
     media_id: MediaId,
@@ -135,7 +206,8 @@ pub(super) async fn read_episodes_around(
             SELECT content_id FROM media WHERE id = $1 AND media_type = 'tv_show_episode'
         ),
         episodes AS (
-            SELECT m.id, m.group_number, m.number_in_group, i.watching_order,
+            SELECT m.id, m.group_number, m.number_in_group, m.release_date, o.watching_order,
+                EXISTS (SELECT FROM media_in_library i WHERE i.media_id = m.id) AS is_in_library,
                 EXISTS (
                     SELECT
                     FROM media_parts p
@@ -144,26 +216,32 @@ pub(super) async fn read_episodes_around(
                 ) AS is_in_the_files_playing
             FROM media m
             JOIN playing ON playing.content_id = m.content_id
-            JOIN media_in_library i ON i.media_id = m.id
+            JOIN media_in_watching_order o ON o.media_id = m.id
             WHERE m.media_type = 'tv_show_episode'
         ),
         -- Previous goes back one Episode, whatever the files playing hold
         previous_episode AS (
             SELECT id, lag(id) OVER (ORDER BY watching_order) AS media_id
             FROM episodes
+            WHERE is_in_library
         ),
         -- Next leaves out the Episodes the files playing hold: they're watched by then
         next_episode AS (
             SELECT id, lead(id) OVER (ORDER BY watching_order) AS media_id
             FROM episodes
-            WHERE id = $1 OR NOT is_in_the_files_playing
+            WHERE id = $1
+                OR (
+                    NOT is_in_the_files_playing
+                    AND (is_in_library OR release_date <= (now() AT TIME ZONE 'UTC')::date)
+                )
         )
         SELECT prev.id AS "previous_id?: MediaId",
             prev.group_number AS previous_group_number,
             prev.number_in_group AS previous_number_in_group,
             next.id AS "next_id?: MediaId",
             next.group_number AS next_group_number,
-            next.number_in_group AS next_number_in_group
+            next.number_in_group AS next_number_in_group,
+            next.is_in_library AS "is_next_in_library?"
         FROM previous_episode
         JOIN next_episode ON next_episode.id = previous_episode.id
         LEFT JOIN episodes prev ON prev.id = previous_episode.media_id
@@ -187,11 +265,13 @@ pub(super) async fn read_episodes_around(
             id,
             group_number: row.previous_group_number,
             number_in_group: row.previous_number_in_group,
+            is_in_library: true,
         }),
         next: row.next_id.map(|id| PlaybackEpisode {
             id,
             group_number: row.next_group_number,
             number_in_group: row.next_number_in_group,
+            is_in_library: row.is_next_in_library == Some(true),
         }),
     })
 }
