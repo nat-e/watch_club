@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO hidden_from_continue_watching (user_id, content_id)\n        VALUES ($1, $2)\n        ON CONFLICT (user_id, content_id) DO NOTHING\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0f986827e1e8c9ff94d9e750a83f27bf891d26205af0e06ff351efbab4f6f420"
+}

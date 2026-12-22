@@ -1,5 +1,5 @@
-//! Watch Progress: what the signed-in User watched of a Content's Media, and marking it as watched
-//! or not, with how the API sends them.
+//! Watch Progress: what the signed-in User watched of a Content's Media, marking it as watched or
+//! not, and their Continue Watching, with how the API sends them.
 
 use std::collections::HashMap;
 
@@ -18,7 +18,10 @@ use crate::{
     domain::{
         accounts::users::CurrentUser,
         contents::{ContentId, MediaId},
-        watch_progress::{self, MarkError, MediaWatchProgress, WatchedScope},
+        watch_progress::{
+            self, MarkError, MediaWatchProgress, WatchedScope,
+            continue_watching::{self, ContinueWatchingItem, HideError},
+        },
     },
     error::{self, ApiError, ErrorBody},
     routes::{Json, Path},
@@ -28,6 +31,8 @@ pub(super) fn routes() -> OpenApiRouter<AppContext> {
     OpenApiRouter::new()
         .routes(routes!(get_watch_progress_by_media))
         .routes(routes!(mark_watched))
+        .routes(routes!(list_continue_watching))
+        .routes(routes!(hide_from_continue_watching))
 }
 
 /// Returns the signed-in User's progress in each Media of the Content they started, by Media ID,
@@ -81,6 +86,45 @@ async fn mark_watched(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Returns the signed-in User's Continue Watching, the last watched first: the Contents they're in
+/// the middle of and what they watch next in each, in the Library or not, with their texts in the
+/// User's Locale.
+#[utoipa::path(
+    get,
+    path = "/continue-watching",
+    responses((status = OK, body = Vec<ContinueWatchingItem>, description = "The User's Continue Watching")),
+    security(("session_cookie" = []), ("session_token" = [])),
+)]
+async fn list_continue_watching(
+    State(db): State<Pool>,
+    current_user: CurrentUser,
+) -> Result<Json<Vec<ContinueWatchingItem>>, ApiError> {
+    let items =
+        continue_watching::list(&db, current_user.id, current_user.preferences.locale).await?;
+    Ok(Json(items))
+}
+
+/// Hides a Content from the signed-in User's Continue Watching, until they play it again. It keeps
+/// its Watch Progress.
+#[utoipa::path(
+    put,
+    path = "/contents/{content_id}/hidden-from-continue-watching",
+    params(("content_id" = ContentId, Path, description = "The Content's ID in WatchClub")),
+    responses(
+        (status = NO_CONTENT, description = "The Content is hidden"),
+        (status = NOT_FOUND, body = ErrorBody<HideFromContinueWatchingRequestError>, description = "There's no such Content"),
+    ),
+    security(("session_cookie" = []), ("session_token" = [])),
+)]
+async fn hide_from_continue_watching(
+    State(context): State<AppContext>,
+    current_user: CurrentUser,
+    Path(content_id): Path<ContentId>,
+) -> Result<StatusCode, HideFromContinueWatchingRequestError> {
+    continue_watching::hide(&context, current_user.id, content_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// What to mark in a Content, and how.
 #[derive(Debug, Deserialize, ToSchema)]
 #[schema(as = WatchedMark)]
@@ -111,6 +155,36 @@ impl From<MarkError> for MarkWatchedRequestError {
 }
 
 impl IntoResponse for MarkWatchedRequestError {
+    fn into_response(self) -> Response {
+        let status = match self {
+            Self::NotFound => StatusCode::NOT_FOUND,
+            Self::Internal(error) => return ApiError::from(error).into_response(),
+        };
+        error::response(status, &self)
+    }
+}
+
+/// The failures of a request to hide a Content from Continue Watching.
+#[derive(Debug, Serialize, ToSchema, thiserror::Error)]
+#[serde(tag = "code", rename_all = "snake_case")]
+enum HideFromContinueWatchingRequestError {
+    #[error("no such Content")]
+    NotFound,
+    #[error(transparent)]
+    #[serde(skip)]
+    Internal(anyhow::Error),
+}
+
+impl From<HideError> for HideFromContinueWatchingRequestError {
+    fn from(error: HideError) -> Self {
+        match error {
+            HideError::NotFound => Self::NotFound,
+            HideError::Internal(error) => Self::Internal(error),
+        }
+    }
+}
+
+impl IntoResponse for HideFromContinueWatchingRequestError {
     fn into_response(self) -> Response {
         let status = match self {
             Self::NotFound => StatusCode::NOT_FOUND,

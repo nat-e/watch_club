@@ -127,3 +127,7 @@
 'user_id' = "::watch_club::domain::accounts::users::UserId"
 'media_id' = "::watch_club::domain::contents::MediaId"
 'last_media_file_id' = "::watch_club::domain::library::media_files::MediaFileId"
+
+[macros.table-overrides.'hidden_from_continue_watching']
+'user_id' = "::watch_club::domain::accounts::users::UserId"
+'content_id' = "::watch_club::domain::contents::ContentId"
