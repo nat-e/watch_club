@@ -5,6 +5,8 @@
 import {AsyncBatcher} from '@tanstack/pacer';
 import {type QueryClient, queryOptions} from '@tanstack/react-query';
 import * as api from '@watchclub/api';
+import {useTranslation} from 'react-i18next';
+import {episodeCode} from './media';
 
 /**
  * The most Contents one call asks about, under the limit the API's document gives `content_ids`:
@@ -26,6 +28,61 @@ export function playStateQuery(contentId: string) {
         void getClientPlayStateBatcher(client).addItem({contentId, resolve, reject});
       }),
   });
+}
+
+/** A Content that a Play button names. */
+interface PlayableContent {
+  title: string;
+  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+  content_type: api.ContentType;
+}
+
+/** The names of a Content's main action once it's in the Library. */
+export interface PlayLabels {
+  /**
+   * The action: "Play", or "Play S01E04" for a TV Show, "Resume" in place of "Play" when the User
+   * stopped in the middle, or "Read" for a Book
+   */
+  label: string;
+  /** The action and the Content's title, for a button that shows only its icon */
+  labelWithTitle: string;
+}
+
+/** Returns the names of the button that plays `nextMedia`, which the User watches next. */
+export function usePlayLabels(
+  {title, content_type}: PlayableContent,
+  nextMedia: api.NextMedia | null,
+): PlayLabels {
+  const {t} = useTranslation('core');
+  if (content_type === 'book') {
+    return {
+      label: t($ => $.core.contents.read),
+      labelWithTitle: t($ => $.core.contents.readContent, {title}),
+    };
+  }
+
+  const canResume = nextMedia?.can_resume === true;
+  if (nextMedia && nextMedia.number_in_group !== null) {
+    const episode = episodeCode(nextMedia);
+    return canResume
+      ? {
+          label: t($ => $.core.contents.resumeEpisode, {episode}),
+          labelWithTitle: t($ => $.core.contents.resumeEpisodeOfContent, {episode, title}),
+        }
+      : {
+          label: t($ => $.core.contents.playNextEpisode, {episode}),
+          labelWithTitle: t($ => $.core.contents.playEpisodeOfContent, {episode, title}),
+        };
+  }
+  return canResume
+    ? {
+        label: t($ => $.core.contents.resume),
+        labelWithTitle: t($ => $.core.contents.resumeContent, {title}),
+      }
+    : {
+        label: t($ => $.core.contents.play),
+        labelWithTitle: t($ => $.core.contents.playContent, {title}),
+      };
 }
 
 /** One wait for a Content's play state, which its batch's answer ends. */
