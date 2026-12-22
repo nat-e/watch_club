@@ -9,16 +9,18 @@ import {
   useCreditedPeopleHeading,
   useCreditRole,
   useGenreNames,
-  useMarkAsWatchedLabel,
 } from '@watchclub/core/contents/content';
+import {useMarkWatched} from '@watchclub/core/watch-progress/watch-progress';
 import {router, Stack, useLocalSearchParams} from 'expo-router';
 import {SymbolView, type SymbolViewProps} from 'expo-symbols';
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {ActivityIndicator, Linking, Pressable, ScrollView, Text, View} from 'react-native';
+import {toast} from 'sonner-native';
 import {useCSSVariable} from 'uniwind';
 import {Poster} from '@/components/contents/poster';
 import {SizedImage} from '@/components/contents/sized-image';
+import {watchedSymbol} from '@/components/contents/watched-symbol';
 import {ConversationsSection} from '@/components/conversations/conversations-section';
 import {StatusScreen} from '@/components/layouts/status-screen';
 import {PlaylistsSection} from '@/components/playlists/playlists-section';
@@ -219,11 +221,17 @@ function Overview({text}: {text: string}) {
 
 /**
  * Play or Request first, then the quieter Episodes of a TV Show, Watch trailer, and Mark as watched,
- * or Mark as read for a Book. Play and Mark as watched wait for their features.
+ * or Mark as read for a Book.
  */
 function Actions({content}: {content: Content}) {
   const {t} = useTranslation('core');
-  const markAsWatchedLabel = useMarkAsWatchedLabel(content.content_type);
+  const {isWatched, label, actionLabel, toggle} = useMarkWatched(
+    content,
+    {kind: 'all'},
+    message => {
+      toast.error(message);
+    },
+  );
   const trailerUrl = content.trailer_url;
   return (
     <View className="w-full items-center gap-4">
@@ -251,9 +259,14 @@ function Actions({content}: {content: Content}) {
           />
         )}
         <RoundAction
-          label={markAsWatchedLabel}
-          symbol={{ios: 'circle', android: 'radio_button_unchecked'}}
-          disabled
+          label={label}
+          hint={isWatched ? actionLabel : undefined}
+          symbol={watchedSymbol(isWatched)}
+          isChecked={isWatched}
+          disabled={toggle === null}
+          onPress={() => {
+            toggle?.();
+          }}
         />
       </View>
     </View>
@@ -267,24 +280,33 @@ function Actions({content}: {content: Content}) {
  */
 function RoundAction({
   label,
+  hint,
   symbol,
+  isChecked = false,
   onPress,
   disabled = false,
 }: {
   label: string;
+  /** What a press does, for screen readers, when the label says a state instead */
+  hint?: string;
   /** Its symbol on each platform: SF Symbols on iOS, Material Symbols on Android */
   symbol: SymbolViewProps['name'];
+  /** Whether its symbol is a check, which shows in green */
+  isChecked?: boolean;
   onPress?: () => void;
   disabled?: boolean;
 }) {
-  const [foreground, disabledForeground] = useCSSVariable([
+  const [foreground, disabledForeground, success] = useCSSVariable([
     '--color-foreground',
     '--color-disabled-foreground',
+    '--color-success',
   ]);
+  const enabledColor = isChecked ? success : foreground;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityHint={hint}
       disabled={disabled}
       onPress={onPress}
       className="w-20 items-center gap-1 rounded-md"
@@ -293,7 +315,7 @@ function RoundAction({
       <View className="size-12 items-center justify-center rounded-full border border-border bg-secondary focus:border-ring">
         <SymbolView
           name={symbol}
-          tintColor={String(disabled ? disabledForeground : foreground)}
+          tintColor={String(disabled ? disabledForeground : enabledColor)}
           size={22}
         />
       </View>

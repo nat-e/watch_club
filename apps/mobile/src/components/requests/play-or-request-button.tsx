@@ -30,8 +30,9 @@ const SYMBOL_SIZE = 20;
 
 /**
  * A Content's main action on its screen and in its Conversations: Play once it's in the Library, or
- * Read for a Book, disabled until Users can play or read it, Request while the User can request it,
- * or how far the Content Request they follow got.
+ * Read for a Book, disabled until Users can read it, Request while the User can request it, or how
+ * far the Content Request they follow got. While the Episode the User watches next is missing, Play
+ * is disabled, and says so.
  */
 export function PlayOrRequestButton({content}: {content: RequestableContent}) {
   const offer = usePlayOrRequest(content);
@@ -39,7 +40,16 @@ export function PlayOrRequestButton({content}: {content: RequestableContent}) {
   if (offer.kind === 'requested') {
     return <RequestProgress offer={offer} />;
   }
-  return <MainButton label={offer.label} onPress={offerPress(offer)} />;
+
+  const message = offer.kind === 'play' ? offer.missingEpisodeMessage : null;
+  return (
+    <View className="w-full items-center gap-related">
+      <MainButton label={offer.label} onPress={offerPress(offer)} />
+      {message !== null && (
+        <Text className="text-center text-sm text-muted-foreground">{message}</Text>
+      )}
+    </View>
+  );
 }
 
 /**
@@ -63,6 +73,9 @@ export function PlayOrRequestCircle({content}: {content: RequestableContent}) {
         pointerEvents="none"
         accessibilityRole="button"
         accessibilityLabel={offer.labelWithTitle}
+        accessibilityHint={
+          offer.kind === 'play' ? (offer.missingEpisodeMessage ?? undefined) : undefined
+        }
         accessibilityState={{disabled: true}}
       >
         <ActionCircle offer={offer} content={content} hasAction={false} />
@@ -129,7 +142,8 @@ function ActionSymbol({offer, content}: {offer: PlayOrRequest; content: Requesta
 /**
  * Returns what a press on the offer does: Play opens the Player on the Media the API names, and
  * Request asks for the Content. None when there's nothing to do, such as Play on a Book, which
- * Users can't read yet, or while the app loads what the Content offers.
+ * Users can't read yet, or on an Episode that isn't in the Library, or while the app loads what the
+ * Content offers.
  */
 function offerPress(offer: PlayOffer | RequestOffer): (() => void) | undefined {
   if (offer.kind === 'play') {
