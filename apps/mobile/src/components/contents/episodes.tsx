@@ -153,8 +153,9 @@ function WatchedCircle({isWatched, isDisabled}: {isWatched: boolean; isDisabled:
 
 /**
  * A TV Show Episode: its still, with how far the User got, its number, title, runtime and when it
- * comes out, and the watched check once it's out. An Episode in the Library plays when the row is pressed, and shows Play over
- * its still. The still is grey before it comes out. Its overview would crowd the list.
+ * comes out, and the watched check once it's out. An Episode in the Library plays when the row is
+ * pressed, and shows Play over its still. The still is grey before it comes out. Its overview would
+ * crowd the list.
  */
 function EpisodeRow({tvShowId, episode}: {tvShowId: string; episode: Media}) {
   const details = useEpisodeDetails(episode);

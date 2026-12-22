@@ -12,9 +12,9 @@ import {
 } from '@tanstack/react-query';
 import * as api from '@watchclub/api';
 import {useTranslation} from 'react-i18next';
-import {longDate, usePlayLabel} from '../contents/content';
+import {longDate} from '../contents/content';
 import {episodeCode} from '../contents/media';
-import {playStateQuery} from '../contents/play-state';
+import {type PlayLabels, playStateQuery, usePlayLabels} from '../contents/play-state';
 
 /** The query of My Requests: the Content Requests the User follows. */
 export const myRequestsQuery = queryOptions(api.listMyRequestsOptions());
@@ -89,15 +89,8 @@ export type PlayOrRequest = PlayOffer | RequestOffer | RequestedOffer;
 export type OfferAction = () => Promise<RequestMessage>;
 
 /** Play the Content, which is in the Library, or Read it for a Book. */
-export interface PlayOffer {
+export interface PlayOffer extends PlayLabels {
   kind: 'play';
-  /**
-   * The action: "Play", or "Play S01E04" for a TV Show, "Resume" in place of "Play" when the User
-   * stopped in the middle, or "Read"
-   */
-  label: string;
-  /** The action and the Content's title, for a button that shows only its icon */
-  labelWithTitle: string;
   /**
    * The Media the Player opens: what the User watches next. Null for a Book, which Users read
    * instead, and for an Episode that isn't in the Library, so the button shows as disabled.
@@ -155,23 +148,19 @@ export function usePlayOrRequest(content: RequestableContent): PlayOrRequest {
   const {t} = useTranslation('core');
   const {data: playState} = useQuery(playStateQuery(content.id));
   const requestContent = useMutation(contentRequestMutation);
-  const playLabel = usePlayLabel(content.content_type);
+  const nextMedia = playState?.watch_progress.next_media ?? null;
+  const playLabels = usePlayLabels(content, nextMedia);
   const sentMessage = useRequestSentMessage(content.title, content.content_type);
   const statusWords = useRequestStatusWords();
-  const withTitle = (action: string) =>
-    t($ => $.core.contents.actionOnContent, {action, title: content.title});
 
   const availability = playState?.availability;
-  if (playState && availability?.kind === 'in_library') {
-    const nextMedia = playState.watch_progress.next_media;
+  if (availability?.kind === 'in_library') {
     const isPlayable = nextMedia?.is_in_library === true;
     const nextEpisode =
       nextMedia && nextMedia.number_in_group !== null ? episodeCode(nextMedia) : null;
-    const label = playLabel(nextMedia?.can_resume === true, nextEpisode);
     return {
       kind: 'play',
-      label,
-      labelWithTitle: withTitle(label),
+      ...playLabels,
       mediaId: isPlayable ? nextMedia.id : null,
       missingEpisodeMessage:
         nextEpisode === null || isPlayable
@@ -198,12 +187,11 @@ export function usePlayOrRequest(content: RequestableContent): PlayOrRequest {
     };
   }
 
-  const requestLabel = t($ => $.core.contents.request);
   const canRequest = availability?.kind === 'requestable' && !requestContent.isPending;
   return {
     kind: 'request',
-    label: requestLabel,
-    labelWithTitle: withTitle(requestLabel),
+    label: t($ => $.core.contents.request),
+    labelWithTitle: t($ => $.core.contents.requestContent, {title: content.title}),
     action: canRequest
       ? async () => {
           try {
