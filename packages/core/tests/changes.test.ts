@@ -3,7 +3,7 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {listenToChanges} from '../src/changes';
 import {playStateQuery} from '../src/contents/play-state';
 import {myRequestsQuery, unseenCountQuery} from '../src/requests/requests';
-import {mediaWatchProgressQuery} from '../src/watch-progress/watch-progress';
+import {continueWatchingQuery, mediaWatchProgressQuery} from '../src/watch-progress/watch-progress';
 
 const INSTANCE_URL = 'https://watchclub.example.com';
 
@@ -124,6 +124,7 @@ function markLoaded(queryClient: QueryClient): void {
   // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
   queryClient.setQueryData(myRequestsQuery.queryKey, {ready: [], on_the_way: []});
   queryClient.setQueryData(unseenCountQuery.queryKey, {count: 0});
+  queryClient.setQueryData(continueWatchingQuery.queryKey, []);
 }
 
 describe('listenToChanges', () => {
@@ -149,7 +150,7 @@ describe('listenToChanges', () => {
     expect(isReloading(queryClient, playStateQuery('alien').queryKey)).toBe(false);
   });
 
-  it("reloads the Content's play state and its Media's progress on a watch progress change", async () => {
+  it("reloads the Content's play state, its Media's progress and Continue Watching on a watch progress change", async () => {
     const api = fakeChangesApi();
     const queryClient = clientWithRequests();
     listen(queryClient);
@@ -165,6 +166,7 @@ describe('listenToChanges', () => {
       expect(isReloading(queryClient, playStateQuery('matrix').queryKey)).toBe(true);
     });
     expect(isReloading(queryClient, mediaWatchProgressQuery('matrix').queryKey)).toBe(true);
+    expect(isReloading(queryClient, continueWatchingQuery.queryKey)).toBe(true);
     expect(isReloading(queryClient, playStateQuery('alien').queryKey)).toBe(false);
     expect(isReloading(queryClient, myRequestsQuery.queryKey)).toBe(false);
   });

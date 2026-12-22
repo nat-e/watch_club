@@ -49,6 +49,8 @@ export default {
   contents: {
     authors: 'Authors',
     cast: 'Cast',
+    contentMissing_movie: "This movie isn't available anymore.",
+    contentMissing_sportsEvent: "This sports event isn't available anymore.",
     creditKinds: {
       artist: 'Artist',
       author: 'Author',
@@ -176,7 +178,14 @@ export default {
     western: 'Western',
   },
   home: {
+    continueWatching: 'Continue watching',
+    hidden: '{{title}} is hidden until you play it again.',
+    hide: 'Hide',
+    hideContent: 'Hide {{title}}',
+    notStarted: 'Not started',
+    timeLeft: '{{time}} left',
     title: 'Home',
+    upNext: 'Up next',
   },
   inbox: {
     emptyDescription:
