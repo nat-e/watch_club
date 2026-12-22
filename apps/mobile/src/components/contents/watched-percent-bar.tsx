@@ -1,7 +1,7 @@
 import type {WatchedPercent} from '@watchclub/core/watch-progress/watch-progress';
 import {View} from 'react-native';
 
-/** How far the User got, in a bar at the bottom of a Content's poster or an Episode's still. */
+/** A bar of the User's progress, at the bottom of a Content's poster or an Episode's still. */
 export function WatchedPercentBar({watched}: {watched: WatchedPercent}) {
   return (
     <View

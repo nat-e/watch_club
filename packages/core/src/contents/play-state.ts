@@ -39,6 +39,8 @@ interface PlayableContent {
 
 /** The names of a Content's main action once it's in the Library. */
 export interface PlayLabels {
+  /** The code of the Episode the action plays, such as "S01E04", or null when it isn't an Episode */
+  episode: string | null;
   /**
    * The action: "Play", or "Play S01E04" for a TV Show, "Resume" in place of "Play" when the User
    * stopped in the middle, or "Read" for a Book
@@ -56,6 +58,7 @@ export function usePlayLabels(
   const {t} = useTranslation('core');
   if (content_type === 'book') {
     return {
+      episode: null,
       label: t($ => $.core.contents.read),
       labelWithTitle: t($ => $.core.contents.readContent, {title}),
     };
@@ -66,20 +69,24 @@ export function usePlayLabels(
     const episode = episodeCode(nextMedia);
     return canResume
       ? {
+          episode,
           label: t($ => $.core.contents.resumeEpisode, {episode}),
           labelWithTitle: t($ => $.core.contents.resumeEpisodeOfContent, {episode, title}),
         }
       : {
+          episode,
           label: t($ => $.core.contents.playNextEpisode, {episode}),
           labelWithTitle: t($ => $.core.contents.playEpisodeOfContent, {episode, title}),
         };
   }
   return canResume
     ? {
+        episode: null,
         label: t($ => $.core.contents.resume),
         labelWithTitle: t($ => $.core.contents.resumeContent, {title}),
       }
     : {
+        episode: null,
         label: t($ => $.core.contents.play),
         labelWithTitle: t($ => $.core.contents.playContent, {title}),
       };

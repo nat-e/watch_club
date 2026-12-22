@@ -316,7 +316,7 @@ function useWatchedLabel(contentType: api.ContentType): string {
     : t($ => $.core.watchProgress.watched);
 }
 
-/** How far the User got, as a progress bar shows it. */
+/** The User's progress, as a progress bar shows it. */
 export interface WatchedPercent {
   /** From 0 to 100 */
   percent: number;

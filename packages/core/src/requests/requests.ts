@@ -13,7 +13,6 @@ import {
 import * as api from '@watchclub/api';
 import {useTranslation} from 'react-i18next';
 import {longDate} from '../contents/content';
-import {episodeCode} from '../contents/media';
 import {type PlayLabels, playStateQuery, usePlayLabels} from '../contents/play-state';
 
 /** The query of My Requests: the Content Requests the User follows. */
@@ -156,16 +155,14 @@ export function usePlayOrRequest(content: RequestableContent): PlayOrRequest {
   const availability = playState?.availability;
   if (availability?.kind === 'in_library') {
     const isPlayable = nextMedia?.is_in_library === true;
-    const nextEpisode =
-      nextMedia && nextMedia.number_in_group !== null ? episodeCode(nextMedia) : null;
     return {
       kind: 'play',
       ...playLabels,
       mediaId: isPlayable ? nextMedia.id : null,
       missingEpisodeMessage:
-        nextEpisode === null || isPlayable
+        playLabels.episode === null || isPlayable
           ? null
-          : t($ => $.core.contents.episodeMissing, {episode: nextEpisode}),
+          : t($ => $.core.contents.episodeMissing, {episode: playLabels.episode}),
     };
   }
 
