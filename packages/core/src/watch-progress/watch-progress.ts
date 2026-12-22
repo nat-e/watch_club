@@ -35,12 +35,6 @@ export function queryKeysShowingWatchProgress(contentId: string): QueryKey[] {
   return [playStateQuery(contentId).queryKey, mediaWatchProgressQuery(contentId).queryKey];
 }
 
-/** A mark that makes what a scope names in a Content watched, or not watched. */
-export interface WatchedMark {
-  scope: api.WatchedScope;
-  isWatched: boolean;
-}
-
 /** Returns the key of the mutations of the User's marks in a Content, to find those still saving. */
 function markWatchedKey(userId: api.UserId, contentId: string) {
   return ['markWatched', userId, contentId] as const;
@@ -57,16 +51,15 @@ export function markWatchedMutation(userId: api.UserId, contentId: string) {
     scope: {id: markWatchedKey(userId, contentId).join('/')},
     // Fails at once when the device is offline, rather than show as watched until it's back
     networkMode: 'always',
-    mutationFn: async ({scope, isWatched}: WatchedMark, {client: queryClient}) => {
+    mutationFn: async (watchedMark: api.WatchedMark, {client: queryClient}) => {
       // The User may have signed out while an earlier mark saved, so the session is someone else's
       if (!isCurrentUser(queryClient, userId)) {
         throw new Error('the User who made this mark signed out');
       }
       await api.markWatched({
-        // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+        // biome-ignore lint/style/useNamingConvention: the API's path parameters are snake_case
         path: {content_id: contentId},
-        body: {is_watched: isWatched, scope},
-        // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+        body: watchedMark,
         throwOnError: true,
       });
     },
@@ -137,7 +130,7 @@ export function useMarkContentWatched(
     }
     // A mark of one Episode only counts once the play state reloads, which weighs them all
     const lastMark = savingMarks.findLast(mark => mark.scope.kind === 'all');
-    return lastMark?.isWatched ?? progress.status === 'watched';
+    return lastMark?.is_watched ?? progress.status === 'watched';
   });
 
   const watchedLabel = useWatchedLabel(content.content_type);
@@ -231,13 +224,13 @@ function useWatchedToggle(
   contentId: string,
   scope: api.WatchedScope,
   onFailed: (message: string) => void,
-  readIsWatched: (savingMarks: readonly WatchedMark[]) => boolean | null,
+  readIsWatched: (savingMarks: readonly api.WatchedMark[]) => boolean | null,
 ): WatchedToggle {
   const {t} = useTranslation('core');
   const {id: userId} = useCurrentUser();
   const savingMarks = useMutationState({
     filters: {mutationKey: markWatchedKey(userId, contentId), status: 'pending'},
-    select: (mutation: Mutation<void, Error, WatchedMark>) => mutation.state.variables,
+    select: (mutation: Mutation<void, Error, api.WatchedMark>) => mutation.state.variables,
   }).filter(mark => mark !== undefined);
   const mark = useMutation({
     ...markWatchedMutation(userId, contentId),
@@ -256,7 +249,8 @@ function useWatchedToggle(
       isWatched === null
         ? null
         : () => {
-            mark.mutate({scope, isWatched: !isWatched});
+            // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+            mark.mutate({scope, is_watched: !isWatched});
           },
   };
 }
@@ -268,7 +262,7 @@ function useWatchedToggle(
 export function areEpisodesWatched(
   episodes: readonly api.Media[],
   progressByMedia: {[mediaId: string]: api.MediaWatchProgress},
-  savingMarks: readonly WatchedMark[],
+  savingMarks: readonly api.WatchedMark[],
 ): boolean | null {
   const released = episodes.filter(episode => isReleased(episode));
   if (released.length === 0) {
@@ -276,7 +270,7 @@ export function areEpisodesWatched(
   }
   return released.every(episode => {
     const lastMark = savingMarks.findLast(mark => isInScope(episode, mark.scope));
-    return lastMark?.isWatched ?? progressByMedia[episode.id]?.is_watched ?? false;
+    return lastMark?.is_watched ?? progressByMedia[episode.id]?.is_watched ?? false;
   });
 }
 

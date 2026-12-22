@@ -4,6 +4,7 @@ import {
   client,
   type Media,
   type MediaWatchProgress,
+  type WatchedMark,
   type WatchedScope,
 } from '@watchclub/api';
 import {afterEach, describe, expect, it, vi} from 'vitest';
@@ -13,7 +14,6 @@ import {
   areEpisodesWatched,
   markWatchedMutation,
   mediaWatchProgressQuery,
-  type WatchedMark,
 } from '../../src/watch-progress/watch-progress';
 
 client.setConfig({baseUrl: 'https://watchclub.example.com'});
@@ -79,9 +79,10 @@ describe('areEpisodesWatched', () => {
 
   it('follows the marks still saving, the last one first', () => {
     const savingMarks: WatchedMark[] = [
-      // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-      {scope: {kind: 'group', group_number: 1}, isWatched: true},
-      {scope: only('1-2'), isWatched: false},
+      // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+      {scope: {kind: 'group', group_number: 1}, is_watched: true},
+      {scope: only('1-2'), is_watched: false},
+      // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
     ];
 
     expect(areEpisodesWatched([episode('1-1')], {}, savingMarks)).toBe(true);
@@ -115,7 +116,8 @@ describe('markWatchedMutation', () => {
   function mark(queryClient: QueryClient, isWatched: boolean): Promise<void> {
     return new MutationObserver(queryClient, markWatchedMutation(ALICE.id, 'chernobyl')).mutate({
       scope: ALL,
-      isWatched,
+      // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+      is_watched: isWatched,
     });
   }
 
