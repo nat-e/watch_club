@@ -1,0 +1,86 @@
+/**
+ * The play state: whether the User can play a Content, how far they got in it and what they watch
+ * next, which its Play or Request button and its poster show in both apps.
+ */
+import {AsyncBatcher} from '@tanstack/pacer';
+import {type QueryClient, queryOptions} from '@tanstack/react-query';
+import * as api from '@watchclub/api';
+
+/**
+ * The most Contents one call asks about, under the limit the API's document gives `content_ids`:
+ * it keeps the URL around 2.4 kB, and splits a burst, such as a page of posters, into calls of the
+ * same size.
+ */
+export const MAX_CONTENTS_PER_CALL = 50;
+
+/**
+ * Returns the query of a Content's play state. Each Content has its own query, and the buttons and
+ * posters that ask in the same tick share one call to the API.
+ */
+export function playStateQuery(contentId: string) {
+  return queryOptions({
+    queryKey: ['playState', contentId] as const,
+    // The call is shared: a screen the User leaves doesn't cancel what the others wait for
+    queryFn: ({client}) =>
+      new Promise<api.PlayState>((resolve, reject) => {
+        void getClientPlayStateBatcher(client).addItem({contentId, resolve, reject});
+      }),
+  });
+}
+
+/** One wait for a Content's play state, which its batch's answer ends. */
+interface PlayStateRequest {
+  contentId: string;
+  resolve: (playState: api.PlayState) => void;
+  reject: (error: Error) => void;
+}
+
+/**
+ * The batcher of each query client, so that a batch never outlives the client that started it,
+ * such as over a sign-out.
+ */
+const PLAY_STATE_BATCHERS = new WeakMap<QueryClient, AsyncBatcher<PlayStateRequest>>();
+
+/** Returns the client's batcher, which asks the API about the Contents of one tick in one call. */
+function getClientPlayStateBatcher(queryClient: QueryClient): AsyncBatcher<PlayStateRequest> {
+  const batcher = PLAY_STATE_BATCHERS.get(queryClient) ?? createPlayStateBatcher();
+  PLAY_STATE_BATCHERS.set(queryClient, batcher);
+  return batcher;
+}
+
+/**
+ * Returns a batcher that asks the API about the Contents of one tick in one call, and hands each
+ * request its own answer, or the call's failure.
+ */
+function createPlayStateBatcher(): AsyncBatcher<PlayStateRequest> {
+  return new AsyncBatcher<PlayStateRequest>(
+    async requests => {
+      const {data: playStateByContent} = await api.getPlayStateByContent({
+        // biome-ignore lint/style/useNamingConvention: the API's parameters are snake_case
+        query: {content_ids: requests.map(request => request.contentId)},
+        throwOnError: true,
+      });
+      return playStateByContent;
+    },
+    {
+      maxSize: MAX_CONTENTS_PER_CALL,
+      // The same tick: the batch is what the screen asked for while it rendered
+      wait: 0,
+      onSuccess: (playStateByContent: api.GetPlayStateByContentResponse, requests) => {
+        for (const request of requests) {
+          const playState = playStateByContent[request.contentId];
+          if (playState) {
+            request.resolve(playState);
+          } else {
+            request.reject(new Error('The API answered about other Contents'));
+          }
+        }
+      },
+      onError: (error, requests) => {
+        for (const request of requests) {
+          request.reject(error);
+        }
+      },
+    },
+  );
+}

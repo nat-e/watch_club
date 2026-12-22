@@ -1,6 +1,6 @@
 import type {Media} from '@watchclub/api';
-import {describe, expect, it} from 'vitest';
-import {episodeCode, groupMedia} from '../../src/contents/media';
+import {afterEach, describe, expect, it, vi} from 'vitest';
+import {episodeCode, groupMedia, isReleased} from '../../src/contents/media';
 
 /** Returns a TV Show Episode of this season and number, and nothing else. */
 function episode(season: number | null, numberInGroup: number | null): Media {
@@ -38,5 +38,21 @@ describe('episodeCode', () => {
   it('writes the season and number on two digits', () => {
     expect(episodeCode(episode(1, 2))).toBe('S01E02');
     expect(episodeCode(episode(12, 105))).toBe('S12E105');
+  });
+});
+
+describe('isReleased', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('is from the release date on, in UTC as on the server', () => {
+    vi.useFakeTimers({now: new Date('2026-12-22T23:30:00Z')});
+    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+    const outOn = (day: string | null): Media => ({...episode(1, 1), release_date: day});
+
+    expect(isReleased(outOn('2026-12-22'))).toBe(true);
+    expect(isReleased(outOn('2026-12-23'))).toBe(false);
+    expect(isReleased(outOn(null))).toBe(false);
   });
 });

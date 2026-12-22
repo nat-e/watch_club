@@ -11,7 +11,7 @@ import {longDate, useFormatRuntime} from './content';
 /**
  * Returns the query of a Content's Media in watching order, such as a TV Show's Episodes by season
  * and number, its specials last, with their texts in the User's Locale: the list the Episode rows
- * show, in the order the server also picks the Media Play opens in.
+ * show, in the order the server also picks what the User watches next in.
  */
 export function mediaQuery(contentId: string) {
   // biome-ignore lint/style/useNamingConvention: the API's path parameters are snake_case
@@ -94,7 +94,7 @@ export interface EpisodeDetails {
 export function useEpisodeDetails(episode: Media): EpisodeDetails {
   const {t, i18n} = useTranslation('core');
   const formatRuntime = useFormatRuntime();
-  const isOut = episode.release_date !== null && episode.release_date <= isoDay(new Date());
+  const isOut = isReleased(episode);
   let releaseNote: string | null = null;
   if (episode.release_date === null) {
     releaseNote = t($ => $.core.episodes.notOutYet);
@@ -127,8 +127,11 @@ export function episodeCode(episode: EpisodeNumbers): string {
   return `S${twoDigits(episode.group_number)}E${twoDigits(episode.number_in_group)}`;
 }
 
-/** Returns a day as the API writes it, such as `2026-06-03`, in the device's time zone. */
-function isoDay(date: Date): string {
-  const twoDigits = (number: number) => String(number).padStart(2, '0');
-  return `${date.getFullYear()}-${twoDigits(date.getMonth() + 1)}-${twoDigits(date.getDate())}`;
+/**
+ * Returns whether the Media is released: it has a release date, today or before. The day is in UTC
+ * as on the server, which only marks released Episodes as watched.
+ */
+export function isReleased(media: Media): boolean {
+  const today = new Date().toISOString().slice(0, 'YYYY-MM-DD'.length);
+  return media.release_date !== null && media.release_date <= today;
 }

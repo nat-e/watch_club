@@ -188,14 +188,6 @@ export function useCreditRole(): (credit: Credit) => string | null {
   };
 }
 
-/** Returns the label of the action that marks a Content as watched, or a Book as read. */
-export function useMarkAsWatchedLabel(contentType: ContentType): string {
-  const {t} = useTranslation('core');
-  return contentType === 'book'
-    ? t($ => $.core.contents.markAsRead)
-    : t($ => $.core.contents.markAsWatched);
-}
-
 /** Returns the label of a Content's main action once it's in the Library: Play, or Read for a Book. */
 export function usePlayLabel(contentType: ContentType): string {
   const {t} = useTranslation('core');
