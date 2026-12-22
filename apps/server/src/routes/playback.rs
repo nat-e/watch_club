@@ -1,5 +1,5 @@
-//! Playback: what the Player plays for a Media, the position it saves as it plays, and the HLS files
-//! its player streams.
+//! Playback: what the Player plays for a Media, the position it saves as it plays, and the HLS
+//! files its player streams.
 
 use std::time::Duration;
 
@@ -95,7 +95,7 @@ struct PlaybackStartResponse {
     params(("media_id" = MediaId, Path, description = "The Media's ID in WatchClub")),
     responses(
         (status = OK, body = PlaybackResponse),
-        (status = NOT_FOUND, body = ErrorBody<GetPlaybackRequestError>, description = "The Media isn't in the Library"),
+        (status = NOT_FOUND, body = ErrorBody<GetPlaybackRequestError>, description = "The Media isn't in the Library, or no video holds it, as for a Book"),
     ),
     security(("session_cookie" = []), ("session_token" = [])),
 )]

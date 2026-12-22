@@ -103,7 +103,8 @@ async fn plays_the_tv_show_episodes_in_the_library_around_the_one_playing(db: Pg
         ],
     )
     .await;
-    // The third Episode isn't in the Library, and isn't released either, so the Player leaves it out
+    // The third Episode isn't in the Library, and isn't released either, so the Player leaves it
+    // out
     for (number, episode) in [(1, episodes[0]), (2, episodes[1]), (4, episodes[3])] {
         let media_file_id =
             support::create_media_file(&db, source_id, &format!("Friends/S01E0{number}.mkv")).await;
@@ -262,6 +263,27 @@ async fn answers_not_found_for_a_media_without_a_media_file(db: PgPool) {
     let movie_id =
         support::create_content(&db, ContentType::Movie, "194", "Amélie", Some("2001-04-25")).await;
     let media_id = support::media_ids(&db, movie_id).await[0];
+    let mut browser = Client::new(&db).await;
+    browser.sign_in(&user).await;
+
+    let response = browser
+        .get(&format!("/api/media/{media_id}/playback"))
+        .await;
+
+    assert_eq!(response.status, StatusCode::NOT_FOUND, "{response:?}");
+    assert_eq!(response.body["code"], "not_in_library");
+}
+
+#[database_test]
+async fn answers_not_found_for_a_book_which_the_player_cant_play(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    let source_id = support::create_filesystem_source(&db, MediaType::Ebook).await;
+    let book =
+        support::create_content(&db, ContentType::Book, "900002", "Example Book", None).await;
+    let media_id = support::media_ids(&db, book).await[0];
+    let ebook_file = support::create_ebook_file(&db, source_id, "Example Book.epub").await;
+    support::hold_part(&db, ebook_file, media_id, 1).await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 

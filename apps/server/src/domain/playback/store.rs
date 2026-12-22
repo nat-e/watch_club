@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 use anyhow::Context;
+use jiff_sqlx::ToSqlx;
 use sqlx_otel::QueryAnnotateExt;
 
 use super::PlaybackEpisode;
@@ -11,7 +12,7 @@ use crate::{
     db::{Pool, Transaction},
     domain::{
         accounts::preferences::Locale,
-        contents::{ContentId, ExternalContentId, MediaId},
+        contents::{self, ContentId, ExternalContentId, MediaId},
         library::media_files::MediaFileId,
     },
 };
@@ -71,8 +72,8 @@ pub(super) struct EpisodesAround {
     pub(super) next: Option<PlaybackEpisode>,
 }
 
-/// Starts the transaction the reads of a Playback share, so that they all see the same database:
-/// an import could otherwise add a Media File between them, and the Episodes around would disagree
+/// Starts the transaction that several reads share, so that they all see the same database: an
+/// import could otherwise add a Media File between them, and the Episodes around would disagree
 /// with the files playing.
 pub(super) async fn begin_snapshot(db: &Pool) -> anyhow::Result<Transaction> {
     let mut transaction = db.begin().await.context("failed to start a transaction")?;
@@ -129,10 +130,33 @@ pub(super) async fn read_media(
     }))
 }
 
-/// Returns the Parts of the Media that its videos hold: none for a Book, whose files aren't videos.
+/// Returns the Media that a video holds, such as both Episodes of a file of two: none when there's
+/// no such video, or when it's Unmatched.
+pub(super) async fn read_media_in_file(
+    transaction: &mut Transaction,
+    media_file_id: MediaFileId,
+) -> anyhow::Result<Vec<MediaId>> {
+    sqlx::query_scalar!(
+        r#"
+        SELECT DISTINCT p.media_id
+        FROM media_files f
+        JOIN media_file_parts fp ON fp.media_file_id = f.id
+        JOIN media_parts p ON p.id = fp.media_part_id
+        WHERE f.id = $1 AND f.duration IS NOT NULL
+        "#,
+        media_file_id as MediaFileId,
+    )
+    .with_operation("SELECT", "media_parts")
+    .fetch_all(&mut *transaction)
+    .await
+    .context("failed to read the Media that a Media File holds")
+}
+
+/// Returns the Parts of these Media that their videos hold: none for a Book, whose files aren't
+/// videos.
 pub(super) async fn read_held_parts(
     transaction: &mut Transaction,
-    media_id: MediaId,
+    media_ids: &[MediaId],
 ) -> anyhow::Result<Vec<HeldPart>> {
     sqlx::query_as!(
         HeldPartRow,
@@ -143,9 +167,9 @@ pub(super) async fn read_held_parts(
         FROM media_parts p
         JOIN media_file_parts fp ON fp.media_part_id = p.id
         JOIN media_files f ON f.id = fp.media_file_id
-        WHERE p.media_id = $1 AND f.duration IS NOT NULL
+        WHERE p.media_id = ANY($1) AND f.duration IS NOT NULL
         "#,
-        media_id as MediaId,
+        media_ids as &[MediaId],
     )
     .with_operation("SELECT", "media_parts")
     .fetch_all(&mut *transaction)
@@ -156,45 +180,10 @@ pub(super) async fn read_held_parts(
     .collect()
 }
 
-/// Returns the Parts that every video holds of the Media this Media File holds, such as both
-/// Episodes of a file of two: none when there's no such video, or when it's Unmatched.
-pub(super) async fn read_held_parts_of_media_in_file(
-    db: &Pool,
-    media_file_id: MediaFileId,
-) -> anyhow::Result<Vec<HeldPart>> {
-    sqlx::query_as!(
-        HeldPartRow,
-        r#"
-        SELECT p.media_id, f.id AS "media_file_id: MediaFileId",
-            extract(epoch FROM f.duration)::float8 AS "duration_seconds!",
-            p.number AS part_number, p.name AS part_name
-        FROM media_parts p
-        JOIN media_file_parts fp ON fp.media_part_id = p.id
-        JOIN media_files f ON f.id = fp.media_file_id
-        WHERE f.duration IS NOT NULL
-            AND p.media_id IN (
-                SELECT held.media_id
-                FROM media_file_parts file_part
-                JOIN media_parts held ON held.id = file_part.media_part_id
-                JOIN media_files file ON file.id = file_part.media_file_id
-                WHERE file.id = $1 AND file.duration IS NOT NULL
-            )
-        "#,
-        media_file_id as MediaFileId,
-    )
-    .with_operation("SELECT", "media_parts")
-    .fetch_all(db)
-    .await
-    .context("failed to read the Media that a Media File holds")?
-    .into_iter()
-    .map(HeldPart::try_from)
-    .collect()
-}
-
 /// Returns the TV Show Episodes the Player moves to from the Media: the one before it in the
-/// Library, and the next one that the Media Files playing don't hold, such as Episode 3 after a file
-/// of Episodes 1 and 2. The next one can be missing from the Library, as the Player never skips it,
-/// but not when it isn't released either. Both are None for a Movie or a Sports Event.
+/// Library, and the next one that the Media Files playing don't hold, such as Episode 3 after a
+/// file of Episodes 1 and 2. The next one can be missing from the Library, as the Player never
+/// skips it, but not when it isn't released either. Both are None for a Movie or a Sports Event.
 pub(super) async fn read_episodes_around(
     transaction: &mut Transaction,
     media_id: MediaId,
@@ -232,7 +221,7 @@ pub(super) async fn read_episodes_around(
             WHERE id = $1
                 OR (
                     NOT is_in_the_files_playing
-                    AND (is_in_library OR release_date <= (now() AT TIME ZONE 'UTC')::date)
+                    AND (is_in_library OR release_date <= $3)
                 )
         )
         SELECT prev.id AS "previous_id?: MediaId",
@@ -250,6 +239,7 @@ pub(super) async fn read_episodes_around(
         "#,
         media_id as MediaId,
         media_file_ids_playing as &[MediaFileId],
+        contents::today_in_utc().to_sqlx(),
     )
     .with_operation("SELECT", "media")
     .fetch_optional(&mut *transaction)

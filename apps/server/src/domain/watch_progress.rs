@@ -10,7 +10,6 @@
 use std::{collections::HashMap, time::Duration};
 
 use anyhow::Context;
-use jiff::{Timestamp, civil::Date, tz::TimeZone};
 use jiff_sqlx::ToSqlx;
 use serde::{Deserialize, Serialize};
 use sqlx_otel::QueryAnnotateExt;
@@ -22,7 +21,7 @@ use crate::{
     db::Pool,
     domain::{
         accounts::users::UserId,
-        contents::{ContentId, MediaId},
+        contents::{self, ContentId, MediaId},
         library::media_files::MediaFileId,
     },
 };
@@ -233,7 +232,7 @@ pub async fn progress_by_content(
         "#,
         content_ids as &[ContentId],
         user_id as UserId,
-        today().to_sqlx(),
+        contents::today_in_utc().to_sqlx(),
     )
     .with_operation("SELECT", "watch_progress")
     .fetch_all(db)
@@ -340,9 +339,9 @@ pub async fn last_played(
     }))
 }
 
-/// Saves how far the User is in each of these Media, which they're playing at once: a Media File can
-/// hold several. From 90%, a Media is Watched, and its position clears so that it plays from its
-/// beginning next time.
+/// Saves how far the User is in each of these Media, which they're playing at once: a Media File
+/// can hold several. From 90%, a Media is Watched, and its position clears so that it plays from
+/// its beginning next time.
 ///
 /// The User's apps reload the Content's progress when a Media starts, passes 10% or is Watched,
 /// rather than at each position, as the Player reports one every 10 seconds.
@@ -523,7 +522,7 @@ async fn save_watched(
         content_id as ContentId,
         group_number,
         media_id as Option<MediaId>,
-        today().to_sqlx(),
+        contents::today_in_utc().to_sqlx(),
     )
     .with_operation("INSERT", "watch_progress")
     .execute(db)
@@ -560,9 +559,4 @@ async fn clear_progress(
     .await
     .context("failed to mark Media as not watched")?;
     Ok(())
-}
-
-/// Returns today in UTC: an Episode is released from its release date on.
-fn today() -> Date {
-    Timestamp::now().to_zoned(TimeZone::UTC).date()
 }

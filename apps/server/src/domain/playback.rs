@@ -1,11 +1,11 @@
 //! Playback: Users play Media in the Player, which streams their Media Files in HLS.
 //!
 //! `get_playback` says what the Player plays for a Media: the Media Files that hold its Parts, in
-//! order, and where the User stopped in them, which `record_position` saves as they play. Its player then reads each file's streams: `get_master_playlist` gives the User the
-//! Qualities, Audio Tracks and Text Track Choices they can play, named in their Locale, and
-//! `Streams` gives every viewer the playlists, headers and segments they share. ffmpeg makes the
-//! segments from the file the first time a player asks for them, about 2 minutes at a time, into
-//! the cache folder.
+//! order, and where the User stopped in them, which `record_position` saves as they play. Its
+//! player then reads each file's streams: `get_master_playlist` gives the User the Qualities, Audio
+//! Tracks and Text Track Choices they can play, named in their Locale, and `Streams` gives every
+//! viewer the playlists, headers and segments they share. ffmpeg makes the segments from the file
+//! the first time a player asks for them, about 2 minutes at a time, into the cache folder.
 
 mod audio;
 mod bit_rates;
@@ -45,6 +45,10 @@ use crate::{
         watch_progress::{self, LastPlayed, MediaPosition, ResumePoint},
     },
 };
+
+/// How long before its end a Media File that another one follows counts as finished. A player's
+/// length can fall a few seconds short of the file's, and its last report comes before its end.
+const FILE_END: Duration = Duration::from_secs(10);
 
 /// What the Player plays for a Media: its Media Files in order, and the TV Show Episodes around it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -129,7 +133,7 @@ pub struct PlaybackPart {
 /// The reason the Player can't play a Media.
 #[derive(Debug, thiserror::Error)]
 pub enum GetPlaybackError {
-    /// There's no such Media, or no Media File holds one of its Parts
+    /// There's no such Media, or no video holds one of its Parts, as for a Book
     #[error("no such Media in the Library")]
     NotInLibrary,
     #[error(transparent)]
@@ -192,9 +196,9 @@ impl StreamFile {
 /// hold its Parts, in watching order, where the User stopped in them, and the TV Show Episodes it
 /// moves to.
 ///
-/// Of several copies of a Part, it plays the one the User last played, else the one holding the most
-/// Parts of the Media, then the oldest, so that a file of two Parts plays instead of their separate
-/// files.
+/// Of several copies of a Part, it plays the one the User last played, else the one holding the
+/// most Parts of the Media, then the oldest, so that a file of two Parts plays instead of their
+/// separate files.
 #[tracing::instrument(skip_all, fields(media.id = %media_id))]
 pub async fn get_playback(
     db: &Pool,
@@ -209,9 +213,12 @@ pub async fn get_playback(
     let media = store::read_media(&mut snapshot, media_id, locale)
         .await?
         .ok_or(GetPlaybackError::NotInLibrary)?;
-    let held_parts = store::read_held_parts(&mut snapshot, media_id).await?;
+    let held_parts = store::read_held_parts(&mut snapshot, &[media_id]).await?;
     let last_media_file_id = last_played.and_then(|last_played| last_played.media_file_id);
     let media_files = media_files_to_play(&held_parts, last_media_file_id);
+    if media_files.is_empty() {
+        return Err(GetPlaybackError::NotInLibrary);
+    }
 
     // The Episodes the Player moves to, which depend on what the files playing already hold
     let media_file_ids_playing: Vec<MediaFileId> = media_files
@@ -246,9 +253,9 @@ pub async fn get_playback(
     })
 }
 
-/// Saves that the User is at this position of the Media File, in the progress of each Media it holds,
-/// such as both Episodes of a file of two. A Media's progress counts through all the Media Files it
-/// plays from, such as the two of a Sports Event.
+/// Saves that the User is at this position of the Media File, in the progress of each Media it
+/// holds, such as both Episodes of a file of two. A Media's progress counts through all the Media
+/// Files it plays from, such as the two of a Sports Event.
 #[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
 pub async fn record_position(
     context: &AppContext,
@@ -256,10 +263,16 @@ pub async fn record_position(
     media_file_id: MediaFileId,
     position: Duration,
 ) -> Result<(), RecordPositionError> {
-    let held_parts = store::read_held_parts_of_media_in_file(&context.db, media_file_id).await?;
-    if held_parts.is_empty() {
+    let mut snapshot = store::begin_snapshot(&context.db).await?;
+    let media_ids = store::read_media_in_file(&mut snapshot, media_file_id).await?;
+    if media_ids.is_empty() {
         return Err(RecordPositionError::NotFound);
     }
+    let held_parts = store::read_held_parts(&mut snapshot, &media_ids).await?;
+    snapshot
+        .commit()
+        .await
+        .context("failed to end the snapshot of the Media playing")?;
 
     let mut held_parts_by_media: BTreeMap<MediaId, Vec<HeldPart>> = BTreeMap::new();
     for part in held_parts {
@@ -306,8 +319,8 @@ pub async fn get_master_playlist(
     )))
 }
 
-/// Returns the Media Files the Player plays, in watching order, each Part of the Media once: the one
-/// the User last played for the Parts it holds, then, for each Part not held by a file already
+/// Returns the Media Files the Player plays, in watching order, each Part of the Media once: the
+/// one the User last played for the Parts it holds, then, for each Part not held by a file already
 /// playing, the copy holding the most of its Parts, then the oldest.
 fn media_files_to_play(
     held_parts: &[HeldPart],
@@ -368,9 +381,10 @@ fn first_part_number(media_file: &PlaybackMediaFile) -> i32 {
     media_file.parts[0].number
 }
 
-/// Returns where the User stopped in the Media Files to play: in the one they last played, else, when
-/// it's gone, in the one that starts with the same Part, such as the better copy that replaced it.
-/// None once they finished the Media, or when no file goes that far, so it plays from its beginning.
+/// Returns where the User stopped in the Media Files to play: in the one they last played, else,
+/// when it's gone, in the one that starts with the same Part, such as the better copy that replaced
+/// it. None once they finished the Media, or when no file goes that far, so it plays from its
+/// beginning.
 fn start_to_resume(
     media_files: &[PlaybackMediaFile],
     last_played: LastPlayed,
@@ -408,7 +422,8 @@ fn position_in_media(
         .position(|file| file.media_file_id == media_file_id)?;
     let mut position = position.min(media_files[index].duration);
     // At the end of a file, the User is at the beginning of the next one, where they resume
-    if position == media_files[index].duration && index + 1 < media_files.len() {
+    let is_at_file_end = position + FILE_END >= media_files[index].duration;
+    if is_at_file_end && index + 1 < media_files.len() {
         index += 1;
         position = Duration::ZERO;
     }
@@ -440,7 +455,7 @@ mod tests {
 
     /// The Media that every file of a test holds Parts of.
     fn media_id() -> MediaId {
-        serde_json::from_value(serde_json::json!(Uuid::nil())).unwrap()
+        MediaId::from_bytes(*Uuid::nil().as_bytes())
     }
 
     /// A Part held by a Media File of an hour.
@@ -589,12 +604,27 @@ mod tests {
         assert_eq!(in_the_second.resume_point.part_number, 2);
         assert_eq!(in_the_second.resume_point.position, hours(1) / 2);
 
-        // The end of the first file is the beginning of the second, where the User resumes
-        let after_the_first = position_in(1, hours(5));
-        assert_eq!(after_the_first.position, hours(1));
-        assert_eq!(after_the_first.media_file_id, id(2));
-        assert_eq!(after_the_first.resume_point.position, Duration::ZERO);
-
         assert_eq!(position_in(2, hours(5)).position, hours(2));
+    }
+
+    #[test]
+    fn counts_the_last_seconds_of_a_file_as_the_beginning_of_the_next() {
+        let media_files = media_files_to_play(&[held(1, 1), held(2, 2)], None);
+        let position_in = |media_file, position| {
+            position_in_media(media_id(), &media_files, id(media_file), position).unwrap()
+        };
+
+        let file_end = hours(1).checked_sub(FILE_END).unwrap();
+        for position in [file_end, hours(1), hours(5)] {
+            let after_the_first = position_in(1, position);
+            assert_eq!(after_the_first.position, hours(1));
+            assert_eq!(after_the_first.media_file_id, id(2));
+            assert_eq!(after_the_first.resume_point.position, Duration::ZERO);
+        }
+
+        let just_before = file_end.checked_sub(Duration::from_millis(1)).unwrap();
+        assert_eq!(position_in(1, just_before).media_file_id, id(1));
+        // Nothing follows the last one
+        assert_eq!(position_in(2, hours(1)).media_file_id, id(2));
     }
 }

@@ -5342,7 +5342,7 @@
             }
           },
           "404": {
-            "description": "The Media isn't in the Library",
+            "description": "The Media isn't in the Library, or no video holds it, as for a Book",
             "content": {
               "application/json": {
                 "schema": {

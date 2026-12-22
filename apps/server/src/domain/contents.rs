@@ -18,7 +18,7 @@ use std::{
 };
 
 use anyhow::Context;
-use jiff::{SignedDuration, Timestamp, civil::Date};
+use jiff::{SignedDuration, Timestamp, civil::Date, tz::TimeZone};
 use serde::{Deserialize, Serialize};
 use tracing::Level;
 use utoipa::{
@@ -71,6 +71,13 @@ impl Display for ContentId {
 )]
 #[sqlx(transparent)]
 pub struct MediaId(Uuid);
+
+#[cfg(test)]
+impl MediaId {
+    pub(crate) const fn from_bytes(bytes: [u8; 16]) -> Self {
+        Self(Uuid::from_bytes(bytes))
+    }
+}
 
 impl Display for MediaId {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
@@ -352,6 +359,11 @@ pub struct SearchResults {
     /// The number of the next page, or null on the last one
     #[schema(value_type = Option<u32>, required = true, minimum = 2)]
     pub next_page: Option<NonZeroU32>,
+}
+
+/// Returns today in UTC, which release dates compare to: a Media is released from that date on.
+pub fn today_in_utc() -> Date {
+    Timestamp::now().to_zoned(TimeZone::UTC).date()
 }
 
 /// Returns a page of the Content of the scope that matches the query, in their Metadata Provider's
