@@ -4,11 +4,11 @@ import {type HlsJsAdapter, HlsJsVideo} from '@videojs/react/media/hlsjs-video';
 import {VideoPlayer} from '@videojs/react/video';
 import {
   type PlaybackMove,
+  type ReadyStream,
   usePlayerPlayback,
-  useStreamRetry,
+  useStreamPlayback,
 } from '@watchclub/core/playback/player';
 import {duplicateQualityIndices} from '@watchclub/core/playback/qualities';
-import {usePositionReporter} from '@watchclub/core/watch-progress/position-reporter';
 import {cn} from 'cn';
 import Hls from 'hls.js';
 import * as icons from 'lucide-react';
@@ -20,9 +20,9 @@ import {Button} from '@/components/ui/button';
 
 /**
  * The Player, where a User watches a Media from where they stopped: full-viewport HLS video,
- * Phoenix-style auto-hiding controls with Quality, Audio, and Subtitles menus, keyboard shortcuts, and previous/next
- * Episode or Part navigation. When an error stops playback, it reloads the stream once from where
- * it stopped, then shows the error.
+ * Phoenix-style auto-hiding controls with Quality, Audio, and Subtitles menus, keyboard shortcuts,
+ * and previous/next Episode or Part navigation. When an error stops playback, it reloads the stream
+ * once from where it stopped, then shows the error.
  */
 export function Player({
   mediaId,
@@ -40,13 +40,10 @@ export function Player({
   return (
     <main className="relative h-dvh w-full overflow-hidden bg-black text-white">
       {playback.stream.status === 'ready' ? (
-        // A new player for each Media File, which starts it on its own tracks
+        // A new player for each stream, which starts it on its own tracks
         <Stream
-          key={playback.stream.mediaFileId}
-          contentId={playback.stream.contentId}
-          mediaFileId={playback.stream.mediaFileId}
-          streamUrl={playback.stream.url}
-          startAt={playback.stream.startAt}
+          key={playback.stream.url}
+          stream={playback.stream}
           title={playback.title}
           subtitle={playback.subtitle}
           previous={playback.previous}
@@ -78,13 +75,11 @@ export function Player({
 
 /**
  * The video stream and its Phoenix-style Video.js player: handles hls.js quality deduplication,
- * gestures, document hotkeys, buffering spinner, retry-once-on-error, and saving how far the User is.
+ * gestures, document hotkeys, buffering spinner, retry-once-on-error, and saving how far the User
+ * is.
  */
 function Stream({
-  contentId,
-  mediaFileId,
-  streamUrl,
-  startAt,
+  stream,
   title,
   subtitle,
   previous,
@@ -92,11 +87,7 @@ function Stream({
   onClose,
   onEnded,
 }: {
-  contentId: string;
-  mediaFileId: string;
-  streamUrl: string;
-  /** The second it starts at */
-  startAt: number;
+  stream: ReadyStream;
   title: string;
   subtitle: string | null;
   previous?: PlaybackMove;
@@ -105,41 +96,36 @@ function Stream({
   onEnded: () => void;
 }) {
   const {i18n} = useTranslation();
-  // A reload plays the same stream again from where it stopped, with a new player
-  const retry = useStreamRetry(startAt);
-  const reporter = usePositionReporter({contentId, mediaFileId, startAt});
+  const {reloadCount, startAt, errorMessage, handleTimeUpdate, savePosition, handleError} =
+    useStreamPlayback(stream);
   const [adapter, setAdapter] = useState<HlsJsAdapter | null>(null);
   const renditionUrlsById = useStreamQualities(adapter);
 
   // The last moment a browser tells the page about, whether its tab closes or another one shows
   useEffect(() => {
-    const reportWhenHidden = () => {
+    const saveWhenHidden = () => {
       if (document.visibilityState === 'hidden') {
-        reporter.report();
+        savePosition();
       }
     };
-    document.addEventListener('visibilitychange', reportWhenHidden);
+    document.addEventListener('visibilitychange', saveWhenHidden);
     return () => {
-      document.removeEventListener('visibilitychange', reportWhenHidden);
+      document.removeEventListener('visibilitychange', saveWhenHidden);
     };
-  }, [reporter]);
+  }, [savePosition]);
 
-  if (retry.errorMessage !== null) {
+  if (errorMessage !== null) {
     // Replaces VideoPlayer so the Back button stays clickable and document hotkeys unmount
     return (
-      <PlayerError
-        title={title}
-        subtitle={subtitle}
-        message={retry.errorMessage}
-        onClose={onClose}
-      />
+      <PlayerError title={title} subtitle={subtitle} message={errorMessage} onClose={onClose} />
     );
   }
 
   return (
     <div className="relative size-full">
       <I18nProvider locale={i18n.language}>
-        <VideoPlayer key={retry.count}>
+        {/* A reload plays the same stream again from where it stopped, with a new player */}
+        <VideoPlayer key={reloadCount}>
           {/* The browser draws captions raised by the footer's height while the controls show */}
           <videojs.Container
             data-player-container=""
@@ -147,26 +133,22 @@ function Stream({
           >
             <HlsJsVideo
               mediaRef={setAdapter}
-              src={streamUrl}
+              source={{src: stream.url, engine: {hlsJs: {startPosition: startAt}}}}
               preload="metadata"
               autoPlay
               playsInline
               className="absolute inset-0 block size-full object-contain"
               onTimeUpdate={event => {
-                const {currentTime} = event.currentTarget;
-                retry.handleProgress(currentTime);
-                reporter.handleProgress(currentTime);
+                handleTimeUpdate(event.currentTarget.currentTime);
               }}
-              onPause={reporter.report}
+              onPause={savePosition}
               onLoadedMetadata={event => {
-                if (retry.resumeAt > 0) {
-                  event.currentTarget.currentTime = retry.resumeAt;
+                // Without hls.js, the browser plays HLS itself and starts at 0
+                if (adapter?.engine === null) {
+                  event.currentTarget.currentTime = startAt;
                 }
               }}
-              onEnded={event => {
-                reporter.handleEnded(event.currentTarget.duration);
-                onEnded();
-              }}
+              onEnded={onEnded}
             />
 
             <videojs.Gesture type="tap" action="togglePaused" pointer="mouse" />
@@ -197,7 +179,7 @@ function Stream({
             />
           </videojs.Container>
 
-          <PlaybackErrors onError={retry.handleError} />
+          <PlaybackErrors onError={handleError} />
         </VideoPlayer>
       </I18nProvider>
     </div>
