@@ -50,7 +50,7 @@ sequenceDiagram
   App->>Server: GET /api/library
   Server->>Database: reads the first 40 Contents of the type in the Library that match, in the sort's order
   Server-->>App: the page, and the Content the next page starts after
-  App->>Server: GET /api/contents/availability, for the page's Contents
+  App->>Server: GET /api/contents/play-state, for the page's Contents
   User->>App: scrolls to the end
   App->>Server: GET /api/library?after={last Content}
   User->>App: opens the filters
