@@ -3,7 +3,7 @@ erlang = "latest"
 elixir = "latest"
 node = "latest"
 # Pinned: a new Biome version can reject biome.json until `biome migrate` runs.
-biome = "2.4.13"
+biome = "2.6.11"
 # The same ffmpeg and ffprobe in development, CI and the Docker image, from conda-forge
 "conda:ffmpeg" = "9.0.2"
 
