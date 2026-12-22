@@ -29,7 +29,7 @@ async fn returns_the_progress_of_the_media_the_user_started(db: PgPool) {
     assert_eq!(response.status, StatusCode::OK, "{response:?}");
     assert_eq!(
         response.body,
-        json!({ episodes[0].to_string(): { "is_watched": true } })
+        json!({ episodes[0].to_string(): { "is_watched": true, "percent": null } })
     );
 }
 

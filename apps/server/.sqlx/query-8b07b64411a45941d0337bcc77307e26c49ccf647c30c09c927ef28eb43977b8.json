@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE media_files\n        SET duration = NULL, bit_rate = NULL, keyframe_times = NULL, keyframe_bytes = NULL\n        WHERE id = $1::text::uuid\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8b07b64411a45941d0337bcc77307e26c49ccf647c30c09c927ef28eb43977b8"
+}

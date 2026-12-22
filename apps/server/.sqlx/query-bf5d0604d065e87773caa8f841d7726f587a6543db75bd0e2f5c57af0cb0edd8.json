@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT w.media_id, w.is_watched\n        FROM watch_progress w\n        JOIN media m ON m.id = w.media_id\n        WHERE w.user_id = $1 AND m.content_id = $2\n        ",
+  "query": "\n        SELECT w.media_id, w.is_watched,\n            floor(100 * extract(epoch FROM w.position) / extract(epoch FROM w.duration))::integer\n                AS percent\n        FROM watch_progress w\n        JOIN media m ON m.id = w.media_id\n        WHERE w.user_id = $1 AND m.content_id = $2\n        ",
   "describe": {
     "columns": [
       {
@@ -24,6 +24,12 @@
             "name": "is_watched"
           }
         }
+      },
+      {
+        "ordinal": 2,
+        "name": "percent",
+        "type_info": "Int4",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -34,8 +40,9 @@
     },
     "nullable": [
       false,
-      false
+      false,
+      null
     ]
   },
-  "hash": "6f8ad85c342e75ab749ce58f5634f612cf164e5bde7b5fff91b6a353c6301384"
+  "hash": "bf5d0604d065e87773caa8f841d7726f587a6543db75bd0e2f5c57af0cb0edd8"
 }
