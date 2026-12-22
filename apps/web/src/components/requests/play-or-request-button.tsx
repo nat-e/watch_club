@@ -92,15 +92,10 @@ export function PlayOrRequestButton({
   const message = offer.kind === 'play' ? offer.missingEpisodeMessage : null;
   const button = (
     // Solid only while disabled, so a backdrop doesn't show through and an enabled button has no
-    // dark ring. It has the tooltip, as a disabled button gets no pointer, and takes the pointer
-    // itself where it can hover, as a poster lets it through to the Content's link
+    // dark ring. It has the tooltip, as a disabled button gets no pointer
     <span
       title={message ?? undefined}
-      className={cn(
-        'flex has-disabled:bg-background',
-        message !== null && '[@media(hover:hover)]:pointer-events-auto',
-        look.frameClassName,
-      )}
+      className={cn('flex has-disabled:bg-background', look.frameClassName)}
     >
       <Button
         aria-describedby={message === null ? undefined : messageId}

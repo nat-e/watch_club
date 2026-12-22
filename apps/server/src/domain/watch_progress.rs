@@ -299,7 +299,7 @@ async fn save_watched(
             AND ($3::integer IS NULL OR m.group_number = $3)
             AND ($4::uuid IS NULL OR m.id = $4)
             AND (m.media_type <> 'tv_show_episode' OR m.release_date <= $5)
-        -- Every change locks a User's rows in this order, so that two at once can't deadlock
+        -- Two of these at once lock a User's rows in the same order, so they can't deadlock
         ORDER BY m.id
         ON CONFLICT (user_id, media_id) DO UPDATE
         SET is_watched = excluded.is_watched, last_watched_at = excluded.last_watched_at
@@ -327,21 +327,13 @@ async fn clear_progress(
     let (group_number, media_id) = scope.filters();
     sqlx::query!(
         r#"
-        -- Locks the rows in the order `save_watched` does
-        WITH cleared AS (
-            SELECT w.media_id
-            FROM watch_progress w
-            JOIN media m ON m.id = w.media_id
-            WHERE w.user_id = $1
-                AND m.content_id = $2
-                AND ($3::integer IS NULL OR m.group_number = $3)
-                AND ($4::uuid IS NULL OR m.id = $4)
-            ORDER BY w.media_id
-            FOR UPDATE OF w
-        )
         DELETE FROM watch_progress w
-        USING cleared
-        WHERE w.user_id = $1 AND w.media_id = cleared.media_id
+        USING media m
+        WHERE w.user_id = $1
+            AND m.id = w.media_id
+            AND m.content_id = $2
+            AND ($3::integer IS NULL OR m.group_number = $3)
+            AND ($4::uuid IS NULL OR m.id = $4)
         "#,
         user_id as UserId,
         content_id as ContentId,

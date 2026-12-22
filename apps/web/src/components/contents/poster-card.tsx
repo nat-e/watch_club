@@ -128,8 +128,9 @@ export function PosterCard({
       {actionButton && (
         <>
           {/* Only the action takes clicks, whether it's a button or a link, such as Play: a
-              disabled one lets them through to the Content's link, unless it has a tooltip to show */}
-          <div className="pointer-events-none absolute inset-0 grid place-items-center opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100 group-data-revealed:opacity-100 [&_:is(a,button)]:pointer-events-auto">
+              disabled one lets them through to the Content's link. So does the rest, except what
+              has a tooltip, where the User can hover to read it */}
+          <div className="pointer-events-none absolute inset-0 grid place-items-center opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100 group-data-revealed:opacity-100 [&_:is(a,button)]:pointer-events-auto [@media(hover:hover)]:[&_[title]:not(:disabled)]:pointer-events-auto">
             {actionButton}
           </div>
           {/* Screen readers and the keyboard reach the link and the action themselves */}

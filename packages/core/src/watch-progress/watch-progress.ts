@@ -121,7 +121,6 @@ export function useMarkContentWatched(
   content: WatchableContent,
   onFailed: (message: string) => void,
 ): MarkWatched {
-  const {t} = useTranslation('core');
   const {data: playState} = useQuery(playStateQuery(content.id));
   const {isWatched, toggle} = useWatchedToggle(content.id, {kind: 'all'}, onFailed, savingMarks => {
     const progress = playState?.watch_progress;
@@ -134,33 +133,52 @@ export function useMarkContentWatched(
   });
 
   const watchedLabel = useWatchedLabel(content.content_type);
-  if (content.content_type === 'book') {
-    const markAsRead = t($ => $.core.watchProgress.markAsRead);
-    return {
-      isWatched,
-      toggle,
-      label: isWatched ? watchedLabel : markAsRead,
-      actionLabel: isWatched ? t($ => $.core.watchProgress.markAsNotRead) : markAsRead,
-    };
-  }
-  const markAsWatched = t($ => $.core.watchProgress.markAsWatched);
-  const label = isWatched ? watchedLabel : markAsWatched;
-  if (content.content_type === 'tv_show') {
-    return {
-      isWatched,
-      toggle,
-      label,
-      actionLabel: isWatched
-        ? t($ => $.core.watchProgress.markAllAsNotWatched)
-        : t($ => $.core.watchProgress.markAllAsWatched),
-    };
-  }
+  const {markLabel, markAction, unmarkAction} = useMarkContentWords(content.content_type);
   return {
     isWatched,
     toggle,
-    label,
-    actionLabel: isWatched ? t($ => $.core.watchProgress.markAsNotWatched) : markAsWatched,
+    label: isWatched ? watchedLabel : markLabel,
+    actionLabel: isWatched ? unmarkAction : markAction,
   };
+}
+
+/** The words of the control that marks a whole Content. */
+interface MarkContentWords {
+  /** The control's name while the Content isn't watched */
+  markLabel: string;
+  /** The action of a press that marks it, in full */
+  markAction: string;
+  /** The action of a press that marks it as not watched, in full */
+  unmarkAction: string;
+}
+
+/** Returns the words that mark a Content of this type: a Book is read, and a TV Show has Episodes. */
+function useMarkContentWords(contentType: api.ContentType): MarkContentWords {
+  const {t} = useTranslation('core');
+  const markAsWatched = t($ => $.core.watchProgress.markAsWatched);
+  const markAsRead = t($ => $.core.watchProgress.markAsRead);
+
+  switch (contentType) {
+    case 'book':
+      return {
+        markLabel: markAsRead,
+        markAction: markAsRead,
+        unmarkAction: t($ => $.core.watchProgress.markAsNotRead),
+      };
+    case 'tv_show':
+      return {
+        markLabel: markAsWatched,
+        markAction: t($ => $.core.watchProgress.markAllAsWatched),
+        unmarkAction: t($ => $.core.watchProgress.markAllAsNotWatched),
+      };
+    case 'movie':
+    case 'sports_event':
+      return {
+        markLabel: markAsWatched,
+        markAction: markAsWatched,
+        unmarkAction: t($ => $.core.watchProgress.markAsNotWatched),
+      };
+  }
 }
 
 /** Returns the control that marks a season of the TV Show with this ID as watched or not. */
