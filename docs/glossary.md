@@ -261,10 +261,10 @@ The **Text Track** a **Media File** starts with, from its **User**'s **User Pref
 ### Rules
 
 - Any **User** can **Play** any **Media** in the **Library**
-- **Play** on a **Movie** or a **Sports Event** plays its **Media**. On a **TV Show**, it plays the **TV Show Episode** the **User** watches next. When that one isn't in the **Library**, **Play** names it and stays disabled, rather than skip to a later one. Each **TV Show Episode** in the **Library** plays from the **TV Show**'s Episodes
-- The **Player** plays a **Media**'s **Parts** in order, each once. A **Media File** that holds several **Parts** plays instead of their separate files. Of several copies, the **Player** plays the one that holds the most **Parts**, then the oldest
-- When a **Media File** ends, the **Player** plays the next one, then the next **TV Show Episode** in the **Library** that the **Media**'s **Media Files** didn't hold. After the last, it closes
-- The web **Player**'s previous and next buttons go to the previous and next **Media File**, else to a **TV Show Episode** in the **Library**: next skips the **Episodes** the **Media**'s **Media Files** hold, as the end of a file does, and previous goes to the one just before it
+- **Play** on a **Movie** or a **Sports Event** plays its **Media**. On a **TV Show**, it plays the **TV Show Episode** the **User** watches next. When that one isn't in the **Library**, **Play** names it and stays disabled, rather than skip to a later one. **Play** shows as **Resume** when the **Media** has a position to resume from. Each **TV Show Episode** in the **Library** plays from the **TV Show**'s Episodes
+- The **Player** plays a **Media**'s **Parts** in order, each once. A **Media File** that holds several **Parts** plays instead of their separate files. Of several copies, the **Player** plays the **Media File** the **User** last played, replays included, else the one that holds the most **Parts**, then the oldest
+- When a **Media File** ends, the **Player** plays the next one, then the next **TV Show Episode** that the **Media**'s **Media Files** didn't hold, leaving out those neither released nor in the **Library**. After the last, or when that **TV Show Episode** isn't in the **Library**, it closes: it never skips a missing one
+- The web **Player**'s previous and next buttons go to the previous and next **Media File**, else to a **TV Show Episode**. Next goes to the one that the end of a file plays, and stays disabled when it isn't in the **Library**. Previous goes to the one just before it in the **Library**
 - The **Original** plays on the devices that decode it, when it's H.264, HEVC or AV1. The other **Qualities** are in H.264, each named after its height: 1080p, 720p and 480p, each one shorter and lighter than the **Qualities** above it, and one at the **Original**'s height, up to 1080p, when no device plays it as it is or it isn't H.264. A **Quality** is made only while someone plays it
 - On the web, the **Player** offers Auto and one **Quality** per height, highest first, using the **Original** when the browser decodes it and hiding the menu when only one **Quality** exists
 - Audio plays in stereo, from any **Audio Track**
@@ -279,13 +279,16 @@ The **Text Track** a **Media File** starts with, from its **User**'s **User Pref
 ### Terms
 
 **Watch Progress**:
-What a **User** watched of a **Media**. Each **User** has their own, which nobody else sees.
+What a **User** watched of a **Media**: whether it's **Watched**, the position they stopped at, and the **Media File** they last played. Each **User** has their own, which nobody else sees.
+
+**Resume**:
+A **User** plays a **Media** from the position they stopped at.
 
 **Watched**:
 A **Media** that its **User** finished, or a **TV Show** whose released **TV Show Episodes** all are. A **Book** is read rather than watched.
 
 **Mark as Watched**:
-A **User** makes a **Content**, a season or a **TV Show Episode** **Watched** without playing it.
+A **User** makes a **Content**, a season or a **TV Show Episode** **Watched** without playing it, which clears its position.
 
 **Mark as Not Watched**:
 A **User** clears their **Watch Progress** of a **Content**, a season or a **TV Show Episode**.
@@ -294,8 +297,11 @@ A **User** clears their **Watch Progress** of a **Content**, a season or a **TV 
 
 - **Mark as Watched** and **Mark as Not Watched** work on any **Content**, in the **Library** or not
 - **Mark as Watched** leaves out the **TV Show Episodes** that aren't released: those without a release date, or with one after today, in UTC. **Mark as Not Watched** clears every one
-- A **TV Show** is **Watched** once all its released **TV Show Episodes** are, one at least, so a new one makes it in progress again. It's in progress once one **TV Show Episode** is **Watched**
-- In a **TV Show**, the **User** watches next the **TV Show Episode** after the one they last marked, in watching order, leaving out those neither released nor in the **Library**. Of several marked together, such as a season, the last in watching order counts. After the last one, or before they mark any, it's the first one
+- A **TV Show** is **Watched** once all its released **TV Show Episodes** are, one at least, so a new one makes it in progress again. It's in progress once one **TV Show Episode** is **Watched** or started
+- Playing 90% of a **Media**, counted through all its **Media Files**, makes it **Watched** and clears its position, so it then plays from the beginning. Playing it again keeps it **Watched**, and saves a new position
+- The **Player** saves the position every 10 seconds of video, and when the **User** pauses, jumps to another moment, leaves the **Player** or hides the app. When they play a **Media** on two devices, the last position saved counts. A **Media File** of several **TV Show Episodes** saves the position of each
+- **Resume** plays the **Media File** the **User** last played. Once it's gone, such as when a better one replaced it, it plays the one that starts with the same **Part**, at the same position
+- In a **TV Show**, the **User** watches next the **TV Show Episode** they last played or marked while it has a position, else the one after it, in watching order, leaving out those neither released nor in the **Library**. Of several at the same time, such as a season they marked, the last in watching order counts. After the last one, or before they start any, it's the first one
 - What a **User** watches next depends on their **Watch Progress**, not on what the **Library** has: a missing **TV Show Episode** is never skipped, and marking it as **Watched** moves on to the next
 
 ## Playlists
