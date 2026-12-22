@@ -43,7 +43,9 @@ describe('createPositionReporter', () => {
     for (const second of [4, 8, 10, 14, 19, 20, 600, 30]) {
       reporter.handleTimeUpdate(second);
       // Lets the report reach the API before the video goes on
-      await new Promise(resolve => setTimeout(resolve));
+      await new Promise(resolve => {
+        setTimeout(resolve);
+      });
     }
 
     expect(received).toEqual([10, 20, 600, 30]);

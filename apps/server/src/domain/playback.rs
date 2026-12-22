@@ -213,7 +213,7 @@ pub async fn get_playback(
     let media = store::read_media(&mut snapshot, media_id, locale)
         .await?
         .ok_or(GetPlaybackError::NotInLibrary)?;
-    let held_parts = store::read_held_parts(&mut snapshot, &[media_id]).await?;
+    let held_parts = store::read_held_parts(&mut snapshot, media_id).await?;
     let last_media_file_id = last_played.and_then(|last_played| last_played.media_file_id);
     let media_files = media_files_to_play(&held_parts, last_media_file_id);
     if media_files.is_empty() {
@@ -263,16 +263,10 @@ pub async fn record_position(
     media_file_id: MediaFileId,
     position: Duration,
 ) -> Result<(), RecordPositionError> {
-    let mut snapshot = store::begin_snapshot(&context.db).await?;
-    let media_ids = store::read_media_in_file(&mut snapshot, media_file_id).await?;
-    if media_ids.is_empty() {
+    let held_parts = store::read_held_parts_of_media_in_file(&context.db, media_file_id).await?;
+    if held_parts.is_empty() {
         return Err(RecordPositionError::NotFound);
     }
-    let held_parts = store::read_held_parts(&mut snapshot, &media_ids).await?;
-    snapshot
-        .commit()
-        .await
-        .context("failed to end the snapshot of the Media playing")?;
 
     let mut held_parts_by_media: BTreeMap<MediaId, Vec<HeldPart>> = BTreeMap::new();
     for part in held_parts {

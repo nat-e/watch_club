@@ -130,33 +130,10 @@ pub(super) async fn read_media(
     }))
 }
 
-/// Returns the Media that a video holds, such as both Episodes of a file of two: none when there's
-/// no such video, or when it's Unmatched.
-pub(super) async fn read_media_in_file(
-    transaction: &mut Transaction,
-    media_file_id: MediaFileId,
-) -> anyhow::Result<Vec<MediaId>> {
-    sqlx::query_scalar!(
-        r#"
-        SELECT DISTINCT p.media_id
-        FROM media_files f
-        JOIN media_file_parts fp ON fp.media_file_id = f.id
-        JOIN media_parts p ON p.id = fp.media_part_id
-        WHERE f.id = $1 AND f.duration IS NOT NULL
-        "#,
-        media_file_id as MediaFileId,
-    )
-    .with_operation("SELECT", "media_parts")
-    .fetch_all(&mut *transaction)
-    .await
-    .context("failed to read the Media that a Media File holds")
-}
-
-/// Returns the Parts of these Media that their videos hold: none for a Book, whose files aren't
-/// videos.
+/// Returns the Parts of the Media that its videos hold: none for a Book, whose files aren't videos.
 pub(super) async fn read_held_parts(
     transaction: &mut Transaction,
-    media_ids: &[MediaId],
+    media_id: MediaId,
 ) -> anyhow::Result<Vec<HeldPart>> {
     sqlx::query_as!(
         HeldPartRow,
@@ -167,14 +144,52 @@ pub(super) async fn read_held_parts(
         FROM media_parts p
         JOIN media_file_parts fp ON fp.media_part_id = p.id
         JOIN media_files f ON f.id = fp.media_file_id
-        WHERE p.media_id = ANY($1) AND f.duration IS NOT NULL
+        WHERE p.media_id = $1 AND f.duration IS NOT NULL
         "#,
-        media_ids as &[MediaId],
+        media_id as MediaId,
     )
     .with_operation("SELECT", "media_parts")
     .fetch_all(&mut *transaction)
     .await
     .context("failed to read the Media Files to play")?
+    .into_iter()
+    .map(HeldPart::try_from)
+    .collect()
+}
+
+/// Returns the Parts that videos hold of each Media in this video, such as both Episodes of a file
+/// of two: none when there's no such video, or when it's Unmatched.
+///
+/// It's a single statement, as each viewer's Player runs it every 10 seconds.
+pub(super) async fn read_held_parts_of_media_in_file(
+    db: &Pool,
+    media_file_id: MediaFileId,
+) -> anyhow::Result<Vec<HeldPart>> {
+    sqlx::query_as!(
+        HeldPartRow,
+        r#"
+        WITH media_in_file AS (
+            SELECT DISTINCT p.media_id
+            FROM media_files f
+            JOIN media_file_parts fp ON fp.media_file_id = f.id
+            JOIN media_parts p ON p.id = fp.media_part_id
+            WHERE f.id = $1 AND f.duration IS NOT NULL
+        )
+        SELECT p.media_id, f.id AS "media_file_id: MediaFileId",
+            extract(epoch FROM f.duration)::float8 AS "duration_seconds!",
+            p.number AS part_number, p.name AS part_name
+        FROM media_in_file
+        JOIN media_parts p ON p.media_id = media_in_file.media_id
+        JOIN media_file_parts fp ON fp.media_part_id = p.id
+        JOIN media_files f ON f.id = fp.media_file_id
+        WHERE f.duration IS NOT NULL
+        "#,
+        media_file_id as MediaFileId,
+    )
+    .with_operation("SELECT", "media_parts")
+    .fetch_all(db)
+    .await
+    .context("failed to read the Media Files of the Media playing")?
     .into_iter()
     .map(HeldPart::try_from)
     .collect()
