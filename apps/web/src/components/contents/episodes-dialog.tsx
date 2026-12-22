@@ -2,12 +2,15 @@ import {Radio} from '@base-ui/react/radio';
 import {RadioGroup} from '@base-ui/react/radio-group';
 import {Link} from '@tanstack/react-router';
 import type {Content, Media} from '@watchclub/api';
-import {useEpisodeDetails, useEpisodes} from '@watchclub/core/contents/media';
+import {type MediaGroup, useEpisodeDetails, useEpisodes} from '@watchclub/core/contents/media';
+import {useMarkWatched} from '@watchclub/core/watch-progress/watch-progress';
 import {cn} from 'cn';
-import {CircleIcon, ImageIcon, ListVideoIcon, PlayIcon, TriangleAlertIcon} from 'lucide-react';
+import {ImageIcon, ListVideoIcon, PlayIcon, TriangleAlertIcon} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
+import {toast} from 'sonner';
 import {RoundAction} from '@/components/contents/round-action';
 import {SizedImage} from '@/components/contents/sized-image';
+import {WatchedIcon} from '@/components/contents/watched-icon';
 import {ScrollRow} from '@/components/scroll-row';
 import {Button} from '@/components/ui/button';
 import {
@@ -40,7 +43,7 @@ export function EpisodesDialog({content}: {content: Content}) {
         </DialogHeader>
         {/* Only the Episodes scroll, under the title. A container for the rows' breakpoints */}
         <div className="@container flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-page pb-6">
-          <Episodes contentId={content.id} />
+          <Episodes content={content} />
         </div>
       </DialogContent>
     </Dialog>
@@ -48,9 +51,9 @@ export function EpisodesDialog({content}: {content: Content}) {
 }
 
 /** The TV Show's Episodes of the season the User picks, the first one at first. */
-function Episodes({contentId}: {contentId: string}) {
+function Episodes({content}: {content: Content}) {
   const {t} = useTranslation('core');
-  const {status, seasons, season, pickSeason, retry} = useEpisodes(contentId);
+  const {status, seasons, season, pickSeason, retry} = useEpisodes(content.id);
 
   if (status === 'loading') {
     return <EpisodesSkeleton />;
@@ -101,24 +104,71 @@ function Episodes({contentId}: {contentId: string}) {
         ) : (
           <span className="text-sm font-semibold">{seasonName(season.number)}</span>
         )}
-        {/* Waits for Watch Progress */}
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled
-          title={t($ => $.core.episodes.markSeasonAsWatched, {number: season.number})}
-          className="self-end"
-        >
-          {t($ => $.core.contents.markAsWatched)}
-          <CircleIcon data-icon="inline-end" />
-        </Button>
+        <SeasonCheck content={content} season={season} />
       </div>
       <ol className="flex flex-col">
         {season.media.map(episode => (
-          <EpisodeRow key={episode.id} episode={episode} />
+          <EpisodeRow key={episode.id} content={content} episode={episode} />
         ))}
       </ol>
     </>
+  );
+}
+
+/** Marks the season as watched or not. Disabled while none of its Episodes is out. */
+function SeasonCheck({content, season}: {content: Content; season: MediaGroup}) {
+  const {isWatched, label, actionLabel, toggle} = useMarkWatched(
+    content,
+    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+    {kind: 'group', group_number: season.number},
+    message => {
+      toast.error(message);
+    },
+  );
+  return (
+    // Its label says its state, so it has no `aria-pressed`
+    <Button
+      variant="ghost"
+      size="sm"
+      title={actionLabel}
+      disabled={toggle === null}
+      onClick={() => {
+        toggle?.();
+      }}
+      className="self-end"
+    >
+      {label}
+      <WatchedIcon isWatched={isWatched} />
+    </Button>
+  );
+}
+
+/** Marks the Episode as watched or not. */
+function EpisodeCheck({content, episode}: {content: Content; episode: Media}) {
+  const {t} = useTranslation('core');
+  const {number} = useEpisodeDetails(episode);
+  const {isWatched, actionLabel, toggle} = useMarkWatched(
+    content,
+    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+    {kind: 'media', media_id: episode.id},
+    message => {
+      toast.error(message);
+    },
+  );
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      title={actionLabel}
+      aria-pressed={isWatched}
+      aria-label={t($ => $.core.episodes.watchedEpisode, {number})}
+      disabled={toggle === null}
+      onClick={() => {
+        toggle?.();
+      }}
+    >
+      <WatchedIcon isWatched={isWatched} />
+    </Button>
   );
 }
 
@@ -127,7 +177,7 @@ function Episodes({contentId}: {contentId: string}) {
  * when it comes out, and the watched check once it's out. The still is grey before it comes out.
  * Its overview would crowd the list.
  */
-function EpisodeRow({episode}: {episode: Media}) {
+function EpisodeRow({content, episode}: {content: Content; episode: Media}) {
   const {t} = useTranslation('core');
   const details = useEpisodeDetails(episode);
   // The labels name the Episode by its number in its season, as its row shows it
@@ -175,17 +225,9 @@ function EpisodeRow({episode}: {episode: Media}) {
           </span>
         )}
       </div>
-      {/* Waits for Watch Progress. Its place stays, so the rows' texts line up */}
+      {/* Its place stays, so the rows' texts line up */}
       {details.isOut ? (
-        <Button
-          variant="ghost"
-          size="icon"
-          disabled
-          aria-pressed={false}
-          aria-label={t($ => $.core.episodes.watchedEpisode, {number: details.number})}
-        >
-          <CircleIcon />
-        </Button>
+        <EpisodeCheck content={content} episode={episode} />
       ) : (
         <span className="size-9 shrink-0" />
       )}
