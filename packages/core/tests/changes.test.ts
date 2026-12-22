@@ -111,7 +111,7 @@ function markLoaded(queryClient: QueryClient): void {
     queryClient.setQueryData(playStateQuery(contentId).queryKey, {
       availability: {kind: 'requestable'},
       // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-      watch_progress: {status: 'not_started', next_media: null},
+      watch_progress: {status: 'not_started', next_media: null, can_mark_watched: true},
     });
     queryClient.setQueryData(mediaWatchProgressQuery(contentId).queryKey, {});
   }

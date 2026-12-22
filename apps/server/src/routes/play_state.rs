@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use anyhow::Context;
 use axum::{
     extract::State,
     http::StatusCode,
@@ -67,15 +68,17 @@ async fn get_play_state_by_content(
 
     let play_states = availabilities
         .into_iter()
-        .filter_map(|(content_id, availability)| {
-            let watch_progress = progress_by_content.remove(&content_id)?;
+        .map(|(content_id, availability)| {
+            let watch_progress = progress_by_content.remove(&content_id).with_context(|| {
+                format!("no Watch Progress was read for the Content {content_id}")
+            })?;
             let play_state = PlayState {
                 availability,
                 watch_progress,
             };
-            Some((content_id, play_state))
+            Ok((content_id, play_state))
         })
-        .collect();
+        .collect::<anyhow::Result<_>>()?;
     Ok(Json(play_states))
 }
 

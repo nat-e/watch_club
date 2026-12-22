@@ -10,7 +10,7 @@ client.setConfig({baseUrl: 'https://watchclub.example.com'});
 const REQUESTABLE: PlayState = {
   availability: {kind: 'requestable'},
   // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-  watch_progress: {status: 'not_started', next_media: null},
+  watch_progress: {status: 'not_started', next_media: null, can_mark_watched: true},
 };
 
 /** The Contents of each call the API answered, so a test sees how they were bundled. */
@@ -38,7 +38,7 @@ function readPlayStates(queryClient: QueryClient, contentIds: string[]) {
   return Promise.all(contentIds.map(id => queryClient.fetchQuery(playStateQuery(id))));
 }
 
-/** The ids of `count` Contents, such as `content-1` */
+/** Returns the ids of `count` Contents, such as `content-1` */
 function contentIds(count: number): string[] {
   return Array.from({length: count}, (_, index) => `content-${index + 1}`);
 }

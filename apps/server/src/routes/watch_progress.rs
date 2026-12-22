@@ -83,6 +83,7 @@ async fn mark_watched(
 
 /// What to mark in a Content, and how.
 #[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = WatchedMark)]
 struct MarkWatchedBody {
     /// Whether to mark it as watched, or as not watched
     is_watched: bool,

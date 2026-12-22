@@ -41,6 +41,8 @@ pub struct ContentWatchProgress {
     /// Episodes
     #[schema(required = true)]
     pub next_media: Option<NextMedia>,
+    /// Whether the User can mark all of it as watched: not a TV Show without a released Episode
+    pub can_mark_watched: bool,
 }
 
 /// The Media of a Content that a User watches next.
@@ -120,7 +122,8 @@ pub async fn progress_by_content(
         progress AS (
             SELECT content_id, count(last_watched_at) > 0 AS is_started,
                 -- Null, rather than true, when nothing is released
-                bool_and(coalesce(is_watched, false)) FILTER (WHERE is_released) AS is_watched
+                bool_and(coalesce(is_watched, false)) FILTER (WHERE is_released) AS is_watched,
+                bool_or(is_released) AS can_mark_watched
             FROM content_media
             GROUP BY content_id
         ),
@@ -147,7 +150,8 @@ pub async fn progress_by_content(
         )
         SELECT c.id, coalesce(p.is_started, false) AS "is_started!",
             coalesce(p.is_watched, false) AS "is_watched!",
-            n.id AS "next_media_id?: MediaId", n.group_number AS "group_number?",
+            coalesce(p.can_mark_watched, false) AS "can_mark_watched!",
+            n.id AS "next_media_id?", n.group_number AS "group_number?",
             n.number_in_group AS "number_in_group?",
             EXISTS (SELECT FROM media_in_library i WHERE i.media_id = n.id) AS "is_in_library!"
         FROM contents c
@@ -157,7 +161,7 @@ pub async fn progress_by_content(
         "#,
         content_ids as &[ContentId],
         user_id as UserId,
-        today().to_sqlx() as jiff_sqlx::Date,
+        today().to_sqlx(),
     )
     .with_operation("SELECT", "watch_progress")
     .fetch_all(db)
@@ -178,7 +182,12 @@ pub async fn progress_by_content(
             number_in_group: row.number_in_group,
             is_in_library: row.is_in_library,
         });
-        (row.id, ContentWatchProgress { status, next_media })
+        let progress = ContentWatchProgress {
+            status,
+            next_media,
+            can_mark_watched: row.can_mark_watched,
+        };
+        (row.id, progress)
     });
     Ok(progress_by_content.collect())
 }
@@ -299,7 +308,7 @@ async fn save_watched(
         content_id as ContentId,
         group_number,
         media_id as Option<MediaId>,
-        today().to_sqlx() as jiff_sqlx::Date,
+        today().to_sqlx(),
     )
     .with_operation("INSERT", "watch_progress")
     .execute(db)

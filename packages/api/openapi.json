@@ -931,7 +931,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MarkWatchedBody"
+                "$ref": "#/components/schemas/WatchedMark"
               }
             }
           },
@@ -9582,9 +9582,14 @@
         "description": "A User's progress in a Content, which its Play button and its poster show.",
         "required": [
           "status",
-          "next_media"
+          "next_media",
+          "can_mark_watched"
         ],
         "properties": {
+          "can_mark_watched": {
+            "type": "boolean",
+            "description": "Whether the User can mark all of it as watched: not a TV Show without a released Episode"
+          },
           "next_media": {
             "oneOf": [
               {
@@ -12256,23 +12261,6 @@
           }
         ],
         "description": "The failures of a request to sign in."
-      },
-      "MarkWatchedBody": {
-        "type": "object",
-        "description": "What to mark in a Content, and how.",
-        "required": [
-          "is_watched",
-          "scope"
-        ],
-        "properties": {
-          "is_watched": {
-            "type": "boolean",
-            "description": "Whether to mark it as watched, or as not watched"
-          },
-          "scope": {
-            "$ref": "#/components/schemas/WatchedScope"
-          }
-        }
       },
       "MarkWatchedRequestError": {
         "oneOf": [
@@ -15150,6 +15138,23 @@
           "in_progress",
           "watched"
         ]
+      },
+      "WatchedMark": {
+        "type": "object",
+        "description": "What to mark in a Content, and how.",
+        "required": [
+          "is_watched",
+          "scope"
+        ],
+        "properties": {
+          "is_watched": {
+            "type": "boolean",
+            "description": "Whether to mark it as watched, or as not watched"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/WatchedScope"
+          }
+        }
       },
       "WatchedScope": {
         "oneOf": [

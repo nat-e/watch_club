@@ -190,21 +190,25 @@ mod mark {
         let ada = support::create_user(&db, "ada").await;
         let chernobyl = create_chernobyl(&db).await;
         let without_episodes = progress(&db, &ada, chernobyl).await;
-        support::add_episodes(&db, chernobyl, &[(1, 1, "1:23:45")]).await;
+        let episodes = support::add_episodes(&db, chernobyl, &[(1, 1, "1:23:45")]).await;
 
         mark(&db, &ada, chernobyl, WatchedScope::All, true).await;
+        let with_an_unreleased_episode = progress(&db, &ada, chernobyl).await;
+        support::set_release_date(&db, episodes[0], &days_from_today(0)).await;
+        let once_released = progress(&db, &ada, chernobyl).await;
 
         assert_eq!(
             without_episodes,
             ContentWatchProgress {
                 status: WatchStatus::NotStarted,
                 next_media: None,
+                can_mark_watched: false,
             }
         );
-        assert_eq!(
-            progress(&db, &ada, chernobyl).await.status,
-            WatchStatus::NotStarted
-        );
+        assert_eq!(with_an_unreleased_episode.status, WatchStatus::NotStarted);
+        assert!(!with_an_unreleased_episode.can_mark_watched);
+        assert_eq!(once_released.status, WatchStatus::NotStarted);
+        assert!(once_released.can_mark_watched);
     }
 
     #[database_test]
@@ -380,6 +384,7 @@ mod next_media {
             ContentWatchProgress {
                 status: WatchStatus::Watched,
                 next_media: None,
+                can_mark_watched: true,
             }
         );
     }
