@@ -12,9 +12,9 @@
 #   - Ex: docker.io/hexpm/elixir:1.20.4-erlang-29.1.2-debian-trixie-20261020-slim
 #
 # renovate: datasource=hexpm-bob depName=elixir
-ARG ELIXIR_VERSION=1.20.4
+ARG ELIXIR_VERSION=1.20.5
 # renovate: datasource=github-tags depName=erlang packageName=erlang/otp versioning=regex:^(?<major>\d+?)\.(?<minor>\d+?)(\.(?<patch>\d+))?$ extractVersion=^OTP-(?<version>\S+)
-ARG OTP_VERSION=29.1.2
+ARG OTP_VERSION=29.2
 # renovate: datasource=docker depName=debian versioning=regex:^trixie-(?<patch>\d{8})-slim$
 ARG DEBIAN_VERSION=trixie-20261020-slim
 # renovate: datasource=docker depName=jdxcode/mise
