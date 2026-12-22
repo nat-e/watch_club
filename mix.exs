@@ -74,7 +74,7 @@ defmodule WatchClub.MixProject do
       {:ash_postgres, "~> 2.0"},
       {:ash_state_machine, "~> 0.2"},
       {:bandit, "~> 1.5"},
-      {:bcrypt_elixir, "~> 3.0"},
+      {:bcrypt_elixir, "~> 4.0"},
       {:cachex, "~> 4.0"},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
