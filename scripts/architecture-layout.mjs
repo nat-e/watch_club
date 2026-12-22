@@ -19,6 +19,22 @@ const ARROWHEAD = 10;
 /** The diagrams laid out on a grid, by the ID of their view */
 const GRID_DIAGRAMS = {index: systemContext, containers, server: serverComponents};
 
+/**
+ * The domains of the server's diagram, from left to right: Sources last, next to the systems it
+ * imports from
+ */
+const DOMAINS = [
+  'contents',
+  'accounts',
+  'conversations',
+  'playlists',
+  'requests',
+  'watchProgress',
+  'library',
+  'playback',
+  'sources',
+];
+
 const model = fileURLToPath(new URL('../docs/architecture/', import.meta.url));
 const layoutsFolder = `${model}.likec4`;
 
@@ -296,22 +312,20 @@ function serverComponents() {
   const serverX = right(providers.bounds) + GROUP_GAP;
   const domainsFrameX = serverX + PADDING;
   const column = i => domainsFrameX + PADDING + i * (WIDTH + columnsGap);
-  // Sources last, next to the systems it imports from
-  const [
-    contents,
-    accounts,
-    conversations,
-    playlists,
-    requests,
-    watchProgress,
-    library,
-    playback,
-    serverSources,
-  ] = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => box(column(i), domainsRow));
+  const domainsById = Object.fromEntries(
+    DOMAINS.map((name, i) => [`watchclub.server.domains.${name}`, box(column(i), domainsRow)]),
+  );
+  const domain = name => domainsById[`watchclub.server.domains.${name}`];
+  const [contents, library, playback, serverSources] = [
+    'contents',
+    'library',
+    'playback',
+    'sources',
+  ].map(domain);
   const domains = {
     x: domainsFrameX,
     y: domainsFrameY,
-    width: 9 * WIDTH + 8 * columnsGap + 2 * PADDING,
+    width: column(DOMAINS.length - 1) + WIDTH + PADDING - domainsFrameX,
     height: domainsRow + HEIGHT + PADDING - domainsFrameY,
   };
   const jobs = box(contents.x, entryRow);
@@ -348,15 +362,7 @@ function serverComponents() {
       'watchclub.server.api': api,
       'watchclub.server.jobs': jobs,
       'watchclub.server.domains': domains,
-      'watchclub.server.domains.contents': contents,
-      'watchclub.server.domains.accounts': accounts,
-      'watchclub.server.domains.conversations': conversations,
-      'watchclub.server.domains.playlists': playlists,
-      'watchclub.server.domains.requests': requests,
-      'watchclub.server.domains.watchProgress': watchProgress,
-      'watchclub.server.domains.library': library,
-      'watchclub.server.domains.playback': playback,
-      'watchclub.server.domains.sources': serverSources,
+      ...domainsById,
       'watchclub.database': database,
       filesystem,
       metadataProviders: providers.bounds,

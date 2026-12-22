@@ -295,7 +295,7 @@ A **User** clears their **Watch Progress** of a **Content**, a season or a **TV 
 - **Mark as Watched** and **Mark as Not Watched** work on any **Content**, in the **Library** or not
 - **Mark as Watched** leaves out the **TV Show Episodes** that aren't released: those without a release date, or with one after today, in UTC. **Mark as Not Watched** clears every one
 - A **TV Show** is **Watched** once all its released **TV Show Episodes** are, one at least, so a new one makes it in progress again. It's in progress once one **TV Show Episode** is **Watched**
-- In a **TV Show**, the **User** watches next the **TV Show Episode** after the one they last marked, in watching order, leaving out those neither released nor in the **Library**. After the last one, or before they mark any, it's the first one
+- In a **TV Show**, the **User** watches next the **TV Show Episode** after the one they last marked, in watching order, leaving out those neither released nor in the **Library**. Of several marked together, such as a season, the last in watching order counts. After the last one, or before they mark any, it's the first one
 - What a **User** watches next depends on their **Watch Progress**, not on what the **Library** has: a missing **TV Show Episode** is never skipped, and marking it as **Watched** moves on to the next
 
 ## Playlists
