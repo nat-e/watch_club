@@ -261,7 +261,7 @@ The **Text Track** a **Media File** starts with, from its **User**'s **User Pref
 ### Rules
 
 - Any **User** can **Play** any **Media** in the **Library**
-- **Play** on a **Movie** or a **Sports Event** plays its **Media**. On a **TV Show**, it plays its first **TV Show Episode** in the **Library**, specials last. Each **TV Show Episode** in the **Library** plays from the **TV Show**'s Episodes
+- **Play** on a **Movie** or a **Sports Event** plays its **Media**. On a **TV Show**, it plays the **TV Show Episode** the **User** watches next. When that one isn't in the **Library**, **Play** names it and stays disabled, rather than skip to a later one. Each **TV Show Episode** in the **Library** plays from the **TV Show**'s Episodes
 - The **Player** plays a **Media**'s **Parts** in order, each once. A **Media File** that holds several **Parts** plays instead of their separate files. Of several copies, the **Player** plays the one that holds the most **Parts**, then the oldest
 - When a **Media File** ends, the **Player** plays the next one, then the next **TV Show Episode** in the **Library** that the **Media**'s **Media Files** didn't hold. After the last, it closes
 - The web **Player**'s previous and next buttons go to the previous and next **Media File**, else to a **TV Show Episode** in the **Library**: next skips the **Episodes** the **Media**'s **Media Files** hold, as the end of a file does, and previous goes to the one just before it
@@ -273,6 +273,30 @@ The **Text Track** a **Media File** starts with, from its **User**'s **User Pref
 - A **Text Track Choice** is a regular **Text Track** when its language and region have one, else an **SDH Text Track**. A picture-based **Text Track**, and one whose language its file leaves out, are never choices
 - The **Preferred Text Track** is the **Text Track Choice** in the **Preferred Subtitle Language**, unless the audio is in one of the **Languages Without Subtitles**. Otherwise, it's the **Forced Text Track** in the **Preferred Subtitle Language**, else the one in the audio's language, else none
 - Of several **Text Track Choices** in that language, such as French and Canadian French, the **Preferred Text Track** is the one in the region of the **User**'s **Locale**, else the one without a region, else the first
+
+## Watch Progress
+
+### Terms
+
+**Watch Progress**:
+What a **User** watched of a **Media**. Each **User** has their own, which nobody else sees.
+
+**Watched**:
+A **Media** that its **User** finished, or a **TV Show** whose released **TV Show Episodes** all are. A **Book** is read rather than watched.
+
+**Mark as Watched**:
+A **User** makes a **Content**, a season or a **TV Show Episode** **Watched** without playing it.
+
+**Mark as Not Watched**:
+A **User** clears their **Watch Progress** of a **Content**, a season or a **TV Show Episode**.
+
+### Rules
+
+- **Mark as Watched** and **Mark as Not Watched** work on any **Content**, in the **Library** or not
+- **Mark as Watched** leaves out the **TV Show Episodes** that aren't released: those without a release date, or with one after today, in UTC. **Mark as Not Watched** clears every one
+- A **TV Show** is **Watched** once all its released **TV Show Episodes** are, one at least, so a new one makes it in progress again. It's in progress once one **TV Show Episode** is **Watched**
+- In a **TV Show**, the **User** watches next the **TV Show Episode** after the one they last marked, in watching order, leaving out those neither released nor in the **Library**. After the last one, or before they mark any, it's the first one
+- What a **User** watches next depends on their **Watch Progress**, not on what the **Library** has: a missing **TV Show Episode** is never skipped, and marking it as **Watched** moves on to the next
 
 ## Playlists
 
