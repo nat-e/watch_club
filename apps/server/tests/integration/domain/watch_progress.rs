@@ -19,6 +19,8 @@ use watch_club_test_macros::database_test;
 
 use crate::support;
 
+mod continue_watching;
+
 /// Saves Chernobyl, a TV Show without Episodes, and returns its ID.
 async fn create_chernobyl(db: &Pool) -> ContentId {
     support::create_content(db, ContentType::TvShow, "87108", "Chernobyl", None).await

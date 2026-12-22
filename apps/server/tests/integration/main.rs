@@ -113,6 +113,7 @@ mod routes {
         mod list;
     }
     mod watch_progress {
+        mod continue_watching;
         mod get;
         mod mark;
     }
