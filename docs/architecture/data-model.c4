@@ -302,12 +302,25 @@ model {
 
     // Watch Progress
     watch_progress = table 'watch_progress' {
-      metadata { domain 'watch_progress' doc 'What a User watched of a Media, none when they haven\'t started it' }
+      metadata { domain 'watch_progress' doc 'What a User watched of a Media and where they stopped, none when they haven\'t started it' }
       user_id = column 'user_id' { metadata { type 'uuid, primary key, foreign key' } }
       media_id = column 'media_id' { metadata { type 'uuid, primary key, foreign key' } }
-      is_watched = column 'is_watched' { metadata { type 'boolean' doc 'always true' } }
+      is_watched = column 'is_watched' { metadata { type 'boolean' doc 'stays true while they play it again' } }
       last_watched_at = column 'last_watched_at' {
-        metadata { type 'timestamptz' doc 'when the User last marked it, which says what they watch next' }
+        metadata { type 'timestamptz' doc 'when the User last played or marked it, which says what they watch next' }
+      }
+      position = column 'position' {
+        metadata { type 'interval' doc 'through all its Media Files, none once they finished it' }
+      }
+      duration = column 'duration' { metadata { type 'interval' doc 'of all those Media Files' } }
+      resume_part_number = column 'resume_part_number' {
+        metadata { type 'integer' doc 'the first Part of the Media File they stopped in' }
+      }
+      resume_position = column 'resume_position' {
+        metadata { type 'interval' doc 'in that Media File' }
+      }
+      last_media_file_id = column 'last_media_file_id' {
+        metadata { type 'uuid, foreign key' doc 'the last one played, none once it\'s gone' }
       }
     }
 
@@ -485,6 +498,7 @@ model {
   watchclub.database.audio_tracks.media_file_id -> watchclub.database.media_files.id
   watchclub.database.watch_progress.user_id -> watchclub.database.users.id
   watchclub.database.watch_progress.media_id -> watchclub.database.media.id
+  watchclub.database.watch_progress.last_media_file_id -> watchclub.database.media_files.id
   watchclub.database.conversations.content_id -> watchclub.database.contents.id
   watchclub.database.participants.conversation_id -> watchclub.database.conversations.id
   watchclub.database.participants.user_id -> watchclub.database.users.id

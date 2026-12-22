@@ -1,6 +1,6 @@
 # Watch Progress
 
-Watch Progress keeps what each User watched, and works out what they watch next. It saves one row per User and Media, and a Content's progress is worked out when it's read, so a TV Show's follows the Episodes that come out. The [glossary](../glossary.md#watch-progress) has its terms and rules.
+Watch Progress keeps what each User watched and where they stopped, and works out what they watch next. It saves one row per User and Media, and a Content's progress is worked out when it's read, so a TV Show's follows the Episodes that come out. The [glossary](../glossary.md#watch-progress) has its terms and rules.
 
 ## Mark as watched
 
@@ -24,6 +24,30 @@ sequenceDiagram
   Other->>Server: GET the Content's play state, and its Episodes' progress
 ```
 
+## Save a position
+
+The Player's app reports where the User is in a Media File every 10 seconds of video, and when they pause, jump, leave or hide the app. [Playback](playback.md) knows which Media the file holds and which files play before it, so it turns that into a position in each Media, and Watch Progress saves it. From 90%, the Media is watched and its position clears. The User's other devices only hear when it starts, passes 10% or is watched. Leaving the Player reloads the Content's progress once the last report is saved.
+
+```mermaid
+sequenceDiagram
+  actor User
+  participant App as Web or mobile app
+  participant Server
+  participant Database
+  participant Other as The User's other devices
+
+  User->>App: watches a video
+  loop every 10 seconds of video, and when they stop
+    App->>Server: PUT /api/media-files/{media_file_id}/position
+    Server->>Database: reads the Media the file holds, and their Media Files
+    Server->>Database: saves the position in each Media
+    Server-->>App: done
+  end
+  Server-)Other: a change, when it starts, passes 10% or is watched
+  User->>App: leaves the Player
+  App->>Server: GET the Content's play state, and its Episodes' progress
+```
+
 ## Play what comes next
 
 One call gives the buttons and the posters of a screen all they show: the play state of each Content. It puts two answers side by side, from domains that don't know each other. [Requests](requests.md) says whether the Content is in the Library or can be requested, and Watch Progress how far the User got, and which Media they watch next. When that Media isn't in the Library, Play stays disabled and names it.
@@ -38,8 +62,8 @@ sequenceDiagram
   User->>App: opens a TV Show's page
   App->>Server: GET /api/contents/play-state, for the Contents on the screen
   Server->>Database: reads whether each is in the Library, and the Content Requests the User follows
-  Server->>Database: reads what the User watched of each, and finds the Media after the last they marked
-  Server-->>App: in the Library, in progress, and S01E04 next, which is in the Library
-  User->>App: presses Play S01E04
+  Server->>Database: reads what the User watched of each, and finds the last Media they played or marked, or the one after it
+  Server-->>App: in the Library, in progress, and S01E04 next, which they stopped in the middle of
+  User->>App: presses Resume S01E04
   App->>Server: GET /api/media/{media_id}/playback
 ```
