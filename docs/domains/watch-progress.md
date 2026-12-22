@@ -26,7 +26,7 @@ sequenceDiagram
 
 ## Save a position
 
-The Player's app reports where the User is in a Media File every 10 seconds of video, and when they pause, jump, leave or hide the app. [Playback](playback.md) knows which Media the file holds and which files play before it, so it turns that into a position in each Media, and Watch Progress saves it. From 90%, the Media is watched and its position clears. The User's other devices only hear when it starts, passes 10% or is watched. Leaving the Player reloads the Content's progress once the last report is saved.
+The Player's app reports where the User is in a Media File every 10 seconds of video, so also after a jump of as much, and when they pause, leave or hide the app. [Playback](playback.md) knows which Media the file holds and which files play before it, so it turns that into a position in each Media, and Watch Progress saves it. From 90%, the Media is watched and its position clears. The User's other devices only hear when it starts, passes 10% or is watched. Leaving the Player reloads the Content's progress once the last report is saved.
 
 ```mermaid
 sequenceDiagram
@@ -37,7 +37,7 @@ sequenceDiagram
   participant Other as The User's other devices
 
   User->>App: watches a video
-  loop every 10 seconds of video, and when they stop
+  loop every 10 seconds of video, and when they pause, leave or hide the app
     App->>Server: PUT /api/media-files/{media_file_id}/position
     Server->>Database: reads the Media the file holds, and their Media Files
     Server->>Database: saves the position in each Media
