@@ -1,4 +1,10 @@
-import type {Playback, PlaybackEpisode, PlaybackMediaFile, PlaybackPart} from '@watchclub/api';
+import type {
+  Playback,
+  PlaybackEpisode,
+  PlaybackMediaFile,
+  PlaybackPart,
+  PlaybackStart,
+} from '@watchclub/api';
 import {describe, expect, it} from 'vitest';
 import {playbackStep} from '../../src/playback/player';
 
@@ -8,6 +14,7 @@ import {playbackStep} from '../../src/playback/player';
  */
 function episodePlayback(options: {
   files?: PlaybackPart[][];
+  start?: PlaybackStart;
   previousEpisode?: PlaybackEpisode;
   nextEpisode?: PlaybackEpisode;
 }): Playback {
@@ -16,6 +23,7 @@ function episodePlayback(options: {
     content: {id: 'content', content_type: 'tv_show', external_id: '1668', title: 'Friends'},
     media: {id: 'media', title: 'The One', group_number: 6, number_in_group: 15},
     media_files: mediaFiles(options.files ?? [[part(1)]]),
+    start: options.start ?? null,
     previous_episode: options.previousEpisode ?? null,
     next_episode: options.nextEpisode ?? null,
     // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
@@ -29,6 +37,7 @@ function moviePlayback(files: PlaybackPart[][]): Playback {
     content: {id: 'content', content_type: 'movie', external_id: '550', title: 'Fight Club'},
     media: {id: 'media', title: null, group_number: null, number_in_group: null},
     media_files: mediaFiles(files),
+    start: null,
     previous_episode: null,
     next_episode: null,
     // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
@@ -90,8 +99,8 @@ describe('playbackStep', () => {
     const episode = episodePlayback({
       files: [[part(1)], [part(2)]],
       // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
-      previousEpisode: {id: 'before', group_number: 6, number_in_group: 14},
-      nextEpisode: {id: 'after', group_number: 6, number_in_group: 16},
+      previousEpisode: {id: 'before', group_number: 6, number_in_group: 14, is_in_library: true},
+      nextEpisode: {id: 'after', group_number: 6, number_in_group: 16, is_in_library: true},
       // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
     });
 
@@ -105,6 +114,32 @@ describe('playbackStep', () => {
       mediaId: 'before',
       name: 'S06E14',
     });
+  });
+
+  it('stops before a TV Show Episode that is missing from the Library', () => {
+    const episode = episodePlayback({
+      // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+      nextEpisode: {id: 'after', group_number: 6, number_in_group: 16, is_in_library: false},
+    });
+
+    expect(playbackStep(episode, null, namePart)?.next).toEqual({
+      kind: 'missingEpisode',
+      name: 'S06E16',
+    });
+  });
+
+  it('starts where the User stopped, until they move to a Media File', () => {
+    const episode = episodePlayback({
+      files: [[part(1)], [part(2)]],
+      // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+      start: {media_file_id: 'file-1', position_seconds: 1800},
+    });
+
+    const opened = playbackStep(episode, null, namePart);
+    expect(opened?.mediaFile.media_file_id).toBe('file-1');
+    expect(opened?.startAt).toBe(1800);
+    // Back to the file they resumed, after another one
+    expect(playbackStep(episode, 'file-1', namePart)?.startAt).toBe(0);
   });
 
   it('has no move at the ends of the Library', () => {

@@ -17,6 +17,7 @@ import {
   usePlaylistName,
   useSharedWith,
 } from '@watchclub/core/playlists/words';
+import {useContentWatchedPercent} from '@watchclub/core/watch-progress/watch-progress';
 import {
   ClapperboardIcon,
   EllipsisIcon,
@@ -33,6 +34,7 @@ import {Trans, useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
 import {contentLink} from '@/components/contents/content-page';
 import {Poster} from '@/components/contents/poster';
+import {WatchedPercentBar} from '@/components/contents/watched-percent-bar';
 import {UserAvatar, UserAvatars} from '@/components/conversations/people';
 import {DeleteDialog} from '@/components/delete-dialog';
 import {LoadMore} from '@/components/load-more';
@@ -429,8 +431,8 @@ function PlaylistContents({
 }
 
 /**
- * A Content in the Playlist, as in the Phoenix app: its poster and title, which open its page, its
- * year and type, and a menu to remove it for the Users who can. Once the Playlist is shared, who
+ * A Content in the Playlist, as in the Phoenix app: its poster, with how far the User got, and its
+ * title, which open its page, its year and type, and a menu to remove it for the Users who can. Once the Playlist is shared, who
  * added it, under the title.
  */
 function PlaylistItemRow({
@@ -445,14 +447,18 @@ function PlaylistItemRow({
   const formatContentDetails = useFormatPlaylistContentDetails();
   const addedBy = useAddedBy();
   const {content} = item;
+  const watched = useContentWatchedPercent(content.id);
   const isShared = playlist.shared_with.length > 0;
 
   return (
     <li className="flex items-start gap-group py-group">
-      {/* Out of the keyboard's way and hidden from screen readers: the title opens the same page */}
-      <Link {...contentLink(content)} tabIndex={-1} aria-hidden="true" className="shrink-0">
-        <Poster image={content.poster} width={80} className="w-20" />
-      </Link>
+      <div className="relative shrink-0 overflow-hidden rounded-lg">
+        {/* Out of the keyboard's way and hidden from screen readers: the title opens the same page */}
+        <Link {...contentLink(content)} tabIndex={-1} aria-hidden="true">
+          <Poster image={content.poster} width={80} className="w-20" />
+        </Link>
+        {watched && <WatchedPercentBar watched={watched} />}
+      </div>
       <div className="flex min-w-0 flex-1 flex-col gap-related self-stretch">
         <div className="flex min-w-0 items-start gap-related">
           <div className="flex min-w-0 flex-1 flex-col">

@@ -8,18 +8,19 @@ import {
   useStreamRetry,
 } from '@watchclub/core/playback/player';
 import {duplicateQualityIndices} from '@watchclub/core/playback/qualities';
+import {usePositionReporter} from '@watchclub/core/watch-progress/position-reporter';
 import {cn} from 'cn';
 import Hls from 'hls.js';
 import * as icons from 'lucide-react';
-import {type ReactNode, useEffect, useState} from 'react';
+import {type ReactNode, useEffect, useId, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {PLAYER_ICON_BUTTON_CLASS, PlayerTopBarActions} from '@/components/playback/menus';
 import {SeekBar} from '@/components/playback/seek-bar';
 import {Button} from '@/components/ui/button';
 
 /**
- * The Player, where a User watches a Media: full-viewport HLS video, Phoenix-style auto-hiding
- * controls with Quality, Audio, and Subtitles menus, keyboard shortcuts, and previous/next
+ * The Player, where a User watches a Media from where they stopped: full-viewport HLS video,
+ * Phoenix-style auto-hiding controls with Quality, Audio, and Subtitles menus, keyboard shortcuts, and previous/next
  * Episode or Part navigation. When an error stops playback, it reloads the stream once from where
  * it stopped, then shows the error.
  */
@@ -42,7 +43,10 @@ export function Player({
         // A new player for each Media File, which starts it on its own tracks
         <Stream
           key={playback.stream.mediaFileId}
+          contentId={playback.stream.contentId}
+          mediaFileId={playback.stream.mediaFileId}
           streamUrl={playback.stream.url}
+          startAt={playback.stream.startAt}
           title={playback.title}
           subtitle={playback.subtitle}
           previous={playback.previous}
@@ -74,10 +78,13 @@ export function Player({
 
 /**
  * The video stream and its Phoenix-style Video.js player: handles hls.js quality deduplication,
- * gestures, document hotkeys, buffering spinner, and retry-once-on-error.
+ * gestures, document hotkeys, buffering spinner, retry-once-on-error, and saving how far the User is.
  */
 function Stream({
+  contentId,
+  mediaFileId,
   streamUrl,
+  startAt,
   title,
   subtitle,
   previous,
@@ -85,7 +92,11 @@ function Stream({
   onClose,
   onEnded,
 }: {
+  contentId: string;
+  mediaFileId: string;
   streamUrl: string;
+  /** The second it starts at */
+  startAt: number;
   title: string;
   subtitle: string | null;
   previous?: PlaybackMove;
@@ -95,9 +106,23 @@ function Stream({
 }) {
   const {i18n} = useTranslation();
   // A reload plays the same stream again from where it stopped, with a new player
-  const retry = useStreamRetry();
+  const retry = useStreamRetry(startAt);
+  const reporter = usePositionReporter({contentId, mediaFileId, startAt});
   const [adapter, setAdapter] = useState<HlsJsAdapter | null>(null);
   const renditionUrlsById = useStreamQualities(adapter);
+
+  // The last moment a browser tells the page about, whether its tab closes or another one shows
+  useEffect(() => {
+    const reportWhenHidden = () => {
+      if (document.visibilityState === 'hidden') {
+        reporter.report();
+      }
+    };
+    document.addEventListener('visibilitychange', reportWhenHidden);
+    return () => {
+      document.removeEventListener('visibilitychange', reportWhenHidden);
+    };
+  }, [reporter]);
 
   if (retry.errorMessage !== null) {
     // Replaces VideoPlayer so the Back button stays clickable and document hotkeys unmount
@@ -128,14 +153,20 @@ function Stream({
               playsInline
               className="absolute inset-0 block size-full object-contain"
               onTimeUpdate={event => {
-                retry.handleProgress(event.currentTarget.currentTime);
+                const {currentTime} = event.currentTarget;
+                retry.handleProgress(currentTime);
+                reporter.handleProgress(currentTime);
               }}
+              onPause={reporter.report}
               onLoadedMetadata={event => {
                 if (retry.resumeAt > 0) {
                   event.currentTarget.currentTime = retry.resumeAt;
                 }
               }}
-              onEnded={onEnded}
+              onEnded={event => {
+                reporter.handleEnded(event.currentTarget.duration);
+                onEnded();
+              }}
             />
 
             <videojs.Gesture type="tap" action="togglePaused" pointer="mouse" />
@@ -282,8 +313,6 @@ function PlayerControls({
   renditionUrlsById: ReadonlyMap<string, string>;
   onClose: () => void;
 }) {
-  const {t} = useTranslation('web');
-
   return (
     <videojs.Controls.Root>
       <videojs.Controls.Group className="group/controls pointer-events-none absolute inset-0 z-30 flex flex-col justify-between bg-linear-to-t from-black/80 via-transparent to-black/80 opacity-0 transition-opacity has-focus-visible:opacity-100 data-visible:opacity-100">
@@ -334,15 +363,11 @@ function PlayerControls({
 
           <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-related">
             {previous !== undefined ? (
-              <Button
-                variant="secondary"
-                onClick={previous.play}
-                aria-label={t($ => $.web.player.playTarget, {name: previous.name})}
-                className="col-start-1 min-w-0 max-w-full justify-self-start"
-              >
-                <icons.SkipBackIcon />
-                <span className="truncate">{previous.name}</span>
-              </Button>
+              <MoveButton
+                move={previous}
+                icon={<icons.SkipBackIcon />}
+                className="col-start-1 justify-self-start"
+              />
             ) : null}
 
             <div className="col-start-2 flex items-center gap-tight text-sm text-white/90 tabular-nums has-data-unavailable:invisible">
@@ -352,20 +377,61 @@ function PlayerControls({
             </div>
 
             {next !== undefined ? (
-              <Button
-                variant="secondary"
-                onClick={next.play}
-                aria-label={t($ => $.web.player.playTarget, {name: next.name})}
-                className="col-start-3 min-w-0 max-w-full justify-self-end"
-              >
-                <icons.SkipForwardIcon />
-                <span className="truncate">{next.name}</span>
-              </Button>
+              <MoveButton
+                move={next}
+                icon={<icons.SkipForwardIcon />}
+                className="col-start-3 justify-self-end"
+              />
             ) : null}
           </div>
         </footer>
       </videojs.Controls.Group>
     </videojs.Controls.Root>
+  );
+}
+
+/**
+ * The button that moves to the previous or next Media File or TV Show Episode. It's disabled while
+ * that Episode isn't in the Library, which its tooltip says.
+ */
+function MoveButton({
+  move,
+  icon,
+  className,
+}: {
+  move: PlaybackMove;
+  icon: ReactNode;
+  className: string;
+}) {
+  const {t} = useTranslation('web');
+  const messageId = useId();
+  const {name, play, missingEpisodeMessage} = move;
+
+  return (
+    // It has the tooltip, as a disabled button gets no pointer
+    <span
+      title={missingEpisodeMessage ?? undefined}
+      className={cn('flex min-w-0 max-w-full', className)}
+    >
+      <Button
+        variant="secondary"
+        disabled={play === null}
+        onClick={() => {
+          play?.();
+        }}
+        aria-label={t($ => $.web.player.playTarget, {name})}
+        aria-describedby={missingEpisodeMessage === null ? undefined : messageId}
+        className="min-w-0 max-w-full"
+      >
+        {icon}
+        <span className="truncate">{name}</span>
+      </Button>
+      {missingEpisodeMessage !== null && (
+        <span id={messageId} className="sr-only">
+          {missingEpisodeMessage}
+        </span>
+      )}
+    </span>
   );
 }
 

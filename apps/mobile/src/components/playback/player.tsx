@@ -1,12 +1,13 @@
 import {usePlayerPlayback, useStreamRetry} from '@watchclub/core/playback/player';
+import {usePositionReporter} from '@watchclub/core/watch-progress/position-reporter';
 import {useEventListener} from 'expo';
 import {useVideoPlayer, VideoView} from 'expo-video';
 import {useEffect, useRef} from 'react';
 import {useTranslation} from 'react-i18next';
-import {ActivityIndicator, Text, View} from 'react-native';
+import {ActivityIndicator, AppState, Text, View} from 'react-native';
 
 /**
- * The Player, where a User watches a Media: the video with the phone's or the TV's own controls,
+ * The Player, where a User watches a Media from where they stopped: the video with the phone's or the TV's own controls,
  * which hold its audio and subtitle menus. When an error stops it, it reloads the stream once from
  * where it stopped, then shows the error.
  */
@@ -29,7 +30,10 @@ export function Player({
       // A new player for each Media File, which starts it on its own tracks
       <Stream
         key={playback.stream.mediaFileId}
+        contentId={playback.stream.contentId}
+        mediaFileId={playback.stream.mediaFileId}
         streamUrl={playback.stream.url}
+        startAt={playback.stream.startAt}
         onEnded={playback.handleMediaFileEnded}
       />
     );
@@ -46,13 +50,31 @@ export function Player({
   );
 }
 
-/** The video itself, which expo-video plays from the Media File's master playlist. */
-function Stream({streamUrl, onEnded}: {streamUrl: string; onEnded: () => void}) {
-  const retry = useStreamRetry();
+/**
+ * The video itself, which expo-video plays from the Media File's master playlist, and which saves
+ * how far the User is.
+ */
+function Stream({
+  contentId,
+  mediaFileId,
+  streamUrl,
+  startAt,
+  onEnded,
+}: {
+  contentId: string;
+  mediaFileId: string;
+  streamUrl: string;
+  /** The second it starts at */
+  startAt: number;
+  onEnded: () => void;
+}) {
+  const retry = useStreamRetry(startAt);
+  const reporter = usePositionReporter({contentId, mediaFileId, startAt});
 
   const player = useVideoPlayer(streamUrl, video => {
     // Says where the video is every second, which it only does when asked for an interval
     video.timeUpdateEventInterval = 1;
+    video.currentTime = startAt;
     video.play();
   });
 
@@ -77,9 +99,32 @@ function Stream({streamUrl, onEnded}: {streamUrl: string; onEnded: () => void}) 
 
   useEventListener(player, 'timeUpdate', ({currentTime}) => {
     retry.handleProgress(currentTime);
+    reporter.handleProgress(currentTime);
   });
 
-  useEventListener(player, 'playToEnd', onEnded);
+  useEventListener(player, 'playingChange', ({isPlaying}) => {
+    if (!isPlaying) {
+      reporter.report();
+    }
+  });
+
+  // The system can end a hidden app without telling it
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state !== 'active') {
+        reporter.report();
+      }
+    });
+    return () => {
+      subscription.remove();
+    };
+  }, [reporter]);
+
+  useEventListener(player, 'playToEnd', () => {
+    // The last `timeUpdate` can come before the end
+    reporter.handleEnded(player.duration);
+    onEnded();
+  });
 
   // A reload plays the stream again from where it stopped, which an error gets one of
   useEffect(() => {

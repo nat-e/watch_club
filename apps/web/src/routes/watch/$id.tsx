@@ -1,6 +1,5 @@
 import {createFileRoute, redirect, useNavigate, useRouter} from '@tanstack/react-router';
 import {currentUserQuery} from '@watchclub/core/accounts/current-user';
-import {playbackQuery} from '@watchclub/core/playback/player';
 import {Player} from '@/components/playback/player';
 
 /** The Player's page, which fills the window: no sidebar, no bar. */
@@ -12,8 +11,8 @@ export const Route = createFileRoute('/watch/$id')({
       throw redirect({to: '/sign-in', search: {return_to: location.href}});
     }
   },
-  // Prefetched rather than awaited: the Player shows its own message when the Playback fails
-  loader: ({context, params}) => context.queryClient.prefetchQuery(playbackQuery(params.id)),
+  // No loader: the Player reads what to play once it opens. A loader also runs when the User hovers
+  // Play, and the position it reads would be old by the time they press it
   component: Watch,
 });
 

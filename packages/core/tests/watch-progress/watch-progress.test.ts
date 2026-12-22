@@ -20,7 +20,7 @@ client.setConfig({baseUrl: 'https://watchclub.example.com'});
 
 const ALL: WatchedScope = {kind: 'all'};
 // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
-const WATCHED: MediaWatchProgress = {is_watched: true};
+const WATCHED: MediaWatchProgress = {is_watched: true, percent: null};
 const ALICE: CurrentUser = {
   id: '0190c0de-0000-7000-8000-000000000001',
   is_instance_administrator: false,
