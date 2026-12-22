@@ -75,20 +75,8 @@ async fn answers_not_found_for_a_file_that_plays_no_media(db: PgPool) {
     let book =
         support::create_content(&db, ContentType::Book, "900002", "Example Book", None).await;
     let ebook = support::media_ids(&db, book).await[0];
-    let ebook_file = support::create_media_file(&db, source_id, "Example Book.epub").await;
+    let ebook_file = support::create_ebook_file(&db, source_id, "Example Book.epub").await;
     support::hold_part(&db, ebook_file, ebook, 1).await;
-    // An ebook isn't read, so its file has none of what a video's has
-    sqlx::query!(
-        r#"
-        UPDATE media_files
-        SET duration = NULL, bit_rate = NULL, keyframe_times = NULL, keyframe_bytes = NULL
-        WHERE id = $1::text::uuid
-        "#,
-        ebook_file.to_string(),
-    )
-    .execute(&db)
-    .await
-    .unwrap();
     let mut browser = Client::new(&db).await;
     browser.sign_in(&ada).await;
 

@@ -425,6 +425,23 @@ pub async fn create_media_file(db: &Pool, source_id: SourceId, path: &str) -> Me
     .unwrap()
 }
 
+/// Saves an Unmatched ebook of the Source at the path, which has none of what a video's Media File
+/// has, and returns its ID.
+pub async fn create_ebook_file(db: &Pool, source_id: SourceId, path: &str) -> MediaFileId {
+    sqlx::query_scalar!(
+        r#"
+        INSERT INTO media_files (source_id, path, size, modified_at, changed_at, format)
+        VALUES ($1, $2, 1000000, now(), now(), 'epub')
+        RETURNING id AS "id: MediaFileId"
+        "#,
+        source_id as SourceId,
+        path,
+    )
+    .fetch_one(db)
+    .await
+    .unwrap()
+}
+
 /// Makes the Media File hold the Part with this number of the Media, which it creates unless it
 /// exists.
 pub async fn hold_part(db: &Pool, media_file_id: MediaFileId, media_id: MediaId, number: i32) {

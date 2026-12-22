@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT p.media_id, f.id AS \"media_file_id: MediaFileId\",\n            extract(epoch FROM f.duration)::float8 AS \"duration_seconds!\",\n            p.number AS part_number, p.name AS part_name\n        FROM media_parts p\n        JOIN media_file_parts fp ON fp.media_part_id = p.id\n        JOIN media_files f ON f.id = fp.media_file_id\n        WHERE p.media_id = $1 AND f.duration IS NOT NULL\n        ",
+  "query": "\n        SELECT p.media_id, f.id AS \"media_file_id: MediaFileId\",\n            extract(epoch FROM f.duration)::float8 AS \"duration_seconds!\",\n            p.number AS part_number, p.name AS part_name\n        FROM media_parts p\n        JOIN media_file_parts fp ON fp.media_part_id = p.id\n        JOIN media_files f ON f.id = fp.media_file_id\n        WHERE p.media_id = ANY($1) AND f.duration IS NOT NULL\n        ",
   "describe": {
     "columns": [
       {
@@ -56,7 +56,7 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "UuidArray"
       ]
     },
     "nullable": [
@@ -67,5 +67,5 @@
       true
     ]
   },
-  "hash": "547b0572eede33625655a4fa5121dacb975154cedebcad154366429ab8d5cee5"
+  "hash": "2a83755d8483a8ae526b798c1a3f1c5ff7281a1b0c2d3466a6616824f06faaa9"
 }
