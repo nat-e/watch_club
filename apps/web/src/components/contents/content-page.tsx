@@ -11,7 +11,7 @@ import {
   useCreditRole,
   useGenreNames,
 } from '@watchclub/core/contents/content';
-import {useMarkWatched} from '@watchclub/core/watch-progress/watch-progress';
+import {useMarkContentWatched} from '@watchclub/core/watch-progress/watch-progress';
 import {cn} from 'cn';
 import {
   ArrowLeftIcon,
@@ -378,13 +378,9 @@ function Overview({
  */
 function Actions({content}: {content: Content}) {
   const {t} = useTranslation('core');
-  const {isWatched, label, actionLabel, toggle} = useMarkWatched(
-    content,
-    {kind: 'all'},
-    message => {
-      toast.error(message);
-    },
-  );
+  const {isWatched, label, actionLabel, toggle} = useMarkContentWatched(content, message => {
+    toast.error(message);
+  });
   return (
     <div className="flex flex-col gap-4 @3xl:flex-row @3xl:flex-wrap @3xl:items-start @3xl:gap-x-6">
       <span className="flex w-full @max-3xl:mx-auto @max-3xl:max-w-sm @3xl:w-auto @3xl:min-w-64">

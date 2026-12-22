@@ -88,7 +88,9 @@ export function PosterCard({
   const {t} = useTranslation('core');
   const newBadgeId = useId();
   const watchBadgeId = useId();
-  const badgeIds = [isNew && newBadgeId, watchBadge && watchBadgeId].filter(id => id);
+  const badgeIds = [isNew ? newBadgeId : null, watchBadge ? watchBadgeId : null].filter(
+    id => id !== null,
+  );
   const {isRevealed, reveal} = useTapToReveal();
 
   return (

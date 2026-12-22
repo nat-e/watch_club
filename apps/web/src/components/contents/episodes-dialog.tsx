@@ -3,7 +3,10 @@ import {RadioGroup} from '@base-ui/react/radio-group';
 import {Link} from '@tanstack/react-router';
 import type {Content, Media} from '@watchclub/api';
 import {type MediaGroup, useEpisodeDetails, useEpisodes} from '@watchclub/core/contents/media';
-import {useMarkWatched} from '@watchclub/core/watch-progress/watch-progress';
+import {
+  useMarkEpisodeWatched,
+  useMarkSeasonWatched,
+} from '@watchclub/core/watch-progress/watch-progress';
 import {cn} from 'cn';
 import {ImageIcon, ListVideoIcon, PlayIcon, TriangleAlertIcon} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
@@ -43,7 +46,7 @@ export function EpisodesDialog({content}: {content: Content}) {
         </DialogHeader>
         {/* Only the Episodes scroll, under the title. A container for the rows' breakpoints */}
         <div className="@container flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-page pb-6">
-          <Episodes content={content} />
+          <Episodes tvShowId={content.id} />
         </div>
       </DialogContent>
     </Dialog>
@@ -51,9 +54,9 @@ export function EpisodesDialog({content}: {content: Content}) {
 }
 
 /** The TV Show's Episodes of the season the User picks, the first one at first. */
-function Episodes({content}: {content: Content}) {
+function Episodes({tvShowId}: {tvShowId: string}) {
   const {t} = useTranslation('core');
-  const {status, seasons, season, pickSeason, retry} = useEpisodes(content.id);
+  const {status, seasons, season, pickSeason, retry} = useEpisodes(tvShowId);
 
   if (status === 'loading') {
     return <EpisodesSkeleton />;
@@ -104,23 +107,22 @@ function Episodes({content}: {content: Content}) {
         ) : (
           <span className="text-sm font-semibold">{seasonName(season.number)}</span>
         )}
-        <SeasonCheck content={content} season={season} />
+        <SeasonCheck tvShowId={tvShowId} season={season} />
       </div>
       <ol className="flex flex-col">
         {season.media.map(episode => (
-          <EpisodeRow key={episode.id} content={content} episode={episode} />
+          <EpisodeRow key={episode.id} tvShowId={tvShowId} episode={episode} />
         ))}
       </ol>
     </>
   );
 }
 
-/** Marks the season as watched or not. Disabled while none of its Episodes is out. */
-function SeasonCheck({content, season}: {content: Content; season: MediaGroup}) {
-  const {isWatched, label, actionLabel, toggle} = useMarkWatched(
-    content,
-    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-    {kind: 'group', group_number: season.number},
+/** The check that marks the season as watched or not, disabled while none of its Episodes is out. */
+function SeasonCheck({tvShowId, season}: {tvShowId: string; season: MediaGroup}) {
+  const {isWatched, label, actionLabel, toggle} = useMarkSeasonWatched(
+    tvShowId,
+    season,
     message => {
       toast.error(message);
     },
@@ -144,14 +146,11 @@ function SeasonCheck({content, season}: {content: Content; season: MediaGroup}) 
   );
 }
 
-/** Marks the Episode as watched or not. */
-function EpisodeCheck({content, episode}: {content: Content; episode: Media}) {
-  const {t} = useTranslation('core');
-  const {number} = useEpisodeDetails(episode);
-  const {isWatched, actionLabel, toggle} = useMarkWatched(
-    content,
-    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-    {kind: 'media', media_id: episode.id},
+/** The check that marks the Episode as watched or not. */
+function EpisodeCheck({tvShowId, episode}: {tvShowId: string; episode: Media}) {
+  const {isWatched, label, actionLabel, toggle} = useMarkEpisodeWatched(
+    tvShowId,
+    episode,
     message => {
       toast.error(message);
     },
@@ -162,7 +161,7 @@ function EpisodeCheck({content, episode}: {content: Content; episode: Media}) {
       size="icon"
       title={actionLabel}
       aria-pressed={isWatched}
-      aria-label={t($ => $.core.episodes.watchedEpisode, {number})}
+      aria-label={label}
       disabled={toggle === null}
       onClick={() => {
         toggle?.();
@@ -178,7 +177,7 @@ function EpisodeCheck({content, episode}: {content: Content; episode: Media}) {
  * when it comes out, and the watched check once it's out. The still is grey before it comes out.
  * Its overview would crowd the list.
  */
-function EpisodeRow({content, episode}: {content: Content; episode: Media}) {
+function EpisodeRow({tvShowId, episode}: {tvShowId: string; episode: Media}) {
   const {t} = useTranslation('core');
   const details = useEpisodeDetails(episode);
   // The labels name the Episode by its number in its season, as its row shows it
@@ -228,7 +227,7 @@ function EpisodeRow({content, episode}: {content: Content; episode: Media}) {
       </div>
       {/* Its place stays, so the rows' texts line up */}
       {details.isOut ? (
-        <EpisodeCheck content={content} episode={episode} />
+        <EpisodeCheck tvShowId={tvShowId} episode={episode} />
       ) : (
         <span className="size-9 shrink-0" />
       )}

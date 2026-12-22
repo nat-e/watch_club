@@ -9,7 +9,7 @@ export default function TvShowEpisodes() {
   return (
     <>
       <Stack.Screen options={{title}} />
-      <Episodes contentId={contentId} />
+      <Episodes tvShowId={contentId} />
     </>
   );
 }

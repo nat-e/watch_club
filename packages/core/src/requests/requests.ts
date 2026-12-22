@@ -100,7 +100,7 @@ export interface PlayOffer {
    * instead, and for an Episode that isn't in the Library, so the button shows as disabled.
    */
   mediaId: string | null;
-  /** Why Play can't open the Episode the User watches next, or null when it can */
+  /** The reason Play can't open the Episode the User watches next, or null when it can */
   missingEpisodeMessage: string | null;
 }
 

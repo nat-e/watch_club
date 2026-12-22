@@ -14,7 +14,8 @@ import {
 } from '@tanstack/react-query';
 import * as api from '@watchclub/api';
 import {useTranslation} from 'react-i18next';
-import {isReleased, mediaQuery} from '../contents/media';
+import {currentUserQuery, useCurrentUser} from '../accounts/current-user';
+import {isReleased, type MediaGroup, useEpisodeDetails} from '../contents/media';
 import {playStateQuery} from '../contents/play-state';
 
 /**
@@ -34,24 +35,33 @@ export function queryKeysShowingWatchProgress(contentId: string): QueryKey[] {
   return [playStateQuery(contentId).queryKey, mediaWatchProgressQuery(contentId).queryKey];
 }
 
-/** Marks what a scope names in a Content as watched, or as not watched. */
+/** A mark that makes what a scope names in a Content watched, or not watched. */
 export interface WatchedMark {
   scope: api.WatchedScope;
   isWatched: boolean;
 }
 
-/** Returns the key of the mutations that mark the Content, to find those still saving. */
-function markWatchedKey(contentId: string) {
-  return ['markWatched', contentId] as const;
+/** Returns the key of the mutations of the User's marks in a Content, to find those still saving. */
+function markWatchedKey(userId: api.UserId, contentId: string) {
+  return ['markWatched', userId, contentId] as const;
 }
 
-/** Returns the mutation that marks a Content as watched or not, then reloads what shows it. */
-export function markWatchedMutation(contentId: string) {
+/**
+ * Returns the mutation that marks a Content as watched or not for the current User, whose ID is
+ * `userId`, then reloads what shows it. Fails once another User signed in.
+ */
+export function markWatchedMutation(userId: api.UserId, contentId: string) {
   return mutationOptions({
-    mutationKey: markWatchedKey(contentId),
+    mutationKey: markWatchedKey(userId, contentId),
     // One at a time, so that the User's last press is the last one saved
-    scope: {id: markWatchedKey(contentId).join('/')},
-    mutationFn: async ({scope, isWatched}: WatchedMark) => {
+    scope: {id: markWatchedKey(userId, contentId).join('/')},
+    // Fails at once when the device is offline, rather than show as watched until it's back
+    networkMode: 'always',
+    mutationFn: async ({scope, isWatched}: WatchedMark, {client: queryClient}) => {
+      // The User may have signed out while an earlier mark saved, so the session is someone else's
+      if (!isCurrentUser(queryClient, userId)) {
+        throw new Error('the User who made this mark signed out');
+      }
       await api.markWatched({
         // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
         path: {content_id: contentId},
@@ -67,6 +77,11 @@ export function markWatchedMutation(contentId: string) {
   });
 }
 
+/** Returns whether the User is still the one signed in. */
+function isCurrentUser(queryClient: QueryClient, userId: api.UserId): boolean {
+  return queryClient.getQueryData(currentUserQuery.queryKey)?.id === userId;
+}
+
 /** Reloads what shows the User's progress in the Content. */
 async function reloadWatchProgress(queryClient: QueryClient, contentId: string): Promise<void> {
   await Promise.all(
@@ -76,14 +91,6 @@ async function reloadWatchProgress(queryClient: QueryClient, contentId: string):
   );
 }
 
-/** Returns the marks of the Content that are still saving, in the order the User made them. */
-function useSavingMarks(contentId: string): WatchedMark[] {
-  return useMutationState({
-    filters: {mutationKey: markWatchedKey(contentId), status: 'pending'},
-    select: (mutation: Mutation<void, Error, WatchedMark>) => mutation.state.variables,
-  }).filter(mark => mark !== undefined);
-}
-
 /** A Content whose progress a screen shows. */
 interface WatchableContent {
   id: string;
@@ -91,14 +98,10 @@ interface WatchableContent {
   content_type: api.ContentType;
 }
 
-/** The control that marks a Content, a season or an Episode as watched or not. */
-export interface MarkWatched {
+/** The state of a control that marks something as watched or not, and its press. */
+interface WatchedToggle {
   /** Whether it's watched, or will be once the mark saves */
   isWatched: boolean;
-  /** Its state once it's watched, "Watched", else what a press does, "Mark as watched" */
-  label: string;
-  /** What a press does, in full, such as "Mark season 1 as not watched" */
-  actionLabel: string;
   /**
    * Marks it as watched, or as not watched once it is. Null until its state loads, and while none
    * of its Episodes is released: the control then shows as disabled
@@ -106,43 +109,149 @@ export interface MarkWatched {
   toggle: (() => void) | null;
 }
 
+/** The control that marks a Content, a season or an Episode as watched or not. */
+export interface MarkWatched extends WatchedToggle {
+  /**
+   * The control's name. A Content or a season shows it: "Mark as watched", then "Watched" once it
+   * is. An Episode only shows a check, which it names for screen readers: "Watched episode 2"
+   */
+  label: string;
+  /** The action of a press, in full, such as "Mark season 1 as not watched" */
+  actionLabel: string;
+}
+
 /**
- * Returns the control that marks what `scope` names in a Content as watched or not: a TV Show's
- * season or Episode, or all of any Content. It changes at once, and goes back when saving fails:
- * `onFailed` then gets the message to show.
+ * Returns the control that marks a whole Content as watched or not. As the ones below, it changes
+ * at once, and goes back when saving fails: `onFailed` then gets the message to show.
  */
-export function useMarkWatched(
+export function useMarkContentWatched(
   content: WatchableContent,
-  scope: api.WatchedScope,
   onFailed: (message: string) => void,
 ): MarkWatched {
   const {t} = useTranslation('core');
-  const marksEpisodes = content.content_type === 'tv_show';
-  const playState = useQuery(playStateQuery(content.id));
-  const media = useQuery({...mediaQuery(content.id), enabled: marksEpisodes});
-  const progress = useQuery({...mediaWatchProgressQuery(content.id), enabled: marksEpisodes});
-  const savingMarks = useSavingMarks(content.id);
+  const {data: playState} = useQuery(playStateQuery(content.id));
+  const {isWatched, toggle} = useWatchedToggle(content.id, {kind: 'all'}, onFailed, savingMarks => {
+    const progress = playState?.watch_progress;
+    if (!progress?.can_mark_watched) {
+      return null;
+    }
+    // A mark of one Episode only counts once the play state reloads, which weighs them all
+    const lastMark = savingMarks.findLast(mark => mark.scope.kind === 'all');
+    return lastMark?.isWatched ?? progress.status === 'watched';
+  });
+
+  const watchedLabel = useWatchedLabel(content.content_type);
+  if (content.content_type === 'book') {
+    const markAsRead = t($ => $.core.watchProgress.markAsRead);
+    return {
+      isWatched,
+      toggle,
+      label: isWatched ? watchedLabel : markAsRead,
+      actionLabel: isWatched ? t($ => $.core.watchProgress.markAsNotRead) : markAsRead,
+    };
+  }
+  const markAsWatched = t($ => $.core.watchProgress.markAsWatched);
+  const label = isWatched ? watchedLabel : markAsWatched;
+  if (content.content_type === 'tv_show') {
+    return {
+      isWatched,
+      toggle,
+      label,
+      actionLabel: isWatched
+        ? t($ => $.core.watchProgress.markAllAsNotWatched)
+        : t($ => $.core.watchProgress.markAllAsWatched),
+    };
+  }
+  return {
+    isWatched,
+    toggle,
+    label,
+    actionLabel: isWatched ? t($ => $.core.watchProgress.markAsNotWatched) : markAsWatched,
+  };
+}
+
+/** Returns the control that marks a season of the TV Show with this ID as watched or not. */
+export function useMarkSeasonWatched(
+  tvShowId: string,
+  season: MediaGroup,
+  onFailed: (message: string) => void,
+): MarkWatched {
+  const {t} = useTranslation('core');
+  const {data: progressByMedia} = useQuery(mediaWatchProgressQuery(tvShowId));
+  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+  const scope: api.WatchedScope = {kind: 'group', group_number: season.number};
+  const {isWatched, toggle} = useWatchedToggle(tvShowId, scope, onFailed, savingMarks =>
+    progressByMedia ? areEpisodesWatched(season.media, progressByMedia, savingMarks) : null,
+  );
+
+  const {number} = season;
+  return {
+    isWatched,
+    toggle,
+    label: isWatched
+      ? t($ => $.core.watchProgress.watched)
+      : t($ => $.core.watchProgress.markAsWatched),
+    actionLabel: isWatched
+      ? t($ => $.core.watchProgress.markSeasonAsNotWatched, {number})
+      : t($ => $.core.watchProgress.markSeasonAsWatched, {number}),
+  };
+}
+
+/** Returns the control that marks an Episode of the TV Show with this ID as watched or not. */
+export function useMarkEpisodeWatched(
+  tvShowId: string,
+  episode: api.Media,
+  onFailed: (message: string) => void,
+): MarkWatched {
+  const {t} = useTranslation('core');
+  const {number} = useEpisodeDetails(episode);
+  const {data: progressByMedia} = useQuery(mediaWatchProgressQuery(tvShowId));
+  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+  const scope: api.WatchedScope = {kind: 'media', media_id: episode.id};
+  const {isWatched, toggle} = useWatchedToggle(tvShowId, scope, onFailed, savingMarks =>
+    progressByMedia ? areEpisodesWatched([episode], progressByMedia, savingMarks) : null,
+  );
+
+  return {
+    isWatched,
+    toggle,
+    label: t($ => $.core.episodes.watchedEpisode, {number}),
+    actionLabel: isWatched
+      ? t($ => $.core.watchProgress.markAsNotWatched)
+      : t($ => $.core.watchProgress.markAsWatched),
+  };
+}
+
+/**
+ * Returns the state and the press of the control that marks what `scope` names in a Content.
+ * `readIsWatched` says whether it's watched once the marks still saving are, in the order the User
+ * made them, or null when that's unknown or can't be marked.
+ */
+function useWatchedToggle(
+  contentId: string,
+  scope: api.WatchedScope,
+  onFailed: (message: string) => void,
+  readIsWatched: (savingMarks: readonly WatchedMark[]) => boolean | null,
+): WatchedToggle {
+  const {t} = useTranslation('core');
+  const {id: userId} = useCurrentUser();
+  const savingMarks = useMutationState({
+    filters: {mutationKey: markWatchedKey(userId, contentId), status: 'pending'},
+    select: (mutation: Mutation<void, Error, WatchedMark>) => mutation.state.variables,
+  }).filter(mark => mark !== undefined);
   const mark = useMutation({
-    ...markWatchedMutation(content.id),
-    onError: () => {
-      onFailed(t($ => $.core.errors.somethingWentWrong));
+    ...markWatchedMutation(userId, contentId),
+    onError: (_error, _mark, _onMutateResult, {client}) => {
+      // The next User has nothing to do with the marks of the one who signed out
+      if (isCurrentUser(client, userId)) {
+        onFailed(t($ => $.core.errors.somethingWentWrong));
+      }
     },
   });
 
-  let isWatched: boolean | null;
-  if (marksEpisodes) {
-    isWatched =
-      media.data && progress.data
-        ? areEpisodesWatched(media.data, progress.data, scope, savingMarks)
-        : null;
-  } else {
-    const status = playState.data?.watch_progress.status;
-    isWatched = savingMarks.at(-1)?.isWatched ?? (status ? status === 'watched' : null);
-  }
-
+  const isWatched = readIsWatched(savingMarks);
   return {
     isWatched: isWatched === true,
-    ...useMarkLabels(content.content_type, scope, isWatched === true),
     toggle:
       isWatched === null
         ? null
@@ -153,16 +262,15 @@ export function useMarkWatched(
 }
 
 /**
- * Returns whether the User watched all the released Episodes that `scope` names, once
+ * Returns whether the User watched all the released ones of these Episodes of a TV Show, once
  * `savingMarks` are saved, or null when none is released.
  */
 export function areEpisodesWatched(
   episodes: readonly api.Media[],
   progressByMedia: {[mediaId: string]: api.MediaWatchProgress},
-  scope: api.WatchedScope,
   savingMarks: readonly WatchedMark[],
 ): boolean | null {
-  const released = episodes.filter(episode => isInScope(episode, scope) && isReleased(episode));
+  const released = episodes.filter(episode => isReleased(episode));
   if (released.length === 0) {
     return null;
   }
@@ -182,48 +290,6 @@ function isInScope(episode: api.Media, scope: api.WatchedScope): boolean {
     case 'media':
       return episode.id === scope.media_id;
   }
-}
-
-/** Returns the labels of the control that marks what `scope` names, from whether it's watched. */
-function useMarkLabels(
-  contentType: api.ContentType,
-  scope: api.WatchedScope,
-  isWatched: boolean,
-): {label: string; actionLabel: string} {
-  const {t} = useTranslation('core');
-  const statusLabel = useWatchedLabel(contentType);
-
-  if (contentType === 'book') {
-    const markAsRead = t($ => $.core.watchProgress.markAsRead);
-    return {
-      label: isWatched ? statusLabel : markAsRead,
-      actionLabel: isWatched ? t($ => $.core.watchProgress.markAsNotRead) : markAsRead,
-    };
-  }
-
-  const markAsWatched = t($ => $.core.watchProgress.markAsWatched);
-  const label = isWatched ? statusLabel : markAsWatched;
-  if (scope.kind === 'group') {
-    const number = scope.group_number;
-    return {
-      label,
-      actionLabel: isWatched
-        ? t($ => $.core.watchProgress.markSeasonAsNotWatched, {number})
-        : t($ => $.core.watchProgress.markSeasonAsWatched, {number}),
-    };
-  }
-  if (scope.kind === 'all' && contentType === 'tv_show') {
-    return {
-      label,
-      actionLabel: isWatched
-        ? t($ => $.core.watchProgress.markAllAsNotWatched)
-        : t($ => $.core.watchProgress.markAllAsWatched),
-    };
-  }
-  return {
-    label,
-    actionLabel: isWatched ? t($ => $.core.watchProgress.markAsNotWatched) : markAsWatched,
-  };
 }
 
 /** Returns the label of a Content the User finished: "Watched", or "Read" for a Book. */

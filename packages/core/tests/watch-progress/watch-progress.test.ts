@@ -1,6 +1,13 @@
-import {MutationObserver, type QueryClient} from '@tanstack/react-query';
-import {client, type Media, type MediaWatchProgress, type WatchedScope} from '@watchclub/api';
+import {MutationObserver, onlineManager, type QueryClient} from '@tanstack/react-query';
+import {
+  type CurrentUser,
+  client,
+  type Media,
+  type MediaWatchProgress,
+  type WatchedScope,
+} from '@watchclub/api';
 import {afterEach, describe, expect, it, vi} from 'vitest';
+import {forgetCurrentUser, setCurrentUser} from '../../src/accounts/current-user';
 import {createQueryClient} from '../../src/query-client';
 import {
   areEpisodesWatched,
@@ -13,9 +20,20 @@ client.setConfig({baseUrl: 'https://watchclub.example.com'});
 
 const ALL: WatchedScope = {kind: 'all'};
 // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
-const SEASON_1: WatchedScope = {kind: 'group', group_number: 1};
 const WATCHED: MediaWatchProgress = {is_watched: true};
+const ALICE: CurrentUser = {
+  id: '0190c0de-0000-7000-8000-000000000001',
+  is_instance_administrator: false,
+  preferences: {
+    locale: 'en-US',
+    audio_language: 'original',
+    subtitle_language: 'en',
+    languages_without_subtitles: ['en'],
+  },
+  username: 'alice',
+};
 // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+const BOB: CurrentUser = {...ALICE, id: '0190c0de-0000-7000-8000-000000000002', username: 'bob'};
 
 /** Returns the scope of one Episode. */
 function only(mediaId: string): WatchedScope {
@@ -43,71 +61,109 @@ function episode(id: string, releaseDate: string | null = '2019-05-06'): Media {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  onlineManager.setOnline(true);
 });
 
 describe('areEpisodesWatched', () => {
-  const episodes = [episode('1-1'), episode('1-2'), episode('1-3', null), episode('2-1')];
+  const season = [episode('1-1'), episode('1-2'), episode('1-3', null)];
 
-  it('is once every released Episode of the scope is watched', () => {
-    const progress = {'1-1': WATCHED, '1-2': WATCHED};
-
-    expect(areEpisodesWatched(episodes, progress, SEASON_1, [])).toBe(true);
-    expect(areEpisodesWatched(episodes, progress, only('1-2'), [])).toBe(true);
-    expect(areEpisodesWatched(episodes, progress, only('2-1'), [])).toBe(false);
-    expect(areEpisodesWatched(episodes, progress, ALL, [])).toBe(false);
+  it('is once every released Episode is watched', () => {
+    expect(areEpisodesWatched(season, {'1-1': WATCHED, '1-2': WATCHED}, [])).toBe(true);
+    expect(areEpisodesWatched(season, {'1-1': WATCHED}, [])).toBe(false);
   });
 
-  it('is unknown when no Episode of the scope is released', () => {
-    expect(areEpisodesWatched([episode('1-1', null)], {}, ALL, [])).toBeNull();
-    expect(areEpisodesWatched([], {}, ALL, [])).toBeNull();
+  it('is unknown when no Episode is released', () => {
+    expect(areEpisodesWatched([episode('1-1', null)], {}, [])).toBeNull();
+    expect(areEpisodesWatched([], {}, [])).toBeNull();
   });
 
   it('follows the marks still saving, the last one first', () => {
     const savingMarks: WatchedMark[] = [
-      {scope: ALL, isWatched: true},
+      // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+      {scope: {kind: 'group', group_number: 1}, isWatched: true},
       {scope: only('1-2'), isWatched: false},
     ];
 
-    expect(areEpisodesWatched(episodes, {}, only('1-1'), savingMarks)).toBe(true);
-    expect(areEpisodesWatched(episodes, {}, only('1-2'), savingMarks)).toBe(false);
-    expect(areEpisodesWatched(episodes, {}, SEASON_1, savingMarks)).toBe(false);
+    expect(areEpisodesWatched([episode('1-1')], {}, savingMarks)).toBe(true);
+    expect(areEpisodesWatched([episode('1-2')], {}, savingMarks)).toBe(false);
+    expect(areEpisodesWatched([episode('2-1')], {}, savingMarks)).toBe(false);
+    expect(areEpisodesWatched(season, {}, savingMarks)).toBe(false);
   });
 });
 
 describe('markWatchedMutation', () => {
-  /** Marks all of the Content, as a press on its control does. */
+  /** The marks the API received, and the functions that answer each one, in the same order. */
+  interface ReceivedMarks {
+    bodies: unknown[];
+    answers: Array<() => void>;
+  }
+
+  /** Receives the marks, and waits for the test to answer them. */
+  function receiveMarks(): ReceivedMarks {
+    const received: ReceivedMarks = {bodies: [], answers: []};
+    vi.stubGlobal('fetch', async (request: Request) => {
+      received.bodies.push(await request.json());
+      await new Promise<void>(resolve => {
+        received.answers.push(resolve);
+      });
+      return new Response(null, {status: 204});
+    });
+    return received;
+  }
+
+  /** Marks all of the Content for Alice, as a press on its control does. */
   function mark(queryClient: QueryClient, isWatched: boolean): Promise<void> {
-    return new MutationObserver(queryClient, markWatchedMutation('chernobyl')).mutate({
+    return new MutationObserver(queryClient, markWatchedMutation(ALICE.id, 'chernobyl')).mutate({
       scope: ALL,
       isWatched,
     });
   }
 
   it('saves the marks of a Content one at a time, then reloads its progress', async () => {
-    const savedMarks: unknown[] = [];
-    const answers: Array<() => void> = [];
-    vi.stubGlobal('fetch', async (request: Request) => {
-      savedMarks.push(await request.json());
-      await new Promise<void>(resolve => {
-        answers.push(resolve);
-      });
-      return new Response(null, {status: 204});
-    });
+    const received = receiveMarks();
     const queryClient = createQueryClient();
+    await setCurrentUser(queryClient, ALICE);
     const progressKey = mediaWatchProgressQuery('chernobyl').queryKey;
     queryClient.setQueryData(progressKey, {});
 
     const marks = Promise.all([mark(queryClient, true), mark(queryClient, false)]);
-    await vi.waitUntil(() => answers.length === 1);
+    await vi.waitUntil(() => received.answers.length === 1);
     // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-    expect(savedMarks).toEqual([{is_watched: true, scope: ALL}]);
-    answers[0]?.();
-    await vi.waitUntil(() => answers.length === 2);
-    answers[1]?.();
+    expect(received.bodies).toEqual([{is_watched: true, scope: ALL}]);
+    received.answers[0]?.();
+    await vi.waitUntil(() => received.answers.length === 2);
+    received.answers[1]?.();
     await marks;
 
     // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-    expect(savedMarks[1]).toEqual({is_watched: false, scope: ALL});
+    expect(received.bodies[1]).toEqual({is_watched: false, scope: ALL});
     expect(queryClient.getQueryState(progressKey)?.isInvalidated).toBe(true);
+  });
+
+  it('fails at once when the device is offline', async () => {
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+    onlineManager.setOnline(false);
+    const queryClient = createQueryClient();
+    await setCurrentUser(queryClient, ALICE);
+
+    await expect(mark(queryClient, true)).rejects.toThrow();
+    expect(queryClient.isMutating()).toBe(0);
+  });
+
+  it("doesn't save a mark for the next User once the User signed out", async () => {
+    const received = receiveMarks();
+    const queryClient = createQueryClient();
+    await setCurrentUser(queryClient, ALICE);
+
+    const first = mark(queryClient, true);
+    const second = mark(queryClient, false);
+    await vi.waitUntil(() => received.answers.length === 1);
+    await forgetCurrentUser(queryClient);
+    await setCurrentUser(queryClient, BOB);
+    received.answers[0]?.();
+
+    await first;
+    await expect(second).rejects.toThrow('signed out');
+    expect(received.bodies).toHaveLength(1);
   });
 });
