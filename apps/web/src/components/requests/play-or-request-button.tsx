@@ -1,7 +1,7 @@
 import {Link} from '@tanstack/react-router';
+import type {PlayOffer} from '@watchclub/core/contents/play-state';
 import {
   type OfferAction,
-  type PlayOffer,
   type PlayOrRequest,
   type RequestableContent,
   type RequestedOffer,
@@ -82,14 +82,27 @@ export function PlayOrRequestButton({
   size?: PlayOrRequestSize;
 }) {
   const offer = usePlayOrRequest(content);
+  return offer.kind === 'requested' ? (
+    <RequestProgress offer={offer} look={LOOKS_BY_SIZE[size]} />
+  ) : (
+    <OfferButton offer={offer} content={content} size={size} />
+  );
+}
+
+/** The button that plays, reads or requests the Content, disabled while it can't, which it says. */
+export function OfferButton({
+  offer,
+  content,
+  size,
+}: {
+  offer: PlayOffer | RequestOffer;
+  content: RequestableContent;
+  size: PlayOrRequestSize;
+}) {
   const look = LOOKS_BY_SIZE[size];
   const messageId = useId();
 
-  if (offer.kind === 'requested') {
-    return <RequestProgress offer={offer} look={look} />;
-  }
-
-  const message = offer.kind === 'play' ? offer.missingEpisodeMessage : null;
+  const message = offer.kind === 'play' ? offer.missingMessage : null;
   const button = (
     // Solid only while disabled, so a backdrop doesn't show through and an enabled button has no
     // dark ring. It has the tooltip, as a disabled button gets no pointer

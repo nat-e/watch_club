@@ -51,6 +51,8 @@ export default {
   contents: {
     authors: 'Auteurs',
     cast: 'Casting',
+    contentMissing_movie: "Ce film n'est plus disponible.",
+    contentMissing_sportsEvent: "Ce contenu n'est plus disponible.",
     creditKinds: {
       artist: 'Dessin',
       author: 'Écriture',
@@ -181,7 +183,14 @@ export default {
     western: 'Western',
   },
   home: {
+    continueWatching: 'Continuer à regarder',
+    hidden: "{{title}} n'apparaîtra plus ici jusqu'à ta prochaine lecture.",
+    hide: 'Masquer',
+    hideContent: 'Masquer {{title}}',
+    notStarted: 'Pas commencé',
+    timeLeft: 'Il reste {{time}}',
     title: 'Accueil',
+    upNext: 'À suivre',
   },
   inbox: {
     emptyDescription:

@@ -5,9 +5,9 @@ import {
   shapes,
   background as swiftUiBackground,
 } from '@expo/ui/swift-ui/modifiers';
+import type {PlayOffer} from '@watchclub/core/contents/play-state';
 import {
   type OfferAction,
-  type PlayOffer,
   type PlayOrRequest,
   type RequestableContent,
   type RequestedOffer,
@@ -36,12 +36,16 @@ const SYMBOL_SIZE = 20;
  */
 export function PlayOrRequestButton({content}: {content: RequestableContent}) {
   const offer = usePlayOrRequest(content);
+  return offer.kind === 'requested' ? (
+    <RequestProgress offer={offer} />
+  ) : (
+    <OfferButton offer={offer} />
+  );
+}
 
-  if (offer.kind === 'requested') {
-    return <RequestProgress offer={offer} />;
-  }
-
-  const message = offer.kind === 'play' ? offer.missingEpisodeMessage : null;
+/** The button that plays, reads or requests a Content, disabled while it can't, which it says. */
+export function OfferButton({offer}: {offer: PlayOffer | RequestOffer}) {
+  const message = offer.kind === 'play' ? offer.missingMessage : null;
   return (
     <View className="w-full items-center gap-related">
       <MainButton label={offer.label} onPress={offerPress(offer)} />
@@ -73,9 +77,7 @@ export function PlayOrRequestCircle({content}: {content: RequestableContent}) {
         pointerEvents="none"
         accessibilityRole="button"
         accessibilityLabel={offer.labelWithTitle}
-        accessibilityHint={
-          offer.kind === 'play' ? (offer.missingEpisodeMessage ?? undefined) : undefined
-        }
+        accessibilityHint={offer.kind === 'play' ? (offer.missingMessage ?? undefined) : undefined}
         accessibilityState={{disabled: true}}
       >
         <ActionCircle offer={offer} content={content} hasAction={false} />

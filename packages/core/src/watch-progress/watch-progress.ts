@@ -28,12 +28,19 @@ export function mediaWatchProgressQuery(contentId: string) {
   return queryOptions(api.getWatchProgressByMediaOptions({path: {content_id: contentId}}));
 }
 
+/** The query of the User's Continue Watching, the last watched first. */
+export const continueWatchingQuery = queryOptions(api.listContinueWatchingOptions());
+
 /**
  * Returns the queries to reload once what the User watched of a Content changed: its play state,
- * and its Episodes' progress.
+ * its Episodes' progress, and Continue Watching.
  */
 export function queryKeysShowingWatchProgress(contentId: string): QueryKey[] {
-  return [playStateQuery(contentId).queryKey, mediaWatchProgressQuery(contentId).queryKey];
+  return [
+    playStateQuery(contentId).queryKey,
+    mediaWatchProgressQuery(contentId).queryKey,
+    continueWatchingQuery.queryKey,
+  ];
 }
 
 /** Returns the key of the mutations of the User's marks in a Content, to find those still saving. */
@@ -343,7 +350,7 @@ export function useEpisodeWatchedPercent(
 }
 
 /** Returns the percentage with its label, or null without one. */
-function useWatchedPercent(percent: number | null): WatchedPercent | null {
+export function useWatchedPercent(percent: number | null): WatchedPercent | null {
   const {t} = useTranslation('core');
   return percent === null
     ? null

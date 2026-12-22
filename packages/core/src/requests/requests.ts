@@ -13,7 +13,7 @@ import {
 import * as api from '@watchclub/api';
 import {useTranslation} from 'react-i18next';
 import {longDate} from '../contents/content';
-import {type PlayLabels, playStateQuery, usePlayLabels} from '../contents/play-state';
+import {type PlayOffer, playStateQuery, usePlayOffer} from '../contents/play-state';
 
 /** The query of My Requests: the Content Requests the User follows. */
 export const myRequestsQuery = queryOptions(api.listMyRequestsOptions());
@@ -87,18 +87,6 @@ export type PlayOrRequest = PlayOffer | RequestOffer | RequestedOffer;
 /** What a Play or Request button does when the User presses it, and what to tell them after. */
 export type OfferAction = () => Promise<RequestMessage>;
 
-/** Play the Content, which is in the Library, or Read it for a Book. */
-export interface PlayOffer extends PlayLabels {
-  kind: 'play';
-  /**
-   * The Media the Player opens: what the User watches next. Null for a Book, which Users read
-   * instead, and for an Episode that isn't in the Library, so the button shows as disabled.
-   */
-  mediaId: string | null;
-  /** The reason Play can't open the Episode the User watches next, or null when it can */
-  missingEpisodeMessage: string | null;
-}
-
 /** Request the Content, or nothing to do while the app loads what it offers. */
 export interface RequestOffer {
   kind: 'request';
@@ -147,23 +135,13 @@ export function usePlayOrRequest(content: RequestableContent): PlayOrRequest {
   const {t} = useTranslation('core');
   const {data: playState} = useQuery(playStateQuery(content.id));
   const requestContent = useMutation(contentRequestMutation);
-  const nextMedia = playState?.watch_progress.next_media ?? null;
-  const playLabels = usePlayLabels(content, nextMedia);
+  const playOffer = usePlayOffer(content, playState?.watch_progress.next_media ?? null);
   const sentMessage = useRequestSentMessage(content.title, content.content_type);
   const statusWords = useRequestStatusWords();
 
   const availability = playState?.availability;
   if (availability?.kind === 'in_library') {
-    const isPlayable = nextMedia?.is_in_library === true;
-    return {
-      kind: 'play',
-      ...playLabels,
-      mediaId: isPlayable ? nextMedia.id : null,
-      missingEpisodeMessage:
-        playLabels.episode === null || isPlayable
-          ? null
-          : t($ => $.core.contents.episodeMissing, {episode: playLabels.episode}),
-    };
+    return playOffer;
   }
 
   if (availability?.kind === 'requested') {
