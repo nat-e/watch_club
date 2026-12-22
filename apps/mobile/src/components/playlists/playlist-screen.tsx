@@ -234,9 +234,9 @@ function Detail({children}: {children: ReactNode}) {
 }
 
 /**
- * A Content in the Playlist: its poster, with how far the User got, title, year and type, and who added it once the Playlist
- * is shared. It opens the Content's screen. The Users who can edit the Playlist swipe it to remove
- * it, which hides it at once, and says so in a toast.
+ * A Content in the Playlist: its poster, with how far the User got, title, year and type, and who
+ * added it once the Playlist is shared. It opens the Content's screen. The Users who can edit the
+ * Playlist swipe it to remove it, which hides it at once, and says so in a toast.
  */
 function PlaylistItemRow({
   item,

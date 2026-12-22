@@ -432,8 +432,8 @@ function PlaylistContents({
 
 /**
  * A Content in the Playlist, as in the Phoenix app: its poster, with how far the User got, and its
- * title, which open its page, its year and type, and a menu to remove it for the Users who can. Once the Playlist is shared, who
- * added it, under the title.
+ * title, which open its page, its year and type, and a menu to remove it for the Users who can.
+ * Once the Playlist is shared, who added it, under the title.
  */
 function PlaylistItemRow({
   playlist,
@@ -453,7 +453,7 @@ function PlaylistItemRow({
   return (
     <li className="flex items-start gap-group py-group">
       <div className="relative shrink-0 overflow-hidden rounded-lg">
-        {/* Out of the keyboard's way and hidden from screen readers: the title opens the same page */}
+        {/* Out of the keyboard's way and screen readers': the title opens the same page */}
         <Link {...contentLink(content)} tabIndex={-1} aria-hidden="true">
           <Poster image={content.poster} width={80} className="w-20" />
         </Link>
