@@ -135,7 +135,8 @@ function SeasonCheck({content, season}: {content: Content; season: MediaGroup}) 
       onClick={() => {
         toggle?.();
       }}
-      className="self-end"
+      // Its circle sits above the Episodes' ones
+      className="self-end pr-related!"
     >
       {label}
       <WatchedIcon isWatched={isWatched} />
