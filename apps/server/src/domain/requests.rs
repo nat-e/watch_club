@@ -126,7 +126,8 @@ pub struct EpisodeCounts {
     pub ready: u32,
 }
 
-/// The Content of a Content Request, as My Requests and For You show it, with its texts in one Locale.
+/// The Content of a Content Request, as My Requests and For You show it, with its texts in one
+/// Locale.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 pub struct RequestedContent {
     pub id: ContentId,
@@ -414,7 +415,7 @@ pub async fn latest_completed_requests(
     db: &Pool,
     user_id: UserId,
     locale: Locale,
-    limit: i64,
+    limit: u32,
 ) -> anyhow::Result<Vec<CompletedRequest>> {
     let rows = sqlx::query!(
         r#"
@@ -432,7 +433,7 @@ pub async fn latest_completed_requests(
         "#,
         user_id as UserId,
         locale as Locale,
-        limit,
+        i64::from(limit),
     )
     .with_operation("SELECT", "request_subscribers")
     .fetch_all(db)

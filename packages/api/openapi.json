@@ -16247,7 +16247,7 @@
             }
           }
         ],
-        "description": "The Content of a Content Request, as My Requests and For You show it, with its texts in one Locale."
+        "description": "The Content of a Content Request, as My Requests and For You show it, with its texts in one\nLocale."
       },
       "ResetPasswordRequestError": {
         "oneOf": [

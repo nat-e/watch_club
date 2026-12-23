@@ -405,7 +405,7 @@ pub async fn latest_shared_playlists(
     db: &Pool,
     user_id: UserId,
     locale: Locale,
-    limit: i64,
+    limit: u32,
 ) -> anyhow::Result<Vec<SharedPlaylist>> {
     // The counts and the poster are the same as in `list_for_user`
     let rows = sqlx::query!(
@@ -449,7 +449,7 @@ pub async fn latest_shared_playlists(
         "#,
         user_id as UserId,
         locale as Locale,
-        limit,
+        i64::from(limit),
     )
     .with_operation("SELECT", "playlist_accesses")
     .fetch_all(db)

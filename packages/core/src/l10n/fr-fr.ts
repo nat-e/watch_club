@@ -147,6 +147,7 @@ export default {
     previewOfYours: 'Toi : {{text}}',
     quote: '« {{text}} »',
     recommendedBy: 'Recommandation de {{name}}',
+    recommendedByDeletedUser: "Recommandation d'un utilisateur supprimé",
     recommendedByYou: 'Ta recommandation',
     recommendedIt: 'Recommandation',
     recommendedItTo:

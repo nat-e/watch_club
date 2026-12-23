@@ -67,7 +67,7 @@ async fn list_for_you(
 ) -> Result<Json<Vec<ForYouItem>>, ApiError> {
     let user_id = current_user.id;
     let locale = current_user.preferences.locale;
-    let limit = i64::from(MAX_ITEMS);
+    let limit = u32::from(MAX_ITEMS);
 
     // The latest of each kind, so the latest of all are among them
     let recommendations =

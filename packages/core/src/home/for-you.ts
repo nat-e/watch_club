@@ -30,9 +30,9 @@ export type ForYouTarget =
 
 /** Something addressed to the User, as Home shows it. */
 export interface ForYouCard {
-  /** Unique among the cards */
+  /** The card's ID, unique among the cards */
   id: string;
-  /** What it opens, which also decides its icon */
+  /** The page or screen it opens, which also decides its icon */
   target: ForYouTarget;
   /** The Content's title, or the Playlist's name */
   title: string;

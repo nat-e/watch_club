@@ -1,5 +1,5 @@
 import {Button} from '@expo/ui';
-import {type ForYouCard as Card, type ForYouTarget, useForYou} from '@watchclub/core/home/for-you';
+import {type ForYouCard, type ForYouTarget, useForYou} from '@watchclub/core/home/for-you';
 import {SymbolView, type SymbolViewProps} from 'expo-symbols';
 import {useTranslation} from 'react-i18next';
 import {Pressable, Text, View} from 'react-native';
@@ -47,7 +47,7 @@ export function ForYouSection() {
       {cards.length > 0 && (
         <ScrollRow contentContainerClassName="gap-4 px-4">
           {cards.map(card => (
-            <ForYouCard key={card.id} card={card} />
+            <ForYouCardView key={card.id} card={card} />
           ))}
         </ScrollRow>
       )}
@@ -56,7 +56,7 @@ export function ForYouSection() {
 }
 
 /** A card of For You: a poster, then the reason it's for the User, its title and its details. */
-function ForYouCard({card}: {card: Card}) {
+function ForYouCardView({card}: {card: ForYouCard}) {
   const highlight = String(useCSSVariable('--color-highlight'));
   const {target} = card;
   // Without the symbol, whose name screen readers would read

@@ -1,5 +1,5 @@
 import {Link, linkOptions} from '@tanstack/react-router';
-import {type ForYouCard as Card, type ForYouTarget, useForYou} from '@watchclub/core/home/for-you';
+import {type ForYouCard, type ForYouTarget, useForYou} from '@watchclub/core/home/for-you';
 import {CircleCheckIcon, ListIcon, type LucideIcon, MessageCircleIcon} from 'lucide-react';
 import {useId} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -48,7 +48,7 @@ export function ForYouSection() {
         <ScrollRow list>
           {cards.map(card => (
             <li key={card.id} className="flex w-72">
-              <ForYouCard card={card} />
+              <ForYouCardView card={card} />
             </li>
           ))}
         </ScrollRow>
@@ -58,7 +58,7 @@ export function ForYouSection() {
 }
 
 /** A card of For You: a poster, then the reason it's for the User, its title and its details. */
-function ForYouCard({card}: {card: Card}) {
+function ForYouCardView({card}: {card: ForYouCard}) {
   const Icon = TARGET_ICONS[card.target.kind];
   return (
     <Link

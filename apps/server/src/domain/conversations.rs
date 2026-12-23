@@ -425,7 +425,7 @@ pub async fn latest_received_recommendations(
     db: &Pool,
     user_id: UserId,
     locale: Locale,
-    limit: i64,
+    limit: u32,
 ) -> anyhow::Result<Vec<ReceivedRecommendation>> {
     let rows = sqlx::query!(
         r#"
@@ -449,7 +449,7 @@ pub async fn latest_received_recommendations(
         "#,
         user_id as UserId,
         locale as Locale,
-        limit,
+        i64::from(limit),
     )
     .with_operation("SELECT", "participants")
     .fetch_all(db)
