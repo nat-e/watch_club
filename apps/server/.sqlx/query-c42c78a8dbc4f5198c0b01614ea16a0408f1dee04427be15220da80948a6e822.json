@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT screen_id FROM playback_sessions WHERE user_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "screen_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "playback_sessions",
+            "name": "screen_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c42c78a8dbc4f5198c0b01614ea16a0408f1dee04427be15220da80948a6e822"
+}
