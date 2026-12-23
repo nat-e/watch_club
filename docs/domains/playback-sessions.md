@@ -1,12 +1,12 @@
 # Playback Sessions
 
-Playback Sessions says what each User is watching now, on one Screen at a time: a Player or a TV. Players play through it, and only the Screen saves where the User is. A Player decides by itself what it plays, while the server decides for a TV, and hands it what the Remote asks. It saves one row per User, without a history: what they watched is in [Watch Progress](watch-progress.md). The [glossary](../glossary.md#playback-sessions) has its terms and rules.
+Playback Sessions says what each User is watching now, on one Screen at a time: a Player or a TV. Players play through it, and only the Screen saves where the User is. Both play one Media File at a time, and [Playback](playback.md) names the next one. A Player moves to it by itself, while the server moves a TV, and hands it what the Remote asks. It saves one row per User, without a history: what they watched is in [Watch Progress](watch-progress.md). The [glossary](../glossary.md#playback-sessions) has its terms and rules.
 
 The row says what a TV plays, and the server's memory which TVs are connected. A User is on a TV while the one in their row is connected.
 
 ## Play on another device
 
-Each Player makes up its own ID when it opens, and keeps it until it closes, whichever Media it moves to. It plays once for each Media, and never by itself again: a laptop that wakes up doesn't take the session back from the phone. A Player hears over the [changes stream](../data-loading.md#the-changes-stream) that the session moved, then reads which Screen has it. Until it stops, the server refuses the positions it reports, so they can't replace those of the new Screen. A refusal also makes it read the session, in case the stream is down.
+Each Player makes up its own ID when it opens, and keeps it until it closes, whichever Media File it moves to. It plays once for each Media File, and never by itself again: a laptop that wakes up doesn't take the session back from the phone. A Player hears over the [changes stream](../data-loading.md#the-changes-stream) that the session moved, then reads which Screen has it. Until it stops, the server refuses the positions it reports, so they can't replace those of the new Screen. A refusal also makes it read the session, in case the stream is down.
 
 ```mermaid
 sequenceDiagram
@@ -16,12 +16,12 @@ sequenceDiagram
   participant Database
   participant Phone as Player on the phone
 
-  User->>Phone: plays an Episode
+  User->>Phone: plays an Episode, in the Version they picked
   Phone->>Server: PUT /api/me/playback-session, with its own ID
-  Server->>Database: reads what the Episode plays, and where the User stopped
+  Server->>Database: reads what the Media File holds, where the User stopped, and the files around
   Server->>Database: makes the phone's Player the Screen
   Server-)Laptop: a change, over the changes stream
-  Server-->>Phone: the Media Files to play, and where to start
+  Server-->>Phone: the phone's own ID, the Media File, and where to start
   Laptop->>Server: GET /api/me/playback-session
   Server-->>Laptop: another Player is the Screen
   Laptop->>User: stops, and says "Playing somewhere else"
@@ -65,7 +65,7 @@ sequenceDiagram
 
 ## Control the TV
 
-Any device of the User shows what the TV plays, and controls it. Play, pause and seek go to the TV, which reports what it did: only the TV knows where it is. The server follows the other commands itself, such as another audio track, and tells the TV what it plays now. Play in any Player does the same while the User is on a TV.
+Any device of the User shows what the TV plays, and controls it. Play, pause and seek go to the TV, which reports what it did: only the TV knows where it is. The server follows the other commands itself, such as another audio track, and tells the TV what it plays now. Play in any Player does the same while the User is on a TV: the answer names the TV as the Screen, and the Player opens the Remote.
 
 The TV reports its position every 10 seconds, paused or not. Each report that changes something reaches the User's devices, which move the position on by themselves in between. The server checks at each report that the device that cast is still signed in, and stops the TV once it isn't. It also pings the TV every 15 seconds, and counts it as gone after 30 seconds of silence.
 

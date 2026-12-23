@@ -19,7 +19,7 @@ While something plays on their TV, a bar shows it at the bottom of every page, i
 - **Settings**: the audio, the subtitles and the quality
 - **Stop casting**
 
-Play buttons become "Play on TV", play there and open the Remote. The next Episode keeps the languages of the audio and the subtitles, and the quality.
+Play buttons become "Play on TV", play there and open the Remote. They ask which version to play, as they do for the Player. The next Episode is in the closest version to the last one, and keeps the languages of the audio and the subtitles, and the quality.
 
 ## Host it for TVs
 
