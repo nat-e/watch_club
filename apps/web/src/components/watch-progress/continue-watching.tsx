@@ -141,7 +141,7 @@ function Spotlight({item, onHide}: {item: ContinueWatchingItem; onHide: () => vo
         </div>
         <div className="flex items-start gap-related">
           <span className="flex min-w-48">
-            <OfferButton offer={play} content={content} size="lg" />
+            <OfferButton offer={play} size="lg" />
           </span>
           <Button
             id={hideButtonId(content)}

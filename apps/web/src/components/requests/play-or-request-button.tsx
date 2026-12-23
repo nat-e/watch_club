@@ -2,7 +2,6 @@ import {Link} from '@tanstack/react-router';
 import type {PlayOffer} from '@watchclub/core/contents/play-state';
 import {
   type OfferAction,
-  type PlayOrRequest,
   type RequestableContent,
   type RequestedOffer,
   type RequestOffer,
@@ -85,18 +84,16 @@ export function PlayOrRequestButton({
   return offer.kind === 'requested' ? (
     <RequestProgress offer={offer} look={LOOKS_BY_SIZE[size]} />
   ) : (
-    <OfferButton offer={offer} content={content} size={size} />
+    <OfferButton offer={offer} size={size} />
   );
 }
 
 /** The button that plays, reads or requests the Content, disabled while it can't, which it says. */
 export function OfferButton({
   offer,
-  content,
   size,
 }: {
   offer: PlayOffer | RequestOffer;
-  content: RequestableContent;
   size: PlayOrRequestSize;
 }) {
   const look = LOOKS_BY_SIZE[size];
@@ -117,7 +114,7 @@ export function OfferButton({
         {...offerAction(offer)}
         emphasis={offer.kind === 'play' && !look.isRound}
       >
-        <ActionIcon offer={offer} content={content} />
+        <ActionIcon offer={offer} />
         {!look.isRound && offer.label}
       </Button>
     </span>
@@ -168,11 +165,11 @@ function offerAction(offer: PlayOffer | RequestOffer): ButtonAction {
 }
 
 /** Play, Read or Request, in one icon. */
-function ActionIcon({offer, content}: {offer: PlayOrRequest; content: RequestableContent}) {
+function ActionIcon({offer}: {offer: PlayOffer | RequestOffer}) {
   if (offer.kind !== 'play') {
     return <DownloadIcon />;
   }
-  return content.content_type === 'book' ? <BookOpenIcon /> : <PlayIcon />;
+  return offer.isBook ? <BookOpenIcon /> : <PlayIcon />;
 }
 
 /** A circle shows only its icon: its label goes to screen readers, and its action to the tooltip. */
