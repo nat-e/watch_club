@@ -4,7 +4,7 @@ model {
     playbackSessions = component 'Playback Sessions' {
       description 'What each User is watching now, and the one Player it plays in, which alone saves where they are'
       link ../../apps/server/src/domain/playback_sessions.rs 'Server code'
-      link ../../packages/core/src/playback/playback-session.ts 'Apps code'
+      link ../../packages/core/src/playback-sessions/playback-session.ts 'Apps code'
     }
   }
 }

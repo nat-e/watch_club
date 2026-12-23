@@ -4,7 +4,7 @@ import {
   useStreamPlayback,
 } from '@watchclub/core/playback/player';
 import {useEventListener} from 'expo';
-import {useRouter} from 'expo-router';
+import {router} from 'expo-router';
 import {useVideoPlayer, VideoView} from 'expo-video';
 import {useEffect, useRef} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -60,7 +60,6 @@ export function Player({
 /** The screen in place of the video once the User plays in another Player, with a way back home. */
 function PlayingElsewhere() {
   const {t} = useTranslation('core');
-  const router = useRouter();
 
   return (
     <StatusScreen

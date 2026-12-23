@@ -2,11 +2,19 @@
  * The Playback Session: what the User is watching now, on one Screen at a time. Each Player plays
  * through it, and stops once the User plays in another one.
  */
-import {type QueryKey, queryOptions, useMutation, useQuery} from '@tanstack/react-query';
+import {
+  mutationOptions,
+  type QueryClient,
+  type QueryKey,
+  queryOptions,
+  useMutation,
+  useQuery,
+} from '@tanstack/react-query';
 import {
   getPlaybackSession,
   getPlaybackSessionQueryKey,
   type Playback,
+  type PlaybackSession,
   playMutation,
 } from '@watchclub/api';
 import {useEffect, useState} from 'react';
@@ -16,22 +24,45 @@ export function queryKeysShowingPlaybackSession(): QueryKey[] {
   return [getPlaybackSessionQueryKey()];
 }
 
+/** Reloads what shows the User's Playback Session. */
+export async function reloadPlaybackSession(queryClient: QueryClient): Promise<void> {
+  await Promise.all(
+    queryKeysShowingPlaybackSession().map(queryKey => queryClient.invalidateQueries({queryKey})),
+  );
+}
+
 /**
  * Returns the query of the User's Playback Session, for the Player that plays the Media on this
  * Screen. Each Media played has its own, so that it can't find an answer from before it played.
  */
-function playbackSessionQuery(screenId: string, mediaId: string) {
+export function playbackSessionQuery(screenId: string, mediaId: string) {
+  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+  const onThisScreen: PlaybackSession = {screen_id: screenId};
   return queryOptions({
     queryKey: [...getPlaybackSessionQueryKey(), screenId, mediaId],
     queryFn: async ({signal}) => {
       const {data} = await getPlaybackSession({signal, throwOnError: true});
       return data;
     },
+    // On this Screen until the API answers, as the Player just played. A change that comes meanwhile
+    // reads it again: without data, TanStack Query would keep the answer already on its way
+    initialData: onThisScreen,
+    initialDataUpdatedAt: 0,
     gcTime: 0,
   });
 }
 
-/** What became of a Media that a Player plays. */
+/**
+ * The mutation that plays a Media in a Player, which takes the Playback Session from the User's
+ * other Player.
+ */
+export const playMediaMutation = mutationOptions({
+  ...playMutation(),
+  // Fails at once when the device is offline, rather than play once it's back
+  networkMode: 'always',
+});
+
+/** The state of a Media that a Player plays. */
 export type PlayedMedia =
   | {status: 'loading'}
   | {status: 'failed'; error: unknown}
@@ -54,11 +85,7 @@ export type PlayedMedia =
  */
 export function usePlayMedia(mediaId: string): PlayedMedia {
   const [screenId] = useState(createScreenId);
-  const {mutate, ...play} = useMutation({
-    ...playMutation(),
-    // Fails at once when the device is offline, rather than play once it's back
-    networkMode: 'always',
-  });
+  const {mutate, ...play} = useMutation(playMediaMutation);
 
   useEffect(() => {
     // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
@@ -68,7 +95,7 @@ export function usePlayMedia(mediaId: string): PlayedMedia {
   // Until the effect runs, the mutation still has the answer about the last Media
   const isAboutThisMedia = play.variables?.body.media_id === mediaId;
   const hasPlayed = isAboutThisMedia && play.isSuccess;
-  const session = useQuery({
+  const {data: session} = useQuery({
     ...playbackSessionQuery(screenId, mediaId),
     enabled: hasPlayed,
   });
@@ -79,8 +106,7 @@ export function usePlayMedia(mediaId: string): PlayedMedia {
   if (!hasPlayed) {
     return {status: 'loading'};
   }
-  // The video starts without waiting for the session, which is almost always this Player's
-  if (session.data !== undefined && session.data?.screen_id !== screenId) {
+  if (session?.screen_id !== screenId) {
     return {status: 'playingElsewhere'};
   }
   return {status: 'playing', playback: play.data.playback, screenId};

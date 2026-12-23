@@ -332,7 +332,7 @@ model {
 
     // Playback Sessions
     playback_sessions = table 'playback_sessions' {
-      metadata { domain 'playback_sessions' doc 'What a User is watching now, none until they play something' }
+      metadata { domain 'playback_sessions' doc 'The Screen each User watches on, none until they play something' }
       user_id = column 'user_id' { metadata { type 'uuid, primary key, foreign key' } }
       screen_id = column 'screen_id' {
         metadata { type 'uuid' doc 'the Player it plays in, by the ID it gave itself' }
