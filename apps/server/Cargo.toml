@@ -28,14 +28,6 @@ license = "MIT"
 publish = false
 default-run = "watch_club"
 
-[features]
-# Builds the `seed` binary, which only development needs
-dev-seed = []
-
-[[bin]]
-name = "seed"
-required-features = ["dev-seed"]
-
 [dependencies]
 aes-gcm = "0.11.1"
 anyhow = "1.0.104"
