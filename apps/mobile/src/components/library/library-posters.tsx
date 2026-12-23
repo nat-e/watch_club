@@ -38,7 +38,7 @@ const GAP = 12;
 const MIN_POSTER_WIDTH = 120;
 
 /**
- * Browse's Content Types and Not watched, then the Library's Content of the one picked as posters,
+ * Browse's Content Types, Not watched and Recommended by friends, then the Library's Content of the one picked as posters,
  * three a row on phones, which load more as the User scrolls. Or what shows in their place: a
  * spinner, an error, nothing that matches the filters, which it offers to clear, or a Content Type
  * the Library has none of. Each poster opens its Content's screen.
@@ -75,7 +75,7 @@ export function LibraryPosters({
               onQueryChange(changeContentType(query, contentType));
             }}
           />
-          <NotWatched query={query} onQueryChange={onQueryChange} />
+          <QuickFilters query={query} onQueryChange={onQueryChange} />
         </View>
       }
       ListEmptyComponent={
@@ -113,25 +113,35 @@ function ContentTypes({
 }
 
 /**
- * The chip that hides what the User watched. It has its own row, as a phone's screen has no room
- * for it after the Content Types, where Users would have to scroll to find it.
+ * The chips that hide what the User watched, and keep what other Users recommended to them. They
+ * have their own row, as a phone's screen has no room for them after the Content Types, where Users
+ * would have to scroll to find them. It wraps when they don't fit, such as with large text.
  */
-function NotWatched({
+function QuickFilters({
   query,
   onQueryChange,
 }: {
   query: BrowseQuery;
   onQueryChange: (query: BrowseQuery) => void;
 }) {
-  const label = useNotWatchedLabel(query.contentType);
+  const {t} = useTranslation('core');
+  const notWatchedLabel = useNotWatchedLabel(query.contentType);
   return (
-    <View className="flex-row px-4">
+    <View className="flex-row flex-wrap gap-2 px-4">
       <Chip
         role="checkbox"
-        label={label}
+        label={notWatchedLabel}
         isOn={query.notWatched}
         onPress={() => {
           onQueryChange({...query, notWatched: !query.notWatched});
+        }}
+      />
+      <Chip
+        role="checkbox"
+        label={t($ => $.core.browse.recommended)}
+        isOn={query.recommended}
+        onPress={() => {
+          onQueryChange({...query, recommended: !query.recommended});
         }}
       />
     </View>
