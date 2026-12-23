@@ -1,12 +1,18 @@
-import type {PlaybackMedia, TvPlayback} from '@watchclub/api';
-import {describe, expect, it} from 'vitest';
+import {MutationObserver, QueryObserver} from '@tanstack/react-query';
+import {client, type PlaybackMedia, type PlaybackSession, type TvPlayback} from '@watchclub/api';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 import {createI18n} from '../../src/l10n';
+import {playbackSessionQuery, tvPlaybackQuery} from '../../src/playback-sessions/playback-session';
 import {
   formatPosition,
   playingTitles,
   positionNow,
   qualityChoices,
+  remoteCommandMutation,
 } from '../../src/playback-sessions/remote';
+import {createQueryClient} from '../../src/query-client';
+
+client.setConfig({baseUrl: 'https://watchclub.example.com'});
 
 const t = createI18n('en-US', 'test', {'en-US': {}, 'fr-FR': {}}).getFixedT('en-US', 'core');
 
@@ -39,20 +45,59 @@ const PLAYING: TvPlayback = {
   ],
   quality: null,
 };
+const ON_TV: PlaybackSession = {screen_id: 'tv', tv: PLAYING};
 // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
 
 describe('positionNow', () => {
-  const known = {seconds: 60, at: 10_000};
-
   it('moves on from where the TV was, up to the end', () => {
-    expect(positionNow(known, PLAYING, 17_500)).toBe(67.5);
-    expect(positionNow(known, PLAYING, 10_000_000)).toBe(1200);
+    expect(positionNow(PLAYING, 10_000, 17_500)).toBe(67.5);
+    expect(positionNow(PLAYING, 10_000, 10_000_000)).toBe(1200);
   });
 
   it('stays there while the TV is paused, and before a clock that ticks late', () => {
     // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-    expect(positionNow(known, {...PLAYING, is_paused: true}, 17_500)).toBe(60);
-    expect(positionNow(known, PLAYING, 9_500)).toBe(60);
+    expect(positionNow({...PLAYING, is_paused: true}, 10_000, 17_500)).toBe(60);
+    expect(positionNow(PLAYING, 10_000, 9_500)).toBe(60);
+  });
+});
+
+describe('remoteCommandMutation', () => {
+  /** Moves the TV from 60 to 600 seconds, which the API answers with this. */
+  function seek(answerCommand: () => Promise<Response>) {
+    vi.stubGlobal('fetch', async (request: Request) =>
+      request.method === 'GET' ? Response.json(ON_TV) : await answerCommand(),
+    );
+    const queryClient = createQueryClient();
+    queryClient.setQueryData(playbackSessionQuery.queryKey, ON_TV, {updatedAt: 0});
+    const session = new QueryObserver(queryClient, tvPlaybackQuery);
+    session.subscribe(() => undefined);
+    const command = new MutationObserver(queryClient, remoteCommandMutation);
+    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+    const sent = command.mutate({body: {kind: 'seek', position_seconds: 600}});
+    return {sent, readSession: () => session.getCurrentResult()};
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('shows where the User moves the TV at once, and from when', async () => {
+    const {sent, readSession} = seek(async () => new Response(null, {status: 204}));
+
+    expect(readSession().data?.position_seconds).toBe(600);
+    expect(readSession().dataUpdatedAt).toBeGreaterThan(0);
+    await sent;
+    expect(readSession().data?.position_seconds).toBe(600);
+  });
+
+  it('shows where the TV is again when the seek fails', async () => {
+    const {sent, readSession} = seek(() => Promise.reject(new TypeError('Failed to fetch')));
+
+    await expect(sent).rejects.toThrow();
+
+    await vi.waitFor(() => {
+      expect(readSession().data?.position_seconds).toBe(60);
+    });
   });
 });
 

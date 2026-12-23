@@ -26,7 +26,7 @@ import {useTranslation} from 'react-i18next';
 import {useFormatRuntime} from '../contents/content';
 import {episodeCode} from '../contents/episode-code';
 import {mediaSubtitle} from '../playback/titles';
-import {reloadPlaybackSession, tvPlaybackQuery} from './playback-session';
+import {playbackSessionQuery, reloadPlaybackSession, tvPlaybackQuery} from './playback-session';
 
 /** The seconds that a press on Back or Forward moves the TV by. */
 export const SKIP_SECONDS = 10;
@@ -85,28 +85,35 @@ export interface RemoteChoice {
   label: string;
 }
 
-/** The TV's position in the video at a time, in milliseconds since the epoch. */
-interface KnownPosition {
-  seconds: number;
-  at: number;
-}
-
-/** Returns where the TV is now, from where it was: it went on since, unless it's paused. */
+/**
+ * Returns the TV's position now, from the one it had at `positionAt`, in milliseconds since the
+ * epoch: it went on since, unless it's paused.
+ */
 export function positionNow(
-  known: KnownPosition,
-  {is_paused, duration_seconds}: TvPlayback,
+  {position_seconds, is_paused, duration_seconds}: TvPlayback,
+  positionAt: number,
   now: number,
 ): number {
-  const secondsSince = is_paused ? 0 : Math.max(now - known.at, 0) / 1000;
-  return Math.min(known.seconds + secondsSince, duration_seconds);
+  const secondsSince = is_paused ? 0 : Math.max(now - positionAt, 0) / 1000;
+  return Math.min(position_seconds + secondsSince, duration_seconds);
 }
 
 /** The mutation that sends a command to the TV. */
-const remoteCommandMutation = mutationOptions({
+export const remoteCommandMutation = mutationOptions({
   ...controlTvMutation(),
   // Fails at once when the device is offline, rather than reach the TV once it's back
   networkMode: 'always',
-  // The Remote may show something old, as once the TV stopped
+  // Shows where the User moves the TV, until the TV says where it is
+  onMutate: ({body: command}, {client}) => {
+    if (command.kind === 'seek') {
+      // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+      const moved = {position_seconds: command.position_seconds};
+      client.setQueryData(playbackSessionQuery.queryKey, session =>
+        session?.tv ? {...session, tv: {...session.tv, ...moved}} : session,
+      );
+    }
+  },
+  // The Remote may show something old, as once the TV stopped, or after a seek that failed
   onError: (_error, _command, _onMutateResult, {client}) => {
     void reloadPlaybackSession(client);
   },
@@ -118,33 +125,18 @@ const remoteCommandMutation = mutationOptions({
  */
 export function useRemote(onFailed: (message: string) => void): Remote | null {
   const {t} = useTranslation('core');
-  const {data: tv, dataUpdatedAt: reportedAt} = useQuery(tvPlaybackQuery);
+  const {data: tv, dataUpdatedAt: positionAt} = useQuery(tvPlaybackQuery);
   const send = useSendToTv(onFailed);
   const now = useNow(tv?.is_paused === false);
-  // The position the User just moved the TV to, until the TV says where it is
-  const [seekedTo, setSeekedTo] = useState<KnownPosition | null>(null);
 
   if (!tv) {
     return null;
   }
 
-  const known =
-    seekedTo !== null && seekedTo.at > reportedAt
-      ? seekedTo
-      : {seconds: tv.position_seconds, at: reportedAt};
-  const seekTo = async (seconds: number) => {
-    const position = Math.min(Math.max(seconds, 0), tv.duration_seconds);
-    const thisSeek: KnownPosition = {seconds: position, at: Date.now()};
-    setSeekedTo(thisSeek);
-    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-    const hasReachedTv = await send({kind: 'seek', position_seconds: position});
-    if (!hasReachedTv) {
-      // Unless the User moved the TV again meanwhile
-      setSeekedTo(latest => (latest === thisSeek ? null : latest));
-    }
-  };
   const seek = (seconds: number) => {
-    void seekTo(seconds);
+    const position = Math.min(Math.max(seconds, 0), tv.duration_seconds);
+    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+    void send({kind: 'seek', position_seconds: position});
   };
 
   return {
@@ -152,7 +144,7 @@ export function useRemote(onFailed: (message: string) => void): Remote | null {
     isPaused: tv.is_paused,
     titles: playingTitles(tv.content.title, tv, number => t($ => $.core.player.part, {number})),
     image: tv.image,
-    positionSeconds: positionNow(known, tv, now),
+    positionSeconds: positionNow(tv, positionAt, now),
     durationSeconds: tv.duration_seconds,
     audio: tv.audio_tracks.length === 0 ? null : audioChoices(tv, send),
     subtitles: subtitlesChoices(tv, send, t),
@@ -161,7 +153,7 @@ export function useRemote(onFailed: (message: string) => void): Remote | null {
       void send({kind: tv.is_paused ? 'play' : 'pause'});
     },
     skip: seconds => {
-      seek(positionNow(known, tv, Date.now()) + seconds);
+      seek(positionNow(tv, positionAt, Date.now()) + seconds);
     },
     seek,
     stopCasting: async () => {
