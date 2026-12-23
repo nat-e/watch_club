@@ -28,7 +28,7 @@ use crate::{
 };
 
 /// The unique ID of a Screen, which a Player gives itself when it opens and keeps until it closes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type, ToSchema)]
 #[sqlx(transparent)]
 pub struct ScreenId(Uuid);
 
