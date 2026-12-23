@@ -256,7 +256,7 @@ describe('mediaFileDetails', () => {
 
   it('describes the tracks, with each language once', () => {
     const file: MediaFile = {
-      ...mediaFile('Metropolis.mkv'),
+      ...mediaFile('Waxworks.mkv'),
       // biome-ignore-start lint/style/useNamingConvention: the API uses snake_case field names
       video_tracks: [
         {...videoTrack(1280, 720), is_default: false},
@@ -265,7 +265,7 @@ describe('mediaFileDetails', () => {
       audio_tracks: [audioTrack('fr-CA', 6), audioTrack('fr-CA', 2), audioTrack(null, null)],
       text_tracks: [
         {...textTrack('en'), is_sdh: true},
-        {...textTrack('de'), subtitle_file_path: 'Metropolis.de.srt'},
+        {...textTrack('de'), subtitle_file_path: 'Waxworks.de.srt'},
       ],
       // biome-ignore-end lint/style/useNamingConvention: the API uses snake_case field names
     };
