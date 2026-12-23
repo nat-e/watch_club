@@ -4,15 +4,18 @@ import {
   useStreamPlayback,
 } from '@watchclub/core/playback/player';
 import {useEventListener} from 'expo';
+import {useRouter} from 'expo-router';
 import {useVideoPlayer, VideoView} from 'expo-video';
 import {useEffect, useRef} from 'react';
 import {useTranslation} from 'react-i18next';
 import {ActivityIndicator, AppState, Text, View} from 'react-native';
+import {StatusScreen} from '@/components/layouts/status-screen';
 
 /**
  * The Player, where a User watches a Media from where they stopped: the video with the phone's or
  * the TV's own controls, which hold its audio and subtitle menus. When an error stops it, it
- * reloads the stream once from where it stopped, then shows the error.
+ * reloads the stream once from where it stopped, then shows the error. Once the User plays in
+ * another Player, it stops and says so.
  */
 export function Player({
   mediaId,
@@ -39,6 +42,10 @@ export function Player({
     );
   }
 
+  if (playback.stream.status === 'playingElsewhere') {
+    return <PlayingElsewhere />;
+  }
+
   return (
     <View className="flex-1 items-center justify-center bg-black px-group">
       {playback.stream.status === 'failed' ? (
@@ -47,6 +54,28 @@ export function Player({
         <ActivityIndicator color="white" accessibilityLabel={t($ => $.core.contents.loading)} />
       )}
     </View>
+  );
+}
+
+/** The screen in place of the video once the User plays in another Player, with a way back home. */
+function PlayingElsewhere() {
+  const {t} = useTranslation('core');
+  const router = useRouter();
+
+  return (
+    <StatusScreen
+      title={t($ => $.core.player.playingElsewhere)}
+      description={t($ => $.core.player.playingElsewhereDescription)}
+      actions={[
+        {
+          label: t($ => $.core.player.backHome),
+          onPress: () => {
+            // Goes back to the tabs under the Player, rather than opening them over it
+            router.dismissTo('/');
+          },
+        },
+      ]}
+    />
   );
 }
 
