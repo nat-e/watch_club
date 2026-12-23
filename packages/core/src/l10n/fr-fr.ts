@@ -241,9 +241,12 @@ export default {
     wrongCurrentPassword: 'Mot de passe actuel incorrect',
   },
   player: {
+    backHome: "Retour à l'accueil",
     notFound: "On n'a pas trouvé cette vidéo.",
     part: 'Partie {{number}}',
     playFailed: "On n'a pas pu lire cette vidéo. Réessaie dans un instant.",
+    playingElsewhere: 'Lecture ailleurs',
+    playingElsewhereDescription: 'Tu regardes maintenant sur un autre écran.',
   },
   playlists: {
     accessFor: 'Accès de {{name}}',
