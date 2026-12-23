@@ -30,8 +30,6 @@ mod web;
 #[derive(Clone, Debug, FromRef)]
 pub struct AppContext {
     pub db: db::Pool,
-    /// The name Users see for the Instance, which `GET /api/instance` gives the apps
-    pub instance_name: Arc<str>,
     pub apps_sentry: AppsSentry,
     pub metadata_providers: domain::contents::metadata::MetadataProviders,
     pub encryption_key: utils::encryption::EncryptionKey,
@@ -66,7 +64,6 @@ impl AppContext {
         )?;
         Ok(Self {
             db,
-            instance_name: config.instance_name.into(),
             apps_sentry: AppsSentry {
                 web_dsn: config.observability.web_sentry_dsn.map(Arc::from),
                 mobile_dsn: config.observability.mobile_sentry_dsn.map(Arc::from),

@@ -120,7 +120,6 @@ pub async fn app_context(db: &Pool) -> AppContext {
 pub async fn app_context_with(db: &Pool, metadata_providers: MetadataProviders) -> AppContext {
     AppContext {
         db: db.clone(),
-        instance_name: "WatchClub".into(),
         apps_sentry: AppsSentry {
             web_dsn: None,
             mobile_dsn: None,
