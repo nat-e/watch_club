@@ -12,7 +12,6 @@ pub mod continue_watching;
 use std::{collections::HashMap, time::Duration};
 
 use anyhow::Context;
-use jiff_sqlx::ToSqlx;
 use serde::{Deserialize, Serialize};
 use sqlx_otel::QueryAnnotateExt;
 use utoipa::ToSchema;
@@ -23,7 +22,7 @@ use crate::{
     db::Pool,
     domain::{
         accounts::users::UserId,
-        contents::{self, ContentId, MediaId},
+        contents::{ContentId, MediaId},
         library::media_files::MediaFileId,
     },
 };
@@ -199,24 +198,21 @@ async fn read_progress_with_next_media(
         r#"
         WITH content_media AS (
             SELECT m.id, m.content_id, m.media_type, m.group_number, m.number_in_group,
-                o.watching_order, w.is_watched, w.last_watched_at, w.position, w.duration,
-                -- Only a TV Show waits for its Episodes to come out, as in `mark`
-                m.media_type <> 'tv_show_episode' OR coalesce(m.release_date <= $3, false)
-                    AS is_released
+                o.watching_order, r.is_released, w.is_watched, w.last_watched_at, w.position,
+                w.duration
             FROM media m
             JOIN media_in_watching_order o ON o.media_id = m.id
+            JOIN media_releases r ON r.media_id = m.id
             LEFT JOIN watch_progress w ON w.media_id = m.id AND w.user_id = $2
             WHERE m.content_id = ANY($1)
         ),
         progress AS (
             SELECT content_id, count(last_watched_at) > 0 AS is_started,
-                -- Null, rather than true, when nothing is released
-                bool_and(coalesce(is_watched, false)) FILTER (WHERE is_released) AS is_watched,
                 bool_or(is_released) AS can_mark_watched,
                 -- A TV Show's percentage, null when nothing is released
                 100 * count(*) FILTER (WHERE is_released AND is_watched)
                     / nullif(count(*) FILTER (WHERE is_released), 0) AS percent_of_media_watched,
-                bool_or(is_watched OR position * 100 >= duration * $4::integer)
+                bool_or(is_watched OR position * 100 >= duration * $3::integer)
                     AS has_media_to_continue_from
             FROM content_media
             GROUP BY content_id
@@ -255,7 +251,7 @@ async fn read_progress_with_next_media(
                 m.watching_order
         )
         SELECT c.id, coalesce(p.is_started, false) AS "is_started!",
-            coalesce(p.is_watched, false) AS "is_watched!",
+            w.content_id IS NOT NULL AS "is_watched!",
             coalesce(p.can_mark_watched, false) AS "can_mark_watched!",
             coalesce(p.has_media_to_continue_from, false) AS "has_media_to_continue_from!",
             n.id AS "next_media_id?", n.group_number AS "group_number?",
@@ -264,16 +260,16 @@ async fn read_progress_with_next_media(
             n.percent AS "next_media_percent?", n.seconds_left AS "next_media_seconds_left?",
             CASE
                 WHEN n.media_type <> 'tv_show_episode' THEN n.percent
-                WHEN p.is_started AND NOT coalesce(p.is_watched, false) THEN p.percent_of_media_watched
+                WHEN p.is_started AND w.content_id IS NULL THEN p.percent_of_media_watched
             END::integer AS percent
         FROM contents c
         LEFT JOIN progress p ON p.content_id = c.id
+        LEFT JOIN watched_contents w ON w.user_id = $2 AND w.content_id = c.id
         LEFT JOIN next_media n ON n.content_id = c.id
         WHERE c.id = ANY($1)
         "#,
         content_ids as &[ContentId],
         user_id as UserId,
-        contents::today_in_utc().to_sqlx(),
         i32::from(MIN_PERCENT_TO_CONTINUE),
     )
     .with_operation("SELECT", "watch_progress")
@@ -574,10 +570,11 @@ async fn save_watched(
         INSERT INTO watch_progress (user_id, media_id, is_watched, last_watched_at)
         SELECT $1, m.id, true, now()
         FROM media m
+        JOIN media_releases r ON r.media_id = m.id
         WHERE m.content_id = $2
             AND ($3::integer IS NULL OR m.group_number = $3)
             AND ($4::uuid IS NULL OR m.id = $4)
-            AND (m.media_type <> 'tv_show_episode' OR m.release_date <= $5)
+            AND r.is_released
         -- Two of these at once lock a User's rows in the same order, so they can't deadlock
         ORDER BY m.id
         ON CONFLICT (user_id, media_id) DO UPDATE
@@ -588,7 +585,6 @@ async fn save_watched(
         content_id as ContentId,
         group_number,
         media_id as Option<MediaId>,
-        contents::today_in_utc().to_sqlx(),
     )
     .with_operation("INSERT", "watch_progress")
     .execute(db)
