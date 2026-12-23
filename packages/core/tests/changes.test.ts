@@ -172,22 +172,21 @@ describe('listenToChanges', () => {
     expect(isReloading(queryClient, myRequestsQuery.queryKey)).toBe(false);
   });
 
-  it("reloads what each Player reads of the Playback Session on the session's change", async () => {
+  it("reloads the Playback Session on the session's change", async () => {
     const api = fakeChangesApi();
     const queryClient = clientWithRequests();
-    const playersQueryKey = playbackSessionQuery('screen', 'media').queryKey;
     listen(queryClient);
     const stream = await api.nextStream();
     await vi.waitFor(() => {
       expect(isReloading(queryClient, myRequestsQuery.queryKey)).toBe(true);
     });
     markLoaded(queryClient);
-    queryClient.setQueryData(playersQueryKey, null);
+    queryClient.setQueryData(playbackSessionQuery.queryKey, null);
 
     stream.send('data: {"kind":"playback_session"}\n\n');
 
     await vi.waitFor(() => {
-      expect(isReloading(queryClient, playersQueryKey)).toBe(true);
+      expect(isReloading(queryClient, playbackSessionQuery.queryKey)).toBe(true);
     });
     expect(isReloading(queryClient, myRequestsQuery.queryKey)).toBe(false);
   });

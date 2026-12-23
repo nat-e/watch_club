@@ -5,7 +5,6 @@
 import {
   mutationOptions,
   type QueryClient,
-  type QueryKey,
   queryOptions,
   useMutation,
   useQuery,
@@ -19,37 +18,24 @@ import {
 } from '@watchclub/api';
 import {useEffect, useState} from 'react';
 
-/** Returns the queries to reload once the User's Playback Session moved to another Screen. */
-export function queryKeysShowingPlaybackSession(): QueryKey[] {
-  return [getPlaybackSessionQueryKey()];
-}
-
-/** Reloads what shows the User's Playback Session. */
-export async function reloadPlaybackSession(queryClient: QueryClient): Promise<void> {
-  await Promise.all(
-    queryKeysShowingPlaybackSession().map(queryKey => queryClient.invalidateQueries({queryKey})),
-  );
-}
-
 /**
- * Returns the query of the User's Playback Session, for the Player that plays the Media on this
- * Screen. Each Media played has its own, so that it can't find an answer from before it played.
+ * The query of the User's Playback Session, or null when they have none. The changes stream says
+ * when it's old.
  */
-export function playbackSessionQuery(screenId: string, mediaId: string) {
-  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-  const onThisScreen: PlaybackSession = {screen_id: screenId};
-  return queryOptions({
-    queryKey: [...getPlaybackSessionQueryKey(), screenId, mediaId],
-    queryFn: async ({signal}) => {
-      const {data} = await getPlaybackSession({signal, throwOnError: true});
-      return data;
-    },
-    // On this Screen until the API answers, as the Player just played. A change that comes meanwhile
-    // reads it again: without data, TanStack Query would keep the answer already on its way
-    initialData: onThisScreen,
-    initialDataUpdatedAt: 0,
-    gcTime: 0,
-  });
+export const playbackSessionQuery = queryOptions({
+  queryKey: getPlaybackSessionQueryKey(),
+  // The generated one would ask the Instance's address in the key, which the mobile app only sets
+  // once this module loaded
+  queryFn: async ({signal}) => {
+    const {data} = await getPlaybackSession({signal, throwOnError: true});
+    return data;
+  },
+  staleTime: Number.POSITIVE_INFINITY,
+});
+
+/** Reloads the User's Playback Session. */
+export async function reloadPlaybackSession(queryClient: QueryClient): Promise<void> {
+  await queryClient.invalidateQueries({queryKey: playbackSessionQuery.queryKey});
 }
 
 /**
@@ -60,6 +46,17 @@ export const playMediaMutation = mutationOptions({
   ...playMutation(),
   // Fails at once when the device is offline, rather than play once it's back
   networkMode: 'always',
+  // TanStack Query runs it before the mutation succeeds, so the Player never finds an answer from
+  // before it played, whether it's in the cache or on its way
+  onSuccess: async (_playback, {body}, _onMutateResult, {client}) => {
+    const {queryKey} = playbackSessionQuery;
+    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+    const inThisPlayer: PlaybackSession = {screen_id: body.screen_id};
+    await client.cancelQueries({queryKey});
+    client.setQueryData(queryKey, inThisPlayer);
+    // The User may have played elsewhere since, and the changes stream already said so
+    void reloadPlaybackSession(client);
+  },
 });
 
 /** The state of a Media that a Player plays. */
@@ -95,10 +92,7 @@ export function usePlayMedia(mediaId: string): PlayedMedia {
   // Until the effect runs, the mutation still has the answer about the last Media
   const isAboutThisMedia = play.variables?.body.media_id === mediaId;
   const hasPlayed = isAboutThisMedia && play.isSuccess;
-  const {data: session} = useQuery({
-    ...playbackSessionQuery(screenId, mediaId),
-    enabled: hasPlayed,
-  });
+  const {data: session} = useQuery(playbackSessionQuery);
 
   if (isAboutThisMedia && play.isError) {
     return {status: 'failed', error: play.error};
@@ -114,8 +108,7 @@ export function usePlayMedia(mediaId: string): PlayedMedia {
 
 /**
  * Returns a new Screen's ID, a random UUID. It only tells a User's own Players apart, so it doesn't
- * need `crypto`, which browsers leave out of an Instance without HTTPS, and React Native out of
- * the app.
+ * need `crypto.randomUUID`, which browsers leave out without HTTPS, and React Native altogether.
  */
 function createScreenId(): string {
   return 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replaceAll('x', () =>
