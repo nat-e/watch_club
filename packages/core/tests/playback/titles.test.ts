@@ -1,4 +1,4 @@
-import type {PlaybackMedia} from '@watchclub/api';
+import type {PlaybackMedia, PlaybackPart} from '@watchclub/api';
 import {describe, expect, it} from 'vitest';
 import {mediaSubtitle} from '../../src/playback/titles';
 
@@ -24,9 +24,15 @@ describe('mediaSubtitle', () => {
   });
 
   it('names the Parts after the Episode, and alone for another Content', () => {
-    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-    const movie = {id: 'movie', title: null, group_number: null, number_in_group: null};
-    const parts = [
+    // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+    const movie: PlaybackMedia = {
+      id: 'movie',
+      title: null,
+      group_number: null,
+      number_in_group: null,
+    };
+    // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+    const parts: PlaybackPart[] = [
       {number: 1, name: 'Prelims'},
       {number: 2, name: null},
     ];

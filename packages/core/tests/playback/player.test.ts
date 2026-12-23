@@ -41,7 +41,7 @@ function numberedPart(number: number): string {
 
 describe('neighboringFileName', () => {
   it('names the other Parts of the Media playing', () => {
-    const parts = [
+    const parts: PlaybackPart[] = [
       {number: 2, name: 'Main Card'},
       {number: 3, name: null},
     ];
@@ -64,8 +64,14 @@ describe('neighboringFileName', () => {
   });
 
   it('names the Content when the Media File holds the whole of a Movie', () => {
-    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-    const movie = {id: 'movie', title: null, group_number: null, number_in_group: null};
+    // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+    const movie: PlaybackMedia = {
+      id: 'movie',
+      title: null,
+      group_number: null,
+      number_in_group: null,
+    };
+    // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
 
     expect(neighboringFileName(neighbor([movie]), playing([movie]), numberedPart)).toBe(
       'Corner Booth',

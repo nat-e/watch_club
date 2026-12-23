@@ -12,7 +12,7 @@ import {WORKTREE} from './worktree.ts';
 const APP_LOAD_TIMEOUT = 30_000;
 
 /** A Content to search for, as its search result names it. */
-interface SearchedContent {
+export interface SearchedContent {
   title: string;
   /** Its Content Type's name, such as "TV show" */
   contentType: string;

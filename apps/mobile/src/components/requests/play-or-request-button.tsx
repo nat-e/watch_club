@@ -60,7 +60,7 @@ export function OfferButton({offer}: {offer: PlayOffer | RequestOffer}) {
 }
 
 /**
- * What a press on the offer does, which `render` draws: Play plays the Media the API names, and
+ * The press on the offer, which `render` draws: Play plays the Media the API names, and
  * Request asks for the Content. It has no `onPress` when there's nothing to do, such as for a
  * Book, which Users can't read yet, or an Episode that isn't in the Library, or while the app loads
  * what the Content offers.

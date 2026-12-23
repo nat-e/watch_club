@@ -129,7 +129,7 @@ export function OfferButton({
   );
 }
 
-/** How the button shows, with the reason that it's disabled, if any. */
+/** The button itself, with the reason that it's disabled, if any. */
 function OfferButtonLook({
   offer,
   size,

@@ -66,16 +66,16 @@ export const playMediaFileMutation = mutationOptions({
   networkMode: 'always',
   // TanStack Query runs it before the mutation succeeds, so the Player never finds an answer from
   // before it played, whether it's in the cache or on its way, and the Remote opens on the TV
-  onSuccess: async ({screen_id}, {body}, _onMutateResult, {client}) => {
+  onSuccess: async ({screen_id: playingScreenId}, {body}, _onMutateResult, {client}) => {
     const {queryKey} = playbackSessionQuery;
     await client.cancelQueries({queryKey});
-    if (screen_id !== body.screen_id) {
+    if (playingScreenId !== body.screen_id) {
       await reloadPlaybackSession(client);
       return;
     }
 
     // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-    const inThisPlayer: PlaybackSession = {screen_id, tv: null};
+    const inThisPlayer: PlaybackSession = {screen_id: playingScreenId, tv: null};
     client.setQueryData(queryKey, inThisPlayer);
     // The User may have played elsewhere since, and the changes stream already said so
     void reloadPlaybackSession(client);

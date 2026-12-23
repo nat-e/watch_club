@@ -1,4 +1,4 @@
-import {Button, Text as NativeText} from '@expo/ui';
+import {Button, Text} from '@expo/ui';
 import {clip, background as composeBackground, height} from '@expo/ui/jetpack-compose/modifiers';
 import {
   buttonBorderShape,
@@ -32,7 +32,7 @@ export function MainButton({label, onPress}: {label: string; onPress?: () => voi
         ]}
       >
         {/* iOS sizes a button after its label */}
-        <NativeText modifiers={[frame({maxWidth: Number.POSITIVE_INFINITY})]}>{label}</NativeText>
+        <Text modifiers={[frame({maxWidth: Number.POSITIVE_INFINITY})]}>{label}</Text>
       </Button>
     </Host>
   );

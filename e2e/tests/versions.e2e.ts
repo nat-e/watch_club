@@ -1,13 +1,17 @@
 import {expect} from 'e2e';
 import {finishEpisode, stopInEpisode, suggestedFile} from '../api.ts';
-import {test} from '../fixtures.ts';
+import {type SearchedContent, test} from '../fixtures.ts';
 
 /**
  * The TMDB ID of BBS: The Documentary. The dev catalog has its Episodes 2 and 3–4, which are one file,
  * in SD and in 720p, and its Episode 8 in SD alone
  */
 const TV_SHOW_TMDB_ID = '84836';
-const TV_SHOW = {title: 'BBS: The Documentary', contentType: 'TV show', year: 2005};
+const TV_SHOW: SearchedContent = {
+  title: 'BBS: The Documentary',
+  contentType: 'TV show',
+  year: 2005,
+};
 
 /** The file of Episode 2 in 720p */
 const HD_FILE = 'S01E03 - SysOps and Users.720p.mkv';
