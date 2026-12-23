@@ -23,7 +23,7 @@ use crate::{
         library::media_files::MediaFileId,
         playback::{
             GetPlaybackError, Playback, PlaybackContent, PlaybackEpisode, PlaybackMedia,
-            PlaybackPart, PlayingTracks,
+            PlaybackPart, PlayingTracks, StreamTarget,
         },
         playback_sessions::{
             self, ControlTvError, PlaybackSession, PlayedOn, PlayerSnapshot, PrepareCastError,
@@ -32,7 +32,7 @@ use crate::{
     },
     error::{self, ApiError, ErrorBody},
     routes::{Json, playback::stream_url},
-    utils::encryption::EncryptionKey,
+    utils::{encryption::EncryptionKey, time::deserialize_seconds},
 };
 
 pub(super) fn routes() -> OpenApiRouter<AppContext> {
@@ -116,14 +116,12 @@ async fn record_position(
     current_user: CurrentUser,
     Json(body): Json<RecordPositionBody>,
 ) -> Result<StatusCode, RecordPositionRequestError> {
-    let position = Duration::try_from_secs_f64(body.position_seconds)
-        .map_err(|_| RecordPositionRequestError::InvalidPosition)?;
     playback_sessions::record_position(
         &context,
         current_user.id,
         body.screen_id,
         body.media_file_id,
-        position,
+        body.position,
     )
     .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -152,8 +150,7 @@ async fn cast(
     let shown = PlayerSnapshot {
         media_id: body.media_id,
         media_file_id: body.media_file_id,
-        position: Duration::try_from_secs_f64(body.position_seconds)
-            .map_err(|_| CastRequestError::InvalidPosition)?,
+        position: body.position,
         is_paused: body.is_paused,
         tracks: body.tracks,
         quality: body.quality,
@@ -228,8 +225,9 @@ struct RecordPositionBody {
     screen_id: ScreenId,
     media_file_id: MediaFileId,
     /// From the beginning of the Media File. Past its end, it counts as its end
-    #[schema(minimum = 0)]
-    position_seconds: f64,
+    #[serde(rename = "position_seconds", deserialize_with = "deserialize_seconds")]
+    #[schema(value_type = f64, minimum = 0)]
+    position: Duration,
 }
 
 /// What the Player shows as its User casts, and the TV they picked.
@@ -244,8 +242,9 @@ struct CastBody {
     /// The one of the Media's that the Player plays
     media_file_id: MediaFileId,
     /// From the beginning of the Media File
-    #[schema(minimum = 0)]
-    position_seconds: f64,
+    #[serde(rename = "position_seconds", deserialize_with = "deserialize_seconds")]
+    #[schema(value_type = f64, minimum = 0)]
+    position: Duration,
     is_paused: bool,
     /// Null when the Player doesn't know them, which starts the TV on the User's preferred ones
     #[schema(required = true)]
@@ -329,7 +328,12 @@ fn playback_response(
             .media_files
             .into_iter()
             .map(|media_file| PlaybackMediaFileResponse {
-                stream_url: stream_url(encryption_key, session_id, media_file.media_file_id),
+                stream_url: stream_url(
+                    encryption_key,
+                    session_id,
+                    media_file.media_file_id,
+                    StreamTarget::Player,
+                ),
                 media_file_id: media_file.media_file_id,
                 parts: media_file.parts,
             })
@@ -381,10 +385,6 @@ enum RecordPositionRequestError {
     NotFound,
     #[error("the User's Playback Session plays on another Screen")]
     PlayingElsewhere,
-    /// A negative position, or one no video reaches, which the API's 400 answers
-    #[error("a position is a positive number of seconds")]
-    #[serde(skip)]
-    InvalidPosition,
     #[error(transparent)]
     #[serde(skip)]
     Internal(anyhow::Error),
@@ -405,9 +405,6 @@ impl IntoResponse for RecordPositionRequestError {
         let status = match self {
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::PlayingElsewhere => StatusCode::CONFLICT,
-            Self::InvalidPosition => {
-                return ApiError::InvalidRequest(self.to_string()).into_response();
-            }
             Self::Internal(error) => return ApiError::from(error).into_response(),
         };
         error::response(status, &self)
@@ -422,10 +419,6 @@ enum CastRequestError {
     NotFound,
     #[error("the User's Playback Session plays on another Screen")]
     PlayingElsewhere,
-    /// A negative position, or one no video reaches, which the API's 400 answers
-    #[error("a position is a positive number of seconds")]
-    #[serde(skip)]
-    InvalidPosition,
     #[error(transparent)]
     #[serde(skip)]
     Internal(anyhow::Error),
@@ -446,9 +439,6 @@ impl IntoResponse for CastRequestError {
         let status = match self {
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::PlayingElsewhere => StatusCode::CONFLICT,
-            Self::InvalidPosition => {
-                return ApiError::InvalidRequest(self.to_string()).into_response();
-            }
             Self::Internal(error) => return ApiError::from(error).into_response(),
         };
         error::response(status, &self)

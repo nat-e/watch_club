@@ -15500,7 +15500,8 @@
               "position_seconds": {
                 "type": "number",
                 "format": "double",
-                "description": "In the Media File"
+                "description": "From the beginning of the Media File",
+                "minimum": 0
               }
             }
           },

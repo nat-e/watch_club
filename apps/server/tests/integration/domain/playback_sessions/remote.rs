@@ -176,9 +176,9 @@ async fn hands_play_pause_and_seek_to_the_tv_of_the_user_only(db: PgPool) {
     let by_grace =
         playback_sessions::control_tv(&on_tv.context, &grace, RemoteCommand::Pause).await;
     on_tv.control(RemoteCommand::Pause).await.unwrap();
-    let position_seconds = 90.5;
+    let position = Duration::from_millis(90_500);
     on_tv
-        .control(RemoteCommand::Seek { position_seconds })
+        .control(RemoteCommand::Seek { position })
         .await
         .unwrap();
     on_tv.control(RemoteCommand::Play).await.unwrap();
@@ -188,7 +188,7 @@ async fn hands_play_pause_and_seek_to_the_tv_of_the_user_only(db: PgPool) {
     assert_eq!(seen_by_grace.unwrap(), None);
     for told in [
         TvMessage::Pause,
-        TvMessage::Seek { position_seconds },
+        TvMessage::Seek { position },
         TvMessage::Play,
     ] {
         assert_eq!(on_tv.tv.next_message().await.unwrap(), Some(told));

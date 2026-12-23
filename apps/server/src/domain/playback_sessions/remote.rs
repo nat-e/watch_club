@@ -1,5 +1,7 @@
 //! The Remote: how a User controls what their TV plays, from any of their devices.
 
+use std::time::Duration;
+
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -17,6 +19,7 @@ use crate::{
         library::{media_files::MediaFileId, tracks::TrackId},
         playback::{self, PlaybackMedia, PlaybackPart},
     },
+    utils::time::deserialize_seconds,
 };
 
 /// How many Media Files Up next lists
@@ -30,8 +33,10 @@ pub enum RemoteCommand {
     Play,
     Pause,
     Seek {
-        /// In the Media File
-        position_seconds: f64,
+        /// From the beginning of the Media File
+        #[serde(rename = "position_seconds", deserialize_with = "deserialize_seconds")]
+        #[schema(value_type = f64, minimum = 0)]
+        position: Duration,
     },
     /// Plays an item of Up next
     PlayMediaFile {
@@ -103,8 +108,8 @@ pub async fn control_tv(
         // The TV does these by itself, and reports what it did
         RemoteCommand::Play => return send_to_tv(context, user, TvSignal::Play),
         RemoteCommand::Pause => return send_to_tv(context, user, TvSignal::Pause),
-        RemoteCommand::Seek { position_seconds } => {
-            return send_to_tv(context, user, TvSignal::Seek { position_seconds });
+        RemoteCommand::Seek { position } => {
+            return send_to_tv(context, user, TvSignal::Seek { position });
         }
 
         RemoteCommand::PlayMediaFile {

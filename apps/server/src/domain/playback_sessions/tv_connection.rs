@@ -44,7 +44,7 @@ pub enum TvMessage {
     Play,
     Pause,
     Seek {
-        position_seconds: f64,
+        position: Duration,
     },
     /// Nothing more to play: the User's Playback Session ended, or plays on another Screen
     Stop,
@@ -162,8 +162,8 @@ impl TvConnection {
                 Some(TvSignal::SessionChanged) => self.has_news = true,
                 Some(TvSignal::Play) => return Ok(Some(TvMessage::Play)),
                 Some(TvSignal::Pause) => return Ok(Some(TvMessage::Pause)),
-                Some(TvSignal::Seek { position_seconds }) => {
-                    return Ok(Some(TvMessage::Seek { position_seconds }));
+                Some(TvSignal::Seek { position }) => {
+                    return Ok(Some(TvMessage::Seek { position }));
                 }
             }
         }

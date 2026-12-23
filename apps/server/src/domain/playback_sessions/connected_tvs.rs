@@ -4,6 +4,7 @@
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
+    time::Duration,
 };
 
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
@@ -44,7 +45,7 @@ pub(super) enum TvSignal {
     Play,
     Pause,
     Seek {
-        position_seconds: f64,
+        position: Duration,
     },
 }
 

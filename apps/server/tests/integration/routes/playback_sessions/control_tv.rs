@@ -16,11 +16,16 @@ async fn answers_a_user_who_isnt_on_a_tv(db: PgPool) {
 
     let refused = browser.post(PATH, json!({ "kind": "pause" })).await;
     let unknown = browser.post(PATH, json!({ "kind": "rewind" })).await;
+    let nowhere = browser
+        .post(PATH, json!({ "kind": "seek", "position_seconds": -1.0 }))
+        .await;
     let up_next = browser.get("/api/me/playback-session/up-next").await;
 
     assert_eq!(refused.status, StatusCode::CONFLICT, "{refused:?}");
     assert_eq!(refused.body["code"], "not_on_tv");
     assert_eq!(unknown.status, StatusCode::BAD_REQUEST, "{unknown:?}");
+    assert_eq!(nowhere.status, StatusCode::BAD_REQUEST, "{nowhere:?}");
+    assert_eq!(nowhere.body["code"], "invalid_request");
     assert_eq!(up_next.status, StatusCode::OK, "{up_next:?}");
     assert_eq!(up_next.body, json!([]));
 }

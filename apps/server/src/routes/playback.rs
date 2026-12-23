@@ -40,15 +40,24 @@ pub(super) fn routes() -> OpenApiRouter<AppContext> {
         .layer(CorsLayer::new().allow_origin(Any))
 }
 
-/// Returns the URL a player streams the Media File from: its master playlist, with a stream token
-/// that works while the session lasts.
+/// Returns the URL that this target streams the Media File from: its master playlist, with a stream
+/// token that works while the session lasts.
 pub(super) fn stream_url(
     encryption_key: &EncryptionKey,
     session_id: SessionId,
     media_file_id: MediaFileId,
+    target: StreamTarget<'_>,
 ) -> String {
     let token = auth::mint_stream_token(encryption_key, session_id, media_file_id);
-    format!("/api/media-files/{media_file_id}/stream/main.m3u8?token={token}")
+    let url = format!("/api/media-files/{media_file_id}/stream/main.m3u8?token={token}");
+    // `MasterPlaylistParams` reads them back
+    match target {
+        StreamTarget::Player => url,
+        StreamTarget::Tv { quality_name: None } => format!("{url}&for_tv=true"),
+        StreamTarget::Tv {
+            quality_name: Some(quality_name),
+        } => format!("{url}&for_tv=true&quality={quality_name}"),
+    }
 }
 
 /// Returns the User's master playlist of the Media File: the Qualities, Audio Tracks and Text

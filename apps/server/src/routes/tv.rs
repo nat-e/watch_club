@@ -24,16 +24,14 @@ use utoipa_axum::router::OpenApiRouter;
 use crate::{
     AppContext, auth,
     domain::{
-        accounts::{preferences::Locale, sessions::SessionId},
+        accounts::preferences::Locale,
+        playback::StreamTarget,
         playback_sessions::{OpenTvError, TvConnection, TvMessage, TvPlayback, TvReport, TvTicket},
     },
     observability,
     routes::{Query, playback::stream_url},
     utils::encryption::EncryptionKey,
 };
-
-/// The path of the socket, which names its errors
-const TV_PATH: &str = "/tv";
 
 /// How often the server sends a ping, which the TV answers
 const PING_EVERY: Duration = Duration::from_secs(15);
@@ -44,7 +42,7 @@ const SILENCE_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub(super) fn routes() -> OpenApiRouter<AppContext> {
     // The OpenAPI document can't describe a socket, only what goes through it
-    OpenApiRouter::with_openapi(TvSchemas::openapi()).route(TV_PATH, any(connect_tv))
+    OpenApiRouter::with_openapi(TvSchemas::openapi()).route("/tv", any(connect_tv))
 }
 
 /// The messages of the socket, whose types the TV's code gets from the OpenAPI document.
@@ -210,31 +208,25 @@ impl TvMessageBody {
     fn new(message: TvMessage, encryption_key: &EncryptionKey, tv: &TvConnection) -> Self {
         match message {
             TvMessage::State(playback) => Self::State {
-                stream_url: tv_stream_url(&playback, encryption_key, tv.session_id()),
+                stream_url: stream_url(
+                    encryption_key,
+                    tv.session_id(),
+                    playback.media_file_id,
+                    StreamTarget::Tv {
+                        quality_name: playback.quality.as_deref(),
+                    },
+                ),
                 locale: tv.locale(),
                 playback,
             },
             TvMessage::Play => Self::Play,
             TvMessage::Pause => Self::Pause,
-            TvMessage::Seek { position_seconds } => Self::Seek { position_seconds },
+            TvMessage::Seek { position } => Self::Seek {
+                position_seconds: position.as_secs_f64(),
+            },
             TvMessage::Stop => Self::Stop,
         }
     }
-}
-
-/// Returns the URL the TV streams the Media File from, in the Quality picked.
-fn tv_stream_url(
-    playback: &TvPlayback,
-    encryption_key: &EncryptionKey,
-    session_id: SessionId,
-) -> String {
-    let mut url = stream_url(encryption_key, session_id, playback.media_file_id);
-    url.push_str("&for_tv=true");
-    if let Some(quality) = &playback.quality {
-        url.push_str("&quality=");
-        url.push_str(quality);
-    }
-    url
 }
 
 #[cfg(test)]
