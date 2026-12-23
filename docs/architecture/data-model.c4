@@ -503,7 +503,7 @@ model {
       download_state = column 'download_state' {
         metadata {
           type 'download_state'
-          doc 'downloading, downloaded or needs_attention, null until the app shows one'
+          doc 'downloading, downloaded, needs_attention or deleted, null until the app shows one'
         }
       }
       downloaded_percent = column 'downloaded_percent' {

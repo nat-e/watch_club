@@ -661,7 +661,10 @@ mod sync_content_requests_with_sources {
             .await;
         sync_with_sources(&db).await;
         // Radarr lost its download client for a moment
-        radarr.server.reset().await;
+        radarr.forget_library().await;
+        radarr
+            .answer_movie(fake_servarr::movie_without_file(MOVIE_ID))
+            .await;
         radarr.answer_movie_files(&[]).await;
         radarr.answer_queue(vec![]).await;
 
@@ -978,6 +981,279 @@ mod sync_content_requests_with_sources {
             .unwrap();
         assert_eq!(my_requests.ready, []);
         assert_eq!(my_requests.on_the_way.len(), 1);
+    }
+}
+
+mod content_deleted_in_its_app {
+    use super::*;
+
+    /// Has the Content Request look 10 minutes old, past the time it reads Searching.
+    async fn age_request(db: &Pool, content_id: ContentId) {
+        sqlx::query!(
+            "UPDATE content_requests SET inserted_at = now() - interval '10 minutes' WHERE content_id = $1",
+            content_id as ContentId,
+        )
+        .execute(db)
+        .await
+        .unwrap();
+    }
+
+    /// Has the Radarr download the Movie of this Radarr ID, 52% done.
+    async fn download_movie(radarr: &FakeServarr, movie_id: i32) {
+        radarr.answer_movie_files(&[]).await;
+        radarr
+            .answer_queue(vec![queue_entry(movie_id, "downloading", 480)])
+            .await;
+        radarr.accept_commands().await;
+    }
+
+    /// Has the Radarr have no Movie.
+    async fn delete_every_movie(radarr: &FakeServarr) {
+        radarr.forget_library().await;
+        radarr.answer_movie_files(&[]).await;
+        radarr.answer_queue(vec![]).await;
+    }
+
+    /// Requests Cinder Cove for the User from a Sonarr Source, which has 1 of its 2 episodes, and
+    /// brings the Content Request up to date.
+    async fn download_half_of_cinder_cove(
+        db: &Pool,
+        user: &CurrentUser,
+    ) -> (ContentId, FakeServarr) {
+        let sonarr = FakeServarr::sonarr().await;
+        support::create_app_source(db, &sonarr).await;
+        sonarr.answer_series_lookup(CINDER_COVE_TMDB_ID, None).await;
+        sonarr.accept_new_series(SERIES_ID).await;
+        let content_id = create_cinder_cove(db).await;
+        request(db, user, content_id).await;
+        age_request(db, content_id).await;
+        run_jobs(db).await;
+        sonarr
+            .answer_one_series(fake_servarr::series(
+                SERIES_ID,
+                CINDER_COVE_TMDB_ID,
+                "Cinder Cove",
+            ))
+            .await;
+        sonarr
+            .answer_episodes(
+                SERIES_ID,
+                vec![
+                    fake_servarr::episode(1, 1, "", Some("Cinder Cove/S01E01.mkv")),
+                    fake_servarr::episode(1, 2, "", None),
+                ],
+            )
+            .await;
+        sonarr.answer_queue(vec![]).await;
+        sync_with_sources(db).await;
+        assert_eq!(
+            status(db, user, content_id).await,
+            ContentRequestStatus::Downloading { percent: 50 }
+        );
+        (content_id, sonarr)
+    }
+
+    /// Asserts that the next check no longer asks the app about the Content.
+    async fn assert_no_longer_asked(db: &Pool, app: &FakeServarr) {
+        app.forget_library().await;
+
+        sync_with_sources(db).await;
+
+        let calls = app.server.received_requests().await.unwrap();
+        assert!(calls.is_empty(), "{calls:?}");
+    }
+
+    #[database_test]
+    async fn reads_not_found_for_a_movie_radarr_was_downloading_and_tells_the_apps(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let context = support::app_context(&db).await;
+        let user = support::create_user(&db, "remy").await;
+        let (content_id, radarr) = request_adelie_from_radarr(&db, &user).await;
+        age_request(&db, content_id).await;
+        download_movie(&radarr, MOVIE_ID).await;
+        sync_with_sources(&db).await;
+        assert_eq!(
+            status(&db, &user, content_id).await,
+            ContentRequestStatus::Downloading { percent: 52 }
+        );
+        delete_every_movie(&radarr).await;
+        let mut changes = Box::pin(context.changes.subscribe(&user));
+
+        requests::sync_content_requests_with_sources(&context)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            status(&db, &user, content_id).await,
+            ContentRequestStatus::NotFound
+        );
+        assert_eq!(
+            changes.next().await,
+            Some(Change::Availability { content_id })
+        );
+        assert_no_longer_asked(&db, &radarr).await;
+    }
+
+    #[database_test]
+    async fn finds_a_movie_deleted_before_radarr_downloaded_it(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let user = support::create_user(&db, "remy").await;
+        let (_, radarr) = request_adelie_from_radarr(&db, &user).await;
+        delete_every_movie(&radarr).await;
+
+        sync_with_sources(&db).await;
+
+        assert_no_longer_asked(&db, &radarr).await;
+    }
+
+    #[database_test]
+    async fn reads_not_found_for_a_tv_show_sonarr_no_longer_has(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let user = support::create_user(&db, "remy").await;
+        let (content_id, sonarr) = download_half_of_cinder_cove(&db, &user).await;
+        sonarr.forget_library().await;
+
+        sync_with_sources(&db).await;
+
+        assert_eq!(
+            status(&db, &user, content_id).await,
+            ContentRequestStatus::NotFound
+        );
+        assert_no_longer_asked(&db, &sonarr).await;
+    }
+
+    #[database_test]
+    async fn reads_not_found_for_a_book_chaptarr_no_longer_has(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let user = support::create_user(&db, "remy").await;
+        let chaptarr = FakeServarr::chaptarr().await;
+        support::create_app_source(&db, &chaptarr).await;
+        chaptarr
+            .answer_book_lookup(
+                HARDCOVER_ID,
+                Some(looked_up_book("Frankenstein", 23293, None, false)),
+            )
+            .await;
+        chaptarr.accept_new_books(10).await;
+        let content_id = create_frankenstein(&db).await;
+        request(&db, &user, content_id).await;
+        age_request(&db, content_id).await;
+        run_jobs(&db).await;
+        chaptarr
+            .answer_ebooks(
+                vec![],
+                vec![fake_servarr::book(10, 1, "Frankenstein", None)],
+                vec![],
+            )
+            .await;
+        chaptarr
+            .answer_queue(vec![fake_servarr::book_queue_entry(10, "downloading", 480)])
+            .await;
+        sync_with_sources(&db).await;
+        assert_eq!(
+            status(&db, &user, content_id).await,
+            ContentRequestStatus::Downloading { percent: 52 }
+        );
+        chaptarr.forget_library().await;
+        chaptarr.answer_ebooks(vec![], vec![], vec![]).await;
+
+        sync_with_sources(&db).await;
+
+        assert_eq!(
+            status(&db, &user, content_id).await,
+            ContentRequestStatus::NotFound
+        );
+        assert_no_longer_asked(&db, &chaptarr).await;
+    }
+
+    #[database_test]
+    async fn keeps_the_status_while_a_proxy_answers_404_to_everything(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let user = support::create_user(&db, "remy").await;
+        let (content_id, sonarr) = download_half_of_cinder_cove(&db, &user).await;
+        sonarr.server.reset().await;
+
+        sync_with_sources(&db).await;
+
+        assert_eq!(
+            status(&db, &user, content_id).await,
+            ContentRequestStatus::Downloading { percent: 50 }
+        );
+    }
+
+    #[database_test]
+    async fn reads_not_released_before_the_release_date(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let user = support::create_user(&db, "remy").await;
+        let (content_id, radarr) = request_adelie_from_radarr(&db, &user).await;
+        sqlx::query!(
+            "UPDATE contents SET release_date = '2999-01-01' WHERE id = $1",
+            content_id as ContentId,
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        download_movie(&radarr, MOVIE_ID).await;
+        sync_with_sources(&db).await;
+        delete_every_movie(&radarr).await;
+
+        sync_with_sources(&db).await;
+
+        assert_eq!(
+            status(&db, &user, content_id).await,
+            ContentRequestStatus::NotReleased {
+                release_date: "2999-01-01".parse().unwrap()
+            }
+        );
+    }
+
+    #[database_test]
+    async fn takes_the_status_from_the_other_source_that_has_the_movie(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let user = support::create_user(&db, "remy").await;
+        let other = FakeServarr::radarr().await;
+        support::create_app_source(&db, &other).await;
+        other.answer_movie_lookup(TMDB_ID, None).await;
+        other.accept_new_movies(MOVIE_ID).await;
+        let (content_id, radarr) = request_adelie_from_radarr(&db, &user).await;
+        delete_every_movie(&radarr).await;
+        // Stuck, the state just above Deleted
+        other.answer_movie_files(&[]).await;
+        other
+            .answer_queue(vec![queue_entry(MOVIE_ID, "warning", 480)])
+            .await;
+
+        sync_with_sources(&db).await;
+
+        assert_eq!(
+            status(&db, &user, content_id).await,
+            ContentRequestStatus::Failed
+        );
+    }
+
+    #[database_test]
+    async fn isnt_asked_for_again_when_the_job_retries_another_source(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let user = support::create_user(&db, "remy").await;
+        // Refuses to add the Movie, so the job tries again later
+        let failing = FakeServarr::radarr().await;
+        support::create_app_source(&db, &failing).await;
+        failing.answer_movie_lookup(TMDB_ID, None).await;
+        let (_, radarr) = request_adelie_from_radarr(&db, &user).await;
+        delete_every_movie(&radarr).await;
+        sync_with_sources(&db).await;
+        radarr.forget_library().await;
+        failing.accept_new_movies(MOVIE_ID).await;
+        sqlx::query!("UPDATE jobs SET run_at = now() WHERE kind = 'submit_content_request'")
+            .execute(&db)
+            .await
+            .unwrap();
+
+        run_jobs(&db).await;
+
+        assert_eq!(submit_jobs(&db).await, [("completed".to_owned(), 2)]);
+        let calls = radarr.server.received_requests().await.unwrap();
+        assert!(calls.is_empty(), "{calls:?}");
     }
 }
 

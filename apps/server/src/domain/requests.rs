@@ -680,7 +680,8 @@ impl ContentRequestStatus {
                 return Self::Downloading { percent };
             }
             Some(DownloadState::NeedsAttention) => return Self::Failed,
-            None => {}
+            // No Source downloads it anymore
+            Some(DownloadState::Deleted) | None => {}
         }
 
         let today = now.to_zoned(TimeZone::UTC).date();

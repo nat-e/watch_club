@@ -125,7 +125,7 @@ pub(super) async fn find_or_add_series(
 
 /// Returns what Sonarr shows of the series with these Sonarr IDs, from the episodes a request waits
 /// for, as `download_state` says, with the files of their episodes when the series is the Source's.
-/// Leaves out the series Sonarr no longer has.
+/// Those Sonarr no longer has are Deleted.
 ///
 /// It takes two calls per series, for the series and its episodes, and one for the download queue.
 pub(super) async fn check_downloads(
@@ -134,14 +134,15 @@ pub(super) async fn check_downloads(
     series_ids: &[ServarrItemId],
 ) -> anyhow::Result<RequestedDownloads> {
     let now = Timestamp::now();
+    let mut requested = RequestedDownloads::default();
     let mut all_series = Vec::with_capacity(series_ids.len());
     for series_id in series_ids {
         let series: Option<SonarrSeries> = api
             .get("/series/{id}", &[&series_id.to_string()], &[])
             .await
             .context("failed to read a series in Sonarr")?;
-        // Sonarr no longer has it: it shows nothing of it
         let Some(series) = series else {
+            requested.states.insert(*series_id, DownloadState::Deleted);
             continue;
         };
         let episodes = list_episodes(api, series.id).await?;
@@ -158,7 +159,6 @@ pub(super) async fn check_downloads(
     let downloads =
         download_queue::check_downloads(api, ServarrAppKind::Sonarr, &missing_episode_ids).await?;
 
-    let mut requested = RequestedDownloads::default();
     for (series, episodes) in all_series {
         if let Some(state) = download_state(&episodes, &downloads, now) {
             requested.states.insert(series.id, state);

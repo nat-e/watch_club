@@ -164,18 +164,19 @@ async fn want_book(api: &ApiClient, book_id: ServarrItemId, mut book: Value) -> 
 }
 
 /// Returns what Chaptarr shows of the Books with these Chaptarr IDs: Downloaded once it has a file,
-/// with the files that are the Source's, else what its download queue shows. Leaves out the Books it
-/// shows nothing of.
+/// with the files that are the Source's, else what its download queue shows, or Deleted when it no
+/// longer has the Book. Leaves out the Books it shows nothing of.
 pub(super) async fn check_downloads(
     api: &ApiClient,
     configuration: &CommonServarrConfiguration,
     book_ids: &[ServarrItemId],
 ) -> anyhow::Result<RequestedDownloads> {
-    let files = list_book_files(api, book_ids).await?;
+    let (files, deleted) = list_book_files(api, book_ids).await?;
     let with_file: HashSet<ServarrItemId> = files.iter().map(|file| file.book_id).collect();
     let (downloaded, without_file): (Vec<ServarrItemId>, Vec<ServarrItemId>) = book_ids
         .iter()
         .copied()
+        .filter(|book_id| !deleted.contains(book_id))
         .partition(|book_id| with_file.contains(book_id));
 
     // Only the Books without a file can be downloading
@@ -185,6 +186,11 @@ pub(super) async fn check_downloads(
         .into_iter()
         .map(|(book_id, download)| (book_id, download.into()))
         .collect();
+    states.extend(
+        deleted
+            .into_iter()
+            .map(|book_id| (book_id, DownloadState::Deleted)),
+    );
     if downloaded.is_empty() {
         return Ok(RequestedDownloads {
             states,
@@ -246,25 +252,59 @@ async fn read_books(
     Ok(books)
 }
 
-/// Returns the ebook files of the Books with these Chaptarr IDs, 100 Books per call.
+/// Returns the ebook files of the Books with these Chaptarr IDs, 100 Books per call, then the IDs of
+/// the Books that Chaptarr no longer has.
+///
+/// Chaptarr answers 404 for the whole call when it misses one of its Books, without saying which: it
+/// then reads each of them, and lists the files of the others.
 async fn list_book_files(
     api: &ApiClient,
     book_ids: &[ServarrItemId],
-) -> anyhow::Result<Vec<ChaptarrBookFile>> {
+) -> anyhow::Result<(Vec<ChaptarrBookFile>, HashSet<ServarrItemId>)> {
     let mut files = Vec::new();
+    let mut deleted = HashSet::new();
     for batch in book_ids.chunks(ITEMS_PER_CALL) {
-        let book_id_texts: Vec<String> = batch.iter().map(ToString::to_string).collect();
-        let query: Vec<(&str, &str)> = book_id_texts
-            .iter()
-            .map(|book_id| ("bookId", book_id.as_str()))
-            .collect();
-        let batch_files: Vec<ChaptarrBookFile> =
-            api.get_required("/bookfile", &[], &query)
+        if let Some(batch_files) = list_files_unless_one_is_missing(api, batch).await? {
+            files.extend(batch_files);
+            continue;
+        }
+
+        let mut remaining = Vec::with_capacity(batch.len());
+        for &book_id in batch {
+            let book: Option<IgnoredAny> = api
+                .get("/book/{id}", &[&book_id.to_string()], &[])
                 .await
-                .context("failed to list the files of Books in Chaptarr")?;
-        files.extend(batch_files);
+                .context("failed to read a Book in Chaptarr")?;
+            if book.is_some() {
+                remaining.push(book_id);
+            } else {
+                deleted.insert(book_id);
+            }
+        }
+        if !remaining.is_empty() {
+            // Fails when it had every Book, or when another one went meanwhile
+            let remaining_files = list_files_unless_one_is_missing(api, &remaining)
+                .await?
+                .context("Chaptarr didn't find the files of Books it has")?;
+            files.extend(remaining_files);
+        }
     }
-    Ok(files)
+    Ok((files, deleted))
+}
+
+/// Returns the ebook files of these Books, 100 at most, or None when Chaptarr misses one of them.
+async fn list_files_unless_one_is_missing(
+    api: &ApiClient,
+    book_ids: &[ServarrItemId],
+) -> anyhow::Result<Option<Vec<ChaptarrBookFile>>> {
+    let book_id_texts: Vec<String> = book_ids.iter().map(ToString::to_string).collect();
+    let query: Vec<(&str, &str)> = book_id_texts
+        .iter()
+        .map(|book_id| ("bookId", book_id.as_str()))
+        .collect();
+    api.get("/bookfile", &[], &query)
+        .await
+        .context("failed to list the files of Books in Chaptarr")
 }
 
 /// Returns the files as import candidates of the Source, with what Chaptarr says of their Book. It
