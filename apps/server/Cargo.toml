@@ -28,6 +28,13 @@ license = "MIT"
 publish = false
 default-run = "watch_club"
 
+[features]
+# The features that the tests' dependencies turn on, so that Cargo builds the server once for the dev
+# server, the seed and the tests: scripts/shared-build.sh checks it. Production leaves them out, with
+# `--no-default-features`
+default = ["shared-build"]
+shared-build = ["dep:bitflags", "dep:hyper", "dep:regex", "tokio/test-util"]
+
 [dependencies]
 aes-gcm = "0.11.1"
 anyhow = "1.0.104"
@@ -100,11 +107,10 @@ uuid = { version = "1.29.2", features = ["serde", "v4"] }
 # Walks a Filesystem Source's folder, where imports look for videos
 walkdir = "2.5.1"
 
-# The server doesn't use these three directly. They have the features that the tests' dependencies turn
-# on, so that Cargo builds the server once for both: scripts/shared-build.sh checks it
-bitflags = { version = "2.13.2", features = ["std"] }
-hyper = { version = "1.12.0", features = ["full"] }
-regex = "1.13.1"
+# The server doesn't use these three directly: only `shared-build` turns them on
+bitflags = { version = "2.13.2", features = ["std"], optional = true }
+hyper = { version = "1.12.0", features = ["full"], optional = true }
+regex = { version = "1.13.1", optional = true }
 
 [dev-dependencies]
 http-body-util = "0.1.5"

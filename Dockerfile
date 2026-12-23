@@ -49,9 +49,10 @@ COPY apps/server ./
 COPY --from=web /app/apps/web/dist /app/apps/web/dist
 # The SQLx macros check queries against .sqlx, as no database runs here
 ENV SQLX_OFFLINE=true
+# The default features are only for development, see Cargo.toml
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/app/apps/server/target,sharing=locked \
-    cargo build --release --locked --bin watch_club \
+    cargo build --release --locked --no-default-features --bin watch_club \
     && cp target/release/watch_club /usr/local/bin/
 
 FROM debian:${DEBIAN_VERSION}-slim

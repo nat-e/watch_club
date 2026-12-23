@@ -2,7 +2,7 @@
   "name": "server",
   "private": true,
   "scripts": {
-    "build": "cargo build --release --locked --bin watch_club",
+    "build": "cargo build --release --locked --no-default-features --bin watch_club",
     "check": "../../scripts/shared-build.sh && cargo fmt --all --check && cargo clippy --workspace --all-targets --all-features --locked -- --deny warnings",
     "test": "cargo test --locked",
     "format": "cargo fmt --all",

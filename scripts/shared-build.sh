@@ -47,8 +47,8 @@ if [[ -n $differences ]]; then
 Cargo builds the server twice, as the tests' dependencies change the features of these packages:
 $differences
 
-Give the server's dependencies the same features in apps/server/Cargo.toml. To see what turns them
-on, often one crate for several packages, run this in apps/server:
+Add these features to \`shared-build\` in apps/server/Cargo.toml. To see what turns them on, often one
+crate for several packages, run this in apps/server:
   cargo tree --edges features,normal,build,dev --target <platform> --invert <package>
 EOF
   exit 1
