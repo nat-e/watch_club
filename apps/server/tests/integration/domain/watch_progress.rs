@@ -1,15 +1,20 @@
 //! Watch Progress, through `domain::watch_progress`: marking a Content as watched or not, and what
-//! its User watches next.
+//! its User watches next. Every video plays for 2 hours.
+
+use std::time::Duration;
 
 use futures_util::{FutureExt as _, StreamExt as _};
 use jiff::{Timestamp, ToSpan as _, tz::TimeZone};
 use sqlx::PgPool;
 use watch_club::{
+    AppContext,
     changes::Change,
     db::Pool,
     domain::{
         accounts::users::CurrentUser,
-        contents::{ContentId, ContentType, MediaId},
+        contents::{ContentId, ContentType, MediaId, MediaType},
+        library::media_files::MediaFileId,
+        playback,
         watch_progress::{
             self, ContentWatchProgress, MarkError, NextMedia, WatchStatus, WatchedScope,
         },
@@ -20,6 +25,7 @@ use watch_club_test_macros::database_test;
 use crate::support;
 
 mod continue_watching;
+mod watchers;
 
 /// Saves Cinder Cove, a TV Show without Episodes, and returns its ID.
 async fn create_cinder_cove(db: &Pool) -> ContentId {
@@ -79,6 +85,55 @@ async fn add_seasons(db: &Pool, tv_show: ContentId, season_count: i32) -> Vec<Me
         support::set_release_date(db, episode, "2017-03-07").await;
     }
     episodes
+}
+
+/// Saves a Movie in the Library, and returns it with its Media and its video.
+async fn create_movie(db: &Pool, tmdb_id: &str) -> (ContentId, MediaId, MediaFileId) {
+    let movie =
+        support::create_content(db, ContentType::Movie, tmdb_id, "Example Movie", None).await;
+    let media_id = support::media_ids(db, movie).await[0];
+    let media_file_id = add_video(db, MediaType::Movie, media_id).await;
+    (movie, media_id, media_file_id)
+}
+
+/// Saves a TV Show with a season of released Episodes, none in the Library.
+async fn create_tv_show(db: &Pool, episode_count: i32) -> (ContentId, Vec<MediaId>) {
+    let tv_show =
+        support::create_content(db, ContentType::TvShow, "9000104", "Example Show", None).await;
+    let episodes = support::add_released_season(db, tv_show, episode_count).await;
+    (tv_show, episodes)
+}
+
+/// Adds a video of the Media to the Library.
+async fn add_video(db: &Pool, media_type: MediaType, media_id: MediaId) -> MediaFileId {
+    let source_id = support::create_filesystem_source(db, media_type).await;
+    let media_file_id = support::create_media_file(db, source_id, "example.mkv").await;
+    support::hold_part(db, media_file_id, media_id, 1).await;
+    media_file_id
+}
+
+/// Plays the Media File up to this minute.
+async fn play(context: &AppContext, user: &CurrentUser, media_file_id: MediaFileId, minute: u64) {
+    let position = Duration::from_mins(minute);
+    playback::record_position(context, user.id, media_file_id, position)
+        .await
+        .unwrap();
+}
+
+/// Moves everything the User watched that many days back.
+async fn age_progress(db: &Pool, user: &CurrentUser, days: i32) {
+    sqlx::query!(
+        r#"
+        UPDATE watch_progress
+        SET last_watched_at = last_watched_at - make_interval(days => $2)
+        WHERE user_id = $1
+        "#,
+        user.id as _,
+        days,
+    )
+    .execute(db)
+    .await
+    .unwrap();
 }
 
 /// Returns the day that many days from today in UTC, such as `2026-12-23`.
