@@ -9,7 +9,7 @@ import {describe, expect, it} from 'vitest';
 import {playbackStep} from '../../src/playback/player';
 
 /**
- * Returns what the Player plays for S06E15 of Friends, its Media Files holding the Part numbers
+ * Returns what the Player plays for S06E15 of Corner Booth, its Media Files holding the Part numbers
  * given, one file per list.
  */
 function episodePlayback(options: {
@@ -20,8 +20,13 @@ function episodePlayback(options: {
 }): Playback {
   return {
     // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
-    content: {id: 'content', content_type: 'tv_show', external_id: '1668', title: 'Friends'},
-    media: {id: 'media', title: 'The One', group_number: 6, number_in_group: 15},
+    content: {
+      id: 'content',
+      content_type: 'tv_show',
+      external_id: '9000004',
+      title: 'Corner Booth',
+    },
+    media: {id: 'media', title: 'The Umbrella', group_number: 6, number_in_group: 15},
     media_files: mediaFiles(options.files ?? [[part(1)]]),
     start: options.start ?? null,
     previous_episode: options.previousEpisode ?? null,
@@ -34,7 +39,12 @@ function episodePlayback(options: {
 function moviePlayback(files: PlaybackPart[][]): Playback {
   return {
     // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
-    content: {id: 'content', content_type: 'movie', external_id: '550', title: 'Fight Club'},
+    content: {
+      id: 'content',
+      content_type: 'movie',
+      external_id: '9000003',
+      title: 'The Paper Comet',
+    },
     media: {id: 'media', title: null, group_number: null, number_in_group: null},
     media_files: mediaFiles(files),
     start: null,

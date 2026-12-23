@@ -64,7 +64,7 @@ describe('savePreferencesMutation', () => {
     acceptPreferences();
     const queryClient = new QueryClient();
     await setCurrentUser(queryClient, ALICE);
-    queryClient.setQueryData(['content'], 'Amélie');
+    queryClient.setQueryData(['content'], 'Adélie');
 
     await save(queryClient, {locale: 'fr-FR'});
 
@@ -87,11 +87,11 @@ describe('savePreferencesMutation', () => {
     const unsubscribe = content.subscribe(() => undefined);
 
     await save(queryClient, {locale: 'fr-FR'});
-    answers[0]?.('Amélie');
-    answers[1]?.("Le Fabuleux Destin d'Amélie Poulain");
+    answers[0]?.('Adélie');
+    answers[1]?.("Le Phare d'Adélie Marchand");
 
     await vi.waitFor(() => {
-      expect(content.getCurrentResult().data).toBe("Le Fabuleux Destin d'Amélie Poulain");
+      expect(content.getCurrentResult().data).toBe("Le Phare d'Adélie Marchand");
     });
     unsubscribe();
   });
@@ -100,7 +100,7 @@ describe('savePreferencesMutation', () => {
     acceptPreferences();
     const queryClient = new QueryClient();
     await setCurrentUser(queryClient, ALICE);
-    queryClient.setQueryData(['content'], 'Amélie');
+    queryClient.setQueryData(['content'], 'Adélie');
 
     // biome-ignore lint/style/useNamingConvention: the API's field
     await save(queryClient, {audio_language: 'fr'});

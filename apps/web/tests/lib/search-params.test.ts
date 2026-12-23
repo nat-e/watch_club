@@ -8,9 +8,9 @@ describe('stringifySearch', () => {
         genres: ['drama', 'comedy'],
         decades: [1990],
         minRating: 7,
-        query: 'amélie poulain',
+        query: 'adélie marchand',
       }),
-    ).toBe('?genres=drama&genres=comedy&decades=1990&minRating=7&query=am%C3%A9lie+poulain');
+    ).toBe('?genres=drama&genres=comedy&decades=1990&minRating=7&query=ad%C3%A9lie+marchand');
   });
 
   it('leaves out undefined, null and empty lists', () => {
@@ -20,15 +20,15 @@ describe('stringifySearch', () => {
 
 describe('parseSearch', () => {
   it('reads a parameter given once as text, even a number, and one given several times as a list', () => {
-    expect(parseSearch('?genres=drama&genres=comedy&decades=1990&query=1984')).toEqual({
+    expect(parseSearch('?genres=drama&genres=comedy&decades=1990&query=1907')).toEqual({
       genres: ['drama', 'comedy'],
       decades: '1990',
-      query: '1984',
+      query: '1907',
     });
   });
 
   it('reads what stringifySearch writes', () => {
-    const search = {genres: ['drama', 'comedy', 'war'], query: 'amélie'};
+    const search = {genres: ['drama', 'comedy', 'war'], query: 'adélie'};
     expect(parseSearch(stringifySearch(search))).toEqual(search);
   });
 });

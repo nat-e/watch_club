@@ -24,12 +24,12 @@ function conversation(messages: Message[]): Conversation {
       id: 'content',
       // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
       content_type: 'movie',
-      external_id: '194',
-      title: 'Amélie',
+      external_id: '9000001',
+      title: 'Adélie',
       poster: null,
       backdrop: null,
-      release_date: '2001-04-25',
-      runtime_seconds: 7_320,
+      release_date: '2003-10-08',
+      runtime_seconds: 6_240,
       media_group_count: 0,
       // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
     },

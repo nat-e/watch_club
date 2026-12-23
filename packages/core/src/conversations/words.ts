@@ -8,7 +8,7 @@ import {useContentTypeNames, useFormatRuntime} from '../contents/content';
 
 /**
  * Returns the details a Conversation shows about its Content: its year, its type, and a Movie's
- * runtime or a TV Show's number of seasons, such as "2001", "Movie" and "2 hr 2 min".
+ * runtime or a TV Show's number of seasons, such as "2003", "Movie" and "1 hr 44 min".
  */
 export function useRecommendedContentDetails(): (content: api.RecommendedContent) => string[] {
   const {t} = useTranslation('core');

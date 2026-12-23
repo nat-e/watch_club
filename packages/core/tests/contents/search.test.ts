@@ -13,7 +13,7 @@ function movie(externalId: number): SearchResult {
     content_type: 'movie',
     external_id: String(externalId),
     title: `Movie ${externalId}`,
-    date: '2001-04-25',
+    date: '2003-10-08',
     overview: null,
     poster: null,
     creators: [],
@@ -46,7 +46,7 @@ describe('searchQuery', () => {
     // biome-ignore-end lint/style/useNamingConvention: the API uses snake_case field names
     const observer = new InfiniteQueryObserver(
       createQueryClient(),
-      searchQuery(' amélie ', 'books'),
+      searchQuery(' adélie ', 'books'),
     );
     const unsubscribe = observer.subscribe(() => undefined);
 
@@ -58,7 +58,7 @@ describe('searchQuery', () => {
     const result = observer.getCurrentResult();
     expect(result.data).toEqual({results: [movie(1), movie(2), movie(3)], pages: 2});
     expect(result.hasNextPage).toBe(false);
-    expect(urls.map(url => url.searchParams.get('query'))).toEqual(['amélie', 'amélie']);
+    expect(urls.map(url => url.searchParams.get('query'))).toEqual(['adélie', 'adélie']);
     expect(urls.map(url => url.searchParams.get('scope'))).toEqual(['books', 'books']);
     unsubscribe();
   });
@@ -74,11 +74,11 @@ describe('searchResultDetails', () => {
       ...movie(1),
       // biome-ignore lint/style/useNamingConvention: the API uses snake_case field names
       content_type: 'book',
-      date: '1961-01-01',
-      creators: ['René Goscinny', 'Albert Uderzo'],
+      date: '1973-01-01',
+      creators: ['Rémi Castellane', 'Hugo Berthier'],
     };
 
-    expect(searchResultDetails(book, 'en-US')).toEqual(['1961', 'René Goscinny, Albert Uderzo']);
+    expect(searchResultDetails(book, 'en-US')).toEqual(['1973', 'Rémi Castellane, Hugo Berthier']);
   });
 
   it("gives a Sports Event's day in the language, then its league", () => {
@@ -86,12 +86,12 @@ describe('searchResultDetails', () => {
       ...movie(1),
       // biome-ignore lint/style/useNamingConvention: the API uses snake_case field names
       content_type: 'sports_event',
-      date: '2024-09-15',
+      date: '2024-11-09',
       creators: ['Boxing'],
     };
 
-    expect(searchResultDetails(sportsEvent, 'en-US')).toEqual(['Sep 15, 2024', 'Boxing']);
-    expect(searchResultDetails(sportsEvent, 'fr-FR')).toEqual(['15 sept. 2024', 'Boxing']);
+    expect(searchResultDetails(sportsEvent, 'en-US')).toEqual(['Nov 9, 2024', 'Boxing']);
+    expect(searchResultDetails(sportsEvent, 'fr-FR')).toEqual(['9 nov. 2024', 'Boxing']);
   });
 
   it('leaves out what the result lacks', () => {

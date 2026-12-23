@@ -167,7 +167,7 @@ function WatchBadgeIcon({id, badge}: {id: string; badge: WatchBadge}) {
   );
 }
 
-/** "★ 7.9 🇫🇷 2001", each detail when the Content has it, on the shade. */
+/** "★ 6.8 🇫🇷 2003", each detail when the Content has it, on the shade. */
 function DetailsLine({details}: {details: PosterDetails}) {
   const {t} = useTranslation('core');
   return (

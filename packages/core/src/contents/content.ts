@@ -48,7 +48,7 @@ export interface PosterDetails {
   originalLanguage: LanguageLabel | null;
   /** The year it came out, or the day a Sports Event takes place */
   date: string | null;
-  /** Its rating out of 10, to one decimal, such as "7.9" */
+  /** Its rating out of 10, to one decimal, such as "6.8" */
   rating: string | null;
 }
 
@@ -188,7 +188,7 @@ export function useCreditRole(): (credit: Credit) => string | null {
   };
 }
 
-/** Returns a person's initials, such as "AT" for Audrey Tautou, for a photo they don't have. */
+/** Returns a person's initials, such as "IC" for Inès Caradec, for a photo they don't have. */
 export function initials(name: string): string {
   return name
     .split(' ')
@@ -198,7 +198,7 @@ export function initials(name: string): string {
     .join('');
 }
 
-/** Returns the function that writes a runtime in seconds, such as "2 hr 2 min", in the app's language. */
+/** Returns the function that writes a runtime in seconds, such as "1 hr 44 min", in the app's language. */
 export function useFormatRuntime(): (seconds: number) => string {
   const {t} = useTranslation('core');
   return seconds => {
@@ -220,7 +220,7 @@ export function formatRating(rating: number, language: string): string {
   return rating.toLocaleString(language, {minimumFractionDigits: 1, maximumFractionDigits: 1});
 }
 
-/** Returns a day, such as `2024-09-15`, as `language` writes it in full, such as "15 septembre 2024". */
+/** Returns a day, such as `2024-11-09`, as `language` writes it in full, such as "9 novembre 2024". */
 export function longDate(day: string, language: string): string {
   return midnight(day).toLocaleDateString(language, {
     year: 'numeric',
@@ -257,7 +257,7 @@ export function releaseText(
     : String(midnight(releaseDate).getFullYear());
 }
 
-/** Returns midnight of a day, such as `2001-04-25`, in the device's time zone, so the day stays. */
+/** Returns midnight of a day, such as `2003-10-08`, in the device's time zone, so the day stays. */
 function midnight(day: string): Date {
   return new Date(`${day}T00:00`);
 }
