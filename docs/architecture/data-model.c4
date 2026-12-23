@@ -124,6 +124,16 @@ model {
       overview = column 'overview' { metadata { type 'text' } }
     }
 
+    media_releases = table 'media_releases' {
+      metadata {
+        domain 'contents'
+        doc 'View: whether each Media is released, for what Users can watch: only a TV Show Episode waits for its date. It is not what Not Released means for a Content Request'
+      }
+      media_id = column 'media_id' { metadata { type 'uuid' } }
+      content_id = column 'content_id' { metadata { type 'uuid' } }
+      is_released = column 'is_released' { metadata { type 'boolean' } }
+    }
+
     // Library
     media_parts = table 'media_parts' {
       metadata { domain 'library' doc 'A Part is unique by its Media and number' }
@@ -324,6 +334,15 @@ model {
       }
     }
 
+    watched_contents = table 'watched_contents' {
+      metadata {
+        domain 'watch_progress'
+        doc 'View: the Contents each User has Watched: all their released Media, one at least'
+      }
+      user_id = column 'user_id' { metadata { type 'uuid' } }
+      content_id = column 'content_id' { metadata { type 'uuid' } }
+    }
+
     hidden_from_continue_watching = table 'hidden_from_continue_watching' {
       metadata { domain 'watch_progress' doc 'The Contents a User hid from their Continue Watching, until they play them again' }
       user_id = column 'user_id' { metadata { type 'uuid, primary key, foreign key' } }
@@ -494,6 +513,8 @@ model {
   watchclub.database.media_parts.media_id -> watchclub.database.media.id
   watchclub.database.media_in_watching_order.media_id -> watchclub.database.media.id
   watchclub.database.media_in_watching_order.content_id -> watchclub.database.contents.id
+  watchclub.database.media_releases.media_id -> watchclub.database.media.id
+  watchclub.database.media_releases.content_id -> watchclub.database.contents.id
   watchclub.database.media_in_library.media_id -> watchclub.database.media.id
   watchclub.database.media_in_library.content_id -> watchclub.database.contents.id
   watchclub.database.media_files.source_id -> watchclub.database.sources.id
@@ -505,6 +526,8 @@ model {
   watchclub.database.watch_progress.user_id -> watchclub.database.users.id
   watchclub.database.watch_progress.media_id -> watchclub.database.media.id
   watchclub.database.watch_progress.last_media_file_id -> watchclub.database.media_files.id
+  watchclub.database.watched_contents.user_id -> watchclub.database.users.id
+  watchclub.database.watched_contents.content_id -> watchclub.database.contents.id
   watchclub.database.hidden_from_continue_watching.user_id -> watchclub.database.users.id
   watchclub.database.hidden_from_continue_watching.content_id -> watchclub.database.contents.id
   watchclub.database.conversations.content_id -> watchclub.database.contents.id

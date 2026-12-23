@@ -21,13 +21,14 @@ export function RoundAction({
     props: mergeProps<'button'>(
       {
         className:
-          'group/action flex w-20 flex-col items-center gap-tight rounded-control text-xs text-muted-foreground disabled:pointer-events-none disabled:text-disabled-foreground',
+          'group/action flex w-28 flex-col items-center gap-tight rounded-control text-xs text-muted-foreground disabled:pointer-events-none disabled:text-disabled-foreground',
         children: (
           <>
             <span className="grid size-control-lg place-items-center rounded-full border border-border bg-secondary text-foreground transition-colors group-disabled/action:text-disabled-foreground group-hover/action:bg-accent group-active/action:bg-pressed [&_svg]:size-icon">
               {icon}
             </span>
-            {label}
+            {/* On one line, so that a label that changes doesn't move what's under it */}
+            <span className="whitespace-nowrap">{label}</span>
           </>
         ),
       },

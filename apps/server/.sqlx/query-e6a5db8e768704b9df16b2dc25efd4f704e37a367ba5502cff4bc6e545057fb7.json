@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO watch_progress (user_id, media_id, is_watched, last_watched_at)\n        SELECT $1, m.id, true, now()\n        FROM media m\n        JOIN media_releases r ON r.media_id = m.id\n        WHERE m.content_id = $2\n            AND ($3::integer IS NULL OR m.group_number = $3)\n            AND ($4::uuid IS NULL OR m.id = $4)\n            AND r.is_released\n        -- Two of these at once lock a User's rows in the same order, so they can't deadlock\n        ORDER BY m.id\n        ON CONFLICT (user_id, media_id) DO UPDATE\n        SET is_watched = excluded.is_watched, last_watched_at = excluded.last_watched_at,\n            position = NULL, duration = NULL, resume_part_number = NULL, resume_position = NULL\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e6a5db8e768704b9df16b2dc25efd4f704e37a367ba5502cff4bc6e545057fb7"
+}

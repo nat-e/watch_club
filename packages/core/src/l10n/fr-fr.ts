@@ -33,6 +33,8 @@ export default {
     moreFiltersOn_other: 'Plus de filtres, {{count}} actifs',
     noMatch: 'Rien ne correspond à ces filtres',
     noMatchDescription: 'Retire un filtre pour en voir plus.',
+    notRead: 'Non lus',
+    notWatched: 'Non vus',
     originalLanguage: 'Langue originale',
     rating: 'Note',
     sort: 'Tri',

@@ -16,7 +16,6 @@ use std::collections::{HashMap, HashSet};
 
 use anyhow::Context;
 use jiff::{SignedDuration, Timestamp, civil::Date, tz::TimeZone};
-use jiff_sqlx::ToSqlx;
 use serde::Serialize;
 use sqlx_otel::QueryAnnotateExt;
 use tracing::Level;
@@ -299,7 +298,6 @@ pub async fn list_for_user(
     locale: Locale,
 ) -> anyhow::Result<MyRequests> {
     let now = Timestamp::now();
-    let today = now.to_zoned(TimeZone::UTC).date();
 
     // The Completed ones first, then the others, each in the order `MyRequests` lists them. The
     // episodes of the TV Shows on the way that aired by today, with those that have Media Files
@@ -317,10 +315,11 @@ pub async fn list_for_user(
             FROM request_subscribers s
             JOIN content_requests r ON r.content_id = s.content_id
             JOIN media m ON m.content_id = s.content_id
+            JOIN media_releases mr ON mr.media_id = m.id
             WHERE s.user_id = $1
                 AND r.completed_at IS NULL
                 AND m.media_type = 'tv_show_episode'
-                AND m.release_date <= $3
+                AND mr.is_released
             GROUP BY m.content_id
         )
         SELECT r.content_id, c.content_type, c.main_external_id, l.title, l.poster, c.release_date,
@@ -341,7 +340,6 @@ pub async fn list_for_user(
         "#,
         user_id as UserId,
         locale as Locale,
-        today.to_sqlx() as jiff_sqlx::Date,
     )
     .with_operation("SELECT", "request_subscribers")
     .fetch_all(db)

@@ -7,9 +7,9 @@ import {languageLabel} from '@watchclub/core/l10n';
 import {
   type BrowseQuery,
   changeContentType,
-  countFilters,
+  countMoreFilters,
   filterChoicesQuery,
-  hasFilters,
+  hasMoreFilters,
   hasRatings,
   isFiltered,
   LIBRARY_CONTENT_TYPES,
@@ -19,9 +19,10 @@ import {
   toggleChoice,
   useLibraryContentTypeNames,
   useLibrarySortNames,
+  useNotWatchedLabel,
 } from '@watchclub/core/library/browse';
 import {cn} from 'cn';
-import {ArrowDownUpIcon, SlidersHorizontalIcon, StarIcon, XIcon} from 'lucide-react';
+import {ArrowDownUpIcon, EyeOffIcon, SlidersHorizontalIcon, StarIcon, XIcon} from 'lucide-react';
 import {type ReactNode, type RefObject, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {CONTENT_TYPE_ICONS} from '@/components/contents/content-type-icons';
@@ -39,60 +40,82 @@ import {
 import {Toggle, toggleVariants} from '@/components/ui/toggle';
 
 /**
- * Browse's row of filters, as in the Phoenix app: the Content Types, the × that clears the filters
- * while one is on, and More, which opens the other filters, unless the Content Type has none, such
- * as Books without any in the Library. The sort menu ends it. The row scrolls sideways when it
- * doesn't fit.
+ * Browse's row of filters, as in the Phoenix app: the Content Types, Not watched, the × that clears
+ * the filters while one is on, and More, which opens the other filters, unless the Content Type has
+ * none, such as Books without any in the Library. The sort menu ends it.
  */
 export function BrowseBar({
   query,
   onQueryChange,
   onClearFilters,
-  moreButton,
+  focusAfterClearing,
 }: {
   query: BrowseQuery;
   onQueryChange: (query: BrowseQuery) => void;
   onClearFilters: () => void;
-  /** More's button, which takes the focus once the × that clears the filters is gone */
-  moreButton: RefObject<HTMLButtonElement | null>;
+  /** The button to focus after the filters clear, as the one that clears them is gone */
+  focusAfterClearing: RefObject<HTMLButtonElement | null>;
 }) {
   const {t} = useTranslation('core');
   const contentTypeNames = useLibraryContentTypeNames();
   const [isMoreOpen, setIsMoreOpen] = useState(false);
-  const filterCount = countFilters(query);
+  const notWatchedLabel = useNotWatchedLabel(query.contentType);
+  const moreFilterCount = countMoreFilters(query);
   const choices = useQuery(filterChoicesQuery(query.contentType));
   // Until its choices load, or when they fail, which its dialog says
-  const hasMore = choices.data === undefined || hasFilters(query.contentType, choices.data);
+  const hasMore = choices.data === undefined || hasMoreFilters(query.contentType, choices.data);
 
   return (
-    <div className="flex min-w-0 items-center gap-2">
-      <ScrollRow variant="chips" className="min-w-0 flex-1">
-        <RadioGroup
-          aria-label={t($ => $.core.browse.contentType)}
-          value={query.contentType}
-          onValueChange={contentType => {
-            onQueryChange(changeContentType(query, contentType));
-          }}
-          className="flex items-center gap-2"
-        >
-          {LIBRARY_CONTENT_TYPES.map(contentType => {
-            const Icon = CONTENT_TYPE_ICONS[contentType];
-            return (
-              // `cn` lets the chip's classes replace the toggle's defaults, as `Toggle` does
-              <Radio.Root
-                key={contentType}
-                value={contentType}
-                className={cn(toggleVariants({variant: 'chip', size: 'sm'}))}
-              >
-                <Icon />
-                {contentTypeNames[contentType]}
-              </Radio.Root>
-            );
-          })}
-        </RadioGroup>
-        {isFiltered(query) && (
-          <>
-            <Divider />
+    <div className="flex min-w-0 items-start gap-2">
+      {/* The Content Types scroll, and the filters follow them, or go under them when narrow */}
+      <div className="@container min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <ScrollRow
+            variant="chips"
+            className="min-w-0 max-w-max flex-1 basis-0 @max-lg:max-w-none @max-lg:basis-full"
+          >
+            <RadioGroup
+              aria-label={t($ => $.core.browse.contentType)}
+              value={query.contentType}
+              onValueChange={contentType => {
+                onQueryChange(changeContentType(query, contentType));
+              }}
+              // Its chips are the row's own items, which snap as they scroll
+              className="contents"
+            >
+              {LIBRARY_CONTENT_TYPES.map(contentType => {
+                const Icon = CONTENT_TYPE_ICONS[contentType];
+                return (
+                  // `cn` lets the chip's classes replace the toggle's defaults, as `Toggle` does
+                  <Radio.Root
+                    key={contentType}
+                    value={contentType}
+                    className={cn(
+                      toggleVariants({variant: 'chip', size: 'sm'}),
+                      'shrink-0 snap-start',
+                    )}
+                  >
+                    <Icon />
+                    {contentTypeNames[contentType]}
+                  </Radio.Root>
+                );
+              })}
+            </RadioGroup>
+          </ScrollRow>
+          <Divider className="@max-lg:hidden" />
+          <Toggle
+            ref={focusAfterClearing}
+            variant="chip"
+            size="sm"
+            pressed={query.notWatched}
+            onPressedChange={notWatched => {
+              onQueryChange({...query, notWatched});
+            }}
+          >
+            <EyeOffIcon />
+            {notWatchedLabel}
+          </Toggle>
+          {isFiltered(query) && (
             <Button
               variant="secondary"
               size="icon-sm"
@@ -102,30 +125,32 @@ export function BrowseBar({
             >
               <XIcon />
             </Button>
-          </>
-        )}
-        {hasMore && <Divider />}
-        <Button
-          ref={moreButton}
-          hidden={!hasMore}
-          variant="secondary"
-          size="sm"
-          aria-haspopup="dialog"
-          aria-label={
-            filterCount > 0
-              ? t($ => $.core.browse.moreFiltersOn, {count: filterCount})
-              : t($ => $.core.browse.moreFilters)
-          }
-          onClick={() => {
-            setIsMoreOpen(true);
-          }}
-          className="rounded-full"
-        >
-          <SlidersHorizontalIcon />
-          {t($ => $.core.browse.more)}
-          {filterCount > 0 && <Badge size="sm">{filterCount}</Badge>}
-        </Button>
-      </ScrollRow>
+          )}
+          {hasMore && (
+            <>
+              <Divider />
+              <Button
+                variant="secondary"
+                size="sm"
+                aria-haspopup="dialog"
+                aria-label={
+                  moreFilterCount > 0
+                    ? t($ => $.core.browse.moreFiltersOn, {count: moreFilterCount})
+                    : t($ => $.core.browse.moreFilters)
+                }
+                onClick={() => {
+                  setIsMoreOpen(true);
+                }}
+                className="rounded-full"
+              >
+                <SlidersHorizontalIcon />
+                {t($ => $.core.browse.more)}
+                {moreFilterCount > 0 && <Badge size="sm">{moreFilterCount}</Badge>}
+              </Button>
+            </>
+          )}
+        </div>
+      </div>
       <SortMenu
         sort={query.sort}
         onSortChange={sort => {
@@ -145,8 +170,8 @@ export function BrowseBar({
 }
 
 /** A line between groups of chips. */
-function Divider() {
-  return <span aria-hidden="true" className="h-6 w-px bg-border" />;
+function Divider({className}: {className?: string}) {
+  return <span aria-hidden="true" className={cn('h-6 w-px bg-border', className)} />;
 }
 
 /** The menu of the orders Browse shows the Library in: its button shows its icon only on phones. */

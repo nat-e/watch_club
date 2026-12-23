@@ -15,7 +15,7 @@ use utoipa::ToSchema;
 use crate::{
     db::Pool,
     domain::{
-        accounts::preferences::Locale,
+        accounts::{preferences::Locale, users::UserId},
         contents::{ContentId, ContentType, ExternalContentId, Genre, Image},
     },
 };
@@ -66,6 +66,8 @@ pub struct BrowseQuery {
     pub original_languages: Vec<String>,
     /// Keeps the Content rated at least this, out of 10
     pub min_rating: Option<u8>,
+    /// Keeps the Content this User hasn't Watched, what they're in the middle of included
+    pub not_watched_by: Option<UserId>,
     pub sort: LibrarySort,
 }
 
@@ -150,6 +152,10 @@ pub async fn browse(
                 )
                 AND (cardinality($5::text[]) = 0 OR c.original_language = ANY($5))
                 AND ($6::real IS NULL OR c.rating >= $6)
+                -- Without a User, no row matches, which keeps everything
+                AND NOT EXISTS (
+                    SELECT FROM watched_contents w WHERE w.user_id = $10 AND w.content_id = c.id
+                )
         ),
         after AS (
             SELECT c.id, l.title COLLATE "und-x-icu" AS title, c.added_to_library_at,
@@ -191,6 +197,7 @@ pub async fn browse(
         query.sort.as_str(),
         after as Option<ContentId>,
         limit,
+        query.not_watched_by as Option<UserId>,
     )
     .with_operation("SELECT", "contents")
     .fetch_all(db)

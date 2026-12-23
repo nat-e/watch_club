@@ -1,6 +1,6 @@
 # Watch Progress
 
-Watch Progress keeps what each User watched and where they stopped, and works out what they watch next. It saves one row per User and Media, and a Content's progress and Continue Watching are worked out when they're read, so a TV Show's follows the Episodes that come out. The [glossary](../glossary.md#watch-progress) has its terms and rules.
+Watch Progress keeps what each User watched and where they stopped, and works out what they watch next. It saves one row per User and Media, and a Content's progress and Continue Watching are worked out when they're read, so a TV Show's follows the Episodes that come out. The `watched_contents` view says which Contents each User has Watched, for both the play state and Browse's Not watched filter. The [glossary](../glossary.md#watch-progress) has its terms and rules.
 
 ## Mark as watched
 

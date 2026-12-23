@@ -217,6 +217,7 @@ The WatchClub interface where the **Instance Administrator** looks through every
 ### Rules
 
 - Every **User** sees the whole **Library** in **Browse**, one **Content Type** at a time, **Movies** first
+- Not watched, a filter of **Browse**, hides what the **User** has **Watched**, and keeps what they haven't started or are in the middle of. A **Content** they finish while it's on stays until the list loads again
 - A **Content** joins the **Library** when a **Media File** first holds a **Part** of one of its **Media**. Its later **Media Files**, such as new **TV Show Episodes** or a better file, don't make it new again
 - A **Media** is in the **Library** when a **Media File** holds one of its **Parts**
 - A **Media** can exist without a **Media File**, such as a **TV Show Episode** that isn't out yet
@@ -307,7 +308,7 @@ A **User** takes a **Content** out of their **Continue Watching** until they **P
 - Playing 90% of a **Media**, counted through all its **Media Files**, makes it **Watched** and clears its position, so it then plays from the beginning. Playing it again keeps it **Watched**, and saves a new position
 - The **Player** saves the position every 10 seconds of video, so also after a jump of as much, and when the **User** pauses, leaves the **Player** or hides the app. When they play a **Media** on two devices, the last position saved counts. A **Media File** of several **TV Show Episodes** saves the position of each
 - **Resume** plays the **Media File** the **User** last played. Once it's gone, such as when a better one replaced it, it plays the one that starts with the same **Part**, at the same position
-- In a **TV Show**, the **User** watches next the **TV Show Episode** they last played or marked while it has a position, else the one after it, in watching order, leaving out those neither released nor in the **Library**. Of several at the same time, such as a season they marked, the last in watching order counts. After the last one, or before they start any, it's the first one
+- In a **TV Show**, the **User** watches next the **TV Show Episode** they last played or marked while it has a position, else the next one after it, **Watched** or not, else the first one that isn't **Watched**, both leaving out those neither released nor in the **Library**. Of several at the same time, such as a season they marked, the last in watching order counts. Once they're all **Watched**, or before the **User** starts any, it's the first one
 - What a **User** watches next depends on their **Watch Progress**, not on what the **Library** has: a missing **TV Show Episode** is never skipped, and marking it as **Watched** moves on to the next
 - **Continue Watching** has the **Movies** and **Sports Events** that the **User** is at least 10% into, and the **TV Shows** in progress with a **TV Show Episode** **Watched** or at least 10% played. A **TV Show** they finished comes back while they're at least 10% into one of its **TV Show Episodes** again. It shows each **TV Show** once, with the **TV Show Episode** they watch next
 - A **Content** leaves **Continue Watching** 90 days after its **User** last played or marked it. It stays when what they watch next isn't in the **Library**, with **Play** disabled
