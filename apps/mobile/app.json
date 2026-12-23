@@ -13,7 +13,7 @@
         "NSAppTransportSecurity": {
           "NSAllowsArbitraryLoads": true
         },
-        "NSLocalNetworkUsageDescription": "We use it to play videos on your TV, and to reach WatchClub when it runs at your home."
+        "NSLocalNetworkUsageDescription": "We use your local network to play videos on your TV, or to reach WatchClub on the same network."
       }
     },
     "android": {
