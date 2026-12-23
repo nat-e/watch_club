@@ -1,10 +1,10 @@
 # Watch Progress
 
-Watch Progress keeps what each User watched and where they stopped, and works out what they watch next. It saves one row per User and Media, and a Content's progress and Continue Watching are worked out when they're read, so a TV Show's follows the Episodes that come out. The `watched_contents` view says which Contents each User has Watched, for both the play state and Browse's Not watched filter. The [glossary](../glossary.md#watch-progress) has its terms and rules.
+Watch Progress keeps what each User watched and where they stopped, and works out what they watch next and who watched a Content. It saves one row per User and Media, and a Content's progress, its Watchers and Continue Watching are worked out when they're read, so a TV Show's follow the Episodes that come out. The `watched_contents` view says which Contents each User has Watched, for the play state, the Watchers and Browse's Not watched filter. The [glossary](../glossary.md#watch-progress) has its terms and rules.
 
 ## Mark as watched
 
-A User marks a whole Content from its page, and a season or an Episode from the TV Show's Episodes. The check changes at once, and goes back with a message when saving fails. The change then reaches the User's other devices over the [changes stream](../data-loading.md#the-changes-stream). The mobile app works the same way.
+A User marks a whole Content from its page, and a season or an Episode from the TV Show's Episodes. The check changes at once, and goes back with a message when saving fails. The change then reaches the User's other devices over the [changes stream](../data-loading.md#the-changes-stream). Other Users see them among the Content's Watchers the next time they open its page or come back to the app. The mobile app works the same way.
 
 ```mermaid
 sequenceDiagram
@@ -20,8 +20,8 @@ sequenceDiagram
   Server->>Database: saves its released Episodes as watched, now
   Server-)Other: a change, over the changes stream
   Server-->>Web: done
-  Web->>Server: GET the Content's play state, its Episodes' progress, and Continue Watching
-  Other->>Server: GET the Content's play state, its Episodes' progress, and Continue Watching
+  Web->>Server: GET the Content's play state, its Episodes' progress, its Watchers, and Continue Watching
+  Other->>Server: GET the Content's play state, its Episodes' progress, its Watchers, and Continue Watching
 ```
 
 ## Save a position
@@ -45,9 +45,9 @@ sequenceDiagram
     Server-->>App: done
   end
   Server-)Other: a change, when it starts, passes 10%, is watched or brings a hidden Content back
-  Other->>Server: GET the Content's play state, its Episodes' progress, and Continue Watching
+  Other->>Server: GET the Content's play state, its Episodes' progress, its Watchers, and Continue Watching
   User->>App: leaves the Player
-  App->>Server: GET the Content's play state, its Episodes' progress, and Continue Watching
+  App->>Server: GET the Content's play state, its Episodes' progress, its Watchers, and Continue Watching
 ```
 
 ## Play what comes next
