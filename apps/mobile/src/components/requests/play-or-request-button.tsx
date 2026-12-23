@@ -71,8 +71,9 @@ export function PlayOrRequestCircle({content}: {content: RequestableContent}) {
 }
 
 /**
- * The circle that plays, reads or requests a Content. One with nothing to do lets taps through to
- * the poster under it, which opens the Content.
+ * The circle that plays, reads or requests a Content. One with nothing to do lets taps through: over
+ * a poster, they open the Content, and at the end of a row, where nothing is under it, they do
+ * nothing.
  */
 export function OfferCircle({offer}: {offer: PlayOffer | RequestOffer}) {
   // Without anything to do, such as Play on a Book, it only shows what the Content offers
@@ -242,7 +243,7 @@ function RequestProgress({offer}: {offer: RequestedOffer}) {
 }
 
 /**
- * How far the Content Request got, in the circle's spot: its percentage in a ring while a Source
+ * The progress of the Content Request, in the circle's spot: its percentage in a ring while a Source
  * downloads it, full once it's almost ready, and its symbol in a grey circle once it's stuck.
  */
 function ProgressRing({offer}: {offer: RequestedOffer}) {
@@ -255,7 +256,7 @@ function ProgressRing({offer}: {offer: RequestedOffer}) {
 
   return (
     <View
-      // It has nothing to do: a tap on it opens the Content, as one on the poster around it does
+      // It has nothing to do, so it lets taps through, as a circle without an action does
       pointerEvents="none"
       accessible
       accessibilityRole={isStuck ? 'image' : 'progressbar'}

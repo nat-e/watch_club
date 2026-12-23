@@ -14,14 +14,14 @@ import {ActivityIndicator, Pressable, ScrollView, Text, View} from 'react-native
 import {toast} from 'sonner-native';
 import {useCSSVariable} from 'uniwind';
 import {openContentScreen} from '@/components/contents/content-screen';
-import {Poster} from '@/components/contents/poster';
+import {Poster, PosterOverlay} from '@/components/contents/poster';
 import {StatusScreen} from '@/components/layouts/status-screen';
 import {NewBadge} from '@/components/new-badge';
 import {OfferCircle, PlayOrRequestCircle} from '@/components/requests/play-or-request-button';
 import {RequestStatus} from '@/components/requests/request-status';
 import {ScrollRow} from '@/components/scroll-row';
 
-/** How wide the posters of On the way show, in points, with room for Play over them */
+/** The width of the posters of On the way, in points, which leaves room for Play over them */
 const ON_THE_WAY_POSTER_WIDTH = 64;
 
 /**
@@ -121,13 +121,9 @@ function ReadyToWatch({requests}: {requests: ReadyRequest[]}) {
                 {content.title}
               </Text>
             </Pressable>
-            {/* Over the middle of the poster, which taps beside the circle still open */}
-            <View
-              pointerEvents="box-none"
-              className="absolute inset-x-0 top-0 aspect-2/3 items-center justify-center"
-            >
+            <PosterOverlay>
               <PlayOrRequestCircle content={content} />
-            </View>
+            </PosterOverlay>
           </View>
         ))}
       </ScrollRow>

@@ -1,15 +1,12 @@
-import {type QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import type {QueryClient} from '@tanstack/react-query';
 import {type ContentType, client, type NextMedia, type PlayState} from '@watchclub/api';
 import openApiDocument from '@watchclub/api/openapi.json' with {type: 'json'};
-import {createElement} from 'react';
-import {renderToString} from 'react-dom/server';
-import {I18nextProvider} from 'react-i18next';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {
+  buildPlayOffer,
   MAX_CONTENTS_PER_CALL,
-  type PlayOffer,
+  type PlayableContent,
   playStateQuery,
-  useReadyPlayOffer,
 } from '../../src/contents/play-state';
 import {createI18n} from '../../src/l10n';
 import {createQueryClient} from '../../src/query-client';
@@ -127,55 +124,13 @@ describe('playStateQuery', () => {
   });
 });
 
-/** Hands `onRead` what `useReadyPlayOffer` returns for a Content of this type, and draws nothing. */
-function PlayOfferReader({
-  contentType,
-  onRead,
-}: {
-  contentType: ContentType;
-  onRead: (playOffer: PlayOffer | null) => void;
-}) {
-  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-  onRead(useReadyPlayOffer({id: 'comet', title: 'Comet', content_type: contentType}));
-  return null;
-}
+describe('buildPlayOffer', () => {
+  const t = createI18n('en-US', 'test', {'en-US': {}, 'fr-FR': {}}).getFixedT('en-US', 'core');
 
-describe('useReadyPlayOffer', () => {
-  /**
-   * Returns what the hook offers for a Content of this type, once the API answered what the User
-   * watches next in it, or before that without `nextMedia`.
-   */
-  function readReadyPlayOffer(
-    contentType: ContentType,
-    nextMedia?: NextMedia | null,
-  ): PlayOffer | null {
-    const queryClient = createQueryClient();
-    if (nextMedia !== undefined) {
-      queryClient.setQueryData(playStateQuery('comet').queryKey, {
-        availability: {kind: 'in_library'},
-        // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-        watch_progress: {...REQUESTABLE.watch_progress, next_media: nextMedia},
-      });
-    }
-
-    let playOffer: PlayOffer | null = null;
-    renderToString(
-      createElement(
-        I18nextProvider,
-        {i18n: createI18n('en-US', 'test', {'en-US': {}, 'fr-FR': {}})},
-        createElement(
-          QueryClientProvider,
-          {client: queryClient},
-          createElement(PlayOfferReader, {
-            contentType,
-            onRead: offer => {
-              playOffer = offer;
-            },
-          }),
-        ),
-      ),
-    );
-    return playOffer;
+  /** Returns the Content Comet, of this type. */
+  function comet(contentType: ContentType): PlayableContent {
+    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+    return {id: 'comet', title: 'Comet', content_type: contentType};
   }
 
   /** Returns the fourth Episode of season 1, which the User watches next. */
@@ -192,21 +147,31 @@ describe('useReadyPlayOffer', () => {
   }
 
   it("plays a TV Show once the User's next Episode is in the Library", () => {
-    expect(readReadyPlayOffer('tv_show', nextEpisode({isInLibrary: true}))).toMatchObject({
+    const offer = buildPlayOffer(comet('tv_show'), nextEpisode({isInLibrary: true}), false, t);
+
+    expect(offer).toMatchObject({
       mediaId: 'episode-4',
       label: 'Play S01E04',
+      missingMessage: null,
     });
   });
 
-  it('offers nothing while only other Episodes are in the Library', () => {
-    expect(readReadyPlayOffer('tv_show', nextEpisode({isInLibrary: false}))).toBeNull();
+  it('has nothing to play while only other Episodes are in the Library, and says so', () => {
+    const offer = buildPlayOffer(comet('tv_show'), nextEpisode({isInLibrary: false}), false, t);
+
+    expect(offer.mediaId).toBeNull();
+    expect(offer.missingMessage).toContain('S01E04');
   });
 
-  it("offers nothing for a Book, which Users can't read yet", () => {
-    expect(readReadyPlayOffer('book', null)).toBeNull();
+  it("has nothing to play for a Book, which Users can't read yet", () => {
+    const offer = buildPlayOffer(comet('book'), null, false, t);
+
+    expect(offer).toMatchObject({mediaId: null, isBook: true, label: 'Read', missingMessage: null});
   });
 
-  it('offers nothing until the play state loads', () => {
-    expect(readReadyPlayOffer('movie')).toBeNull();
+  it('has nothing to play until the play state loads', () => {
+    const offer = buildPlayOffer(comet('movie'), null, false, t);
+
+    expect(offer).toMatchObject({mediaId: null, missingMessage: null});
   });
 });
