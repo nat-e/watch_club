@@ -24,6 +24,7 @@ _.file = ".env"
 # Where `pnpm dev` runs this worktree's dev processes, and where `process-compose` finds them
 PC_SOCKET_PATH = "{{config_root}}/.process-compose.sock"
 PC_LOG_FILE = "{{config_root}}/.process-compose.log"
+PC_SHORTCUTS_FILES = "{{config_root}}/.config/process-compose-shortcuts.yaml"
 # Keeps the end-to-end tests' framework from sending usage data
 E2E_TELEMETRY_DISABLED = "1"
 # turbo comes from mise rather than package.json, so it can't find a copy in the repository
