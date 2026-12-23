@@ -14,6 +14,7 @@ mod media_files;
 mod password_reset;
 mod play_state;
 mod playback;
+mod playback_sessions;
 mod playlists;
 mod requests;
 mod search;
@@ -54,6 +55,7 @@ pub(crate) fn routes() -> OpenApiRouter<AppContext> {
         .merge(media_files::routes())
         .merge(play_state::routes())
         .merge(playback::routes())
+        .merge(playback_sessions::routes())
         .merge(playlists::routes())
         .merge(requests::routes())
         .merge(sources::routes())

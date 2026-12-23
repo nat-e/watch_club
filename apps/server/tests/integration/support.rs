@@ -15,6 +15,8 @@ use std::{
 };
 
 use secrecy::ExposeSecret;
+use serde::Serialize;
+use serde_json::json;
 use sqlx::postgres::PgBindIterExt;
 use tokio_util::sync::CancellationToken;
 use watch_club::{
@@ -43,8 +45,12 @@ use watch_club::{
 };
 
 pub use self::{
-    client::Client, database::TestDatabase, fake_hardcover::FakeHardcover,
-    fake_servarr::FakeServarr, fake_sportarr::FakeSportarr, fake_tmdb::FakeTmdb,
+    client::{Client, Response},
+    database::TestDatabase,
+    fake_hardcover::FakeHardcover,
+    fake_servarr::FakeServarr,
+    fake_sportarr::FakeSportarr,
+    fake_tmdb::FakeTmdb,
 };
 
 /// Every test User's password
@@ -52,6 +58,10 @@ pub const PASSWORD: &str = "passw0rd";
 
 /// The key the test apps encrypt the secrets they store with
 pub const ENCRYPTION_KEY: &str = "q5OMH0wWDIQnaWrTU+zAPahOTWVdTpqo8uUpKzVZ1Ag=";
+
+/// The IDs of two Players of a User, on two of their devices
+pub const PHONE: &str = "0b9d2f4e-6a1c-4d38-8e57-1f2a3b4c5d6e";
+pub const LAPTOP: &str = "7c3e5a90-2b4d-4f61-8a09-9e8d7c6b5a4f";
 
 /// A database URL nothing listens on, so a server that gets past its settings fails fast
 pub const UNREACHABLE_DATABASE_URL: &str = "postgres://localhost:1/watch_club";
@@ -548,4 +558,10 @@ pub async fn add_media_to_library(db: &Pool, media_id: MediaId) {
     let source_id = create_filesystem_source(db, media_type).await;
     let media_file_id = create_media_file(db, source_id, "episode.mkv").await;
     hold_part(db, media_file_id, media_id, 1).await;
+}
+
+/// Plays the Media in the Player with this ID, as the signed-in User of `browser`.
+pub async fn play(browser: &mut Client, screen_id: &str, media_id: impl Serialize) -> Response {
+    let body = json!({ "screen_id": screen_id, "media_id": media_id });
+    browser.put("/api/me/playback-session", body).await
 }

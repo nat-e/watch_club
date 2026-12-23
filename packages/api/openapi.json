@@ -4005,6 +4005,443 @@
         ]
       }
     },
+    "/api/me/playback-session": {
+      "get": {
+        "summary": "Returns the signed-in User's Playback Session: the Screen that what they're watching plays on.\nNull when they never played anything.",
+        "operationId": "get_playback_session",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PlaybackSession"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      },
+      "put": {
+        "summary": "Plays the Media in this Player of the signed-in User, which becomes the Screen of their Playback\nSession: their other Player stops. Returns what the Player plays: the Media Files that hold the\nMedia's Parts, in watching order, each with the URL its player streams it from, where the User\nstopped, the TV Show Episodes it moves to, and its texts in the User's Locale.",
+        "description": "Call it when the User plays something, never to load the same thing again, as it would take the\nPlayback Session back from the Screen they moved to.",
+        "operationId": "play",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaToPlay"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayedOn"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The Media isn't in the Library, or no video holds it, as for a Book",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_PlayRequestError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "payload_too_large"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body isn't JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unsupported_media_type"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
+    "/api/me/playback-session/position": {
+      "put": {
+        "summary": "Saves how far the signed-in User is in the Media File this Player plays, which counts for each\nMedia it holds. From 90% of a Media, it's watched, and its position clears. Only the Screen of\ntheir Playback Session saves it: a Player they left for another one can't.",
+        "operationId": "record_position",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayerPosition"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The position is saved"
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There's no such video, or it holds no Media",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_RecordPositionRequestError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The User's Playback Session plays on another Screen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_RecordPositionRequestError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "payload_too_large"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body isn't JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unsupported_media_type"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
     "/api/me/preferences": {
       "put": {
         "summary": "Saves the signed-in User's preferences, and returns the User with the new preferences.",
@@ -5188,186 +5625,6 @@
         ]
       }
     },
-    "/api/media-files/{media_file_id}/position": {
-      "put": {
-        "summary": "Saves how far the signed-in User is in a Media File they're playing, which counts for each Media\nit holds. From 90% of a Media, it's watched, and its position clears. The last position saved is\nthe one the User resumes from, whichever device sent it.",
-        "operationId": "record_position",
-        "parameters": [
-          {
-            "name": "media_file_id",
-            "in": "path",
-            "description": "The Media File's ID",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/MediaFileId"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PlayerPosition"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "The position is saved"
-          },
-          "400": {
-            "description": "The request was malformed or invalid.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "code",
-                    "message"
-                  ],
-                  "properties": {
-                    "code": {
-                      "type": "string",
-                      "enum": [
-                        "invalid_request"
-                      ]
-                    },
-                    "message": {
-                      "type": "string",
-                      "description": "The failure in English, for developers rather than users"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The request was not authorized.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "code",
-                    "message"
-                  ],
-                  "properties": {
-                    "code": {
-                      "type": "string",
-                      "enum": [
-                        "unauthorized"
-                      ]
-                    },
-                    "message": {
-                      "type": "string",
-                      "description": "The failure in English, for developers rather than users"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "There's no such video, or it holds no Media",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody_RecordPositionRequestError"
-                }
-              }
-            }
-          },
-          "413": {
-            "description": "The body is too large.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "code",
-                    "message"
-                  ],
-                  "properties": {
-                    "code": {
-                      "type": "string",
-                      "enum": [
-                        "payload_too_large"
-                      ]
-                    },
-                    "message": {
-                      "type": "string",
-                      "description": "The failure in English, for developers rather than users"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "415": {
-            "description": "The body isn't JSON.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "code",
-                    "message"
-                  ],
-                  "properties": {
-                    "code": {
-                      "type": "string",
-                      "enum": [
-                        "unsupported_media_type"
-                      ]
-                    },
-                    "message": {
-                      "type": "string",
-                      "description": "The failure in English, for developers rather than users"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Something went wrong. Try again later.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "code",
-                    "message"
-                  ],
-                  "properties": {
-                    "code": {
-                      "type": "string",
-                      "enum": [
-                        "internal_error"
-                      ]
-                    },
-                    "message": {
-                      "type": "string",
-                      "description": "The failure in English, for developers rather than users"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "session_cookie": []
-          },
-          {
-            "session_token": []
-          }
-        ]
-      }
-    },
     "/api/media-files/{media_file_id}/stream/main.m3u8": {
       "get": {
         "summary": "Returns the User's master playlist of the Media File: the Qualities, Audio Tracks and Text\nTrack Choices their player can play, named in their Locale, with their Preferred Audio Track\nand Preferred Text Track as the defaults.",
@@ -5461,130 +5718,6 @@
             }
           }
         }
-      }
-    },
-    "/api/media/{media_id}/playback": {
-      "get": {
-        "summary": "Returns what the Player plays for the Media: the Media Files that hold its Parts, in watching\norder, each with the URL its player streams it from, where the signed-in User stopped, the TV\nShow Episodes it moves to, and its texts in the User's Locale.",
-        "operationId": "get_playback",
-        "parameters": [
-          {
-            "name": "media_id",
-            "in": "path",
-            "description": "The Media's ID in WatchClub",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/MediaId"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Playback"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The request was malformed or invalid.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "code",
-                    "message"
-                  ],
-                  "properties": {
-                    "code": {
-                      "type": "string",
-                      "enum": [
-                        "invalid_request"
-                      ]
-                    },
-                    "message": {
-                      "type": "string",
-                      "description": "The failure in English, for developers rather than users"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The request was not authorized.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "code",
-                    "message"
-                  ],
-                  "properties": {
-                    "code": {
-                      "type": "string",
-                      "enum": [
-                        "unauthorized"
-                      ]
-                    },
-                    "message": {
-                      "type": "string",
-                      "description": "The failure in English, for developers rather than users"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "The Media isn't in the Library, or no video holds it, as for a Book",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody_GetPlaybackRequestError"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Something went wrong. Try again later.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "code",
-                    "message"
-                  ],
-                  "properties": {
-                    "code": {
-                      "type": "string",
-                      "enum": [
-                        "internal_error"
-                      ]
-                    },
-                    "message": {
-                      "type": "string",
-                      "description": "The failure in English, for developers rather than users"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "session_cookie": []
-          },
-          {
-            "session_token": []
-          }
-        ]
       }
     },
     "/api/password-reset": {
@@ -9539,9 +9672,24 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "The User's Playback Session moved to another Screen",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "playback_session"
+                ]
+              }
+            }
           }
         ],
-        "description": "Something that changed, which the apps reload: its kind, and the ID of what it's about."
+        "description": "Something that changed, which the apps reload: its kind, and the ID of what it's about, unless the\nUser has only one."
       },
       "ChangePasswordRequestError": {
         "oneOf": [
@@ -11172,42 +11320,6 @@
         ],
         "description": "The body of every error response: the error's `code` and details, and a message."
       },
-      "ErrorBody_GetPlaybackRequestError": {
-        "allOf": [
-          {
-            "oneOf": [
-              {
-                "type": "object",
-                "required": [
-                  "code"
-                ],
-                "properties": {
-                  "code": {
-                    "type": "string",
-                    "enum": [
-                      "not_in_library"
-                    ]
-                  }
-                }
-              }
-            ],
-            "description": "The failures of a request for what the Player plays."
-          },
-          {
-            "type": "object",
-            "required": [
-              "message"
-            ],
-            "properties": {
-              "message": {
-                "type": "string",
-                "description": "The failure in English, for developers rather than users"
-              }
-            }
-          }
-        ],
-        "description": "The body of every error response: the error's `code` and details, and a message."
-      },
       "ErrorBody_HideFromContinueWatchingRequestError": {
         "allOf": [
           {
@@ -11350,6 +11462,42 @@
               }
             ],
             "description": "The failures of a request to match a Media File by hand."
+          },
+          {
+            "type": "object",
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "The failure in English, for developers rather than users"
+              }
+            }
+          }
+        ],
+        "description": "The body of every error response: the error's `code` and details, and a message."
+      },
+      "ErrorBody_PlayRequestError": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "not_in_library"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "The failures of a request to play a Media."
           },
           {
             "type": "object",
@@ -11637,6 +11785,20 @@
                     "type": "string",
                     "enum": [
                       "not_found"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "playing_elsewhere"
                     ]
                   }
                 }
@@ -12365,25 +12527,6 @@
           }
         ],
         "description": "The failures of a request for the play state of some Contents."
-      },
-      "GetPlaybackRequestError": {
-        "oneOf": [
-          {
-            "type": "object",
-            "required": [
-              "code"
-            ],
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "not_in_library"
-                ]
-              }
-            }
-          }
-        ],
-        "description": "The failures of a request for what the Player plays."
       },
       "HdrFormat": {
         "type": "string",
@@ -13211,6 +13354,23 @@
           }
         }
       },
+      "MediaToPlay": {
+        "type": "object",
+        "description": "The Media to play, and the Player that asks.",
+        "required": [
+          "screen_id",
+          "media_id"
+        ],
+        "properties": {
+          "media_id": {
+            "$ref": "#/components/schemas/MediaId"
+          },
+          "screen_id": {
+            "$ref": "#/components/schemas/ScreenId",
+            "description": "The Player's own ID, a UUID it makes up when it opens and keeps until it closes"
+          }
+        }
+      },
       "MediaType": {
         "type": "string",
         "description": "The kind of a Media, which tells the Content Type it belongs to.",
@@ -13563,6 +13723,25 @@
           }
         }
       },
+      "PlayRequestError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_in_library"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The failures of a request to play a Media."
+      },
       "PlayState": {
         "type": "object",
         "description": "Whether a User can play a Content, and what they watch next in it.",
@@ -13780,6 +13959,19 @@
           }
         }
       },
+      "PlaybackSession": {
+        "type": "object",
+        "description": "What a User is watching now, on one Screen.",
+        "required": [
+          "screen_id"
+        ],
+        "properties": {
+          "screen_id": {
+            "$ref": "#/components/schemas/ScreenId",
+            "description": "The Screen it plays on. Any other Player of the User stops"
+          }
+        }
+      },
       "PlaybackStart": {
         "type": "object",
         "description": "Where the Player starts a Media that the User resumes.",
@@ -13799,18 +13991,51 @@
           }
         }
       },
+      "PlayedOn": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "The Player that asked",
+            "required": [
+              "playback",
+              "screen"
+            ],
+            "properties": {
+              "playback": {
+                "$ref": "#/components/schemas/Playback"
+              },
+              "screen": {
+                "type": "string",
+                "enum": [
+                  "player"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The kind of Screen the Media plays on, with what that Screen needs to play it."
+      },
       "PlayerPosition": {
         "type": "object",
-        "description": "How far the User is in a Media File.",
+        "description": "How far the User is in a Media File, as the Player that plays it reports it.",
         "required": [
+          "screen_id",
+          "media_file_id",
           "position_seconds"
         ],
         "properties": {
+          "media_file_id": {
+            "$ref": "#/components/schemas/MediaFileId"
+          },
           "position_seconds": {
             "type": "number",
             "format": "double",
             "description": "From the beginning of the Media File. Past its end, it counts as its end",
             "minimum": 0
+          },
+          "screen_id": {
+            "$ref": "#/components/schemas/ScreenId",
+            "description": "The Player's own ID"
           }
         }
       },
@@ -14360,6 +14585,20 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "playing_elsewhere"
+                ]
+              }
+            }
           }
         ],
         "description": "The failures of a request to save a position."
@@ -14660,6 +14899,11 @@
           }
         ],
         "description": "The failures of a request to reset a password."
+      },
+      "ScreenId": {
+        "type": "string",
+        "format": "uuid",
+        "description": "The unique ID of a Screen, which a Player gives itself when it opens and keeps until it closes."
       },
       "SearchResult": {
         "allOf": [
