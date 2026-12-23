@@ -14,7 +14,7 @@ test('The Remote controls the TV that the User casts to', async ({
   screenTitle,
 }) => {
   if (browser === undefined) {
-    test.skip('The mobile app has no Cast button nor Remote yet');
+    test.skip('The mobile app has no Cast button yet');
     return;
   }
 

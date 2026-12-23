@@ -91,6 +91,34 @@ export async function playElsewhere(tvShowTmdbId: string, episodeNumber: number)
   await playInNewPlayer(episodeId, token);
 }
 
+/**
+ * Plays an Episode of season 1 of the TV Show with this TMDB ID as the Instance Administrator, on
+ * another of their devices, then casts it. Returns the token that lets the TV take over.
+ */
+export async function prepareCast(
+  tvName: string,
+  tvShowTmdbId: string,
+  episodeNumber: number,
+): Promise<string> {
+  const token = await signInAdmin();
+  const {episodeId} = await findEpisode(tvShowTmdbId, episodeNumber, token);
+  const {screenId, mediaFileId} = await playInNewPlayer(episodeId, token);
+
+  // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+  const shown = {
+    screen_id: screenId,
+    tv_name: tvName,
+    media_id: episodeId,
+    media_file_id: mediaFileId,
+    position_seconds: 0,
+    is_paused: false,
+    tracks: null,
+    quality: null,
+  };
+  // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+  return tokenOf(await call('POST', '/api/me/playback-session/cast', shown, token));
+}
+
 /** Plays a Media as a Player that just opened, and returns its ID and the first file it plays. */
 async function playInNewPlayer(
   mediaId: string,
@@ -142,11 +170,15 @@ async function findEpisode(
 
 /** Signs the Instance Administrator in, and returns their session's token. */
 async function signInAdmin(): Promise<string> {
-  const session = await call('POST', '/api/auth/login/token', ADMIN);
-  if (!hasProperty(session, 'token') || typeof session.token !== 'string') {
-    throw new Error('the API answered the sign-in without a session token');
+  return tokenOf(await call('POST', '/api/auth/login/token', ADMIN));
+}
+
+/** Returns the token that the API answered. */
+function tokenOf(value: unknown): string {
+  if (!hasProperty(value, 'token') || typeof value.token !== 'string') {
+    throw new Error('the API answered without a token');
   }
-  return session.token;
+  return value.token;
 }
 
 /** Returns the ID of what the API answered, such as a Content. */
@@ -182,6 +214,9 @@ async function call(method: string, path: string, body?: object, token?: string)
 }
 
 /** Whether the value is an object with the property. */
-function hasProperty<Key extends string>(value: unknown, key: Key): value is Record<Key, unknown> {
+export function hasProperty<Key extends string>(
+  value: unknown,
+  key: Key,
+): value is Record<Key, unknown> {
   return typeof value === 'object' && value !== null && key in value;
 }
