@@ -382,9 +382,6 @@ importers:
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.0
-      '@types/react-dom':
-        specifier: 'catalog:'
-        version: 19.3.0(@types/react@19.3.0)
       '@watchclub/api':
         specifier: workspace:*
         version: link:../api
@@ -397,9 +394,6 @@ importers:
       react:
         specifier: 'catalog:'
         version: 19.3.0
-      react-dom:
-        specifier: 'catalog:'
-        version: 19.3.0(react@19.3.0)
       react-i18next:
         specifier: 'catalog:'
         version: 18.0.0(i18next@27.0.1(typescript@7.0.2))(react@19.3.0)(typescript@7.0.2)
