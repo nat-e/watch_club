@@ -1,5 +1,4 @@
-//! Content deleted in its app, which Radarr, Sonarr and Chaptarr all answer 404 about, each on its
-//! own route.
+//! Content deleted in its app, which the apps all answer 404 about, each on its own route.
 
 use anyhow::{Context, bail};
 use serde::de::IgnoredAny;

@@ -1332,6 +1332,42 @@ mod content_deleted_in_its_app {
     }
 
     #[database_test]
+    async fn reads_not_found_for_a_sports_event_sportarr_no_longer_has(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let user = support::create_user(&db, "remy").await;
+        let sportarr_net = sportarr_net_with_icf_109().await;
+        let sportarr = FakeServarr::sportarr().await;
+        support::create_app_source(&db, &sportarr).await;
+        accept_icf_events(&sportarr, EVENT_ID).await;
+        let content_id = create_icf_109(&db).await;
+        request(&db, &user, content_id).await;
+        age_request(&db, content_id).await;
+        run_jobs_using(&db, &sportarr_net.metadata_providers()).await;
+        sportarr
+            .answer_event(fake_servarr::sports_event(SPORTARR_ID, "ICF 109", &[]))
+            .await;
+        sportarr
+            .answer_event_queue(vec![fake_servarr::event_queue_entry(
+                EVENT_ID, 1, 52.0, None,
+            )])
+            .await;
+        sync_with_sources(&db).await;
+        assert_eq!(
+            status(&db, &user, content_id).await,
+            ContentRequestStatus::Downloading { percent: 52 }
+        );
+        sportarr.reset().await;
+
+        sync_with_sources(&db).await;
+
+        assert_eq!(
+            status(&db, &user, content_id).await,
+            ContentRequestStatus::NotFound
+        );
+        assert_no_longer_asked(&db, &sportarr).await;
+    }
+
+    #[database_test]
     async fn reads_not_found_for_a_book_chaptarr_no_longer_has(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "remy").await;

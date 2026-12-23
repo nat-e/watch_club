@@ -14,8 +14,8 @@ use serde_json::json;
 use tracing::Level;
 
 use super::{
-    CommonServarrConfiguration, DownloadState, LIBRARY_TIMEOUT, RequestedDownloads,
-    ServarrImportCandidate, ServarrItemId,
+    CommonServarrConfiguration, DownloadState, LIBRARY_TIMEOUT, RequestedDownloads, ServarrAppKind,
+    ServarrImportCandidate, ServarrItemId, deletions,
     download_queue::{self, AwaitedFile, QueuedDownload},
 };
 use crate::{
@@ -237,8 +237,8 @@ async fn queue_search(
 }
 
 /// Returns what Sportarr shows of the events with these Sportarr IDs, as
-/// `SportarrEvent::download_state` says, with their files that are the Source's. Leaves out the
-/// events Sportarr no longer has.
+/// `SportarrEvent::download_state` says, with their files that are the Source's. Those
+/// Sportarr no longer has are Deleted.
 ///
 /// It takes one call per event, and one for the download queue when an event waits for a file.
 /// Sportarr reads its download client every 30 seconds, so it isn't asked to refresh.
@@ -247,14 +247,26 @@ pub(super) async fn check_downloads(
     configuration: &CommonServarrConfiguration,
     event_ids: &[ServarrItemId],
 ) -> anyhow::Result<RequestedDownloads> {
+    let mut missing_event_ids = Vec::new();
     let mut events = Vec::with_capacity(event_ids.len());
     for event_id in event_ids {
         let event: Option<SportarrEvent> = api
             .get("/events/{id}", &[&event_id.to_string()], &[])
             .await
             .context("failed to read a Sports Event in Sportarr")?;
-        events.extend(event);
+        let Some(event) = event else {
+            missing_event_ids.push(*event_id);
+            continue;
+        };
+        events.push(event);
     }
+    let deleted_event_ids = deletions::confirm_deleted_items(
+        api,
+        ServarrAppKind::Sportarr,
+        "/events/{id}",
+        &missing_event_ids,
+    )
+    .await?;
 
     let queue: Vec<QueueEntry> = if events.iter().all(|event| event.has_file) {
         Vec::new()
@@ -265,6 +277,11 @@ pub(super) async fn check_downloads(
     };
 
     let mut requested = RequestedDownloads::default();
+    requested.states.extend(
+        deleted_event_ids
+            .into_iter()
+            .map(|event_id| (event_id, DownloadState::Deleted)),
+    );
     for event in events {
         if let Some(state) = event.download_state(&queue) {
             requested.states.insert(event.id, state);

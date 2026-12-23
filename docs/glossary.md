@@ -463,7 +463,7 @@ A **Request Subscriber** stops being one, so the **Content Request** leaves thei
 WatchClub's record of asking one **Source** to download the **Content** of a **Content Request**, with the last **Download State** the **Source** showed.
 
 **Download State**:
-What a **Source** shows of a **Source Request**'s download: Downloading, with how much is done, Downloaded, once it has every file it monitors for the **Content**, Needs Attention, when a download is stuck and none goes on, or Deleted, once Radarr, Sonarr or Chaptarr no longer has the **Content**. None until it shows one. A **TV Show** is Downloaded once the **Source** has every aired episode it monitors but its specials, and how much is done counts those episodes. A **Sports Event** is Downloaded once the **Source** has it whole, or every **Part** it monitors but the Post Show, and how much is done counts those **Parts**.
+What a **Source** shows of a **Source Request**'s download: Downloading, with how much is done, Downloaded, once it has every file it monitors for the **Content**, Needs Attention, when a download is stuck and none goes on, or Deleted, once it no longer has the **Content**. None until it shows one. A **TV Show** is Downloaded once the **Source** has every aired episode it monitors but its specials, and how much is done counts those episodes. A **Sports Event** is Downloaded once the **Source** has it whole, or every **Part** it monitors but the Post Show, and how much is done counts those **Parts**.
 
 **Completed Content Request**:
 A **Content Request** that a **Source** downloaded, whose **Content** then had **Media Files**.

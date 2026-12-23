@@ -1435,13 +1435,13 @@ mod check_sportarrs_downloads {
     }
 
     #[database_test]
-    async fn shows_nothing_of_an_event_sportarr_no_longer_has(db: PgPool) {
+    async fn is_deleted_once_sportarr_no_longer_has_the_event(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let sportarr = FakeServarr::sportarr().await;
         let source_id = support::create_app_source(&db, &sportarr).await;
 
-        let downloads = check_downloads(&db, source_id, &[EVENT_ID]).await;
+        let downloads = read_download_states(&db, source_id, &[EVENT_ID]).await;
 
-        assert_eq!(downloads, RequestedDownloads::default());
+        assert_eq!(downloads, states([(EVENT_ID, DownloadState::Deleted)]));
     }
 }
