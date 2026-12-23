@@ -53,7 +53,7 @@ export function BrowseBar({
   query: BrowseQuery;
   onQueryChange: (query: BrowseQuery) => void;
   onClearFilters: () => void;
-  /** Gets the button to focus after the filters clear, as the one that clears them is gone */
+  /** The button to focus after the filters clear, as the one that clears them is gone */
   focusAfterClearing: RefObject<HTMLButtonElement | null>;
 }) {
   const {t} = useTranslation('core');
@@ -72,7 +72,7 @@ export function BrowseBar({
         <div className="flex flex-wrap items-center gap-2">
           <ScrollRow
             variant="chips"
-            className="min-w-0 max-w-max flex-1 basis-0 @max-lg:basis-full"
+            className="min-w-0 max-w-max flex-1 basis-0 @max-lg:max-w-none @max-lg:basis-full"
           >
             <RadioGroup
               aria-label={t($ => $.core.browse.contentType)}
