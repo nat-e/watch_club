@@ -3,11 +3,12 @@ import type {ExternalContentId, Image} from '@watchclub/api';
 import type {PosterDetails} from '@watchclub/core/contents/content';
 import type {WatchBadge} from '@watchclub/core/watch-progress/watch-progress';
 import {cn} from 'cn';
-import {CheckIcon, ContrastIcon, StarIcon} from 'lucide-react';
+import {StarIcon} from 'lucide-react';
 import {type ReactNode, useCallback, useEffect, useId, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {contentLink} from '@/components/contents/content-page';
 import {Poster} from '@/components/contents/poster';
+import {WatchBadgeIcon} from '@/components/contents/watch-badge-icon';
 import {Badge} from '@/components/ui/badge';
 
 /** A Content as a poster card shows it. */
@@ -109,7 +110,7 @@ export function PosterCard({
             {t($ => $.core.myRequests.new)}
           </Badge>
         )}
-        {watchBadge && <WatchBadgeIcon id={watchBadgeId} badge={watchBadge} />}
+        {watchBadge && <PosterWatchBadge id={watchBadgeId} badge={watchBadge} />}
       </span>
       <span
         aria-hidden="true"
@@ -148,7 +149,7 @@ export function PosterCard({
 }
 
 /** A check on the poster of a Content the User watched, or a half circle on one in progress. */
-function WatchBadgeIcon({id, badge}: {id: string; badge: WatchBadge}) {
+function PosterWatchBadge({id, badge}: {id: string; badge: WatchBadge}) {
   return (
     <span
       id={id}
@@ -158,11 +159,7 @@ function WatchBadgeIcon({id, badge}: {id: string; badge: WatchBadge}) {
       title={badge.label}
       className="grid size-7 place-items-center rounded-full bg-black/80"
     >
-      {badge.isWatched ? (
-        <CheckIcon className="size-icon-sm text-success" />
-      ) : (
-        <ContrastIcon className="size-icon-sm text-primary" />
-      )}
+      <WatchBadgeIcon isWatched={badge.isWatched} className="size-icon-sm" />
     </span>
   );
 }
