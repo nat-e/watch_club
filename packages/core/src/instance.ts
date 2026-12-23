@@ -3,7 +3,7 @@
  * changes.
  */
 import {mutationOptions, useSuspenseQuery} from '@tanstack/react-query';
-import {getInstanceOptions, renameInstance} from '@watchclub/api';
+import {getInstanceOptions, hasCode, renameInstance} from '@watchclub/api';
 
 /** The most characters an Instance Name has, which the server checks too. */
 export const INSTANCE_NAME_MAX_LENGTH = 30;
@@ -17,11 +17,14 @@ export function useInstanceName(): string {
   return instance.name;
 }
 
+/** The reason a name can't be the Instance Name. */
+export type InstanceNameProblem = 'empty' | 'too_long';
+
 /**
  * Returns why the name, without the spaces around it, can't be the Instance Name, or null when it
  * can. Counts characters as the server does.
  */
-export function checkInstanceName(name: string): 'empty' | 'too_long' | null {
+export function checkInstanceName(name: string): InstanceNameProblem | null {
   const trimmed = name.trim();
   if (trimmed === '') {
     return 'empty';
@@ -31,14 +34,27 @@ export function checkInstanceName(name: string): 'empty' | 'too_long' | null {
 }
 
 /**
- * The mutation that changes the Instance Name, for the Instance Administrator only. It ends once the
- * Instance is reloaded, so that the app shows the new name.
+ * The mutation that changes the Instance Name, for the Instance Administrator only. It resolves to
+ * the API's problem with the name, or null once the name changed and the Instance is reloaded, so
+ * that the app shows the new name. It fails otherwise.
  */
 export const renameInstanceMutation = mutationOptions({
-  mutationFn: async (name: string) => {
-    await renameInstance({body: {name}, throwOnError: true});
+  mutationFn: async (name: string): Promise<InstanceNameProblem | null> => {
+    const {error} = await renameInstance({body: {name}});
+    if (hasCode(error, 'name_empty')) {
+      return 'empty';
+    }
+    if (hasCode(error, 'name_too_long')) {
+      return 'too_long';
+    }
+    if (error !== undefined) {
+      throw error;
+    }
+    return null;
   },
-  onSuccess: async (_result, _name, _onMutateResult, {client}) => {
-    await client.invalidateQueries({queryKey: getInstanceOptions().queryKey});
+  onSuccess: async (problem, _name, _onMutateResult, {client}) => {
+    if (problem === null) {
+      await client.invalidateQueries({queryKey: getInstanceOptions().queryKey});
+    }
   },
 });

@@ -15,6 +15,7 @@ export default {
     name: 'Instance name',
     nameEmpty: 'Name your instance',
     nameTooLong: 'Instance name cannot be longer than {{max}} characters',
+    save: 'Save',
     saved: 'Instance settings updated.',
     title: 'Instance settings',
   },

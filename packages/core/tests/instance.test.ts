@@ -37,32 +37,69 @@ describe('checkInstanceName', () => {
   });
 });
 
+/**
+ * Changes the Instance Name to "Movie Night" while a screen shows it, as only the queries in use
+ * reload. The API answers the change with `answer`. Returns the mutation's outcome, the requests it
+ * sent and the name the screen shows once it ends.
+ */
+async function rename(answer: Response) {
+  let savedName = INSTANCE.name;
+  const requests: string[] = [];
+  vi.stubGlobal('fetch', async (request: Request) => {
+    requests.push(`${request.method} ${new URL(request.url).pathname}`);
+    if (request.method === 'PATCH') {
+      const body: {name: string} = await request.json();
+      if (answer.ok) {
+        savedName = body.name;
+      }
+      return answer;
+    }
+    return Response.json({...INSTANCE, name: savedName});
+  });
+  const queryClient = new QueryClient();
+  queryClient.setQueryData(getInstanceOptions().queryKey, INSTANCE);
+  const instance = new QueryObserver(queryClient, {
+    ...getInstanceOptions(),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  const unsubscribe = instance.subscribe(() => undefined);
+
+  const [outcome] = await Promise.allSettled([
+    new MutationObserver(queryClient, renameInstanceMutation).mutate('Movie Night'),
+  ]);
+  const shownName = instance.getCurrentResult().data?.name;
+  unsubscribe();
+  return {outcome, requests, shownName};
+}
+
 describe('renameInstanceMutation', () => {
   it('sends the name, then ends once the Instance is reloaded', async () => {
-    let savedName = INSTANCE.name;
-    const requests: string[] = [];
-    vi.stubGlobal('fetch', async (request: Request) => {
-      requests.push(`${request.method} ${new URL(request.url).pathname}`);
-      if (request.method === 'PATCH') {
-        const body: {name: string} = await request.json();
-        savedName = body.name;
-        return new Response(null, {status: 204});
-      }
-      return Response.json({...INSTANCE, name: savedName});
-    });
-    const queryClient = new QueryClient();
-    queryClient.setQueryData(getInstanceOptions().queryKey, INSTANCE);
-    // A screen that shows the name, as only the queries in use reload
-    const instance = new QueryObserver(queryClient, {
-      ...getInstanceOptions(),
-      staleTime: Number.POSITIVE_INFINITY,
-    });
-    const unsubscribe = instance.subscribe(() => undefined);
+    const {outcome, requests, shownName} = await rename(new Response(null, {status: 204}));
 
-    await new MutationObserver(queryClient, renameInstanceMutation).mutate('Movie Night');
-
+    expect(outcome).toEqual({status: 'fulfilled', value: null});
     expect(requests).toEqual(['PATCH /api/instance', 'GET /api/instance']);
-    expect(instance.getCurrentResult().data?.name).toBe('Movie Night');
-    unsubscribe();
+    expect(shownName).toBe('Movie Night');
+  });
+
+  it.each([
+    [{code: 'name_empty', message: 'the name is empty'}, 'empty'],
+    [{code: 'name_too_long', max: 30, message: 'the name is too long'}, 'too_long'],
+  ])(
+    'resolves to the problem of a refused name, without reloading the Instance: %o',
+    async (body, problem) => {
+      const {outcome, requests} = await rename(Response.json(body, {status: 422}));
+
+      expect(outcome).toEqual({status: 'fulfilled', value: problem});
+      expect(requests).toEqual(['PATCH /api/instance']);
+    },
+  );
+
+  it('fails when the API fails otherwise, without reloading the Instance', async () => {
+    const body = {code: 'internal_error', message: 'internal error'};
+
+    const {outcome, requests} = await rename(Response.json(body, {status: 500}));
+
+    expect(outcome).toMatchObject({status: 'rejected', reason: {code: 'internal_error'}});
+    expect(requests).toEqual(['PATCH /api/instance']);
   });
 });
