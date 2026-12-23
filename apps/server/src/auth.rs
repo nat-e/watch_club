@@ -127,11 +127,11 @@ where
 /// encryption key, which every player, `AirPlay` and Chromecast can send in a URL.
 pub(crate) fn mint_stream_token(
     key: &EncryptionKey,
-    session: &SessionToken,
+    session_id: SessionId,
     media_file_id: MediaFileId,
 ) -> String {
     let mut ids = Vec::with_capacity(SessionId::BYTES + 16);
-    ids.extend_from_slice(session.id().as_bytes());
+    ids.extend_from_slice(session_id.as_bytes());
     ids.extend_from_slice(media_file_id.as_bytes());
     URL_SAFE_NO_PAD.encode(key.encrypt_bytes(&ids))
 }

@@ -5665,6 +5665,24 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "for_tv",
+            "in": "query",
+            "description": "Whether to only list the Qualities that TVs can play",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "quality",
+            "in": "query",
+            "description": "The one Quality to list on a TV, such as `720p`. When the Media File doesn't have it, the\nplaylist lists them all",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {

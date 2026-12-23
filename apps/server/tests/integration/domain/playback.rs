@@ -363,3 +363,67 @@ async fn tells_the_users_apps_when_a_media_starts_passes_10_percent_or_is_watche
     }
     assert_eq!(graces_changes.next().now_or_never(), None);
 }
+
+/// Returns the Media Files that follow this one of the Media, with their Media.
+async fn files_after(
+    db: &Pool,
+    user: &CurrentUser,
+    media_id: MediaId,
+    media_file_id: MediaFileId,
+    limit: usize,
+) -> Vec<(MediaId, MediaFileId)> {
+    playback::list_next_media_files(db, user.id, media_id, media_file_id, Locale::EnUs, limit)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|next| (next.media.id, next.media_file_id))
+        .collect()
+}
+
+#[database_test]
+async fn lists_the_episodes_that_follow_up_to_a_missing_one(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let ada = support::create_user(&db, "ada").await;
+    let (_, episodes) = create_tv_show(&db, 6).await;
+    // One file holds the second and third Episodes, and the fifth is missing
+    let first = add_video(&db, MediaType::TvShowEpisode, &episodes[..1]).await;
+    let second_and_third = add_video(&db, MediaType::TvShowEpisode, &episodes[1..3]).await;
+    let fourth = add_video(&db, MediaType::TvShowEpisode, &episodes[3..4]).await;
+    add_video(&db, MediaType::TvShowEpisode, &episodes[5..]).await;
+
+    let after_the_first = files_after(&db, &ada, episodes[0], first, 10).await;
+
+    assert_eq!(
+        after_the_first,
+        [(episodes[1], second_and_third), (episodes[3], fourth)]
+    );
+    assert_eq!(
+        files_after(&db, &ada, episodes[0], first, 1).await,
+        after_the_first[..1]
+    );
+    assert_eq!(files_after(&db, &ada, episodes[3], fourth, 10).await, []);
+}
+
+#[database_test]
+async fn lists_the_other_files_of_a_media_after_the_copy_that_plays(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let context = support::app_context(&db).await;
+    let ada = support::create_user(&db, "ada").await;
+    let (_, media_id, media_files) =
+        create_in_library(&db, ContentType::SportsEvent, MediaType::SportsEvent, 2).await;
+    // A newer copy of the first file, which wouldn't play by itself
+    let playing = add_video(&db, MediaType::SportsEvent, &[media_id]).await;
+    play(&context, &ada, media_files[1], minutes(30)).await;
+
+    let next = playback::list_next_media_files(&db, ada.id, media_id, playing, Locale::EnUs, 10)
+        .await
+        .unwrap();
+
+    assert_eq!(next.len(), 1);
+    assert_eq!(next[0].media_file_id, media_files[1]);
+    // It's one of two, and the User stopped in it
+    assert_eq!(next[0].parts.len(), 1);
+    assert_eq!(next[0].start, minutes(30));
+    let unrelated = add_video(&db, MediaType::SportsEvent, &[]).await;
+    assert_eq!(files_after(&db, &ada, media_id, unrelated, 10).await, []);
+}

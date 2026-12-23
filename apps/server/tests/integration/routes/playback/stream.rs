@@ -723,3 +723,77 @@ async fn answers_not_found_for_a_file_no_stream_has(db: PgPool) {
 
     assert_eq!(response.status, StatusCode::NOT_FOUND, "{response:?}");
 }
+
+#[database_test]
+async fn lists_the_qualities_a_tv_plays_or_the_one_it_asks_for(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    let (media_file_id, media_id) = save_video(&db, videos::long_mkv(), 30).await;
+    save_a_1080p_video_track(&db, media_file_id).await;
+    // An AV1 Original, whose codecs WatchClub can't name
+    sqlx::query!(
+        "UPDATE video_tracks SET codec = 'av1', profile = 'Main' WHERE media_file_id = $1",
+        media_file_id as MediaFileId,
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let mut browser = Client::new(&db).await;
+    browser.sign_in(&user).await;
+    let stream_url = stream_url(&mut browser, &media_id).await;
+
+    for (query, listed) in [
+        ("", vec!["original", "1080p", "720p", "480p"]),
+        ("&for_tv=true", vec!["1080p", "720p", "480p"]),
+        ("&for_tv=true&quality=720p", vec!["720p"]),
+        // One this file doesn't have
+        ("&for_tv=true&quality=360p", vec!["1080p", "720p", "480p"]),
+    ] {
+        let response = browser.get(&format!("{stream_url}{query}")).await;
+
+        assert_eq!(response.status, StatusCode::OK, "{response:?}");
+        let master = response.body.as_str().unwrap();
+        let qualities: Vec<_> = master
+            .lines()
+            .filter(|line| line.starts_with("video/"))
+            .filter_map(|line| line.split(".m3u8").next()?.rsplit('/').next())
+            .collect();
+        assert_eq!(qualities, listed, "{query}");
+    }
+}
+
+#[database_test]
+async fn lets_the_page_of_a_tv_read_the_stream_and_its_errors(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    let (_, media_id) = save_video(&db, videos::long_mkv(), 30).await;
+    let mut browser = Client::new(&db).await;
+    browser.sign_in(&user).await;
+    let stream_url = stream_url(&mut browser, &media_id).await;
+    let (stream, token) = stream_url.rsplit_once("/main.m3u8?token=").unwrap();
+
+    for (url, status) in [
+        (stream_url.clone(), StatusCode::OK),
+        (
+            format!("{stream}/nothing.vtt?token={token}"),
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            format!("{stream}/main.m3u8?token=wrong"),
+            StatusCode::UNAUTHORIZED,
+        ),
+        (format!("{stream}/main.m3u8"), StatusCode::BAD_REQUEST),
+    ] {
+        let response = browser.get(&url).await;
+
+        assert_eq!(response.status, status, "{response:?}");
+        assert_eq!(response.headers["access-control-allow-origin"], "*");
+    }
+    // Only the streams, which carry their own token
+    let elsewhere = browser.get("/api/me").await;
+    assert!(
+        !elsewhere
+            .headers
+            .contains_key("access-control-allow-origin")
+    );
+}

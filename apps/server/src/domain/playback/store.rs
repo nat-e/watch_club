@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 use anyhow::Context;
+use sqlx::types::Json;
 use sqlx_otel::QueryAnnotateExt;
 
 use super::PlaybackEpisode;
@@ -11,7 +12,7 @@ use crate::{
     db::{Pool, Transaction},
     domain::{
         accounts::preferences::Locale,
-        contents::{ContentId, ExternalContentId, MediaId},
+        contents::{ContentId, ExternalContentId, Image, MediaId},
         library::media_files::MediaFileId,
     },
 };
@@ -25,6 +26,7 @@ pub(super) struct MediaRow {
     pub(super) content_id: ContentId,
     pub(super) external_content_id: ExternalContentId,
     pub(super) content_title: String,
+    pub(super) image: Option<Image>,
 }
 
 /// A Part of a Media that one of its videos holds.
@@ -96,7 +98,8 @@ pub(super) async fn read_media(
         SELECT m.id AS "media_id: MediaId", ml.title AS media_title, m.group_number,
             m.number_in_group, c.id AS "content_id: ContentId", c.content_type,
             c.main_external_id,
-            coalesce(cl.title, c.original_title) AS "content_title!"
+            coalesce(cl.title, c.original_title) AS "content_title!",
+            coalesce(m.image, c.backdrop) AS "image: Json<Image>"
         FROM media_in_library i
         JOIN media m ON m.id = i.media_id
         JOIN contents c ON c.id = m.content_id
@@ -126,6 +129,7 @@ pub(super) async fn read_media(
         content_id: row.content_id,
         external_content_id,
         content_title: row.content_title,
+        image: row.image.map(|Json(image)| image),
     }))
 }
 

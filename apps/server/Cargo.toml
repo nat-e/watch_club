@@ -93,8 +93,9 @@ time = { version = "0.3.55", default-features = false }
 # `process` runs ffprobe, which reads videos
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "sync", "net", "fs", "signal", "time", "process"] }
 tokio-util = "0.7.20"
-# `catch-panic` answers a panicking handler with a 500, as any internal error
-tower-http = { version = "0.7.1", features = ["catch-panic", "trace"] }
+# `catch-panic` answers a panicking handler with a 500, as any internal error. `cors` lets TVs read
+# the streams
+tower-http = { version = "0.7.1", features = ["catch-panic", "cors", "trace"] }
 tracing = "0.1.44"
 tracing-opentelemetry = { version = "0.34.0", default-features = false }
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }

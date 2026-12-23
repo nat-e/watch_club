@@ -14,10 +14,10 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
     AppContext,
-    auth::{self, CurrentSession},
+    auth::CurrentSession,
     db::Pool,
     domain::{
-        accounts::{sessions::SessionToken, users::CurrentUser},
+        accounts::{sessions::SessionId, users::CurrentUser},
         contents::MediaId,
         library::media_files::MediaFileId,
         playback::{
@@ -27,7 +27,7 @@ use crate::{
         playback_sessions::{self, PlaybackSession, RecordPositionError, ScreenId},
     },
     error::{self, ApiError, ErrorBody},
-    routes::Json,
+    routes::{Json, playback::stream_url},
     utils::encryption::EncryptionKey,
 };
 
@@ -78,7 +78,7 @@ async fn play(
     let playback =
         playback_sessions::play(&context, &session.user, body.screen_id, body.media_id).await?;
     Ok(Json(PlayedOnResponse::Player {
-        playback: playback_response(playback, &context.encryption_key, &session.token),
+        playback: playback_response(playback, &context.encryption_key, session.token.id()),
     }))
 }
 
@@ -190,7 +190,7 @@ struct PlaybackStartResponse {
 fn playback_response(
     playback: Playback,
     encryption_key: &EncryptionKey,
-    session: &SessionToken,
+    session_id: SessionId,
 ) -> PlaybackResponse {
     PlaybackResponse {
         content: playback.content,
@@ -198,17 +198,10 @@ fn playback_response(
         media_files: playback
             .media_files
             .into_iter()
-            .map(|media_file| {
-                let token =
-                    auth::mint_stream_token(encryption_key, session, media_file.media_file_id);
-                PlaybackMediaFileResponse {
-                    stream_url: format!(
-                        "/api/media-files/{}/stream/main.m3u8?token={token}",
-                        media_file.media_file_id,
-                    ),
-                    media_file_id: media_file.media_file_id,
-                    parts: media_file.parts,
-                }
+            .map(|media_file| PlaybackMediaFileResponse {
+                stream_url: stream_url(encryption_key, session_id, media_file.media_file_id),
+                media_file_id: media_file.media_file_id,
+                parts: media_file.parts,
             })
             .collect(),
         start: playback.start.map(|start| PlaybackStartResponse {

@@ -8,18 +8,22 @@ use axum::{
     routing::get,
 };
 use serde::Deserialize;
+use tower_http::cors::{Any, CorsLayer};
+use utoipa::IntoParams;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
     AppContext,
-    auth::StreamRequest,
+    auth::{self, StreamRequest},
     db::Pool,
     domain::{
+        accounts::sessions::SessionId,
         library::media_files::MediaFileId,
-        playback::{self, StreamError, StreamFile, Streams},
+        playback::{self, StreamError, StreamFile, StreamTarget, Streams},
     },
     error::ApiError,
-    routes::Path,
+    routes::{Path, Query},
+    utils::encryption::EncryptionKey,
 };
 
 pub(super) fn routes() -> OpenApiRouter<AppContext> {
@@ -31,6 +35,20 @@ pub(super) fn routes() -> OpenApiRouter<AppContext> {
             "/media-files/{media_file_id}/stream/{*file}",
             get(get_stream_file),
         )
+        // A TV reads them from the page of WatchClub's receiver, which is on another origin. The
+        // token in each URL protects them, and no cookie does
+        .layer(CorsLayer::new().allow_origin(Any))
+}
+
+/// Returns the URL a player streams the Media File from: its master playlist, with a stream token
+/// that works while the session lasts.
+pub(super) fn stream_url(
+    encryption_key: &EncryptionKey,
+    session_id: SessionId,
+    media_file_id: MediaFileId,
+) -> String {
+    let token = auth::mint_stream_token(encryption_key, session_id, media_file_id);
+    format!("/api/media-files/{media_file_id}/stream/main.m3u8?token={token}")
 }
 
 /// Returns the User's master playlist of the Media File: the Qualities, Audio Tracks and Text
@@ -42,6 +60,7 @@ pub(super) fn routes() -> OpenApiRouter<AppContext> {
     params(
         ("media_file_id" = MediaFileId, Path, description = "The Media File's ID"),
         ("token" = String, Query, description = "The stream token of the Playback's `stream_url`"),
+        MasterPlaylistParams,
     ),
     responses(
         (status = OK, body = String, content_type = "application/vnd.apple.mpegurl"),
@@ -52,15 +71,36 @@ pub(super) fn routes() -> OpenApiRouter<AppContext> {
 async fn get_master_playlist(
     State(db): State<Pool>,
     stream: StreamRequest,
+    Query(params): Query<MasterPlaylistParams>,
 ) -> Result<StreamResponse, StreamFileError> {
+    let target = if params.for_tv {
+        StreamTarget::Tv {
+            quality_name: params.quality.as_deref(),
+        }
+    } else {
+        StreamTarget::Player
+    };
     let playlist = playback::get_master_playlist(
         &db,
         stream.media_file_id,
         &stream.user.preferences,
+        target,
         &stream.token,
     )
     .await?;
     Ok(StreamResponse(playlist))
+}
+
+/// The Qualities a master playlist lists: all of them by default.
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct MasterPlaylistParams {
+    /// Whether to only list the Qualities that TVs can play
+    #[serde(default)]
+    for_tv: bool,
+    /// The one Quality to list on a TV, such as `720p`. When the Media File doesn't have it, the
+    /// playlist lists them all
+    quality: Option<String>,
 }
 
 /// Returns a file of the Media File's stream that every viewer shares: a media playlist, the header
