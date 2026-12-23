@@ -2,6 +2,7 @@ import tailwindcss from '@tailwindcss/vite';
 import {tanstackRouter} from '@tanstack/router-plugin/vite';
 import react from '@vitejs/plugin-react';
 import {type DevEnvironment, defineConfig, type HotUpdateOptions, type Plugin} from 'vite';
+import {castEmulator, tvCode} from './vite-plugins/tv.ts';
 
 const WEB_PORT = Number(process.env.WEB_PORT ?? 5173);
 if (Number.isNaN(WEB_PORT)) {
@@ -15,6 +16,8 @@ export default defineConfig({
     react(),
     tailwindcss(),
     restyleChangedPrototypes(),
+    tvCode(),
+    castEmulator(),
   ],
   resolve: {tsconfigPaths: true},
   // Sentry finds them next to the scripts, and shows the source of its stack traces

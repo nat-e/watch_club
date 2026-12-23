@@ -1,9 +1,11 @@
 {
-  // The app runs in the browser and its Vite config in Node, so each has its own types. The
+  // The app runs in the browser, the TV's code on a TV and the Vite config in Node, so each has its
+  // own types. The
   // prototypes' project lets Vite and editors resolve their `@/` imports; `pnpm check` skips it
   "files": [],
   "references": [
     { "path": "./tsconfig.app.json" },
+    { "path": "./tsconfig.tv.json" },
     { "path": "./tsconfig.node.json" },
     { "path": "./tsconfig.prototypes.json" }
   ],
