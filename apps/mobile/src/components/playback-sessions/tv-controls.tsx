@@ -106,7 +106,7 @@ export function SeekBar({remote}: {remote: Remote}) {
           skip(nativeEvent.actionName === 'increment' ? SKIP_SECONDS : -SKIP_SECONDS);
         }}
       >
-        <View importantForAccessibility="no-hide-descendants">
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {Platform.isTV ? (
             <PositionLine remote={remote} />
           ) : (
