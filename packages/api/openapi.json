@@ -3529,6 +3529,15 @@
             }
           },
           {
+            "name": "not_watched",
+            "in": "query",
+            "description": "Keeps the Content the User hasn't Watched, what they're in the middle of included",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "description": "Recently added by default",

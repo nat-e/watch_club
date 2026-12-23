@@ -217,6 +217,7 @@ The WatchClub interface where the **Instance Administrator** looks through every
 ### Rules
 
 - Every **User** sees the whole **Library** in **Browse**, one **Content Type** at a time, **Movies** first
+- Not watched, a filter of **Browse**, hides what the **User** has **Watched**, and keeps what they haven't started or are in the middle of. A **Content** they finish while it's on stays until the list loads again
 - A **Content** joins the **Library** when a **Media File** first holds a **Part** of one of its **Media**. Its later **Media Files**, such as new **TV Show Episodes** or a better file, don't make it new again
 - A **Media** is in the **Library** when a **Media File** holds one of its **Parts**
 - A **Media** can exist without a **Media File**, such as a **TV Show Episode** that isn't out yet

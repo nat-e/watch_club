@@ -4,6 +4,7 @@ use sqlx::PgPool;
 use watch_club::domain::{
     accounts::preferences::{self, Locale, UserPreferences},
     contents::{ContentId, ContentType},
+    watch_progress::{self, WatchedScope},
 };
 use watch_club_test_macros::database_test;
 
@@ -116,6 +117,36 @@ async fn returns_the_page_after_a_content(db: PgPool) {
         .get(&format!(
             "/api/library?content_type=movie&sort=title&after={adelie}"
         ))
+        .await;
+
+    assert_eq!(response.status, StatusCode::OK, "{response:?}");
+    assert_eq!(response.body["contents"][0]["title"], "Brambles");
+    assert_eq!(response.body["contents"].as_array().unwrap().len(), 1);
+}
+
+#[database_test]
+async fn leaves_out_what_the_signed_in_user_watched(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let ada = support::create_user(&db, "ada").await;
+    let grace = support::create_user(&db, "grace").await;
+    let adelie = add_movie(&db, "9000001", "Adélie", "comedy").await;
+    let brambles = add_movie(&db, "9000006", "Brambles", "drama").await;
+    for (user, watched) in [(&ada, adelie), (&grace, brambles)] {
+        watch_progress::mark(
+            &support::app_context(&db).await,
+            user.id,
+            watched,
+            WatchedScope::All,
+            true,
+        )
+        .await
+        .unwrap();
+    }
+    let mut browser = Client::new(&db).await;
+    browser.sign_in(&ada).await;
+
+    let response = browser
+        .get("/api/library?content_type=movie&not_watched=true")
         .await;
 
     assert_eq!(response.status, StatusCode::OK, "{response:?}");

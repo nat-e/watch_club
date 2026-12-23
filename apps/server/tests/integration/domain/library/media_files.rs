@@ -579,6 +579,7 @@ mod match_by_hand {
             decades: Vec::new(),
             original_languages: Vec::new(),
             min_rating: None,
+            not_watched_by: None,
             sort: LibrarySort::Title,
         };
         let library = library::browse(&db, &browse, None, Locale::EnUs)

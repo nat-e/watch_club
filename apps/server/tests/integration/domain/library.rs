@@ -2,6 +2,7 @@
 //! it, its pages, and the choices of its filters.
 
 mod media_files;
+mod not_watched;
 
 use sqlx::PgPool;
 use watch_club::{
@@ -41,6 +42,7 @@ fn query(content_type: ContentType, sort: LibrarySort) -> BrowseQuery {
         decades: Vec::new(),
         original_languages: Vec::new(),
         min_rating: None,
+        not_watched_by: None,
         sort,
     }
 }
@@ -388,6 +390,7 @@ async fn keeps_the_contents_that_match_every_filter(db: PgPool) {
         decades: vec![1990],
         original_languages: vec!["fr".to_owned()],
         min_rating: Some(7),
+        not_watched_by: None,
         sort: LibrarySort::RecentlyAdded,
     };
     assert_eq!(titles(&db, &filtered).await, ["La Digue"]);
