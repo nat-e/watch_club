@@ -8,14 +8,13 @@ use sqlx_otel::QueryAnnotateExt;
 use tracing::Level;
 
 use super::{
-    DownloadState, ServarrAppKind, ServarrConfiguration, ServarrItemId, chaptarr, radarr, sonarr,
-    sportarr,
+    ContentToDownload, DownloadState, ServarrAppKind, ServarrConfiguration, ServarrItemId,
+    chaptarr, radarr, sonarr, sportarr,
 };
 use crate::{
     api_client::{ApiClient, ApiCredentials, HttpClient},
     db::Pool,
     domain::{
-        contents::ExternalContentId,
         library::media_files::{self, ImportCandidate},
         sources::{self, Source, SourceId},
     },
@@ -48,7 +47,8 @@ pub struct ServarrImportCandidate {
 pub struct RequestedDownloads {
     /// The Download State of each Content it shows one of, by the app's ID of it
     pub states: HashMap<ServarrItemId, DownloadState>,
-    /// The files it has of the Content: a Downloaded Movie's or Book's, a TV Show's episodes
+    /// The files it has of the Content: a Downloaded Movie's or Book's, a TV Show's episodes, a
+    /// Sports Event's Parts
     pub candidates: Vec<ServarrImportCandidate>,
 }
 
@@ -147,47 +147,51 @@ impl ServarrApp {
 
     /// Has the app download the Content, or keep the one it has, and returns its ID of it: Radarr
     /// a Movie, in the Source's quality profile and root folder, Sonarr a whole TV Show, in the
-    /// same way, and Chaptarr a Book's ebook, with its author in the Source's quality profile, root
-    /// folder and metadata profile. Fails for Content the app doesn't download or doesn't know,
-    /// and while Chaptarr prepares the Book's author.
+    /// same way, Sportarr a Sports Event, with its league, in the same way, and Chaptarr a Book's
+    /// ebook, with its author in the Source's quality profile, root folder and metadata profile.
+    /// Fails for Content the app doesn't download or doesn't know, and while Chaptarr prepares the
+    /// Book's author.
     #[tracing::instrument(skip_all, fields(
         source.id = %self.source_id,
         servarr.app = self.kind().name(),
-        content.external_id = content.external_id(),
+        content.external_id = content.external_content_id().external_id(),
     ))]
     pub async fn request_download(
         &self,
-        content: &ExternalContentId,
-        title: &str,
+        content: &ContentToDownload,
     ) -> anyhow::Result<ServarrItemId> {
         match (&self.configuration, content) {
-            (ServarrConfiguration::Radarr(common), ExternalContentId::Movie(tmdb_id)) => {
+            (ServarrConfiguration::Radarr(common), ContentToDownload::Movie { tmdb_id, title }) => {
                 radarr::find_or_add_movie(&self.api, common, *tmdb_id, title).await
             }
-            (ServarrConfiguration::Sonarr(common), ExternalContentId::TvShow(tmdb_id)) => {
+            (ServarrConfiguration::Sonarr(common), ContentToDownload::TvShow { tmdb_id }) => {
                 sonarr::find_or_add_series(&self.api, common, *tmdb_id).await
+            }
+            (ServarrConfiguration::Sportarr(common), ContentToDownload::SportsEvent(event)) => {
+                sportarr::find_or_add_event(&self.api, common, event).await
             }
             (
                 ServarrConfiguration::Chaptarr {
                     common,
                     metadata_profile,
                 },
-                ExternalContentId::Book(hardcover_id),
+                ContentToDownload::Book { hardcover_id },
             ) => {
                 chaptarr::find_or_add_book(&self.api, common, metadata_profile, *hardcover_id).await
             }
             _ => bail!(
                 "{} doesn't download {:?} Content",
                 self.kind().name(),
-                content.content_type()
+                content.external_content_id().content_type()
             ),
         }
     }
 
     /// Returns what the app shows of the downloads of the Content with these IDs, leaving out those
     /// it shows nothing of, with the files it has of them, as `list_import_candidates` lists them,
-    /// and has it refresh their progress while one downloads. Content is only Deleted once the app
-    /// said twice that it doesn't have it. Fails for an app that doesn't download requested Content.
+    /// and has it refresh their progress while one downloads, when it's slow to do it by itself.
+    /// Content is only Deleted once the app said twice that it doesn't have it. Sportarr shows
+    /// nothing of a Sports Event it no longer has.
     #[tracing::instrument(skip_all, fields(source.id = %self.source_id, servarr.app = self.kind().name()))]
     pub async fn check_downloads(
         &self,
@@ -200,11 +204,11 @@ impl ServarrApp {
             ServarrConfiguration::Sonarr(common) => {
                 sonarr::check_downloads(&self.api, common, item_ids).await
             }
+            ServarrConfiguration::Sportarr(common) => {
+                sportarr::check_downloads(&self.api, common, item_ids).await
+            }
             ServarrConfiguration::Chaptarr { common, .. } => {
                 chaptarr::check_downloads(&self.api, common, item_ids).await
-            }
-            ServarrConfiguration::Sportarr(_) => {
-                bail!("{} doesn't download requested Content", self.kind().name())
             }
         }?;
 

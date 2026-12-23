@@ -1,6 +1,6 @@
 /**
- * Content Requests: Users request a Movie, a TV Show or a Book that isn't in the Library, and follow
- * it in My Requests until it's ready, as both apps show them.
+ * Content Requests: Users request a Content that isn't in the Library, and follow it in My Requests
+ * until it's ready, as both apps show them.
  */
 import {
   mutationOptions,
@@ -96,8 +96,7 @@ export interface RequestOffer {
   labelWithTitle: string;
   /**
    * Requests the Content and returns what to tell the User. Null while the app loads what the
-   * Content offers, while it's sending the request, and for the Content Types nobody can request
-   * yet: the button then shows as disabled.
+   * Content offers, and while it's sending the request: the button then shows as disabled.
    */
   action: OfferAction | null;
 }

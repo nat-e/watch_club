@@ -142,9 +142,8 @@ type ButtonAction = {render: ReactElement} | {onClick: () => void} | {disabled: 
 
 /**
  * Returns what a press on the offer does: Play opens the Player on the Media the API names, and
- * Request asks for the Content. Nothing while the app loads what the Content offers, for what
- * nobody can request, for a Book, which Users can't read yet, and for an Episode that isn't in the
- * Library.
+ * Request asks for the Content. Nothing while the app loads what the Content offers, for a Book,
+ * which Users can't read yet, and for an Episode that isn't in the Library.
  */
 function offerAction(offer: PlayOffer | RequestOffer): ButtonAction {
   if (offer.kind === 'play') {

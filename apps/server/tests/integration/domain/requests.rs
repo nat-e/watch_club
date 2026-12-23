@@ -1,10 +1,11 @@
 //! Content Requests, through `domain::requests`: requesting a Content and what its page offers, My
-//! Requests, and the jobs that submit Content Requests to Radarr, Sonarr and Chaptarr and bring them
-//! up to date.
+//! Requests, and the jobs that submit Content Requests to the Automation Apps and bring them up to
+//! date.
 
 use std::fs;
 
 use futures_util::StreamExt as _;
+use serde_json::json;
 use sqlx::PgPool;
 use tempfile::TempDir;
 use watch_club::{
@@ -24,9 +25,9 @@ use watch_club::{
 use watch_club_test_macros::database_test;
 
 use crate::support::{
-    self, FakeHardcover, FakeServarr, FakeTmdb, fake_hardcover,
+    self, FakeHardcover, FakeServarr, FakeSportarr, FakeTmdb, fake_hardcover,
     fake_servarr::{self, looked_up_book, queue_entry},
-    videos,
+    fake_sportarr, videos,
 };
 
 /// Adélie's TMDB ID
@@ -80,9 +81,38 @@ async fn create_cinder_cove(db: &Pool) -> ContentId {
     .await
 }
 
-/// Saves a Sports Event that isn't in the Library, and returns its ID.
-async fn create_sports_event(db: &Pool) -> ContentId {
-    support::create_content(db, ContentType::SportsEvent, "ev-9000002", "ICF 109", None).await
+/// ICF 109's sportarr.net ID
+const SPORTARR_ID: &str = "ev-9000002";
+
+/// Sportarr's ID of ICF 109, which `fake_servarr::fighting_event` gives it
+const EVENT_ID: i32 = 1;
+
+/// Saves ICF 109, a Sports Event that isn't in the Library, and returns its ID.
+async fn create_icf_109(db: &Pool) -> ContentId {
+    support::create_content(db, ContentType::SportsEvent, SPORTARR_ID, "ICF 109", None).await
+}
+
+/// Starts a sportarr.net that knows ICF 109, of the league `lg-900002`.
+async fn sportarr_net_with_icf_109() -> FakeSportarr {
+    let sportarr_net = FakeSportarr::start().await;
+    let mut event = fake_sportarr::fixture("event");
+    event["data"][0]["idEvent"] = json!(SPORTARR_ID);
+    event["data"][0]["strEvent"] = json!("ICF 109");
+    event["data"][0]["idLeague"] = json!("lg-900002");
+    event["data"][0]["strLeague"] = json!("ICF");
+    sportarr_net
+        .answer(&format!("/lookup/event/{SPORTARR_ID}"), event)
+        .await;
+    sportarr_net
+}
+
+/// Has the Sportarr, which has the league `lg-900002`, take new events, and give them this Sportarr
+/// ID.
+async fn accept_icf_events(sportarr: &FakeServarr, event_id: i32) {
+    sportarr
+        .answer_leagues(vec![fake_servarr::league(5, "lg-900002", "Combat")])
+        .await;
+    sportarr.accept_new_events(event_id).await;
 }
 
 /// Returns what the Content's Play or Request button offers the User.
@@ -108,7 +138,12 @@ async fn request(db: &Pool, user: &CurrentUser, content_id: ContentId) {
 }
 
 async fn run_jobs(db: &Pool) {
-    jobs::run_due_jobs_until_idle(&support::app_context(db).await)
+    run_jobs_using(db, &support::unreachable_metadata_providers()).await;
+}
+
+/// Runs the jobs, which read Content at these Metadata Providers.
+async fn run_jobs_using(db: &Pool, metadata_providers: &MetadataProviders) {
+    jobs::run_due_jobs_until_idle(&support::app_context_with(db, metadata_providers.clone()).await)
         .await
         .unwrap();
 }
@@ -289,14 +324,14 @@ mod availability_by_content {
     }
 
     #[database_test]
-    async fn is_unrequestable_for_a_sports_event(db: PgPool) {
+    async fn is_requestable_for_a_sports_event_that_isnt_in_the_library(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "remy").await;
-        let content_id = create_sports_event(&db).await;
+        let content_id = create_icf_109(&db).await;
 
         assert_eq!(
             availability(&db, &user, content_id).await,
-            Availability::Unrequestable
+            Availability::Requestable
         );
     }
 }
@@ -382,23 +417,19 @@ mod request_content {
     }
 
     #[database_test]
-    async fn refuses_a_movie_in_the_library_and_a_sports_event(db: PgPool) {
+    async fn refuses_a_movie_in_the_library(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "remy").await;
         let movie_id = create_adelie(&db).await;
         support::add_to_library(&db, movie_id).await;
-        let sports_event_id = create_sports_event(&db).await;
 
-        for content_id in [movie_id, sports_event_id] {
-            let result =
-                requests::request_content(&support::app_context(&db).await, user.id, content_id)
-                    .await;
+        let result =
+            requests::request_content(&support::app_context(&db).await, user.id, movie_id).await;
 
-            assert!(
-                matches!(result, Err(RequestContentError::NotRequestable)),
-                "{result:?}"
-            );
-        }
+        assert!(
+            matches!(result, Err(RequestContentError::NotRequestable)),
+            "{result:?}"
+        );
     }
 }
 
@@ -487,6 +518,79 @@ mod submit_to_sources {
             [(source_id, SERIES_ID)]
         );
         assert_eq!(submit_jobs(&db).await, [("completed".to_owned(), 1)]);
+    }
+
+    #[database_test]
+    async fn has_every_sportarr_source_and_no_other_add_the_sports_event_even_without_a_search(
+        db: PgPool,
+    ) {
+        let db = watch_club::db::instrument(db);
+        let user = support::create_user(&db, "remy").await;
+        let sportarr_net = sportarr_net_with_icf_109().await;
+        let radarr = FakeServarr::radarr().await;
+        support::create_app_source(&db, &radarr).await;
+        let mut expected = Vec::new();
+        let mut sportarrs = Vec::new();
+        for event_id in [EVENT_ID, 2] {
+            // Which can't search, without an answer to it
+            let sportarr = FakeServarr::sportarr().await;
+            let source_id = support::create_app_source(&db, &sportarr).await;
+            accept_icf_events(&sportarr, event_id).await;
+            expected.push((source_id, event_id));
+            sportarrs.push(sportarr);
+        }
+        let content_id = create_icf_109(&db).await;
+        request(&db, &user, content_id).await;
+
+        run_jobs_using(&db, &sportarr_net.metadata_providers()).await;
+
+        expected.sort_by_key(|(source_id, _)| source_id.to_string());
+        let mut saved = source_requests(&db, content_id).await;
+        saved.sort_by_key(|(source_id, _)| source_id.to_string());
+        assert_eq!(saved, expected);
+        assert_eq!(submit_jobs(&db).await, [("completed".to_owned(), 1)]);
+        assert_eq!(radarr.server.received_requests().await.unwrap().len(), 0);
+        // Asked once for both
+        let lookups = sportarr_net.server.received_requests().await.unwrap();
+        assert_eq!(lookups.len(), 1);
+    }
+
+    #[database_test]
+    async fn asks_sportarr_net_nothing_without_a_sportarr_source(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let user = support::create_user(&db, "remy").await;
+        let sportarr_net = sportarr_net_with_icf_109().await;
+        let content_id = create_icf_109(&db).await;
+        request(&db, &user, content_id).await;
+
+        run_jobs_using(&db, &sportarr_net.metadata_providers()).await;
+
+        assert_eq!(submit_jobs(&db).await, [("completed".to_owned(), 1)]);
+        let lookups = sportarr_net.server.received_requests().await.unwrap();
+        assert!(lookups.is_empty(), "{lookups:?}");
+    }
+
+    #[database_test]
+    async fn tries_again_when_sportarr_net_doesnt_know_the_sports_event(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let user = support::create_user(&db, "remy").await;
+        let sportarr_net = FakeSportarr::start().await;
+        sportarr_net
+            .answer(
+                &format!("/lookup/event/{SPORTARR_ID}"),
+                json!({ "data": [] }),
+            )
+            .await;
+        let sportarr = FakeServarr::sportarr().await;
+        support::create_app_source(&db, &sportarr).await;
+        accept_icf_events(&sportarr, EVENT_ID).await;
+        let content_id = create_icf_109(&db).await;
+        request(&db, &user, content_id).await;
+
+        run_jobs_using(&db, &sportarr_net.metadata_providers()).await;
+
+        assert_eq!(source_requests(&db, content_id).await, []);
+        assert_eq!(submit_jobs(&db).await, [("available".to_owned(), 1)]);
     }
 
     #[database_test]
@@ -915,6 +1019,111 @@ mod sync_content_requests_with_sources {
             .unwrap();
         assert_eq!(my_requests.ready.len(), 1);
         assert_eq!(episode_files(&db, content_id).await, 5);
+    }
+
+    #[database_test]
+    async fn brings_in_each_part_sportarr_downloads_and_completes_once_it_has_them_all(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let user = support::create_user(&db, "remy").await;
+        let sportarr_net = sportarr_net_with_icf_109().await;
+        let metadata_providers = sportarr_net.metadata_providers();
+        let folder = TempDir::new().unwrap();
+        let sportarr = FakeServarr::sportarr().await;
+        let configuration = sportarr
+            .source_configuration_in(folder.path().to_str().unwrap())
+            .await;
+        sources::servarr::create(
+            &support::app_context(&db).await,
+            configuration,
+            &sportarr.api_key(),
+        )
+        .await
+        .unwrap();
+        accept_icf_events(&sportarr, EVENT_ID).await;
+        let content_id = create_icf_109(&db).await;
+        request(&db, &user, content_id).await;
+        run_jobs_using(&db, &metadata_providers).await;
+        requests::mark_content_requests_seen(&support::app_context(&db).await, user.id)
+            .await
+            .unwrap();
+        let parts = [(1, "Early Prelims"), (2, "Prelims"), (3, "Main Card")];
+        let mut files = Vec::new();
+        for (number, name) in parts {
+            let file = format!("ICF 109 - pt{number}.mkv");
+            fs::copy(videos::short(), folder.path().join(&file)).unwrap();
+            files.push(fake_servarr::event_file(&file, Some((number, name))));
+        }
+
+        // Sportarr has a Part, and downloads another
+        sportarr
+            .answer_event(fake_servarr::fighting_event(
+                SPORTARR_ID,
+                "ICF 109",
+                true,
+                &files[..1],
+            ))
+            .await;
+        sportarr
+            .answer_event_queue(vec![fake_servarr::event_queue_entry(
+                EVENT_ID,
+                1,
+                50.0,
+                Some("Prelims"),
+            )])
+            .await;
+
+        sync_with_sources_using(&db, &metadata_providers).await;
+
+        assert_eq!(
+            availability(&db, &user, content_id).await,
+            Availability::InLibrary
+        );
+        let my_requests = requests::list_for_user(&db, user.id, Locale::EnUs)
+            .await
+            .unwrap();
+        assert_eq!(my_requests.ready, []);
+        assert_eq!(
+            my_requests.on_the_way[0].status,
+            ContentRequestStatus::Downloading { percent: 50 }
+        );
+
+        // Sportarr has every Part but the Post Show
+        sportarr.server.reset().await;
+        sportarr
+            .answer_event(fake_servarr::fighting_event(
+                SPORTARR_ID,
+                "ICF 109",
+                true,
+                &files,
+            ))
+            .await;
+
+        sync_with_sources_using(&db, &metadata_providers).await;
+
+        let my_requests = requests::list_for_user(&db, user.id, Locale::EnUs)
+            .await
+            .unwrap();
+        assert_eq!(my_requests.ready.len(), 1);
+        assert!(my_requests.ready[0].is_unseen);
+        assert_eq!(held_part_numbers(&db, content_id).await, [1, 2, 3]);
+    }
+
+    /// Returns the numbers of the Parts of the Content's Media that Media Files hold, in order.
+    async fn held_part_numbers(db: &Pool, content_id: ContentId) -> Vec<i32> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT DISTINCT p.number
+            FROM media m
+            JOIN media_parts p ON p.media_id = m.id
+            JOIN media_file_parts f ON f.media_part_id = p.id
+            WHERE m.content_id = $1
+            ORDER BY p.number
+            "#,
+            content_id as ContentId,
+        )
+        .fetch_all(db)
+        .await
+        .unwrap()
     }
 
     /// Returns the number of the TV Show's episodes with a Media File.

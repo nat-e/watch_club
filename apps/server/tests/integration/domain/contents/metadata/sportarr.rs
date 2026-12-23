@@ -7,7 +7,7 @@ use jiff::civil::date;
 use serde_json::{Value, json};
 use watch_club::domain::contents::{
     CreditKind, ExternalContentId, Image, ImageSource, MediaType, SearchResult,
-    metadata::SportarrId,
+    metadata::{SportarrId, SportsEventToDownload, SportsLeague},
 };
 use wiremock::{
     Mock, ResponseTemplate,
@@ -202,6 +202,94 @@ async fn fetch_sports_event_is_none_when_sportarr_doesnt_know_the_id() {
     let found = sportarr
         .client()
         .fetch_sports_event(&SportarrId::new("ev-0"))
+        .await
+        .unwrap();
+
+    assert_eq!(found, None);
+}
+
+/// Returns what Sportarr needs to download the fixture's event, with these fields in place of its
+/// own.
+async fn fetch_event_to_download(changes: Value) -> anyhow::Result<Option<SportsEventToDownload>> {
+    let sportarr = FakeSportarr::start().await;
+    let mut answer = fixture("event");
+    for (field, value) in changes.as_object().unwrap() {
+        answer["data"][0][field] = value.clone();
+    }
+    sportarr.answer("/lookup/event/ev-9000001", answer).await;
+
+    sportarr
+        .client()
+        .fetch_event_to_download(&SportarrId::new("ev-9000001"))
+        .await
+}
+
+#[tokio::test]
+async fn fetch_event_to_download_returns_its_league_sport_and_time() {
+    let event = fetch_event_to_download(json!({"strTimestamp": "2024-11-09T03:00:00+00:00"}))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        event,
+        Some(SportsEventToDownload {
+            id: SportarrId::new("ev-9000001"),
+            title: "Toro Ávila vs Edgar Lindholm".to_owned(),
+            sport: "Combat".to_owned(),
+            league: SportsLeague {
+                id: "lg-900001".to_owned(),
+                name: "Boxing".to_owned(),
+            },
+            season: Some("2024".to_owned()),
+            round: Some("101".to_owned()),
+            starts_at: "2024-11-09T03:00:00Z".parse().unwrap(),
+        })
+    );
+}
+
+#[tokio::test]
+async fn fetch_event_to_download_reads_a_time_without_an_offset_in_utc() {
+    let event = fetch_event_to_download(json!({"strTimestamp": "2024-11-09T03:00:00"}))
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(event.starts_at, "2024-11-09T03:00:00Z".parse().unwrap());
+}
+
+#[tokio::test]
+async fn fetch_event_to_download_starts_at_midnight_utc_without_a_time() {
+    let event = fetch_event_to_download(json!({"strTimestamp": null}))
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(event.starts_at, "2024-11-09T00:00:00Z".parse().unwrap());
+}
+
+#[tokio::test]
+async fn fetch_event_to_download_fails_without_a_league_a_sport_or_a_date() {
+    for missing in [
+        json!({"idLeague": ""}),
+        json!({"strSport": null}),
+        json!({"strTimestamp": null, "dateEvent": null}),
+    ] {
+        let result = fetch_event_to_download(missing).await;
+
+        assert!(result.is_err(), "{result:?}");
+    }
+}
+
+#[tokio::test]
+async fn fetch_event_to_download_is_none_when_sportarr_doesnt_know_the_id() {
+    let sportarr = FakeSportarr::start().await;
+    sportarr
+        .answer("/lookup/event/ev-0", json!({"data": []}))
+        .await;
+
+    let found = sportarr
+        .client()
+        .fetch_event_to_download(&SportarrId::new("ev-0"))
         .await
         .unwrap();
 

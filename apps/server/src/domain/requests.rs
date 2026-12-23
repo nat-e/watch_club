@@ -6,8 +6,8 @@
 //! Every 30 seconds, `sync_content_requests_with_sources` saves what the Sources show of the
 //! downloads, brings in the files they have, and completes the Content Requests that a Source
 //! downloaded, once their Content has Media Files. A Content Request Status, and whether a Content
-//! Request is Unseen, are worked out when they're read, from what's saved. Movies, TV Shows and
-//! Books can be requested, which Radarr, Sonarr and Chaptarr download.
+//! Request is Unseen, are worked out when they're read, from what's saved. Radarr downloads
+//! the Movies, Sonarr the TV Shows, Sportarr the Sports Events, and Chaptarr the Books.
 
 pub mod jobs;
 mod source_requests;
@@ -32,7 +32,7 @@ use crate::{
         contents::{ContentId, ContentType, ExternalContentId, Image},
         sources::{
             SourceId,
-            servarr::{DownloadState, ServarrAppKind, ServarrItemId},
+            servarr::{DownloadState, ServarrItemId},
         },
     },
 };
@@ -49,8 +49,6 @@ const SEARCHING_FOR: SignedDuration = SignedDuration::from_mins(5);
 pub enum Availability {
     /// It has Media Files
     InLibrary,
-    /// Its Content Type can't be requested yet
-    Unrequestable,
     /// The User can request it: Request Content, or Get Notified once somebody else did
     Requestable,
     /// The User is a Request Subscriber of its Content Request
@@ -145,7 +143,7 @@ pub enum AvailabilityError {
 pub enum RequestContentError {
     #[error("no such Content")]
     NotFound,
-    /// It's in the Library, or its Content Type can't be requested yet
+    /// It's in the Library
     #[error("the Content can't be requested")]
     NotRequestable,
     #[error(transparent)]
@@ -204,7 +202,7 @@ pub async fn request_content(
     let content_to_request = AvailabilityRow::read_one(db, user_id, content_id)
         .await?
         .ok_or(RequestContentError::NotFound)?;
-    if !content_to_request.can_be_requested() {
+    if content_to_request.is_in_library {
         return Err(RequestContentError::NotRequestable);
     }
 
@@ -536,7 +534,6 @@ pub(super) fn publish_availability_changes(context: &AppContext, content_ids: &[
 /// A Content and the Content Request the User follows, as the database has them.
 #[derive(Clone, Copy, Debug)]
 struct AvailabilityRow {
-    content_type: ContentType,
     /// The day it comes out, when its Metadata Provider knows it
     release_date: Option<Date>,
     is_in_library: bool,
@@ -561,8 +558,7 @@ impl AvailabilityRow {
     ) -> anyhow::Result<HashMap<ContentId, Self>> {
         let rows = sqlx::query!(
             r#"
-            SELECT c.id AS "id!", c.content_type AS "content_type!",
-                c.release_date, r.inserted_at AS "requested_at?",
+            SELECT c.id AS "id!", c.release_date, r.inserted_at AS "requested_at?",
                 r.completed_at, s.user_id IS NOT NULL AS "is_subscriber!",
                 EXISTS (
                     SELECT FROM media_in_library i WHERE i.content_id = c.id
@@ -589,7 +585,6 @@ impl AvailabilityRow {
                         is_completed: row.completed_at.is_some(),
                     });
             let content = Self {
-                content_type: row.content_type,
                 release_date: row.release_date.map(jiff_sqlx::Date::to_jiff),
                 is_in_library: row.is_in_library,
                 followed_request,
@@ -616,12 +611,6 @@ impl AvailabilityRow {
     const fn shows_download_progress(&self) -> bool {
         self.followed_request.is_some() && !self.is_in_library
     }
-
-    /// Returns whether a User can request the Content: one that isn't in the Library, of a type an
-    /// app downloads, Movies, TV Shows and Books.
-    const fn can_be_requested(&self) -> bool {
-        ServarrAppKind::downloader_of_requested(self.content_type).is_some() && !self.is_in_library
-    }
 }
 
 impl Availability {
@@ -646,13 +635,9 @@ impl Availability {
         }
 
         if content.is_in_library {
-            return Self::InLibrary;
-        }
-
-        if content.can_be_requested() {
-            Self::Requestable
+            Self::InLibrary
         } else {
-            Self::Unrequestable
+            Self::Requestable
         }
     }
 }

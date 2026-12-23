@@ -25,11 +25,12 @@ async fn requests_a_movie(db: PgPool) {
 }
 
 #[database_test]
-async fn refuses_a_sports_event(db: PgPool) {
+async fn refuses_a_content_in_the_library(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
     let content_id =
         support::create_content(&db, ContentType::SportsEvent, "ev-9000002", "ICF 109", None).await;
+    support::add_to_library(&db, content_id).await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 

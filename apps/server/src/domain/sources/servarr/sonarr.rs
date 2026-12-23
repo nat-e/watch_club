@@ -14,7 +14,7 @@ use tracing::Level;
 use super::{
     CommonServarrConfiguration, DownloadState, LIBRARY_TIMEOUT, RequestedDownloads, ServarrAppKind,
     ServarrImportCandidate, ServarrItemId, deletions,
-    download_queue::{self, QueuedDownload},
+    download_queue::{self, AwaitedFile, QueuedDownload},
 };
 use crate::{
     api_client::ApiClient,
@@ -202,52 +202,24 @@ async fn list_episodes(
 }
 
 /// Returns the Download State of a series with these episodes, from those a request waits for, at
-/// `now`: Downloaded once each has a file, Needs Attention when a download of one is stuck and none
-/// goes on, else Downloading, with the share of them it has, where a missing one counts its furthest
-/// download. None before one aired, and while it has none and downloads none.
+/// `now`, as `state_of_awaited_files` says. None before one aired.
 fn download_state(
     episodes: &[SonarrEpisode],
     downloads: &HashMap<i32, QueuedDownload>,
     now: Timestamp,
 ) -> Option<DownloadState> {
-    let awaited: Vec<&SonarrEpisode> = episodes
+    let awaited_files: Vec<AwaitedFile> = episodes
         .iter()
         .filter(|episode| episode.is_awaited(now))
+        .map(|episode| {
+            if episode.has_file {
+                AwaitedFile::Present
+            } else {
+                AwaitedFile::Missing(downloads.get(&episode.id).copied())
+            }
+        })
         .collect();
-    if awaited.is_empty() {
-        return None;
-    }
-    let with_file_count = awaited.iter().filter(|episode| episode.has_file).count();
-    if with_file_count == awaited.len() {
-        return Some(DownloadState::Downloaded);
-    }
-
-    let mut downloading_percents = Vec::new();
-    let mut is_stuck = false;
-    for episode in awaited.iter().filter(|episode| !episode.has_file) {
-        match downloads.get(&episode.id) {
-            Some(QueuedDownload::GoingOn { percent }) => downloading_percents.push(*percent),
-            Some(QueuedDownload::Stuck) => is_stuck = true,
-            None => {}
-        }
-    }
-    if downloading_percents.is_empty() {
-        if is_stuck {
-            return Some(DownloadState::NeedsAttention);
-        }
-        if with_file_count == 0 {
-            return None;
-        }
-    }
-
-    let done: usize = with_file_count * 100
-        + downloading_percents
-            .iter()
-            .map(|&percent| usize::from(percent))
-            .sum::<usize>();
-    let percent = u8::try_from(done / awaited.len())
-        .expect("each episode counts at most 100%, so their share is at most 100%");
-    Some(DownloadState::Downloading { percent })
+    download_queue::state_of_awaited_files(&awaited_files)
 }
 
 /// A series of a Sonarr library, from `GET /series` or `GET /series/{id}`. Sonarr gives 0 for the

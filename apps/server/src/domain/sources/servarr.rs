@@ -4,9 +4,10 @@
 //! root folders and metadata profiles the Instance Administrator chooses from.
 //!
 //! `ServarrApp` runs every call WatchClub makes to a Source's app, through the app's own module:
-//! `radarr`, `sonarr`, `sportarr` or `chaptarr`. Radarr, Sonarr and Chaptarr also download the
-//! Content that Content Requests ask for: `download_queue` reads their downloads, and `deletions`
-//! confirms which Content they no longer have. `client` calls an app to set up a Source.
+//! `radarr`, `sonarr`, `sportarr` or `chaptarr`. The apps also download the Content that Content
+//! Requests ask for, a `ContentToDownload`: `download_queue` has what they share of their downloads,
+//! and `deletions` confirms which Content Radarr, Sonarr and Chaptarr no longer have. `client` calls
+//! an app to set up a Source.
 
 mod app;
 mod chaptarr;
@@ -36,7 +37,10 @@ use super::{Source, SourceId, SourceType, UpdateSourceError};
 use crate::{
     AppContext,
     api_client::{ApiCredentialsError, ApiUrl, ApiUrlError, HttpClient},
-    domain::contents::{ContentType, MediaType},
+    domain::contents::{
+        ContentType, ExternalContentId, MediaType,
+        metadata::{HardcoverId, SportsEventToDownload, TmdbId},
+    },
     utils::{
         encryption::{EncryptedSecret, EncryptionKey},
         filesystem::AbsoluteFolder,
@@ -106,14 +110,13 @@ impl ServarrAppKind {
         }
     }
 
-    /// Returns the app that downloads requested Content of this type, Radarr for Movies, Sonarr
-    /// for TV Shows and Chaptarr for Books, or None when Users can't request it.
-    pub const fn downloader_of_requested(content_type: ContentType) -> Option<Self> {
+    /// Returns the app that downloads requested Content of this type.
+    pub const fn downloader_of(content_type: ContentType) -> Self {
         match content_type {
-            ContentType::Movie => Some(Self::Radarr),
-            ContentType::TvShow => Some(Self::Sonarr),
-            ContentType::Book => Some(Self::Chaptarr),
-            ContentType::SportsEvent => None,
+            ContentType::Movie => Self::Radarr,
+            ContentType::TvShow => Self::Sonarr,
+            ContentType::SportsEvent => Self::Sportarr,
+            ContentType::Book => Self::Chaptarr,
         }
     }
 }
@@ -205,8 +208,12 @@ impl CommonServarrConfiguration {
     /// belongs to the Source. The app's other Content belongs to other Sources.
     fn holds(&self, root_folder_path: Option<&str>, quality_profile_id: Option<i32>) -> bool {
         quality_profile_id == Some(self.quality_profile.id)
-            && root_folder_path
-                .is_some_and(|folder| folder.trim_end_matches('/') == self.root_folder())
+            && root_folder_path.is_some_and(|path| self.has_root_folder(path))
+    }
+
+    /// Returns whether this path of a root folder, as the app gives it, is the Source's.
+    fn has_root_folder(&self, path: &str) -> bool {
+        path.trim_end_matches('/') == self.root_folder()
     }
 
     /// Returns the path of a file, as the app sees it, relative to the Source's root folder, or
@@ -278,8 +285,33 @@ pub struct ServarrChoices {
     pub metadata_profiles: Option<Vec<MetadataProfile>>,
 }
 
-/// The ID an app gives a Content it downloads, such as Radarr's ID of a Movie, Sonarr's of a series
-/// or Chaptarr's of a Book.
+/// A Content for an Automation App to download, with what its app needs to know of it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ContentToDownload {
+    /// Radarr's
+    Movie { tmdb_id: TmdbId, title: String },
+    /// Sonarr's
+    TvShow { tmdb_id: TmdbId },
+    /// Sportarr's
+    SportsEvent(SportsEventToDownload),
+    /// Chaptarr's
+    Book { hardcover_id: HardcoverId },
+}
+
+impl ContentToDownload {
+    /// Returns the External ID of the Content.
+    fn external_content_id(&self) -> ExternalContentId {
+        match self {
+            Self::Movie { tmdb_id, .. } => ExternalContentId::Movie(*tmdb_id),
+            Self::TvShow { tmdb_id } => ExternalContentId::TvShow(*tmdb_id),
+            Self::SportsEvent(event) => ExternalContentId::SportsEvent(event.id.clone()),
+            Self::Book { hardcover_id } => ExternalContentId::Book(*hardcover_id),
+        }
+    }
+}
+
+/// The ID an app gives a Content it downloads, such as Radarr's ID of a Movie, Sonarr's of a
+/// series, Sportarr's of a Sports Event or Chaptarr's of a Book.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type)]
 #[sqlx(transparent)]
 pub struct ServarrItemId(i32);
@@ -300,10 +332,10 @@ impl Display for ServarrItemId {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DownloadState {
     /// In its download client, with how much is done, from 0 to 100. For a TV Show, the share of
-    /// its aired episodes that the app has, or downloads
+    /// its aired episodes that the app has, or downloads, and for a Sports Event, of its Parts
     Downloading { percent: u8 },
     /// The app has every file it monitors for the Content: for a TV Show, each aired episode but
-    /// the specials
+    /// the specials, and for a Sports Event, the whole event or each Part but the Post Show
     Downloaded,
     /// A download is stuck, and none goes on, such as when it failed or the download client can't
     /// be reached: the Instance Administrator has to look into it
