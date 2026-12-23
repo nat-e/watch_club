@@ -95,11 +95,15 @@ private suspend fun pickTv(activity: Activity, castContext: CastContext): CastSe
   }
   castContext.sessionManager.addSessionManagerListener(listener, CastSession::class.java)
 
+  val router = MediaRouter.getInstance(activity)
+  // Still the TV of an old session, when that one lost its connection
+  val lastRouteId = router.selectedRoute.id
   val list = MediaRouteChooserDialog(activity)
   list.routeSelector = selector
   list.setOnDismissListener {
     // The TV that the User picked is already selected, and its session starting
-    if (!MediaRouter.getInstance(activity).selectedRoute.matchesSelector(selector)) {
+    val route = router.selectedRoute
+    if (route.id == lastRouteId || !route.matchesSelector(selector)) {
       pick.complete(null)
     }
   }
@@ -108,6 +112,7 @@ private suspend fun pickTv(activity: Activity, castContext: CastContext): CastSe
   try {
     return pick.await()
   } finally {
+    list.dismiss()
     castContext.sessionManager.removeSessionManagerListener(listener, CastSession::class.java)
   }
 }

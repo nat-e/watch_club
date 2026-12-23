@@ -3,7 +3,7 @@ import GoogleCast
 
 /// Google's Cast SDK, which `index.ts` describes. All of it runs on the main thread, as the SDK asks.
 public class GoogleCastModule: Module {
-  /// The last pick, kept as the SDK holds its listeners weakly
+  /// The pick that's on, kept as the SDK holds its listeners weakly
   private var tvPick: TvPick?
 
   public func definition() -> ModuleDefinition {
@@ -20,17 +20,22 @@ public class GoogleCastModule: Module {
         return
       }
 
-      tvPick = TvPick(promise: promise)
+      tvPick = TvPick(promise: promise) { [weak self] in self?.tvPick = nil }
       context.presentCastDialog()
     }.runOnQueue(.main)
 
     AsyncFunction("sendMessage") { (namespace: String, message: String) in
-      // The session connects the channel as it adds it. Without a session, the send fails
-      let session = GCKCastContext.sharedInstance().sessionManager.currentCastSession
+      guard GCKCastContext.isSharedInstanceInitialized(),
+        let session = GCKCastContext.sharedInstance().sessionManager.currentCastSession
+      else {
+        throw Exception(name: "NoSession", description: "There's no session with a TV")
+      }
+
+      // The session connects the channel as it adds it
       let channel = GCKCastChannel(namespace: namespace)
-      session?.add(channel)
+      session.add(channel)
       // A session takes one channel per namespace
-      defer { session?.remove(channel) }
+      defer { session.remove(channel) }
 
       var error: GCKError?
       channel.sendTextMessage(message, error: &error)
@@ -40,7 +45,9 @@ public class GoogleCastModule: Module {
     }.runOnQueue(.main)
 
     AsyncFunction("endSession") {
-      _ = GCKCastContext.sharedInstance().sessionManager.endSessionAndStopCasting(true)
+      if GCKCastContext.isSharedInstanceInitialized() {
+        GCKCastContext.sharedInstance().sessionManager.endSessionAndStopCasting(true)
+      }
     }.runOnQueue(.main)
   }
 
@@ -58,12 +65,15 @@ public class GoogleCastModule: Module {
 }
 
 /// The User's pick of a TV in Google's list, which settles the promise with the TV's name once its
-/// session starts, or with null once the User closes the list.
+/// session starts, or with null once the User closes the list or refuses Google's terms.
 private final class TvPick: NSObject, GCKSessionManagerListener {
   private var promise: Promise?
+  private let onSettled: () -> Void
+  private var isListHidden = false
 
-  init(promise: Promise) {
+  init(promise: Promise, onSettled: @escaping () -> Void) {
     self.promise = promise
+    self.onSettled = onSettled
     super.init()
     GCKCastContext.sharedInstance().sessionManager.add(self)
     NotificationCenter.default.addObserver(
@@ -72,7 +82,8 @@ private final class TvPick: NSObject, GCKSessionManagerListener {
   }
 
   @objc private func listDidHide() {
-    // A session is already starting when the User picked a TV
+    isListHidden = true
+    // Else a session is starting with the TV that the User picked, or an old one resumes
     if GCKCastContext.sharedInstance().sessionManager.connectionState == .disconnected {
       settle { $0.resolve(nil) }
     }
@@ -89,14 +100,32 @@ private final class TvPick: NSObject, GCKSessionManagerListener {
   func sessionManager(
     _ sessionManager: GCKSessionManager, didFailToStart session: GCKCastSession, withError error: Error
   ) {
-    settle { $0.reject(error) }
+    settle {
+      if (error as NSError).code == GCKErrorCode.cancelled.rawValue {
+        $0.resolve(nil)
+      } else {
+        $0.reject(error)
+      }
+    }
+  }
+
+  func sessionManager(
+    _ sessionManager: GCKSessionManager, didEnd session: GCKCastSession, withError error: Error?
+  ) {
+    // An old session that didn't resume: one that the User just picked fails to start instead
+    if isListHidden {
+      settle { $0.resolve(nil) }
+    }
   }
 
   /// Settles the promise the first time only.
   private func settle(_ settlePromise: (Promise) -> Void) {
     if let promise {
       self.promise = nil
+      GCKCastContext.sharedInstance().sessionManager.remove(self)
+      NotificationCenter.default.removeObserver(self)
       settlePromise(promise)
+      onSettled()
     }
   }
 }
