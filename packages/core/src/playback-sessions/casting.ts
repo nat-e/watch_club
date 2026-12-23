@@ -3,7 +3,7 @@
  * and only hands it a token: the TV then connects to the server itself, and takes the Playback
  * Session over from the Player.
  */
-import {cast, type PlayerCast, type PlayingTracks} from '@watchclub/api';
+import {cast, getPlaybackSession, type PlayerCast, type PlayingTracks} from '@watchclub/api';
 import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useCurrentUser} from '../accounts/current-user';
@@ -126,7 +126,9 @@ export function createCaster(sender: CastSender, {onConnecting, onFailed}: Caste
           player.play();
         }
       },
-      timeout: setTimeout(fail, CONNECT_TIMEOUT_MS),
+      timeout: setTimeout(() => {
+        void failUnlessTaken(stream.screenId, thisHandOver);
+      }, CONNECT_TIMEOUT_MS),
     };
     handOver = thisHandOver;
     onConnecting(tv.tvName);
@@ -143,6 +145,17 @@ export function createCaster(sender: CastSender, {onConnecting, onFailed}: Caste
       if (isStillHandingOver()) {
         fail();
       }
+    }
+  }
+
+  /**
+   * Gives up on a TV that didn't take over in time, unless the Player no longer has the Playback
+   * Session. A phone that was locked only hears that once it wakes up, as the time runs out.
+   */
+  async function failUnlessTaken(screenId: string, lateHandOver: HandOver): Promise<void> {
+    const isTaken = await isPlaybackSessionTaken(screenId);
+    if (!isTaken && handOver === lateHandOver) {
+      fail();
     }
   }
 
@@ -173,6 +186,16 @@ export function createCaster(sender: CastSender, {onConnecting, onFailed}: Caste
       handOver = null;
     },
   };
+}
+
+/** Returns whether the TV, or another Screen, took the Playback Session, or false when the API can't say. */
+async function isPlaybackSessionTaken(screenId: string): Promise<boolean> {
+  try {
+    const {data: session} = await getPlaybackSession({throwOnError: true});
+    return session?.screen_id !== screenId;
+  } catch {
+    return false;
+  }
 }
 
 /** Returns what the API needs to know of a Player that casts to the TV. */

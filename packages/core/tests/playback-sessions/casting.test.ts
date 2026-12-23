@@ -1,4 +1,4 @@
-import {client, type PlayerCast} from '@watchclub/api';
+import {client, type PlaybackSession, type PlayerCast} from '@watchclub/api';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import type {ReadyStream} from '../../src/playback/player';
 import {
@@ -27,6 +27,10 @@ let received: PlayerCast[];
 /** Answers a cast. Tests replace it to fail, or to take their time */
 let answer: () => Promise<Response>;
 
+/** The User's Playback Session, as the API answers it, or null once it ended */
+let session: PlaybackSession | null;
+let sessionReadCount: number;
+
 const tv = {
   tvName: 'Living Room',
   sendToken: vi.fn<TvLink['sendToken']>(async () => undefined),
@@ -48,7 +52,13 @@ beforeEach(() => {
   vi.clearAllMocks();
   received = [];
   answer = async () => Response.json({token: 'tv-token'});
+  session = sessionOn('this-player');
+  sessionReadCount = 0;
   vi.stubGlobal('fetch', async (request: Request) => {
+    if (request.method === 'GET') {
+      sessionReadCount++;
+      return Response.json(session);
+    }
     const body: PlayerCast = await request.json();
     received.push(body);
     return await answer();
@@ -62,6 +72,11 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
+
+function sessionOn(screenId: string): PlaybackSession {
+  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+  return {screen_id: screenId, tv: null};
+}
 
 function playerShows({isPaused}: {isPaused: boolean}) {
   player.snapshot.mockReturnValue({
@@ -112,11 +127,42 @@ describe('createCaster', () => {
     vi.advanceTimersByTime(19_999);
     expect(tv.end).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
+    await vi.waitUntil(() => onFailed.mock.calls.length > 0);
 
     expect(tv.end).toHaveBeenCalledOnce();
     expect(player.play).toHaveBeenCalledOnce();
     expect(onConnecting).toHaveBeenLastCalledWith(null);
     expect(onFailed).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['the TV took over', sessionOn('the-tv')],
+    ['the TV already stopped', null],
+  ])(
+    'leaves the TV alone after 20 seconds when %s, unheard by a locked phone',
+    async (_what, now) => {
+      await caster.cast(STREAM, player);
+
+      session = now;
+      vi.advanceTimersByTime(20_000);
+      await vi.waitUntil(() => sessionReadCount === 1);
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(tv.end).not.toHaveBeenCalled();
+      expect(player.play).not.toHaveBeenCalled();
+      expect(onFailed).not.toHaveBeenCalled();
+    },
+  );
+
+  it('goes on in the Player after 20 seconds when the API does not answer', async () => {
+    await caster.cast(STREAM, player);
+
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+    vi.advanceTimersByTime(20_000);
+    await vi.waitUntil(() => onFailed.mock.calls.length > 0);
+
+    expect(tv.end).toHaveBeenCalledOnce();
+    expect(player.play).toHaveBeenCalledOnce();
   });
 
   it('plays on the TV when a phone paused the video as it locked', async () => {
