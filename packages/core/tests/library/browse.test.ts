@@ -1,4 +1,4 @@
-import {InfiniteQueryObserver} from '@tanstack/react-query';
+import {hashKey, InfiniteQueryObserver} from '@tanstack/react-query';
 import {client, type LibraryContent, type LibraryPage} from '@watchclub/api';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {
@@ -56,6 +56,7 @@ const FILTERED: BrowseQuery = {
   originalLanguages: ['fr'],
   minRating: 7,
   notWatched: true,
+  recommended: true,
   sort: 'title',
 };
 
@@ -82,10 +83,16 @@ describe('libraryQuery', () => {
     expect(result.data).toEqual({contents: [movie('1'), movie('2'), movie('3')], pages: 2});
     expect(result.hasNextPage).toBe(false);
     expect(urls.map(url => url.search)).toEqual([
-      '?content_type=book&genres=drama&genres=comedy&decades=1990&original_languages=fr&min_rating=7&not_watched=true&sort=title',
-      '?content_type=book&genres=drama&genres=comedy&decades=1990&original_languages=fr&min_rating=7&not_watched=true&sort=title&after=2',
+      '?content_type=book&genres=drama&genres=comedy&decades=1990&original_languages=fr&min_rating=7&not_watched=true&recommended=true&sort=title',
+      '?content_type=book&genres=drama&genres=comedy&decades=1990&original_languages=fr&min_rating=7&not_watched=true&recommended=true&sort=title&after=2',
     ]);
     unsubscribe();
+  });
+
+  it('caches what was recommended to the User apart from the rest', () => {
+    const everything = libraryQuery(DEFAULT_BROWSE_QUERY);
+    const recommended = libraryQuery({...DEFAULT_BROWSE_QUERY, recommended: true});
+    expect(hashKey(recommended.queryKey)).not.toBe(hashKey(everything.queryKey));
   });
 });
 
@@ -103,6 +110,7 @@ describe('parseBrowseQuery', () => {
         originalLanguages: 'fr',
         minRating: '7',
         notWatched: 'true',
+        recommended: 'true',
         sort: 'title',
       }),
     ).toEqual(FILTERED);
@@ -117,6 +125,7 @@ describe('parseBrowseQuery', () => {
         originalLanguages: ['fr', ''],
         minRating: '9',
         notWatched: 'yes',
+        recommended: '1',
         sort: 'popular',
       }),
     ).toEqual({
@@ -129,10 +138,11 @@ describe('parseBrowseQuery', () => {
 });
 
 describe('the filters', () => {
-  it('clear with the Content Type but for Not watched, and keep the sort', () => {
+  it('clear with the Content Type but for Not watched and Recommended, and keep the sort', () => {
     expect(changeContentType(FILTERED, 'movie')).toEqual({
       ...DEFAULT_BROWSE_QUERY,
       notWatched: true,
+      recommended: true,
       sort: 'title',
     });
     expect(clearFilters(FILTERED)).toEqual({
@@ -142,14 +152,16 @@ describe('the filters', () => {
     });
   });
 
-  it('count the kinds that are on, without Not watched', () => {
+  it('count the kinds that are on, without Not watched and Recommended', () => {
     expect(countMoreFilters(FILTERED)).toBe(4);
     expect(countMoreFilters({...DEFAULT_BROWSE_QUERY, genres: ['drama', 'comedy']})).toBe(1);
     expect(countMoreFilters({...DEFAULT_BROWSE_QUERY, notWatched: true})).toBe(0);
+    expect(countMoreFilters({...DEFAULT_BROWSE_QUERY, recommended: true})).toBe(0);
   });
 
-  it('are on with any of them, Not watched included', () => {
+  it('are on with any of them, Not watched and Recommended included', () => {
     expect(isFiltered({...DEFAULT_BROWSE_QUERY, notWatched: true})).toBe(true);
+    expect(isFiltered({...DEFAULT_BROWSE_QUERY, recommended: true})).toBe(true);
     expect(isFiltered({...DEFAULT_BROWSE_QUERY, minRating: 7})).toBe(true);
     expect(isFiltered({...DEFAULT_BROWSE_QUERY, sort: 'title'})).toBe(false);
   });

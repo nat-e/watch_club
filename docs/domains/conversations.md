@@ -1,6 +1,6 @@
 # Conversations
 
-Conversations lets Users recommend Content to each other, and talk about it in their Inbox. The recommendation is a Conversation's first Message, and each Participant has read the Conversation up to one Message, after which the Messages are unread. The [glossary](../glossary.md#conversations) has its terms and rules.
+Conversations lets Users recommend Content to each other, and talk about it in their Inbox. The recommendation is a Conversation's first Message, and each Participant has read the Conversation up to one Message, after which the Messages are unread. The `recommended_contents` view says which Contents other Users recommended to each User, for Browse's Recommended by friends filter. The [glossary](../glossary.md#conversations) has its terms and rules.
 
 ## Recommend Content
 

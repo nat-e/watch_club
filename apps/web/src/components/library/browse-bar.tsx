@@ -22,7 +22,14 @@ import {
   useNotWatchedLabel,
 } from '@watchclub/core/library/browse';
 import {cn} from 'cn';
-import {ArrowDownUpIcon, EyeOffIcon, SlidersHorizontalIcon, StarIcon, XIcon} from 'lucide-react';
+import {
+  ArrowDownUpIcon,
+  EyeOffIcon,
+  SlidersHorizontalIcon,
+  StarIcon,
+  UserRoundCheckIcon,
+  XIcon,
+} from 'lucide-react';
 import {type ReactNode, type RefObject, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {CONTENT_TYPE_ICONS} from '@/components/contents/content-type-icons';
@@ -40,9 +47,9 @@ import {
 import {Toggle, toggleVariants} from '@/components/ui/toggle';
 
 /**
- * Browse's row of filters, as in the Phoenix app: the Content Types, Not watched, the × that clears
- * the filters while one is on, and More, which opens the other filters, unless the Content Type has
- * none, such as Books without any in the Library. The sort menu ends it.
+ * Browse's row of filters, as in the Phoenix app: the Content Types, Not watched, Recommended by
+ * friends, the × that clears the filters while one is on, and More, which opens the other filters,
+ * unless the Content Type has none, such as Books without any in the Library. The sort menu ends it.
  */
 export function BrowseBar({
   query,
@@ -72,7 +79,7 @@ export function BrowseBar({
         <div className="flex flex-wrap items-center gap-2">
           <ScrollRow
             variant="chips"
-            className="min-w-0 max-w-max flex-1 basis-0 @max-lg:max-w-none @max-lg:basis-full"
+            className="min-w-0 max-w-max flex-1 basis-0 @max-4xl:max-w-none @max-4xl:basis-full"
           >
             <RadioGroup
               aria-label={t($ => $.core.browse.contentType)}
@@ -102,7 +109,8 @@ export function BrowseBar({
               })}
             </RadioGroup>
           </ScrollRow>
-          <Divider className="@max-lg:hidden" />
+          {/* The dividers hide once the filters wrap, as they could start or end a line */}
+          <Divider className="@max-4xl:hidden" />
           <Toggle
             ref={focusAfterClearing}
             variant="chip"
@@ -114,6 +122,17 @@ export function BrowseBar({
           >
             <EyeOffIcon />
             {notWatchedLabel}
+          </Toggle>
+          <Toggle
+            variant="chip"
+            size="sm"
+            pressed={query.recommended}
+            onPressedChange={recommended => {
+              onQueryChange({...query, recommended});
+            }}
+          >
+            <UserRoundCheckIcon />
+            {t($ => $.core.browse.recommended)}
           </Toggle>
           {isFiltered(query) && (
             <Button
@@ -128,7 +147,7 @@ export function BrowseBar({
           )}
           {hasMore && (
             <>
-              <Divider />
+              <Divider className="@max-4xl:hidden" />
               <Button
                 variant="secondary"
                 size="sm"

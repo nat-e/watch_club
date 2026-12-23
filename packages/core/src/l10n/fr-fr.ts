@@ -37,6 +37,7 @@ export default {
     notWatched: 'Non vus',
     originalLanguage: 'Langue originale',
     rating: 'Note',
+    recommended: 'Recommandés par mes amis',
     sort: 'Tri',
     sortAndFilter: 'Trier et filtrer',
     sortedBy: 'Tri : {{sort}}',

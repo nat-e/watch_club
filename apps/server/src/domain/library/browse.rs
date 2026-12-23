@@ -68,6 +68,8 @@ pub struct BrowseQuery {
     pub min_rating: Option<u8>,
     /// Keeps the Content this User hasn't Watched, what they're in the middle of included
     pub not_watched_by: Option<UserId>,
+    /// Keeps the Content other Users recommended to this User
+    pub recommended_to: Option<UserId>,
     pub sort: LibrarySort,
 }
 
@@ -156,6 +158,13 @@ pub async fn browse(
                 AND NOT EXISTS (
                     SELECT FROM watched_contents w WHERE w.user_id = $10 AND w.content_id = c.id
                 )
+                AND (
+                    $11::uuid IS NULL
+                    OR EXISTS (
+                        SELECT FROM recommended_contents r
+                        WHERE r.user_id = $11 AND r.content_id = c.id
+                    )
+                )
         ),
         after AS (
             SELECT c.id, l.title COLLATE "und-x-icu" AS title, c.added_to_library_at,
@@ -198,6 +207,7 @@ pub async fn browse(
         after as Option<ContentId>,
         limit,
         query.not_watched_by as Option<UserId>,
+        query.recommended_to as Option<UserId>,
     )
     .with_operation("SELECT", "contents")
     .fetch_all(db)

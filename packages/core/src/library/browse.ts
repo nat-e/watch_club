@@ -58,16 +58,24 @@ export interface BrowseQuery {
   minRating: MinRating | null;
   /** Whether it keeps only the Content the User hasn't watched, or is in the middle of */
   notWatched: boolean;
+  /** Whether it keeps only the Content other Users recommended to the User */
+  recommended: boolean;
   sort: LibrarySort;
 }
 
-/** The filters that are off */
-const NO_FILTERS = {
+/** The filters whose choices depend on the Content Type, all off */
+const NO_CONTENT_TYPE_FILTERS = {
   genres: [],
   decades: [],
   originalLanguages: [],
   minRating: null,
+} as const satisfies Partial<BrowseQuery>;
+
+/** Every filter, all off */
+const NO_FILTERS = {
+  ...NO_CONTENT_TYPE_FILTERS,
   notWatched: false,
+  recommended: false,
 } as const satisfies Partial<BrowseQuery>;
 
 /** Browse as it first opens: Movies, without filters, the latest added first */
@@ -128,6 +136,7 @@ export function parseBrowseQuery(values: Record<string, unknown>): BrowseQuery {
     }
     return value === undefined ? [] : [value];
   };
+  const isOn = (value: unknown): boolean => value === true || value === 'true';
   return {
     contentType: LIBRARY_CONTENT_TYPES.find(type => type === values.contentType) ?? 'movie',
     genres: list(values.genres).filter(genre => isGenre(genre)),
@@ -138,7 +147,8 @@ export function parseBrowseQuery(values: Record<string, unknown>): BrowseQuery {
       (language): language is string => typeof language === 'string' && language !== '',
     ),
     minRating: MIN_RATINGS.find(rating => rating === Number(values.minRating)) ?? null,
-    notWatched: values.notWatched === true || values.notWatched === 'true',
+    notWatched: isOn(values.notWatched),
+    recommended: isOn(values.recommended),
     sort: LIBRARY_SORTS.find(sort => sort === values.sort) ?? DEFAULT_BROWSE_QUERY.sort,
   };
 }
@@ -162,6 +172,7 @@ export function libraryQuery(query: BrowseQuery) {
       original_languages: [...query.originalLanguages],
       min_rating: query.minRating ?? undefined,
       not_watched: query.notWatched,
+      recommended: query.recommended,
       sort: query.sort,
     },
   };
@@ -270,10 +281,10 @@ export async function reloadLibrary(queryClient: QueryClient): Promise<void> {
 
 /**
  * Returns the query of another Content Type, with the same sort. Of the filters, only Not watched
- * stays on, as each Content Type has its own choices of the others.
+ * and Recommended by friends stay on, as each Content Type has its own choices of the others.
  */
 export function changeContentType(query: BrowseQuery, contentType: ContentType): BrowseQuery {
-  return {...query, ...NO_FILTERS, notWatched: query.notWatched, contentType};
+  return {...query, ...NO_CONTENT_TYPE_FILTERS, contentType};
 }
 
 /** Returns the query without its filters, with the same Content Type and sort. */
@@ -283,12 +294,12 @@ export function clearFilters(query: BrowseQuery): BrowseQuery {
 
 /** Returns whether a filter is on. */
 export function isFiltered(query: BrowseQuery): boolean {
-  return query.notWatched || countMoreFilters(query) > 0;
+  return query.notWatched || query.recommended || countMoreFilters(query) > 0;
 }
 
 /**
  * Returns the number of kinds of filters that are on, such as 2 for genres and a rating, besides
- * Not watched, which has its own button.
+ * Not watched and Recommended by friends, which have their own buttons.
  */
 export function countMoreFilters(query: BrowseQuery): number {
   const kindsOn = [
@@ -311,9 +322,9 @@ export function hasRatings(contentType: ContentType): boolean {
 }
 
 /**
- * Returns whether Browse has filters to offer for the Content Type besides Not watched: a rating,
- * or the choices its Content in the Library has, which a Content Type the Library has none of
- * lacks.
+ * Returns whether Browse has filters to offer for the Content Type besides Not watched and
+ * Recommended by friends: a rating, or the choices its Content in the Library has, which a Content
+ * Type the Library has none of lacks.
  */
 export function hasMoreFilters(contentType: ContentType, choices: FilterChoices): boolean {
   return (

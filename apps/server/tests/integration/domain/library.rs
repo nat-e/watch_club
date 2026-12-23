@@ -3,14 +3,16 @@
 
 mod media_files;
 mod not_watched;
+mod recommended;
 
 use sqlx::PgPool;
 use watch_club::{
     db::Pool,
     domain::{
-        accounts::preferences::Locale,
+        accounts::{preferences::Locale, users::CurrentUser},
         contents::{ContentId, ContentType, Genre},
         library::{self, BrowseQuery, FilterChoices, LibraryPage, LibrarySort},
+        watch_progress::{self, WatchedScope},
     },
 };
 use watch_club_test_macros::database_test;
@@ -43,6 +45,7 @@ fn query(content_type: ContentType, sort: LibrarySort) -> BrowseQuery {
         original_languages: Vec::new(),
         min_rating: None,
         not_watched_by: None,
+        recommended_to: None,
         sort,
     }
 }
@@ -109,6 +112,14 @@ async fn add(
 /// Saves a Movie with these facts, brings it into the Library, and returns its ID.
 async fn add_movie(db: &Pool, external_id: u32, title: &str, facts: Facts<'_>) -> ContentId {
     add(db, ContentType::Movie, external_id, title, facts).await
+}
+
+/// Marks what the scope names in the Content as watched by the User.
+async fn mark_watched(db: &Pool, user: &CurrentUser, content_id: ContentId, scope: WatchedScope) {
+    let context = support::app_context(db).await;
+    watch_progress::mark(&context, user.id, content_id, scope, true)
+        .await
+        .unwrap();
 }
 
 /// Returns the page of Browse after the Content, in English.
@@ -385,13 +396,11 @@ async fn keeps_the_contents_that_match_every_filter(db: PgPool) {
     }
 
     let filtered = BrowseQuery {
-        content_type: ContentType::Movie,
         genres: vec![Genre::Drama],
         decades: vec![1990],
         original_languages: vec!["fr".to_owned()],
         min_rating: Some(7),
-        not_watched_by: None,
-        sort: LibrarySort::RecentlyAdded,
+        ..query(ContentType::Movie, LibrarySort::RecentlyAdded)
     };
     assert_eq!(titles(&db, &filtered).await, ["La Digue"]);
 }

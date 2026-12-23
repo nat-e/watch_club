@@ -37,7 +37,7 @@ sequenceDiagram
 
 ## Browse the Library
 
-A User looks through the Library's Content of one Content Type, filtered and sorted. The Not watched filter leaves out what the User has Watched, as [Watch Progress](watch-progress.md) defines it. Each page starts after the last Content of the page before, whose place in the order the server reads itself. Each poster shows the Play or Request button and a badge once the User started the Content, which the app reads for the whole page in one call, as [data loading](../data-loading.md) describes. The web app's URL holds the filters, the sort and the number of pages loaded, which it loads again on Back and reload, so the User lands on the same poster.
+A User looks through the Library's Content of one Content Type, filtered and sorted. The Not watched filter leaves out what the User has Watched, as [Watch Progress](watch-progress.md) defines it, and Recommended by friends keeps only what other Users recommended to them, as [Conversations](conversations.md) defines it. Each page starts after the last Content of the page before, whose place in the order the server reads itself. Each poster shows the Play or Request button and a badge once the User started the Content, which the app reads for the whole page in one call, as [data loading](../data-loading.md) describes. The web app's URL holds the filters, the sort and the number of pages loaded, which it loads again on Back and reload, so the User lands on the same poster.
 
 ```mermaid
 sequenceDiagram

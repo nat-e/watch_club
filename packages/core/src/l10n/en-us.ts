@@ -35,6 +35,7 @@ export default {
     notWatched: 'Not watched',
     originalLanguage: 'Original language',
     rating: 'Rating',
+    recommended: 'Recommended by friends',
     sort: 'Sort',
     sortAndFilter: 'Sort and filter',
     sortedBy: 'Sort: {{sort}}',

@@ -412,6 +412,14 @@ model {
         metadata { type 'text' doc 'null only for a recommendation without text' }
       }
     }
+    recommended_contents = table 'recommended_contents' {
+      metadata {
+        domain 'conversations'
+        doc 'View: the Contents that other Users, deleted ones included, recommended to each User'
+      }
+      user_id = column 'user_id' { metadata { type 'uuid' } }
+      content_id = column 'content_id' { metadata { type 'uuid' } }
+    }
 
     // Playlists
     playlists = table 'playlists' {
@@ -536,6 +544,8 @@ model {
   watchclub.database.participants.last_read_message_id -> watchclub.database.messages.id
   watchclub.database.messages.conversation_id -> watchclub.database.conversations.id
   watchclub.database.messages.author_id -> watchclub.database.users.id
+  watchclub.database.recommended_contents.user_id -> watchclub.database.users.id
+  watchclub.database.recommended_contents.content_id -> watchclub.database.contents.id
   watchclub.database.playlists.owner_id -> watchclub.database.users.id
   watchclub.database.playlist_items.playlist_id -> watchclub.database.playlists.id
   watchclub.database.playlist_items.content_id -> watchclub.database.contents.id
