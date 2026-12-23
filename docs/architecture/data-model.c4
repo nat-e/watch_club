@@ -127,7 +127,7 @@ model {
     media_releases = table 'media_releases' {
       metadata {
         domain 'contents'
-        doc 'View: whether each Media is released, which only a TV Show Episode waits for'
+        doc 'View: whether each Media is released, for what Users can watch: only a TV Show Episode waits for its date. It is not what Not Released means for a Content Request'
       }
       media_id = column 'media_id' { metadata { type 'uuid' } }
       content_id = column 'content_id' { metadata { type 'uuid' } }
@@ -337,7 +337,7 @@ model {
     watched_contents = table 'watched_contents' {
       metadata {
         domain 'watch_progress'
-        doc 'View: the Contents each User has Watched, which are those whose released Media they all watched'
+        doc 'View: the Contents each User has Watched: all their released Media, one at least'
       }
       user_id = column 'user_id' { metadata { type 'uuid' } }
       content_id = column 'content_id' { metadata { type 'uuid' } }

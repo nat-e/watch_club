@@ -1,5 +1,6 @@
--- Whether each Media is released. Only a TV Show waits for its Episodes to come out, so any other
--- Media counts as released. An Episode's release date is in UTC
+-- Whether each Media is released, for what Users can watch: only a TV Show Episode waits for its
+-- release date, in UTC, and any other Media counts as released. It isn't what Not Released means for
+-- a Content Request, which waits for its Content's release date, a Movie's included
 CREATE VIEW media_releases AS
 SELECT m.id AS media_id, m.content_id,
     m.media_type <> 'tv_show_episode'

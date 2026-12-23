@@ -4,7 +4,6 @@
 use std::time::Duration;
 
 use anyhow::Context;
-use jiff_sqlx::ToSqlx;
 use sqlx_otel::QueryAnnotateExt;
 
 use super::PlaybackEpisode;
@@ -12,7 +11,7 @@ use crate::{
     db::{Pool, Transaction},
     domain::{
         accounts::preferences::Locale,
-        contents::{self, ContentId, ExternalContentId, MediaId},
+        contents::{ContentId, ExternalContentId, MediaId},
         library::media_files::MediaFileId,
     },
 };
@@ -210,7 +209,7 @@ pub(super) async fn read_episodes_around(
             SELECT content_id FROM media WHERE id = $1 AND media_type = 'tv_show_episode'
         ),
         episodes AS (
-            SELECT m.id, m.group_number, m.number_in_group, m.release_date, o.watching_order,
+            SELECT m.id, m.group_number, m.number_in_group, r.is_released, o.watching_order,
                 EXISTS (SELECT FROM media_in_library i WHERE i.media_id = m.id) AS is_in_library,
                 EXISTS (
                     SELECT
@@ -221,6 +220,7 @@ pub(super) async fn read_episodes_around(
             FROM media m
             JOIN playing ON playing.content_id = m.content_id
             JOIN media_in_watching_order o ON o.media_id = m.id
+            JOIN media_releases r ON r.media_id = m.id
             WHERE m.media_type = 'tv_show_episode'
         ),
         -- Previous goes back one Episode, whatever the files playing hold
@@ -236,7 +236,7 @@ pub(super) async fn read_episodes_around(
             WHERE id = $1
                 OR (
                     NOT is_in_the_files_playing
-                    AND (is_in_library OR release_date <= $3)
+                    AND (is_in_library OR is_released)
                 )
         )
         SELECT prev.id AS "previous_id?: MediaId",
@@ -254,7 +254,6 @@ pub(super) async fn read_episodes_around(
         "#,
         media_id as MediaId,
         media_file_ids_playing as &[MediaFileId],
-        contents::today_in_utc().to_sqlx(),
     )
     .with_operation("SELECT", "media")
     .fetch_optional(&mut *transaction)
