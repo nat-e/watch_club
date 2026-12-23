@@ -5376,7 +5376,7 @@
             }
           },
           "422": {
-            "description": "The Content is in the Library, or its Content Type can't be requested yet",
+            "description": "The Content is in the Library",
             "content": {
               "application/json": {
                 "schema": {
@@ -10190,21 +10190,6 @@
           },
           {
             "type": "object",
-            "description": "Its Content Type can't be requested yet",
-            "required": [
-              "kind"
-            ],
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "unrequestable"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
             "description": "The User can request it: Request Content, or Get Notified once somebody else did",
             "required": [
               "kind"
@@ -12750,7 +12735,7 @@
               },
               {
                 "type": "object",
-                "description": "It's in the Library, or its Content Type can't be requested yet",
+                "description": "It's in the Library",
                 "required": [
                   "code"
                 ],
@@ -15733,7 +15718,7 @@
           },
           {
             "type": "object",
-            "description": "It's in the Library, or its Content Type can't be requested yet",
+            "description": "It's in the Library",
             "required": [
               "code"
             ],

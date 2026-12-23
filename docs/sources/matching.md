@@ -2,7 +2,7 @@
 
 An import finds the Content of each new file at the Metadata Provider of its type: TMDB for Movies and TV Shows, sportarr.net for Sports Events and Hardcover for Books. It uses what the file's app or path says of its Content, and tries the surest first. WatchClub leaves a file Unmatched rather than show the wrong Content.
 
-A file of a Movie or Book that a User requested holds the Content requested, whatever ID its app gives it: WatchClub knows which of the app's Content it asked for.
+A file of a Content that a User requested holds that Content, whatever ID its app gives it: WatchClub knows which of the app's Content it asked for.
 
 ## Movies
 

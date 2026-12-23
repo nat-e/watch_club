@@ -1,6 +1,5 @@
 //! A fake Radarr, Sonarr, Sportarr or Chaptarr app, which answers the calls that setting up a Source
-//! makes, the libraries that imports list, and the calls that Content Requests make to Radarr,
-//! Sonarr and Chaptarr when told.
+//! makes, the libraries that imports list, and the calls that Content Requests make when told.
 
 use secrecy::SecretString;
 use serde_json::{Value, json};
@@ -354,6 +353,105 @@ impl FakeServarr {
             .await;
     }
 
+    /// Answers `GET /api/leagues` with these leagues, such as `league`'s.
+    pub async fn answer_leagues(&self, leagues: Vec<Value>) {
+        self.answer_sportarr("GET", "/api/leagues", 200, json!(leagues))
+            .await;
+    }
+
+    /// Answers `POST /api/leagues` with the new league, which gets this Sportarr ID.
+    pub async fn accept_new_leagues(&self, league_id: i32) {
+        let league = league(league_id, "lg-900002", "Combat");
+        self.answer_sportarr("POST", "/api/leagues", 201, league)
+            .await;
+    }
+
+    /// Answers `POST /api/leagues` as Sportarr does for a team sport, whose league it keeps
+    /// unmonitored, with this Sportarr ID.
+    pub async fn accept_new_team_leagues(&self, league_id: i32) {
+        let answer = json!({
+            "message": "League added successfully (not monitored - no teams selected)",
+            "leagueId": league_id,
+            "monitored": false,
+        });
+        self.answer_sportarr("POST", "/api/leagues", 200, answer)
+            .await;
+    }
+
+    /// Answers `POST /api/leagues` as Sportarr does for a league it has.
+    pub async fn refuse_new_leagues(&self) {
+        let error = json!({ "error": "League already exists in library" });
+        self.answer_sportarr("POST", "/api/leagues", 400, error)
+            .await;
+    }
+
+    /// Answers `POST /api/events` with the new event, which gets this Sportarr ID, under the names
+    /// that only this answer gives its fields.
+    pub async fn accept_new_events(&self, event_id: i32) {
+        let event = json!({ "id": event_id, "idEvent": "ev-9000002", "strEvent": "ICF 109" });
+        self.answer_sportarr("POST", "/api/events", 201, event)
+            .await;
+    }
+
+    /// Answers `POST /api/events` as Sportarr does for an event it lists, with this Sportarr ID.
+    pub async fn find_new_events_listed(&self, event_id: i32) {
+        let answer = json!({
+            "event": { "id": event_id, "idEvent": "ev-9000002", "strEvent": "ICF 109" },
+            "alreadyAdded": true,
+        });
+        self.answer_sportarr("POST", "/api/events", 200, answer)
+            .await;
+    }
+
+    /// Answers `GET /api/events/{id}` with this event, such as `sports_event`'s, by its `id`.
+    pub async fn answer_event(&self, event: Value) {
+        let path = format!("/api/events/{}", event["id"]);
+        self.answer_sportarr("GET", &path, 200, event).await;
+    }
+
+    /// Answers the next `GET /api/events/{id}` with the first event, then with the second, as
+    /// `PUT /api/events/{id}` does: the event as Sportarr changed it, by its `id`.
+    pub async fn accept_event_update(&self, before: Value, after: Value) {
+        let event_path = format!("/api/events/{}", after["id"]);
+        Mock::given(method("GET"))
+            .and(path(&event_path))
+            .and(header("x-api-key", self.api_key))
+            .respond_with(ResponseTemplate::new(200).set_body_json(before))
+            .up_to_n_times(1)
+            .mount(&self.server)
+            .await;
+        self.answer_sportarr("PUT", &event_path, 200, after.clone())
+            .await;
+        self.answer_event(after).await;
+    }
+
+    /// Answers `POST /api/search/queue` as Sportarr does when it queues a search, and
+    /// `GET /api/config` with whether it splits events into Parts.
+    pub async fn accept_searches(&self, splits_events: bool) {
+        let settings = json!({ "enableMultiPartEpisodes": splits_events });
+        self.answer_sportarr("GET", "/api/config", 200, settings)
+            .await;
+        self.answer_sportarr("POST", "/api/search/queue", 200, json!({ "id": "a1b2" }))
+            .await;
+    }
+
+    /// Answers `GET /api/queue` with these entries of Sportarr's download queue, such as
+    /// `event_queue_entry`'s.
+    pub async fn answer_event_queue(&self, entries: Vec<Value>) {
+        self.answer_sportarr("GET", "/api/queue", 200, json!(entries))
+            .await;
+    }
+
+    /// Answers the calls of Sportarr's API with this method at this path.
+    async fn answer_sportarr(&self, verb: &str, url_path: &str, status: u16, body: Value) {
+        Mock::given(method(verb))
+            .and(path(url_path))
+            .and(header("x-api-key", self.api_key))
+            .respond_with(ResponseTemplate::new(status).set_body_json(body))
+            .mount(&self.server)
+            .await;
+    }
+
     /// Answers `GET /author`, `GET /book` and `GET /bookfile` as Chaptarr does with these authors,
     /// Books and files, such as `author`'s, `book`'s and `book_file`'s: the Books and files by the
     /// IDs asked for, and the files of the author asked for.
@@ -691,8 +789,23 @@ pub const fn episode_id(season: i32, number: i32) -> i32 {
     season * 100 + number
 }
 
-/// Returns a Sports Event of a Sportarr library with this sportarr.net ID, on the `HD-1080p`
-/// profile that the Sources of a fake app use, with these files, such as `event_file`'s.
+/// Returns a league of a Sportarr library with this Sportarr ID and sportarr.net ID, of this sport,
+/// in another root folder and on another profile than the Sources of a fake app use.
+pub fn league(id: i32, sportarr_id: &str, sport: &str) -> Value {
+    json!({
+        "id": id,
+        "externalId": sportarr_id,
+        "name": "ICF",
+        "sport": sport,
+        "monitored": true,
+        "rootFolderId": 9,
+        "qualityProfileId": 1,
+    })
+}
+
+/// Returns a Sports Event of a Sportarr library with this sportarr.net ID, which Sportarr monitors,
+/// without Parts, on the `HD-1080p` profile that the Sources of a fake app use, with these files,
+/// such as `event_file`'s.
 pub fn sports_event(sportarr_id: &str, title: &str, files: &[Value]) -> Value {
     json!({
         "id": 1,
@@ -700,9 +813,47 @@ pub fn sports_event(sportarr_id: &str, title: &str, files: &[Value]) -> Value {
         "title": title,
         "eventDate": "2024-11-09T00:00:00Z",
         "qualityProfileId": 4,
+        "monitored": true,
         "hasFile": !files.is_empty(),
         "files": files,
+        "partStatuses": null,
     })
+}
+
+/// Returns a fighting event of a Sportarr library, as `sports_event` does, with the four Parts of a
+/// numbered event, which Sportarr monitors when it monitors the event. Sportarr has it once it has
+/// the first three.
+pub fn fighting_event(sportarr_id: &str, title: &str, monitored: bool, files: &[Value]) -> Value {
+    let has_part_file = |number: i32| {
+        files
+            .iter()
+            .any(|file| file["partNumber"] == number && file["isParked"] == false)
+    };
+    let part_statuses: Vec<Value> = ["Early Prelims", "Prelims", "Main Card", "Post Show"]
+        .into_iter()
+        .zip(1..)
+        .map(|(name, number)| {
+            json!({
+                "partName": name,
+                "partNumber": number,
+                "monitored": monitored,
+                "downloaded": files.iter().any(|file| file["partNumber"] == number),
+            })
+        })
+        .collect();
+
+    let mut event = sports_event(sportarr_id, title, files);
+    event["monitored"] = json!(monitored);
+    event["hasFile"] = json!((1..=3).all(has_part_file));
+    event["partStatuses"] = json!(part_statuses);
+    event
+}
+
+/// Returns an entry of Sportarr's download queue, which downloads this Part of the event of this
+/// Sportarr ID, or the whole event without one, in the status with this number, such as 1 while it
+/// downloads, with this much done, from 0 to 100.
+pub fn event_queue_entry(event_id: i32, status: i32, progress: f64, part: Option<&str>) -> Value {
+    json!({ "eventId": event_id, "status": status, "progress": progress, "part": part })
 }
 
 /// Returns a file of a Sportarr event, downloaded to `file` under `ROOT_FOLDER`, which holds the

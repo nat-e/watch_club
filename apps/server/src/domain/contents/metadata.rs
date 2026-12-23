@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 pub use self::{
     hardcover::{Hardcover, HardcoverId},
-    sportarr::{Sportarr, SportarrId},
+    sportarr::{Sportarr, SportarrId, SportsEventToDownload, SportsLeague},
     tmdb::{Tmdb, TmdbId},
 };
 use super::{

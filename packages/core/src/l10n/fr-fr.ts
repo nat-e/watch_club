@@ -19,7 +19,7 @@ export default {
     emptyDescription_movie:
       'Demande les films que tu aimerais regarder. On les cherche et on les ajoute ici pour tout le monde.',
     emptyDescription_sportsEvent:
-      "Les événements sportifs qu'on ajoute apparaissent ici, pour tout le monde.",
+      'Demande les événements sportifs que tu aimerais regarder. On les cherche et on les ajoute ici pour tout le monde.',
     emptyDescription_tvShow:
       'Demande les séries que tu aimerais regarder. On les cherche et on les ajoute ici pour tout le monde.',
     filters: 'Filtres',
@@ -222,7 +222,7 @@ export default {
   myRequests: {
     browse: 'Parcourir',
     emptyDescription:
-      "Demande les films, les séries et les livres que tu aimerais. Tu peux suivre leur avancement ici jusqu'à ce qu'ils soient prêts.",
+      "Demande les films, les séries, les événements sportifs et les livres que tu aimerais. Tu peux suivre leur avancement ici jusqu'à ce qu'ils soient prêts.",
     emptyTitle: 'Aucune demande pour le moment',
     episodesReady_one: '{{ready}} sur {{count}} épisode prêt',
     episodesReady_many: '{{ready}} sur {{count}} épisodes prêts',

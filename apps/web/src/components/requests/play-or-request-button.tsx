@@ -90,8 +90,8 @@ export function PlayOrRequestButton({
 
 /**
  * The button that plays, reads or requests the Content, disabled while it can't, which it says:
- * while the app loads what the Content offers, for what nobody can request, for a Book, which Users
- * can't read yet, and for an Episode that isn't in the Library.
+ * while the app loads what the Content offers, for a Book, which Users can't read yet, and for an
+ * Episode that isn't in the Library.
  */
 export function OfferButton({
   offer,
