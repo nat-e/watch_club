@@ -232,7 +232,9 @@ function Actions({content}: {content: Content}) {
   return (
     <View className="w-full items-center gap-4">
       <PlayOrRequestButton content={content} />
-      <View className="flex-row justify-center gap-4">
+      {/* Up to the screen's edges, so that three actions fit side by side on a small phone. Larger
+          text wraps them */}
+      <View className="-mx-4 flex-row flex-wrap justify-center gap-x-1 gap-y-4">
         {content.content_type === 'tv_show' && content.media_group_count > 0 && (
           <RoundAction
             label={t($ => $.core.contents.episodes)}
@@ -283,7 +285,7 @@ function Actions({content}: {content: Content}) {
 /**
  * A quiet action beside the main one: its symbol in a circle, with its label under it. A disabled
  * one dims its symbol and label, and keeps its circle solid so that the backdrop doesn't show
- * through.
+ * through. Its label fits on one line, so one that changes, such as Mark as watched, moves nothing.
  */
 function RoundAction({
   label,
@@ -311,7 +313,7 @@ function RoundAction({
       accessibilityHint={hint}
       disabled={disabled}
       onPress={onPress}
-      className="w-20 items-center gap-1 rounded-md"
+      className="min-w-28 items-center gap-1 rounded-md"
     >
       {/* The border shows which one a TV's remote is on */}
       <View className="size-12 items-center justify-center rounded-full border border-border bg-secondary focus:border-ring">
