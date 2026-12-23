@@ -1,8 +1,8 @@
 import {QueryClient} from '@tanstack/react-query';
-import {getPlaybackSessionQueryKey} from '@watchclub/api';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {listenToChanges} from '../src/changes';
 import {playStateQuery} from '../src/contents/play-state';
+import {playbackSessionQuery} from '../src/playback-sessions/playback-session';
 import {myRequestsQuery, unseenCountQuery} from '../src/requests/requests';
 import {continueWatchingQuery, mediaWatchProgressQuery} from '../src/watch-progress/watch-progress';
 
@@ -175,7 +175,7 @@ describe('listenToChanges', () => {
   it("reloads what each Player reads of the Playback Session on the session's change", async () => {
     const api = fakeChangesApi();
     const queryClient = clientWithRequests();
-    const playersQueryKey = [...getPlaybackSessionQueryKey(), 'screen', 'media'];
+    const playersQueryKey = playbackSessionQuery('screen', 'media').queryKey;
     listen(queryClient);
     const stream = await api.nextStream();
     await vi.waitFor(() => {
