@@ -18,7 +18,7 @@ The server sends a change for what moved: a kind, and an ID when there can be se
 
 ## From a change to a reload
 
-`listenToChanges`, in `packages/core/src/changes.ts`, turns each change into the queries that show it. A change about what a Content offers reloads that Content's play state, My Requests and the number of Unseen Content Requests, and one about its Watch Progress reloads its play state, its Episodes' checks and progress bars, and Continue Watching. One about the User's Playback Session makes their Players read whether they still play it, and the Remote what the TV plays. Each domain names its own queries, so a new kind of change only touches its domain.
+`listenToChanges`, in `packages/core/src/changes.ts`, turns each change into the queries that show it. A change about what a Content offers reloads that Content's play state, My Requests and the number of Unseen Content Requests, and one about its Watch Progress reloads its play state, its Episodes' checks and progress bars, and Continue Watching. One about the User's Playback Session reloads the one answer about it, which tells their Player whether it still plays, and the Remote what the TV plays. Each domain names its own queries, so a new kind of change only touches its domain.
 
 Reloading marks those queries as old: TanStack Query asks the API again for the ones on screen, and leaves the rest until a screen needs them.
 
