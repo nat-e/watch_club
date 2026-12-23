@@ -12,10 +12,10 @@ use std::{
 use anyhow::Context;
 use jiff::{
     Timestamp,
-    civil::{Date, DateTime},
-    tz::TimeZone,
+    civil::{Date, DateTime, Time},
+    tz::Offset,
 };
-use serde::{Deserialize, Deserializer, de::DeserializeOwned};
+use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
 
 use crate::{
     api_client::{ApiClient, ApiCredentials, ApiUrl, HttpClient},
@@ -44,7 +44,7 @@ const BACKDROP_WIDTH: u32 = 1280;
 const BACKDROP_HEIGHT: u32 = 720;
 
 /// The ID of a Sports Event at sportarr.net, such as `ev-0900001`.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SportarrId(String);
 
 impl SportarrId {
@@ -208,12 +208,14 @@ impl Sportarr {
             return Ok(None);
         };
 
-        let midnight = event
-            .date
-            .map(|date| date.to_zoned(TimeZone::UTC))
-            .transpose()
-            .context("a Sports Event's date is out of range")?
-            .map(|midnight| midnight.timestamp());
+        let starts_at = if let Some(starts_at) = event.starts_at {
+            starts_at
+        } else {
+            let date = event.date.context("the Sports Event has no date")?;
+            Offset::UTC
+                .to_timestamp(date.to_datetime(Time::midnight()))
+                .context("the Sports Event's date is out of range")?
+        };
         Ok(Some(SportsEventToDownload {
             id: id.clone(),
             title: event.title,
@@ -224,10 +226,7 @@ impl Sportarr {
             },
             season: event.season,
             round: event.round,
-            starts_at: event
-                .starts_at
-                .or(midnight)
-                .context("the Sports Event has no date")?,
+            starts_at,
         }))
     }
 }
@@ -404,10 +403,7 @@ fn optional_timestamp<'de, D: Deserializer<'de>>(
         return Ok(None);
     };
     text.parse::<Timestamp>()
-        .or_else(|_| {
-            let in_utc = text.parse::<DateTime>()?.to_zoned(TimeZone::UTC)?;
-            Ok(in_utc.timestamp())
-        })
+        .or_else(|_| Offset::UTC.to_timestamp(text.parse::<DateTime>()?))
         .map(Some)
         .map_err(|error: jiff::Error| serde::de::Error::custom(error))
 }

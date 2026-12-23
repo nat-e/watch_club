@@ -78,7 +78,7 @@ pub(super) async fn find_or_add_event(
     let league = find_or_add_league(api, configuration, &event.league, &event.sport).await?;
 
     let new_event = NewEvent {
-        external_id: event.id.to_string(),
+        external_id: &event.id,
         title: &event.title,
         sport: &league.sport,
         league_id: league.id,
@@ -92,8 +92,8 @@ pub(super) async fn find_or_add_event(
         .post("/events", &new_event)
         .await
         .context("failed to add the Sports Event to Sportarr")?;
-    let (event_id, monitored_event) = match added {
-        AddedEvent::New { id } => (id, None),
+    let event_id = match added {
+        AddedEvent::New { id } => id,
         AddedEvent::AlreadyListed { event } => {
             let listed: SportarrEvent = api
                 .get_required("/events/{id}", &[&event.id.to_string()], &[])
@@ -102,10 +102,15 @@ pub(super) async fn find_or_add_event(
             if listed.monitored || listed.has_file {
                 return Ok(event.id);
             }
-            (
-                event.id,
-                Some(monitor_event(api, configuration, event.id).await?),
-            )
+
+            let changes = json!({
+                "monitored": true,
+                "qualityProfileId": configuration.quality_profile.id,
+            });
+            api.put::<IgnoredAny>("/events/{id}", &[&event.id.to_string()], &changes)
+                .await
+                .context("failed to have Sportarr monitor the Sports Event")?;
+            event.id
         }
     };
     tracing::event!(
@@ -116,7 +121,7 @@ pub(super) async fn find_or_add_event(
     );
 
     if event.starts_at <= Timestamp::now()
-        && let Err(error) = search_for_event(api, event_id, monitored_event).await
+        && let Err(error) = search_for_event(api, event_id).await
     {
         tracing::event!(
             name: "sources.sportarr.search_failed",
@@ -158,7 +163,7 @@ async fn find_or_add_league(
         .context("failed to list the root folders of the Source's Sportarr")?;
     let root_folder = root_folders
         .iter()
-        .find(|folder| folder.path.trim_end_matches('/') == configuration.root_folder())
+        .find(|folder| configuration.has_root_folder(&folder.path))
         .context("Sportarr doesn't have the Source's root folder")?;
 
     let new_league = NewLeague {
@@ -172,15 +177,14 @@ async fn find_or_add_league(
         search_for_missing_events: true,
         enable_dvr: false,
     };
-    let added: AddedLeague = api
+    let AddedLeague { id } = api
         .post_within("/leagues", &new_league, ADD_LEAGUE_TIMEOUT)
         .await
         .context("failed to add the league of the Sports Event to Sportarr")?;
-    let (AddedLeague::Monitored { id } | AddedLeague::Unmonitored { league_id: id }) = added;
     tracing::event!(
         name: "sources.sportarr.league_added",
         Level::INFO,
-        servarr.item_id = id,
+        servarr.item_id = %id,
         "added the league of a requested Sports Event to Sportarr",
     );
     Ok(SportarrLeague {
@@ -190,32 +194,12 @@ async fn find_or_add_league(
     })
 }
 
-/// Has Sportarr monitor the event with this ID, which it lists, in the Source's quality profile,
-/// and returns the event, with the Parts it now monitors.
-async fn monitor_event(
-    api: &ApiClient,
-    configuration: &CommonServarrConfiguration,
-    event_id: ServarrItemId,
-) -> anyhow::Result<SportarrEvent> {
-    api.put(
-        "/events/{id}",
-        &[&event_id.to_string()],
-        &json!({ "monitored": true, "qualityProfileId": configuration.quality_profile.id }),
-    )
-    .await
-    .context("failed to have Sportarr monitor the Sports Event")
-}
-
 /// Has Sportarr search for each Part a request waits for that has no file, or for the whole event
-/// when it has no Parts. Reads the event in Sportarr unless given one that Sportarr monitors.
+/// when it has no Parts.
 ///
 /// Sportarr queues the searches and answers at once. When it doesn't split events into Parts, it
 /// would run each Part's search for the whole event, so it only gets one.
-async fn search_for_event(
-    api: &ApiClient,
-    event_id: ServarrItemId,
-    monitored_event: Option<SportarrEvent>,
-) -> anyhow::Result<()> {
+async fn search_for_event(api: &ApiClient, event_id: ServarrItemId) -> anyhow::Result<()> {
     let settings: SportarrSettings = api
         .get_required("/config", &[], &[])
         .await
@@ -224,13 +208,10 @@ async fn search_for_event(
         return queue_search(api, event_id, None).await;
     }
 
-    let event = match monitored_event {
-        Some(event) => event,
-        None => api
-            .get_required("/events/{id}", &[&event_id.to_string()], &[])
-            .await
-            .context("failed to read the Parts of the Sports Event in Sportarr")?,
-    };
+    let event: SportarrEvent = api
+        .get_required("/events/{id}", &[&event_id.to_string()], &[])
+        .await
+        .context("failed to read the Parts of the Sports Event in Sportarr")?;
     let awaited_parts = event.awaited_parts();
     if awaited_parts.is_empty() {
         return queue_search(api, event_id, None).await;
@@ -364,7 +345,7 @@ impl SportarrEvent {
 
     /// Returns the Download State of the event, with Sportarr's download queue: Downloaded once
     /// Sportarr says it has it, else from the Parts a request waits for, as
-    /// `state_of_awaited_files` says. An event without such Parts counts as one file.
+    /// `state_of_awaited_files` says, or from its download that got furthest without such Parts.
     fn download_state(&self, queue: &[QueueEntry]) -> Option<DownloadState> {
         if self.has_file {
             return Some(DownloadState::Downloaded);
@@ -372,24 +353,26 @@ impl SportarrEvent {
 
         let event_downloads = || queue.iter().filter(|entry| entry.event_id == self.id);
         let awaited_parts = self.awaited_parts();
-        let awaited_files: Vec<AwaitedFile> = if awaited_parts.is_empty() {
-            let furthest = event_downloads().filter_map(QueueEntry::download).max();
-            vec![AwaitedFile::Missing(furthest)]
-        } else {
-            awaited_parts
-                .into_iter()
-                .map(|part| {
-                    if self.has_part_file(part) {
-                        return AwaitedFile::Present;
-                    }
-                    let furthest = event_downloads()
-                        .filter(|entry| entry.brings(part))
-                        .filter_map(QueueEntry::download)
-                        .max();
-                    AwaitedFile::Missing(furthest)
-                })
-                .collect()
-        };
+        if awaited_parts.is_empty() {
+            return event_downloads()
+                .filter_map(QueueEntry::download)
+                .reduce(QueuedDownload::further_of)
+                .map(DownloadState::from);
+        }
+
+        let awaited_files: Vec<AwaitedFile> = awaited_parts
+            .into_iter()
+            .map(|part| {
+                if self.has_part_file(part) {
+                    return AwaitedFile::Present;
+                }
+                let furthest = event_downloads()
+                    .filter(|entry| entry.brings(part))
+                    .filter_map(QueueEntry::download)
+                    .reduce(QueuedDownload::further_of);
+                AwaitedFile::Missing(furthest)
+            })
+            .collect();
         download_queue::state_of_awaited_files(&awaited_files)
     }
 
@@ -536,19 +519,18 @@ struct NewLeague<'a> {
 
 /// Sportarr's answer to `POST /leagues`, of which only the league's ID matters.
 #[derive(Debug, Deserialize)]
-#[serde(untagged, rename_all_fields = "camelCase")]
-enum AddedLeague {
-    /// A league of a sport without teams
-    Monitored { id: i32 },
-    /// A league of a team sport, which Sportarr keeps unmonitored until it's given a team
-    Unmonitored { league_id: i32 },
+struct AddedLeague {
+    /// Sportarr's own ID of the league, which it names `leagueId` for a team sport, whose league it
+    /// keeps unmonitored until it's given a team
+    #[serde(alias = "leagueId")]
+    id: i32,
 }
 
 /// A Sports Event for Sportarr to add, as `POST /events` takes it.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct NewEvent<'a> {
-    external_id: String,
+    external_id: &'a SportarrId,
     title: &'a str,
     /// Its league's, as Sportarr names it
     sport: &'a str,

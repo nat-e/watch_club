@@ -55,7 +55,7 @@ async fn list_my_requests(
     responses(
         (status = NO_CONTENT, description = "The User follows the Content's Content Request"),
         (status = NOT_FOUND, body = ErrorBody<RequestContentRequestError>, description = "There's no such Content"),
-        (status = UNPROCESSABLE_ENTITY, body = ErrorBody<RequestContentRequestError>, description = "The Content is in the Library, or its Content Type can't be requested yet"),
+        (status = UNPROCESSABLE_ENTITY, body = ErrorBody<RequestContentRequestError>, description = "The Content is in the Library"),
     ),
     security(("session_cookie" = []), ("session_token" = [])),
 )]
@@ -130,7 +130,7 @@ struct UnseenCount {
 enum RequestContentRequestError {
     #[error("no such Content")]
     NotFound,
-    /// It's in the Library, or its Content Type can't be requested yet
+    /// It's in the Library
     #[error("the Content can't be requested")]
     NotRequestable,
     #[error(transparent)]

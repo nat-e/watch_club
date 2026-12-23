@@ -1038,10 +1038,10 @@ mod request_sports_event {
         let prelims = [event_file("ICF/Prelims.mkv", Some((2, "Prelims")))];
         sportarr.find_new_events_listed(EVENT_ID).await;
         sportarr
-            .answer_event(fighting_event("ev-9000002", "ICF 109", false, &prelims))
-            .await;
-        sportarr
-            .accept_event_update(fighting_event("ev-9000002", "ICF 109", true, &prelims))
+            .accept_event_update(
+                fighting_event("ev-9000002", "ICF 109", false, &prelims),
+                fighting_event("ev-9000002", "ICF 109", true, &prelims),
+            )
             .await;
         sportarr.accept_searches(true).await;
 

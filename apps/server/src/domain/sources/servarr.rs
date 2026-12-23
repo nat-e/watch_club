@@ -206,8 +206,12 @@ impl CommonServarrConfiguration {
     /// belongs to the Source. The app's other Content belongs to other Sources.
     fn holds(&self, root_folder_path: Option<&str>, quality_profile_id: Option<i32>) -> bool {
         quality_profile_id == Some(self.quality_profile.id)
-            && root_folder_path
-                .is_some_and(|folder| folder.trim_end_matches('/') == self.root_folder())
+            && root_folder_path.is_some_and(|path| self.has_root_folder(path))
+    }
+
+    /// Returns whether this path of a root folder, as the app gives it, is the Source's.
+    fn has_root_folder(&self, path: &str) -> bool {
+        path.trim_end_matches('/') == self.root_folder()
     }
 
     /// Returns the path of a file, as the app sees it, relative to the Source's root folder, or

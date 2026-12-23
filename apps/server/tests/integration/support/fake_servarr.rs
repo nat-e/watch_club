@@ -409,10 +409,20 @@ impl FakeServarr {
         self.answer_sportarr("GET", &path, 200, event).await;
     }
 
-    /// Answers `PUT /api/events/{id}` with this event, as Sportarr changed it, by its `id`.
-    pub async fn accept_event_update(&self, event: Value) {
-        let path = format!("/api/events/{}", event["id"]);
-        self.answer_sportarr("PUT", &path, 200, event).await;
+    /// Answers the next `GET /api/events/{id}` with the first event, then with the second, as
+    /// `PUT /api/events/{id}` does: the event as Sportarr changed it, by its `id`.
+    pub async fn accept_event_update(&self, before: Value, after: Value) {
+        let event_path = format!("/api/events/{}", after["id"]);
+        Mock::given(method("GET"))
+            .and(path(&event_path))
+            .and(header("x-api-key", self.api_key))
+            .respond_with(ResponseTemplate::new(200).set_body_json(before))
+            .up_to_n_times(1)
+            .mount(&self.server)
+            .await;
+        self.answer_sportarr("PUT", &event_path, 200, after.clone())
+            .await;
+        self.answer_event(after).await;
     }
 
     /// Answers `POST /api/search/queue` as Sportarr does when it queues a search, and

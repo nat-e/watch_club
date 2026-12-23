@@ -19,9 +19,8 @@ use tracing::Level;
 use super::{DownloadState, ServarrAppKind};
 use crate::api_client::ApiClient;
 
-/// A download of an app's download queue. Of an item's downloads, such as a stuck one beside its
-/// next try, the greatest is the one that got furthest.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+/// A download of an app's download queue.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum QueuedDownload {
     /// It's stuck, such as when it failed or the download client can't be reached: the Instance
     /// Administrator has to look into it
@@ -37,6 +36,19 @@ impl QueuedDownload {
         #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let percent = percent.clamp(0.0, 100.0).floor() as u8;
         Self::GoingOn { percent }
+    }
+
+    /// Returns which of two downloads of an item got further, such as a stuck one and its next try:
+    /// one that goes on rather than a stuck one, else the one with more done.
+    pub(super) fn further_of(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::GoingOn { percent }, Self::GoingOn { percent: other }) => Self::GoingOn {
+                percent: percent.max(other),
+            },
+            (going_on @ Self::GoingOn { .. }, Self::Stuck)
+            | (Self::Stuck, going_on @ Self::GoingOn { .. }) => going_on,
+            (Self::Stuck, Self::Stuck) => Self::Stuck,
+        }
     }
 }
 
@@ -134,7 +146,7 @@ where
         let download = entry.download();
         downloads
             .entry(item_id)
-            .and_modify(|furthest| *furthest = download.max(*furthest))
+            .and_modify(|furthest| *furthest = furthest.further_of(download))
             .or_insert(download);
     }
 
