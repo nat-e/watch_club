@@ -75,101 +75,73 @@ interface CasterListener {
   onFailed: () => void;
 }
 
-/** A TV that's taking over from the Player. */
-interface HandOver {
-  tv: TvLink;
-  /** Has the Player go on as before */
+/** A cast, from the press on Cast until the TV took over, or until the Player goes on. */
+interface Attempt {
+  /** Has the Player go on as before. Nothing to do until the User picked a TV */
   resumePlayer: () => void;
-  timeout: ReturnType<typeof setTimeout>;
 }
 
 /** Returns the caster of a Player, which reaches TVs through the sender. */
 export function createCaster(sender: CastSender, {onConnecting, onFailed}: CasterListener): Caster {
-  // The pick that's on, which `dispose` forgets: the list of TVs stays open once the Player is gone
-  let currentPick: symbol | null = null;
-  let handOver: HandOver | null = null;
+  // The User can cancel, cast again or close the Player at any time: an attempt that's no longer
+  // this one does nothing more
+  let currentAttempt: Attempt | null = null;
 
   async function castToPickedTv(stream: ReadyStream, player: CastingPlayer): Promise<void> {
-    if (currentPick !== null || handOver !== null) {
+    if (currentAttempt !== null) {
       return;
     }
-
-    const pick = Symbol('pick');
-    currentPick = pick;
+    const attempt: Attempt = {resumePlayer: () => undefined};
+    const isCurrent = () => currentAttempt === attempt;
+    currentAttempt = attempt;
     // Before the list opens: a phone that locks meanwhile pauses the video, which the User didn't
     const {isPaused} = player.snapshot();
-    let tv: TvLink | null = null;
-    let hasFailed = false;
-    try {
-      tv = await sender.connect();
-    } catch {
-      hasFailed = true;
-    }
-    if (currentPick !== pick) {
-      tv?.end();
-      return;
-    }
-    currentPick = null;
-    if (hasFailed) {
-      onFailed();
-    }
-    if (tv === null) {
-      return;
-    }
 
-    const shown = {...player.snapshot(), isPaused};
-    player.pause();
-    const thisHandOver: HandOver = {
-      tv,
-      resumePlayer: () => {
+    try {
+      const tv = await sender.connect();
+      if (!isCurrent()) {
+        tv?.end();
+        return;
+      }
+      if (tv === null) {
+        currentAttempt = null;
+        return;
+      }
+
+      const shown = {...player.snapshot(), isPaused};
+      player.pause();
+      attempt.resumePlayer = () => {
+        tv.end();
         if (!isPaused) {
           player.play();
         }
-      },
-      timeout: setTimeout(() => {
-        void failUnlessTaken(stream.screenId, thisHandOver);
-      }, CONNECT_TIMEOUT_MS),
-    };
-    handOver = thisHandOver;
-    onConnecting(tv.tvName);
+        onConnecting(null);
+      };
+      onConnecting(tv.tvName);
+      setTimeout(async () => {
+        // A phone that was locked only hears that the TV took over once it wakes up, as the time
+        // runs out
+        if (isCurrent() && !(await isPlaybackSessionTaken(stream.screenId)) && isCurrent()) {
+          fail();
+        }
+      }, CONNECT_TIMEOUT_MS);
 
-    // The User may cancel at any time, and then cast again
-    const isStillHandingOver = () => handOver === thisHandOver;
-    try {
-      const body = playerCast(tv.tvName, stream, shown);
-      const {data} = await cast({body, throwOnError: true});
-      if (isStillHandingOver()) {
+      const {data} = await cast({body: playerCast(tv.tvName, stream, shown), throwOnError: true});
+      if (isCurrent()) {
         await tv.sendToken(data.token);
       }
     } catch {
-      if (isStillHandingOver()) {
+      if (isCurrent()) {
         fail();
       }
     }
   }
 
-  /**
-   * Gives up on a TV that didn't take over in time, unless the Player no longer has the Playback
-   * Session. A phone that was locked only hears that once it wakes up, as the time runs out.
-   */
-  async function failUnlessTaken(screenId: string, lateHandOver: HandOver): Promise<void> {
-    const isTaken = await isPlaybackSessionTaken(screenId);
-    if (!isTaken && handOver === lateHandOver) {
-      fail();
-    }
-  }
-
   /** Has the Player go on in place of the TV. Does nothing once it already does. */
   function cancel() {
-    if (handOver === null) {
-      return;
-    }
-    const {tv, resumePlayer, timeout} = handOver;
-    handOver = null;
-    clearTimeout(timeout);
-    tv.end();
-    resumePlayer();
-    onConnecting(null);
+    const attempt = currentAttempt;
+    currentAttempt = null;
+    attempt?.resumePlayer();
   }
 
   function fail() {
@@ -181,9 +153,7 @@ export function createCaster(sender: CastSender, {onConnecting, onFailed}: Caste
     cast: castToPickedTv,
     cancel,
     dispose: () => {
-      currentPick = null;
-      clearTimeout(handOver?.timeout);
-      handOver = null;
+      currentAttempt = null;
     },
   };
 }
