@@ -500,8 +500,12 @@ The WatchClub interface where a **User** follows the **Content Requests** they'r
 ### Terms
 
 **Home**:
-The WatchClub interface that opens after signing in, where a **User** sees what's up next for them.
+The WatchClub interface that opens after signing in, where a **User** sees what's up next for them, and what's **For You**.
+
+**For You**:
+What was addressed to one **User** lately: the **Content** other **Users** recommended to them, their **Completed Content Requests**, and the **Playlists** shared with them.
 
 ### Rules
 
-- **Home** shows the latest of **Continue Watching** in its spotlight, and the rest in its Up next row
+- **Home** shows the latest of **Continue Watching** in its spotlight, and the rest in its Up next row, then **For You**
+- **For You** has its 5 latest items, the newest first, whether or not the **User** has seen them: by when each was recommended, whatever the replies since, was completed or was shared. A **Completed Content Request** shows to its **Request Subscribers**, while its **Content** is in the **Library**
