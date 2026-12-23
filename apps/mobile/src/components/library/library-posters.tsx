@@ -38,10 +38,10 @@ const GAP = 12;
 const MIN_POSTER_WIDTH = 120;
 
 /**
- * Browse's Content Types and Not watched, then the Library's Content of the one picked as posters, three a row on
- * phones, which load more as the User scrolls. Or what shows in their place: a spinner, an error,
- * nothing that matches the filters, which it offers to clear, or a Content Type the Library has
- * none of. Each poster opens its Content's screen.
+ * Browse's Content Types and Not watched, then the Library's Content of the one picked as posters,
+ * three a row on phones, which load more as the User scrolls. Or what shows in their place: a
+ * spinner, an error, nothing that matches the filters, which it offers to clear, or a Content Type
+ * the Library has none of. Each poster opens its Content's screen.
  */
 export function LibraryPosters({
   library,
@@ -113,8 +113,8 @@ function ContentTypes({
 }
 
 /**
- * The chip that hides what the User watched. It has its own row, as a phone's screen has no room for
- * it after the Content Types, where Users would have to scroll to find it.
+ * The chip that hides what the User watched. It has its own row, as a phone's screen has no room
+ * for it after the Content Types, where Users would have to scroll to find it.
  */
 function NotWatched({
   query,

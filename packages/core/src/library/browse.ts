@@ -56,7 +56,7 @@ export interface BrowseQuery {
   originalLanguages: readonly string[];
   /** Keeps the Content rated at least this */
   minRating: MinRating | null;
-  /** Keeps the Content the User hasn't watched, what they're in the middle of included */
+  /** Whether it keeps only the Content the User hasn't watched, or is in the middle of */
   notWatched: boolean;
   sort: LibrarySort;
 }
@@ -138,7 +138,7 @@ export function parseBrowseQuery(values: Record<string, unknown>): BrowseQuery {
       (language): language is string => typeof language === 'string' && language !== '',
     ),
     minRating: MIN_RATINGS.find(rating => rating === Number(values.minRating)) ?? null,
-    notWatched: String(values.notWatched) === 'true',
+    notWatched: values.notWatched === true || values.notWatched === 'true',
     sort: LIBRARY_SORTS.find(sort => sort === values.sort) ?? DEFAULT_BROWSE_QUERY.sort,
   };
 }
@@ -249,7 +249,8 @@ export function filterChoicesQuery(contentType: ContentType) {
 
 /**
  * Reloads Browse's pages and the choices of its filters, after the Library changed, such as when a
- * Media File was matched by hand.
+ * Media File was matched by hand, or as Browse comes back into view in the mobile app, whose tabs
+ * stay loaded rather than opening again.
  */
 export async function reloadLibrary(queryClient: QueryClient): Promise<void> {
   // A key of only the Content Type matches its queries of every filter and sort
@@ -286,8 +287,8 @@ export function isFiltered(query: BrowseQuery): boolean {
 }
 
 /**
- * Returns the number of kinds of filters that are on, such as 2 for genres and a rating, besides Not
- * watched, which has its own button.
+ * Returns the number of kinds of filters that are on, such as 2 for genres and a rating, besides
+ * Not watched, which has its own button.
  */
 export function countMoreFilters(query: BrowseQuery): number {
   const kindsOn = [
@@ -310,8 +311,9 @@ export function hasRatings(contentType: ContentType): boolean {
 }
 
 /**
- * Returns whether Browse has filters to offer for the Content Type besides Not watched: a rating, or
- * the choices its Content in the Library has, which a Content Type the Library has none of lacks.
+ * Returns whether Browse has filters to offer for the Content Type besides Not watched: a rating,
+ * or the choices its Content in the Library has, which a Content Type the Library has none of
+ * lacks.
  */
 export function hasMoreFilters(contentType: ContentType, choices: FilterChoices): boolean {
   return (
@@ -335,7 +337,10 @@ export function useLibraryContentTypeNames(): Record<ContentType, string> {
   };
 }
 
-/** Returns the label of the button that hides what the User watched: "Not watched", or "Not read" for Books. */
+/**
+ * Returns the label of the button that hides what the User watched: "Not watched", or "Not read"
+ * for Books.
+ */
 export function useNotWatchedLabel(contentType: ContentType): string {
   const {t} = useTranslation('core');
   return contentType === 'book' ? t($ => $.core.browse.notRead) : t($ => $.core.browse.notWatched);

@@ -1,6 +1,6 @@
 import {Pressable, Text} from 'react-native';
 
-/** The look of a chip: `chip` is a filter, pink when it's on, and `pill` a view, grey when it's on. */
+/** The look of a chip: `chip` for a filter, pink when it's on, or `pill` for a view, grey then. */
 export type ChipVariant = 'chip' | 'pill';
 
 /** A pill that turns on or off when pressed, drawn like the web app's chips or pills. */

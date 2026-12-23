@@ -8,7 +8,10 @@ interface ChoiceChipsProps<Value extends string> {
   options: ReadonlyArray<{value: Value; label: string}>;
   value: Value;
   onChange: (value: Value) => void;
-  /** `chip` for filters, such as a search's scopes, and `pill` for views, such as a TV Show's seasons */
+  /**
+   * `chip` for filters, such as a search's scopes, and `pill` for views, such as a TV Show's
+   * seasons
+   */
   variant?: ChipVariant;
 }
 
