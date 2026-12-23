@@ -126,7 +126,7 @@ export function usePlayMedia(mediaId: string): PlayedMedia {
   if (!hasPlayed) {
     return {status: 'loading'};
   }
-  if (play.data.screen === 'tv' || (session !== null && session.tv !== null)) {
+  if (play.data.screen === 'tv' || session?.tv) {
     return {status: 'onTv'};
   }
   if (session?.screen_id !== screenId) {
