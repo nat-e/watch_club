@@ -29,7 +29,7 @@ Each worktree has its own database in the shared Postgres: a copy of the primary
 
 ### Web app
 
-Each worktree's web app runs at `http://<branch>.localhost:<port>`, and `wt list` shows the URLs. Browsers keep cookies per domain, so each worktree has its own sessions. `wt open` opens the web app.
+Each worktree's web app runs at `http://<worktree>.localhost:<port>`, and `wt list` shows the URLs. A worktree keeps its URL and database when it switches branches. Browsers keep cookies per domain, so each worktree has its own sessions. `wt open` opens the web app.
 
 ### Casting
 
