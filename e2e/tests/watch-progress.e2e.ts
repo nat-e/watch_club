@@ -101,7 +101,9 @@ test('the page of a Movie lists who watched it, and the User once they mark it a
   await expect(whoWatchedIt('You')).not.toBeVisible();
 
   const markAsWatched = screen.getByRole('button', 'Mark as watched');
-  await screen.scrollUntilVisible(markAsWatched, {direction: 'up'});
+  // Up to the top first: scrolling back to the button could stop with it under the navigation bar
+  await screen.scrollTo('top');
+  await screen.scrollUntilVisible(markAsWatched);
   await markAsWatched.tap();
   await screen.scrollUntilVisible(whoWatchedIt('You'));
 
