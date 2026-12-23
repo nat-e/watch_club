@@ -386,7 +386,7 @@ export default {
     more: 'More',
     nothingPlaying: 'Nothing is playing on a TV',
     nothingPlayingDescription:
-      'Start a video in Chrome on a computer or an Android phone, then pick a TV with the cast icon in the Player.',
+      'Start a video in the app on your phone, or in Chrome on a computer, then pick a TV with the cast icon in the Player.',
     nowPlaying: 'Now playing',
     open: 'Open the Remote',
     pause: 'Pause',

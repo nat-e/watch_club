@@ -403,7 +403,7 @@ export default {
     more: 'Plus',
     nothingPlaying: 'Rien ne passe sur une TV',
     nothingPlayingDescription:
-      "Lance une vidéo dans Chrome sur un ordinateur ou un téléphone Android, puis choisis une TV avec l'icône de diffusion du lecteur.",
+      "Lance une vidéo dans l'app sur ton téléphone, ou dans Chrome sur un ordinateur, puis choisis une TV avec l'icône de diffusion du lecteur.",
     nowPlaying: 'En cours de lecture',
     open: 'Ouvrir la télécommande',
     pause: 'Pause',
