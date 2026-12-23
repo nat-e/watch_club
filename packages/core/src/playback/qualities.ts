@@ -1,5 +1,5 @@
 /**
- * What hls.js plays in the web Player, by the URLs of its playlists: naming its tracks and Qualities,
+ * The tracks and Qualities that hls.js plays in the web Player, by the URLs of its playlists: naming them,
  * dropping redundant re-encoded copies when the browser has verified the Original's codec, and
  * building the ordered, labeled Quality menu.
  */

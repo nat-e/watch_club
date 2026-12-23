@@ -21,11 +21,10 @@ import {
   type TvPlayback,
 } from '@watchclub/api';
 import type {TFunction} from 'i18next';
-import {type Dispatch, type SetStateAction, useEffect, useState} from 'react';
+import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useFormatRuntime} from '../contents/content';
 import {episodeCode} from '../contents/episode-code';
-import {partName} from '../playback/player';
 import {mediaSubtitle} from '../playback/titles';
 import {reloadPlaybackSession, tvPlaybackQuery} from './playback-session';
 
@@ -81,7 +80,7 @@ export interface RemoteChoice {
 }
 
 /** The TV's position in the video at a time, in milliseconds since the epoch. */
-export interface KnownPosition {
+interface KnownPosition {
   seconds: number;
   at: number;
 }
@@ -127,14 +126,25 @@ export function useRemote(onFailed: (message: string) => void): Remote | null {
     seekedTo !== null && seekedTo.at > reportedAt
       ? seekedTo
       : {seconds: tv.position_seconds, at: reportedAt};
+  const seekTo = async (seconds: number) => {
+    const position = Math.min(Math.max(seconds, 0), tv.duration_seconds);
+    const thisSeek: KnownPosition = {seconds: position, at: Date.now()};
+    setSeekedTo(thisSeek);
+    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+    const hasReachedTv = await send({kind: 'seek', position_seconds: position});
+    if (!hasReachedTv) {
+      // Unless the User moved the TV again meanwhile
+      setSeekedTo(latest => (latest === thisSeek ? null : latest));
+    }
+  };
   const seek = (seconds: number) => {
-    void seekTv(Math.min(Math.max(seconds, 0), tv.duration_seconds), send, setSeekedTo);
+    void seekTo(seconds);
   };
 
   return {
     tvName: tv.tv_name,
     isPaused: tv.is_paused,
-    titles: playingTitles(tv.content.title, tv, part => partName(part, t)),
+    titles: playingTitles(tv.content.title, tv, number => t($ => $.core.player.part, {number})),
     image: tv.image,
     positionSeconds: positionNow(known, tv, now),
     durationSeconds: tv.duration_seconds,
@@ -177,24 +187,6 @@ function useSendToTv(onFailed: (message: string) => void): SendToTv {
       return false;
     }
   };
-}
-
-/**
- * Moves the TV to a position, which the Remote shows at once. When that didn't reach the TV, it
- * forgets the position, unless the User moved the TV again meanwhile.
- */
-export async function seekTv(
-  positionSeconds: number,
-  send: SendToTv,
-  setSeekedTo: Dispatch<SetStateAction<KnownPosition | null>>,
-): Promise<void> {
-  const seekedTo: KnownPosition = {seconds: positionSeconds, at: Date.now()};
-  setSeekedTo(seekedTo);
-  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-  const hasReachedTv = await send({kind: 'seek', position_seconds: positionSeconds});
-  if (!hasReachedTv) {
-    setSeekedTo(latest => (latest === seekedTo ? null : latest));
-  }
 }
 
 /** Returns the time, which goes on every second while it `isRunning`. */
@@ -276,10 +268,10 @@ interface TitledVideo {
 export function playingTitles(
   contentTitle: string,
   {media, parts}: TitledVideo,
-  namePart: (part: PlaybackPart) => string,
+  numberedPart: (number: number) => string,
 ): PlayingTitles {
   // i18next-instrument-ignore: a separator, the same in every language
-  const oneLine = [contentTitle, mediaSubtitle(media, parts, namePart)]
+  const oneLine = [contentTitle, mediaSubtitle(media, parts, numberedPart)]
     .filter(part => part !== null)
     .join(' · ');
   return media.number_in_group === null
@@ -326,13 +318,13 @@ export function useUpNext(onFailed: (message: string) => void): UpNextVideo[] {
     return [];
   }
 
-  const namePart = (part: PlaybackPart) => partName(part, t);
+  const numberedPart = (number: number) => t($ => $.core.player.part, {number});
   return upNext.map(item => {
     const isEpisode = item.media.number_in_group !== null;
-    const episode = isEpisode ? mediaSubtitle(item.media, item.parts, namePart) : null;
+    const episode = isEpisode ? mediaSubtitle(item.media, item.parts, numberedPart) : null;
     return {
       id: item.media_file_id,
-      title: playingTitles(tv.content.title, item, namePart).title,
+      title: playingTitles(tv.content.title, item, numberedPart).title,
       // i18next-instrument-ignore: a separator, the same in every language
       details: [episode, formatRuntime(item.duration_seconds)]
         .filter(part => part !== null)

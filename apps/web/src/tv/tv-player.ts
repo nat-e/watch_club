@@ -2,7 +2,7 @@
  * The TV's player: plays what the server says with Google's framework (CAF), which draws the titles,
  * the picture and the loading, and reports what it does.
  */
-import type {Locale, PlaybackPart, TrackChoice, TvPlayback, TvReport} from '@watchclub/api';
+import type {Locale, TrackChoice, TvPlayback, TvReport} from '@watchclub/api';
 import {mediaSubtitle} from '@watchclub/core/playback/titles';
 import type {PlayerManager} from 'chromecast-caf-receiver/cast.framework';
 import type {ErrorEvent, MediaFinishedEvent} from 'chromecast-caf-receiver/cast.framework.events';
@@ -253,11 +253,11 @@ function loadRequest(
   start: Place,
 ): LoadRequestData {
   const {messages} = cast.framework;
-  const namePart = (part: PlaybackPart) => part.name ?? `${PART_BY_LOCALE[locale]} ${part.number}`;
+  const numberedPart = (number: number) => `${PART_BY_LOCALE[locale]} ${number}`;
 
   const metadata = new messages.GenericMediaMetadata();
   metadata.title = playback.content.title;
-  metadata.subtitle = mediaSubtitle(playback.media, playback.parts, namePart) ?? undefined;
+  metadata.subtitle = mediaSubtitle(playback.media, playback.parts, numberedPart) ?? undefined;
   // The widest, for a TV's screen
   metadata.images = (playback.image ?? []).slice(-1).map(source => new messages.Image(source.url));
 

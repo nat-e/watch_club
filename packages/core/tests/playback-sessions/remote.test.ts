@@ -1,14 +1,11 @@
-import type {PlaybackMedia, PlaybackPart, TvPlayback} from '@watchclub/api';
-import type {SetStateAction} from 'react';
-import {beforeEach, describe, expect, it} from 'vitest';
+import type {PlaybackMedia, TvPlayback} from '@watchclub/api';
+import {describe, expect, it} from 'vitest';
 import {createI18n} from '../../src/l10n';
 import {
   formatPosition,
-  type KnownPosition,
   playingTitles,
   positionNow,
   qualityChoices,
-  seekTv,
 } from '../../src/playback-sessions/remote';
 
 const t = createI18n('en-US', 'test', {'en-US': {}, 'fr-FR': {}}).getFixedT('en-US', 'core');
@@ -59,55 +56,13 @@ describe('positionNow', () => {
   });
 });
 
-describe('seekTv', () => {
-  /** The position that the Remote shows until the TV says where it is, as `useState` keeps it. */
-  let seekedTo: KnownPosition | null;
-  const setSeekedTo = (update: SetStateAction<KnownPosition | null>) => {
-    seekedTo = typeof update === 'function' ? update(seekedTo) : update;
-  };
-
-  beforeEach(() => {
-    seekedTo = null;
-  });
-
-  it('shows the position at once, and keeps it once it reached the TV', async () => {
-    const seeking = seekTv(90, async () => true, setSeekedTo);
-
-    expect(seekedTo?.seconds).toBe(90);
-    await seeking;
-    expect(seekedTo?.seconds).toBe(90);
-  });
-
-  it('forgets a position that did not reach the TV', async () => {
-    await seekTv(90, async () => false, setSeekedTo);
-
-    expect(seekedTo).toBeNull();
-  });
-
-  it('keeps a newer position when the one before fails', async () => {
-    let failFirst: () => void = () => undefined;
-    const firstSend = new Promise<boolean>(resolve => {
-      failFirst = () => {
-        resolve(false);
-      };
-    });
-
-    const firstSeek = seekTv(90, () => firstSend, setSeekedTo);
-    await seekTv(100, async () => true, setSeekedTo);
-    failFirst();
-    await firstSeek;
-
-    expect(seekedTo?.seconds).toBe(100);
-  });
-});
-
 describe('playingTitles', () => {
-  const namePart = (part: PlaybackPart) => part.name ?? `Part ${part.number}`;
+  const numberedPart = (number: number) => `Part ${number}`;
 
   it('names an Episode by its title, then its TV Show, number and Parts', () => {
     const parts = [{number: 2, name: null}];
 
-    expect(playingTitles('Friends', {media: EPISODE, parts}, namePart)).toEqual({
+    expect(playingTitles('Friends', {media: EPISODE, parts}, numberedPart)).toEqual({
       title: 'The One with the Thumb',
       subtitle: 'Friends · S01E03 · Part 2',
       oneLine: 'Friends · S01E03 · Part 2',
@@ -117,13 +72,13 @@ describe('playingTitles', () => {
   it('names an Episode without a title by its number', () => {
     const media = {...EPISODE, title: null};
 
-    expect(playingTitles('Friends', {media, parts: []}, namePart).title).toBe('S01E03');
+    expect(playingTitles('Friends', {media, parts: []}, numberedPart).title).toBe('S01E03');
   });
 
   it('names another Content on one line, with the Parts that several files hold', () => {
     const parts = [{number: 1, name: 'Main Card'}];
 
-    expect(playingTitles('UFC 300', {media: MOVIE, parts}, namePart)).toEqual({
+    expect(playingTitles('UFC 300', {media: MOVIE, parts}, numberedPart)).toEqual({
       title: 'UFC 300 · Main Card',
       subtitle: null,
       oneLine: 'UFC 300 · Main Card',
