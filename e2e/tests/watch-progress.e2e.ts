@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import {expect} from 'e2e';
 import {markMovieNotWatched, stopInEpisode, watchMovieAsNewUser, watchOnlyEpisode} from '../api.ts';
 import {test} from '../fixtures.ts';
@@ -84,11 +85,11 @@ test('the page of a Movie lists who watched it, and the User once they mark it a
   platform,
   screen,
 }) => {
-  // The targets of a run share the test database, so each one has its own second User
-  const username = `lea_${platform}`;
+  // The targets of a run, and the retries, share the test database: each creates its own second User
+  const username = `lea_${randomUUID().slice(0, 8)}`;
   await markMovieNotWatched(BIG_BUCK_BUNNY_TMDB_ID);
   await watchMovieAsNewUser(BIG_BUCK_BUNNY_TMDB_ID, username);
-  // A tile says "lea_web", "Watched" and "5 seconds ago", after its avatar's initial on web
+  // A tile says "lea_1a2b3c4d", "Watched" and "5 seconds ago", after its avatar's initial on web
   const whoWatchedIt = (name: string) => {
     const tile = new RegExp(`${name}\\W*Watched\\W*(now|\\d+ \\w+ ago)`);
     return platform === 'web'
