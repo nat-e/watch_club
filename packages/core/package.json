@@ -21,6 +21,7 @@
     "./conversations/thread": "./src/conversations/thread.ts",
     "./conversations/words": "./src/conversations/words.ts",
     "./instance": "./src/instance.ts",
+    "./keep-connected": "./src/keep-connected.ts",
     "./l10n": "./src/l10n.ts",
     "./library/browse": "./src/library/browse.ts",
     "./library/media-files": "./src/library/media-files.ts",

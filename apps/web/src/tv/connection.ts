@@ -1,14 +1,6 @@
 /** The TV's connection to the server, which opens again by itself when it's lost. */
 import type {TvMessage, TvReport} from '@watchclub/api';
-
-/**
- * The time the TV hears nothing, not even a ping, before it counts the connection as lost. Twice the
- * 15 seconds between two pings, so one lost ping doesn't end it.
- */
-const SILENCE_TIMEOUT_MS = 30_000;
-
-/** The time the TV waits before it connects again, after each failure in a row */
-const RETRY_DELAYS_MS = [1_000, 2_000, 5_000, 15_000, 30_000];
+import {keepConnected} from '@watchclub/core/keep-connected';
 
 /** A connection to the server, until it says `stop` or `close` ends it. */
 export interface Connection {
@@ -32,22 +24,23 @@ export function connect(
 ): Connection {
   const url = `${origin.replace(/^http/, 'ws')}/api/tv?token=${encodeURIComponent(token)}`;
   let socket: WebSocket | null = null;
-  let silenceTimer: ReturnType<typeof setTimeout> | undefined;
-  let retryTimer: ReturnType<typeof setTimeout> | undefined;
-  let consecutiveFailures = 0;
 
-  function openSocket() {
-    socket = new WebSocket(url);
-    // From the attempt on, as a server may take it and never answer
-    restartSilenceTimer();
-    socket.onclose = reopenSocketLater;
-    socket.onmessage = event => {
-      consecutiveFailures = 0;
-      restartSilenceTimer();
+  const close = keepConnected(({onHeard, onLost}) => {
+    const openedSocket = new WebSocket(url);
+    openedSocket.onclose = onLost;
+    openedSocket.onmessage = event => {
+      onHeard();
       // biome-ignore lint/nursery/noUnsafeTypeAssertion: the server sends the messages its OpenAPI document describes
       handleMessage(JSON.parse(String(event.data)) as TvMessage);
     };
-  }
+    socket = openedSocket;
+    return () => {
+      // A lost one can take a minute to close: nothing it says counts anymore
+      openedSocket.onclose = null;
+      openedSocket.onmessage = null;
+      openedSocket.close();
+    };
+  });
 
   function handleMessage(message: TvMessage) {
     if (message.kind === 'ping') {
@@ -55,34 +48,9 @@ export function connect(
       return;
     }
     if (message.kind === 'stop') {
-      closeSocket();
+      close();
     }
     onInstruction(message);
-  }
-
-  /** Closes the socket for good, unless `openSocket` opens another one. */
-  function closeSocket() {
-    clearTimeout(silenceTimer);
-    clearTimeout(retryTimer);
-    if (socket !== null) {
-      // A lost one can take a minute to close: nothing it says counts anymore
-      socket.onclose = null;
-      socket.onmessage = null;
-      socket.close();
-      socket = null;
-    }
-  }
-
-  function reopenSocketLater() {
-    closeSocket();
-    const delay = RETRY_DELAYS_MS[Math.min(consecutiveFailures, RETRY_DELAYS_MS.length - 1)];
-    consecutiveFailures += 1;
-    retryTimer = setTimeout(openSocket, delay);
-  }
-
-  function restartSilenceTimer() {
-    clearTimeout(silenceTimer);
-    silenceTimer = setTimeout(reopenSocketLater, SILENCE_TIMEOUT_MS);
   }
 
   function send(report: TvReport) {
@@ -91,6 +59,5 @@ export function connect(
     }
   }
 
-  openSocket();
-  return {send, close: closeSocket};
+  return {send, close};
 }
