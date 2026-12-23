@@ -3,13 +3,14 @@
  * draw it and leave the rules here.
  */
 import {useQueryClient} from '@tanstack/react-query';
-import {client, hasCode, type NeighboringFile, type Playback} from '@watchclub/api';
+import {client, type NeighboringFile, type Playback} from '@watchclub/api';
 import {useCallback, useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {episodesCode} from '../contents/episode-code';
 import {reloadPlaybackSession, usePlayMediaFile} from '../playback-sessions/playback-session';
 import {createPositionReporter} from '../watch-progress/position-reporter';
 import {reloadWatchProgress} from '../watch-progress/watch-progress';
+import {playFailureMessage} from './play-failure';
 import {mediaSubtitle, partNames} from './titles';
 
 /**
@@ -29,8 +30,8 @@ export interface PlayerNavigation {
   close: () => void;
 }
 
-/** The stream of the Media File playing: how far it got, and what the Player draws of it. */
-export type PlayerStream =
+/** The Media File playing: how far it got, and what the Player draws of it. */
+export type PlayerPlayback =
   | {status: 'loading'}
   | {
       status: 'failed';
@@ -41,11 +42,26 @@ export type PlayerStream =
   | {status: 'onTv'}
   /** The User plays in another Player since, so this one says so and stops */
   | {status: 'playingElsewhere'}
-  | ReadyStream;
+  | ReadyPlayback;
+
+/** A Media File the Player can play, with its titles and its moves. */
+export interface ReadyPlayback {
+  status: 'ready';
+  stream: ReadyStream;
+  /** Such as "Corner Booth" */
+  title: string;
+  /** Such as "S06E15 · Part 2", or null for a Movie in one Media File */
+  subtitle: string | null;
+  /** The move to the next Media File, or undefined after the last */
+  next?: PlaybackMove;
+  /** The move to the previous Media File, or undefined before the first */
+  previous?: PlaybackMove;
+  /** Plays what comes after the Media File that ended, or closes the Player */
+  handleMediaFileEnded: () => void;
+}
 
 /** The stream of a Media File the Player can play. */
 export interface ReadyStream {
-  status: 'ready';
   /**
    * Its master playlist, with a stream token that changes each time the Player opens a Media File, so
    * each app keys its player on it
@@ -73,22 +89,6 @@ export interface PlaybackMove {
   missingEpisodeMessage: string | null;
 }
 
-/** The Player's stream, titles and moves, from `usePlayerPlayback`. */
-export interface PlayerPlayback {
-  /** The stream to play, while it loads, once it's ready, and when it can't be played */
-  stream: PlayerStream;
-  /** Such as "Corner Booth" */
-  title: string;
-  /** Such as "S06E15 · Part 2", or null for a Movie in one Media File */
-  subtitle: string | null;
-  /** The move to the next Media File, or undefined after the last */
-  next?: PlaybackMove;
-  /** The move to the previous Media File, or undefined before the first */
-  previous?: PlaybackMove;
-  /** Plays what comes after the Media File that ended, or closes the Player */
-  handleMediaFileEnded: () => void;
-}
-
 /**
  * Plays the Media File, and returns what the Player shows and does meanwhile: its stream URL and
  * titles, and the moves to the ones around it, which the API names. The app passes how it opens
@@ -100,16 +100,22 @@ export function usePlayerPlayback(
 ): PlayerPlayback {
   const {t} = useTranslation('core');
   const played = usePlayMediaFile(mediaFileId);
-  const playback = played.status === 'playing' ? played.playback : undefined;
-  const numberedPart = (number: number) => t($ => $.core.player.part, {number});
+  if (played.status === 'failed') {
+    return {status: 'failed', message: playFailureMessage(played.error, t)};
+  }
+  if (played.status !== 'playing') {
+    return {status: played.status};
+  }
 
-  const playbackMove = (neighbor?: NeighboringFile | null): PlaybackMove | undefined => {
-    if (playback === undefined || !neighbor) {
+  const {playback, screenId} = played;
+  const numberedPart = (number: number) => t($ => $.core.player.part, {number});
+  const playbackMove = (neighbor: NeighboringFile | null): PlaybackMove | undefined => {
+    if (neighbor === null) {
       return undefined;
     }
     const name = neighboringFileName(neighbor, playback, numberedPart);
-    const {media_file_id} = neighbor;
-    return media_file_id === null
+    const neighborId = neighbor.media_file_id;
+    return neighborId === null
       ? {
           name,
           play: null,
@@ -118,42 +124,26 @@ export function usePlayerPlayback(
       : {
           name,
           play: () => {
-            navigation.openMediaFile(media_file_id);
+            navigation.openMediaFile(neighborId);
           },
           missingEpisodeMessage: null,
         };
   };
-  const next = playbackMove(playback?.next);
-
-  let stream: PlayerStream;
-  if (played.status === 'failed') {
-    // Anything but a video we don't have is worth trying again
-    stream = {
-      status: 'failed',
-      message: hasCode(played.error, 'not_in_library')
-        ? t($ => $.core.player.notFound)
-        : t($ => $.core.player.playFailed),
-    };
-  } else if (played.status === 'playing') {
-    stream = {
-      status: 'ready',
-      mediaFileId,
-      url: absoluteStreamUrl(played.playback.stream_url),
-      startAt: played.playback.start_seconds,
-      contentId: played.playback.content.id,
-      screenId: played.screenId,
-    };
-  } else {
-    stream = {status: played.status};
-  }
+  const next = playbackMove(playback.next);
 
   return {
-    stream,
-    title: playback?.content.title ?? '',
-    subtitle:
-      playback === undefined ? null : mediaSubtitle(playback.media, playback.parts, numberedPart),
+    status: 'ready',
+    stream: {
+      mediaFileId,
+      url: absoluteStreamUrl(playback.stream_url),
+      startAt: playback.start_seconds,
+      contentId: playback.content.id,
+      screenId,
+    },
+    title: playback.content.title,
+    subtitle: mediaSubtitle(playback.media, playback.parts, numberedPart),
     next,
-    previous: playbackMove(playback?.previous),
+    previous: playbackMove(playback.previous),
     // After the last Media File, or before a missing TV Show Episode, the Player closes
     handleMediaFileEnded: next?.play ?? navigation.close,
   };

@@ -59,7 +59,7 @@ export function Player({
 
   return (
     <main className="relative h-dvh w-full overflow-hidden bg-black text-white">
-      {playback.stream.status === 'ready' ? (
+      {playback.status === 'ready' ? (
         // A new player for each stream, which starts it on its own tracks
         <Stream
           key={playback.stream.url}
@@ -71,26 +71,16 @@ export function Player({
           onClose={onClose}
           onEnded={playback.handleMediaFileEnded}
         />
-      ) : playback.stream.status === 'failed' ? (
-        <PlayerError
-          title={playback.title}
-          subtitle={playback.subtitle}
-          message={playback.stream.message}
-          onClose={onClose}
-        />
-      ) : playback.stream.status === 'playingElsewhere' ? (
+      ) : playback.status === 'failed' ? (
+        <PlayerError message={playback.message} onClose={onClose} />
+      ) : playback.status === 'playingElsewhere' ? (
         <PlayingElsewhere />
-      ) : playback.stream.status === 'onTv' ? (
+      ) : playback.status === 'onTv' ? (
         // Replaces the Player's page: Back would play here again
         <Navigate to="/remote" replace />
       ) : (
         <div className="relative size-full">
-          <PlayerHeader
-            title={playback.title}
-            subtitle={playback.subtitle}
-            onClose={onClose}
-            className="absolute inset-x-0 top-0 z-30"
-          />
+          <PlayerHeader onClose={onClose} className="absolute inset-x-0 top-0 z-30" />
           <PlayerLoader className="absolute inset-0" />
         </div>
       )}
@@ -513,16 +503,19 @@ function MoveButton({
   );
 }
 
-/** The Player's top bar: Back button, title and optional subtitle, and optional right-hand actions. */
+/**
+ * The Player's top bar: Back button, titles once the Player has them, and optional right-hand
+ * actions.
+ */
 function PlayerHeader({
   title,
-  subtitle,
+  subtitle = null,
   onClose,
   className,
   children,
 }: {
-  title: string;
-  subtitle: string | null;
+  title?: string;
+  subtitle?: string | null;
   onClose: () => void;
   className?: string;
   children?: ReactNode;
@@ -545,7 +538,9 @@ function PlayerHeader({
       </button>
 
       <div className="min-w-0 flex-1">
-        <h1 className="truncate font-semibold text-base sm:text-xl">{title}</h1>
+        {title !== undefined && (
+          <h1 className="truncate font-semibold text-base sm:text-xl">{title}</h1>
+        )}
         {subtitle !== null ? <p className="truncate text-sm text-white/70">{subtitle}</p> : null}
       </div>
 
@@ -561,8 +556,8 @@ function PlayerError({
   message,
   onClose,
 }: {
-  title: string;
-  subtitle: string | null;
+  title?: string;
+  subtitle?: string | null;
   message: string;
   onClose: () => void;
 }) {

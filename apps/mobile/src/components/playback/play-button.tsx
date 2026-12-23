@@ -1,5 +1,5 @@
 import {type PlayPress, usePlayPress} from '@watchclub/core/playback/versions';
-import {router} from 'expo-router';
+import {router, useNavigation} from 'expo-router';
 import type {ReactNode} from 'react';
 import {toast} from 'sonner-native';
 
@@ -15,12 +15,19 @@ export function PlayButton({
   mediaId: string;
   render: (press: PlayPress) => ReactNode;
 }) {
+  const navigation = useNavigation();
   const press = usePlayPress(mediaId, {
+    // Unless the User already left: the button's screen stays mounted behind the others, and nothing
+    // opens over the one they moved to
     openPlayer: mediaFileId => {
-      router.push({pathname: '/watch/[mediaFileId]', params: {mediaFileId}});
+      if (navigation.isFocused()) {
+        router.push({pathname: '/watch/[mediaFileId]', params: {mediaFileId}});
+      }
     },
-    chooseVersion: () => {
-      router.push({pathname: '/choose-version/[mediaId]', params: {mediaId}});
+    chooseVersion: pressedMediaId => {
+      if (navigation.isFocused()) {
+        router.push({pathname: '/choose-version/[mediaId]', params: {mediaId: pressedMediaId}});
+      }
     },
     onFailed: message => {
       toast.error(message);

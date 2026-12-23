@@ -27,6 +27,8 @@ export function PlayButton({
 }) {
   const navigate = useNavigate();
   const [isChoosing, setIsChoosing] = useState(false);
+  // The button can move on to another Media behind the pop-up, such as the next Episode's
+  const [pressedMediaId, setPressedMediaId] = useState(mediaId);
   const playRef = useRef<HTMLButtonElement>(null);
 
   const openPlayer = (mediaFileId: string) => {
@@ -34,7 +36,8 @@ export function PlayButton({
   };
   const press = usePlayPress(mediaId, {
     openPlayer,
-    chooseVersion: () => {
+    chooseVersion: chosenMediaId => {
+      setPressedMediaId(chosenMediaId);
       setIsChoosing(true);
     },
     onFailed: message => {
@@ -48,14 +51,18 @@ export function PlayButton({
       <Dialog open={isChoosing} onOpenChange={setIsChoosing}>
         {/* On Play, so that Enter keeps the suggested Version */}
         <DialogContent initialFocus={playRef} className="gap-4">
-          <VersionPicker mediaId={mediaId} playRef={playRef} onPlay={openPlayer} />
+          <VersionPicker mediaId={pressedMediaId} playRef={playRef} onPlay={openPlayer} />
         </DialogContent>
       </Dialog>
     </>
   );
 }
 
-/** The Versions to select from, the suggested one at first, and Play, which plays the selected one. */
+/**
+ * The Versions to select from, the suggested one at first, and Play, which plays the selected one.
+ * They're there as the pop-up opens, with the answer to the press: unlike the mobile app's sheet,
+ * nothing opens it without them.
+ */
 function VersionPicker({
   mediaId,
   playRef,
@@ -66,7 +73,12 @@ function VersionPicker({
   onPlay: (mediaFileId: string) => void;
 }) {
   const {t} = useTranslation('core');
-  const {options = [], selectedId, select, playLabel} = useVersionChoice(mediaId);
+  const choice = useVersionChoice(mediaId);
+  if (choice.status !== 'ready') {
+    return null;
+  }
+
+  const {options, selectedId, select, playLabel} = choice;
 
   return (
     <>
@@ -94,9 +106,7 @@ function VersionPicker({
         emphasis
         className="w-full"
         onClick={() => {
-          if (selectedId !== undefined) {
-            onPlay(selectedId);
-          }
+          onPlay(selectedId);
         }}
       >
         <PlayIcon />

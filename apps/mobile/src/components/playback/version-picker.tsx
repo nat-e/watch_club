@@ -2,6 +2,7 @@ import {useVersionChoice, type VersionOption} from '@watchclub/core/playback/ver
 import {useTranslation} from 'react-i18next';
 import {ActivityIndicator, Pressable, ScrollView, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {StatusScreen} from '@/components/layouts/status-screen';
 import {MainButton} from '@/components/main-button';
 
 /**
@@ -17,15 +18,25 @@ export function VersionPicker({
 }) {
   const {t} = useTranslation('core');
   const insets = useSafeAreaInsets();
-  const {options, selectedId, select, playLabel} = useVersionChoice(mediaId);
+  const choice = useVersionChoice(mediaId);
 
-  if (options === undefined || selectedId === undefined) {
+  if (choice.status === 'loading') {
     return (
       <View className="flex-1 items-center justify-center">
         <ActivityIndicator accessibilityLabel={t($ => $.core.contents.loading)} />
       </View>
     );
   }
+  if (choice.status === 'failed') {
+    return (
+      <StatusScreen
+        description={choice.message}
+        actions={[{label: t($ => $.core.controls.tryAgain), onPress: choice.retry}]}
+      />
+    );
+  }
+
+  const {options, selectedId, select, playLabel} = choice;
   return (
     // As wide as a phone at most, in the middle of a tablet
     <View className="mx-auto w-full max-w-xl flex-1">

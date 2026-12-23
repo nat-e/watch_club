@@ -12,7 +12,6 @@ import {
 client.setConfig({baseUrl: 'https://watchclub.example.com'});
 
 const STREAM: ReadyStream = {
-  status: 'ready',
   url: 'https://watchclub.example.com/api/media-files/file/stream/main.m3u8?token=t',
   mediaFileId: 'file',
   startAt: 0,

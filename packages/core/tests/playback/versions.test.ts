@@ -72,7 +72,7 @@ describe('versionDetails', () => {
       fileName: 'The Paper Comet (2001) - 2160p.mkv',
     });
     const inFrench = versionDetails(IN_4K, 'fr-FR');
-    expect(inFrench.audioLanguages).toBe('anglais, français');
+    expect(inFrench.audioLanguages).toBe('Anglais, français');
     expect(inFrench.size).toMatch(/^48,2\sGo$/);
   });
 

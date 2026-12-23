@@ -49,7 +49,7 @@ export function Player({
   });
   const isSheetGone = useIsSheetGone();
 
-  if (playback.stream.status === 'ready') {
+  if (playback.status === 'ready') {
     return (
       // A new player for each stream, which starts it on its own tracks
       <Stream
@@ -60,19 +60,19 @@ export function Player({
     );
   }
 
-  if (playback.stream.status === 'playingElsewhere') {
+  if (playback.status === 'playingElsewhere') {
     return <PlayingElsewhere />;
   }
 
-  if (playback.stream.status === 'onTv' && isSheetGone) {
+  if (playback.status === 'onTv' && isSheetGone) {
     // Replaces the Player's screen: Back would play here again
     return <Redirect href="/remote" />;
   }
 
   return (
     <View className="flex-1 items-center justify-center bg-black px-group">
-      {playback.stream.status === 'failed' ? (
-        <Text className="text-center text-sm text-white/70">{playback.stream.message}</Text>
+      {playback.status === 'failed' ? (
+        <Text className="text-center text-sm text-white/70">{playback.message}</Text>
       ) : (
         <ActivityIndicator color="white" accessibilityLabel={t($ => $.core.contents.loading)} />
       )}
