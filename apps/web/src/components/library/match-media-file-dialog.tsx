@@ -1,7 +1,7 @@
 import {Radio} from '@base-ui/react/radio';
 import {RadioGroup} from '@base-ui/react/radio-group';
 import type {ContentType, MediaFile, SearchResult} from '@watchclub/api';
-import {episodeCode} from '@watchclub/core/contents/media';
+import {episodeCode} from '@watchclub/core/contents/episode-code';
 import {
   type MatchSearch,
   type MatchToContent,

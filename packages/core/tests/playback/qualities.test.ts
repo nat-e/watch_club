@@ -1,6 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import {
   duplicateQualityIndices,
+  playlistName,
   type QualityLabels,
   type QualityLevel,
   qualityMenu,
@@ -194,5 +195,20 @@ describe('qualityMenu', () => {
       ],
       selectedLabel: 'Original',
     });
+  });
+});
+
+describe('playlistName', () => {
+  it.each([
+    ['/api/media-files/1/stream/audio/track-2.m3u8?token=a/b.m3u8', 'track-2'],
+    ['http://localhost:5000/api/media-files/1/stream/subtitles/track-3.m3u8?token=t', 'track-3'],
+    ['/api/media-files/1/stream/video/track-1/720p.m3u8?token=t', '720p'],
+  ])('reads the track or the Quality that %s plays', (url, name) => {
+    expect(playlistName(url)).toBe(name);
+  });
+
+  it('has none without a playlist, as for no subtitles', () => {
+    expect(playlistName(undefined)).toBeNull();
+    expect(playlistName('/api/media-files/1/stream/audio/track-2/0.m4s')).toBeNull();
   });
 });

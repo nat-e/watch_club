@@ -35,7 +35,7 @@ export function SplitView({
   detail: ReactNode;
 }) {
   return (
-    <div className="@container/split-view flex h-svh flex-col">
+    <div className="@container/split-view flex h-[calc(100svh-var(--tv-bar-height))] flex-col">
       {bar}
       <div className="flex min-h-0 flex-1">
         <nav

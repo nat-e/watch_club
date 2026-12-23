@@ -1,6 +1,8 @@
 //! The tracks a Media File offers in the Player: its Audio Tracks and its Text Track Choices,
 //! which ones it starts with, and how the master playlist names them in the User's Locale.
 
+use std::collections::HashSet;
+
 use icu_locale::{
     LanguageIdentifier,
     names::{
@@ -9,13 +11,14 @@ use icu_locale::{
     },
     subtags::{Language, Region},
 };
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 
-use super::stream_path::StreamId;
 use crate::domain::{
     accounts::preferences::{Locale, TrackLanguage, UserPreferences},
     library::{
         media_files::{SavedAudioTrack, SavedTextTrack, SavedVideo},
-        tracks::{AudioTrack, TextTrack},
+        tracks::{AudioTrack, TextTrack, TrackId},
     },
 };
 
@@ -30,13 +33,14 @@ pub(super) struct PlayerTracks {
     pub(super) audio: Vec<PlayerTrack>,
     /// Its Text Track Choices, by name
     pub(super) subtitles: Vec<PlayerTrack>,
+    /// The ones the Media File starts with, which are marked as the defaults too
+    pub(super) preferred: PlayingTracks,
 }
 
 /// A track one of the Player's menus offers, as the master playlist lists it.
 pub(super) struct PlayerTrack {
-    /// The stream it plays
-    pub(super) stream: StreamId,
-    /// Its name in the User's Locale, such as "French (forced)"
+    pub(super) id: TrackId,
+    /// Its name in the User's Locale, such as "French (forced)". No other track of its menu has it
     pub(super) name: String,
     /// Its language as a BCP 47 tag, such as `pt-BR`, or none when its file leaves it out
     pub(super) language: Option<String>,
@@ -44,43 +48,164 @@ pub(super) struct PlayerTrack {
     pub(super) is_default: bool,
 }
 
+/// The tracks a Media File plays, or starts with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct PlayingTracks {
+    /// Null for a video without sound
+    #[schema(required = true)]
+    pub audio_track_id: Option<TrackId>,
+    /// One of its Text Track Choices, or null without subtitles
+    #[schema(required = true)]
+    pub text_track_id: Option<TrackId>,
+}
+
 /// Returns what the Player offers the User for the Media File: its Audio Tracks, in the file's
 /// order, and its Text Track Choices, in alphabetical order, each named in the User's Locale, with
 /// its Preferred Audio Track and Preferred Text Track marked.
 pub(super) fn player_tracks(video: &SavedVideo, preferences: &UserPreferences) -> PlayerTracks {
     let original_language = video.original_language.as_deref();
+    let preferred = preferred_tracks(video, preferences);
 
-    let preferred_audio =
-        preferred_audio_track(&video.audio_tracks, preferences, original_language);
-    let audio = video
+    let mut audio: Vec<PlayerTrack> = video
         .audio_tracks
         .iter()
         .map(|track| PlayerTrack {
-            stream: StreamId::Audio { track: track.id },
+            id: track.id,
             name: audio_track_name(&track.track, preferences.locale, original_language),
             language: track.track.language.clone(),
-            is_default: preferred_audio.is_some_and(|preferred| preferred.id == track.id),
+            is_default: preferred.audio_track_id == Some(track.id),
         })
         .collect();
+    number_repeated_names(&mut audio);
 
-    let choices = text_track_choices(&video.text_tracks, original_language);
-    let preferred_text = preferred_text_track(
-        &choices,
-        preferences,
-        audio_track_language(preferred_audio.map(|audio| &audio.track), original_language),
-    );
-    let mut subtitles: Vec<PlayerTrack> = choices
+    let mut subtitles: Vec<PlayerTrack> = text_track_choices(&video.text_tracks, original_language)
         .into_iter()
         .map(|track| PlayerTrack {
-            stream: StreamId::Subtitles { track: track.id },
+            id: track.id,
             name: text_track_name(&track.track, preferences.locale),
             language: track.track.language.clone(),
-            is_default: preferred_text.is_some_and(|preferred| preferred.id == track.id),
+            is_default: preferred.text_track_id == Some(track.id),
         })
         .collect();
     subtitles.sort_by(|track, other| track.name.cmp(&other.name));
+    number_repeated_names(&mut subtitles);
 
-    PlayerTracks { audio, subtitles }
+    PlayerTracks {
+        audio,
+        subtitles,
+        preferred,
+    }
+}
+
+/// Numbers the tracks of a menu that share a name, such as "English" then "English 2". HLS asks for
+/// names of their own, and Google's player on TVs merges the tracks that share one.
+fn number_repeated_names(tracks: &mut [PlayerTrack]) {
+    let mut names_taken: HashSet<String> = HashSet::new();
+    for track in tracks {
+        let mut name = track.name.clone();
+        let mut number = 1;
+        while !names_taken.insert(name.clone()) {
+            number += 1;
+            name = format!("{} {number}", track.name);
+        }
+        track.name = name;
+    }
+}
+
+/// Returns the tracks the Media File starts with for the User: its Preferred Audio Track and its
+/// Preferred Text Track.
+pub(super) fn preferred_tracks(video: &SavedVideo, preferences: &UserPreferences) -> PlayingTracks {
+    let original_language = video.original_language.as_deref();
+    let audio = preferred_audio_track(&video.audio_tracks, preferences, original_language);
+    let text = preferred_text_track(
+        &text_track_choices(&video.text_tracks, original_language),
+        preferences,
+        audio_track_language(audio.map(|audio| &audio.track), original_language),
+    );
+
+    PlayingTracks {
+        audio_track_id: audio.map(|audio| audio.id),
+        text_track_id: text.map(|text| text.id),
+    }
+}
+
+/// Returns the tracks the Media File starts with after another one of its Content: in the languages
+/// that one played, with the same kind of subtitles, forced or not, or none. The User's preferred
+/// tracks replace those it lacks.
+pub(super) fn tracks_after(
+    last_video: &SavedVideo,
+    last_tracks: PlayingTracks,
+    video: &SavedVideo,
+    preferences: &UserPreferences,
+) -> PlayingTracks {
+    let original_language = video.original_language.as_deref();
+
+    let audio = last_video
+        .audio_tracks
+        .iter()
+        .find(|saved| Some(saved.id) == last_tracks.audio_track_id)
+        .and_then(|last| audio_track_like(&last.track, &video.audio_tracks, original_language))
+        .or_else(|| preferred_audio_track(&video.audio_tracks, preferences, original_language));
+
+    let choices = text_track_choices(&video.text_tracks, original_language);
+    let text = last_tracks.text_track_id.and_then(|last_text_track_id| {
+        last_video
+            .text_tracks
+            .iter()
+            .find(|saved| saved.id == last_text_track_id)
+            .and_then(|last| text_track_like(&last.track, &choices))
+            .or_else(|| {
+                let audio_language =
+                    audio_track_language(audio.map(|audio| &audio.track), original_language);
+                preferred_text_track(&choices, preferences, audio_language)
+            })
+    });
+
+    PlayingTracks {
+        audio_track_id: audio.map(|audio| audio.id),
+        text_track_id: text.map(|text| text.id),
+    }
+}
+
+/// Returns the Audio Track in the same language as this one of another file, in the same region
+/// when there's one, such as Canadian French.
+fn audio_track_like<'a>(
+    last: &AudioTrack,
+    tracks: &'a [SavedAudioTrack],
+    original_language: Option<&str>,
+) -> Option<&'a SavedAudioTrack> {
+    let language = audio_track_language(Some(last), original_language)?;
+    let choices = dialogue_tracks(tracks);
+
+    let in_the_region = choices
+        .iter()
+        .find(|saved| saved.track.language.as_deref() == Some(language));
+    in_the_region
+        .or_else(|| {
+            choices
+                .iter()
+                .find(|saved| speaks(&saved.track, language, original_language))
+        })
+        .copied()
+}
+
+/// Returns the Text Track Choice of the same kind, forced or not, and in the same language as this
+/// one of another file, in the same region when there's one.
+fn text_track_like<'a>(
+    last: &TextTrack,
+    choices: &[&'a SavedTextTrack],
+) -> Option<&'a SavedTextTrack> {
+    let language = last.language.as_deref()?;
+    let same_kind = || {
+        choices
+            .iter()
+            .filter(|saved| saved.track.is_forced == last.is_forced)
+    };
+
+    let in_the_region = same_kind().find(|saved| saved.track.language.as_deref() == Some(language));
+    in_the_region
+        .or_else(|| same_kind().find(|saved| reads(&saved.track, language)))
+        .copied()
 }
 
 /// Returns the Audio Track a Media File starts with for the User: the one in their Preferred Audio
@@ -100,17 +225,7 @@ fn preferred_audio_track<'a>(
         .map(TrackLanguage::code)
         .or(original_language);
 
-    // A commentary or an audio description only plays when the file holds nothing else
-    let dialogue: Vec<&SavedAudioTrack> = tracks
-        .iter()
-        .filter(|saved| !saved.track.is_commentary && !saved.track.is_audio_description)
-        .collect();
-    let choices = if dialogue.is_empty() {
-        tracks.iter().collect()
-    } else {
-        dialogue
-    };
-
+    let choices = dialogue_tracks(tracks);
     let in_language = |language: &str| {
         choices
             .iter()
@@ -122,6 +237,20 @@ fn preferred_audio_track<'a>(
         .or_else(|| original_language.and_then(in_language))
         .or_else(|| choices.iter().find(|saved| saved.track.is_default).copied())
         .or_else(|| choices.first().copied())
+}
+
+/// Returns the Audio Tracks a Media File can start with: a commentary or an audio description only
+/// when it holds nothing else.
+fn dialogue_tracks(tracks: &[SavedAudioTrack]) -> Vec<&SavedAudioTrack> {
+    let dialogue: Vec<&SavedAudioTrack> = tracks
+        .iter()
+        .filter(|saved| !saved.track.is_commentary && !saved.track.is_audio_description)
+        .collect();
+    if dialogue.is_empty() {
+        tracks.iter().collect()
+    } else {
+        dialogue
+    }
 }
 
 /// Returns whether the Audio Track is in this language, whatever their regions: a track whose
@@ -763,6 +892,112 @@ mod tests {
         let preferred = default_subtitles(&film, &preferences);
 
         assert_eq!(preferred.as_deref(), Some("English (forced)"));
+    }
+
+    #[test]
+    fn numbers_the_tracks_that_share_a_name() {
+        let mut film = video(Vec::new(), "en");
+        film.audio_tracks = vec![
+            track(1, Some("en")),
+            track(2, Some("en")),
+            track(3, Some("fr")),
+            track(4, Some("en")),
+        ];
+
+        let tracks = player_tracks(&film, &preferences(AudioLanguage::Original));
+
+        let names: Vec<_> = tracks.audio.iter().map(|track| &track.name).collect();
+        assert_eq!(names, ["English", "English 2", "French", "English 3"]);
+    }
+
+    /// An Episode with French, Canadian French and English audio, and these Text Tracks. Its
+    /// tracks' IDs start at `first_id`, as each file has its own.
+    fn episode(first_id: u128, languages: &[&str], text_tracks: &[(&str, bool)]) -> SavedVideo {
+        let id = |index: usize| TrackId::new(Uuid::from_u128(first_id + index as u128));
+        let mut film = video(Vec::new(), "en");
+        film.audio_tracks = languages
+            .iter()
+            .enumerate()
+            .map(|(index, language)| SavedAudioTrack {
+                id: id(index),
+                ..track(1, Some(language))
+            })
+            .collect();
+        film.text_tracks = text_tracks
+            .iter()
+            .enumerate()
+            .map(|(index, (language, is_forced))| {
+                let mut saved = text_track(1, language);
+                saved.id = id(100 + index);
+                saved.track.is_forced = *is_forced;
+                saved
+            })
+            .collect();
+        film
+    }
+
+    /// The languages the second Episode starts in after the first one, which played its tracks at
+    /// these places, with whether its subtitles are forced.
+    fn languages_after(
+        first: &SavedVideo,
+        audio: usize,
+        text: Option<usize>,
+        second: &SavedVideo,
+        preferences: &UserPreferences,
+    ) -> (Option<String>, Option<(String, bool)>) {
+        let last_tracks = PlayingTracks {
+            audio_track_id: Some(first.audio_tracks[audio].id),
+            text_track_id: text.map(|index| first.text_tracks[index].id),
+        };
+        let tracks = tracks_after(first, last_tracks, second, preferences);
+
+        let audio = second
+            .audio_tracks
+            .iter()
+            .find(|saved| Some(saved.id) == tracks.audio_track_id)
+            .and_then(|saved| saved.track.language.clone());
+        let text = second
+            .text_tracks
+            .iter()
+            .find(|saved| Some(saved.id) == tracks.text_track_id)
+            .and_then(|saved| Some((saved.track.language.clone()?, saved.track.is_forced)));
+        (audio, text)
+    }
+
+    #[test]
+    fn goes_on_in_the_languages_of_the_last_file() {
+        let first = episode(1, &["en", "fr-CA"], &[("fr", false), ("fr", true)]);
+        let second = episode(
+            1000,
+            &["en", "fr-FR", "fr-CA"],
+            &[("en", false), ("fr", true), ("fr", false)],
+        );
+        let preferences = subtitle_preferences(Some(TrackLanguage::En), &[]);
+        let after = |text| languages_after(&first, 1, text, &second, &preferences);
+
+        let audio = Some("fr-CA".to_owned());
+        assert_eq!(
+            after(Some(0)),
+            (audio.clone(), Some(("fr".to_owned(), false)))
+        );
+        assert_eq!(
+            after(Some(1)),
+            (audio.clone(), Some(("fr".to_owned(), true)))
+        );
+        // Turned off, whatever the User prefers
+        assert_eq!(after(None), (audio, None));
+    }
+
+    #[test]
+    fn goes_on_in_the_preferred_languages_when_a_file_lacks_the_last_ones() {
+        let first = episode(1, &["fr"], &[("fr", false)]);
+        let second = episode(1000, &["de", "en"], &[("en", false)]);
+        let preferences = subtitle_preferences(Some(TrackLanguage::En), &[]);
+
+        assert_eq!(
+            languages_after(&first, 0, Some(0), &second, &preferences),
+            (Some("en".to_owned()), Some(("en".to_owned(), false))),
+        );
     }
 
     #[test]

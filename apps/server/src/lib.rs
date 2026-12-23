@@ -42,6 +42,8 @@ pub struct AppContext {
     pub http_client: api_client::HttpClient,
     /// The changes the domains publish, which the apps' streams read
     pub changes: changes::Changes,
+    /// The TVs that play the Users' Playback Sessions, which their Remotes control
+    pub connected_tvs: domain::playback_sessions::ConnectedTvs,
 }
 
 impl AppContext {
@@ -75,6 +77,7 @@ impl AppContext {
             streams,
             http_client,
             changes: changes::Changes::new(shutdown),
+            connected_tvs: domain::playback_sessions::ConnectedTvs::default(),
         })
     }
 }

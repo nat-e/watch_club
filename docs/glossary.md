@@ -284,14 +284,36 @@ The **Text Track** a **Media File** starts with, from its **User**'s **User Pref
 What a **User** is watching now, and the **Screen** it plays on. It belongs to the **User**, not to a device.
 
 **Screen**:
-Where a **Playback Session** plays: a **Player**, for as long as it stays open.
+Where a **Playback Session** plays: a **Player**, for as long as it stays open, or a **TV**.
+
+**TV**:
+A television with Google Cast, such as one with a Chromecast, that plays a **User**'s **Media** in place of their **Player**.
+
+**Cast**:
+A **User** moves their **Playback Session** from the **Player** to a **TV**, which goes on from the same position.
+
+**Remote**:
+The WatchClub interface where a **User** controls what their **TV** plays, from any of their devices.
+
+**Up next**:
+The **Media Files** that play after the one on the **TV**, which the **Remote** lists.
+
+**Stop Casting**:
+A **User** ends the **Playback Session** that plays on their **TV**.
 
 ### Rules
 
 - A **User** has at most one **Playback Session**, which plays on one **Screen** at a time. Only they see it
-- **Play** makes the **Player** the **Screen** of the **User**'s **Playback Session**. It stays the same **Screen** when it moves to another **Media File** or **Media**
+- **Play** makes the **Player** the **Screen** of the **User**'s **Playback Session**. It stays the same **Screen** when it moves to another **Media File** or **Media**. While a **TV** is the **Screen**, **Play** plays on the **TV** instead, and changes nothing when the **TV** already plays that **Media**
 - A **Player** that is no longer the **Screen** stops, and tells the **User** that they're watching somewhere else. It never takes the **Playback Session** back by itself: the **User** has to **Play** again
 - Only the **Screen** saves the **User**'s **Watch Progress**
+- A **User** can **Cast** from the **Player** in Chrome. Until the **TV** takes over, within 30 seconds, the **Player** stays the **Screen**
+- A **Cast** keeps the position, the audio, the subtitles and the **Quality** of the **Player**
+- The **TV** plays on its own: the device that cast can close WatchClub. Signing out on that device stops the **TV**
+- A **TV** that loses its connection can come back for 2 minutes. Meanwhile, the **Remote** shows nothing, and **Play** in a **Player** takes the **Playback Session**
+- When a **Media File** ends, the **TV** plays the first one of **Up next**, as the **Player** would: another **Media File** of the same **Media**, then the next **TV Show Episodes**, up to the first one missing from the **Library**. When there's none, the **Playback Session** ends
+- On a **TV**, the next **Media File** of the same **Content** keeps the language of the audio and the subtitles, or no subtitles. Another **Content**, and a **Media File** without that language, start with the **Preferred Audio Track** and the **Preferred Text Track**. The **Quality** stays for all of them, and a **Media File** without it plays in Auto
+- The **Remote** offers the **Media File**'s **Audio Tracks**, **Text Track Choices** and **Qualities**, leaving out an **Original** that **TVs** may not play
 
 ## Watch Progress
 

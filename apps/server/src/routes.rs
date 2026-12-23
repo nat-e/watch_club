@@ -19,6 +19,7 @@ mod playlists;
 mod requests;
 mod search;
 mod sources;
+mod tv;
 mod users;
 mod watch_progress;
 
@@ -59,6 +60,7 @@ pub(crate) fn routes() -> OpenApiRouter<AppContext> {
         .merge(playlists::routes())
         .merge(requests::routes())
         .merge(sources::routes())
+        .merge(tv::routes())
         .merge(watch_progress::routes())
         // Unknown API paths aren't found, rather than showing the web app
         .fallback(unknown_endpoint);

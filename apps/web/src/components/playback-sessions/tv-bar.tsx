@@ -1,0 +1,73 @@
+import {Link, useMatchRoute} from '@tanstack/react-router';
+import {useRemote} from '@watchclub/core/playback-sessions/remote';
+import {CastIcon} from 'lucide-react';
+import {useTranslation} from 'react-i18next';
+import {toast} from 'sonner';
+import {SeekBar, TransportButtons, VideoPicture} from '@/components/playback-sessions/tv-controls';
+
+/**
+ * The bar docked at the bottom of every page while the User is on a TV, but the Remote, which it
+ * opens.
+ */
+export function TvBar() {
+  const matchRoute = useMatchRoute();
+  const isOnRemote = matchRoute({to: '/remote'}) !== false;
+  return isOnRemote ? null : <NowPlayingBar />;
+}
+
+/**
+ * The TV bar itself, unless the User isn't on a TV. It has a progress line and Play or Pause, then
+ * all the main controls once it's wide.
+ *
+ * The page and the toasts stay above it with `--tv-bar-height`, which `index.css` sets.
+ */
+function NowPlayingBar() {
+  const {t} = useTranslation('core');
+  const remote = useRemote(message => {
+    toast.error(message);
+  });
+  if (remote === null) {
+    return null;
+  }
+
+  const {tvName, isPaused, titles, image, positionSeconds, durationSeconds} = remote;
+  return (
+    <section
+      data-tv-bar=""
+      aria-label={t($ => $.core.remote.nowPlaying)}
+      className="@container sticky bottom-0 z-20 mt-auto h-(--tv-bar-height) shrink-0 border-t border-border-subtle bg-popover"
+    >
+      <div className="relative flex h-full items-center gap-group px-related @3xl:grid @3xl:grid-cols-[1fr_var(--container-md)_1fr] @3xl:px-page">
+        {/* The whole bar opens the Remote, but its controls */}
+        <Link
+          to="/remote"
+          className="flex min-w-0 flex-1 items-center gap-related rounded-control after:absolute after:inset-0"
+        >
+          <VideoPicture image={image} width={72} className="w-18 rounded-sm" />
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate text-sm font-semibold">{titles.oneLine}</span>
+            <span className="flex min-w-0 items-center gap-tight text-xs text-muted-foreground">
+              <CastIcon className="size-icon-sm shrink-0" />
+              <span className="truncate">
+                {isPaused ? t($ => $.core.remote.pausedOnTv, {tv: tvName}) : tvName}
+              </span>
+            </span>
+            <span className="sr-only">{t($ => $.core.remote.open)}</span>
+          </span>
+        </Link>
+        <span aria-hidden="true" className="absolute inset-x-0 top-0 h-0.5 bg-border @3xl:hidden">
+          <span
+            className="block h-full bg-primary"
+            style={{width: `${(positionSeconds / durationSeconds) * 100}%`}}
+          />
+        </span>
+        <div className="z-1 flex flex-col">
+          <div className="flex items-center justify-center gap-related">
+            <TransportButtons remote={remote} size="default" skipClassName="@max-3xl:hidden" />
+          </div>
+          <SeekBar remote={remote} layout="inline" className="@max-3xl:hidden" />
+        </div>
+      </div>
+    </section>
+  );
+}

@@ -7,6 +7,7 @@ pub mod fake_hardcover;
 pub mod fake_servarr;
 pub mod fake_sportarr;
 pub mod fake_tmdb;
+mod fake_tv;
 pub mod videos;
 
 use std::{
@@ -37,6 +38,7 @@ use watch_club::{
         conversations::{self, ConversationId, MessageText},
         library::media_files::MediaFileId,
         playback::Streams,
+        playback_sessions::ConnectedTvs,
         sources::{
             self, SourceId,
             servarr::{CommonServarrConfiguration, QualityProfile, ServarrAppKind},
@@ -52,6 +54,7 @@ pub use self::{
     fake_servarr::FakeServarr,
     fake_sportarr::FakeSportarr,
     fake_tmdb::FakeTmdb,
+    fake_tv::{FakeTv, TvServer},
 };
 
 /// Every test User's password
@@ -128,6 +131,7 @@ pub async fn app_context_with(db: &Pool, metadata_providers: MetadataProviders) 
         streams: streams(db).await,
         http_client: http_client(),
         changes: Changes::new(CancellationToken::new()),
+        connected_tvs: ConnectedTvs::default(),
     }
 }
 
@@ -451,6 +455,58 @@ pub async fn create_ebook_file(db: &Pool, source_id: SourceId, path: &str) -> Me
     .fetch_one(db)
     .await
     .unwrap()
+}
+
+/// Saves the tracks of the Media File: an H.264 video of this height, which plays at 5 Mbit/s, and
+/// Audio Tracks and Text Tracks in these languages.
+pub async fn create_tracks(
+    db: &Pool,
+    media_file_id: MediaFileId,
+    height: i32,
+    audio_languages: &[&str],
+    text_languages: &[&str],
+) {
+    let owned =
+        |languages: &[&str]| -> Vec<String> { languages.iter().map(ToString::to_string).collect() };
+    sqlx::query!(
+        r#"
+        WITH video AS (
+            INSERT INTO video_tracks (
+                media_file_id, stream_index, codec, profile, level, width, height, frame_rate,
+                bit_rate, bit_depth, is_default
+            )
+            VALUES ($1, 0, 'h264', 'High', 40, $2 * 16 / 9, $2, 24, 4000000, 8, true)
+        ),
+        audio AS (
+            INSERT INTO audio_tracks (
+                media_file_id, stream_index, codec, language, channels, is_default, is_commentary,
+                is_audio_description
+            )
+            SELECT $1, number, 'aac', language, 2, number = 1, false, false
+            FROM unnest($3::text[]) WITH ORDINALITY AS a (language, number)
+        ),
+        -- Its Keyframes are at 0 and 6 seconds: the bytes between them, then those of the rest
+        bytes AS (
+            UPDATE media_files
+            SET keyframe_bytes = ARRAY[
+                5000000 / 8 * 6, (5000000 / 8 * (extract(epoch FROM duration) - 6))::bigint
+            ]
+            WHERE id = $1
+        )
+        INSERT INTO text_tracks (
+            media_file_id, stream_index, codec, language, is_default, is_forced, is_sdh
+        )
+        SELECT $1, 100 + number, 'subrip', language, false, false, false
+        FROM unnest($4::text[]) WITH ORDINALITY AS t (language, number)
+        "#,
+        media_file_id as MediaFileId,
+        height,
+        &owned(audio_languages),
+        &owned(text_languages),
+    )
+    .execute(db)
+    .await
+    .unwrap();
 }
 
 /// Makes the Media File hold the Part with this number of the Media, which it creates unless it

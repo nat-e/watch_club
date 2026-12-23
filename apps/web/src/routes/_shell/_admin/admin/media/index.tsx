@@ -102,7 +102,7 @@ function MediaBrowser() {
         <section
           aria-label={t($ => $.web.mediaBrowser.details)}
           className={cn(
-            'min-w-0 flex-2 rounded-card border bg-card shadow-card xl:sticky xl:top-20 xl:max-h-[calc(100dvh-6rem)] xl:max-w-160 xl:min-w-96 xl:overflow-y-auto',
+            'min-w-0 flex-2 rounded-card border bg-card shadow-card xl:sticky xl:top-20 xl:max-h-[calc(100dvh-6rem-var(--tv-bar-height))] xl:max-w-160 xl:min-w-96 xl:overflow-y-auto',
             !selected && 'max-xl:hidden',
           )}
         >

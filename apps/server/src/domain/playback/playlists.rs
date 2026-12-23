@@ -45,7 +45,10 @@ pub(super) fn master_playlist(
             "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"{AUDIO_GROUP}\",{},CHANNELS=\"{}\",URI=\"{}\"",
             track_attributes(track),
             audio::CHANNELS,
-            url(&track.stream.playlist_path(), stream_token),
+            url(
+                &StreamId::Audio { track: track.id }.playlist_path(),
+                stream_token
+            ),
         );
     }
 
@@ -54,7 +57,10 @@ pub(super) fn master_playlist(
             playlist,
             "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"{SUBTITLES_GROUP}\",{},URI=\"{}\"",
             track_attributes(track),
-            url(&track.stream.playlist_path(), stream_token),
+            url(
+                &StreamId::Subtitles { track: track.id }.playlist_path(),
+                stream_token
+            ),
         );
     }
 

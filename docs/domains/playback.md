@@ -1,6 +1,6 @@
 # Playback
 
-Playback says what the Player plays for a Media, and streams its Media Files in HLS: it makes their playlists from the tracks and Keyframes the [Library](library.md) saved, and ffmpeg makes their segments from the files while someone watches. The [glossary](../glossary.md#playback) has its terms and rules, and [the Player](../playback/player.md) and [Streaming](../playback/streaming.md) describe both for Users and hosts.
+Playback says what the Player or a TV plays for a Media, and streams its Media Files in HLS: it makes their playlists from the tracks and Keyframes the [Library](library.md) saved, and ffmpeg makes their segments from the files while someone watches. The [glossary](../glossary.md#playback) has its terms and rules, and [the Player](../playback/player.md) and [Streaming](../playback/streaming.md) describe both for Users and hosts.
 
 ## Play a Movie
 
@@ -30,6 +30,8 @@ sequenceDiagram
 ## Play a TV Show, then move through its Episodes
 
 Play on a TV Show opens the Episode the User watches next, which its play state names. What the Player plays then holds the Episodes around it: the one before it, and the next one the Media Files playing don't hold, so that after a file of Episodes 1 and 2 comes Episode 3. When a released one is missing from the Library, the answer says so, and the Player stops before it rather than skip it. The Player streams the next Media File from what it already has, and plays an Episode as it did the first one.
+
+A TV gets one Media File at a time, so the server reads the same answer for it, one Media after the other, to list what [plays next](playback-sessions.md#control-the-tv). It also picks the tracks each file starts with: those in the languages of the last one, in the same Content, else the User's preferred ones. A TV's master playlist leaves out the Qualities whose codecs it can't name, which Google's player would take for H.264, and lists the one the User picked alone, as that player can't be told to switch.
 
 ```mermaid
 sequenceDiagram

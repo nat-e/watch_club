@@ -15,7 +15,7 @@ import {StatusScreen} from '@/components/layouts/status-screen';
  * The Player, where a User watches a Media from where they stopped: the video with the phone's or
  * the TV's own controls, which hold its audio and subtitle menus. When an error stops it, it
  * reloads the stream once from where it stopped, then shows the error. Once the User plays in
- * another Player, it stops and says so.
+ * another Player or on a TV, it stops and says so.
  */
 export function Player({
   mediaId,
@@ -42,7 +42,8 @@ export function Player({
     );
   }
 
-  if (playback.stream.status === 'playingElsewhere') {
+  // The mobile app has no Remote yet: what the User plays while they're on a TV plays there
+  if (playback.stream.status === 'playingElsewhere' || playback.stream.status === 'onTv') {
     return <PlayingElsewhere />;
   }
 

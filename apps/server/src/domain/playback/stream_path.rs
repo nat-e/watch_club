@@ -257,7 +257,7 @@ impl StreamFileKind {
 
 impl QualityName {
     /// Reads a Quality's name, such as `original` or `720p`.
-    fn parse(name: &str) -> Option<Self> {
+    pub(super) fn parse(name: &str) -> Option<Self> {
         if name == "original" {
             return Some(Self::Original);
         }

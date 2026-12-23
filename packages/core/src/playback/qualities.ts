@@ -1,6 +1,7 @@
 /**
- * Video Qualities in the web Player: dropping redundant re-encoded copies when the browser has
- * verified the Original's codec, and building the ordered, labeled Quality menu.
+ * The tracks and Qualities that hls.js plays in the web Player, by the URLs of its playlists: naming them,
+ * dropping redundant re-encoded copies when the browser has verified the Original's codec, and
+ * building the ordered, labeled Quality menu.
  */
 
 /** A video level from the HLS master playlist, for deduplicating re-encoded copies. */
@@ -137,19 +138,19 @@ export function qualityMenu(
   return {options, selectedLabel};
 }
 
-/**
- * Returns whether a media playlist URL is the file's Original Quality. WatchClub's master playlist
- * always serves the Original at `…/original.m3u8` (with a `?token=…` query string).
- */
+/** Returns whether a media playlist URL is the file's Original Quality. */
 function isOriginalQualityUrl(url?: string): boolean {
-  if (url === undefined) {
-    return false;
-  }
-  try {
-    return new URL(url, 'http://watchclub.local').pathname.endsWith('/original.m3u8');
-  } catch {
-    return false;
-  }
+  return playlistName(url) === 'original';
+}
+
+/**
+ * Returns what a media playlist plays, from its URL, which WatchClub's master playlist ends with it:
+ * a track's ID for `…/audio/{track}.m3u8?token=…` and for `…/subtitles/{track}.m3u8?token=…`, and a
+ * Quality's name for `…/video/{track}/720p.m3u8?token=…`. Null without a URL.
+ */
+export function playlistName(url?: string): string | null {
+  const path = url?.split('?')[0];
+  return path?.match(/([^/]+)\.m3u8$/)?.[1] ?? null;
 }
 
 function formatLevelLabel(level: QualityLevel, labels: QualityLabels): string {

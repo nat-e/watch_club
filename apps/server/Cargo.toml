@@ -39,7 +39,8 @@ required-features = ["dev-seed"]
 [dependencies]
 aes-gcm = "0.11.1"
 anyhow = "1.0.104"
-axum = { version = "0.8.9", features = ["macros"] }
+# `ws` is the socket of TVs
+axum = { version = "0.8.9", features = ["macros", "ws"] }
 axum-extra = { version = "0.12.6", features = ["cookie", "query", "typed-header"] }
 base64 = "0.23.1"
 croner = { version = "4.0.3", default-features = false, features = ["jiff"] }
@@ -93,8 +94,9 @@ time = { version = "0.3.55", default-features = false }
 # `process` runs ffprobe, which reads videos
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "sync", "net", "fs", "signal", "time", "process"] }
 tokio-util = "0.7.20"
-# `catch-panic` answers a panicking handler with a 500, as any internal error
-tower-http = { version = "0.7.1", features = ["catch-panic", "trace"] }
+# `catch-panic` answers a panicking handler with a 500, as any internal error. `cors` lets TVs read
+# the streams
+tower-http = { version = "0.7.1", features = ["catch-panic", "cors", "trace"] }
 tracing = "0.1.44"
 tracing-opentelemetry = { version = "0.34.0", default-features = false }
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
@@ -102,7 +104,7 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
 unicode-normalization = "0.1.26"
 utoipa = { version = "6.0.0", features = ["uuid"] }
 utoipa-axum = "0.3.0"
-uuid = { version = "1.29.2", features = ["serde"] }
+uuid = { version = "1.29.2", features = ["serde", "v4"] }
 # Walks a Filesystem Source's folder, where imports look for videos
 walkdir = "2.5.1"
 
@@ -110,6 +112,10 @@ walkdir = "2.5.1"
 http-body-util = "0.1.5"
 # The folders of files that the tests of imports read
 tempfile = "3.27.0"
+# `test-util` skips the time a test would wait for
+tokio = { version = "1.54.1", features = ["test-util"] }
+# Stands in for a TV, at the version axum uses
+tokio-tungstenite = "0.29.0"
 tower = { version = "0.5.3", features = ["util"] }
 watch_club_test_macros = { path = "test-macros" }
 # Stands in for TMDB and Hardcover

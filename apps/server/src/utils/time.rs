@@ -1,8 +1,22 @@
 //! Conversions between units of time.
 
+use std::time::Duration;
+
+use serde::{Deserialize, Deserializer, de::Error as _};
+
 /// Returns a duration in minutes in seconds, or `i32::MAX` for one too long to fit.
 pub(crate) fn minutes_to_seconds(minutes: i32) -> i32 {
     minutes.saturating_mul(60)
+}
+
+/// Reads a number of seconds, such as a position in a video, and refuses a negative or an endless
+/// one. For serde's `deserialize_with`.
+pub(crate) fn deserialize_seconds<'de, D>(deserializer: D) -> Result<Duration, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let seconds = f64::deserialize(deserializer)?;
+    Duration::try_from_secs_f64(seconds).map_err(D::Error::custom)
 }
 
 #[cfg(test)]

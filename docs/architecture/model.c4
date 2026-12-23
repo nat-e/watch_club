@@ -32,6 +32,16 @@ model {
       link ../../apps/mobile 'Code'
     }
 
+    tv = container 'TV' {
+      technology 'Google Cast Web Receiver'
+      description 'Plays what a User casts. A receiver page that every Instance shares runs the code of the one that casts'
+      style {
+        shape browser
+      }
+      link ../../apps/web/src/tv 'Code'
+      link ../../cast_receiver 'Receiver page'
+    }
+
     server = container 'Server' {
       technology 'Rust, axum'
       description 'API and background jobs'
@@ -39,8 +49,8 @@ model {
       link ../../apps/server 'Code'
 
       api = component 'API' {
-        technology 'axum, utoipa, server-sent events'
-        description 'JSON API for the clients, described in OpenAPI, and the changes stream they listen to'
+        technology 'axum, utoipa, server-sent events, WebSocket'
+        description 'JSON API for the clients, described in OpenAPI, the changes stream they listen to, and the socket of TVs'
         link ../../apps/server/src/routes.rs 'Code'
       }
 
@@ -134,6 +144,15 @@ model {
     description 'Reloads what a change names, while the app is open'
   }
 
+  watchclub.web -> watchclub.tv 'casts to' {
+    technology 'Google Cast'
+    description 'Hands it the address of the Instance and a token'
+  }
+  watchclub.tv -> watchclub.server.api 'gets what to play from, and reports to' {
+    technology 'WebSocket, HLS over HTTP'
+    description 'TV token on the socket, stream tokens for the video'
+  }
+
   watchclub.server.api -> watchclub.server.domains 'calls use cases'
   watchclub.server.jobs -> watchclub.server.domains 'calls use cases'
   watchclub.server.jobs -> watchclub.database 'queues and runs jobs' {
@@ -147,6 +166,9 @@ model {
     technology 'HTTPS'
   }
   watchclub.mobile -> metadataProviders 'downloads posters and pictures' {
+    technology 'HTTPS'
+  }
+  watchclub.tv -> metadataProviders 'downloads the picture of what it plays' {
     technology 'HTTPS'
   }
 

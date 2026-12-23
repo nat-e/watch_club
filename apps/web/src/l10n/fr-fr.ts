@@ -132,16 +132,7 @@ export default {
     usernameTooShort: "Le nom d'utilisateur doit contenir au moins {{min}} caractères",
   },
   player: {
-    audio: 'Audio',
-    auto: 'Auto',
-    autoWithHeight: 'Auto ({{height}}p)',
-    original: 'Original',
-    originalWithHeight: 'Original ({{height}}p)',
     playTarget: 'Lire {{name}}',
-    quality: 'Qualité',
-    settings: 'Paramètres',
-    subtitles: 'Sous-titres',
-    subtitlesOff: 'Désactivés',
   },
   playlists: {
     backToPlaylists: 'Retour à Playlists',

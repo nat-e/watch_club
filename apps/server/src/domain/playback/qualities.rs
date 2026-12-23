@@ -170,6 +170,18 @@ pub(super) fn qualities(video: &SavedVideo) -> Vec<Quality> {
     qualities
 }
 
+/// Returns the Qualities of the Media File's video that a TV is offered: those whose codecs the master
+/// playlist names. Without them, Google's player takes a video for H.264, and fails on an HEVC or an
+/// AV1 one.
+pub(super) fn qualities_for_tv(video: &SavedVideo) -> Vec<Quality> {
+    let mut qualities = qualities(video);
+    // Only an H.264 Original can be alone: Google's player is then right about it
+    if qualities.iter().any(|quality| quality.codecs.is_some()) {
+        qualities.retain(|quality| quality.codecs.is_some());
+    }
+    qualities
+}
+
 /// Returns what a Quality at this height takes of the bit rate the video takes in H.264 at the
 /// Original's height: its share of the pixels, which the heights give, since every Quality keeps
 /// the Original's shape.
@@ -551,6 +563,21 @@ mod tests {
 
         assert_eq!(qualities[0].name, QualityName::Original);
         assert_eq!(qualities[0].codecs, None);
+    }
+
+    #[test]
+    fn offers_a_tv_the_qualities_whose_codecs_it_names() {
+        let av1 = video("av1", Some("Main"), 720);
+        let hevc = video("hevc", Some("Main"), 720);
+        // An H.264 one that no lower Quality goes below
+        let small = video("h264", Some("High 4:2:2"), 480);
+
+        assert_eq!(
+            names(&qualities_for_tv(&av1)),
+            [QualityName::Height(720), QualityName::Height(480)]
+        );
+        assert_eq!(names(&qualities_for_tv(&hevc))[0], QualityName::Original);
+        assert_eq!(names(&qualities_for_tv(&small)), [QualityName::Original]);
     }
 
     #[test]

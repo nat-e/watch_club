@@ -1,6 +1,6 @@
 /**
  * The Playback Session: what the User is watching now, on one Screen at a time. Each Player plays
- * through it, and stops once the User plays in another one.
+ * through it, and stops once the User plays in another one, or on a TV.
  */
 import {
   mutationOptions,
@@ -33,6 +33,24 @@ export const playbackSessionQuery = queryOptions({
   staleTime: Number.POSITIVE_INFINITY,
 });
 
+/**
+ * The query of what the TV that the User is on plays, or null while they aren't on one. Every Play
+ * button reads it.
+ */
+export const tvPlaybackQuery = queryOptions({
+  ...playbackSessionQuery,
+  select: session => session?.tv ?? null,
+});
+
+/** Returns whether the User is on a TV, where Play then plays. */
+export function useIsOnTv(): boolean {
+  const {data: isOnTv} = useQuery({
+    ...playbackSessionQuery,
+    select: session => session !== null && session.tv !== null,
+  });
+  return isOnTv ?? false;
+}
+
 /** Reloads the User's Playback Session. */
 export async function reloadPlaybackSession(queryClient: QueryClient): Promise<void> {
   await queryClient.invalidateQueries({queryKey: playbackSessionQuery.queryKey});
@@ -47,12 +65,17 @@ export const playMediaMutation = mutationOptions({
   // Fails at once when the device is offline, rather than play once it's back
   networkMode: 'always',
   // TanStack Query runs it before the mutation succeeds, so the Player never finds an answer from
-  // before it played, whether it's in the cache or on its way
-  onSuccess: async (_playback, {body}, _onMutateResult, {client}) => {
+  // before it played, whether it's in the cache or on its way, and the Remote opens on the TV
+  onSuccess: async ({screen}, {body}, _onMutateResult, {client}) => {
     const {queryKey} = playbackSessionQuery;
-    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-    const inThisPlayer: PlaybackSession = {screen_id: body.screen_id};
     await client.cancelQueries({queryKey});
+    if (screen === 'tv') {
+      await reloadPlaybackSession(client);
+      return;
+    }
+
+    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+    const inThisPlayer: PlaybackSession = {screen_id: body.screen_id, tv: null};
     client.setQueryData(queryKey, inThisPlayer);
     // The User may have played elsewhere since, and the changes stream already said so
     void reloadPlaybackSession(client);
@@ -69,12 +92,15 @@ export type PlayedMedia =
       /** The Player's own ID, which it reports the position with */
       screenId: string;
     }
+  /** The User is on a TV, which plays the Media, or that this Player cast to */
+  | {status: 'onTv'}
   /** The User played in another Player since, so this one stops */
   | {status: 'playingElsewhere'};
 
 /**
- * Plays the Media in this Player, and returns what became of it. The Player stays the same Screen
- * for as long as the calling component is mounted, whichever Media it moves to.
+ * Plays the Media in this Player, or on the TV the User is on, and returns what became of it. The
+ * Player stays the same Screen for as long as the calling component is mounted, whichever Media it
+ * moves to.
  *
  * Playing takes the Playback Session from the User's other Player. It's then a mutation, sent once
  * for each Media, and never again by itself: a Player that lost the session would take it back when
@@ -99,6 +125,9 @@ export function usePlayMedia(mediaId: string): PlayedMedia {
   }
   if (!hasPlayed) {
     return {status: 'loading'};
+  }
+  if (play.data.screen === 'tv' || session?.tv) {
+    return {status: 'onTv'};
   }
   if (session?.screen_id !== screenId) {
     return {status: 'playingElsewhere'};

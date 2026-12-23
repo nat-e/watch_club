@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH video AS (\n            INSERT INTO video_tracks (\n                media_file_id, stream_index, codec, profile, level, width, height, frame_rate,\n                bit_rate, bit_depth, is_default\n            )\n            VALUES ($1, 0, 'h264', 'High', 40, $2 * 16 / 9, $2, 24, 4000000, 8, true)\n        ),\n        audio AS (\n            INSERT INTO audio_tracks (\n                media_file_id, stream_index, codec, language, channels, is_default, is_commentary,\n                is_audio_description\n            )\n            SELECT $1, number, 'aac', language, 2, number = 1, false, false\n            FROM unnest($3::text[]) WITH ORDINALITY AS a (language, number)\n        ),\n        -- Its Keyframes are at 0 and 6 seconds: the bytes between them, then those of the rest\n        bytes AS (\n            UPDATE media_files\n            SET keyframe_bytes = ARRAY[\n                5000000 / 8 * 6, (5000000 / 8 * (extract(epoch FROM duration) - 6))::bigint\n            ]\n            WHERE id = $1\n        )\n        INSERT INTO text_tracks (\n            media_file_id, stream_index, codec, language, is_default, is_forced, is_sdh\n        )\n        SELECT $1, 100 + number, 'subrip', language, false, false, false\n        FROM unnest($4::text[]) WITH ORDINALITY AS t (language, number)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "df24f50b5ca4dee73306131809abc7d29a889e2d99f3c30163d953b5f1a98f74"
+}

@@ -47,14 +47,18 @@ interface PlayerMenu {
 /**
  * The right-hand controls of the Player's top bar: Quality (when more than one exists), Audio,
  * and Subtitles menus on wide screens (greyed out when a track menu has no tracks), Mute on
- * pointer devices, Fullscreen, and a Settings menu folding those menus into submenus on narrow
- * screens.
+ * pointer devices, casting where the browser can, Fullscreen, and a Settings menu folding those
+ * menus into submenus on narrow screens.
  */
 export function PlayerTopBarActions({
   renditionUrlsById,
+  onCast,
 }: {
   renditionUrlsById: ReadonlyMap<string, string>;
+  /** Casts to a TV, or null where this browser can't */
+  onCast: (() => void) | null;
 }) {
+  const {t} = useTranslation('core');
   const menus = usePlayerMenus(renditionUrlsById);
 
   return (
@@ -70,6 +74,18 @@ export function PlayerTopBarActions({
         <icons.Volume2Icon className="group-data-muted/mute:hidden" />
         <icons.VolumeXIcon className="hidden group-data-muted/mute:block" />
       </videojs.MuteButton>
+
+      {onCast && (
+        <button
+          type="button"
+          onClick={onCast}
+          aria-label={t($ => $.core.casting.castToTv)}
+          title={t($ => $.core.casting.castToTv)}
+          className={PLAYER_ICON_BUTTON_CLASS}
+        >
+          <icons.CastIcon />
+        </button>
+      )}
 
       <videojs.FullscreenButton className={cn('group/fullscreen', PLAYER_ICON_BUTTON_CLASS)}>
         <icons.MaximizeIcon className="group-data-fullscreen/fullscreen:hidden" />
@@ -87,7 +103,7 @@ export function PlayerTopBarActions({
  * "Off" label.
  */
 function usePlayerMenus(renditionUrlsById: ReadonlyMap<string, string>): PlayerMenu[] {
-  const {t} = useTranslation('web');
+  const {t} = useTranslation('core');
   const quality = videojs.useQualityOptions();
   const qualityState = videojs.usePlayer(videojs.selectQuality);
   const audio = videojs.useAudioTrackOptions();
@@ -97,10 +113,10 @@ function usePlayerMenus(renditionUrlsById: ReadonlyMap<string, string>): PlayerM
 
   if (quality !== null && !quality.hidden) {
     const qualityLabels: QualityLabels = {
-      auto: t($ => $.web.player.auto),
-      autoWithHeight: height => t($ => $.web.player.autoWithHeight, {height}),
-      original: t($ => $.web.player.original),
-      originalWithHeight: height => t($ => $.web.player.originalWithHeight, {height}),
+      auto: t($ => $.core.player.auto),
+      autoWithHeight: height => t($ => $.core.player.autoWithHeight, {height}),
+      original: t($ => $.core.player.original),
+      originalWithHeight: height => t($ => $.core.player.originalWithHeight, {height}),
     };
     const levels: QualityLevel[] = Array.from(
       qualityState?.videoRenditionList ?? [],
@@ -119,7 +135,7 @@ function usePlayerMenus(renditionUrlsById: ReadonlyMap<string, string>): PlayerM
 
     menus.push({
       key: 'quality',
-      label: t($ => $.web.player.quality),
+      label: t($ => $.core.player.quality),
       icon: <icons.SettingsIcon />,
       value: quality.value,
       selectedLabel: builtQualityMenu.selectedLabel,
@@ -136,7 +152,7 @@ function usePlayerMenus(renditionUrlsById: ReadonlyMap<string, string>): PlayerM
   const audioOptions = audio?.options ?? [];
   menus.push({
     key: 'audio',
-    label: t($ => $.web.player.audio),
+    label: t($ => $.core.player.audio),
     icon: <icons.LanguagesIcon />,
     value: audio?.value ?? '',
     selectedLabel: audio?.selectedLabel ?? '',
@@ -152,10 +168,10 @@ function usePlayerMenus(renditionUrlsById: ReadonlyMap<string, string>): PlayerM
   // Video.js always prepends "off", so a single option means no subtitle tracks exist
   const subtitleOptions = subtitles?.options ?? [];
   const hasSubtitles = subtitleOptions.length > 1;
-  const subtitlesOffLabel = t($ => $.web.player.subtitlesOff);
+  const subtitlesOffLabel = t($ => $.core.player.subtitlesOff);
   menus.push({
     key: 'subtitles',
-    label: t($ => $.web.player.subtitles),
+    label: t($ => $.core.player.subtitles),
     icon: <icons.CaptionsIcon />,
     value: subtitles?.value ?? 'off',
     selectedLabel: !hasSubtitles
@@ -200,8 +216,8 @@ function StandaloneMenu({menu}: {menu: PlayerMenu}) {
 
 /** Narrow-screen Settings menu folding the Player menus into submenus. */
 function SettingsMenu({menus}: {menus: readonly PlayerMenu[]}) {
-  const {t} = useTranslation('web');
-  const settingsLabel = t($ => $.web.player.settings);
+  const {t} = useTranslation('core');
+  const settingsLabel = t($ => $.core.player.settings);
 
   return (
     <videojs.Menu.Root side="bottom" align="end" boundary="container">

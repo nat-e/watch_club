@@ -13,7 +13,8 @@ import {
 import * as api from '@watchclub/api';
 import {useState} from 'react';
 import {contentQuery, releaseText} from '../contents/content';
-import {episodeCode, groupMedia, type MediaGroup, mediaQuery} from '../contents/media';
+import {episodeCode} from '../contents/episode-code';
+import {groupMedia, type MediaGroup, mediaQuery} from '../contents/media';
 import {type Search, useSearch, useTypedQuery} from '../contents/search';
 import {formatRelativeTime, type LanguageLabel, languageLabel} from '../l10n';
 import {sourcesQuery} from '../sources/sources';

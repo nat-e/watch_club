@@ -18,6 +18,7 @@ import { Route as ShellBrowseRouteImport } from './routes/_shell/browse'
 import { Route as ShellInboxRouteImport } from './routes/_shell/inbox'
 import { Route as ShellMyRequestsRouteImport } from './routes/_shell/my-requests'
 import { Route as ShellPlaylistsRouteImport } from './routes/_shell/playlists'
+import { Route as ShellRemoteRouteImport } from './routes/_shell/remote'
 import { Route as ShellSearchRouteImport } from './routes/_shell/search'
 import { Route as ShellSettingsRouteImport } from './routes/_shell/settings'
 import { Route as SignedOutJoinRouteImport } from './routes/_signed-out/join'
@@ -79,6 +80,11 @@ const ShellMyRequestsRoute = ShellMyRequestsRouteImport.update({
 const ShellPlaylistsRoute = ShellPlaylistsRouteImport.update({
   id: '/playlists',
   path: '/playlists',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellRemoteRoute = ShellRemoteRouteImport.update({
+  id: '/remote',
+  path: '/remote',
   getParentRoute: () => ShellRoute,
 } as any)
 const ShellSearchRoute = ShellSearchRouteImport.update({
@@ -196,6 +202,7 @@ export interface FileRoutesByFullPath {
   '/inbox': typeof ShellInboxRouteWithChildren
   '/my-requests': typeof ShellMyRequestsRoute
   '/playlists': typeof ShellPlaylistsRouteWithChildren
+  '/remote': typeof ShellRemoteRoute
   '/search': typeof ShellSearchRoute
   '/settings': typeof ShellSettingsRoute
   '/join': typeof SignedOutJoinRoute
@@ -222,6 +229,7 @@ export interface FileRoutesByTo {
   '/': typeof ShellIndexRoute
   '/browse': typeof ShellBrowseRoute
   '/my-requests': typeof ShellMyRequestsRoute
+  '/remote': typeof ShellRemoteRoute
   '/search': typeof ShellSearchRoute
   '/settings': typeof ShellSettingsRoute
   '/join': typeof SignedOutJoinRoute
@@ -254,6 +262,7 @@ export interface FileRoutesById {
   '/_shell/inbox': typeof ShellInboxRouteWithChildren
   '/_shell/my-requests': typeof ShellMyRequestsRoute
   '/_shell/playlists': typeof ShellPlaylistsRouteWithChildren
+  '/_shell/remote': typeof ShellRemoteRoute
   '/_shell/search': typeof ShellSearchRoute
   '/_shell/settings': typeof ShellSettingsRoute
   '/_signed-out/join': typeof SignedOutJoinRoute
@@ -285,6 +294,7 @@ export interface FileRouteTypes {
     | '/inbox'
     | '/my-requests'
     | '/playlists'
+    | '/remote'
     | '/search'
     | '/settings'
     | '/join'
@@ -311,6 +321,7 @@ export interface FileRouteTypes {
     | '/'
     | '/browse'
     | '/my-requests'
+    | '/remote'
     | '/search'
     | '/settings'
     | '/join'
@@ -342,6 +353,7 @@ export interface FileRouteTypes {
     | '/_shell/inbox'
     | '/_shell/my-requests'
     | '/_shell/playlists'
+    | '/_shell/remote'
     | '/_shell/search'
     | '/_shell/settings'
     | '/_signed-out/join'
@@ -436,6 +448,13 @@ declare module '@tanstack/react-router' {
       path: '/playlists'
       fullPath: '/playlists'
       preLoaderRoute: typeof ShellPlaylistsRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/remote': {
+      id: '/_shell/remote'
+      path: '/remote'
+      fullPath: '/remote'
+      preLoaderRoute: typeof ShellRemoteRouteImport
       parentRoute: typeof ShellRoute
     }
     '/_shell/search': {
@@ -652,6 +671,7 @@ interface ShellRouteChildren {
   ShellInboxRoute: typeof ShellInboxRouteWithChildren
   ShellMyRequestsRoute: typeof ShellMyRequestsRoute
   ShellPlaylistsRoute: typeof ShellPlaylistsRouteWithChildren
+  ShellRemoteRoute: typeof ShellRemoteRoute
   ShellSearchRoute: typeof ShellSearchRoute
   ShellSettingsRoute: typeof ShellSettingsRoute
   ShellIndexRoute: typeof ShellIndexRoute
@@ -667,6 +687,7 @@ const ShellRouteChildren: ShellRouteChildren = {
   ShellInboxRoute: ShellInboxRouteWithChildren,
   ShellMyRequestsRoute: ShellMyRequestsRoute,
   ShellPlaylistsRoute: ShellPlaylistsRouteWithChildren,
+  ShellRemoteRoute: ShellRemoteRoute,
   ShellSearchRoute: ShellSearchRoute,
   ShellSettingsRoute: ShellSettingsRoute,
   ShellIndexRoute: ShellIndexRoute,

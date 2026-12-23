@@ -1,6 +1,7 @@
 import type {Media} from '@watchclub/api';
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {episodeCode, groupMedia, isReleased} from '../../src/contents/media';
+import {episodeCode} from '../../src/contents/episode-code';
+import {groupMedia, isReleased} from '../../src/contents/media';
 
 /** Returns a TV Show Episode of this season and number, and nothing else. */
 function episode(season: number | null, numberInGroup: number | null): Media {

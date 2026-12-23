@@ -9,14 +9,14 @@ import {
   type Playback,
   type PlaybackEpisode,
   type PlaybackMediaFile,
-  type PlaybackPart,
 } from '@watchclub/api';
 import {useCallback, useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {episodeCode} from '../contents/media';
+import {episodeCode} from '../contents/episode-code';
 import {reloadPlaybackSession, usePlayMedia} from '../playback-sessions/playback-session';
 import {createPositionReporter} from '../watch-progress/position-reporter';
 import {reloadWatchProgress} from '../watch-progress/watch-progress';
+import {mediaSubtitle, partNames} from './titles';
 
 /**
  * Returns the URL a player streams the Media File from: the API's, as the mobile app's player
@@ -64,24 +64,15 @@ export interface PlaybackStep {
   previous?: PlaybackTarget;
 }
 
-/** Joins the names of the Parts a Media File holds, in watching order. */
-function formatMediaFileParts(
-  parts: readonly PlaybackPart[],
-  partName: (part: PlaybackPart) => string,
-): string {
-  // i18next-instrument-ignore: a separator, the same in every language
-  return parts.map(part => partName(part)).join(', ');
-}
-
 /**
  * Returns the step the Player is on for a Media: the Media File playing, the line under its title
- * (with `partName` naming a Part in the app's language), and the next and previous moves. Returns
+ * (with `numberedPart` saying "Part 2" in the app's language), and the next and previous moves. Returns
  * undefined when the Playback has no Media File.
  */
 export function playbackStep(
   playback: Playback,
   pickedMediaFileId: string | null,
-  partName: (part: PlaybackPart) => string,
+  numberedPart: (number: number) => string,
 ): PlaybackStep | undefined {
   // Moving between the Media Files starts each from its beginning
   const start = pickedMediaFileId === null ? playback.start : null;
@@ -106,7 +97,7 @@ export function playbackStep(
       return {
         kind: 'mediaFile',
         mediaFileId: file.media_file_id,
-        name: formatMediaFileParts(file.parts, partName),
+        name: partNames(file.parts, numberedPart),
       };
     }
     if (episode !== null) {
@@ -127,20 +118,12 @@ export function playbackStep(
     episode: playback.previous_episode,
   });
 
-  const names: string[] = [];
-  if (playback.media.number_in_group !== null) {
-    names.push(episodeCode(playback.media));
-  }
   // A Media in one Media File already holds every Part of it, so its Parts need no name
-  if (playback.media_files.length > 1) {
-    names.push(formatMediaFileParts(mediaFile.parts, partName));
-  }
-
+  const partsToName = playback.media_files.length > 1 ? mediaFile.parts : [];
   return {
     mediaFile,
     startAt: start?.position_seconds ?? 0,
-    // i18next-instrument-ignore: a separator, the same in every language
-    subtitle: names.length === 0 ? null : names.join(' · '),
+    subtitle: mediaSubtitle(playback.media, partsToName, numberedPart),
     next,
     previous,
   };
@@ -154,6 +137,8 @@ export type PlayerStream =
       /** The message the Player shows when it can't play the Media */
       message: string;
     }
+  /** The User is on a TV, which plays the Media instead: the app opens the Remote */
+  | {status: 'onTv'}
   /** The User plays in another Player since, so this one says so and stops */
   | {status: 'playingElsewhere'}
   | ReadyStream;
@@ -166,6 +151,7 @@ export interface ReadyStream {
    * each app keys its player on it
    */
   url: string;
+  mediaId: string;
   mediaFileId: string;
   /** The second it starts at: where the User stopped, else 0 */
   startAt: number;
@@ -225,10 +211,10 @@ export function usePlayerPlayback(mediaId: string, navigation: PlayerNavigation)
     setPicked({mediaId, mediaFileId: null});
   }
 
-  const namePart = (part: PlaybackPart) =>
-    part.name ?? t($ => $.core.player.part, {number: part.number});
   const step =
-    playback === undefined ? undefined : playbackStep(playback, pickedMediaFileId, namePart);
+    playback === undefined
+      ? undefined
+      : playbackStep(playback, pickedMediaFileId, number => t($ => $.core.player.part, {number}));
 
   // A move plays another Media File here, and leaves another Media to the app
   const playbackMove = (target?: PlaybackTarget): PlaybackMove | undefined => {
@@ -266,7 +252,11 @@ export function usePlayerPlayback(mediaId: string, navigation: PlayerNavigation)
   const previous = playbackMove(step?.previous);
 
   let stream: PlayerStream;
-  if (played.status === 'loading' || played.status === 'playingElsewhere') {
+  if (
+    played.status === 'loading' ||
+    played.status === 'onTv' ||
+    played.status === 'playingElsewhere'
+  ) {
     stream = {status: played.status};
   } else if (played.status === 'failed' || step === undefined) {
     // Anything but a video we don't have is worth trying again
@@ -278,6 +268,7 @@ export function usePlayerPlayback(mediaId: string, navigation: PlayerNavigation)
   } else {
     stream = {
       status: 'ready',
+      mediaId,
       mediaFileId: step.mediaFile.media_file_id,
       url: absoluteStreamUrl(step.mediaFile.stream_url),
       startAt: step.startAt,
@@ -305,6 +296,8 @@ export interface StreamPlayback {
   startAt: number;
   /** The message the Player shows once a reload didn't get past the error, or null until then */
   errorMessage: string | null;
+  /** Returns the video's position, in seconds, or the one it starts at until it plays */
+  position: () => number;
   /** Takes the video's position, in seconds, as it plays */
   handleTimeUpdate: (seconds: number) => void;
   /** Saves the video's position now, such as when it pauses or the app is hidden */
@@ -356,6 +349,7 @@ export function useStreamPlayback({
     reloadCount: playing.reloadCount,
     startAt: playing.startAt,
     errorMessage: playing.hasFailed ? t($ => $.core.player.playFailed) : null,
+    position: reporter.position,
     handleTimeUpdate: reporter.handleTimeUpdate,
     savePosition: reporter.savePosition,
     handleError,

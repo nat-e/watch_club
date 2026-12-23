@@ -5,7 +5,7 @@ use std::fmt::{self, Debug, Formatter};
 
 use aes_gcm::{
     Aes256Gcm, Nonce,
-    aead::{Aead, Generate, KeyInit},
+    aead::{Aead, Generate, KeyInit, Payload},
 };
 use anyhow::Context;
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -13,6 +13,30 @@ use secrecy::{ExposeSecret, SecretString};
 
 /// The length of a nonce, which starts each encrypted secret
 const NONCE_LENGTH: usize = 12;
+
+/// What `EncryptionKey` seals, which only opens as the same thing: a token can't stand in for another
+/// kind, nor for a secret.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SealedAs {
+    /// A secret that WatchClub stores, such as the API key of a Source
+    StoredSecret,
+    /// The token in the URLs of a Media File's stream
+    StreamToken,
+    /// The token that lets a TV take over from the Player that cast to it
+    TvToken,
+}
+
+impl SealedAs {
+    /// Returns the label sealed with the bytes, which opening them checks.
+    // Changing one makes what it sealed unreadable. Stored secrets came before the others, without one
+    const fn label(self) -> &'static [u8] {
+        match self {
+            Self::StoredSecret => b"",
+            Self::StreamToken => b"stream token",
+            Self::TvToken => b"tv token",
+        }
+    }
+}
 
 /// The key of hosts that set no `ENCRYPTION_KEY`. It's public, as it's in this code: it hides the
 /// secrets from people who see the database by chance, not from anyone who has a copy of it.
@@ -55,38 +79,44 @@ impl EncryptionKey {
 
     /// Returns the secret encrypted, differently each time.
     pub fn encrypt(&self, secret: &SecretString) -> EncryptedSecret {
-        EncryptedSecret(self.encrypt_bytes(secret.expose_secret().as_bytes()))
+        let secret = secret.expose_secret().as_bytes();
+        EncryptedSecret(self.seal(SealedAs::StoredSecret, secret))
     }
 
     /// Returns the secret that `encrypt` encrypted with this key.
     pub fn decrypt(&self, encrypted: &EncryptedSecret) -> Result<SecretString, DecryptionError> {
-        let secret = self.decrypt_bytes(&encrypted.0)?;
+        let secret = self.open(SealedAs::StoredSecret, &encrypted.0)?;
 
         // `encrypt` only takes text, and the tag proves this key encrypted it
         let secret = String::from_utf8(secret).map_err(|_| DecryptionError)?;
         Ok(secret.into())
     }
 
-    /// Returns the bytes encrypted, differently each time, for what isn't a stored secret: a
-    /// stream token seals the IDs it carries this way.
-    pub fn encrypt_bytes(&self, bytes: &[u8]) -> Vec<u8> {
+    /// Returns the bytes encrypted, differently each time, which only `open` reads, as the same thing.
+    pub fn seal(&self, sealed_as: SealedAs, bytes: &[u8]) -> Vec<u8> {
         let nonce = Nonce::generate();
+        let payload = Payload {
+            msg: bytes,
+            aad: sealed_as.label(),
+        };
         let ciphertext = self
             .0
-            .encrypt(&nonce, bytes)
+            .encrypt(&nonce, payload)
             .expect("a secret is shorter than the 64 GB that AES-GCM encrypts at once");
         [nonce.as_slice(), &ciphertext].concat()
     }
 
-    /// Returns the bytes that `encrypt_bytes` encrypted with this key.
-    pub fn decrypt_bytes(&self, sealed: &[u8]) -> Result<Vec<u8>, DecryptionError> {
+    /// Returns the bytes that `seal` encrypted with this key, as the same thing.
+    pub fn open(&self, sealed_as: SealedAs, sealed: &[u8]) -> Result<Vec<u8>, DecryptionError> {
         let (nonce, ciphertext) = sealed
             .split_at_checked(NONCE_LENGTH)
             .ok_or(DecryptionError)?;
         let nonce = Nonce::try_from(nonce).expect("the nonce has the length that AES-GCM takes");
-        self.0
-            .decrypt(&nonce, ciphertext)
-            .map_err(|_| DecryptionError)
+        let payload = Payload {
+            msg: ciphertext,
+            aad: sealed_as.label(),
+        };
+        self.0.decrypt(&nonce, payload).map_err(|_| DecryptionError)
     }
 }
 
@@ -124,6 +154,14 @@ mod tests {
             .windows(API_KEY.len())
             .any(|window| window == API_KEY.as_bytes());
         assert!(!has_secret);
+    }
+
+    #[test]
+    fn opens_a_token_only_as_what_it_was_sealed_as() {
+        let token = key().seal(SealedAs::StreamToken, b"ids");
+
+        assert_eq!(key().open(SealedAs::StreamToken, &token).unwrap(), b"ids");
+        assert!(key().open(SealedAs::TvToken, &token).is_err());
     }
 
     #[test]

@@ -38,7 +38,10 @@ function Root() {
   return (
     <Localization>
       <Outlet />
-      <Toaster />
+      <Toaster
+        offset={{bottom: 'calc(24px + var(--tv-bar-height))'}}
+        mobileOffset={{bottom: 'calc(16px + var(--tv-bar-height))'}}
+      />
     </Localization>
   );
 }
