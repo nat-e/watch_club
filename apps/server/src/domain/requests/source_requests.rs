@@ -1,12 +1,13 @@
 //! Source Requests: the downloads of requested Content that WatchClub asks the Sources for, and
-//! follows. Radarr downloads the Movies, Sonarr the TV Shows, and Chaptarr the Books.
+//! follows. Radarr downloads the Movies, Sonarr the TV Shows, Sportarr the Sports Events, and
+//! Chaptarr the Books.
 //!
 //! A Source Request keeps the app's ID of the Content, and the Download State its Source last
 //! showed. A Source that shows nothing of a download, such as a Radarr that briefly loses its
 //! download client, changes nothing, as it can't tell a lost download apart from a hiccup. The
 //! files a Source has of the Content come in at each check, rather than with the Source's next
-//! Media Import: a Movie's or a Book's once Downloaded, and a TV Show's episodes until it's
-//! Downloaded.
+//! Media Import: a Movie's or a Book's once Downloaded, and a TV Show's episodes or a Sports
+//! Event's Parts until it's Downloaded.
 
 use std::collections::HashMap;
 
@@ -22,7 +23,8 @@ use crate::{
         sources::{
             SourceId, SourceType, media_imports,
             servarr::{
-                DownloadState, RequestedDownloads, ServarrApp, ServarrAppKind, ServarrItemId,
+                ContentToDownload, DownloadState, RequestedDownloads, ServarrApp, ServarrAppKind,
+                ServarrItemId,
             },
         },
     },
@@ -39,11 +41,12 @@ pub enum DownloadStateKind {
 
 /// Asks each Source of the app that downloads the Content's type, and has no Source Request for it,
 /// to download it, and saves a Source Request for each that accepts: Radarr's Sources for a Movie,
-/// Sonarr's for a TV Show, and Chaptarr's for a Book.
+/// Sonarr's for a TV Show, Sportarr's for a Sports Event, and Chaptarr's for a Book.
 ///
 /// When a Source fails, such as a Radarr that doesn't answer, a Sonarr that doesn't know the TV
-/// Show, or a Chaptarr that prepares the Book's author, the others go on, and it fails, so that its job tries the Sources without a
-/// Source Request again later.
+/// Show, or a Chaptarr that prepares the Book's author, the others go on, and it fails, so that its
+/// job tries the Sources without a Source Request again later. It also fails when sportarr.net
+/// doesn't know the Sports Event.
 #[tracing::instrument(skip_all, fields(content.id = %content_id))]
 pub(super) async fn submit_to_sources(
     context: &AppContext,
@@ -67,13 +70,7 @@ pub(super) async fn submit_to_sources(
     let Some(requested_content) = requested_content else {
         return Ok(());
     };
-    let Some(app) = ServarrAppKind::downloader_of_requested(requested_content.content_type) else {
-        bail!("no app downloads requested Content of this type");
-    };
-    let external_content_id = ExternalContentId::from_saved(
-        requested_content.content_type,
-        &requested_content.main_external_id,
-    )?;
+    let app = ServarrAppKind::downloader_of(requested_content.content_type);
 
     let source_ids = sqlx::query_scalar!(
         r#"
@@ -93,15 +90,28 @@ pub(super) async fn submit_to_sources(
     .await
     .context("failed to list the Sources to submit a Content Request to")?;
 
+    if source_ids.is_empty() {
+        return Ok(());
+    }
+
+    let external_content_id = ExternalContentId::from_saved(
+        requested_content.content_type,
+        &requested_content.main_external_id,
+    )?;
+    let content_to_download = describe_content_to_download(
+        context,
+        external_content_id,
+        requested_content.original_title,
+    )
+    .await?;
+
     let mut failed_count = 0;
     for source_id in source_ids {
         let submitted_download = async {
             let servarr_app =
                 ServarrApp::connect(db, &context.encryption_key, &context.http_client, source_id)
                     .await?;
-            servarr_app
-                .request_download(&external_content_id, &requested_content.original_title)
-                .await
+            servarr_app.request_download(&content_to_download).await
         }
         .await;
         match submitted_download {
@@ -122,6 +132,34 @@ pub(super) async fn submit_to_sources(
         bail!("{failed_count} Sources failed to take the Content Request");
     }
     Ok(())
+}
+
+/// Returns what the Sources' app needs to know of the Content to download it. A Sports Event's
+/// league, sport and time come from sportarr.net now, as WatchClub doesn't save them, and dates
+/// move.
+async fn describe_content_to_download(
+    context: &AppContext,
+    external_content_id: ExternalContentId,
+    original_title: String,
+) -> anyhow::Result<ContentToDownload> {
+    let content_to_download = match external_content_id {
+        ExternalContentId::Movie(tmdb_id) => ContentToDownload::Movie {
+            tmdb_id,
+            title: original_title,
+        },
+        ExternalContentId::TvShow(tmdb_id) => ContentToDownload::TvShow { tmdb_id },
+        ExternalContentId::SportsEvent(sportarr_id) => {
+            let event = context
+                .metadata_providers
+                .sportarr
+                .fetch_event_to_download(&sportarr_id)
+                .await?
+                .context("sportarr.net doesn't know the Sports Event")?;
+            ContentToDownload::SportsEvent(event)
+        }
+        ExternalContentId::Book(hardcover_id) => ContentToDownload::Book { hardcover_id },
+    };
+    Ok(content_to_download)
 }
 
 /// Saves the Download State that each Source shows of the Source Requests to follow: those that

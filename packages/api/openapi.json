@@ -10063,21 +10063,6 @@
           },
           {
             "type": "object",
-            "description": "Its Content Type can't be requested yet",
-            "required": [
-              "kind"
-            ],
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "unrequestable"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
             "description": "The User can request it: Request Content, or Get Notified once somebody else did",
             "required": [
               "kind"
