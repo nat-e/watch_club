@@ -8,6 +8,7 @@ import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {languageLabel} from '../l10n';
 import {definitionName, eachLanguageOnce, formatSize} from '../library/video-details';
+import {useIsOnTv} from '../playback-sessions/playback-session';
 
 /**
  * The query of the Versions that the pop-up shows, which has the answer to the last press on Play.
@@ -134,11 +135,14 @@ export interface VersionChoice {
   selectedId?: string;
   /** Selects one, which plays nothing */
   select: (mediaFileId: string) => void;
+  /** The label of the button that plays the one selected: "Play", or "Play on TV" */
+  playLabel: string;
 }
 
 /** Returns the choice between the Versions of the Media, from the answer to the last press on Play. */
 export function useVersionChoice(mediaId: string): VersionChoice {
-  const {i18n} = useTranslation('core');
+  const {t, i18n} = useTranslation('core');
+  const isOnTv = useIsOnTv();
   const {data: versions} = useQuery(versionsQuery(mediaId));
   const [pickedId, setPickedId] = useState<string>();
 
@@ -149,5 +153,6 @@ export function useVersionChoice(mediaId: string): VersionChoice {
     })),
     selectedId: pickedId ?? versions?.[0]?.media_file_id,
     select: setPickedId,
+    playLabel: t($ => $.core.contents.play, {context: isOnTv ? 'onTv' : undefined}),
   };
 }
