@@ -352,6 +352,7 @@ mod tests {
             },
             audio_tracks: Vec::new(),
             text_tracks: Vec::new(),
+            content_id: None,
             original_language: None,
         }
     }

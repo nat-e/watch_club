@@ -1,11 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT m.id AS \"media_id: MediaId\", ml.title AS media_title, m.group_number,\n            m.number_in_group, c.id AS \"content_id: ContentId\", c.content_type,\n            c.main_external_id,\n            coalesce(cl.title, c.original_title) AS \"content_title!\",\n            coalesce(m.image, c.backdrop) AS \"image: Json<Image>\"\n        FROM media_in_library i\n        JOIN media m ON m.id = i.media_id\n        JOIN contents c ON c.id = m.content_id\n        -- A Media or a Content whose texts a refresh didn't save in the Locale still plays\n        LEFT JOIN media_localizations ml ON ml.media_id = m.id AND ml.locale = $2\n        LEFT JOIN content_localizations cl ON cl.content_id = c.id AND cl.locale = $2\n        WHERE i.media_id = $1\n        ",
+  "query": "\n        SELECT m.id AS media_id, ml.title AS \"media_title?\", m.group_number, m.number_in_group,\n            c.id AS content_id, c.content_type, c.main_external_id,\n            coalesce(cl.title, c.original_title) AS \"content_title!\",\n            coalesce(m.image, c.backdrop) AS \"image: Json<Image>\"\n        FROM media m\n        JOIN media_in_watching_order o ON o.media_id = m.id\n        JOIN contents c ON c.id = m.content_id\n        -- A Media or a Content whose texts a refresh didn't save in the Locale still plays\n        LEFT JOIN media_localizations ml ON ml.media_id = m.id AND ml.locale = $2\n        LEFT JOIN content_localizations cl ON cl.content_id = c.id AND cl.locale = $2\n        WHERE m.id = ANY($1)\n        ORDER BY o.watching_order\n        ",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "media_id: MediaId",
+        "name": "media_id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -16,7 +16,7 @@
       },
       {
         "ordinal": 1,
-        "name": "media_title",
+        "name": "media_title?",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -49,7 +49,7 @@
       },
       {
         "ordinal": 4,
-        "name": "content_id: ContentId",
+        "name": "content_id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -107,7 +107,7 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid",
+        "UuidArray",
         {
           "Custom": {
             "name": "locale",
@@ -133,5 +133,5 @@
       null
     ]
   },
-  "hash": "06c8052203f9c7f1c629448d23471e1c3dd7a3f0f16cd991a90a11568cb953d8"
+  "hash": "f5ed6cab8532dd28cac0c35cc288eb816985b7771bac5022b9b111a343b058f3"
 }

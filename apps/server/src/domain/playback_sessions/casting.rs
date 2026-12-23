@@ -16,7 +16,6 @@ use crate::{
     AppContext,
     domain::{
         accounts::{sessions::SessionId, users::CurrentUser},
-        contents::MediaId,
         library::media_files::MediaFileId,
         playback::{self, PlayingTracks},
     },
@@ -26,8 +25,7 @@ use crate::{
 /// What a Player shows when its User casts, which the TV goes on from.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, ToSchema)]
 pub struct PlayerSnapshot {
-    pub media_id: MediaId,
-    /// The one of the Media's that the Player plays
+    /// The one the Player plays
     pub media_file_id: MediaFileId,
     /// From the beginning of the Media File
     #[serde(rename = "position_seconds", deserialize_with = "deserialize_seconds")]
@@ -62,10 +60,7 @@ pub struct TvTicket {
 ///
 /// The User's Preferred Audio Track replaces one that the TV isn't offered. Subtitles or a Quality it
 /// isn't offered are left out.
-#[tracing::instrument(
-    skip_all,
-    fields(media.id = %shown.media_id, media_file.id = %shown.media_file_id),
-)]
+#[tracing::instrument(skip_all, fields(media_file.id = %shown.media_file_id))]
 pub async fn prepare_cast(
     context: &AppContext,
     user: &CurrentUser,
@@ -76,7 +71,6 @@ pub async fn prepare_cast(
 ) -> Result<TvTicket, PlayerReportError> {
     let db = &context.db;
     let PlayerSnapshot {
-        media_id,
         media_file_id,
         position,
         is_paused,
@@ -88,7 +82,7 @@ pub async fn prepare_cast(
         return Err(PlayerReportError::PlayingElsewhere);
     }
     let locale = user.preferences.locale;
-    playback::get_media_file_to_play(db, user.id, media_id, media_file_id, locale)
+    playback::get_media_file_to_play(db, user.id, media_file_id, locale)
         .await?
         .ok_or(PlayerReportError::NotFound)?;
     let choices = playback::get_stream_choices(db, media_file_id, &user.preferences)
@@ -116,7 +110,6 @@ pub async fn prepare_cast(
         tv_name,
         issued_at: Timestamp::now(),
         playing: NowPlaying {
-            media_id,
             media_file_id,
             tracks,
             quality: quality.filter(|name| choices.has_quality(name)),

@@ -38,19 +38,16 @@ async fn saves_a_position_that_the_playback_and_the_progress_then_show(db: PgPoo
     let mut browser = Client::new(&db).await;
     browser.sign_in(&ada).await;
 
-    support::play(&mut browser, support::PHONE, media_id).await;
+    support::play(&mut browser, support::PHONE, media_file_id).await;
     // 30 minutes and a half second into a video of 2 hours
     let saved = record_position(&mut browser, support::PHONE, media_file_id, json!(1800.5)).await;
-    let played = support::play(&mut browser, support::PHONE, media_id).await;
+    let played = support::play(&mut browser, support::PHONE, media_file_id).await;
     let by_media = browser
         .get(&format!("/api/contents/{movie}/watch-progress"))
         .await;
 
     assert_eq!(saved.status, StatusCode::NO_CONTENT, "{saved:?}");
-    assert_eq!(
-        played.body["playback"]["start"],
-        json!({ "media_file_id": media_file_id, "position_seconds": 1800.5 }),
-    );
+    assert_eq!(played.body["playback"]["start_seconds"], 1800.5);
     assert_eq!(
         by_media.body,
         json!({ media_id.to_string(): { "is_watched": false, "percent": 25 } }),
@@ -87,7 +84,8 @@ async fn answers_not_found_for_a_file_that_plays_no_media(db: PgPool) {
     support::hold_part(&db, ebook_file, ebook, 1).await;
     let movie =
         support::create_content(&db, ContentType::Movie, "9000001", "Example Movie", None).await;
-    let playing = support::add_to_library(&db, movie).await;
+    let media_id = support::add_to_library(&db, movie).await;
+    let playing = support::media_file_of(&db, media_id).await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&ada).await;
     support::play(&mut browser, support::PHONE, playing).await;
@@ -120,8 +118,8 @@ async fn refuses_a_position_from_a_player_that_isnt_the_screen(db: PgPool) {
 
     let before_playing =
         record_position(&mut browser, support::PHONE, media_file_id, json!(60)).await;
-    support::play(&mut browser, support::PHONE, media_id).await;
-    support::play(&mut browser, support::LAPTOP, media_id).await;
+    support::play(&mut browser, support::PHONE, media_file_id).await;
+    support::play(&mut browser, support::LAPTOP, media_file_id).await;
     let once_elsewhere =
         record_position(&mut browser, support::PHONE, media_file_id, json!(60)).await;
     let by_media = browser

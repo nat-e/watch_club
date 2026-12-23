@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT w.last_media_file_id AS \"last_media_file_id!: MediaFileId\"\n        FROM media m\n        JOIN media_in_watching_order o ON o.content_id = m.content_id\n        JOIN watch_progress w ON w.media_id = o.media_id AND w.user_id = $1\n        WHERE m.id = $2 AND w.last_media_file_id IS NOT NULL\n        ORDER BY w.last_watched_at DESC, o.watching_order DESC\n        LIMIT 1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "last_media_file_id!: MediaFileId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "watch_progress",
+            "name": "last_media_file_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "a5f88d4f63e54f51664a93f4413ddcea87ed3d8954c6bff4b7aa5034c7ba3523"
+}

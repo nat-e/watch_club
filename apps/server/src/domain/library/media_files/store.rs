@@ -49,6 +49,8 @@ pub struct SavedVideo {
     pub audio_tracks: Vec<SavedAudioTrack>,
     /// Those in the video first, then those of its Subtitle Files
     pub text_tracks: Vec<SavedTextTrack>,
+    /// The Content it holds Parts of, if matched
+    pub content_id: Option<ContentId>,
     /// The language its Content was made in, as an ISO 639-1 code, if matched
     pub original_language: Option<String>,
 }
@@ -1300,11 +1302,12 @@ pub async fn get_video(
         SELECT f.source_id, f.path,
             extract(epoch FROM f.duration)::double precision AS "duration!",
             f.bit_rate AS "bit_rate!", f.keyframe_times AS "keyframe_times!",
-            f.keyframe_bytes AS "keyframe_bytes!", content.original_language
+            f.keyframe_bytes AS "keyframe_bytes!", content.id AS "content_id?: ContentId",
+            content.original_language
         FROM media_files f
         -- The Content of its first Part, as a file holds Parts of one Content
         LEFT JOIN LATERAL (
-            SELECT c.original_language
+            SELECT c.id, c.original_language
             FROM media_file_parts fp
             JOIN media_parts p ON p.id = fp.media_part_id
             JOIN media m ON m.id = p.media_id
@@ -1364,6 +1367,7 @@ pub async fn get_video(
         video_track,
         audio_tracks,
         text_tracks,
+        content_id: file.content_id,
         original_language: file.original_language,
     }))
 }

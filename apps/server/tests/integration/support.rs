@@ -348,6 +348,24 @@ pub async fn add_to_library(db: &Pool, content_id: ContentId) -> MediaId {
     first_media.id
 }
 
+/// Returns the oldest Media File that holds a Part of the Media.
+pub async fn media_file_of(db: &Pool, media_id: MediaId) -> MediaFileId {
+    sqlx::query_scalar!(
+        r#"
+        SELECT f.media_file_id AS "media_file_id: MediaFileId"
+        FROM media_file_parts f
+        JOIN media_parts p ON p.id = f.media_part_id
+        WHERE p.media_id = $1
+        ORDER BY f.media_file_id
+        LIMIT 1
+        "#,
+        media_id as MediaId,
+    )
+    .fetch_one(db)
+    .await
+    .unwrap()
+}
+
 /// Has a Source of the app that downloads the Content's type show its Content Request Downloaded,
 /// as Radarr does once it has the Movie's file, so that the refresh of Content Requests completes it
 /// once the Content is in the Library. Nothing calls the Source's app: a Downloaded Source Request
@@ -639,8 +657,12 @@ pub async fn recommend_content(
     .unwrap()
 }
 
-/// Plays the Media in the Player with this ID, as the signed-in User of `browser`.
-pub async fn play(browser: &mut Client, screen_id: &str, media_id: impl Serialize) -> Response {
-    let body = json!({ "screen_id": screen_id, "media_id": media_id });
+/// Plays the Media File in the Player with this ID, as the signed-in User of `browser`.
+pub async fn play(
+    browser: &mut Client,
+    screen_id: &str,
+    media_file_id: impl Serialize,
+) -> Response {
+    let body = json!({ "screen_id": screen_id, "media_file_id": media_file_id });
     browser.put("/api/me/playback-session", body).await
 }

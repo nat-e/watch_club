@@ -15,7 +15,6 @@ use crate::{
     db::Pool,
     domain::{
         accounts::users::UserId,
-        contents::{ContentId, MediaId},
         library::{media_files::MediaFileId, tracks::TrackId},
         playback::{MediaFileToPlay, PlayingTracks},
     },
@@ -32,8 +31,6 @@ pub(super) enum SavedSession {
 pub(super) struct SavedTv {
     pub(super) screen_id: ScreenId,
     pub(super) tv_name: String,
-    /// The Content of the Media it plays
-    pub(super) content_id: ContentId,
     pub(super) playing: NowPlaying,
 }
 
@@ -41,7 +38,6 @@ pub(super) struct SavedTv {
 /// reports.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct NowPlaying {
-    pub(super) media_id: MediaId,
     pub(super) media_file_id: MediaFileId,
     pub(super) tracks: PlayingTracks,
     /// The Quality the User picked, which this Media File may lack, or None for Auto
@@ -64,8 +60,8 @@ pub(super) async fn read_session(
 ) -> anyhow::Result<Option<SavedSession>> {
     let row = sqlx::query!(
         r#"
-        SELECT s.screen_id, s.tv_name, s.media_id, m.content_id AS "content_id?", s.media_file_id,
-            s.audio_track_id, s.text_track_id, s.quality, s.is_paused,
+        SELECT s.screen_id, s.tv_name, s.media_file_id, s.audio_track_id, s.text_track_id,
+            s.quality, s.is_paused,
             extract(
                 epoch FROM s.position + CASE
                     WHEN s.is_paused THEN interval '0'
@@ -74,7 +70,6 @@ pub(super) async fn read_session(
                 END
             )::float8 AS position_seconds
         FROM playback_sessions s
-        LEFT JOIN media m ON m.id = s.media_id
         WHERE s.user_id = $1
         "#,
         user_id as UserId,
@@ -90,36 +85,27 @@ pub(super) async fn read_session(
     // The table checks that a TV's row has them all, and a Player's none
     let session = match (
         row.tv_name,
-        row.content_id,
-        row.media_id,
         row.media_file_id,
         row.position_seconds,
         row.is_paused,
     ) {
-        (
-            Some(tv_name),
-            Some(content_id),
-            Some(media_id),
-            Some(media_file_id),
-            Some(position_seconds),
-            Some(is_paused),
-        ) => SavedSession::Tv(SavedTv {
-            screen_id: row.screen_id,
-            tv_name,
-            content_id,
-            playing: NowPlaying {
-                media_id,
-                media_file_id,
-                tracks: PlayingTracks {
-                    audio_track_id: row.audio_track_id,
-                    text_track_id: row.text_track_id,
+        (Some(tv_name), Some(media_file_id), Some(position_seconds), Some(is_paused)) => {
+            SavedSession::Tv(SavedTv {
+                screen_id: row.screen_id,
+                tv_name,
+                playing: NowPlaying {
+                    media_file_id,
+                    tracks: PlayingTracks {
+                        audio_track_id: row.audio_track_id,
+                        text_track_id: row.text_track_id,
+                    },
+                    quality: row.quality,
+                    position: Duration::try_from_secs_f64(position_seconds)
+                        .context("a TV's position doesn't fit a Duration")?,
+                    is_paused,
                 },
-                quality: row.quality,
-                position: Duration::try_from_secs_f64(position_seconds)
-                    .context("a TV's position doesn't fit a Duration")?,
-                is_paused,
-            },
-        }),
+            })
+        }
         _ => SavedSession::Player(row.screen_id),
     };
     Ok(Some(session))
@@ -158,8 +144,8 @@ pub(super) async fn move_to_player(
         INSERT INTO playback_sessions AS s (user_id, screen_id)
         VALUES ($1, $2)
         ON CONFLICT (user_id) DO UPDATE
-        SET screen_id = excluded.screen_id, tv_name = NULL, media_id = NULL, media_file_id = NULL,
-            audio_track_id = NULL, text_track_id = NULL, quality = NULL, position = NULL,
+        SET screen_id = excluded.screen_id, tv_name = NULL, media_file_id = NULL, audio_track_id = NULL,
+            text_track_id = NULL, quality = NULL, position = NULL,
             is_paused = NULL, position_updated_at = NULL
         WHERE s.screen_id <> excluded.screen_id
         "#,
@@ -187,16 +173,15 @@ pub(super) async fn move_to_tv(
     let moved = sqlx::query!(
         r#"
         UPDATE playback_sessions
-        SET screen_id = $3, tv_name = $4, media_id = $5, media_file_id = $6, audio_track_id = $7,
-            text_track_id = $8, quality = $9, position = make_interval(secs => $10),
-            is_paused = $11, position_updated_at = now()
+        SET screen_id = $3, tv_name = $4, media_file_id = $5, audio_track_id = $6,
+            text_track_id = $7, quality = $8, position = make_interval(secs => $9),
+            is_paused = $10, position_updated_at = now()
         WHERE user_id = $1 AND screen_id = $2
         "#,
         user_id as UserId,
         from_screen_id as ScreenId,
         tv_screen_id as ScreenId,
         tv_name,
-        playing.media_id as MediaId,
         playing.media_file_id as MediaFileId,
         playing.tracks.audio_track_id as Option<TrackId>,
         playing.tracks.text_track_id as Option<TrackId>,
@@ -257,14 +242,13 @@ pub(super) async fn start_media_file(
     let started = sqlx::query!(
         r#"
         UPDATE playback_sessions
-        SET media_id = $4, media_file_id = $5, audio_track_id = $6, text_track_id = $7,
-            position = make_interval(secs => $8), is_paused = false, position_updated_at = now()
+        SET media_file_id = $4, audio_track_id = $5, text_track_id = $6,
+            position = make_interval(secs => $7), is_paused = false, position_updated_at = now()
         WHERE user_id = $1 AND screen_id = $2 AND ($3::uuid IS NULL OR media_file_id = $3)
         "#,
         user_id as UserId,
         tv.screen_id as ScreenId,
         ended_media_file_id as Option<MediaFileId>,
-        media_file.media.id as MediaId,
         media_file.media_file_id as MediaFileId,
         tracks.audio_track_id as Option<TrackId>,
         tracks.text_track_id as Option<TrackId>,

@@ -112,29 +112,25 @@ pub async fn get_stream_choices(
     }))
 }
 
-/// Returns the tracks the Media File starts with: the User's preferred ones or, after another Media
-/// File of the same Content, those in the languages it played. None when there's no such video.
+/// Returns the tracks the Media File starts with after another one: those in the languages it
+/// played, when both are of the same Content, else the User's preferred ones. None when there's no
+/// such video.
 #[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
 pub async fn choose_tracks(
     db: &Pool,
     media_file_id: MediaFileId,
     preferences: &UserPreferences,
-    last_of_content: Option<LastPlaying>,
+    last: LastPlaying,
 ) -> anyhow::Result<Option<PlayingTracks>> {
     let Some(video) = media_files::get_video(db, media_file_id).await? else {
         return Ok(None);
     };
-    let last_of_content = match last_of_content {
-        Some(last) => media_files::get_video(db, last.media_file_id)
-            .await?
-            .map(|last_video| (last_video, last.tracks)),
-        None => None,
-    };
+    let last_video = media_files::get_video(db, last.media_file_id).await?;
 
-    Ok(Some(match last_of_content {
-        Some((last_video, last_tracks)) => {
-            tracks::tracks_after(&last_video, last_tracks, &video, preferences)
+    Ok(Some(match last_video {
+        Some(last_video) if last_video.content_id == video.content_id => {
+            tracks::tracks_after(&last_video, last.tracks, &video, preferences)
         }
-        None => tracks::preferred_tracks(&video, preferences),
+        _ => tracks::preferred_tracks(&video, preferences),
     }))
 }

@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH playing AS (\n            SELECT m.content_id, min(o.watching_order) AS first, max(o.watching_order) AS last\n            FROM media m\n            JOIN media_in_watching_order o ON o.media_id = m.id\n            WHERE m.id = ANY($1) AND m.media_type = 'tv_show_episode'\n            GROUP BY m.content_id\n        )\n        SELECT (\n                SELECT i.media_id\n                FROM media_in_library i\n                WHERE i.content_id = playing.content_id AND i.watching_order < playing.first\n                ORDER BY i.watching_order DESC\n                LIMIT 1\n            ) AS \"previous: MediaId\",\n            (\n                SELECT o.media_id\n                FROM media_in_watching_order o\n                JOIN media_releases r ON r.media_id = o.media_id\n                WHERE o.content_id = playing.content_id AND o.watching_order > playing.last\n                    AND (\n                        r.is_released\n                        OR EXISTS (SELECT FROM media_in_library i WHERE i.media_id = o.media_id)\n                    )\n                ORDER BY o.watching_order\n                LIMIT 1\n            ) AS \"next: MediaId\"\n        FROM playing\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "previous: MediaId",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "next: MediaId",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "46f351d90ef446d6022c58658c685269c988aa614266ab4f423104b4cecf3f6a"
+}

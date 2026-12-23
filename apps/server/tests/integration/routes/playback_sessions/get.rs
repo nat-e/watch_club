@@ -13,12 +13,13 @@ async fn returns_the_screen_of_the_users_own_session(db: PgPool) {
     let grace = support::create_user(&db, "grace").await;
     let movie = support::create_content(&db, ContentType::Movie, "9000001", "Adélie", None).await;
     let media_id = support::add_to_library(&db, movie).await;
+    let media_file_id = support::media_file_of(&db, media_id).await;
     let mut adas_browser = Client::new(&db).await;
     adas_browser.sign_in(&ada).await;
     let mut graces_browser = Client::new(&db).await;
     graces_browser.sign_in(&grace).await;
 
-    support::play(&mut adas_browser, support::PHONE, media_id).await;
+    support::play(&mut adas_browser, support::PHONE, media_file_id).await;
     let for_ada = adas_browser.get("/api/me/playback-session").await;
     let for_grace = graces_browser.get("/api/me/playback-session").await;
 

@@ -18,7 +18,7 @@ use watch_club::{
         library::media_files::MediaFileId,
         playback::GetPlaybackError,
         playback_sessions::{
-            self, PlayedOn, PlayerReportError, ScreenId, TvConnection, TvPlayback, TvSignal,
+            self, PlayerReportError, ScreenId, TvConnection, TvPlayback, TvSignal,
         },
         watch_progress,
     },
@@ -63,11 +63,10 @@ async fn next_state(tv: &mut TvConnection) -> TvPlayback {
 
 /// Returns the second the User resumes the Media from.
 async fn resume_second(db: &Pool, user: &CurrentUser, media_id: MediaId) -> Option<u64> {
-    watch_progress::last_played(db, user.id, media_id)
+    watch_progress::last_played(db, user.id, &[media_id])
         .await
         .unwrap()
-        .and_then(|last_played| last_played.resume_point)
-        .map(|resume_point| resume_point.position.as_secs())
+        .map(|last_played| last_played.resume_point.position.as_secs())
 }
 
 #[database_test]
@@ -83,21 +82,19 @@ async fn only_the_last_player_that_plays_saves_the_position(db: PgPool) {
             .await
     };
 
-    playback_sessions::play(&context, &ada, phone, media_id)
+    playback_sessions::play(&context, &ada, phone, media_file_id)
         .await
         .unwrap();
     report(phone, 60).await.unwrap();
-    let on_the_laptop = playback_sessions::play(&context, &ada, laptop, media_id)
+    let on_the_laptop = playback_sessions::play(&context, &ada, laptop, media_file_id)
         .await
         .unwrap();
     let refused = report(phone, 90).await;
 
     // It starts where the phone stopped
-    let PlayedOn::Player(on_the_laptop) = on_the_laptop else {
-        panic!("it plays on a TV");
-    };
+    assert_eq!(on_the_laptop.screen_id, laptop);
     assert_eq!(
-        on_the_laptop.media_to_play.start.unwrap().position,
+        on_the_laptop.playback.playing.start,
         Duration::from_secs(60)
     );
     assert!(
@@ -116,12 +113,12 @@ async fn leaves_one_screen_when_two_players_play_at_once(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let context = support::app_context(&db).await;
     let ada = support::create_user(&db, "ada").await;
-    let (media_id, media_file_id) = create_movie(&db).await;
+    let (_, media_file_id) = create_movie(&db).await;
     let (phone, laptop) = (screen(support::PHONE), screen(support::LAPTOP));
 
     let (on_phone, on_laptop) = tokio::join!(
-        playback_sessions::play(&context, &ada, phone, media_id),
-        playback_sessions::play(&context, &ada, laptop, media_id),
+        playback_sessions::play(&context, &ada, phone, media_file_id),
+        playback_sessions::play(&context, &ada, laptop, media_file_id),
     );
     on_phone.unwrap();
     on_laptop.unwrap();
@@ -148,17 +145,17 @@ async fn tells_only_the_users_apps_when_the_session_moves_to_another_screen(db: 
     let context = support::app_context(&db).await;
     let ada = support::create_user(&db, "ada").await;
     let grace = support::create_user(&db, "grace").await;
-    let (media_id, _) = create_movie(&db).await;
+    let (_, media_file_id) = create_movie(&db).await;
     let mut adas_changes = Box::pin(context.changes.subscribe(&ada));
     let mut graces_changes = Box::pin(context.changes.subscribe(&grace));
 
     for (screen_id, tells) in [
         (support::PHONE, true),
-        // Another Media, or the same one again, in the same Player
+        // Another Media File, or the same one again, in the same Player
         (support::PHONE, false),
         (support::LAPTOP, true),
     ] {
-        playback_sessions::play(&context, &ada, screen(screen_id), media_id)
+        playback_sessions::play(&context, &ada, screen(screen_id), media_file_id)
             .await
             .unwrap();
 
@@ -173,15 +170,15 @@ async fn stays_on_its_screen_when_another_player_opens_what_it_cant_play(db: PgP
     let db = watch_club::db::instrument(db);
     let context = support::app_context(&db).await;
     let ada = support::create_user(&db, "ada").await;
-    let (media_id, _) = create_movie(&db).await;
-    let missing = support::create_content(&db, ContentType::Movie, "9000002", "Adélie", None).await;
-    let missing_media_id = support::media_ids(&db, missing).await[0];
+    let (_, media_file_id) = create_movie(&db).await;
+    let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
+    let unmatched = support::create_media_file(&db, source_id, "Unknown.mkv").await;
     let (phone, laptop) = (screen(support::PHONE), screen(support::LAPTOP));
 
-    playback_sessions::play(&context, &ada, phone, media_id)
+    playback_sessions::play(&context, &ada, phone, media_file_id)
         .await
         .unwrap();
-    let refused = playback_sessions::play(&context, &ada, laptop, missing_media_id).await;
+    let refused = playback_sessions::play(&context, &ada, laptop, unmatched).await;
 
     assert!(
         matches!(refused, Err(GetPlaybackError::NotInLibrary)),

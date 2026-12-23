@@ -4,8 +4,9 @@
 //! Episodes that come out, without anything to update. What a User watches next only depends on
 //! what they watched: when it isn't in the Library, `is_in_library` says so, and Play waits for it.
 //!
-//! `playback` calls `record` as a Media plays, and `last_played` to resume it: it knows the Media
-//! Files, and this domain what a position in them means.
+//! `playback` calls `record` as a Media plays, `last_played` to resume it, and
+//! `last_media_file_of_content` to suggest a Version: it knows the Media Files, and this domain what a
+//! position in them means.
 
 pub mod continue_watching;
 
@@ -126,13 +127,13 @@ pub struct ResumePoint {
     pub position: Duration,
 }
 
-/// What a User last played of a Media.
+/// A Media that a User stopped in, and where.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LastPlayed {
-    /// None once the Media File is gone, or when they only marked the Media as watched
+    pub media_id: MediaId,
+    /// None once the Media File is gone
     pub media_file_id: Option<MediaFileId>,
-    /// None once they finished the Media, until they play it again
-    pub resume_point: Option<ResumePoint>,
+    pub resume_point: ResumePoint,
 }
 
 /// The Media of a Content that a User marks as watched or not.
@@ -347,19 +348,62 @@ pub async fn progress_by_media(
     progress_by_media.collect()
 }
 
-/// Returns what the User last played of the Media, or None when they didn't start it.
-#[tracing::instrument(skip_all, fields(media.id = %media_id))]
+/// Returns where the User stopped in the last of these Media they played, among those with a
+/// position. Those that a Media File holds play at once: the first in watching order then counts, as
+/// it's where the file starts.
+#[tracing::instrument(skip_all, fields(media.count = media_ids.len()))]
 pub async fn last_played(
     db: &Pool,
     user_id: UserId,
-    media_id: MediaId,
+    media_ids: &[MediaId],
 ) -> anyhow::Result<Option<LastPlayed>> {
     let row = sqlx::query!(
         r#"
-        SELECT last_media_file_id, resume_part_number,
-            extract(epoch FROM resume_position)::float8 AS resume_seconds
-        FROM watch_progress
-        WHERE user_id = $1 AND media_id = $2
+        SELECT w.media_id, w.last_media_file_id, w.resume_part_number AS "resume_part_number!",
+            extract(epoch FROM w.resume_position)::float8 AS "resume_seconds!"
+        FROM watch_progress w
+        JOIN media_in_watching_order o ON o.media_id = w.media_id
+        WHERE w.user_id = $1 AND w.media_id = ANY($2) AND w.position IS NOT NULL
+        ORDER BY w.last_watched_at DESC, o.watching_order
+        LIMIT 1
+        "#,
+        user_id as UserId,
+        media_ids as &[MediaId],
+    )
+    .with_operation("SELECT", "watch_progress")
+    .fetch_optional(db)
+    .await
+    .context("failed to read where a User stopped")?;
+
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    Ok(Some(LastPlayed {
+        media_id: row.media_id,
+        media_file_id: row.last_media_file_id,
+        resume_point: ResumePoint {
+            part_number: row.resume_part_number,
+            position: Duration::try_from_secs_f64(row.resume_seconds)?,
+        },
+    }))
+}
+
+/// Returns the Media File the User last played of the Media's Content, among those still there.
+#[tracing::instrument(skip_all, fields(media.id = %media_id))]
+pub async fn last_media_file_of_content(
+    db: &Pool,
+    user_id: UserId,
+    media_id: MediaId,
+) -> anyhow::Result<Option<MediaFileId>> {
+    sqlx::query_scalar!(
+        r#"
+        SELECT w.last_media_file_id AS "last_media_file_id!: MediaFileId"
+        FROM media m
+        JOIN media_in_watching_order o ON o.content_id = m.content_id
+        JOIN watch_progress w ON w.media_id = o.media_id AND w.user_id = $1
+        WHERE m.id = $2 AND w.last_media_file_id IS NOT NULL
+        ORDER BY w.last_watched_at DESC, o.watching_order DESC
+        LIMIT 1
         "#,
         user_id as UserId,
         media_id as MediaId,
@@ -367,22 +411,7 @@ pub async fn last_played(
     .with_operation("SELECT", "watch_progress")
     .fetch_optional(db)
     .await
-    .context("failed to read what a User last played of a Media")?;
-
-    let Some(row) = row else {
-        return Ok(None);
-    };
-    let resume_point = match row.resume_part_number.zip(row.resume_seconds) {
-        Some((part_number, seconds)) => Some(ResumePoint {
-            part_number,
-            position: Duration::try_from_secs_f64(seconds)?,
-        }),
-        None => None,
-    };
-    Ok(Some(LastPlayed {
-        media_file_id: row.last_media_file_id,
-        resume_point,
-    }))
+    .context("failed to read the Media File a User last played of a Content")
 }
 
 /// Saves how far the User is in each of these Media, which they're playing at once: a Media File

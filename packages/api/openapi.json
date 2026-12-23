@@ -4107,14 +4107,14 @@
         ]
       },
       "put": {
-        "summary": "Plays the Media on the TV the signed-in User is on, else in this Player. A Player becomes the\nScreen of their Playback Session: their other Player stops. The answer then has what it plays:\nthe Media Files that hold the Media's Parts, in watching order, each with the URL its player\nstreams it from, where the User stopped, the TV Show Episodes it moves to, and its texts in the\nUser's Locale.",
+        "summary": "Plays the Media File on the TV the signed-in User is on, else in this Player, which becomes the\nScreen of their Playback Session: their other Player stops. The answer says which Screen plays it,\nwhere the User stopped in it, and the Media Files before and after it, with its texts in the\nUser's Locale.",
         "description": "Call it when the User plays something, never to load the same thing again, as it would take the\nPlayback Session back from the Screen they moved to.",
         "operationId": "play",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MediaToPlay"
+                "$ref": "#/components/schemas/MediaFileToPlay"
               }
             }
           },
@@ -4183,7 +4183,7 @@
             }
           },
           "404": {
-            "description": "The Media isn't in the Library, or no video holds it, as for a Book",
+            "description": "There's no such video, such as once a better one replaced it, or it holds no Media",
             "content": {
               "application/json": {
                 "schema": {
@@ -4358,7 +4358,7 @@
             }
           },
           "404": {
-            "description": "The Media File holds no Part of the Media, or is gone",
+            "description": "There's no such video, or it holds no Media",
             "content": {
               "application/json": {
                 "schema": {
@@ -4599,7 +4599,7 @@
             }
           },
           "422": {
-            "description": "The Media File doesn't hold the Media, or the one playing has no such track or Quality",
+            "description": "There's no such Media File, or the one playing has no such track or Quality",
             "content": {
               "application/json": {
                 "schema": {
@@ -4826,7 +4826,7 @@
     },
     "/api/me/playback-session/up-next": {
       "get": {
-        "summary": "Returns the next 10 Media Files that play on the TV the signed-in User is on: the other ones of\nthe Media, then those of the next TV Show Episodes, up to the first one missing from the Library.\nEmpty when they aren't on a TV.",
+        "summary": "Returns the next 10 Media Files that play on the TV the signed-in User is on, up to the first TV\nShow Episode missing from the Library. Empty when they aren't on a TV.",
         "operationId": "list_up_next",
         "responses": {
           "200": {
@@ -6198,6 +6198,133 @@
             }
           }
         }
+      }
+    },
+    "/api/media/{media_id}/versions": {
+      "get": {
+        "summary": "Returns the Versions of the Media, one at least: the Media Files that Play can start it with, the\none to suggest to the signed-in User first. With several, the app asks which one to play.",
+        "operationId": "list_versions",
+        "parameters": [
+          {
+            "name": "media_id",
+            "in": "path",
+            "description": "The Media's ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MediaId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Version"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The Media isn't in the Library, or no video holds it, as for a Book",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_PlayRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
       }
     },
     "/api/password-reset": {
@@ -11089,6 +11216,16 @@
           }
         }
       },
+      "Definition": {
+        "type": "string",
+        "description": "How sharp a video is, from the size of its pictures, from the lowest to the highest.",
+        "enum": [
+          "sd",
+          "720p",
+          "1080p",
+          "4k"
+        ]
+      },
       "DeleteInvitationRequestError": {
         "oneOf": [
           {
@@ -12060,7 +12197,7 @@
                 }
               }
             ],
-            "description": "The failures of a request to play a Media."
+            "description": "The failures of a request about what plays: a Media's Versions, or playing a Media File."
           },
           {
             "type": "object",
@@ -13671,6 +13808,7 @@
           "format",
           "duration_seconds",
           "bit_rate",
+          "definition",
           "added_at",
           "content",
           "parts",
@@ -13703,6 +13841,17 @@
               {
                 "$ref": "#/components/schemas/MediaFileContent",
                 "description": "The Content of the Media it holds Parts of, in the Locale, or null when it's Unmatched"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "definition": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Definition",
+                "description": "Its Default Video Track's, or null for an ebook"
               },
               {
                 "type": "null"
@@ -13899,6 +14048,23 @@
         ],
         "description": "A Text Track of a Media File, with the Subtitle File it's in."
       },
+      "MediaFileToPlay": {
+        "type": "object",
+        "description": "The Media File to play, and the Player that asks.",
+        "required": [
+          "screen_id",
+          "media_file_id"
+        ],
+        "properties": {
+          "media_file_id": {
+            "$ref": "#/components/schemas/MediaFileId"
+          },
+          "screen_id": {
+            "$ref": "#/components/schemas/ScreenId",
+            "description": "The Player's own ID, a UUID it makes up when it opens and keeps until it closes"
+          }
+        }
+      },
       "MediaId": {
         "type": "string",
         "format": "uuid",
@@ -13914,23 +14080,6 @@
           "scope": {
             "$ref": "#/components/schemas/ImportScope",
             "description": "The files to import: those not imported yet and those that changed since, or all of them"
-          }
-        }
-      },
-      "MediaToPlay": {
-        "type": "object",
-        "description": "The Media to play, and the Player that asks.",
-        "required": [
-          "screen_id",
-          "media_id"
-        ],
-        "properties": {
-          "media_id": {
-            "$ref": "#/components/schemas/MediaId"
-          },
-          "screen_id": {
-            "$ref": "#/components/schemas/ScreenId",
-            "description": "The Player's own ID, a UUID it makes up when it opens and keeps until it closes"
           }
         }
       },
@@ -14072,6 +14221,42 @@
               "$ref": "#/components/schemas/ReadyRequest"
             },
             "description": "The Completed ones: the Unseen first, then the last completed first"
+          }
+        }
+      },
+      "NeighboringFile": {
+        "type": "object",
+        "description": "The Media File before or after another one, with its texts in the User's Locale.",
+        "required": [
+          "media_file_id",
+          "media",
+          "parts"
+        ],
+        "properties": {
+          "media": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaybackMedia"
+            },
+            "description": "The Media it holds, in watching order"
+          },
+          "media_file_id": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MediaFileId",
+                "description": "Null for a TV Show Episode that isn't in the Library, which the Player stops before"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaybackPart"
+            },
+            "description": "The Parts to name in its title, in watching order: none when it holds the whole of its Media"
           }
         }
       },
@@ -14303,7 +14488,7 @@
             }
           }
         ],
-        "description": "The failures of a request to play a Media."
+        "description": "The failures of a request about what plays: a Media's Versions, or playing a Media File."
       },
       "PlayState": {
         "type": "object",
@@ -14323,61 +14508,68 @@
       },
       "Playback": {
         "type": "object",
-        "description": "What the Player plays for a Media, as the API sends it: each Media File comes with the URL its\nplayer streams it from, and the TV Show Episodes it moves to.",
+        "description": "What a Player plays, as the API sends it: a Media File with the URL its player streams it from,\nand the ones it moves to.",
         "required": [
+          "media_file_id",
+          "stream_url",
           "content",
           "media",
-          "media_files",
-          "start",
-          "previous_episode",
-          "next_episode"
+          "parts",
+          "start_seconds",
+          "previous",
+          "next"
         ],
         "properties": {
           "content": {
             "$ref": "#/components/schemas/PlaybackContent"
           },
           "media": {
-            "$ref": "#/components/schemas/PlaybackMedia"
-          },
-          "media_files": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PlaybackMediaFile"
+              "$ref": "#/components/schemas/PlaybackMedia"
             },
-            "description": "Each Part of the Media once, in watching order"
+            "description": "The Media it holds, in watching order: two for a file of two Episodes"
           },
-          "next_episode": {
+          "media_file_id": {
+            "$ref": "#/components/schemas/MediaFileId"
+          },
+          "next": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/PlaybackEpisode",
-                "description": "The next TV Show Episode, released or in the Library, that its Media Files don't hold, which\nNext and the end of its last Media File go to"
+                "$ref": "#/components/schemas/NeighboringFile",
+                "description": "The one that Next and the end of the video go to"
               },
               {
                 "type": "null"
               }
             ]
           },
-          "previous_episode": {
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaybackPart"
+            },
+            "description": "The Parts to name in its title, in watching order: none when it holds the whole of its Media"
+          },
+          "previous": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/PlaybackEpisode",
-                "description": "The TV Show Episode in the Library before it, which Previous goes to"
+                "$ref": "#/components/schemas/NeighboringFile",
+                "description": "The one that Previous goes to"
               },
               {
                 "type": "null"
               }
             ]
           },
-          "start": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/PlaybackStart",
-                "description": "Where the User stopped, or null to play it from the beginning of its first Media File"
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "start_seconds": {
+            "type": "number",
+            "format": "double",
+            "description": "Where the User stopped in it, else 0"
+          },
+          "stream_url": {
+            "type": "string",
+            "description": "Its master playlist, with a token that works while the User's session lasts"
           }
         }
       },
@@ -14403,41 +14595,6 @@
           }
         ],
         "description": "The Content of the Media being played, with its texts in the User's Locale."
-      },
-      "PlaybackEpisode": {
-        "type": "object",
-        "description": "A TV Show Episode the Player moves to from the one it plays.",
-        "required": [
-          "id",
-          "group_number",
-          "number_in_group",
-          "is_in_library"
-        ],
-        "properties": {
-          "group_number": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "description": "Its season number"
-          },
-          "id": {
-            "$ref": "#/components/schemas/MediaId"
-          },
-          "is_in_library": {
-            "type": "boolean",
-            "description": "Whether the Player can play it: it never skips a missing one, but stops before it"
-          },
-          "number_in_group": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "description": "Its number in its season"
-          }
-        }
       },
       "PlaybackMedia": {
         "type": "object",
@@ -14473,30 +14630,6 @@
               "null"
             ],
             "description": "Its title, such as a TV Show Episode's, or null for a Movie's one Media"
-          }
-        }
-      },
-      "PlaybackMediaFile": {
-        "type": "object",
-        "description": "A Media File the Player plays, with where its player streams it from.",
-        "required": [
-          "media_file_id",
-          "stream_url",
-          "parts"
-        ],
-        "properties": {
-          "media_file_id": {
-            "$ref": "#/components/schemas/MediaFileId"
-          },
-          "parts": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PlaybackPart"
-            }
-          },
-          "stream_url": {
-            "type": "string",
-            "description": "Its master playlist, with a token that works while the User's session lasts"
           }
         }
       },
@@ -14547,63 +14680,22 @@
           }
         }
       },
-      "PlaybackStart": {
+      "PlayedOn": {
         "type": "object",
-        "description": "Where the Player starts a Media that the User resumes.",
+        "description": "The Screen that a Media File plays on, with what plays.",
         "required": [
-          "media_file_id",
-          "position_seconds"
+          "screen_id",
+          "playback"
         ],
         "properties": {
-          "media_file_id": {
-            "$ref": "#/components/schemas/MediaFileId",
-            "description": "One of the Playback's Media Files"
+          "playback": {
+            "$ref": "#/components/schemas/Playback"
           },
-          "position_seconds": {
-            "type": "number",
-            "format": "double",
-            "description": "How far into that Media File"
+          "screen_id": {
+            "$ref": "#/components/schemas/ScreenId",
+            "description": "The Player that asked, or the TV the User is on: the Player then plays nothing"
           }
         }
-      },
-      "PlayedOn": {
-        "oneOf": [
-          {
-            "type": "object",
-            "description": "The Player that asked",
-            "required": [
-              "playback",
-              "screen"
-            ],
-            "properties": {
-              "playback": {
-                "$ref": "#/components/schemas/Playback"
-              },
-              "screen": {
-                "type": "string",
-                "enum": [
-                  "player"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "description": "The TV the User is on. The Player that asked plays nothing",
-            "required": [
-              "screen"
-            ],
-            "properties": {
-              "screen": {
-                "type": "string",
-                "enum": [
-                  "tv"
-                ]
-              }
-            }
-          }
-        ],
-        "description": "The kind of Screen the Media plays on, with what that Screen needs to play it."
       },
       "PlayerCast": {
         "allOf": [
@@ -14691,7 +14783,6 @@
         "type": "object",
         "description": "What a Player shows when its User casts, which the TV goes on from.",
         "required": [
-          "media_id",
           "media_file_id",
           "position_seconds",
           "is_paused",
@@ -14704,10 +14795,7 @@
           },
           "media_file_id": {
             "$ref": "#/components/schemas/MediaFileId",
-            "description": "The one of the Media's that the Player plays"
-          },
-          "media_id": {
-            "$ref": "#/components/schemas/MediaId"
+            "description": "The one the Player plays"
           },
           "position_seconds": {
             "type": "number",
@@ -15441,7 +15529,6 @@
             "type": "object",
             "description": "Plays an item of Up next",
             "required": [
-              "media_id",
               "media_file_id",
               "kind"
             ],
@@ -15453,11 +15540,7 @@
                 ]
               },
               "media_file_id": {
-                "$ref": "#/components/schemas/MediaFileId",
-                "description": "One that holds the Media"
-              },
-              "media_id": {
-                "$ref": "#/components/schemas/MediaId"
+                "$ref": "#/components/schemas/MediaFileId"
               }
             }
           },
@@ -16680,7 +16763,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/Image",
-                "description": "The Media's picture, else its Content's backdrop"
+                "description": "The picture of its first Media, else its Content's backdrop"
               },
               {
                 "type": "null"
@@ -16691,7 +16774,11 @@
             "type": "boolean"
           },
           "media": {
-            "$ref": "#/components/schemas/PlaybackMedia"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaybackMedia"
+            },
+            "description": "The Media it holds, in watching order: two for a file of two Episodes"
           },
           "media_file_id": {
             "$ref": "#/components/schemas/MediaFileId"
@@ -16701,7 +16788,7 @@
             "items": {
               "$ref": "#/components/schemas/PlaybackPart"
             },
-            "description": "The Parts to name in its title, in watching order: none when it's the only Media File that\nits Media plays from"
+            "description": "The Parts to name in its title, in watching order: none when it holds the whole of its Media"
           },
           "position_seconds": {
             "type": "number",
@@ -16901,8 +16988,8 @@
         "type": "object",
         "description": "A Media File that plays next on the TV, with its texts in the User's Locale.",
         "required": [
-          "media",
           "media_file_id",
+          "media",
           "parts",
           "image",
           "duration_seconds"
@@ -16916,7 +17003,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/Image",
-                "description": "The Media's picture, else its Content's backdrop"
+                "description": "The picture of its first Media, else its Content's backdrop"
               },
               {
                 "type": "null"
@@ -16924,7 +17011,11 @@
             ]
           },
           "media": {
-            "$ref": "#/components/schemas/PlaybackMedia"
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaybackMedia"
+            },
+            "description": "The Media it holds, in watching order: two for a file of two Episodes"
           },
           "media_file_id": {
             "$ref": "#/components/schemas/MediaFileId"
@@ -16934,7 +17025,7 @@
             "items": {
               "$ref": "#/components/schemas/PlaybackPart"
             },
-            "description": "The Parts to name in its title, in watching order: none when it's the only Media File that\nits Media plays from"
+            "description": "The Parts to name in its title, in watching order: none when it holds the whole of its Media"
           }
         }
       },
@@ -17222,6 +17313,46 @@
           }
         ],
         "description": "The reasons a username breaks the rules."
+      },
+      "Version": {
+        "type": "object",
+        "description": "A Media File that Play can start a Media with.",
+        "required": [
+          "media_file_id",
+          "file_name",
+          "definition",
+          "is_hdr",
+          "size",
+          "audio_languages"
+        ],
+        "properties": {
+          "audio_languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Each once, in the file's order, as BCP 47 tags such as `fr-CA`, without commentaries and\naudio descriptions"
+          },
+          "definition": {
+            "$ref": "#/components/schemas/Definition"
+          },
+          "file_name": {
+            "type": "string",
+            "description": "Without its folders"
+          },
+          "is_hdr": {
+            "type": "boolean",
+            "description": "In any HDR format, such as HDR10 or Dolby Vision"
+          },
+          "media_file_id": {
+            "$ref": "#/components/schemas/MediaFileId"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "In bytes"
+          }
+        }
       },
       "VideoTrack": {
         "type": "object",

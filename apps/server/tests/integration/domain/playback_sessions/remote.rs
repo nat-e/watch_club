@@ -26,7 +26,7 @@ use watch_club::{
 };
 use watch_club_test_macros::database_test;
 
-use super::{create_movie, next_playback, next_state, resume_second, screen};
+use super::{create_movie, current_screen, next_playback, next_state, resume_second, screen};
 use crate::support::{self, LAPTOP, PASSWORD, PHONE};
 
 /// A User whose TV plays the first Episode of a TV Show.
@@ -70,11 +70,10 @@ impl OnTv {
             media_files.push(media_file_id);
         }
 
-        playback_sessions::play(&context, &user, screen(PHONE), episodes[0])
+        playback_sessions::play(&context, &user, screen(PHONE), media_files[0])
             .await
             .unwrap();
         let shown = PlayerSnapshot {
-            media_id: episodes[0],
             media_file_id: media_files[0],
             position: Duration::ZERO,
             is_paused: false,
@@ -109,9 +108,9 @@ impl OnTv {
         playback_sessions::control_tv(&self.context, &self.user, command).await
     }
 
-    /// Plays the Media from the laptop.
-    async fn play(&self, media_id: MediaId) -> PlayedOn {
-        playback_sessions::play(&self.context, &self.user, screen(LAPTOP), media_id)
+    /// Plays the Media File from the laptop.
+    async fn play(&self, media_file_id: MediaFileId) -> PlayedOn {
+        playback_sessions::play(&self.context, &self.user, screen(LAPTOP), media_file_id)
             .await
             .unwrap()
     }
@@ -225,14 +224,14 @@ async fn ignores_a_report_about_a_file_that_no_longer_plays(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let mut on_tv = OnTv::new(&db).await;
     let first_file = on_tv.media_files[0];
-    on_tv.play(on_tv.episodes[1]).await;
+    on_tv.play(on_tv.media_files[1]).await;
     next_state(&mut on_tv.tv).await;
 
     on_tv.report_position(first_file, 600.0, false).await;
     on_tv.report_end(first_file).await;
 
     let shown = on_tv.shown_on_remote().await.unwrap();
-    assert_eq!(shown.media.id, on_tv.episodes[1]);
+    assert_eq!(shown.media[0].id, on_tv.episodes[1]);
     assert!(shown.position_seconds < 60.0);
     assert_eq!(
         resume_second(&db, &on_tv.user, on_tv.episodes[0]).await,
@@ -251,7 +250,7 @@ async fn plays_the_next_episode_and_stops_before_a_missing_one(db: PgPool) {
         on_tv.report_end(on_tv.media_files[index - 1]).await;
 
         let state = next_state(&mut on_tv.tv).await;
-        assert_eq!(state.media.id, on_tv.episodes[index]);
+        assert_eq!(state.media[0].id, on_tv.episodes[index]);
         assert_eq!(state.media_file_id, on_tv.media_files[index]);
         assert!(on_tv.is_watched(on_tv.episodes[index - 1]).await);
     }
@@ -279,15 +278,17 @@ async fn plays_on_the_tv_while_the_user_is_on_it(db: PgPool) {
     .unwrap();
     let mut changes = Box::pin(on_tv.context.changes.subscribe(&on_tv.user));
 
-    let again = on_tv.play(on_tv.episodes[0]).await;
+    let tv_screen_id = current_screen(&on_tv.context, &on_tv.user).await.unwrap();
+    let again = on_tv.play(on_tv.media_files[0]).await;
 
-    assert_eq!(again, PlayedOn::Tv);
+    assert_eq!(again.screen_id, tv_screen_id);
     assert_eq!(changes.next().now_or_never(), None);
     assert_eq!(on_tv.tv.next_signal().now_or_never(), None);
 
-    let another = on_tv.play(on_tv.episodes[2]).await;
+    let another = on_tv.play(on_tv.media_files[2]).await;
 
-    assert_eq!(another, PlayedOn::Tv);
+    assert_eq!(another.screen_id, tv_screen_id);
+    assert_eq!(another.playback.playing.media_file_id, third);
     assert_eq!(
         changes.next().now_or_never(),
         Some(Some(Change::PlaybackSession))
@@ -301,7 +302,7 @@ async fn plays_on_the_tv_while_the_user_is_on_it(db: PgPool) {
 async fn keeps_the_languages_in_a_tv_show_but_not_in_another_content(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let mut on_tv = OnTv::new(&db).await;
-    let (movie, movie_file) = create_movie(&db).await;
+    let (_, movie_file) = create_movie(&db).await;
     support::create_tracks(&db, movie_file, 1080, &["en", "fr"], &["en", "fr"]).await;
     let shown = on_tv.shown_on_remote().await.unwrap();
     assert_eq!(track_names(&shown), (Some("English"), None));
@@ -324,9 +325,9 @@ async fn keeps_the_languages_in_a_tv_show_but_not_in_another_content(db: PgPool)
         .await
         .unwrap();
     next_state(&mut on_tv.tv).await;
-    on_tv.play(on_tv.episodes[2]).await;
+    on_tv.play(on_tv.media_files[2]).await;
     let third = next_state(&mut on_tv.tv).await;
-    on_tv.play(movie).await;
+    on_tv.play(movie_file).await;
     let another_content = next_state(&mut on_tv.tv).await;
 
     assert_eq!(track_names(&second), (Some("French"), Some("English")));
@@ -348,7 +349,7 @@ async fn keeps_the_quality_for_the_files_that_have_it(db: PgPool) {
 
     let mut qualities = vec![next_state(&mut on_tv.tv).await.quality];
     for index in [1, 2] {
-        on_tv.play(on_tv.episodes[index]).await;
+        on_tv.play(on_tv.media_files[index]).await;
         qualities.push(next_state(&mut on_tv.tv).await.quality);
     }
     let picked = Some("720p".to_owned());
@@ -363,6 +364,8 @@ async fn refuses_what_the_file_playing_doesnt_have(db: PgPool) {
     // A Text Track is no Audio Track, and the other way round
     let audio_track = shown.audio_tracks[0].id;
     let text_track = shown.text_tracks[0].id;
+    let source_id = support::create_filesystem_source(&db, MediaType::TvShowEpisode).await;
+    let unmatched = support::create_media_file(&db, source_id, "Unknown.mkv").await;
 
     for command in [
         RemoteCommand::PickAudio {
@@ -375,8 +378,7 @@ async fn refuses_what_the_file_playing_doesnt_have(db: PgPool) {
             quality: Some("360p".to_owned()),
         },
         RemoteCommand::PlayMediaFile {
-            media_id: on_tv.episodes[1],
-            media_file_id: on_tv.media_files[2],
+            media_file_id: unmatched,
         },
     ] {
         let refused = on_tv.control(command).await;
@@ -402,7 +404,6 @@ async fn plays_an_item_of_up_next(db: PgPool) {
     let picked = &up_next[1];
     on_tv
         .control(RemoteCommand::PlayMediaFile {
-            media_id: picked.media.id,
             media_file_id: picked.media_file_id,
         })
         .await
