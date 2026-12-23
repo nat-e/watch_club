@@ -1,5 +1,5 @@
 import {client} from '@watchclub/api';
-import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {NATIVE_CAST_SENDER} from '@/components/playback-sessions/cast-sender';
 
 const {googleCast, platform} = vi.hoisted(() => ({
@@ -23,6 +23,10 @@ beforeEach(() => {
   platform.isTV = false;
   client.setConfig({baseUrl: 'https://watchclub.example.com'});
   googleCast.isAvailable.mockResolvedValue(true);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe('isAvailable', () => {
