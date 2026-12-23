@@ -8,6 +8,7 @@ import {NotFound} from '@/components/not-found';
 import {SomethingWentWrong} from '@/components/something-went-wrong';
 import {Toaster} from '@/components/ui/sonner';
 import {Localization} from '@/l10n';
+import {useChangesStream} from '@/lib/changes';
 
 export const Route = createRootRouteWithContext<{queryClient: QueryClient}>()({
   // Every page's language depends on who's signed in, and many pages show the Instance Name
@@ -28,6 +29,7 @@ export const Route = createRootRouteWithContext<{queryClient: QueryClient}>()({
 
 /** Every page, in the User's language, in a browser tab named after the Instance. */
 function Root() {
+  useChangesStream();
   const instanceName = useInstanceName();
   useEffect(() => {
     document.title = instanceName;

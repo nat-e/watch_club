@@ -1,3 +1,4 @@
+import {Link} from '@tanstack/react-router';
 import * as videojs from '@videojs/react';
 import {I18nProvider} from '@videojs/react/i18n';
 import {type HlsJsAdapter, HlsJsVideo} from '@videojs/react/media/hlsjs-video';
@@ -16,13 +17,22 @@ import {type ReactNode, useEffect, useId, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {PLAYER_ICON_BUTTON_CLASS, PlayerTopBarActions} from '@/components/playback/menus';
 import {SeekBar} from '@/components/playback/seek-bar';
-import {Button} from '@/components/ui/button';
+import {Button, buttonVariants} from '@/components/ui/button';
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/components/ui/empty';
 
 /**
  * The Player, where a User watches a Media from where they stopped: full-viewport HLS video,
  * Phoenix-style auto-hiding controls with Quality, Audio, and Subtitles menus, keyboard shortcuts,
  * and previous/next Episode or Part navigation. When an error stops playback, it reloads the stream
- * once from where it stopped, then shows the error.
+ * once from where it stopped, then shows the error. Once the User plays in another Player, it stops
+ * and says so.
  */
 export function Player({
   mediaId,
@@ -58,6 +68,8 @@ export function Player({
           message={playback.stream.message}
           onClose={onClose}
         />
+      ) : playback.stream.status === 'playingElsewhere' ? (
+        <PlayingElsewhere />
       ) : (
         <div className="relative size-full">
           <PlayerHeader
@@ -481,6 +493,31 @@ function PlayerError({
       <p role="alert" className="max-w-panel px-page text-center text-sm text-white/70">
         {message}
       </p>
+    </div>
+  );
+}
+
+/** The screen in place of the video once the User plays in another Player, with a way back home. */
+function PlayingElsewhere() {
+  const {t} = useTranslation('core');
+
+  return (
+    <div role="alert" className="grid size-full place-items-center px-page">
+      <Empty className="max-w-panel flex-none border-0 bg-transparent">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <icons.MonitorPlayIcon />
+          </EmptyMedia>
+          <EmptyTitle>{t($ => $.core.player.playingElsewhere)}</EmptyTitle>
+          <EmptyDescription>{t($ => $.core.player.playingElsewhereDescription)}</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          {/* Replaces the Player's page: Back would play here again */}
+          <Link to="/" replace className={buttonVariants()}>
+            {t($ => $.core.player.backHome)}
+          </Link>
+        </EmptyContent>
+      </Empty>
     </div>
   );
 }
