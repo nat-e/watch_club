@@ -23,10 +23,9 @@ use crate::{
 
 /// A User's Playback Session, as its row says. The TV that holds it may have lost its connection
 /// since.
-pub(super) struct SavedSession {
-    pub(super) screen_id: ScreenId,
-    /// None on a Player
-    pub(super) tv: Option<SavedTv>,
+pub(super) enum SavedSession {
+    Player(ScreenId),
+    Tv(SavedTv),
 }
 
 /// The TV that holds a Playback Session, with what it plays.
@@ -68,8 +67,11 @@ pub(super) async fn read_session(
         SELECT s.screen_id, s.tv_name, s.media_id, m.content_id AS "content_id?", s.media_file_id,
             s.audio_track_id, s.text_track_id, s.quality, s.is_paused,
             extract(
-                epoch FROM s.position
-                    + CASE WHEN s.is_paused THEN interval '0' ELSE now() - s.tv_reported_at END
+                epoch FROM s.position + CASE
+                    WHEN s.is_paused THEN interval '0'
+                    -- A report saved meanwhile can be a little later than this query's now()
+                    ELSE greatest(interval '0', now() - s.tv_reported_at)
+                END
             )::float8 AS position_seconds
         FROM playback_sessions s
         LEFT JOIN media m ON m.id = s.media_id
@@ -86,7 +88,7 @@ pub(super) async fn read_session(
     };
 
     // The table checks that a TV's row has them all, and a Player's none
-    let tv = match (
+    let session = match (
         row.tv_name,
         row.content_id,
         row.media_id,
@@ -101,7 +103,7 @@ pub(super) async fn read_session(
             Some(media_file_id),
             Some(position_seconds),
             Some(is_paused),
-        ) => Some(SavedTv {
+        ) => SavedSession::Tv(SavedTv {
             screen_id: row.screen_id,
             tv_name,
             content_id,
@@ -118,12 +120,9 @@ pub(super) async fn read_session(
                 is_paused,
             },
         }),
-        _ => None,
+        _ => SavedSession::Player(row.screen_id),
     };
-    Ok(Some(SavedSession {
-        screen_id: row.screen_id,
-        tv,
-    }))
+    Ok(Some(session))
 }
 
 /// Returns whether the User's Playback Session is on this Screen.
@@ -175,7 +174,8 @@ pub(super) async fn move_to_player(
 }
 
 /// Moves the User's Playback Session from the Player that cast it to the TV, which plays this.
-/// Returns false when the Player no longer holds it.
+/// Returns false when the Player no longer holds it, or when what plays went away since the cast:
+/// its Media File, or one of its tracks.
 pub(super) async fn move_to_tv(
     db: &Pool,
     user_id: UserId,
@@ -206,9 +206,14 @@ pub(super) async fn move_to_tv(
     )
     .with_operation("UPDATE", "playback_sessions")
     .execute(db)
-    .await
-    .context("failed to move a User's Playback Session to a TV")?;
-    Ok(moved.rows_affected() > 0)
+    .await;
+    match moved {
+        Err(sqlx::Error::Database(error)) if error.is_foreign_key_violation() => Ok(false),
+        other => {
+            let moved = other.context("failed to move a User's Playback Session to a TV")?;
+            Ok(moved.rows_affected() > 0)
+        }
+    }
 }
 
 /// Returns whether the TV holds the User's Playback Session, and reported something in this last

@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use futures_util::{FutureExt as _, StreamExt as _};
 use sqlx::PgPool;
+use tokio::time;
 use watch_club::{
     AppContext,
     changes::Change,
@@ -12,7 +13,7 @@ use watch_club::{
     domain::{
         accounts::{
             sessions::{self, SessionToken},
-            users::CurrentUser,
+            users::{self, CurrentUser},
         },
         contents::{ContentId, ContentType, MediaId, MediaType},
         library::media_files::MediaFileId,
@@ -25,7 +26,7 @@ use watch_club::{
 };
 use watch_club_test_macros::database_test;
 
-use super::{create_movie, resume_second, screen};
+use super::{create_movie, next_state, resume_second, screen};
 use crate::support::{self, LAPTOP, PASSWORD, PHONE};
 
 /// A User whose TV plays the first Episode of a TV Show.
@@ -147,14 +148,6 @@ impl OnTv {
             .unwrap()
             .get(&media_id)
             .is_some_and(|progress| progress.is_watched)
-    }
-}
-
-/// Returns what the TV is told to play.
-async fn next_state(tv: &mut TvConnection) -> TvPlayback {
-    match tv.next_message().await.unwrap() {
-        Some(TvMessage::State(playback)) => *playback,
-        other => panic!("the TV is told {other:?}"),
     }
 }
 
@@ -470,4 +463,21 @@ async fn stops_at_the_next_report_once_the_device_that_cast_signs_out(db: PgPool
         resume_second(&db, &on_tv.user, on_tv.episodes[0]).await,
         None
     );
+}
+
+#[database_test]
+async fn stops_at_the_next_report_once_its_user_is_deleted(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let mut on_tv = OnTv::new(&db).await;
+
+    // Which deletes their Playback Session too
+    users::delete(&on_tv.context, on_tv.user.id).await.unwrap();
+    on_tv
+        .report_position(on_tv.media_files[0], 600.0, false)
+        .await;
+
+    let told = time::timeout(Duration::from_secs(10), on_tv.tv.next_message())
+        .await
+        .expect("the TV is told nothing");
+    assert_eq!(told.unwrap(), Some(TvMessage::Stop));
 }

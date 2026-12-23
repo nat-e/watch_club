@@ -4,7 +4,7 @@
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use super::store::{self, SavedTv};
+use super::store::{self, SavedSession, SavedTv};
 use crate::{
     AppContext,
     db::Pool,
@@ -61,10 +61,12 @@ pub(super) async fn read_connected_tv(
     context: &AppContext,
     user_id: UserId,
 ) -> anyhow::Result<Option<SavedTv>> {
-    let session = store::read_session(&context.db, user_id).await?;
-    Ok(session
-        .and_then(|session| session.tv)
-        .filter(|tv| context.connected_tvs.is_connected(user_id, tv.screen_id)))
+    Ok(match store::read_session(&context.db, user_id).await? {
+        Some(SavedSession::Tv(tv)) if context.connected_tvs.is_connected(user_id, tv.screen_id) => {
+            Some(tv)
+        }
+        _ => None,
+    })
 }
 
 /// Returns what the TV plays, or None when its Media File is gone, or no longer holds its Media.

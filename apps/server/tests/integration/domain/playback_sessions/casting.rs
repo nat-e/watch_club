@@ -26,7 +26,7 @@ use watch_club::{
 };
 use watch_club_test_macros::database_test;
 
-use super::{create_movie, screen};
+use super::{create_movie, next_state, screen};
 use crate::support::{self, LAPTOP, PASSWORD, PHONE};
 
 /// A User who watches a Movie on their phone, 60 seconds in, and casts it.
@@ -124,14 +124,6 @@ impl Cast {
         .execute(&self.context.db)
         .await
         .unwrap();
-    }
-}
-
-/// Returns what the TV is told to play.
-async fn next_state(tv: &mut TvConnection) -> TvPlayback {
-    match tv.next_message().await.unwrap() {
-        Some(TvMessage::State(playback)) => *playback,
-        other => panic!("the TV is told {other:?}"),
     }
 }
 
@@ -250,6 +242,46 @@ async fn refuses_a_tv_that_comes_too_late(db: PgPool) {
         assert!(matches!(refused, Err(OpenTvError::Refused)), "{refused:?}");
     }
     assert_eq!(cast.shown_on_remote().await, None);
+}
+
+#[database_test]
+async fn refuses_a_tv_once_what_was_cast_went_away(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let cast = Cast::new(&db).await;
+    let ticket = cast.prepare(cast.snapshot()).await.unwrap();
+
+    // Read again, a video gets new tracks
+    sqlx::query!(
+        "DELETE FROM audio_tracks WHERE media_file_id = $1",
+        cast.media_file_id as MediaFileId,
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let without_its_audio = cast.open(&ticket).await;
+
+    assert!(
+        matches!(without_its_audio, Err(OpenTvError::Refused)),
+        "{without_its_audio:?}"
+    );
+}
+
+#[database_test]
+async fn shows_a_report_later_than_the_read_where_it_says(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let cast = Cast::new(&db).await;
+    let shown = PlayerSnapshot {
+        position: Duration::ZERO,
+        is_paused: false,
+        ..cast.snapshot()
+    };
+    let ticket = cast.prepare(shown).await.unwrap();
+    let _tv = cast.open(&ticket).await.unwrap();
+
+    cast.age_last_report(-60.0).await;
+
+    let shown = cast.shown_on_remote().await.unwrap();
+    assert!(shown.position_seconds.abs() < f64::EPSILON);
 }
 
 #[database_test]

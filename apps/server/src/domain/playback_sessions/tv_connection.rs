@@ -13,7 +13,7 @@ use super::{
     casting::TvTicket,
     connected_tvs::{ConnectionId, TvSignal},
     observability::{self, CastStep},
-    store,
+    store::{self, SavedSession},
     tv_playback::{self, TvPlayback, read_connected_tv},
 };
 use crate::{
@@ -177,9 +177,8 @@ impl TvConnection {
     /// Returns what the TV plays, or that it stops, as the User's Playback Session says now.
     async fn read_state(&self) -> anyhow::Result<TvMessage> {
         let db = &self.context.db;
-        let session = store::read_session(db, self.user.id).await?;
-        let playback = match session.and_then(|session| session.tv) {
-            Some(tv) if tv.screen_id == self.screen_id => {
+        let playback = match store::read_session(db, self.user.id).await? {
+            Some(SavedSession::Tv(tv)) if tv.screen_id == self.screen_id => {
                 tv_playback::describe(db, &self.user, tv).await?
             }
             _ => None,
@@ -200,6 +199,9 @@ impl TvConnection {
             if store::end_session(db, self.user.id, self.screen_id, None).await? {
                 announce_change(&self.context, self.user.id);
             }
+            // Also when the session was already gone, as with a deleted User: the TV hears nothing of
+            // that by itself
+            self.has_news = true;
             return Ok(());
         };
         self.user = user;

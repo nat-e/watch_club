@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT s.screen_id, s.tv_name, s.media_id, m.content_id AS \"content_id?\", s.media_file_id,\n            s.audio_track_id, s.text_track_id, s.quality, s.is_paused,\n            extract(\n                epoch FROM s.position\n                    + CASE WHEN s.is_paused THEN interval '0' ELSE now() - s.tv_reported_at END\n            )::float8 AS position_seconds\n        FROM playback_sessions s\n        LEFT JOIN media m ON m.id = s.media_id\n        WHERE s.user_id = $1\n        ",
+  "query": "\n        SELECT s.screen_id, s.tv_name, s.media_id, m.content_id AS \"content_id?\", s.media_file_id,\n            s.audio_track_id, s.text_track_id, s.quality, s.is_paused,\n            extract(\n                epoch FROM s.position + CASE\n                    WHEN s.is_paused THEN interval '0'\n                    -- A report saved meanwhile can be a little later than this query's now()\n                    ELSE greatest(interval '0', now() - s.tv_reported_at)\n                END\n            )::float8 AS position_seconds\n        FROM playback_sessions s\n        LEFT JOIN media m ON m.id = s.media_id\n        WHERE s.user_id = $1\n        ",
   "describe": {
     "columns": [
       {
@@ -127,5 +127,5 @@
       null
     ]
   },
-  "hash": "6db30efb61e329de166f024b8bf7082a18b38a5592731add5cc36d0028ccbe31"
+  "hash": "c5a2ed9dd49f7156b1dc2d976d3d32d323e2cb7cb341a9cae892ad279435efe2"
 }

@@ -29,6 +29,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use self::store::SavedSession;
 pub use self::{
     casting::{PlayerSnapshot, PrepareCastError, TvTicket, prepare_cast},
     connected_tvs::ConnectedTvs,
@@ -160,16 +161,17 @@ pub async fn get_playback_session(
         return Ok(None);
     };
 
-    let tv = match session.tv {
-        Some(tv) if context.connected_tvs.is_connected(user.id, tv.screen_id) => {
-            tv_playback::describe(&context.db, user, tv).await?
+    let (screen_id, tv) = match session {
+        SavedSession::Player(screen_id) => (screen_id, None),
+        SavedSession::Tv(tv) if !context.connected_tvs.is_connected(user.id, tv.screen_id) => {
+            (tv.screen_id, None)
         }
-        _ => None,
+        SavedSession::Tv(tv) => (
+            tv.screen_id,
+            tv_playback::describe(&context.db, user, tv).await?,
+        ),
     };
-    Ok(Some(PlaybackSession {
-        screen_id: session.screen_id,
-        tv,
-    }))
+    Ok(Some(PlaybackSession { screen_id, tv }))
 }
 
 /// Tells the User's apps, and the TV they're connected with, if any, that their Playback Session

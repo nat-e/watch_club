@@ -72,7 +72,7 @@ pub struct UpNextItem {
 /// The reason a command of the Remote does nothing.
 #[derive(Debug, thiserror::Error)]
 pub enum ControlTvError {
-    /// The User isn't on a TV, or it lost its connection
+    /// The User isn't on a TV, it lost its connection, or it moved on to something else meanwhile
     #[error("the User's Playback Session doesn't play on a TV")]
     NotOnTv,
     /// The Media File doesn't hold the Media, or what plays has no such track or Quality
@@ -119,29 +119,33 @@ pub async fn control_tv(
             tv_playback::start(db, user, &tv, None, &media_file).await?
         }
         RemoteCommand::PickAudio { track_id } => {
-            read_choices().await?.has_audio_track(track_id)
-                && store::save_audio_track(db, user.id, &tv, track_id).await?
+            if !read_choices().await?.has_audio_track(track_id) {
+                return Err(ControlTvError::NotAvailable);
+            }
+            store::save_audio_track(db, user.id, &tv, track_id).await?
         }
         RemoteCommand::PickSubtitles { track_id } => {
-            let is_offered = match track_id {
-                Some(track_id) => read_choices().await?.has_text_track(track_id),
-                None => true,
-            };
-            is_offered && store::save_text_track(db, user.id, &tv, track_id).await?
+            if let Some(track_id) = track_id
+                && !read_choices().await?.has_text_track(track_id)
+            {
+                return Err(ControlTvError::NotAvailable);
+            }
+            store::save_text_track(db, user.id, &tv, track_id).await?
         }
         RemoteCommand::PickQuality { quality } => {
-            let is_offered = match &quality {
-                Some(name) => read_choices().await?.has_quality(name),
-                None => true,
-            };
-            is_offered && store::save_quality(db, user.id, &tv, quality.as_deref()).await?
+            if let Some(name) = &quality
+                && !read_choices().await?.has_quality(name)
+            {
+                return Err(ControlTvError::NotAvailable);
+            }
+            store::save_quality(db, user.id, &tv, quality.as_deref()).await?
         }
         RemoteCommand::StopCasting => store::end_session(db, user.id, tv.screen_id, None).await?,
     };
 
-    // What the command was about isn't offered, or stopped playing meanwhile
+    // The TV lost the session, or what it played ended meanwhile
     if !has_changed {
-        return Err(ControlTvError::NotAvailable);
+        return Err(ControlTvError::NotOnTv);
     }
     announce_change(context, user.id);
     Ok(())

@@ -17,7 +17,9 @@ use watch_club::{
         contents::{ContentType, MediaId, MediaType},
         library::media_files::MediaFileId,
         playback::GetPlaybackError,
-        playback_sessions::{self, PlayedOn, RecordPositionError, ScreenId},
+        playback_sessions::{
+            self, PlayedOn, RecordPositionError, ScreenId, TvConnection, TvMessage, TvPlayback,
+        },
         watch_progress,
     },
 };
@@ -46,6 +48,14 @@ async fn current_screen(context: &AppContext, user: &CurrentUser) -> Option<Scre
         .await
         .unwrap()
         .map(|session| session.screen_id)
+}
+
+/// Returns what the TV is told to play.
+async fn next_state(tv: &mut TvConnection) -> TvPlayback {
+    match tv.next_message().await.unwrap() {
+        Some(TvMessage::State(playback)) => *playback,
+        other => panic!("the TV is told {other:?}"),
+    }
 }
 
 /// Returns the second the User resumes the Media from.
