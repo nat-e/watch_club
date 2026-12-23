@@ -53,6 +53,7 @@ async fn browse(
         original_languages: params.original_languages,
         min_rating: params.min_rating,
         not_watched_by: params.not_watched.then_some(current_user.id),
+        recommended_to: params.recommended.then_some(current_user.id),
         sort: params.sort,
     };
     let locale = current_user.preferences.locale;
@@ -81,6 +82,9 @@ struct BrowseParams {
     /// Keeps the Content the User hasn't Watched, what they're in the middle of included
     #[serde(default)]
     not_watched: bool,
+    /// Keeps the Content other Users recommended to the User
+    #[serde(default)]
+    recommended: bool,
     /// Recently added by default
     #[serde(default)]
     sort: LibrarySort,

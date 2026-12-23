@@ -155,6 +155,35 @@ async fn leaves_out_what_the_signed_in_user_watched(db: PgPool) {
 }
 
 #[database_test]
+async fn keeps_only_what_was_recommended_to_the_signed_in_user_when_asked(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let ada = support::create_user(&db, "ada").await;
+    let grace = support::create_user(&db, "grace").await;
+    let adelie = add_movie(&db, "9000001", "Adélie", "comedy").await;
+    let brambles = add_movie(&db, "9000006", "Brambles", "drama").await;
+    support::recommend(&db, &grace, adelie, &[&ada], None).await;
+    support::recommend(&db, &ada, brambles, &[&grace], None).await;
+    let mut browser = Client::new(&db).await;
+    browser.sign_in(&ada).await;
+
+    let recommended = browser
+        .get("/api/library?content_type=movie&recommended=true")
+        .await;
+    let with_the_filter_off = browser
+        .get("/api/library?content_type=movie&recommended=false")
+        .await;
+    let without_the_filter = browser.get("/api/library?content_type=movie").await;
+
+    assert_eq!(recommended.status, StatusCode::OK, "{recommended:?}");
+    assert_eq!(recommended.body["contents"][0]["title"], "Adélie");
+    assert_eq!(recommended.body["contents"].as_array().unwrap().len(), 1);
+    for response in [with_the_filter_off, without_the_filter] {
+        assert_eq!(response.status, StatusCode::OK, "{response:?}");
+        assert_eq!(response.body["contents"].as_array().unwrap().len(), 2);
+    }
+}
+
+#[database_test]
 async fn refuses_an_unknown_genre(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;

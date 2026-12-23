@@ -3538,6 +3538,15 @@
             }
           },
           {
+            "name": "recommended",
+            "in": "query",
+            "description": "Keeps the Content other Users recommended to the User",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "description": "Recently added by default",

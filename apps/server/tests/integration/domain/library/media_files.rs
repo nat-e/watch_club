@@ -580,6 +580,7 @@ mod match_by_hand {
             original_languages: Vec::new(),
             min_rating: None,
             not_watched_by: None,
+            recommended_to: None,
             sort: LibrarySort::Title,
         };
         let library = library::browse(&db, &browse, None, Locale::EnUs)

@@ -32,6 +32,7 @@ use watch_club::{
             ContentId, ContentType, MediaId, MediaType,
             metadata::{MetadataProvider, MetadataProviders},
         },
+        conversations::{self, ConversationId, MessageText},
         library::media_files::MediaFileId,
         playback::Streams,
         sources::{
@@ -548,4 +549,26 @@ pub async fn add_media_to_library(db: &Pool, media_id: MediaId) {
     let source_id = create_filesystem_source(db, media_type).await;
     let media_file_id = create_media_file(db, source_id, "episode.mkv").await;
     hold_part(db, media_file_id, media_id, 1).await;
+}
+
+/// Has the sender recommend the Content to the recipients, with this text, and returns the
+/// Conversation it starts.
+pub async fn recommend(
+    db: &Pool,
+    sender: &CurrentUser,
+    content_id: ContentId,
+    recipients: &[&CurrentUser],
+    text: Option<&str>,
+) -> ConversationId {
+    let recipient_ids: Vec<UserId> = recipients.iter().map(|recipient| recipient.id).collect();
+    let text = text.map(|text| MessageText::parse(text).unwrap());
+    conversations::recommend_content(
+        &app_context(db).await,
+        sender.id,
+        content_id,
+        &recipient_ids,
+        text,
+    )
+    .await
+    .unwrap()
 }
