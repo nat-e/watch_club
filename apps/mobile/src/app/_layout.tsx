@@ -89,9 +89,10 @@ function Screens() {
         </Stack.Protected>
         <Stack.Protected guard={user !== null}>
           <Stack.Screen name="(signed-in)" />
-          <Stack.Screen name="watch/[mediaId]" />
+          <Stack.Screen name="watch/[mediaFileId]" />
           {/* Not in the Browse tab, whose sheets iOS keeps over the Player and over Home */}
           <Stack.Screen name="episodes/[contentId]" options={SHEET_OPTIONS} />
+          <Stack.Screen name="choose-version/[mediaId]" options={SHEET_OPTIONS} />
           <Stack.Screen name="remote" options={SHEET_OPTIONS} />
         </Stack.Protected>
       </Stack>

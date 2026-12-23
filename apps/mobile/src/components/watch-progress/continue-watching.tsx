@@ -4,16 +4,16 @@ import {
   type ContinueWatching,
   useContinueWatchingCard,
 } from '@watchclub/core/watch-progress/watch-progress';
-import {router} from 'expo-router';
 import {SymbolView} from 'expo-symbols';
 import {useTranslation} from 'react-i18next';
-import {Pressable, Text, View} from 'react-native';
+import {ActivityIndicator, Pressable, Text, View} from 'react-native';
 import {toast} from 'sonner-native';
 import {useCSSVariable} from 'uniwind';
 import {openContentScreen} from '@/components/contents/content-screen';
 import {Poster} from '@/components/contents/poster';
 import {SizedImage} from '@/components/contents/sized-image';
 import {WatchedPercentBar} from '@/components/contents/watched-percent-bar';
+import {PlayButton} from '@/components/playback/play-button';
 import {OfferButton} from '@/components/requests/play-or-request-button';
 import {ScrollRow} from '@/components/scroll-row';
 
@@ -236,31 +236,38 @@ function PlayPicture({
   play: PlayOffer;
   details: string;
 }) {
-  const {mediaId} = play;
-  return (
+  /** Returns the picture as a button, which `onPress` enables. */
+  const picture = (onPress?: () => void, isLoading = false) => (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={play.labelWithTitle}
       accessibilityHint={details}
-      disabled={mediaId === null}
-      onPress={() => {
-        if (mediaId !== null) {
-          router.push({pathname: '/watch/[mediaId]', params: {mediaId}});
-        }
-      }}
+      accessibilityState={{busy: isLoading, disabled: onPress === undefined}}
+      disabled={onPress === undefined}
+      onPress={onPress}
       className="aspect-video bg-accent active:opacity-70 focus:opacity-70"
     >
       <ContentPicture content={content} />
       <View className="absolute inset-0 items-center justify-center">
         <View className="size-12 items-center justify-center rounded-full bg-black/60">
-          <SymbolView
-            name={{ios: 'play.fill', android: 'play_arrow'}}
-            tintColor={mediaId === null ? 'rgb(255 255 255 / 40%)' : 'white'}
-            size={24}
-          />
+          {isLoading ? (
+            <ActivityIndicator color="white" />
+          ) : (
+            <SymbolView
+              name={{ios: 'play.fill', android: 'play_arrow'}}
+              tintColor={onPress === undefined ? 'rgb(255 255 255 / 40%)' : 'white'}
+              size={24}
+            />
+          )}
         </View>
       </View>
     </Pressable>
+  );
+
+  return play.mediaId === null ? (
+    picture()
+  ) : (
+    <PlayButton mediaId={play.mediaId} render={({press, isLoading}) => picture(press, isLoading)} />
   );
 }
 

@@ -1,12 +1,3 @@
-import {Button, Text as NativeText} from '@expo/ui';
-import {clip, background as composeBackground, height} from '@expo/ui/jetpack-compose/modifiers';
-import {
-  buttonBorderShape,
-  controlSize,
-  frame,
-  shapes,
-  background as swiftUiBackground,
-} from '@expo/ui/swift-ui/modifiers';
 import type {PlayOffer} from '@watchclub/core/contents/play-state';
 import {
   type OfferAction,
@@ -15,13 +6,15 @@ import {
   type RequestOffer,
   usePlayOrRequest,
 } from '@watchclub/core/requests/requests';
-import {router} from 'expo-router';
 import {SymbolView} from 'expo-symbols';
-import {Pressable, Text, View} from 'react-native';
+import type {ReactElement} from 'react';
+import {useTranslation} from 'react-i18next';
+import {ActivityIndicator, Pressable, Text, View} from 'react-native';
 import {Circle, Svg} from 'react-native-svg';
 import {toast} from 'sonner-native';
 import {useCSSVariable} from 'uniwind';
-import {Host} from '@/components/host';
+import {MainButton} from '@/components/main-button';
+import {PlayButton} from '@/components/playback/play-button';
 import {RequestStatusSymbol} from '@/components/requests/request-status';
 
 /** The circle a poster shows, in points, the ring around it, and the symbol inside it */
@@ -46,15 +39,60 @@ export function PlayOrRequestButton({content}: {content: RequestableContent}) {
 
 /** The button that plays, reads or requests a Content, disabled while it can't, which it says. */
 export function OfferButton({offer}: {offer: PlayOffer | RequestOffer}) {
+  const {t} = useTranslation('core');
   const message = offer.kind === 'play' ? offer.missingMessage : null;
   return (
     <View className="w-full items-center gap-related">
-      <MainButton label={offer.label} onPress={offerPress(offer)} />
+      <OfferPress
+        offer={offer}
+        render={({onPress, isLoading}) => (
+          <MainButton
+            label={isLoading ? t($ => $.core.contents.loading) : offer.label}
+            onPress={onPress}
+          />
+        )}
+      />
       {message !== null && (
         <Text className="text-center text-sm text-muted-foreground">{message}</Text>
       )}
     </View>
   );
+}
+
+/**
+ * What a press on the offer does, which `render` draws: Play plays the Media the API names, and
+ * Request asks for the Content. It has no `onPress` when there's nothing to do, such as for a
+ * Book, which Users can't read yet, or an Episode that isn't in the Library, or while the app loads
+ * what the Content offers.
+ */
+function OfferPress({
+  offer,
+  render,
+}: {
+  offer: PlayOffer | RequestOffer;
+  render: (press: {onPress?: () => void; isLoading: boolean}) => ReactElement;
+}) {
+  if (offer.kind === 'play') {
+    return offer.mediaId === null ? (
+      render({isLoading: false})
+    ) : (
+      <PlayButton
+        mediaId={offer.mediaId}
+        render={({press, isLoading}) => render({onPress: press, isLoading})}
+      />
+    );
+  }
+
+  const {action} = offer;
+  if (action === null) {
+    return render({isLoading: false});
+  }
+  return render({
+    onPress: () => {
+      sendRequest(action);
+    },
+    isLoading: false,
+  });
 }
 
 /**
@@ -70,9 +108,27 @@ export function PlayOrRequestCircle({content}: {content: RequestableContent}) {
     return <ProgressRing offer={offer} />;
   }
 
-  // Without anything to do, such as Play on a Book, it only shows what the Content offers
-  const press = offerPress(offer);
-  if (press === undefined) {
+  return (
+    <OfferPress
+      offer={offer}
+      render={({onPress, isLoading}) => (
+        <CircleButton offer={offer} onPress={onPress} isLoading={isLoading} />
+      )}
+    />
+  );
+}
+
+/** The circle as a button, or without `onPress`, only showing what the Content offers. */
+function CircleButton({
+  offer,
+  onPress,
+  isLoading,
+}: {
+  offer: PlayOffer | RequestOffer;
+  onPress?: () => void;
+  isLoading: boolean;
+}) {
+  if (onPress === undefined) {
     return (
       <View
         pointerEvents="none"
@@ -81,7 +137,7 @@ export function PlayOrRequestCircle({content}: {content: RequestableContent}) {
         accessibilityHint={offer.kind === 'play' ? (offer.missingMessage ?? undefined) : undefined}
         accessibilityState={{disabled: true}}
       >
-        <ActionCircle offer={offer} hasAction={false} />
+        <ActionCircle offer={offer} hasAction={false} isLoading={false} />
       </View>
     );
   }
@@ -90,10 +146,11 @@ export function PlayOrRequestCircle({content}: {content: RequestableContent}) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={offer.labelWithTitle}
-      onPress={press}
+      accessibilityState={{busy: isLoading}}
+      onPress={onPress}
       className="rounded-full active:opacity-70"
     >
-      <ActionCircle offer={offer} hasAction />
+      <ActionCircle offer={offer} hasAction isLoading={isLoading} />
     </Pressable>
   );
 }
@@ -102,11 +159,15 @@ export function PlayOrRequestCircle({content}: {content: RequestableContent}) {
 function ActionCircle({
   offer,
   hasAction,
+  isLoading,
 }: {
   offer: PlayOffer | RequestOffer;
   /** Whether the offer has an action to do, which the circle shows on a full fill */
   hasAction: boolean;
+  /** Whether it's finding out what to play */
+  isLoading: boolean;
 }) {
+  const primaryForeground = String(useCSSVariable('--color-primary-foreground'));
   return (
     // On the screen's background, so the poster doesn't show through the faded fill
     <View
@@ -117,16 +178,18 @@ function ActionCircle({
         style={{width: CIRCLE_SIZE, height: CIRCLE_SIZE}}
         className={`items-center justify-center rounded-full bg-primary ${hasAction ? '' : 'opacity-40'}`}
       >
-        <ActionSymbol offer={offer} />
+        {isLoading ? (
+          <ActivityIndicator color={primaryForeground} />
+        ) : (
+          <ActionSymbol offer={offer} color={primaryForeground} />
+        )}
       </View>
     </View>
   );
 }
 
 /** Play, Read or Request, as the platform's symbol. */
-function ActionSymbol({offer}: {offer: PlayOffer | RequestOffer}) {
-  const primaryForeground = String(useCSSVariable('--color-primary-foreground'));
-
+function ActionSymbol({offer, color}: {offer: PlayOffer | RequestOffer; color: string}) {
   /** Returns the symbol of the offer's action, on each platform. */
   function symbolName() {
     if (offer.kind !== 'play') {
@@ -137,31 +200,7 @@ function ActionSymbol({offer}: {offer: PlayOffer | RequestOffer}) {
       : ({ios: 'play.fill', android: 'play_arrow'} as const);
   }
 
-  return <SymbolView name={symbolName()} tintColor={primaryForeground} size={SYMBOL_SIZE} />;
-}
-
-/**
- * Returns what a press on the offer does: Play opens the Player on the Media the API names, and
- * Request asks for the Content. None when there's nothing to do, such as Play on a Book, which
- * Users can't read yet, or on an Episode that isn't in the Library, or while the app loads what the
- * Content offers.
- */
-function offerPress(offer: PlayOffer | RequestOffer): (() => void) | undefined {
-  if (offer.kind === 'play') {
-    const {mediaId} = offer;
-    return mediaId === null
-      ? undefined
-      : () => {
-          router.push({pathname: '/watch/[mediaId]', params: {mediaId}});
-        };
-  }
-
-  const {action} = offer;
-  return action === null
-    ? undefined
-    : () => {
-        sendRequest(action);
-      };
+  return <SymbolView name={symbolName()} tintColor={color} size={SYMBOL_SIZE} />;
 }
 
 /** Requests the Content, and tells the User that it's on its way or that it failed. */
@@ -173,34 +212,6 @@ function sendRequest(requestContent: OfferAction): void {
       toast.error(text);
     }
   });
-}
-
-/** The platform's filled button, as wide as the screen's content, and disabled without `onPress`. */
-function MainButton({label, onPress}: {label: string; onPress?: () => void}) {
-  const background = String(useCSSVariable('--color-background'));
-  return (
-    <Host matchContents={{vertical: true}} style={{width: '100%', maxWidth: 384}}>
-      <Button
-        variant="filled"
-        disabled={onPress === undefined}
-        onPress={onPress ?? (() => undefined)}
-        // On the page's background, in the button's pill shape, so the backdrop doesn't show
-        // through its see-through disabled fill: Android's, then iOS's. On Android, it's as tall
-        // as its touch area, which the background would otherwise show around it as a dark ring
-        modifiers={[
-          height(48),
-          clip({type: 'circle'}),
-          composeBackground(background),
-          controlSize('large'),
-          buttonBorderShape('capsule'),
-          swiftUiBackground(background, shapes.capsule()),
-        ]}
-      >
-        {/* iOS sizes a button after its label */}
-        <NativeText modifiers={[frame({maxWidth: Number.POSITIVE_INFINITY})]}>{label}</NativeText>
-      </Button>
-    </Host>
-  );
 }
 
 /**
