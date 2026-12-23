@@ -150,7 +150,7 @@ model {
   }
   watchclub.tv -> watchclub.server.api 'gets what to play from, and reports to' {
     technology 'WebSocket, HLS over HTTP'
-    description 'TV token'
+    description 'TV token on the socket, stream tokens for the video'
   }
 
   watchclub.server.api -> watchclub.server.domains 'calls use cases'
@@ -166,6 +166,9 @@ model {
     technology 'HTTPS'
   }
   watchclub.mobile -> metadataProviders 'downloads posters and pictures' {
+    technology 'HTTPS'
+  }
+  watchclub.tv -> metadataProviders 'downloads the picture of what it plays' {
     technology 'HTTPS'
   }
 

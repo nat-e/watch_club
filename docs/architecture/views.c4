@@ -51,7 +51,7 @@ views {
     '''
     include user, administrator, watchclub, metadataProviders, metadataProviders.*, automationApps, automationApps.*, filesystem, observability
     // One arrow to each group: the apps' downloads of posters are left out
-    exclude watchclub.web -> metadataProviders, watchclub.mobile -> metadataProviders
+    exclude watchclub.web -> metadataProviders, watchclub.mobile -> metadataProviders, watchclub.tv -> metadataProviders
     // One label for the arrows that stand for several relationships
     include
       user -> watchclub with {
@@ -73,11 +73,11 @@ views {
     title '2. WatchClub Containers'
     description '''
       The apps share their logic in `packages/core`. They also download posters from the Metadata
-      Providers, and send their errors to Sentry.
+      Providers, as the TV does, and send their errors to Sentry.
     '''
     include *, metadataProviders.*, automationApps.*
     // One arrow to each group, from the server: the apps' arrows are in the description
-    exclude watchclub.web -> metadataProviders, watchclub.mobile -> metadataProviders
+    exclude watchclub.web -> metadataProviders, watchclub.mobile -> metadataProviders, watchclub.tv -> metadataProviders
     exclude watchclub.web -> observability, watchclub.mobile -> observability
     include
       watchclub.server -> observability with {

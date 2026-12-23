@@ -69,7 +69,7 @@ Any device of the User shows what the TV plays, and controls it. Play, pause and
 
 The TV reports its position every 10 seconds, paused or not. Each report that changes something reaches the User's devices, which move the position on by themselves in between. The server checks at each report that the device that cast is still signed in, and stops the TV once it isn't. It also pings the TV every 15 seconds, and counts it as gone after 30 seconds of silence.
 
-At the end of a Media File, the server saves it as played to its end, then plays the next one, which [Playback](playback.md) names. The session ends when there's none.
+At the end of a Media File, the TV says so every 10 seconds until the server answers, in case the connection is lost. The server saves it as played to its end, then plays the next one, which [Playback](playback.md) names. The session ends when there's none.
 
 ```mermaid
 sequenceDiagram
