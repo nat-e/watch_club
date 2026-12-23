@@ -354,7 +354,24 @@ model {
       metadata { domain 'playback_sessions' doc 'The Screen each User watches on, none until they play something' }
       user_id = column 'user_id' { metadata { type 'uuid, primary key, foreign key' } }
       screen_id = column 'screen_id' {
-        metadata { type 'uuid' doc 'the Player it plays in, by the ID it gave itself' }
+        metadata { type 'uuid' doc 'the Player or the TV it plays on. All that follows is a TV\'s' }
+      }
+      tv_name = column 'tv_name' { metadata { type 'text' doc 'as Google Cast names it' } }
+      media_id = column 'media_id' { metadata { type 'uuid, foreign key' } }
+      media_file_id = column 'media_file_id' { metadata { type 'uuid, foreign key' } }
+      audio_track_id = column 'audio_track_id' { metadata { type 'uuid, foreign key' } }
+      text_track_id = column 'text_track_id' {
+        metadata { type 'uuid, foreign key' doc 'none without subtitles' }
+      }
+      quality = column 'quality' {
+        metadata { type 'text' doc 'the Quality picked, such as original or 720p, none for Auto' }
+      }
+      position = column 'position' {
+        metadata { type 'interval' doc 'in the Media File, when the TV last reported it' }
+      }
+      is_paused = column 'is_paused' { metadata { type 'boolean' } }
+      tv_reported_at = column 'tv_reported_at' {
+        metadata { type 'timestamptz' doc 'when it last did, which says how long it can come back' }
       }
     }
 
@@ -548,6 +565,10 @@ model {
   watchclub.database.hidden_from_continue_watching.user_id -> watchclub.database.users.id
   watchclub.database.hidden_from_continue_watching.content_id -> watchclub.database.contents.id
   watchclub.database.playback_sessions.user_id -> watchclub.database.users.id
+  watchclub.database.playback_sessions.media_id -> watchclub.database.media.id
+  watchclub.database.playback_sessions.media_file_id -> watchclub.database.media_files.id
+  watchclub.database.playback_sessions.audio_track_id -> watchclub.database.audio_tracks.id
+  watchclub.database.playback_sessions.text_track_id -> watchclub.database.text_tracks.id
   watchclub.database.conversations.content_id -> watchclub.database.contents.id
   watchclub.database.participants.conversation_id -> watchclub.database.conversations.id
   watchclub.database.participants.user_id -> watchclub.database.users.id

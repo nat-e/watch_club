@@ -59,6 +59,7 @@ Your telemetry shows up under the name `watch_club`. Set `OTEL_SERVICE_NAME` to 
 | `jobs.waiting.oldest_age`        | How long the oldest waiting job has waited. If it keeps growing, jobs are stuck |
 | `playback.segment.wait_duration` | How long players wait for a piece of video, and whether it came from the cache  |
 | `playback.runs`                  | The ffmpeg runs making pieces of video right now                                |
+| `playback_sessions.casts`        | How far casts to TVs get. Many `started` without `joined`: TVs can't reach you  |
 
 ## Error reports
 

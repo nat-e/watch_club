@@ -39,8 +39,8 @@ model {
       link ../../apps/server 'Code'
 
       api = component 'API' {
-        technology 'axum, utoipa, server-sent events'
-        description 'JSON API for the clients, described in OpenAPI, and the changes stream they listen to'
+        technology 'axum, utoipa, server-sent events, WebSocket'
+        description 'JSON API for the clients, described in OpenAPI, the changes stream they listen to, and the socket of TVs'
         link ../../apps/server/src/routes.rs 'Code'
       }
 

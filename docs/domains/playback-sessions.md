@@ -1,6 +1,8 @@
 # Playback Sessions
 
-Playback Sessions says what each User is watching now, on one Screen at a time. Players play through it, and only the one that is the Screen saves where the User is. It saves one row per User, without a history: what they watched is in [Watch Progress](watch-progress.md). The [glossary](../glossary.md#playback-sessions) has its terms and rules.
+Playback Sessions says what each User is watching now, on one Screen at a time: a Player or a TV. Players play through it, and only the Screen saves where the User is. A Player decides by itself what it plays, while the server decides for a TV, and hands it what the Remote asks. It saves one row per User, without a history: what they watched is in [Watch Progress](watch-progress.md). The [glossary](../glossary.md#playback-sessions) has its terms and rules.
+
+The row says what a TV plays, and the server's memory which TVs are connected. A User is on a TV while the one in their row is connected.
 
 ## Play on another device
 
@@ -27,5 +29,72 @@ sequenceDiagram
     Laptop->>Server: PUT /api/me/playback-session/position
     Server->>Database: reads which Player is the Screen
     Server-->>Laptop: refused, as it plays somewhere else
+  end
+```
+
+## Cast to a TV
+
+The app asks for a TV token, and sends it to WatchClub's receiver page on the TV, over Google Cast. The page then talks to the server itself, over a WebSocket, so the device that cast can leave. The token holds what the Player showed, sealed, so nothing changes until the TV connects: a cast that fails leaves the Player as it was. It lets the TV take over for 30 seconds, then only come back.
+
+The TV is refused once the User plays on another Screen, and stops when they do so while it connects. The socket opens even then, to say so: a browser can't tell a refusal from a server that restarts, and would try again forever. A TV that lost its connection has 2 minutes to come back.
+
+```mermaid
+sequenceDiagram
+  participant App as Player
+  participant TV
+  participant Server
+  participant Database
+
+  App->>Server: POST /api/me/playback-session/cast, with what it shows
+  Server->>Database: checks that this Player is the Screen, and what it plays
+  Server-->>App: a TV token
+  App->>TV: the Instance's address and the token, over Google Cast
+  TV->>Server: GET /api/tv?token=…, which opens a WebSocket
+  Server->>Database: finds who signed in on the device that cast
+  alt this Player is still the Screen, or this TV was within 2 minutes
+    Server->>Database: makes the TV the Screen
+    Server-->>TV: state: what to play, and from where
+    Server-)App: a change, over the changes stream
+    TV->>Server: streams the video, as a Player does
+  else another Screen has the session, or the token is too old
+    Server-->>TV: stop
+  end
+```
+
+## Control the TV
+
+Any device of the User shows what the TV plays, and controls it. Play, pause and seek go to the TV, which reports what it did: only the TV knows where it is. The server follows the other commands itself, such as another audio track, and tells the TV what it plays now. Play in any Player does the same while the User is on a TV.
+
+The TV reports its position every 10 seconds, paused or not. Each report that changes something reaches the User's devices, which move the position on by themselves in between. The server checks at each report that the device that cast is still signed in, and stops the TV once it isn't. It also pings the TV every 15 seconds, and counts it as gone after 30 seconds of silence.
+
+At the end of a Media File, the server saves it as played to its end, then plays the next one, which [Playback](playback.md) names. The session ends when there's none.
+
+```mermaid
+sequenceDiagram
+  actor User
+  participant Remote as Remote, on any device
+  participant Server
+  participant Database
+  participant TV
+
+  User->>Remote: pauses
+  Remote->>Server: POST /api/me/playback-session/commands
+  Server-->>TV: pause
+  TV->>Server: its position, paused
+  Server->>Database: saves both, and the Watch Progress when the TV moved
+  Server-)Remote: a change, over the changes stream
+  Remote->>Server: GET /api/me/playback-session
+  User->>Remote: picks another audio track
+  Remote->>Server: POST /api/me/playback-session/commands
+  Server->>Database: checks that the Media File has the track, and saves it
+  Server-->>TV: state: the same Media File, with that track
+  TV->>Server: the Media File ended
+  Server->>Database: saves the Watch Progress, then finds what plays next
+  alt a Media File follows
+    Server->>Database: saves it, with its tracks in the same languages
+    Server-->>TV: state: the next Media File
+  else nothing follows, or the next Episode is missing
+    Server->>Database: ends the session
+    Server-->>TV: stop
   end
 ```
