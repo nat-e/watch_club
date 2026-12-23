@@ -24,8 +24,7 @@ sql() {
 }
 
 # The dev processes build the server's binary, which the stack's server runs
-pnpm --silent dev
-process-compose project is-ready --wait
+pnpm --silent dev on server
 # The seed's Sources and the server's imports need the dev catalog
 pnpm --silent catalog
 process-compose process stop e2e-server >/dev/null 2>&1 || true
@@ -48,8 +47,7 @@ SQL
   DATABASE_URL=$E2E_DATABASE_URL apps/server/target/debug/seed
 
   # The server runs the imports that the seed queues, and the jobs they queue in turn
-  process-compose process start e2e-server >/dev/null
-  process-compose project is-ready --wait
+  pnpm --silent dev on e2e-server
   while [[ $(sql --dbname "$database" <<<"SELECT count(*) FROM jobs WHERE state IN ('available', 'executing')") != 0 ]]; do
     sleep 2
   done
@@ -77,9 +75,4 @@ SQL
 # during the tests: the server schedules them again from now when it starts
 sql --dbname "$database" <<<"DELETE FROM job_schedules"
 
-for process in e2e-server e2e-web e2e-expo; do
-  if ! process-compose process get "$process" --output json | grep -q '"is_running": true'; then
-    process-compose process start "$process" >/dev/null
-  fi
-done
-process-compose project is-ready --wait
+pnpm --silent dev on e2e-server e2e-web e2e-expo

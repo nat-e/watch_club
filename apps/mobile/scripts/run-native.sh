@@ -7,12 +7,8 @@ platform=$1
 shift
 port=${RCT_METRO_PORT:-8081}
 
-# Start Expo's dev server in process-compose, and wait until it's ready
-pnpm --workspace-root dev
-if ! process-compose process get expo --output json | grep -q '"is_running": true'; then
-  process-compose process start expo
-fi
-process-compose project is-ready --wait
+# Start the server and Expo's dev server in process-compose, and wait until they're ready
+pnpm --workspace-root dev on server expo
 
 # `expo run` reuses the dev server running this app on the port, but starts its own, outside
 # process-compose, when none answers: so stop before then.

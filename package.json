@@ -2,7 +2,8 @@
   "private": true,
   "packageManager": "pnpm@11.12.0",
   "scripts": {
-    "dev": "process-compose project state >/dev/null 2>&1 || process-compose up --use-uds --detached",
+    "dev": "node scripts/dev.mjs",
+    "dev:start": "process-compose project state >/dev/null 2>&1 || process-compose up --use-uds --detached",
     "build": "turbo run build",
     "test": "turbo run test",
     "test:e2e": "pnpm --filter @watchclub/e2e exec e2e run",
