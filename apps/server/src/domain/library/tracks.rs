@@ -53,8 +53,8 @@ impl FromStr for TrackId {
 }
 
 /// The fewest lines per minute of its video a full Text Track has, as a forced one only translates
-/// a few lines. Some full ones have fewer, such as EO's at 2.3, so this count only checks a track
-/// that a flag or a name says is forced
+/// a few lines. Some full ones have fewer, such as 2.3 in a film of few words, so this count only
+/// checks a track that a flag or a name says is forced
 const FULL_TRACK_MIN_LINES_PER_MINUTE: f64 = 5.0;
 
 /// What a video holds: its format, duration and bit rate, its tracks, corrected, and its
@@ -204,9 +204,9 @@ pub(crate) fn imports_video(file_name: &str) -> bool {
 /// with what its label says and its lines per minute of its video.
 ///
 /// Its label is what its name adds to its video's, such as `fr.forced`: the rest, such as `Signs
-/// (2002)`, names its Movie. A label that says Full makes it full, and one that says Forced, like
-/// a flag, makes it forced only with fewer than 5 lines per minute: names are often wrong too. It
-/// fails when ffprobe can't read the file, or finds no subtitle stream in it.
+/// of Thaw (2005)`, names its Movie. A label that says Full makes it full, and one that says Forced,
+/// like a flag, makes it forced only with fewer than 5 lines per minute: names are often wrong too.
+/// It fails when ffprobe can't read the file, or finds no subtitle stream in it.
 pub(in crate::domain::library) async fn read_subtitle_file(
     path: &Path,
     label: &str,
@@ -687,7 +687,7 @@ mod tests {
             ),
             subtitle(
                 5,
-                json!({"tags": {"language": "eng", "title": "Signs.2002.1080p.BluRay.x264-GROUP"}})
+                json!({"tags": {"language": "eng", "title": "Signs.of.Thaw.2005.1080p.BluRay.x264-GROUP"}})
             ),
         ]))
         .unwrap();
@@ -698,7 +698,7 @@ mod tests {
         assert!(tracks[1].is_sdh);
         assert!(tracks[2].is_forced);
         assert!(!tracks[3].is_forced);
-        // A release's name says nothing of its track, though it names Signs
+        // A release's name says nothing of its track, though it has the word Signs
         assert!(!tracks[4].is_forced);
     }
 

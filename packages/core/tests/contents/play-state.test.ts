@@ -62,10 +62,10 @@ describe('playStateQuery', () => {
     const calls = answerPlayStates();
     const queryClient = createQueryClient();
 
-    const playStates = await readPlayStates(queryClient, ['matrix', 'alien', 'dune']);
+    const playStates = await readPlayStates(queryClient, ['comet', 'adrift', 'sandglass']);
 
     expect(playStates).toEqual([REQUESTABLE, REQUESTABLE, REQUESTABLE]);
-    expect(calls.contentIds).toEqual([['matrix', 'alien', 'dune']]);
+    expect(calls.contentIds).toEqual([['comet', 'adrift', 'sandglass']]);
   });
 
   it('splits a burst into calls the API accepts', async () => {
@@ -89,17 +89,17 @@ describe('playStateQuery', () => {
     );
     const queryClient = createQueryClient();
 
-    const playStates = readPlayStates(queryClient, ['matrix', 'alien']);
+    const playStates = readPlayStates(queryClient, ['comet', 'adrift']);
 
     await expect(playStates).rejects.toThrow('Unknown Content');
   });
 
   it('fails the Contents the API left out of its answer', async () => {
-    vi.stubGlobal('fetch', () => Promise.resolve(Response.json({matrix: REQUESTABLE})));
+    vi.stubGlobal('fetch', () => Promise.resolve(Response.json({comet: REQUESTABLE})));
     const queryClient = createQueryClient();
 
-    await expect(queryClient.fetchQuery(playStateQuery('matrix'))).resolves.toEqual(REQUESTABLE);
-    await expect(queryClient.fetchQuery(playStateQuery('alien'))).rejects.toThrow(
+    await expect(queryClient.fetchQuery(playStateQuery('comet'))).resolves.toEqual(REQUESTABLE);
+    await expect(queryClient.fetchQuery(playStateQuery('adrift'))).rejects.toThrow(
       'The API answered about other Contents',
     );
   });
@@ -110,10 +110,10 @@ describe('playStateQuery', () => {
     const nextUser = createQueryClient();
 
     await Promise.all([
-      readPlayStates(signedInUser, ['matrix']),
-      readPlayStates(nextUser, ['alien']),
+      readPlayStates(signedInUser, ['comet']),
+      readPlayStates(nextUser, ['adrift']),
     ]);
 
-    expect(calls.contentIds).toEqual([['matrix'], ['alien']]);
+    expect(calls.contentIds).toEqual([['comet'], ['adrift']]);
   });
 });

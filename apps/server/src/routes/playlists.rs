@@ -254,15 +254,15 @@ async fn list_held_contents(
 #[derive(Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 struct HeldContentsParams {
-    /// Each search result's Content Type and External ID, such as `movie:603`, a parameter each:
-    /// `ids=movie:603&ids=tv_show:1399`
+    /// Each search result's Content Type and External ID, such as `movie:9000003`, a parameter each:
+    /// `ids=movie:9000003&ids=tv_show:9000005`
     #[serde(default)]
     #[param(value_type = Vec<String>)]
     ids: Vec<ExternalContentIdParam>,
 }
 
 /// A search result's External Content ID, as `held` takes it: its Content Type and its External ID,
-/// with a colon between them, such as `movie:603`.
+/// with a colon between them, such as `movie:9000003`.
 #[derive(Deserialize)]
 #[serde(try_from = "String")]
 struct ExternalContentIdParam(ExternalContentId);
@@ -273,7 +273,7 @@ impl TryFrom<String> for ExternalContentIdParam {
     fn try_from(text: String) -> Result<Self, Self::Error> {
         // A Content Type has no colon, unlike some External IDs
         let invalid =
-            || format!("{text} isn't a Content Type and an External ID, such as movie:603");
+            || format!("{text} isn't a Content Type and an External ID, such as movie:9000003");
         let (content_type, external_id) = text.split_once(':').ok_or_else(invalid)?;
         let content_type = ContentType::deserialize(content_type.into_deserializer())
             .map_err(|_: serde::de::value::Error| invalid())?;

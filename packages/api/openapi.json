@@ -6879,7 +6879,7 @@
           {
             "name": "ids",
             "in": "query",
-            "description": "Each search result's Content Type and External ID, such as `movie:603`, a parameter each:\n`ids=movie:603&ids=tv_show:1399`",
+            "description": "Each search result's Content Type and External ID, such as `movie:9000003`, a parameter each:\n`ids=movie:9000003&ids=tv_show:9000005`",
             "required": false,
             "schema": {
               "type": "array",

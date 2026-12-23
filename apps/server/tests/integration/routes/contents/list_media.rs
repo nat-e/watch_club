@@ -14,7 +14,7 @@ async fn lists_the_episodes_of_a_tv_show_in_order(db: PgPool) {
     tmdb.answer_fixtures().await;
     let mut browser = Client::with_metadata_providers(&db, tmdb.metadata_providers()).await;
     browser.sign_in(&user).await;
-    let tv_show = browser.get("/api/contents/tv_show/87108").await;
+    let tv_show = browser.get("/api/contents/tv_show/9000002").await;
     let content_id = tv_show.body["id"].as_str().unwrap();
 
     let response = browser
@@ -35,9 +35,9 @@ async fn lists_the_episodes_of_a_tv_show_in_order(db: PgPool) {
         json!({
             "group_number": 1,
             "number_in_group": 1,
-            "title": "1:23:45",
-            "release_date": "2019-05-06",
-            "runtime_seconds": 3660,
+            "title": "2:34:56",
+            "release_date": "2017-03-07",
+            "runtime_seconds": 3120,
             "is_in_library": false,
         })
     );
@@ -50,9 +50,9 @@ async fn lists_the_specials_of_a_tv_show_after_its_seasons(db: PgPool) {
     let tv_show_id = support::create_content(
         &db,
         ContentType::TvShow,
-        "1668",
-        "Friends",
-        Some("1994-09-22"),
+        "9000004",
+        "Corner Booth",
+        Some("1996-10-03"),
     )
     .await;
     support::add_episodes(
@@ -61,7 +61,7 @@ async fn lists_the_specials_of_a_tv_show_after_its_seasons(db: PgPool) {
         &[
             (0, 1, "The Making Of"),
             (1, 1, "The Pilot"),
-            (2, 1, "The One After Vegas"),
+            (2, 1, "The Morning After"),
         ],
     )
     .await;

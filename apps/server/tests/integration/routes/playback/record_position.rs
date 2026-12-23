@@ -11,7 +11,7 @@ async fn saves_a_position_that_the_playback_and_the_progress_then_show(db: PgPoo
     let db = watch_club::db::instrument(db);
     let ada = support::create_user(&db, "ada").await;
     let movie =
-        support::create_content(&db, ContentType::Movie, "900001", "Example Movie", None).await;
+        support::create_content(&db, ContentType::Movie, "9000101", "Example Movie", None).await;
     let media_id = support::media_ids(&db, movie).await[0];
     let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
     let media_file_id = support::create_media_file(&db, source_id, "Example Movie.mkv").await;
@@ -73,7 +73,7 @@ async fn answers_not_found_for_a_file_that_plays_no_media(db: PgPool) {
     let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
     let unmatched = support::create_media_file(&db, source_id, "Unknown.mkv").await;
     let book =
-        support::create_content(&db, ContentType::Book, "900002", "Example Book", None).await;
+        support::create_content(&db, ContentType::Book, "9000102", "Example Book", None).await;
     let ebook = support::media_ids(&db, book).await[0];
     let ebook_file = support::create_ebook_file(&db, source_id, "Example Book.epub").await;
     support::hold_part(&db, ebook_file, ebook, 1).await;

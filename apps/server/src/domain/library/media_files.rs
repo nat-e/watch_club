@@ -431,23 +431,23 @@ mod tests {
     #[test]
     fn brings_in_the_ebook_formats_watchclub_supports_but_not_other_files() {
         for supported in [
-            "Dune.epub",
-            "Dune.PDF",
-            "Dune.azw3",
-            "Dune.azw",
-            "Dune.mobi",
+            "Sandglass.epub",
+            "Sandglass.PDF",
+            "Sandglass.azw3",
+            "Sandglass.azw",
+            "Sandglass.mobi",
         ] {
             assert!(imports_file(MediaType::Ebook, supported), "{supported}");
         }
         for unsupported in [
-            "Dune.fb2",
-            "Dune.djvu",
-            "Dune.cbz",
-            "Dune.txt",
+            "Sandglass.fb2",
+            "Sandglass.djvu",
+            "Sandglass.cbz",
+            "Sandglass.txt",
             "cover.jpg",
             "metadata.opf",
             // A video, which an Ebook Source leaves out
-            "Dune.mkv",
+            "Sandglass.mkv",
         ] {
             assert!(
                 !imports_file(MediaType::Ebook, unsupported),
@@ -458,18 +458,22 @@ mod tests {
 
     #[test]
     fn brings_in_the_video_formats_watchclub_reads_but_not_other_files() {
-        for brought_in in ["The Matrix.mkv", "The Matrix.MP4", "The Matrix.avi"] {
+        for brought_in in [
+            "The Paper Comet.mkv",
+            "The Paper Comet.MP4",
+            "The Paper Comet.avi",
+        ] {
             assert!(imports_file(MediaType::Movie, brought_in), "{brought_in}");
         }
         for left_out in [
             // Videos whose Keyframes WatchClub doesn't read
-            "The Matrix.mov",
-            "The Matrix.webm",
-            "The Matrix.ts",
-            "The Matrix.nfo",
-            "The Matrix.en.srt",
-            "The Matrix.epub",
-            "The Matrix",
+            "The Paper Comet.mov",
+            "The Paper Comet.webm",
+            "The Paper Comet.ts",
+            "The Paper Comet.nfo",
+            "The Paper Comet.en.srt",
+            "The Paper Comet.epub",
+            "The Paper Comet",
         ] {
             assert!(!imports_file(MediaType::Movie, left_out), "{left_out}");
         }

@@ -10,20 +10,20 @@ use crate::support::{self, Client};
 async fn returns_the_progress_of_the_media_the_user_started(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let ada = support::create_user(&db, "ada").await;
-    let chernobyl =
-        support::create_content(&db, ContentType::TvShow, "87108", "Chernobyl", None).await;
-    let episodes = support::add_released_season(&db, chernobyl, 2).await;
+    let cinder_cove =
+        support::create_content(&db, ContentType::TvShow, "9000002", "Cinder Cove", None).await;
+    let episodes = support::add_released_season(&db, cinder_cove, 2).await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&ada).await;
     browser
         .put(
-            &format!("/api/contents/{chernobyl}/watched"),
+            &format!("/api/contents/{cinder_cove}/watched"),
             json!({ "is_watched": true, "scope": { "kind": "media", "media_id": episodes[0] } }),
         )
         .await;
 
     let response = browser
-        .get(&format!("/api/contents/{chernobyl}/watch-progress"))
+        .get(&format!("/api/contents/{cinder_cove}/watch-progress"))
         .await;
 
     assert_eq!(response.status, StatusCode::OK, "{response:?}");

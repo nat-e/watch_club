@@ -202,7 +202,7 @@ export interface PlaybackMove {
 export interface PlayerPlayback {
   /** The stream to play, while it loads, once it's ready, and when it can't be played */
   stream: PlayerStream;
-  /** Such as "Friends" */
+  /** Such as "Corner Booth" */
   title: string;
   /** Such as "S06E15 · Part 2", or none for a Movie in one Media File */
   subtitle: string | null;

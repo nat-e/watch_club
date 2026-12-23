@@ -72,7 +72,7 @@ impl MediaIdentity {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MovieIdentity {
     pub tmdb_id: Option<TmdbId>,
-    /// Such as `tt0133093`
+    /// Such as `tt0000000`
     pub imdb_id: Option<String>,
     pub title: Option<String>,
     /// The year it came out
@@ -139,9 +139,9 @@ pub struct BookIdentity {
     /// The ID of its Source Request's Book, else the one Chaptarr gives the Book. A folder's ebooks
     /// have none
     pub hardcover_id: Option<HardcoverId>,
-    /// Such as `Dune`, or `Frank Herbert - Dune` when a path gives no author apart
+    /// Such as `Sandglass`, or `Nora Whitlock - Sandglass` when a path gives no author apart
     pub title: Option<String>,
-    /// Such as `Frank Herbert`: Chaptarr's name of the author, or the file's folder right under the
+    /// Such as `Nora Whitlock`: Chaptarr's name of the author, or the file's folder right under the
     /// Source's folder
     pub author: Option<String>,
 }

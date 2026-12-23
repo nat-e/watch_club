@@ -1,12 +1,12 @@
 {
-  "id": 87108,
+  "id": 9000002,
   "original_language": "en",
   "origin_country": ["US"],
-  "overview": "The true story of one of the worst man-made catastrophes in history: the catastrophic nuclear accident at Chernobyl. A tale of the brave men and women who sacrificed to save Europe from unimaginable disaster.",
-  "poster_path": "/hlLXt2tOPT6RRnjiUmoxyG1LTFi.jpg",
-  "backdrop_path": "/900tHlUYUkp7Ol04XFSoAaEIXcT.jpg",
-  "vote_average": 8.732,
-  "vote_count": 8561,
+  "overview": "The story of a storm that cut a small island off from the world for five nights, and of the harbor crew who kept its lamps lit. A tale of ordinary people who had to choose whom to believe.",
+  "poster_path": "/cinder-cove-poster-en.jpg",
+  "backdrop_path": "/cinder-cove-backdrop.jpg",
+  "vote_average": 7.432,
+  "vote_count": 2310,
   "genres": [
     {
       "id": 18,
@@ -23,9 +23,9 @@
       "name": "United States of America"
     }
   ],
-  "name": "Chernobyl",
-  "original_name": "Chernobyl",
-  "first_air_date": "2019-05-06",
+  "name": "Cinder Cove",
+  "original_name": "Cinder Cove",
+  "first_air_date": "2017-03-07",
   "seasons": [
     {
       "season_number": 1,
@@ -42,9 +42,9 @@
         "english_name": "French",
         "data": {
           "name": "",
-          "overview": "L'histoire vraie de la pire catastrophe causée par l'homme et de ceux qui ont sacrifié leur vie pour sauver l'Europe du drame.",
+          "overview": "L'histoire d'une tempête qui coupa une petite île du monde pendant cinq nuits, et de ceux qui gardèrent ses lampes allumées.",
           "homepage": "",
-          "tagline": "Quel est le prix des mensonges ?"
+          "tagline": "Qui garde la lampe ?"
         }
       },
       {
@@ -54,9 +54,9 @@
         "english_name": "English",
         "data": {
           "name": "",
-          "overview": "The true story of one of the worst man-made catastrophes in history: the catastrophic nuclear accident at Chernobyl. A tale of the brave men and women who sacrificed to save Europe from unimaginable disaster.",
+          "overview": "The story of a storm that cut a small island off from the world for five nights, and of the harbor crew who kept its lamps lit. A tale of ordinary people who had to choose whom to believe.",
           "homepage": "",
-          "tagline": "What is the cost of lies?"
+          "tagline": "Who keeps the lamp?"
         }
       },
       {
@@ -66,7 +66,7 @@
         "english_name": "German",
         "data": {
           "name": "",
-          "overview": "Im April 1986 kommt es im ukrainischen Atommeiler Tschernobyl zu einer katastrophalen Kernschmelze. Feuerwehr und Ersthelfer geben alles, um den Unglücksort zu sichern und die Folgen des Ereignisses einzudämmen - doch diese sind weitreichend.",
+          "overview": "Im März schneidet ein Sturm die kleine Insel Cinder Cove von der Welt ab. Die Hafenmannschaft gibt alles, um die Lampen brennen zu lassen - doch die Vorräte werden knapp.",
           "homepage": "",
           "tagline": ""
         }
@@ -77,8 +77,8 @@
         "name": "Français",
         "english_name": "French",
         "data": {
-          "name": "Tchernobyl",
-          "overview": "En 1986, dans l'ex-Union Soviétique, l'explosion à la centrale nucléaire de Tchernobyl provoque un drame terrible, connu pour être la pire catastrophe causée par une erreur humaine.",
+          "name": "La Crique des Cendres",
+          "overview": "Pendant cinq nuits, une tempête isole l'île de Cinder Cove, où l'équipe du port tente de garder les lampes allumées.",
           "homepage": "",
           "tagline": ""
         }
@@ -92,7 +92,7 @@
         "height": 3000,
         "iso_3166_1": "US",
         "iso_639_1": "en",
-        "file_path": "/hlLXt2tOPT6RRnjiUmoxyG1LTFi.jpg",
+        "file_path": "/cinder-cove-poster-en.jpg",
         "vote_average": 6.756,
         "vote_count": 42,
         "width": 2000
@@ -102,7 +102,7 @@
         "height": 3000,
         "iso_3166_1": "US",
         "iso_639_1": "en",
-        "file_path": "/7vcwOySsqeyEdmfHQNT5jHCL2gb.jpg",
+        "file_path": "/cinder-cove-poster-en-2.jpg",
         "vote_average": 5.25,
         "vote_count": 14,
         "width": 2000
@@ -112,7 +112,7 @@
         "height": 3000,
         "iso_3166_1": null,
         "iso_639_1": null,
-        "file_path": "/hwzqCWjxTV30fMFgvg6uJCARioe.jpg",
+        "file_path": "/cinder-cove-poster-textless.jpg",
         "vote_average": 10.0,
         "vote_count": 4,
         "width": 2000
@@ -124,7 +124,7 @@
         "height": 1080,
         "iso_3166_1": "US",
         "iso_639_1": "en",
-        "file_path": "/lwG78tb6wZoKE1UgrfqhK2JydTh.jpg",
+        "file_path": "/cinder-cove-backdrop-en.jpg",
         "vote_average": 3.334,
         "vote_count": 1,
         "width": 1920
@@ -134,7 +134,7 @@
         "height": 1080,
         "iso_3166_1": null,
         "iso_639_1": null,
-        "file_path": "/900tHlUYUkp7Ol04XFSoAaEIXcT.jpg",
+        "file_path": "/cinder-cove-backdrop.jpg",
         "vote_average": 6.368,
         "vote_count": 34,
         "width": 1920
@@ -147,37 +147,37 @@
         "iso_639_1": "en",
         "iso_3166_1": "US",
         "name": "Official Trailer",
-        "key": "s9APLXM9Ei8",
+        "key": "example-en4",
         "site": "YouTube",
         "size": 1080,
         "type": "Trailer",
         "official": true,
-        "id": "5c9d48c4c3a36854bad262d6",
-        "published_at": "2019-03-28T16:00:35.000Z"
+        "id": "0000000000000002328007d1",
+        "published_at": "2017-01-28T08:00:00.000Z"
       },
       {
         "iso_639_1": "en",
         "iso_3166_1": "US",
         "name": "Teaser Trailer",
-        "key": "PMlwjCID3Io",
+        "key": "example-en5",
         "site": "YouTube",
         "size": 1080,
         "type": "Trailer",
         "official": true,
-        "id": "5c86b433925141745818b4a7",
-        "published_at": "2019-03-11T17:00:27.000Z"
+        "id": "0000000000000002328007d2",
+        "published_at": "2017-01-11T08:00:00.000Z"
       },
       {
         "iso_639_1": "fr",
         "iso_3166_1": "FR",
-        "name": "Chernobyl - Bande Annonce VOST - 2019",
-        "key": "U_RMuLYrHZo",
+        "name": "Cinder Cove - Bande Annonce VOST - 2017",
+        "key": "example-fr3",
         "site": "YouTube",
         "size": 1080,
         "type": "Trailer",
         "official": false,
-        "id": "5d0fc852925141779dbd45a4",
-        "published_at": "2019-06-23T18:41:14.000Z"
+        "id": "0000000000000002328007d3",
+        "published_at": "2017-04-23T08:00:00.000Z"
       }
     ]
   },
@@ -186,53 +186,53 @@
       {
         "adult": false,
         "gender": 2,
-        "id": 15440,
+        "id": 9200031,
         "known_for_department": "Acting",
-        "name": "Jared Harris",
-        "original_name": "Jared Harris",
-        "popularity": 2.3659,
-        "profile_path": "/r9nIq0jPz1oBm4WwtlZhqlsX8p0.jpg",
-        "character": "Valery Legasov",
-        "credit_id": "5c73c35ec3a3685a3518e63e",
+        "name": "Oscar Lindell",
+        "original_name": "Oscar Lindell",
+        "popularity": 2.2,
+        "profile_path": "/person-9200031.jpg",
+        "character": "Victor Halden",
+        "credit_id": "0000000000000000008c619f",
         "order": 0
       },
       {
         "adult": false,
         "gender": 2,
-        "id": 1640,
+        "id": 9200032,
         "known_for_department": "Acting",
-        "name": "Stellan Skarsgård",
-        "original_name": "Stellan Skarsgård",
-        "popularity": 3.5075,
-        "profile_path": "/mW7xmtGV4y79kQGn0zkKVGDMAmw.jpg",
-        "character": "Boris Shcherbina",
-        "credit_id": "5c73c54492514119e1b0e213",
+        "name": "Måns Ödegård",
+        "original_name": "Måns Ödegård",
+        "popularity": 1.9,
+        "profile_path": "/person-9200032.jpg",
+        "character": "Bruno Sorley",
+        "credit_id": "0000000000000000008c61a0",
         "order": 1
       },
       {
         "adult": false,
         "gender": 1,
-        "id": 1639,
+        "id": 9200033,
         "known_for_department": "Acting",
-        "name": "Emily Watson",
-        "original_name": "Emily Watson",
-        "popularity": 2.3476,
-        "profile_path": "/bd0qiJXHoLNpkCqABsh67AKRtjC.jpg",
-        "character": "Ulana Khomyuk",
-        "credit_id": "5c73c567c3a3685a3518e99b",
+        "name": "Nadia Wray",
+        "original_name": "Nadia Wray",
+        "popularity": 1.6,
+        "profile_path": "/person-9200033.jpg",
+        "character": "Una Brandt",
+        "credit_id": "0000000000000000008c61a1",
         "order": 2
       },
       {
         "adult": false,
         "gender": 2,
-        "id": 52888,
+        "id": 9200034,
         "known_for_department": "Acting",
-        "name": "Paul Ritter",
-        "original_name": "Paul Ritter",
-        "popularity": 0.7913,
-        "profile_path": "/hYRSjC5vxrIFZ5sx1rM6V4ZEI8G.jpg",
-        "character": "Anatoly Dyatlov",
-        "credit_id": "5c9d494d0e0a260a2ad94aa0",
+        "name": "Colm Rafferty",
+        "original_name": "Colm Rafferty",
+        "popularity": 1.3,
+        "profile_path": "/person-9200034.jpg",
+        "character": "Anton Dunlow",
+        "credit_id": "0000000000000000008c61a2",
         "order": 3
       }
     ],
@@ -240,78 +240,78 @@
       {
         "adult": false,
         "gender": 1,
-        "id": 125248,
+        "id": 9200041,
         "known_for_department": "Production",
-        "name": "Jane Featherstone",
-        "original_name": "Jane Featherstone",
-        "popularity": 0.537,
-        "profile_path": "/jYdEOebFggHs4sxg36BpXNAaAMb.jpg",
-        "credit_id": "5c73c37b0e0a262c1880ec62",
+        "name": "Ruth Okafor",
+        "original_name": "Ruth Okafor",
+        "popularity": 2.2,
+        "profile_path": "/person-9200041.jpg",
+        "credit_id": "0000000000000000008c61a9",
         "department": "Production",
         "job": "Executive Producer"
       }
     ]
   },
   "external_ids": {
-    "imdb_id": "tt7366338",
+    "imdb_id": "tt99000002",
     "freebase_mid": null,
     "freebase_id": null,
-    "tvdb_id": 360893,
+    "tvdb_id": 9300002,
     "tvrage_id": null,
-    "wikidata_id": "Q48741246",
-    "facebook_id": "chernobylminiseries",
+    "wikidata_id": "Q900000002",
+    "facebook_id": "exampleshow",
     "instagram_id": "",
     "twitter_id": ""
   },
   "season/1": {
     "season_number": 1,
-    "air_date": "2019-05-06",
+    "air_date": "2017-03-07",
     "name": "Miniseries",
     "episodes": [
       {
         "episode_number": 1,
         "season_number": 1,
-        "name": "1:23:45",
-        "overview": "April 26, 1986, Ukrainian SSR. Plant workers and firefighters put their lives on the line to control a catastrophic 1986 explosion at a Soviet nuclear power plant.",
-        "air_date": "2019-05-06",
-        "runtime": 61,
-        "still_path": "/thaMHLz5l6TVL8R4EzaBkjn2EZA.jpg"
+        "name": "2:34:56",
+        "overview": "The storm reaches Cinder Cove at night. The harbor crew counts the boats that came home, and one is missing.",
+        "air_date": "2017-03-07",
+        "runtime": 52,
+        "still_path": "/cinder-cove-s01e01.jpg"
       },
       {
         "episode_number": 2,
         "season_number": 1,
-        "name": "Please Remain Calm",
-        "overview": "With untold millions at risk after the Chernobyl explosion, nuclear physicist Ulana Khomyuk makes a desperate attempt to reach Valery Legasov, a leading Soviet nuclear physicist, and warn him about the threat of second explosion that could devastate the continent.",
-        "air_date": "2019-05-13",
-        "runtime": 66,
-        "still_path": "/kVsUEtOOYeLRmABVuZztl4k9onO.jpg"
+        "name": "Keep the Lamps Lit",
+        "overview": "With the power cable cut, harbor engineer Una Brandt makes a desperate attempt to reach Victor Halden, the lighthouse keeper, and warn him about a second storm.",
+        "air_date": "2017-03-14",
+        "runtime": 57,
+        "still_path": "/cinder-cove-s01e02.jpg"
       },
       {
         "episode_number": 3,
         "season_number": 1,
-        "name": "Open Wide, O Earth",
-        "overview": "Lyudmilla Ignatenko, a Pripyat resident, ignores warning about her firefighter husband's contamination. Valery Legasov lays out a decontamination plan, complete with human risks.",
-        "air_date": "2019-05-20",
-        "runtime": 64,
-        "still_path": "/2Eje4lD5MWkTdbFdtlHnrHT2kA2.jpg"
+        "name": "Rise Early, O Tide",
+        "overview": "Lena Marsh ignores a warning about her husband's boat. Victor Halden lays out a plan to reach the mainland, complete with its risks.",
+        "air_date": "2017-03-21",
+        "runtime": 49,
+        "still_path": "/cinder-cove-s01e03.jpg"
       },
       {
         "episode_number": 4,
         "season_number": 1,
-        "name": "The Happiness of All Mankind",
-        "overview": "Valery Legasov and Soviet Deputy Prime Minister Boris Shcherbina consider using lunar rovers to remove radioactive debris, while Ulana Khomyuk faces government hurdles in determining the truth about the cause of the explosion.",
-        "air_date": "2019-05-27",
-        "runtime": 67,
-        "still_path": "/xV2eVT4ejGhVn9OIMCo4uBOhmCC.jpg"
+        "name": "The Patience of All Islanders",
+        "overview": "Victor Halden and harbor master Bruno Sorley consider using fishing kites to carry a line across the strait, while Una Brandt looks for whoever cut the cable.",
+        "air_date": "2017-03-28",
+        "runtime": 55,
+        "still_path": "/cinder-cove-s01e04.jpg"
       },
       {
         "episode_number": 5,
         "season_number": 1,
-        "name": "Vichnaya Pamyat",
-        "overview": "Valery Legasov, Boris Shcherbina and Ulana Khomyuk risk their lives and reputations to expose the truth about Chernobyl.",
-        "air_date": "2019-06-03",
-        "runtime": 73,
-        "still_path": "/mgXm2Y6SOFDHtD5thi2LmS7uQBj.jpg"
+        "name": "The Last Ferry",
+        "overview": "Victor Halden, Bruno Sorley and Una Brandt risk their reputations to tell the inquiry the truth about the storm.",
+        "air_date": "2017-04-04",
+        "runtime": 63,
+        "still_path": "/cinder-cove-s01e05.jpg"
       }
     ]
   }

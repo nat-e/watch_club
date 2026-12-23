@@ -254,7 +254,7 @@ function ContentHeader({
 }
 
 /**
- * "🇫🇷 2001 · Movie · 2 hr 2 min · ★ 7.9": the original language's flag next to the year, then the
+ * "🇫🇷 2003 · Movie · 1 hr 44 min · ★ 6.8": the original language's flag next to the year, then the
  * rating, which opens the Content on TMDB. A Sports Event shows its day and league: "April 13,
  * 2024 · Sports event · UFC".
  */

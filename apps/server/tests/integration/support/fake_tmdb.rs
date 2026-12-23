@@ -1,5 +1,5 @@
-//! A fake TMDB, which answers what each test mounts on its `server`, such as the real TMDB's answers
-//! in `fixtures/tmdb/`.
+//! A fake TMDB, which answers what each test mounts on its `server`, such as the answers in
+//! `fixtures/tmdb/`, shaped like the real TMDB's, about invented works.
 
 use std::{fs, path::Path};
 
@@ -17,13 +17,13 @@ use wiremock::{
 /// The API Read Access Token the clients of a fake TMDB send
 pub const TOKEN: &str = "tmdb-token";
 
-/// The TMDB ID of the Movie in `fixtures/tmdb/movie_details.json`, Amélie, whose original language
+/// The TMDB ID of the Movie in `fixtures/tmdb/movie_details.json`, Adélie, whose original language
 /// is French
-pub const MOVIE_ID: u32 = 194;
+pub const MOVIE_ID: u32 = 9_000_001;
 
-/// The TMDB ID of the TV Show in `fixtures/tmdb/tv_details.json`, Chernobyl, which has one season
+/// The TMDB ID of the TV Show in `fixtures/tmdb/tv_details.json`, Cinder Cove, which has one season
 /// of 5 TV Show Episodes
-pub const TV_SHOW_ID: u32 = 87_108;
+pub const TV_SHOW_ID: u32 = 9_000_002;
 
 /// A TMDB that answers each request with what a mock on its `server` sets, and with a 404 when none
 /// matches.
@@ -58,7 +58,7 @@ impl FakeTmdb {
     }
 
     /// Answers the requests for the Movie and the TV Show of the fixtures, `MOVIE_ID` and
-    /// `TV_SHOW_ID`, as the real TMDB did.
+    /// `TV_SHOW_ID`.
     pub async fn answer_fixtures(&self) {
         self.answer(&format!("/movie/{MOVIE_ID}"), fixture("movie_details"))
             .await;
@@ -99,7 +99,7 @@ pub fn unreachable() -> Tmdb {
     .unwrap()
 }
 
-/// Returns a real answer of TMDB, from `fixtures/tmdb/{name}.json`.
+/// Returns an answer shaped like TMDB's, from `fixtures/tmdb/{name}.json`.
 pub fn fixture(name: &str) -> Value {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/integration/fixtures/tmdb")

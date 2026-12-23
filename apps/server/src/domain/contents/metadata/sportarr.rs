@@ -39,7 +39,7 @@ const BACKDROP_WIDTH: u32 = 1280;
 /// The height of sportarr.net's backdrops, in pixels
 const BACKDROP_HEIGHT: u32 = 720;
 
-/// The ID of a Sports Event at sportarr.net, such as `ev-028133`.
+/// The ID of a Sports Event at sportarr.net, such as `ev-0900001`.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct SportarrId(String);
 
@@ -76,7 +76,7 @@ impl Sportarr {
     }
 
     /// Returns the Sports Events whose title has the query's words in order, ignoring case and
-    /// punctuation, the latest first: `moicano nolan` finds "UFC Fight Night 292 Moicano vs Nolan".
+    /// punctuation, the latest first: `ferrand lindholm` finds "Night 12 Ferrand vs Lindholm".
     ///
     /// sportarr.net sends every match at once, 25 at most, on the first page: the next ones have
     /// none.
@@ -104,8 +104,8 @@ impl Sportarr {
         title: &str,
         year: Option<i16>,
     ) -> anyhow::Result<Option<SportarrId>> {
-        // The words a search takes: what's between spaces and punctuation, such as `UFC` and `300`
-        // in `UFC-300`
+        // The words a search takes: what's between spaces and punctuation, such as `UFC` and
+        // `Prelims` in `UFC - Prelims`
         let words: Vec<&str> = title
             .split(|character: char| !character.is_alphanumeric())
             .filter(|word| !word.is_empty())

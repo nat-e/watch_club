@@ -17,23 +17,23 @@ describe('formatRating', () => {
 
 describe('longDate', () => {
   it('writes the day in full, as the language does', () => {
-    expect(longDate('2024-09-15', 'en-US')).toBe('September 15, 2024');
-    expect(longDate('2024-09-15', 'fr-FR')).toBe('15 septembre 2024');
+    expect(longDate('2024-11-09', 'en-US')).toBe('November 9, 2024');
+    expect(longDate('2024-11-09', 'fr-FR')).toBe('9 novembre 2024');
   });
 });
 
 describe('initials', () => {
   it('takes the first letter of the first two words', () => {
-    expect(initials('Jean-Pierre Jeunet')).toBe('JJ');
-    expect(initials(' Rufus ')).toBe('R');
-    expect(initials('Helena Bonham Carter')).toBe('HB');
+    expect(initials('Marie-Claire Delorme')).toBe('MD');
+    expect(initials(' Bastien ')).toBe('B');
+    expect(initials('Nora Bell Whitlock')).toBe('NB');
   });
 });
 
 describe('creditedPeople', () => {
   it("leaves out a Sports Event's league, which its details show", () => {
-    const league: Credit = {kind: 'league', name: 'UFC', character: null, photo: null};
-    const author: Credit = {kind: 'author', name: 'J.K. Rowling', character: null, photo: null};
+    const league: Credit = {kind: 'league', name: 'ICF', character: null, photo: null};
+    const author: Credit = {kind: 'author', name: 'E.M.W. Hollis', character: null, photo: null};
 
     expect(creditedPeople([league, author])).toEqual([author]);
   });
@@ -42,13 +42,13 @@ describe('creditedPeople', () => {
 describe('tmdbUrl', () => {
   it('links to the Movie or TV Show on TMDB', () => {
     // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
-    expect(tmdbUrl({content_type: 'movie', external_id: '194'})).toBe(
-      'https://www.themoviedb.org/movie/194',
+    expect(tmdbUrl({content_type: 'movie', external_id: '9000001'})).toBe(
+      'https://www.themoviedb.org/movie/9000001',
     );
-    expect(tmdbUrl({content_type: 'tv_show', external_id: '1396'})).toBe(
-      'https://www.themoviedb.org/tv/1396',
+    expect(tmdbUrl({content_type: 'tv_show', external_id: '9000002'})).toBe(
+      'https://www.themoviedb.org/tv/9000002',
     );
-    expect(tmdbUrl({content_type: 'book', external_id: '442623'})).toBeNull();
+    expect(tmdbUrl({content_type: 'book', external_id: '9100001'})).toBeNull();
     // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
   });
 });

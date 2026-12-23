@@ -2,7 +2,7 @@
  * How the router reads and writes a URL's search parameters: as text, the way people write them,
  * such as `?genres=drama&genres=comedy&pages=2`. Each route's `validateSearch` reads the values it
  * expects from that text, such as a number. TanStack Router's default reads and writes JSON
- * instead, which writes a list as `genres=%5B%22drama%22%5D`, and reads `query=1984` as a number.
+ * instead, which writes a list as `genres=%5B%22drama%22%5D`, and reads `query=1907` as a number.
  */
 
 /**

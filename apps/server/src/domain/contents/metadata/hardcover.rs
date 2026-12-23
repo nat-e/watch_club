@@ -115,7 +115,7 @@ impl Hardcover {
     /// and the author, whose title or one of its editions' is the title or one of its parts between
     /// ` - `, and one of whose authors' last name is in the title or the author. None when there's
     /// none. The search leaves out the parts that are only a number, such as a series' `01`, unless
-    /// the title has only those, such as `1984`.
+    /// the title has only those, such as `1907`.
     ///
     /// Hardcover's search always answers with popular Books that share a word with the query, such
     /// as summaries of the Book or other Books by its author. Comparing whole titles leaves them
@@ -147,8 +147,8 @@ impl Hardcover {
         );
         let found = self.search_books(&query, NonZeroU32::MIN).await?;
 
-        // The file's title, whole and cut at each separator, such as `Frank Herbert - Dune`, and
-        // the words that may name its author, in its title or its author's folder
+        // The file's title, whole and cut at each separator, such as `Nora Whitlock - Sandglass`,
+        // and the words that may name its author, in its title or its author's folder
         let file_titles: HashSet<String> = std::iter::once(title)
             .chain(title.split(TITLE_PART_SEPARATOR))
             .map(comparable)
@@ -371,7 +371,7 @@ fn credits(contributions: Vec<BookContribution>) -> Vec<CreditMetadata> {
 }
 
 /// Returns the text as titles and names compare: in lowercase, without accents and apostrophes, and
-/// with single spaces between its words, such as `enders game` for `Ender's Game`.
+/// with single spaces between its words, such as `pilgrims progress` for `Pilgrim's Progress`.
 fn comparable(text: &str) -> String {
     let folded: String = text
         .to_lowercase()
@@ -528,7 +528,7 @@ struct BookContributor {
     image: Option<Cover>,
 }
 
-/// Reads an ID that Typesense sends as text, such as `"427578"`.
+/// Reads an ID that Typesense sends as text, such as `"9100011"`.
 fn id_text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<HardcoverId, D::Error> {
     let text = String::deserialize(deserializer)?;
     text.parse().map_err(serde::de::Error::custom)

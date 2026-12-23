@@ -10,9 +10,9 @@ use crate::support::{self, Client};
 async fn marks_each_scope_then_answers_the_same_when_nothing_changes(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let ada = support::create_user(&db, "ada").await;
-    let chernobyl =
-        support::create_content(&db, ContentType::TvShow, "87108", "Chernobyl", None).await;
-    let episodes = support::add_released_season(&db, chernobyl, 2).await;
+    let cinder_cove =
+        support::create_content(&db, ContentType::TvShow, "9000002", "Cinder Cove", None).await;
+    let episodes = support::add_released_season(&db, cinder_cove, 2).await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&ada).await;
 
@@ -24,7 +24,7 @@ async fn marks_each_scope_then_answers_the_same_when_nothing_changes(db: PgPool)
         for is_watched in [true, true, false, false] {
             let response = browser
                 .put(
-                    &format!("/api/contents/{chernobyl}/watched"),
+                    &format!("/api/contents/{cinder_cove}/watched"),
                     json!({ "is_watched": is_watched, "scope": scope }),
                 )
                 .await;
@@ -37,8 +37,8 @@ async fn marks_each_scope_then_answers_the_same_when_nothing_changes(db: PgPool)
 async fn refuses_an_unknown_content_or_season(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let ada = support::create_user(&db, "ada").await;
-    let chernobyl =
-        support::create_content(&db, ContentType::TvShow, "87108", "Chernobyl", None).await;
+    let cinder_cove =
+        support::create_content(&db, ContentType::TvShow, "9000002", "Cinder Cove", None).await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&ada).await;
 
@@ -50,7 +50,7 @@ async fn refuses_an_unknown_content_or_season(db: PgPool) {
         .await;
     let unknown_season = browser
         .put(
-            &format!("/api/contents/{chernobyl}/watched"),
+            &format!("/api/contents/{cinder_cove}/watched"),
             json!({ "is_watched": true, "scope": { "kind": "group", "group_number": 9 } }),
         )
         .await;

@@ -183,63 +183,66 @@ mod tests {
     #[test]
     fn finds_the_locales_text() {
         let titles = translations(
-            Some("Le Fabuleux Destin d'Amélie Poulain"),
+            Some("Le Phare d'Adélie Marchand"),
             &[
-                ("en", Some("US"), "Amélie"),
-                ("fr", Some("FR"), "Amélie Poulain"),
+                ("en", Some("US"), "Adélie"),
+                ("fr", Some("FR"), "Adélie Marchand"),
             ],
         );
 
-        assert_eq!(titles.find_best(Locale::FrFr).unwrap(), "Amélie Poulain");
-        assert_eq!(titles.find_best(Locale::EnUs).unwrap(), "Amélie");
+        assert_eq!(titles.find_best(Locale::FrFr).unwrap(), "Adélie Marchand");
+        assert_eq!(titles.find_best(Locale::EnUs).unwrap(), "Adélie");
     }
 
     #[test]
     fn takes_a_text_without_a_country_for_any_country_of_its_language() {
         let titles = translations(
             None,
-            &[("en", Some("US"), "The Matrix"), ("fr", None, "Matrix")],
+            &[
+                ("en", Some("US"), "The Paper Comet"),
+                ("fr", None, "La Comète de papier"),
+            ],
         );
 
-        assert_eq!(titles.find_best(Locale::FrFr).unwrap(), "Matrix");
+        assert_eq!(
+            titles.find_best(Locale::FrFr).unwrap(),
+            "La Comète de papier"
+        );
     }
 
     #[test]
     fn falls_back_on_english_rather_than_another_country() {
         let titles = translations(
-            Some("Breaking Bad"),
+            Some("Cinder Cove"),
             &[
-                ("fr", Some("CA"), "Breaking Bad : Le chimiste"),
-                ("en", Some("GB"), "Breaking Bad (UK)"),
+                ("fr", Some("CA"), "Cinder Cove : La crique"),
+                ("en", Some("GB"), "Cinder Cove (UK)"),
             ],
         );
 
-        assert_eq!(titles.find_best(Locale::FrFr).unwrap(), "Breaking Bad (UK)");
+        assert_eq!(titles.find_best(Locale::FrFr).unwrap(), "Cinder Cove (UK)");
     }
 
     #[test]
     fn falls_back_on_the_original_without_english() {
-        let titles = translations(
-            Some("千と千尋の神隠し"),
-            &[("de", Some("DE"), "Chihiros Reise")],
-        );
+        let titles = translations(Some("紙の彗星"), &[("de", Some("DE"), "Der Papierkomet")]);
 
-        assert_eq!(titles.find_best(Locale::FrFr).unwrap(), "千と千尋の神隠し");
+        assert_eq!(titles.find_best(Locale::FrFr).unwrap(), "紙の彗星");
     }
 
     #[test]
     fn localizes_every_locale_with_the_original_title_when_nothing_has_one() {
         let texts = ContentTranslations {
-            overviews: translations(None, &[("en", Some("US"), "A hacker learns the truth.")]),
+            overviews: translations(None, &[("en", Some("US"), "A postmaster chases a comet.")]),
             ..ContentTranslations::default()
         };
 
-        let localizations: Vec<_> = texts.localize("The Matrix").collect();
+        let localizations: Vec<_> = texts.localize("The Paper Comet").collect();
 
         assert_eq!(localizations.len(), Locale::ALL.len());
         for localization in localizations {
-            assert_eq!(localization.title, "The Matrix");
-            assert_eq!(localization.overview, Some("A hacker learns the truth."));
+            assert_eq!(localization.title, "The Paper Comet");
+            assert_eq!(localization.overview, Some("A postmaster chases a comet."));
         }
     }
 }

@@ -42,7 +42,7 @@ sequenceDiagram
 
   User->>Web: searches in Add, in a Playlist
   Web->>Server: GET /api/search
-  Web->>Server: GET /api/playlists/{id}/held?ids=movie:603&…
+  Web->>Server: GET /api/playlists/{id}/held?ids=movie:9000003&…
   Server-->>Web: the results the Playlist holds, with their IDs
   User->>Web: adds a result
   Web->>Server: GET /api/contents/{content_type}/{external_id}

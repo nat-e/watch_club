@@ -88,17 +88,17 @@ afterEach(() => {
 });
 
 /** An availability change, as the API sends it. */
-const AVAILABILITY_CHANGE = 'data: {"kind":"availability","content_id":"matrix"}\n\n';
+const AVAILABILITY_CHANGE = 'data: {"kind":"availability","content_id":"comet"}\n\n';
 
 /** A change of the User's progress, as the API sends it. */
-const WATCH_PROGRESS_CHANGE = 'data: {"kind":"watch_progress","content_id":"matrix"}\n\n';
+const WATCH_PROGRESS_CHANGE = 'data: {"kind":"watch_progress","content_id":"comet"}\n\n';
 
 /** Returns whether the query the key names has to be loaded again. */
 function isReloading(queryClient: QueryClient, queryKey: readonly unknown[]): boolean {
   return queryClient.getQueryState(queryKey)?.isInvalidated === true;
 }
 
-/** A client with the queries a change about the Matrix reloads already loaded. */
+/** A client with the queries a change about the Comet reloads already loaded. */
 function clientWithRequests(): QueryClient {
   const queryClient = new QueryClient();
   markLoaded(queryClient);
@@ -107,7 +107,7 @@ function clientWithRequests(): QueryClient {
 
 /** Fills the queries again, so that only what happens next marks one to be loaded again. */
 function markLoaded(queryClient: QueryClient): void {
-  for (const contentId of ['matrix', 'alien']) {
+  for (const contentId of ['comet', 'adrift']) {
     queryClient.setQueryData(playStateQuery(contentId).queryKey, {
       availability: {kind: 'requestable'},
       // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
@@ -143,11 +143,11 @@ describe('listenToChanges', () => {
     stream.send(AVAILABILITY_CHANGE);
 
     await vi.waitFor(() => {
-      expect(isReloading(queryClient, playStateQuery('matrix').queryKey)).toBe(true);
+      expect(isReloading(queryClient, playStateQuery('comet').queryKey)).toBe(true);
     });
     expect(isReloading(queryClient, myRequestsQuery.queryKey)).toBe(true);
     expect(isReloading(queryClient, unseenCountQuery.queryKey)).toBe(true);
-    expect(isReloading(queryClient, playStateQuery('alien').queryKey)).toBe(false);
+    expect(isReloading(queryClient, playStateQuery('adrift').queryKey)).toBe(false);
   });
 
   it("reloads the Content's play state, its Media's progress and Continue Watching on a watch progress change", async () => {
@@ -163,11 +163,11 @@ describe('listenToChanges', () => {
     stream.send(WATCH_PROGRESS_CHANGE);
 
     await vi.waitFor(() => {
-      expect(isReloading(queryClient, playStateQuery('matrix').queryKey)).toBe(true);
+      expect(isReloading(queryClient, playStateQuery('comet').queryKey)).toBe(true);
     });
-    expect(isReloading(queryClient, mediaWatchProgressQuery('matrix').queryKey)).toBe(true);
+    expect(isReloading(queryClient, mediaWatchProgressQuery('comet').queryKey)).toBe(true);
     expect(isReloading(queryClient, continueWatchingQuery.queryKey)).toBe(true);
-    expect(isReloading(queryClient, playStateQuery('alien').queryKey)).toBe(false);
+    expect(isReloading(queryClient, playStateQuery('adrift').queryKey)).toBe(false);
     expect(isReloading(queryClient, myRequestsQuery.queryKey)).toBe(false);
   });
 

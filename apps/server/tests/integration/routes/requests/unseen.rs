@@ -13,7 +13,8 @@ use crate::support::{self, Client};
 async fn counts_the_requests_until_the_user_sees_them_then_once_they_complete(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let content_id = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
+    let content_id =
+        support::create_content(&db, ContentType::Movie, "9000001", "Adélie", None).await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     browser

@@ -35,7 +35,7 @@ async fn create_in_library(
     media_type: MediaType,
     part_count: i32,
 ) -> (ContentId, MediaId, Vec<MediaFileId>) {
-    let content_id = support::create_content(db, content_type, "900001", "Example", None).await;
+    let content_id = support::create_content(db, content_type, "9000101", "Example", None).await;
     let media_id = support::media_ids(db, content_id).await[0];
     let source_id = support::create_filesystem_source(db, media_type).await;
     let mut media_file_ids = Vec::new();
@@ -58,7 +58,7 @@ async fn create_movie(db: &Pool) -> (ContentId, MediaId, MediaFileId) {
 /// Saves a TV Show with a season of released Episodes, none in the Library.
 async fn create_tv_show(db: &Pool, episode_count: i32) -> (ContentId, Vec<MediaId>) {
     let tv_show =
-        support::create_content(db, ContentType::TvShow, "900002", "Example Show", None).await;
+        support::create_content(db, ContentType::TvShow, "9000102", "Example Show", None).await;
     let episodes = support::add_released_season(db, tv_show, episode_count).await;
     (tv_show, episodes)
 }

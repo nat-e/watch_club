@@ -11,7 +11,7 @@ async fn lists_what_to_continue_in_the_users_language_then_hides_it(db: PgPool) 
     let db = watch_club::db::instrument(db);
     let ada = support::create_user(&db, "ada").await;
     let tv_show =
-        support::create_content(&db, ContentType::TvShow, "900001", "Example Show", None).await;
+        support::create_content(&db, ContentType::TvShow, "9000101", "Example Show", None).await;
     let episodes = support::add_released_season(&db, tv_show, 2).await;
     sqlx::query!(
         r#"
@@ -56,7 +56,7 @@ async fn lists_what_to_continue_in_the_users_language_then_hides_it(db: PgPool) 
             "content": {
                 "id": tv_show,
                 "content_type": "tv_show",
-                "external_id": "900001",
+                "external_id": "9000101",
                 "title": "Série exemple",
                 "poster": null,
                 "backdrop": null,

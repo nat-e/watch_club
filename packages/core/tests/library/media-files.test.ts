@@ -166,7 +166,7 @@ describe('mediaFilesPagination', () => {
     const shown = Math.min(20, count - (number - 1) * 20);
     return {
       // biome-ignore-start lint/style/useNamingConvention: the API uses snake_case field names
-      media_files: Array.from({length: shown}, () => mediaFile('Nosferatu.mkv')),
+      media_files: Array.from({length: shown}, () => mediaFile('The Kid.mkv')),
       page: number,
       page_size: 20,
       total_count: count,
@@ -256,7 +256,7 @@ describe('mediaFileDetails', () => {
 
   it('describes the tracks, with each language once', () => {
     const file: MediaFile = {
-      ...mediaFile('Metropolis.mkv'),
+      ...mediaFile('Waxworks.mkv'),
       // biome-ignore-start lint/style/useNamingConvention: the API uses snake_case field names
       video_tracks: [
         {...videoTrack(1280, 720), is_default: false},
@@ -265,7 +265,7 @@ describe('mediaFileDetails', () => {
       audio_tracks: [audioTrack('fr-CA', 6), audioTrack('fr-CA', 2), audioTrack(null, null)],
       text_tracks: [
         {...textTrack('en'), is_sdh: true},
-        {...textTrack('de'), subtitle_file_path: 'Metropolis.de.srt'},
+        {...textTrack('de'), subtitle_file_path: 'Waxworks.de.srt'},
       ],
       // biome-ignore-end lint/style/useNamingConvention: the API uses snake_case field names
     };
@@ -288,7 +288,7 @@ describe('mediaFileDetails', () => {
     const resolution = (width: number, height: number) =>
       mediaFileDetails(
         // biome-ignore lint/style/useNamingConvention: the API uses snake_case field names
-        {...mediaFile('Nosferatu.mkv'), video_tracks: [videoTrack(width, height)]},
+        {...mediaFile('The Kid.mkv'), video_tracks: [videoTrack(width, height)]},
         'en-US',
       ).resolution;
 

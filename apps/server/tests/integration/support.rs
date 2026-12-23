@@ -246,7 +246,7 @@ pub async fn expire_password_reset_link(db: &Pool, user_id: UserId) {
 }
 
 /// Saves a Content of the type, with this External ID and title in every Locale, released on this
-/// day, such as `2001-04-25`, and returns its ID. A Movie, a Sports Event or a Book gets its one
+/// day, such as `2003-10-08`, and returns its ID. A Movie, a Sports Event or a Book gets its one
 /// Media, and a TV Show none.
 pub async fn create_content(
     db: &Pool,
@@ -513,7 +513,7 @@ pub async fn add_episodes(
     media_ids
 }
 
-/// Sets the day the Media comes out, such as `2019-05-06`.
+/// Sets the day the Media comes out, such as `2017-03-07`.
 pub async fn set_release_date(db: &Pool, media_id: MediaId, release_date: &str) {
     sqlx::query!(
         "UPDATE media SET release_date = $2::text::date WHERE id = $1",
@@ -531,7 +531,7 @@ pub async fn add_released_season(db: &Pool, tv_show_id: ContentId, count: i32) -
     let episodes: Vec<_> = (1..=count).map(|number| (1, number, "Episode")).collect();
     let media_ids = add_episodes(db, tv_show_id, &episodes).await;
     for &media_id in &media_ids {
-        set_release_date(db, media_id, "2019-05-06").await;
+        set_release_date(db, media_id, "2017-03-07").await;
     }
     media_ids
 }

@@ -77,8 +77,8 @@ const AUDIO_DESCRIPTION_WORDS: &[&str] = &[
     "described",
 ];
 
-/// A release's name, such as `Signs.2002.1080p.BluRay.x264-GROUP`, has one of these words among
-/// many others, unlike a title such as "English - 1080p"
+/// A release's name, such as `Signs.of.Thaw.2005.1080p.BluRay.x264-GROUP`, has one of these words
+/// among many others, unlike a title such as "English - 1080p"
 const RELEASE_WORDS: &[&str] = &[
     "hevc", "bluray", "webrip", "webdl", "hdtv", "dvdrip", "brrip",
 ];
@@ -369,7 +369,7 @@ mod tests {
 
     #[test]
     fn ignores_a_title_that_is_a_release_name() {
-        let title = Title::parse(Some("Signs.2002.1080p.BluRay.x264-GROUP"));
+        let title = Title::parse(Some("Signs.of.Thaw.2005.1080p.BluRay.x264-GROUP"));
 
         assert_eq!(title.language(None), None);
         assert!(!title.says_commentary());
@@ -391,7 +391,10 @@ mod tests {
         assert_eq!(says_forced("Français (Complet)"), Some(false));
         assert_eq!(says_forced("Full Forced"), Some(false));
         assert_eq!(says_forced("English"), None);
-        assert_eq!(says_forced("Signs.2002.1080p.BluRay.x264-GROUP"), None);
+        assert_eq!(
+            says_forced("Signs.of.Thaw.2005.1080p.BluRay.x264-GROUP"),
+            None
+        );
     }
 
     #[test]

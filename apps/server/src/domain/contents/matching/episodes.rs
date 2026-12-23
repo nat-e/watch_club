@@ -2,9 +2,9 @@
 //! TVDB: TVDB splits some episodes that TMDB keeps whole.
 //!
 //! Sonarr, and the file names it writes, number episodes like TVDB. After an episode that TVDB
-//! splits in two, such as The Office's "Fun Run", the numbers drift apart for the rest of the
-//! season: the file numbered S04E02 is "Fun Run (2)", while TMDB's S04E02 is "Dunder Mifflin
-//! Infinity". Titles, and the days episodes aired, find them again, as Phoenix does.
+//! splits in two, such as The Depot's "Flat Tire", the numbers drift apart for the rest of the
+//! season: the file numbered S04E02 is "Flat Tire (2)", while TMDB's S04E02 is "Harbor Road
+//! Detour". Titles, and the days episodes aired, find them again, as Phoenix does.
 
 use std::sync::LazyLock;
 
@@ -37,7 +37,8 @@ static NOT_WORDS: LazyLock<Regex> =
 /// 3. else with its season and number.
 ///
 /// An episode found by its title, whose title ends with a part number while the TV Show Episode's
-/// doesn't, is that Part of it: "Fun Run (2)" is Part 2 of "Fun Run". Any other is its first Part.
+/// doesn't, is that Part of it: "Flat Tire (2)" is Part 2 of "Flat Tire". Any other is its first
+/// Part.
 pub(super) fn find_parts(
     tv_show_episodes: &[Media],
     file_episodes: &[EpisodeIdentity],
@@ -45,8 +46,8 @@ pub(super) fn find_parts(
     let mut parts = Vec::with_capacity(file_episodes.len());
     for file_episode in file_episodes {
         let part = find_part(tv_show_episodes, file_episode)?;
-        // Two halves of one story that a file holds, such as "Fun Run (1)" and "(2)" in a file of
-        // TMDB's whole "Fun Run", are each a Part, but the same one only once
+        // Two halves of one story that a file holds, such as "Flat Tire (1)" and "(2)" in a file of
+        // TMDB's whole "Flat Tire", are each a Part, but the same one only once
         if !parts.contains(&part) {
             parts.push(part);
         }
@@ -116,13 +117,13 @@ fn aired_close(file_episode: &EpisodeIdentity, episode: &Media) -> bool {
 #[derive(Debug, PartialEq, Eq)]
 struct Title {
     /// In lowercase, without its part number, punctuation, `'s` or leading article, such as
-    /// `fun run` for "The Fun Run (2)"
+    /// `flat tire` for "The Flat Tire (2)"
     key: String,
     part_number: Option<i32>,
 }
 
 impl Title {
-    /// Reads the title, such as "Fun Run (2)".
+    /// Reads the title, such as "Flat Tire (2)".
     fn parse(title: &str) -> Self {
         let part_number = PART_MARKER
             .captures(title)
@@ -178,7 +179,7 @@ mod tests {
     use super::*;
     use crate::domain::contents::MediaId;
 
-    /// Returns a TV Show Episode of season 4, aired on that day of October 2007.
+    /// Returns a TV Show Episode of season 4, aired on that day of October 2009.
     fn episode(number: i32, title: &str, day: i8) -> Media {
         Media {
             id: MediaId(Uuid::from_u128(u128::try_from(number).unwrap())),
@@ -187,18 +188,18 @@ mod tests {
             title: Some(title.to_owned()),
             overview: None,
             image: None,
-            release_date: Some(date(2007, 10, day)),
+            release_date: Some(date(2009, 10, day)),
             runtime_seconds: None,
             is_in_library: false,
         }
     }
 
-    /// The Office's season 4 at TMDB, which keeps whole the episodes TVDB splits in two
-    fn the_office_season_4() -> Vec<Media> {
+    /// The Depot's season 4 at TMDB, which keeps whole the episodes TVDB splits in two
+    fn the_depot_season_4() -> Vec<Media> {
         vec![
-            episode(1, "Fun Run", 1),
-            episode(2, "Dunder Mifflin Infinity", 8),
-            episode(3, "Launch Party", 15),
+            episode(1, "Flat Tire", 1),
+            episode(2, "Harbor Road Detour", 8),
+            episode(3, "Opening Day", 15),
         ]
     }
 
@@ -208,7 +209,7 @@ mod tests {
             season_number: 4,
             episode_number: number,
             title: Some(title.to_owned()),
-            air_date: aired_on.map(|day| date(2007, 10, day)),
+            air_date: aired_on.map(|day| date(2009, 10, day)),
         }
     }
 
@@ -224,8 +225,8 @@ mod tests {
     #[test]
     fn finds_the_episode_with_the_same_number_and_title() {
         let parts = find_parts(
-            &the_office_season_4(),
-            &[file_episode(1, "Fun Run (1)", Some(1))],
+            &the_depot_season_4(),
+            &[file_episode(1, "Flat Tire (1)", Some(1))],
         );
 
         assert_eq!(parts, Some(vec![part(1, 1)]));
@@ -234,14 +235,14 @@ mod tests {
     #[test]
     fn finds_by_title_and_air_date_the_episodes_whose_numbers_drifted() {
         let parts = find_parts(
-            &the_office_season_4(),
-            &[file_episode(2, "Fun Run (2)", Some(1))],
+            &the_depot_season_4(),
+            &[file_episode(2, "Flat Tire (2)", Some(1))],
         );
         assert_eq!(parts, Some(vec![part(1, 2)]));
 
         let parts = find_parts(
-            &the_office_season_4(),
-            &[file_episode(3, "Dunder Mifflin Infinity (1)", Some(8))],
+            &the_depot_season_4(),
+            &[file_episode(3, "Harbor Road Detour (1)", Some(8))],
         );
         assert_eq!(parts, Some(vec![part(2, 1)]));
     }
@@ -249,8 +250,8 @@ mod tests {
     #[test]
     fn finds_by_title_in_the_same_season_when_the_file_gives_no_air_date() {
         let parts = find_parts(
-            &the_office_season_4(),
-            &[file_episode(5, "Launch Party (1)", None)],
+            &the_depot_season_4(),
+            &[file_episode(5, "Opening Day (1)", None)],
         );
 
         assert_eq!(parts, Some(vec![part(3, 1)]));
@@ -259,8 +260,8 @@ mod tests {
     #[test]
     fn doesnt_take_a_same_titled_episode_that_aired_on_another_day() {
         let parts = find_parts(
-            &the_office_season_4(),
-            &[file_episode(3, "Fun Run", Some(20))],
+            &the_depot_season_4(),
+            &[file_episode(3, "Flat Tire", Some(20))],
         );
 
         // The same number, as no title matched
@@ -269,11 +270,11 @@ mod tests {
 
     #[test]
     fn compares_titles_without_case_punctuation_articles_or_apostrophes() {
-        let episodes = vec![episode(1, "The Dinner Party's End & More", 27)];
+        let episodes = vec![episode(1, "The Gardener's End & More", 27)];
 
         let parts = find_parts(
             &episodes,
-            &[file_episode(9, "dinner party end and more!", None)],
+            &[file_episode(9, "gardener end and more!", None)],
         );
 
         assert_eq!(parts, Some(vec![part(1, 1)]));
@@ -281,9 +282,12 @@ mod tests {
 
     #[test]
     fn keeps_the_number_of_a_title_that_tmdb_also_numbers() {
-        let episodes = vec![episode(1, "The Job (1)", 27), episode(2, "The Job (2)", 27)];
+        let episodes = vec![
+            episode(1, "The Errand (1)", 27),
+            episode(2, "The Errand (2)", 27),
+        ];
 
-        let parts = find_parts(&episodes, &[file_episode(7, "The Job (2)", Some(27))]);
+        let parts = find_parts(&episodes, &[file_episode(7, "The Errand (2)", Some(27))]);
 
         assert_eq!(parts, Some(vec![part(2, 1)]));
     }
@@ -291,7 +295,7 @@ mod tests {
     #[test]
     fn falls_back_to_the_number_when_no_title_matches() {
         let parts = find_parts(
-            &the_office_season_4(),
+            &the_depot_season_4(),
             &[file_episode(2, "Un titre traduit", Some(8))],
         );
 
@@ -301,12 +305,12 @@ mod tests {
     #[test]
     fn holds_a_part_of_each_episode_of_a_file_and_each_part_once() {
         let parts = find_parts(
-            &the_office_season_4(),
+            &the_depot_season_4(),
             &[
-                file_episode(1, "Fun Run (1)", Some(1)),
-                file_episode(2, "Fun Run (2)", Some(1)),
-                file_episode(3, "Dunder Mifflin Infinity (1)", Some(8)),
-                file_episode(4, "Dunder Mifflin Infinity (2)", Some(8)),
+                file_episode(1, "Flat Tire (1)", Some(1)),
+                file_episode(2, "Flat Tire (2)", Some(1)),
+                file_episode(3, "Harbor Road Detour (1)", Some(8)),
+                file_episode(4, "Harbor Road Detour (2)", Some(8)),
             ],
         );
 
@@ -319,10 +323,10 @@ mod tests {
     #[test]
     fn is_none_when_one_episode_of_the_file_is_none_of_the_tv_shows() {
         let parts = find_parts(
-            &the_office_season_4(),
+            &the_depot_season_4(),
             &[
-                file_episode(3, "Launch Party", Some(15)),
-                file_episode(15, "Night Out", Some(30)),
+                file_episode(3, "Opening Day", Some(15)),
+                file_episode(15, "Late Shift", Some(30)),
             ],
         );
 
@@ -332,15 +336,15 @@ mod tests {
     #[test]
     fn reads_the_part_number_of_each_way_titles_write_it() {
         for title in [
-            "Fun Run (2)",
-            "Fun Run [Part 2]",
-            "Fun Run, Part 2",
-            "Fun Run - Part 2",
+            "Flat Tire (2)",
+            "Flat Tire [Part 2]",
+            "Flat Tire, Part 2",
+            "Flat Tire - Part 2",
         ] {
             assert_eq!(
                 Title::parse(title),
                 Title {
-                    key: "fun run".to_owned(),
+                    key: "flat tire".to_owned(),
                     part_number: Some(2),
                 },
                 "{title}"

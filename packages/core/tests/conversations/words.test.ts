@@ -19,8 +19,8 @@ function conversation(
       id: 'content',
       // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
       content_type: 'movie',
-      external_id: '194',
-      title: 'Amélie',
+      external_id: '9000001',
+      title: 'Adélie',
       poster: null,
       backdrop: null,
       release_date: null,

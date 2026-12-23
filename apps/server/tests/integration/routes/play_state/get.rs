@@ -30,8 +30,14 @@ fn not_started(media_id: MediaId, is_in_library: bool) -> Value {
 async fn offers_to_request_a_movie_then_shows_the_status_of_its_request(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let content_id =
-        support::create_content(&db, ContentType::Movie, "194", "Amélie", Some("2001-04-25")).await;
+    let content_id = support::create_content(
+        &db,
+        ContentType::Movie,
+        "9000001",
+        "Adélie",
+        Some("2003-10-08"),
+    )
+    .await;
     let media_id = support::media_ids(&db, content_id).await[0];
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
@@ -68,29 +74,31 @@ async fn offers_to_request_a_movie_then_shows_the_status_of_its_request(db: PgPo
 async fn answers_for_every_content_at_once(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let amelie_id = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
-    let brazil_id = support::create_content(&db, ContentType::Movie, "68", "Brazil", None).await;
-    let amelie_media_id = support::media_ids(&db, amelie_id).await[0];
-    let brazil_media_id = support::add_to_library(&db, brazil_id).await;
+    let adelie_id =
+        support::create_content(&db, ContentType::Movie, "9000001", "Adélie", None).await;
+    let brambles_id =
+        support::create_content(&db, ContentType::Movie, "9000006", "Brambles", None).await;
+    let adelie_media_id = support::media_ids(&db, adelie_id).await[0];
+    let brambles_media_id = support::add_to_library(&db, brambles_id).await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser
         .get(&format!(
-            "/api/contents/play-state?content_ids={amelie_id}&content_ids={brazil_id}"
+            "/api/contents/play-state?content_ids={adelie_id}&content_ids={brambles_id}"
         ))
         .await;
 
     assert_eq!(
         response.body,
         json!({
-            amelie_id.to_string(): {
+            adelie_id.to_string(): {
                 "availability": { "kind": "requestable" },
-                "watch_progress": not_started(amelie_media_id, false),
+                "watch_progress": not_started(adelie_media_id, false),
             },
-            brazil_id.to_string(): {
+            brambles_id.to_string(): {
                 "availability": { "kind": "in_library" },
-                "watch_progress": not_started(brazil_media_id, true),
+                "watch_progress": not_started(brambles_media_id, true),
             },
         })
     );
@@ -123,7 +131,8 @@ async fn refuses_more_contents_than_one_call_takes(db: PgPool) {
 async fn refuses_the_whole_call_for_an_unknown_content(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let content_id = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
+    let content_id =
+        support::create_content(&db, ContentType::Movie, "9000001", "Adélie", None).await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 

@@ -50,7 +50,7 @@ function only(mediaId: string): WatchedScope {
 }
 
 /** Returns an Episode, such as `1-2`, the second of season 1, which came out unless told not to. */
-function episode(id: string, releaseDate: string | null = '2019-05-06'): Media {
+function episode(id: string, releaseDate: string | null = '2017-03-07'): Media {
   const [season, number] = id.split('-').map(part => Number(part));
   return {
     // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
@@ -122,7 +122,7 @@ describe('markWatchedMutation', () => {
 
   /** Marks all of the Content for Alice, as a press on its control does. */
   function mark(queryClient: QueryClient, isWatched: boolean): Promise<void> {
-    return new MutationObserver(queryClient, markWatchedMutation(ALICE.id, 'chernobyl')).mutate({
+    return new MutationObserver(queryClient, markWatchedMutation(ALICE.id, 'cinder-cove')).mutate({
       scope: ALL,
       // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
       is_watched: isWatched,
@@ -133,7 +133,7 @@ describe('markWatchedMutation', () => {
     const received = receiveMarks();
     const queryClient = createQueryClient();
     await setCurrentUser(queryClient, ALICE);
-    const progressKey = mediaWatchProgressQuery('chernobyl').queryKey;
+    const progressKey = mediaWatchProgressQuery('cinder-cove').queryKey;
     queryClient.setQueryData(progressKey, {});
 
     const marks = Promise.all([mark(queryClient, true), mark(queryClient, false)]);

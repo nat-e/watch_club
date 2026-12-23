@@ -15,7 +15,8 @@ async fn sends_the_changes_for_the_user(db: PgPool) {
     let context = support::app_context(&db).await;
     let ada = support::create_user(&db, "ada").await;
     let grace = support::create_user(&db, "grace").await;
-    let content_id = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
+    let content_id =
+        support::create_content(&db, ContentType::Movie, "9000001", "Adélie", None).await;
     let change = Change::Availability { content_id };
     let mut browser = Client::with_context(context.clone());
     browser.sign_in(&ada).await;
