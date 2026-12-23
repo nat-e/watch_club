@@ -10,22 +10,19 @@ use sqlx::types::Json;
 use sqlx_otel::QueryAnnotateExt;
 use utoipa::ToSchema;
 
-use super::{NextMedia, ProgressWithNextMedia, WatchStatus};
+use super::{MIN_PERCENT_TO_CONTINUE, NextMedia, ProgressWithNextMedia, WatchStatus};
 use crate::{
     AppContext,
     changes::{Audience, Change},
     db::Pool,
     domain::{
         accounts::{preferences::Locale, users::UserId},
-        contents::{ContentId, ContentType, ExternalContentId, Image},
+        contents::{ContentId, ExternalContentId, Image},
     },
 };
 
 /// How long a Content stays after its User last played or marked it
 const MAX_DAYS_SINCE_WATCHED: i32 = 90;
-
-/// How far into a Media a User gets before it counts: under that, they only tried it
-const MIN_PERCENT: u8 = 10;
 
 /// A Content the User is in the middle of, and where they are in it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
@@ -119,8 +116,7 @@ pub async fn hide(
     Ok(())
 }
 
-/// Reads the Contents that may be in the User's Continue Watching, the last watched first: those
-/// they watched lately and didn't hide, with a Media they finished or got far enough into.
+/// Reads the Contents that the User watched lately and didn't hide, the last watched first.
 async fn read_lately_watched(
     db: &Pool,
     user_id: UserId,
@@ -132,10 +128,8 @@ async fn read_lately_watched(
             SELECT m.content_id, max(w.last_watched_at) AS last_watched_at
             FROM watch_progress w
             JOIN media m ON m.id = w.media_id
-            WHERE w.user_id = $1
+            WHERE w.user_id = $1 AND w.last_watched_at >= now() - make_interval(days => $3)
             GROUP BY m.content_id
-            HAVING max(w.last_watched_at) >= now() - make_interval(days => $3)
-                AND bool_or(w.is_watched OR w.position * 100 >= w.duration * $4::integer)
         )
         SELECT c.id, c.content_type, c.main_external_id, l.title, l.poster, c.backdrop
         FROM lately_watched w
@@ -151,7 +145,6 @@ async fn read_lately_watched(
         user_id as UserId,
         locale as Locale,
         MAX_DAYS_SINCE_WATCHED,
-        i32::from(MIN_PERCENT),
     )
     .with_operation("SELECT", "watch_progress")
     .fetch_all(db)
@@ -174,19 +167,23 @@ async fn read_lately_watched(
 }
 
 /// Returns the lately watched Content as Continue Watching shows it, or None when the User has
-/// nothing to continue in it, such as a Movie they finished, or a Book.
+/// nothing to continue in it, such as a Movie they finished or only tried, or a Book.
 fn item_to_continue(
     content: ContinueWatchingContent,
     ProgressWithNextMedia {
         progress,
+        has_media_to_continue_from,
         next_media_percent,
         next_media_seconds_left,
     }: ProgressWithNextMedia,
 ) -> Option<ContinueWatchingItem> {
-    let is_in_next_media = next_media_percent.is_some_and(|percent| percent >= MIN_PERCENT);
-    let is_tv_show_in_progress = content.external_content_id.content_type() == ContentType::TvShow
-        && progress.status == WatchStatus::InProgress;
-    if !is_in_next_media && !is_tv_show_in_progress {
+    // Even in a Content they finished, and watch again
+    let is_in_next_media =
+        next_media_percent.is_some_and(|percent| percent >= MIN_PERCENT_TO_CONTINUE);
+    // Such as a TV Show whose next Episode they haven't started
+    let is_between_two_media =
+        progress.status == WatchStatus::InProgress && has_media_to_continue_from;
+    if !is_in_next_media && !is_between_two_media {
         return None;
     }
 
