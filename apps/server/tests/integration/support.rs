@@ -120,7 +120,7 @@ pub async fn app_context(db: &Pool) -> AppContext {
 /// Returns the context a test app runs with, which finds Content at these Metadata Providers.
 #[expect(
     clippy::unused_async,
-    reason = "about 200 calls, here and through `app_context`, wait for it"
+    reason = "nearly every test waits for it, here or through `app_context` and `Client`"
 )]
 pub async fn app_context_with(db: &Pool, metadata_providers: MetadataProviders) -> AppContext {
     AppContext {
