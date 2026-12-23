@@ -10,14 +10,14 @@ The TV plays on its own: the User can close WatchClub or turn off the device the
 
 ## The Remote
 
-While something plays on their TV, a bar shows it at the bottom of every page, on all the User's browsers, on iPhones and iPads too. It opens the Remote, which has:
+While something plays on their TV, a bar shows it at the bottom of every page, in the web and the mobile apps, on all the User's devices. It opens the Remote, which has:
 
 - Play and pause, 10-second jumps, and the seek bar
 - **Up next**: the files that play after this one, as in the Player. The User can jump to any of them
 - **Settings**: the audio, the subtitles and the quality
 - **Stop casting**
 
-Play buttons become "Play on TV", and play there. The next Episode keeps the languages of the audio and the subtitles, and the quality.
+Play buttons become "Play on TV", play there and open the Remote. The next Episode keeps the languages of the audio and the subtitles, and the quality.
 
 ## Host it for TVs
 
@@ -41,6 +41,6 @@ When a TV fails, [its errors are in the server's logs](../observability.md).
 
 ## Not supported yet
 
-- Casting from the mobile app, and its Remote. What a User plays in the app while something plays on their TV plays on the TV
+- Casting from the mobile app. Its Remote controls what a User cast from Chrome
 - Casting from Safari, Firefox and any browser on an iPhone, where Google Cast doesn't run
 - AirPlay, and the TV's volume
