@@ -8,6 +8,7 @@ import {
   queryOptions,
   useMutation,
   useQuery,
+  useQueryClient,
 } from '@tanstack/react-query';
 import {
   controlTvMutation,
@@ -125,6 +126,7 @@ export const remoteCommandMutation = mutationOptions({
  */
 export function useRemote(onFailed: (message: string) => void): Remote | null {
   const {t} = useTranslation('core');
+  const queryClient = useQueryClient();
   const {data: tv, dataUpdatedAt: positionAt} = useQuery(tvPlaybackQuery);
   const send = useSendToTv(onFailed);
   const now = useNow(tv?.is_paused === false);
@@ -153,7 +155,11 @@ export function useRemote(onFailed: (message: string) => void): Remote | null {
       void send({kind: tv.is_paused ? 'play' : 'pause'});
     },
     skip: seconds => {
-      seek(positionNow(tv, positionAt, Date.now()) + seconds);
+      // From the cache, as the last press may not be drawn yet
+      const latest = queryClient.getQueryState(playbackSessionQuery.queryKey);
+      if (latest?.data?.tv) {
+        seek(positionNow(latest.data.tv, latest.dataUpdatedAt, Date.now()) + seconds);
+      }
     },
     seek,
     stopCasting: async () => {
