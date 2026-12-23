@@ -26,10 +26,10 @@ fn cast_body(media_id: &str, media_file_id: &str, position_seconds: f64) -> Valu
 async fn casts_only_what_the_player_plays(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let ada = support::create_user(&db, "ada").await;
-    let movie = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
+    let movie = support::create_content(&db, ContentType::Movie, "9000001", "Adélie", None).await;
     let media_id = support::media_ids(&db, movie).await[0];
     let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
-    let media_file_id = support::create_media_file(&db, source_id, "Amélie.mkv").await;
+    let media_file_id = support::create_media_file(&db, source_id, "Adélie.mkv").await;
     support::hold_part(&db, media_file_id, media_id, 1).await;
     support::create_tracks(&db, media_file_id, 1080, &["fr"], &[]).await;
     let unmatched = support::create_media_file(&db, source_id, "Unknown.mkv").await;

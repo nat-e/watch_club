@@ -56,9 +56,15 @@ export interface Remote {
 
 /** The titles of what a TV plays. */
 interface PlayingTitles {
-  /** The TV Show Episode's title, or the Content's with its Part, such as "UFC 300 · Main Card" */
+  /**
+   * The TV Show Episode's title, or the Content's with its Part, such as "Toro Ávila vs Edgar
+   * Lindholm · Main Card"
+   */
   title: string;
-  /** The TV Show and its Episode, such as "Friends · S06E15 · Part 2", or null for another Content */
+  /**
+   * The TV Show and its Episode, such as "Corner Booth · S06E15 · Part 2", or null for another
+   * Content
+   */
   subtitle: string | null;
   /** Both in the one line of the TV bar: the subtitle, else the title */
   oneLine: string;

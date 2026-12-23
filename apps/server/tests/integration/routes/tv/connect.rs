@@ -26,7 +26,7 @@ impl Casting {
     async fn new(db: &Pool, context: AppContext) -> Self {
         let ada = support::create_user(db, "ada").await;
         let tv_show =
-            support::create_content(db, ContentType::TvShow, "900002", "Example Show", None).await;
+            support::create_content(db, ContentType::TvShow, "9000002", "Example Show", None).await;
         let episodes = support::add_released_season(db, tv_show, 2).await;
         let source_id = support::create_filesystem_source(db, MediaType::TvShowEpisode).await;
         let mut media_file_ids = Vec::new();

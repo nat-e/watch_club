@@ -51,7 +51,7 @@ impl OnTv {
             .await
             .unwrap();
         let tv_show =
-            support::create_content(db, ContentType::TvShow, "900002", "Example Show", None).await;
+            support::create_content(db, ContentType::TvShow, "9000002", "Example Show", None).await;
         let episodes = support::add_released_season(db, tv_show, 4).await;
         let source_id = support::create_filesystem_source(db, MediaType::TvShowEpisode).await;
         let mut media_files = Vec::new();

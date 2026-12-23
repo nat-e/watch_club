@@ -21,7 +21,7 @@ const ON_THIS_PLAYER: PlaybackSession = {screen_id: 'this-player', tv: null};
 const ON_ANOTHER_PLAYER: PlaybackSession = {screen_id: 'another-player', tv: null};
 const PLAYING_ON_TV: TvPlayback = {
   tv_name: 'Living Room',
-  content: {id: 'content', content_type: 'movie', external_id: '603', title: 'The Matrix'},
+  content: {id: 'content', content_type: 'movie', external_id: '9000003', title: 'The Paper Comet'},
   media: {id: 'media', title: null, group_number: null, number_in_group: null},
   media_file_id: 'file',
   parts: [],

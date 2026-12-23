@@ -99,8 +99,8 @@ function fakeManager() {
 // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
 const PLAYBACK: TvPlayback = {
   tv_name: 'Living Room',
-  content: {id: 'content', content_type: 'tv_show', external_id: '1668', title: 'Friends'},
-  media: {id: 'media', title: 'The One', group_number: 6, number_in_group: 15},
+  content: {id: 'content', content_type: 'tv_show', external_id: '9000004', title: 'Corner Booth'},
+  media: {id: 'media', title: 'The Umbrella', group_number: 6, number_in_group: 15},
   media_file_id: 'file',
   parts: [{number: 2, name: null}],
   image: null,
@@ -188,7 +188,7 @@ describe('createTvPlayer', () => {
     expect(media.contentUrl).toBe(
       'https://watchclub.example.com/api/media-files/file/stream/main.m3u8?token=t&for_tv=true',
     );
-    expect(media.metadata).toMatchObject({title: 'Friends', subtitle: 'S06E15 · Partie 2'});
+    expect(media.metadata).toMatchObject({title: 'Corner Booth', subtitle: 'S06E15 · Partie 2'});
   });
 
   it('names a Part in English too, and by its own name', () => {

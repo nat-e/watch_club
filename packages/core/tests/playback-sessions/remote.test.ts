@@ -13,7 +13,7 @@ const t = createI18n('en-US', 'test', {'en-US': {}, 'fr-FR': {}}).getFixedT('en-
 // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
 const EPISODE: PlaybackMedia = {
   id: 'media',
-  title: 'The One with the Thumb',
+  title: 'The Umbrella',
   group_number: 1,
   number_in_group: 3,
 };
@@ -21,7 +21,7 @@ const MOVIE: PlaybackMedia = {id: 'media', title: null, group_number: null, numb
 
 const PLAYING: TvPlayback = {
   tv_name: 'Living Room',
-  content: {id: 'content', content_type: 'tv_show', external_id: '1668', title: 'Friends'},
+  content: {id: 'content', content_type: 'tv_show', external_id: '9000004', title: 'Corner Booth'},
   media: EPISODE,
   media_file_id: 'file',
   parts: [],
@@ -62,26 +62,28 @@ describe('playingTitles', () => {
   it('names an Episode by its title, then its TV Show, number and Parts', () => {
     const parts = [{number: 2, name: null}];
 
-    expect(playingTitles('Friends', {media: EPISODE, parts}, numberedPart)).toEqual({
-      title: 'The One with the Thumb',
-      subtitle: 'Friends · S01E03 · Part 2',
-      oneLine: 'Friends · S01E03 · Part 2',
+    expect(playingTitles('Corner Booth', {media: EPISODE, parts}, numberedPart)).toEqual({
+      title: 'The Umbrella',
+      subtitle: 'Corner Booth · S01E03 · Part 2',
+      oneLine: 'Corner Booth · S01E03 · Part 2',
     });
   });
 
   it('names an Episode without a title by its number', () => {
     const media = {...EPISODE, title: null};
 
-    expect(playingTitles('Friends', {media, parts: []}, numberedPart).title).toBe('S01E03');
+    expect(playingTitles('Corner Booth', {media, parts: []}, numberedPart).title).toBe('S01E03');
   });
 
   it('names another Content on one line, with the Parts that several files hold', () => {
     const parts = [{number: 1, name: 'Main Card'}];
 
-    expect(playingTitles('UFC 300', {media: MOVIE, parts}, numberedPart)).toEqual({
-      title: 'UFC 300 · Main Card',
+    expect(
+      playingTitles('Toro Ávila vs Edgar Lindholm', {media: MOVIE, parts}, numberedPart),
+    ).toEqual({
+      title: 'Toro Ávila vs Edgar Lindholm · Main Card',
       subtitle: null,
-      oneLine: 'UFC 300 · Main Card',
+      oneLine: 'Toro Ávila vs Edgar Lindholm · Main Card',
     });
   });
 });
