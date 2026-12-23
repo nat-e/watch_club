@@ -7,9 +7,9 @@ import {languageLabel} from '@watchclub/core/l10n';
 import {
   type BrowseQuery,
   changeContentType,
-  countFilters,
+  countMoreFilters,
   filterChoicesQuery,
-  hasFilters,
+  hasMoreFilters,
   hasRatings,
   isFiltered,
   LIBRARY_CONTENT_TYPES,
@@ -19,9 +19,10 @@ import {
   toggleChoice,
   useLibraryContentTypeNames,
   useLibrarySortNames,
+  useNotWatchedLabel,
 } from '@watchclub/core/library/browse';
 import {cn} from 'cn';
-import {ArrowDownUpIcon, SlidersHorizontalIcon, StarIcon, XIcon} from 'lucide-react';
+import {ArrowDownUpIcon, EyeOffIcon, SlidersHorizontalIcon, StarIcon, XIcon} from 'lucide-react';
 import {type ReactNode, type RefObject, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {CONTENT_TYPE_ICONS} from '@/components/contents/content-type-icons';
@@ -39,30 +40,31 @@ import {
 import {Toggle, toggleVariants} from '@/components/ui/toggle';
 
 /**
- * Browse's row of filters, as in the Phoenix app: the Content Types, the × that clears the filters
- * while one is on, and More, which opens the other filters, unless the Content Type has none, such
- * as Books without any in the Library. The sort menu ends it. The row scrolls sideways when it
- * doesn't fit.
+ * Browse's row of filters, as in the Phoenix app: the Content Types, Not watched, the × that clears
+ * the filters while one is on, and More, which opens the other filters, unless the Content Type has
+ * none, such as Books without any in the Library. The sort menu ends it. The row scrolls sideways
+ * when it doesn't fit.
  */
 export function BrowseBar({
   query,
   onQueryChange,
   onClearFilters,
-  moreButton,
+  notWatchedButton,
 }: {
   query: BrowseQuery;
   onQueryChange: (query: BrowseQuery) => void;
   onClearFilters: () => void;
-  /** More's button, which takes the focus once the × that clears the filters is gone */
-  moreButton: RefObject<HTMLButtonElement | null>;
+  /** Not watched's button, which takes the focus once the × that clears the filters is gone */
+  notWatchedButton: RefObject<HTMLButtonElement | null>;
 }) {
   const {t} = useTranslation('core');
   const contentTypeNames = useLibraryContentTypeNames();
   const [isMoreOpen, setIsMoreOpen] = useState(false);
-  const filterCount = countFilters(query);
+  const notWatchedLabel = useNotWatchedLabel(query.contentType);
+  const moreFilterCount = countMoreFilters(query);
   const choices = useQuery(filterChoicesQuery(query.contentType));
   // Until its choices load, or when they fail, which its dialog says
-  const hasMore = choices.data === undefined || hasFilters(query.contentType, choices.data);
+  const hasMore = choices.data === undefined || hasMoreFilters(query.contentType, choices.data);
 
   return (
     <div className="flex min-w-0 items-center gap-2">
@@ -90,41 +92,53 @@ export function BrowseBar({
             );
           })}
         </RadioGroup>
+        <Divider />
+        <Toggle
+          ref={notWatchedButton}
+          variant="chip"
+          size="sm"
+          pressed={query.notWatched}
+          onPressedChange={notWatched => {
+            onQueryChange({...query, notWatched});
+          }}
+        >
+          <EyeOffIcon />
+          {notWatchedLabel}
+        </Toggle>
         {isFiltered(query) && (
+          <Button
+            variant="secondary"
+            size="icon-sm"
+            aria-label={t($ => $.core.browse.clearFilters)}
+            onClick={onClearFilters}
+            className="rounded-full"
+          >
+            <XIcon />
+          </Button>
+        )}
+        {hasMore && (
           <>
             <Divider />
             <Button
               variant="secondary"
-              size="icon-sm"
-              aria-label={t($ => $.core.browse.clearFilters)}
-              onClick={onClearFilters}
+              size="sm"
+              aria-haspopup="dialog"
+              aria-label={
+                moreFilterCount > 0
+                  ? t($ => $.core.browse.moreFiltersOn, {count: moreFilterCount})
+                  : t($ => $.core.browse.moreFilters)
+              }
+              onClick={() => {
+                setIsMoreOpen(true);
+              }}
               className="rounded-full"
             >
-              <XIcon />
+              <SlidersHorizontalIcon />
+              {t($ => $.core.browse.more)}
+              {moreFilterCount > 0 && <Badge size="sm">{moreFilterCount}</Badge>}
             </Button>
           </>
         )}
-        {hasMore && <Divider />}
-        <Button
-          ref={moreButton}
-          hidden={!hasMore}
-          variant="secondary"
-          size="sm"
-          aria-haspopup="dialog"
-          aria-label={
-            filterCount > 0
-              ? t($ => $.core.browse.moreFiltersOn, {count: filterCount})
-              : t($ => $.core.browse.moreFilters)
-          }
-          onClick={() => {
-            setIsMoreOpen(true);
-          }}
-          className="rounded-full"
-        >
-          <SlidersHorizontalIcon />
-          {t($ => $.core.browse.more)}
-          {filterCount > 0 && <Badge size="sm">{filterCount}</Badge>}
-        </Button>
       </ScrollRow>
       <SortMenu
         sort={query.sort}

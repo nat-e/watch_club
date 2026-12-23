@@ -31,6 +31,8 @@ export default {
     moreFiltersOn_other: 'More filters, {{count}} on',
     noMatch: 'Nothing matches these filters',
     noMatchDescription: 'Remove a filter to see more.',
+    notRead: 'Not read',
+    notWatched: 'Not watched',
     originalLanguage: 'Original language',
     rating: 'Rating',
     sort: 'Sort',

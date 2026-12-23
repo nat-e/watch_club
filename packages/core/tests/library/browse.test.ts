@@ -5,9 +5,10 @@ import {
   type BrowseQuery,
   changeContentType,
   clearFilters,
-  countFilters,
+  countMoreFilters,
   DEFAULT_BROWSE_QUERY,
-  hasFilters,
+  hasMoreFilters,
+  isFiltered,
   libraryQuery,
   parseBrowseQuery,
   toggleChoice,
@@ -54,6 +55,7 @@ const FILTERED: BrowseQuery = {
   decades: [1990],
   originalLanguages: ['fr'],
   minRating: 7,
+  notWatched: true,
   sort: 'title',
 };
 
@@ -80,8 +82,8 @@ describe('libraryQuery', () => {
     expect(result.data).toEqual({contents: [movie('1'), movie('2'), movie('3')], pages: 2});
     expect(result.hasNextPage).toBe(false);
     expect(urls.map(url => url.search)).toEqual([
-      '?content_type=book&genres=drama&genres=comedy&decades=1990&original_languages=fr&min_rating=7&sort=title',
-      '?content_type=book&genres=drama&genres=comedy&decades=1990&original_languages=fr&min_rating=7&sort=title&after=2',
+      '?content_type=book&genres=drama&genres=comedy&decades=1990&original_languages=fr&min_rating=7&not_watched=true&sort=title',
+      '?content_type=book&genres=drama&genres=comedy&decades=1990&original_languages=fr&min_rating=7&not_watched=true&sort=title&after=2',
     ]);
     unsubscribe();
   });
@@ -100,6 +102,7 @@ describe('parseBrowseQuery', () => {
         decades: '1990',
         originalLanguages: 'fr',
         minRating: '7',
+        notWatched: 'true',
         sort: 'title',
       }),
     ).toEqual(FILTERED);
@@ -113,6 +116,7 @@ describe('parseBrowseQuery', () => {
         decades: ['1990', '1995', '', 'later'],
         originalLanguages: ['fr', ''],
         minRating: '9',
+        notWatched: 'yes',
         sort: 'popular',
       }),
     ).toEqual({
@@ -125,9 +129,10 @@ describe('parseBrowseQuery', () => {
 });
 
 describe('the filters', () => {
-  it('clear with the Content Type, and keep the sort', () => {
+  it('clear with the Content Type but for Not watched, and keep the sort', () => {
     expect(changeContentType(FILTERED, 'movie')).toEqual({
       ...DEFAULT_BROWSE_QUERY,
+      notWatched: true,
       sort: 'title',
     });
     expect(clearFilters(FILTERED)).toEqual({
@@ -137,18 +142,24 @@ describe('the filters', () => {
     });
   });
 
-  it('count the kinds that are on', () => {
-    expect(countFilters(FILTERED)).toBe(4);
-    expect(countFilters({...DEFAULT_BROWSE_QUERY, genres: ['drama', 'comedy']})).toBe(1);
-    expect(countFilters(DEFAULT_BROWSE_QUERY)).toBe(0);
+  it('count the kinds that are on, without Not watched', () => {
+    expect(countMoreFilters(FILTERED)).toBe(4);
+    expect(countMoreFilters({...DEFAULT_BROWSE_QUERY, genres: ['drama', 'comedy']})).toBe(1);
+    expect(countMoreFilters({...DEFAULT_BROWSE_QUERY, notWatched: true})).toBe(0);
+  });
+
+  it('are on with any of them, Not watched included', () => {
+    expect(isFiltered({...DEFAULT_BROWSE_QUERY, notWatched: true})).toBe(true);
+    expect(isFiltered({...DEFAULT_BROWSE_QUERY, minRating: 7})).toBe(true);
+    expect(isFiltered({...DEFAULT_BROWSE_QUERY, sort: 'title'})).toBe(false);
   });
 
   it('are none for a Content Type without a rating, whose Library has no choices', () => {
     // biome-ignore lint/style/useNamingConvention: the API uses snake_case field names
     const noChoices = {genres: [], decades: [], original_languages: []};
-    expect(hasFilters('book', noChoices)).toBe(false);
-    expect(hasFilters('book', {...noChoices, decades: [1960]})).toBe(true);
-    expect(hasFilters('movie', noChoices)).toBe(true);
+    expect(hasMoreFilters('book', noChoices)).toBe(false);
+    expect(hasMoreFilters('book', {...noChoices, decades: [1960]})).toBe(true);
+    expect(hasMoreFilters('movie', noChoices)).toBe(true);
   });
 
   it('turn a choice on, then off', () => {

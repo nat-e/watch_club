@@ -9,6 +9,7 @@ import {
   type Library,
   useEmptyLibraryText,
   useLibraryContentTypeNames,
+  useNotWatchedLabel,
 } from '@watchclub/core/library/browse';
 import {useWatchBadge, type WatchBadge} from '@watchclub/core/watch-progress/watch-progress';
 import {SymbolView} from 'expo-symbols';
@@ -22,6 +23,7 @@ import {
   View,
 } from 'react-native';
 import {useCSSVariable} from 'uniwind';
+import {Chip} from '@/components/chip';
 import {ChoiceChips} from '@/components/choice-chips';
 import {openContentScreen} from '@/components/contents/content-screen';
 import {Poster} from '@/components/contents/poster';
@@ -36,7 +38,7 @@ const GAP = 12;
 const MIN_POSTER_WIDTH = 120;
 
 /**
- * Browse's Content Types, then the Library's Content of the one picked as posters, three a row on
+ * Browse's Content Types and Not watched, then the Library's Content of the one picked as posters, three a row on
  * phones, which load more as the User scrolls. Or what shows in their place: a spinner, an error,
  * nothing that matches the filters, which it offers to clear, or a Content Type the Library has
  * none of. Each poster opens its Content's screen.
@@ -66,12 +68,15 @@ export function LibraryPosters({
       // A screen ahead, so the next page is there before the User reaches the end
       onEndReachedThreshold={1}
       ListHeaderComponent={
-        <ContentTypes
-          contentType={query.contentType}
-          onContentTypeChange={contentType => {
-            onQueryChange(changeContentType(query, contentType));
-          }}
-        />
+        <View>
+          <ContentTypes
+            contentType={query.contentType}
+            onContentTypeChange={contentType => {
+              onQueryChange(changeContentType(query, contentType));
+            }}
+          />
+          <NotWatched query={query} onQueryChange={onQueryChange} />
+        </View>
       }
       ListEmptyComponent={
         <LibraryStatus library={library} query={query} onQueryChange={onQueryChange} />
@@ -104,6 +109,32 @@ function ContentTypes({
       value={contentType}
       onChange={onContentTypeChange}
     />
+  );
+}
+
+/**
+ * The chip that hides what the User watched. It has its own row, as a phone's screen has no room for
+ * it after the Content Types, where Users would have to scroll to find it.
+ */
+function NotWatched({
+  query,
+  onQueryChange,
+}: {
+  query: BrowseQuery;
+  onQueryChange: (query: BrowseQuery) => void;
+}) {
+  const label = useNotWatchedLabel(query.contentType);
+  return (
+    <View className="flex-row px-4">
+      <Chip
+        role="checkbox"
+        label={label}
+        isOn={query.notWatched}
+        onPress={() => {
+          onQueryChange({...query, notWatched: !query.notWatched});
+        }}
+      />
+    </View>
   );
 }
 

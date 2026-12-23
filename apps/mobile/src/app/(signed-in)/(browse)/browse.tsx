@@ -1,4 +1,4 @@
-import {countFilters, useLibrary} from '@watchclub/core/library/browse';
+import {countMoreFilters, useLibrary} from '@watchclub/core/library/browse';
 import {router, Stack} from 'expo-router';
 import {type AndroidSymbol, type SFSymbol, SymbolView} from 'expo-symbols';
 import {useTranslation} from 'react-i18next';
@@ -14,7 +14,7 @@ import {LibraryPosters} from '@/components/library/library-posters';
 export default function Browse() {
   const {query, setQuery} = useBrowseQuery();
   const library = useLibrary(query);
-  const filterCount = countFilters(query);
+  const filterCount = countMoreFilters(query);
 
   return (
     <>
