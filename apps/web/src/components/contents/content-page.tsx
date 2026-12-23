@@ -386,7 +386,7 @@ function Actions({content}: {content: Content}) {
       <span className="flex w-full @max-3xl:mx-auto @max-3xl:max-w-sm @3xl:w-auto @3xl:min-w-64">
         <PlayOrRequestButton content={content} />
       </span>
-      <div className="flex justify-center gap-4 @3xl:justify-start">
+      <div className="flex justify-center gap-2 @3xl:justify-start">
         {content.content_type === 'tv_show' && content.media_group_count > 0 && (
           <EpisodesDialog content={content} />
         )}
