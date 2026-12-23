@@ -42,7 +42,7 @@ Sportarr has its own rules:
 
 - **Only the requested Sports Event downloads.** Sportarr keeps each event in a league. WatchClub adds the league when Sportarr doesn't have it, in the Source's quality profile and root folder, without monitoring its other events.
 - **A league Sportarr already has keeps its root folder.** When no Source has that folder, the event downloads but never comes in, and its request stays on "Almost ready".
-- **The event downloads in the Source's quality profile**, whatever its league's. An event Sportarr already monitors keeps its own settings, as Radarr keeps a Movie it has.
+- **The event downloads in the Source's quality profile**, whatever its league's. An event Sportarr already monitors or has keeps its own settings, as a Movie does in Radarr.
 - **A UFC event downloads by Part**, unless Sportarr is set not to split events. Each Part can be watched once it's imported, and the event is ready once Sportarr has every Part it monitors but the Post Show, which it never waits for. An event whose Early Prelims never turn up stays on the way, although its Main Card can be watched.
 - **WatchClub searches for an event that has started.** Sportarr finds one to come by itself, from its indexers' feeds.
 
