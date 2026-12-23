@@ -1,4 +1,5 @@
 import {QueryClient} from '@tanstack/react-query';
+import {getPlaybackSessionQueryKey} from '@watchclub/api';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {listenToChanges} from '../src/changes';
 import {playStateQuery} from '../src/contents/play-state';
@@ -168,6 +169,26 @@ describe('listenToChanges', () => {
     expect(isReloading(queryClient, mediaWatchProgressQuery('comet').queryKey)).toBe(true);
     expect(isReloading(queryClient, continueWatchingQuery.queryKey)).toBe(true);
     expect(isReloading(queryClient, playStateQuery('adrift').queryKey)).toBe(false);
+    expect(isReloading(queryClient, myRequestsQuery.queryKey)).toBe(false);
+  });
+
+  it("reloads what each Player reads of the Playback Session on the session's change", async () => {
+    const api = fakeChangesApi();
+    const queryClient = clientWithRequests();
+    const playersQueryKey = [...getPlaybackSessionQueryKey(), 'screen', 'media'];
+    listen(queryClient);
+    const stream = await api.nextStream();
+    await vi.waitFor(() => {
+      expect(isReloading(queryClient, myRequestsQuery.queryKey)).toBe(true);
+    });
+    markLoaded(queryClient);
+    queryClient.setQueryData(playersQueryKey, null);
+
+    stream.send('data: {"kind":"playback_session"}\n\n');
+
+    await vi.waitFor(() => {
+      expect(isReloading(queryClient, playersQueryKey)).toBe(true);
+    });
     expect(isReloading(queryClient, myRequestsQuery.queryKey)).toBe(false);
   });
 

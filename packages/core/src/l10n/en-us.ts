@@ -235,9 +235,12 @@ export default {
     wrongCurrentPassword: 'Wrong current password',
   },
   player: {
+    backHome: 'Back home',
     notFound: "We couldn't find this video.",
     part: 'Part {{number}}',
     playFailed: "We couldn't play this video. Try again in a moment.",
+    playingElsewhere: 'Playing somewhere else',
+    playingElsewhereDescription: 'You started watching on another screen.',
   },
   playlists: {
     accessFor: 'Access for {{name}}',

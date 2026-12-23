@@ -2,10 +2,9 @@
  * The Player: what each app shows while a User watches a Media, and what its controls do. Both apps
  * draw it and leave the rules here.
  */
-import {queryOptions, useQuery, useQueryClient} from '@tanstack/react-query';
+import {useQueryClient} from '@tanstack/react-query';
 import {
   client,
-  getPlaybackOptions,
   hasCode,
   type Playback,
   type PlaybackEpisode,
@@ -17,6 +16,7 @@ import {useTranslation} from 'react-i18next';
 import {episodeCode} from '../contents/media';
 import {createPositionReporter} from '../watch-progress/position-reporter';
 import {reloadWatchProgress} from '../watch-progress/watch-progress';
+import {usePlayMedia} from './playback-session';
 
 /**
  * Returns the URL a player streams the Media File from: the API's, as the mobile app's player
@@ -25,20 +25,6 @@ import {reloadWatchProgress} from '../watch-progress/watch-progress';
 function absoluteStreamUrl(path: string): string {
   const instanceUrl = client.getConfig().baseUrl;
   return instanceUrl === undefined ? path : new URL(path, instanceUrl).toString();
-}
-
-/** Returns the query of what the Player plays for a Media: its Media Files, with their stream URLs. */
-function playbackQuery(mediaId: string) {
-  return queryOptions({
-    // biome-ignore lint/style/useNamingConvention: the API's path parameters are snake_case
-    ...getPlaybackOptions({path: {media_id: mediaId}}),
-    // Never read again while the Player plays it, even when the changes stream reopens: each answer
-    // carries its own stream tokens, and a new one would start the Media File over
-    staleTime: 'static',
-    // Forgotten once the Player closes, so that opening the Media again reads where the User
-    // stopped
-    gcTime: 0,
-  });
 }
 
 /** The moves the Player leaves to the app, which knows its screens. */
@@ -168,6 +154,8 @@ export type PlayerStream =
       /** The message the Player shows when it can't play the Media */
       message: string;
     }
+  /** The User plays in another Player since, so this one says so and stops */
+  | {status: 'playingElsewhere'}
   | ReadyStream;
 
 /** The stream of a Media File the Player can play. */
@@ -183,6 +171,8 @@ export interface ReadyStream {
   startAt: number;
   /** The Content it's from, whose Watch Progress it moves */
   contentId: string;
+  /** The Player's own ID, which it saves the position with */
+  screenId: string;
 }
 
 /** A move to the next or previous Media File or TV Show Episode, with the name its button shows. */
@@ -215,13 +205,14 @@ export interface PlayerPlayback {
 }
 
 /**
- * Returns what the Player shows and does while it plays the Media: the Media File playing, its
+ * Plays the Media, and returns what the Player shows and does meanwhile: the Media File playing, its
  * stream URL and titles, and the moves to the Media Files and TV Show Episodes around it. The app
  * passes how it opens another Media and closes the Player, and only draws the rest.
  */
 export function usePlayerPlayback(mediaId: string, navigation: PlayerNavigation): PlayerPlayback {
   const {t} = useTranslation('core');
-  const playback = useQuery(playbackQuery(mediaId));
+  const played = usePlayMedia(mediaId);
+  const playback = played.status === 'playing' ? played.playback : undefined;
 
   // The Media File the Player's moves picked, forgotten when the app opens another Media: that
   // Media starts where its User stopped, even one the Player played before
@@ -237,9 +228,7 @@ export function usePlayerPlayback(mediaId: string, navigation: PlayerNavigation)
   const namePart = (part: PlaybackPart) =>
     part.name ?? t($ => $.core.player.part, {number: part.number});
   const step =
-    playback.data === undefined
-      ? undefined
-      : playbackStep(playback.data, pickedMediaFileId, namePart);
+    playback === undefined ? undefined : playbackStep(playback, pickedMediaFileId, namePart);
 
   // A move plays another Media File here, and leaves another Media to the app
   const playbackMove = (target?: PlaybackTarget): PlaybackMove | undefined => {
@@ -277,11 +266,11 @@ export function usePlayerPlayback(mediaId: string, navigation: PlayerNavigation)
   const previous = playbackMove(step?.previous);
 
   let stream: PlayerStream;
-  if (playback.isPending) {
-    stream = {status: 'loading'};
-  } else if (playback.data === undefined || step === undefined) {
+  if (played.status === 'loading' || played.status === 'playingElsewhere') {
+    stream = {status: played.status};
+  } else if (played.status === 'failed' || step === undefined) {
     // Anything but a video we don't have is worth trying again
-    const isMissing = hasCode(playback.error, 'not_in_library');
+    const isMissing = played.status === 'failed' && hasCode(played.error, 'not_in_library');
     stream = {
       status: 'failed',
       message: isMissing ? t($ => $.core.player.notFound) : t($ => $.core.player.playFailed),
@@ -292,13 +281,14 @@ export function usePlayerPlayback(mediaId: string, navigation: PlayerNavigation)
       mediaFileId: step.mediaFile.media_file_id,
       url: absoluteStreamUrl(step.mediaFile.stream_url),
       startAt: step.startAt,
-      contentId: playback.data.content.id,
+      contentId: played.playback.content.id,
+      screenId: played.screenId,
     };
   }
 
   return {
     stream,
-    title: playback.data?.content.title ?? '',
+    title: playback?.content.title ?? '',
     subtitle: step?.subtitle ?? null,
     next,
     previous,
@@ -329,11 +319,16 @@ export interface StreamPlayback {
  * the video, it reloads the stream once, then shows the error. The app tells it what its player
  * does, and reloads that player when `reloadCount` goes up.
  */
-export function useStreamPlayback({mediaFileId, startAt, contentId}: ReadyStream): StreamPlayback {
+export function useStreamPlayback({
+  mediaFileId,
+  startAt,
+  contentId,
+  screenId,
+}: ReadyStream): StreamPlayback {
   const {t} = useTranslation('core');
   const queryClient = useQueryClient();
   // It holds the video's position, which changes too often to draw
-  const [reporter] = useState(() => createPositionReporter(mediaFileId, startAt));
+  const [reporter] = useState(() => createPositionReporter({screenId, mediaFileId, startAt}));
   const [playing, setPlaying] = useState({reloadCount: 0, startAt, hasFailed: false});
 
   const handleError = useCallback(() => {
