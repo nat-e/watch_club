@@ -33,12 +33,12 @@ const DATA = defineAxis({
 
 /** The titles of each option of `DATA`. */
 const TITLES = {
-  full: ['Alien', 'Arrival', 'Blade Runner 2049', 'Dune: Part Two', 'Heat', 'Paddington 2'],
+  full: ['Charge', 'Metropolis', 'Nosferatu', 'Sherlock Jr.', 'Sintel', 'The Kid'],
   empty: [],
   long: [
-    'The Lord of the Rings: The Fellowship of the Ring',
-    'Borat: Cultural Learnings of America for Make Benefit Glorious Nation of Kazakhstan',
-    'Dr. Strangelove or: How I Learned to Stop Worrying and Love the Bomb',
+    "Intolerance: Love's Struggle Throughout the Ages",
+    'Ada & Zangemann: A Tale of Software, Skateboards, and Raspberry Ice Cream',
+    'Broken Blossoms or The Yellow Man and the Girl',
   ],
 };
 
