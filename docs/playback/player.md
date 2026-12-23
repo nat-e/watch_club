@@ -9,7 +9,7 @@ Users watch Movies, TV Show Episodes and Sports Events in the Player, on the web
 
 A Movie, a TV Show or a Sports Event also plays from its poster in Browse and from a recommendation in the Inbox, which open the same Media as its page.
 
-When the Library has several versions of what plays, such as one in 4K and one in 1080p, Play asks which one, with the definition, the size, the audio languages and the name of each file. The one the User last played of that Movie, TV Show or Sports Event is already selected, else the closest to it.
+When the Library has several versions of what plays, such as one in 4K and one in 1080p, Play asks which one, with the definition, the size, the audio languages and the name of each file. The one the User last played of that Movie, TV Show or Sports Event is already selected, else the closest to it, else the best one.
 
 Home shows the Contents the User is in the middle of, the last watched first, and plays each from where they stopped, or the Episode that comes next. Hiding one takes it off Home until they play it again.
 
@@ -29,7 +29,7 @@ A User watches on one screen at a time, a Player or [a TV](casting.md). When the
 
 The Player plays one file at a time. When it ends, the Player plays the next Part, such as a UFC event's Main Card after its Prelims, then the next Episode that the file didn't hold: after a file of Episodes 1 and 2 comes Episode 3. After the last, or when that Episode isn't in the Library, it closes.
 
-What plays next is in the closest version to the file before it, without asking: the same definition when there's one, then HDR or not, then the same Source, then the closest bit rate. So a TV Show stays in 1080p, or goes on in what the next Episode has.
+What plays next is in the closest version to the file before it, without asking: the closest definition, then HDR or not, then the same Source, then the closest bit rate. So a TV Show stays in 1080p, or goes on in what the next Episode has.
 
 ## Controls
 
