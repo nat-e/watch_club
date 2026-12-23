@@ -10,8 +10,12 @@ use std::{
 };
 
 use anyhow::Context;
-use jiff::civil::Date;
-use serde::{Deserialize, Deserializer};
+use jiff::{
+    Timestamp,
+    civil::{Date, DateTime},
+    tz::TimeZone,
+};
+use serde::{Deserialize, Deserializer, de::DeserializeOwned};
 
 use crate::{
     api_client::{ApiClient, ApiCredentials, ApiUrl, HttpClient},
@@ -53,6 +57,28 @@ impl Display for SportarrId {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         self.0.fmt(formatter)
     }
+}
+
+/// What Sportarr needs to know of a Sports Event to download it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SportsEventToDownload {
+    pub id: SportarrId,
+    pub title: String,
+    /// As sportarr.net names it, such as `Combat`
+    pub sport: String,
+    pub league: SportsLeague,
+    pub season: Option<String>,
+    pub round: Option<String>,
+    /// Midnight UTC of its day when sportarr.net doesn't know its time, as for older events
+    pub starts_at: Timestamp,
+}
+
+/// The league of a Sports Event.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SportsLeague {
+    /// Its ID at sportarr.net, such as `lg-900001`
+    pub id: String,
+    pub name: String,
 }
 
 /// sportarr.net. Clones share their connections.
@@ -132,13 +158,7 @@ impl Sportarr {
         &self,
         id: &SportarrId,
     ) -> anyhow::Result<Option<ContentMetadata>> {
-        let found: Option<LookUpEventAnswer> = self
-            .api
-            .get("/lookup/event/{id}", &[&id.0], &[])
-            .await
-            .context("failed to fetch a Sports Event from sportarr.net")?;
-        // sportarr.net answers an ID it doesn't know with no event, rather than with a 404
-        let Some(event) = found.and_then(|found| found.data.into_iter().next()) else {
+        let Some(event) = self.look_up_event::<Event>(id).await? else {
             return Ok(None);
         };
 
@@ -177,6 +197,39 @@ impl Sportarr {
             media: vec![media],
         }))
     }
+
+    /// Returns what Sportarr needs to download the Sports Event, or None when sportarr.net doesn't
+    /// know it. Fails when it has no league, sport or date.
+    pub async fn fetch_event_to_download(
+        &self,
+        id: &SportarrId,
+    ) -> anyhow::Result<Option<SportsEventToDownload>> {
+        let Some(event) = self.look_up_event::<ScheduledEvent>(id).await? else {
+            return Ok(None);
+        };
+
+        let midnight = event
+            .date
+            .map(|date| date.to_zoned(TimeZone::UTC))
+            .transpose()
+            .context("a Sports Event's date is out of range")?
+            .map(|midnight| midnight.timestamp());
+        Ok(Some(SportsEventToDownload {
+            id: id.clone(),
+            title: event.title,
+            sport: event.sport.context("the Sports Event has no sport")?,
+            league: SportsLeague {
+                id: event.league_id.context("the Sports Event has no league")?,
+                name: event.league.context("its league has no name")?,
+            },
+            season: event.season,
+            round: event.round,
+            starts_at: event
+                .starts_at
+                .or(midnight)
+                .context("the Sports Event has no date")?,
+        }))
+    }
 }
 
 impl Sportarr {
@@ -189,6 +242,21 @@ impl Sportarr {
             .await
             .context("failed to search sportarr.net")?;
         Ok(found.data.search)
+    }
+
+    /// Returns what sportarr.net says of the Sports Event with this ID, or None when it doesn't
+    /// know it.
+    async fn look_up_event<T: DeserializeOwned>(
+        &self,
+        id: &SportarrId,
+    ) -> anyhow::Result<Option<T>> {
+        let found: Option<LookUpEventAnswer<T>> = self
+            .api
+            .get("/lookup/event/{id}", &[&id.0], &[])
+            .await
+            .context("failed to fetch a Sports Event from sportarr.net")?;
+        // sportarr.net answers an ID it doesn't know with no event, rather than with a 404
+        Ok(found.and_then(|found| found.data.into_iter().next()))
     }
 }
 
@@ -252,9 +320,9 @@ struct SearchEventsData {
 
 /// sportarr.net's answer to the lookup of a Sports Event.
 #[derive(Debug, Deserialize)]
-struct LookUpEventAnswer {
+struct LookUpEventAnswer<T> {
     /// The Sports Event, or nothing when sportarr.net doesn't know its ID
-    data: Vec<Event>,
+    data: Vec<T>,
 }
 
 /// A Sports Event, in TheSportsDB's terms, which sportarr.net's API copies.
@@ -285,6 +353,33 @@ struct Event {
     description: Option<String>,
 }
 
+/// The league, sport and time of a Sports Event, from its lookup.
+#[derive(Debug, Deserialize)]
+struct ScheduledEvent {
+    #[serde(rename = "strEvent")]
+    title: String,
+    #[serde(rename = "strSport", default, deserialize_with = "optional_text")]
+    sport: Option<String>,
+    #[serde(rename = "idLeague", default, deserialize_with = "optional_text")]
+    league_id: Option<String>,
+    #[serde(rename = "strLeague", default, deserialize_with = "optional_text")]
+    league: Option<String>,
+    #[serde(rename = "strSeason", default, deserialize_with = "optional_text")]
+    season: Option<String>,
+    #[serde(rename = "intRound", default, deserialize_with = "optional_text")]
+    round: Option<String>,
+    /// The day it takes place
+    #[serde(rename = "dateEvent", default, deserialize_with = "optional_date")]
+    date: Option<Date>,
+    /// When it starts, or None for older events
+    #[serde(
+        rename = "strTimestamp",
+        default,
+        deserialize_with = "optional_timestamp"
+    )]
+    starts_at: Option<Timestamp>,
+}
+
 /// Reads a text that sportarr.net sends blank, or null, when it has none.
 fn optional_text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
     let text = Option::<String>::deserialize(deserializer)?;
@@ -298,4 +393,21 @@ fn optional_date<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Da
     optional_text(deserializer)?
         .map(|date| date.parse().map_err(serde::de::Error::custom))
         .transpose()
+}
+
+/// Reads a time that sportarr.net sends such as `2024-11-09T00:00:00+00:00`, in UTC when it has no
+/// offset, or blank, or null, when it has none.
+fn optional_timestamp<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Timestamp>, D::Error> {
+    let Some(text) = optional_text(deserializer)? else {
+        return Ok(None);
+    };
+    text.parse::<Timestamp>()
+        .or_else(|_| {
+            let in_utc = text.parse::<DateTime>()?.to_zoned(TimeZone::UTC)?;
+            Ok(in_utc.timestamp())
+        })
+        .map(Some)
+        .map_err(|error: jiff::Error| serde::de::Error::custom(error))
 }
