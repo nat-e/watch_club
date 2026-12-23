@@ -4,17 +4,10 @@
  * defines `WatchClubTv`, with the two functions the page calls. Every Instance shares the page:
  * they, and the message they take, can't change.
  */
+import type {CastMessage} from '@watchclub/core/playback-sessions/cast-app';
 import type {CastReceiverContext} from 'chromecast-caf-receiver/cast.framework';
 import {connect} from '@/tv/connection';
 import {createTvPlayer} from '@/tv/tv-player';
-
-/** The message that the app that casts sends to the page. */
-interface CastMessage {
-  /** The Instance's address, such as `https://watch.example.com` */
-  origin: string;
-  /** The TV token, which connects to the server */
-  token: string;
-}
 
 /** Stops what `start` started, or null while nothing plays. */
 let stopCurrent: (() => void) | null = null;

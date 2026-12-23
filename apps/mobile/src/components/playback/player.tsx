@@ -258,7 +258,7 @@ function castingPlayer(player: VideoPlayer, position: () => number): CastingPlay
       positionSeconds: position(),
       // While the video loads, it isn't playing, even when the User didn't pause it
       isPaused: player.status === 'readyToPlay' && !player.playing,
-      // expo-video can't tell which of the stream's tracks and Qualities play
+      // expo-video names the tracks that play, but the API wants their IDs. It always plays in Auto
       tracks: null,
       quality: null,
     }),

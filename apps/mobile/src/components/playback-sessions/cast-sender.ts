@@ -1,6 +1,10 @@
 /** Casting from an iPhone or an Android phone, with Google's own SDKs: see `modules/google-cast`. */
 import {client} from '@watchclub/api';
-import {CAST_APP_ID, CAST_NAMESPACE} from '@watchclub/core/playback-sessions/cast-app';
+import {
+  CAST_APP_ID,
+  CAST_NAMESPACE,
+  type CastMessage,
+} from '@watchclub/core/playback-sessions/cast-app';
 import type {CastSender} from '@watchclub/core/playback-sessions/casting';
 import {Platform} from 'react-native';
 import {googleCast} from '@/modules/google-cast';
@@ -25,8 +29,10 @@ export const NATIVE_CAST_SENDER: CastSender = {
 
     return {
       tvName,
-      sendToken: token =>
-        sdk.sendMessage(CAST_NAMESPACE, JSON.stringify({origin: instanceUrl(), token})),
+      sendToken: token => {
+        const message: CastMessage = {origin: instanceUrl(), token};
+        return sdk.sendMessage(CAST_NAMESPACE, JSON.stringify(message));
+      },
       end: () => {
         void sdk.endSession();
       },
