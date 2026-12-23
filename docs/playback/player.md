@@ -5,7 +5,7 @@ Users watch Movies, TV Show Episodes and Sports Events in the Player, on the web
 ## Play
 
 - **A Movie or a Sports Event** plays from its page.
-- **A TV Show** plays from its page the Episode the User watches next, which Play names, such as Play S01E04: the one they stopped in the middle of, else the one after the last they watched, with specials after the seasons, or the first one. While that Episode isn't in the Library, Play is disabled and says so. Each Episode in the Library also plays from the list of Episodes on the TV Show's page.
+- **A TV Show** plays from its page the Episode the User watches next, which Play names, such as Play S01E04: the one they stopped in the middle of, else the one after the last they watched, with specials after the seasons, else the first one they haven't watched, or the first one of all. While that Episode isn't in the Library, Play is disabled and says so. Each Episode in the Library also plays from the list of Episodes on the TV Show's page.
 
 A Movie, a TV Show or a Sports Event also plays from its poster in Browse and from a recommendation in the Inbox, which open the same Media as its page.
 

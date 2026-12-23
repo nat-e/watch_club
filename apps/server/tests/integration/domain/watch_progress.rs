@@ -68,6 +68,19 @@ async fn mark(
         .unwrap();
 }
 
+/// Adds that many seasons of two released Episodes to the TV Show, and returns the Episodes, in
+/// watching order.
+async fn add_seasons(db: &Pool, tv_show: ContentId, season_count: i32) -> Vec<MediaId> {
+    let numbers: Vec<_> = (1..=season_count)
+        .flat_map(|season| [(season, 1, "Arrival"), (season, 2, "Departure")])
+        .collect();
+    let episodes = support::add_episodes(db, tv_show, &numbers).await;
+    for &episode in &episodes {
+        support::set_release_date(db, episode, "2017-03-07").await;
+    }
+    episodes
+}
+
 /// Returns the day that many days from today in UTC, such as `2026-12-23`.
 fn days_from_today(days: i32) -> String {
     let today = Timestamp::now().to_zoned(TimeZone::UTC).date();
@@ -375,6 +388,54 @@ mod next_media {
 
         assert_eq!(unreleased.id, episodes[0]);
         assert_eq!(in_library.id, episodes[1]);
+    }
+
+    #[database_test]
+    async fn is_the_first_episode_not_watched_when_none_follows_the_last_watched(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let ada = support::create_user(&db, "ada").await;
+        let cinder_cove = create_cinder_cove(&db).await;
+        let episodes = add_seasons(&db, cinder_cove, 3).await;
+        mark(&db, &ada, cinder_cove, WatchedScope::All, true).await;
+
+        let all_watched = next_media(&db, &ada, cinder_cove).await;
+        let second_season = WatchedScope::Group { group_number: 2 };
+        mark(&db, &ada, cinder_cove, second_season, false).await;
+        let without_the_second_season = next_media(&db, &ada, cinder_cove).await;
+
+        assert_eq!(all_watched.id, episodes[0]);
+        assert_eq!(without_the_second_season.id, episodes[2]);
+    }
+
+    #[database_test]
+    async fn follows_a_rewatch_whatever_isnt_watched_later(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let ada = support::create_user(&db, "ada").await;
+        let cinder_cove = create_cinder_cove(&db).await;
+        let episodes = add_seasons(&db, cinder_cove, 2).await;
+        let first_season = WatchedScope::Group { group_number: 1 };
+        mark(&db, &ada, cinder_cove, first_season, true).await;
+
+        let first_episode = WatchedScope::Media {
+            media_id: episodes[0],
+        };
+        mark(&db, &ada, cinder_cove, first_episode, true).await;
+
+        let next_media = next_media(&db, &ada, cinder_cove).await;
+        assert_eq!(next_media.id, episodes[1]);
+    }
+
+    #[database_test]
+    async fn is_the_first_episode_before_any_is_started_even_unreleased(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let ada = support::create_user(&db, "ada").await;
+        let cinder_cove = create_cinder_cove(&db).await;
+        let episodes = support::add_released_season(&db, cinder_cove, 2).await;
+        support::set_release_date(&db, episodes[0], &days_from_today(7)).await;
+
+        let next_media = next_media(&db, &ada, cinder_cove).await;
+
+        assert_eq!(next_media.id, episodes[0]);
     }
 
     #[database_test]

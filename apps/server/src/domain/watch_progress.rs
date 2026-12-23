@@ -198,8 +198,10 @@ async fn read_progress_with_next_media(
         r#"
         WITH content_media AS (
             SELECT m.id, m.content_id, m.media_type, m.group_number, m.number_in_group,
-                o.watching_order, r.is_released, w.is_watched, w.last_watched_at, w.position,
-                w.duration
+                o.watching_order, r.is_released,
+                r.is_released OR EXISTS (SELECT FROM media_in_library i WHERE i.media_id = m.id)
+                    AS is_released_or_in_library,
+                w.is_watched, w.last_watched_at, w.position, w.duration
             FROM media m
             JOIN media_in_watching_order o ON o.media_id = m.id
             JOIN media_releases r ON r.media_id = m.id
@@ -225,8 +227,9 @@ async fn read_progress_with_next_media(
             WHERE last_watched_at IS NOT NULL
             ORDER BY content_id, last_watched_at DESC, watching_order DESC
         ),
-        -- The last watched Media while it has a position, else the first one after it that the User
-        -- can expect to watch, else the first
+        -- The last watched Media while it has a position, else the next one after it, watched or not,
+        -- else the first one not watched, else the first. The next one and the one not watched are
+        -- released or in the Library. Before the User starts any, it's the first
         next_media AS (
             SELECT DISTINCT ON (m.content_id) m.content_id, m.id, m.group_number, m.number_in_group,
                 m.media_type,
@@ -237,20 +240,18 @@ async fn read_progress_with_next_media(
             LEFT JOIN last_watched l ON l.content_id = m.content_id
             WHERE m.media_type <> 'ebook'
             ORDER BY m.content_id,
-                coalesce(
-                    (m.id = l.id AND m.position IS NOT NULL)
-                    OR (
-                        m.watching_order > l.watching_order
-                        AND (
-                            m.is_released
-                            OR EXISTS (SELECT FROM media_in_library i WHERE i.media_id = m.id)
-                        )
-                    ),
-                    false
-                ) DESC,
+                CASE
+                    WHEN (m.id = l.id AND m.position IS NOT NULL)
+                        OR (m.watching_order > l.watching_order AND m.is_released_or_in_library)
+                        THEN 1
+                    WHEN l.id IS NOT NULL AND m.is_released_or_in_library
+                        AND m.is_watched IS NOT TRUE
+                        THEN 2
+                    ELSE 3
+                END,
                 m.watching_order
         )
-        SELECT c.id, coalesce(p.is_started, false) AS "is_started!",
+        SELECT c.id AS "id!", coalesce(p.is_started, false) AS "is_started!",
             w.content_id IS NOT NULL AS "is_watched!",
             coalesce(p.can_mark_watched, false) AS "can_mark_watched!",
             coalesce(p.has_media_to_continue_from, false) AS "has_media_to_continue_from!",
