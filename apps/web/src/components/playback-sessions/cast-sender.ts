@@ -2,16 +2,8 @@
  * Casting from Chrome, on a computer or an Android phone, with Google's Web Sender. In development,
  * the emulator stands for Google Cast, and opens the TV in a window: see `vite-plugins/tv.ts`.
  */
+import {CAST_APP_ID, CAST_NAMESPACE} from '@watchclub/core/playback-sessions/cast-app';
 import type {CastSender, TvLink} from '@watchclub/core/playback-sessions/casting';
-
-/**
- * The Cast app, whose receiver page Google Cast opens on the TV: the edge one, which
- * `.github/workflows/cast-receiver.yml` publishes
- */
-const CAST_APP_ID = '8DEDC147';
-
-/** The channel that the receiver page of every Instance listens on: it can't change */
-const NAMESPACE = 'urn:x-cast:club.watch';
 
 const SENDER_SCRIPT = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';
 
@@ -49,7 +41,7 @@ function tvLink(session: cast.framework.CastSession): TvLink {
   return {
     tvName: session.getCastDevice().friendlyName,
     sendToken: async token => {
-      await session.sendMessage(NAMESPACE, {origin: window.location.origin, token});
+      await session.sendMessage(CAST_NAMESPACE, {origin: window.location.origin, token});
     },
     end: () => {
       session.endSession(/* stopCasting= */ true);
