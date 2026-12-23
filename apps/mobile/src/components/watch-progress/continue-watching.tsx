@@ -79,7 +79,7 @@ function Spotlight({item, onHide}: {item: ContinueWatchingItem; onHide: () => vo
             style={{flex: 1}}
             blurRadius={content.backdrop ? undefined : 40}
           />
-          <View className="absolute inset-0 bg-linear-to-t from-background via-background/60 to-background/0" />
+          <View className="absolute inset-0 bg-linear-to-t from-background via-background/70 to-background/0" />
         </View>
       )}
       <View className="gap-related">
