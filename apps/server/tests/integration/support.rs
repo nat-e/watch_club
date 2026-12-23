@@ -11,6 +11,7 @@ mod fake_tv;
 pub mod videos;
 
 use std::{
+    path::Path,
     process::{self, Command},
     sync::atomic::{AtomicU64, Ordering},
 };
@@ -117,6 +118,10 @@ pub async fn app_context(db: &Pool) -> AppContext {
 }
 
 /// Returns the context a test app runs with, which finds Content at these Metadata Providers.
+#[expect(
+    clippy::unused_async,
+    reason = "about 200 calls, here and through `app_context`, wait for it"
+)]
 pub async fn app_context_with(db: &Pool, metadata_providers: MetadataProviders) -> AppContext {
     AppContext {
         db: db.clone(),
@@ -127,21 +132,22 @@ pub async fn app_context_with(db: &Pool, metadata_providers: MetadataProviders) 
         },
         metadata_providers,
         encryption_key: encryption_key(),
-        streams: streams(db).await,
+        streams: streams(db),
         http_client: http_client(),
         changes: Changes::new(CancellationToken::new()),
         connected_tvs: ConnectedTvs::default(),
     }
 }
 
-/// Returns the streams of a test, in a cache folder of its own, which the system empties.
-async fn streams(db: &Pool) -> Streams {
+/// Returns the streams of a test, in a cache folder of its own, which is only made when the test
+/// plays something. Removing the worktree deletes it.
+fn streams(db: &Pool) -> Streams {
     static TESTS: AtomicU64 = AtomicU64::new(0);
     let test = TESTS.fetch_add(1, Ordering::Relaxed);
-    let folder = std::env::temp_dir().join(format!("watch_club-test-{}-{test}", process::id()));
-    Streams::start_in_cache_folder(db.clone(), &folder, CancellationToken::new())
-        .await
-        .expect("the cache folder opens")
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("cache")
+        .join(format!("{}-{test}", process::id()));
+    Streams::in_cache_folder(db.clone(), &folder)
 }
 
 /// Returns the Metadata Providers of an instance whose calls to them fail, as nothing answers them.
