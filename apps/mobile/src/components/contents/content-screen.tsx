@@ -26,6 +26,7 @@ import {StatusScreen} from '@/components/layouts/status-screen';
 import {PlaylistsSection} from '@/components/playlists/playlists-section';
 import {PlayOrRequestButton} from '@/components/requests/play-or-request-button';
 import {ScrollRow} from '@/components/scroll-row';
+import {WatchersSection} from '@/components/watch-progress/watchers-section';
 
 /** Opens the Content's screen, in the Browse tab, which holds the Content screens. */
 export function openContentScreen({content_type, external_id}: ExternalContentId): void {
@@ -87,7 +88,8 @@ export function ContentScreen({contentType}: {contentType: ContentType}) {
 
 /**
  * A Content's header on its dimmed backdrop, then the User's Conversations about it, with
- * Recommend, the Playlists that hold it, with Add to playlist, and its cast or authors.
+ * Recommend, its Watchers, the Playlists that hold it, with Add to playlist, and its cast or
+ * authors.
  */
 function ContentDetails({content}: {content: Content}) {
   const genreNames = useGenreNames();
@@ -130,6 +132,7 @@ function ContentDetails({content}: {content: Content}) {
         <Actions content={content} />
       </View>
       <ConversationsSection content={content} />
+      <WatchersSection content={content} />
       <PlaylistsSection content={content} />
       <CreditedPeople content={content} />
     </ScrollView>

@@ -4,6 +4,13 @@ import {SymbolView} from 'expo-symbols';
 import {Text, View} from 'react-native';
 import {useCSSVariable} from 'uniwind';
 
+/** The classes of an avatar and of its initial, and the size of a deleted User's symbol, by size. */
+const SIZES = {
+  sm: {avatar: 'size-5', initial: 'text-xs', symbol: 12},
+  default: {avatar: 'size-7', initial: 'text-sm', symbol: 16},
+  lg: {avatar: 'size-10', initial: 'text-lg', symbol: 24},
+};
+
 /**
  * A User's avatar: their initial in white on their own color, or a blank one once they're deleted.
  * Screen readers skip it: the text beside it names them.
@@ -14,24 +21,23 @@ export function UserAvatar({
 }: {
   /** The User, or null once they're deleted */
   user: UserSummary | null;
-  size?: 'default' | 'sm';
+  size?: 'default' | 'sm' | 'lg';
 }) {
   const subtleForeground = String(useCSSVariable('--color-subtle-foreground'));
-  const sizeClassName = size === 'sm' ? 'size-5' : 'size-7';
   return (
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      className={`${sizeClassName} items-center justify-center overflow-hidden rounded-full border border-background ${user === null ? 'bg-muted' : avatarColor(user.id)}`}
+      className={`${SIZES[size].avatar} items-center justify-center overflow-hidden rounded-full border border-background ${user === null ? 'bg-muted' : avatarColor(user.id)}`}
     >
       {user === null ? (
         <SymbolView
           name={{ios: 'person.fill', android: 'person'}}
           tintColor={subtleForeground}
-          size={size === 'sm' ? 12 : 16}
+          size={SIZES[size].symbol}
         />
       ) : (
-        <Text className={`font-semibold text-white ${size === 'sm' ? 'text-xs' : 'text-sm'}`}>
+        <Text className={`font-semibold text-white ${SIZES[size].initial}`}>
           {/* Usernames are lowercase ASCII, so their first character is a letter or digit */}
           {user.username.slice(0, 1).toUpperCase()}
         </Text>
