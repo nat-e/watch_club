@@ -155,8 +155,10 @@ async fn disconnects_the_tv_as_soon_as_its_socket_closes(db: PgPool) {
     tv.next_message().await.unwrap();
 
     let mut changes = casting.browser.open_stream("/api/changes").await;
+    let ping = changes.next_event().await.unwrap();
     drop(tv);
 
+    assert_eq!(ping, "event: ping\ndata: alive");
     let event = changes.next_event().await.unwrap();
     assert_eq!(event, r#"data: {"kind":"playback_session"}"#);
     let session = casting.session().await;

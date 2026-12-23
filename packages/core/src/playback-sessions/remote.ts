@@ -121,18 +121,18 @@ export const remoteCommandMutation = mutationOptions({
 });
 
 /**
- * Returns the Remote of the TV that the User is on, or null while they aren't on one. `onFailed` gets
- * the message to show when a command didn't reach the TV.
+ * Returns the Remote of the TV that the User is on, null while they aren't on one, or undefined until
+ * the API says. `onFailed` gets the message to show when a command didn't reach the TV.
  */
-export function useRemote(onFailed: (message: string) => void): Remote | null {
+export function useRemote(onFailed: (message: string) => void): Remote | null | undefined {
   const {t} = useTranslation('core');
   const queryClient = useQueryClient();
-  const {data: tv, dataUpdatedAt: positionAt} = useQuery(tvPlaybackQuery);
+  const {data: tv, dataUpdatedAt: positionAt, isPending} = useQuery(tvPlaybackQuery);
   const send = useSendToTv(onFailed);
   const now = useNow(tv?.is_paused === false);
 
   if (!tv) {
-    return null;
+    return isPending ? undefined : null;
   }
 
   const seek = (seconds: number) => {

@@ -2,11 +2,12 @@ import {Chip, type ChipVariant} from '@/components/chip';
 import {ScrollRow} from '@/components/scroll-row';
 
 /** The options of `ChoiceChips`, and the one picked. */
-interface ChoiceChipsProps<Value extends string> {
+interface ChoiceChipsProps<Value extends string | null> {
   /** The purpose of the options, which screen readers announce */
   label: string;
   options: ReadonlyArray<{value: Value; label: string}>;
   value: Value;
+  /** Picks another option than `value` */
   onChange: (value: Value) => void;
   /**
    * `chip` for filters, such as a search's scopes, and `pill` for views, such as a TV Show's
@@ -16,7 +17,7 @@ interface ChoiceChipsProps<Value extends string> {
 }
 
 /** A row of chips of which one is picked. It scrolls sideways when they don't fit. */
-export function ChoiceChips<Value extends string>({
+export function ChoiceChips<Value extends string | null>({
   label,
   options,
   value,
@@ -36,7 +37,9 @@ export function ChoiceChips<Value extends string>({
           label={option.label}
           isOn={option.value === value}
           onPress={() => {
-            onChange(option.value);
+            if (option.value !== value) {
+              onChange(option.value);
+            }
           }}
           variant={variant}
         />

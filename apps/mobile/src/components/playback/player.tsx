@@ -4,7 +4,7 @@ import {
   useStreamPlayback,
 } from '@watchclub/core/playback/player';
 import {useEventListener} from 'expo';
-import {router} from 'expo-router';
+import {Redirect, router} from 'expo-router';
 import {useVideoPlayer, VideoView} from 'expo-video';
 import {useEffect, useRef} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -15,7 +15,7 @@ import {StatusScreen} from '@/components/layouts/status-screen';
  * The Player, where a User watches a Media from where they stopped: the video with the phone's or
  * the TV's own controls, which hold its audio and subtitle menus. When an error stops it, it
  * reloads the stream once from where it stopped, then shows the error. Once the User plays in
- * another Player or on a TV, it stops and says so.
+ * another Player, it stops and says so. It opens the Remote when they're on a TV.
  */
 export function Player({
   mediaId,
@@ -42,9 +42,13 @@ export function Player({
     );
   }
 
-  // The mobile app has no Remote yet: what the User plays while they're on a TV plays there
-  if (playback.stream.status === 'playingElsewhere' || playback.stream.status === 'onTv') {
+  if (playback.stream.status === 'playingElsewhere') {
     return <PlayingElsewhere />;
+  }
+
+  if (playback.stream.status === 'onTv') {
+    // Replaces the Player's screen: Back would play here again
+    return <Redirect href="/remote" />;
   }
 
   return (

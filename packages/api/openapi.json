@@ -342,7 +342,7 @@
     "/api/changes": {
       "get": {
         "summary": "Streams what changes for the signed-in User, so that their app reloads what a change names.",
-        "description": "The response body stays open, as Server-Sent Events: each `message` event carries a change,\nand a `ping` event every 15 seconds shows that the stream is alive. Read it with an SSE\nreader, such as `eventsource`, rather than with the generated client, which waits for a whole\nresponse.\n\nThe stream ends when the server stops, or when the app falls so far behind that changes were\ndropped: the app then opens another stream, and reloads what it shows.",
+        "description": "The response body stays open, as Server-Sent Events: each `message` event carries a change,\nand a `ping` event, at once then every 15 seconds without a change, shows that the stream is\nalive. Read it with an SSE reader, such as `eventsource`, rather than with the generated\nclient, which waits for a whole response.\n\nThe stream ends when the server stops, or when the app falls so far behind that changes were\ndropped: the app then opens another stream, and reloads what it shows.",
         "operationId": "stream_changes",
         "responses": {
           "200": {

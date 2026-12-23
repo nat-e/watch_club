@@ -3,13 +3,14 @@ import {reloadLibrary} from '@watchclub/core/library/browse';
 import {Stack, useFocusEffect} from 'expo-router';
 import {useCallback} from 'react';
 import {useTranslation} from 'react-i18next';
+import {TabStack} from '@/components/layouts/tab-stack';
 import {BrowseQueryProvider} from '@/components/library/browse-query';
 
 /**
  * Browse's screens, under a header with their name: Browse, its sort and filters, which open over
  * it and share what it shows, search, which fades in over the whole screen, the Content screens it
- * opens, and a TV Show's Episodes, Recommend and Add to playlist, which open over a Content's
- * screen. The Library reloads each time the tab comes into view.
+ * opens, and Recommend and Add to playlist, which open over a Content's screen. The Library reloads
+ * each time the tab comes into view.
  */
 export default function BrowseLayout() {
   const {t} = useTranslation('core');
@@ -25,7 +26,7 @@ export default function BrowseLayout() {
 
   return (
     <BrowseQueryProvider>
-      <Stack>
+      <TabStack>
         <Stack.Screen name="browse" options={{title: t($ => $.core.browse.title)}} />
         <Stack.Screen
           name="browse-filters"
@@ -39,13 +40,12 @@ export default function BrowseLayout() {
         <Stack.Screen name="shows/[id]" options={{title: ''}} />
         <Stack.Screen name="sports/[id]" options={{title: ''}} />
         <Stack.Screen name="books/[id]" options={{title: ''}} />
-        <Stack.Screen name="episodes/[contentId]" options={{title: '', presentation: 'modal'}} />
         <Stack.Screen name="recommend/[contentId]" options={{title: '', presentation: 'modal'}} />
         <Stack.Screen
           name="add-to-playlist/[contentId]"
           options={{title: '', presentation: 'modal'}}
         />
-      </Stack>
+      </TabStack>
     </BrowseQueryProvider>
   );
 }

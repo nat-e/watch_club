@@ -33,7 +33,9 @@ Each worktree's web app runs at `http://<branch>.localhost:<port>`, and `wt list
 
 ### Casting
 
-In development, no TV is needed: the Player's Cast button, in Chrome, opens one in a window, with [an emulator](https://github.com/MattiasBuelens/chromecast-emulator) that Vite serves. It runs the same receiver page and the same code as a real TV, except that Chrome decodes the video. Allow pop-ups if Chrome blocks the window. The Remote then works from any browser and any device.
+In development, no TV is needed: the Player's Cast button, in Chrome, opens one in a window, with [an emulator](https://github.com/MattiasBuelens/chromecast-emulator) that Vite serves. It runs the same receiver page and the same code as a real TV, except that Chrome decodes the video. Allow pop-ups if Chrome blocks the window.
+
+The Remote then works from any browser and any device. To try it in the mobile app, sign in to the simulator or the emulator as the same user, then cast from the web app: the TV bar shows over the tabs, and opens the Remote.
 
 ### Mobile app
 

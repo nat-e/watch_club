@@ -5,6 +5,7 @@
 import {test as base, expect, type Locator, type Screen} from 'e2e';
 import {ADMIN} from './api.ts';
 import type config from './e2e.config.ts';
+import {castToFakeTv, type FakeTv} from './fake-tv.ts';
 import {WORKTREE} from './worktree.ts';
 
 /** The time the development build takes at most to load the app from the Expo dev server */
@@ -17,6 +18,14 @@ interface SearchedContent {
   contentType: string;
   /** The year it came out */
   year: number;
+}
+
+/** An Episode to cast to a TV. */
+export interface TvCast {
+  tvName: string;
+  /** The TMDB ID of its TV Show, whose season 1 it's in */
+  tvShowTmdbId: string;
+  episodeNumber: number;
 }
 
 /** The fixtures of a test that opens the app. */
@@ -54,6 +63,8 @@ interface AppFixtures {
    * title on mobile.
    */
   screenTitle: (title: string) => Locator;
+  /** Casts an Episode to a TV from another of the User's devices. The TV leaves when the test ends. */
+  castToTv: (cast: TvCast) => Promise<void>;
   /** Opens the app signed in as the Instance Administrator, on Home. */
   signedIn: undefined;
   /** Opens the app signed out, on the sign-in screen. */
@@ -183,6 +194,16 @@ export const test = base.extend<AppFixtures, WorkerFixtures, typeof config>({
           return screen.getByText(title).first();
       }
     });
+  },
+
+  // biome-ignore lint/correctness/noEmptyPattern: e2e reads the fixtures it needs from the pattern
+  castToTv: async ({}, use) => {
+    let tv: FakeTv | undefined;
+    await use(async ({tvName, tvShowTmdbId, episodeNumber}) => {
+      tv = await castToFakeTv(tvName, tvShowTmdbId, episodeNumber);
+    });
+    // The next tests' Play buttons would play on it
+    tv?.disconnect();
   },
 
   signedIn: async ({button, openApp, signIn, screenTitle}, use) => {
