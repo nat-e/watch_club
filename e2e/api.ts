@@ -1,6 +1,6 @@
 /**
  * The test stack's API, which tests use to set up or put back what they don't test, signed in as
- * the Instance Administrator.
+ * the Instance Administrator, or as another User they create.
  */
 import {randomUUID} from 'node:crypto';
 import {WORKTREE} from './worktree.ts';
@@ -13,7 +13,7 @@ type Locale = 'en-US' | 'fr-FR';
 
 /** Sets the Instance Administrator's language. */
 export async function setAdminLocale(locale: Locale): Promise<void> {
-  const token = await signInAdmin();
+  const token = await signIn(ADMIN);
   const user = await call('GET', '/api/me', undefined, token);
   if (
     !hasProperty(user, 'preferences') ||
@@ -30,7 +30,7 @@ export async function setAdminLocale(locale: Locale): Promise<void> {
  * this TMDB ID.
  */
 export async function watchOnlyEpisode(tvShowTmdbId: string, episodeNumber: number): Promise<void> {
-  const token = await signInAdmin();
+  const token = await signIn(ADMIN);
   const {tvShowId, episodeId} = await findEpisode(tvShowTmdbId, episodeNumber, token);
 
   const watchedPath = `/api/contents/${tvShowId}/watched`;
@@ -39,6 +39,34 @@ export async function watchOnlyEpisode(tvShowTmdbId: string, episodeNumber: numb
   const scope = {kind: 'media', media_id: episodeId};
   await call('PUT', watchedPath, {is_watched: true, scope}, token);
   // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+}
+
+/** Makes the Movie with this TMDB ID one that the Instance Administrator hasn't watched. */
+export async function markMovieNotWatched(movieTmdbId: string): Promise<void> {
+  await markMovie(movieTmdbId, /* isWatched= */ false, await signIn(ADMIN));
+}
+
+/** Creates a User with this username, who marks the Movie with this TMDB ID as watched. */
+export async function watchMovieAsNewUser(movieTmdbId: string, username: string): Promise<void> {
+  const adminToken = await signIn(ADMIN);
+  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+  const invitation = await call('POST', '/api/invitations', {max_uses: 1}, adminToken);
+  if (!hasProperty(invitation, 'code') || typeof invitation.code !== 'string') {
+    throw new Error("the API answered without the Invitation's code");
+  }
+
+  const credentials = {username, password: ADMIN.password};
+  const account = {...credentials, code: invitation.code, locale: 'en-US'};
+  await call('POST', '/api/invitations/redeem', account);
+  await markMovie(movieTmdbId, /* isWatched= */ true, await signIn(credentials));
+}
+
+/** Marks the Movie with this TMDB ID as watched, or not, by the User whose session's token it is. */
+async function markMovie(movieTmdbId: string, isWatched: boolean, token: string): Promise<void> {
+  const movieId = idOf(await call('GET', `/api/contents/movie/${movieTmdbId}`, undefined, token));
+  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+  const mark = {is_watched: isWatched, scope: {kind: 'all'}};
+  await call('PUT', `/api/contents/${movieId}/watched`, mark, token);
 }
 
 /** An Episode that the Instance Administrator stopped in the middle of. */
@@ -56,7 +84,7 @@ export async function stopInEpisode(
   episodeNumber: number,
   seconds: number,
 ): Promise<StartedEpisode> {
-  const token = await signInAdmin();
+  const token = await signIn(ADMIN);
   const {tvShowId, episodeId} = await findEpisode(tvShowTmdbId, episodeNumber, token);
 
   // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
@@ -86,7 +114,7 @@ export async function stopInEpisode(
  * another of their devices.
  */
 export async function playElsewhere(tvShowTmdbId: string, episodeNumber: number): Promise<void> {
-  const token = await signInAdmin();
+  const token = await signIn(ADMIN);
   const {episodeId} = await findEpisode(tvShowTmdbId, episodeNumber, token);
   await playInNewPlayer(episodeId, token);
 }
@@ -100,7 +128,7 @@ export async function prepareCast(
   tvShowTmdbId: string,
   episodeNumber: number,
 ): Promise<string> {
-  const token = await signInAdmin();
+  const token = await signIn(ADMIN);
   const {episodeId} = await findEpisode(tvShowTmdbId, episodeNumber, token);
   const {screenId, mediaFileId} = await playInNewPlayer(episodeId, token);
 
@@ -168,9 +196,9 @@ async function findEpisode(
   return {tvShowId, episodeId: idOf(episode)};
 }
 
-/** Signs the Instance Administrator in, and returns their session's token. */
-async function signInAdmin(): Promise<string> {
-  return tokenOf(await call('POST', '/api/auth/login/token', ADMIN));
+/** Signs a User in, and returns their session's token. */
+async function signIn(credentials: {username: string; password: string}): Promise<string> {
+  return tokenOf(await call('POST', '/api/auth/login/token', credentials));
 }
 
 /** Returns the token that the API answered. */
