@@ -4,9 +4,11 @@ Users cast what they watch to a Chromecast, or to a TV with Google Cast, then co
 
 ## Cast
 
-The Player shows the cast icon in Chrome, on a computer or an Android phone. The User picks a TV, which goes on from the same position, with the same audio, subtitles and quality. The Player then opens the Remote. When the TV can't take over within 20 seconds, the Player goes on where it was, and says so.
+The Player shows the cast icon in the mobile app, on iPhones and Android phones, and in Chrome, on a computer or an Android phone. The User picks a TV, which goes on from the same position. From Chrome, it keeps the audio, the subtitles and the quality. From the mobile app, it starts on the User's preferred audio and subtitles, and they can switch on the Remote. The Player then opens the Remote. When the TV can't take over within 20 seconds, the Player goes on where it was, and says so.
 
-The TV plays on its own: the User can close WatchClub or turn off the device they cast from. Signing out on that device stops the TV.
+The TV plays on its own: the User can close WatchClub, or lock or turn off the device they cast from. Signing out on that device stops the TV.
+
+The first time, an iPhone asks for access to the local network, where it finds TVs. Android phones need Google Play services: without them, the cast icon doesn't show.
 
 ## The Remote
 
@@ -41,6 +43,6 @@ When a TV fails, [its errors are in the server's logs](../observability.md).
 
 ## Not supported yet
 
-- Casting from the mobile app. Its Remote controls what a User cast from Chrome
 - Casting from Safari, Firefox and any browser on an iPhone, where Google Cast doesn't run
+- Casting from the mobile app on a TV
 - AirPlay, and the TV's volume

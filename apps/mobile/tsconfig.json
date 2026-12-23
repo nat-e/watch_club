@@ -2,8 +2,9 @@
   "extends": ["expo/tsconfig.base", "../../tsconfig.base.json"],
   "compilerOptions": {
     "paths": {
+      "@/modules/*": ["./modules/*"],
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src", "tests", "vitest.config.ts", ".expo/types/**/*.ts", "expo-env.d.ts"]
+  "include": ["src", "modules", "tests", "vitest.config.ts", ".expo/types/**/*.ts", "expo-env.d.ts"]
 }

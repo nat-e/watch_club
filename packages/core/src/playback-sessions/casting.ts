@@ -12,7 +12,7 @@ import type {ReadyStream} from '../playback/player';
 /** The time a TV has to take over once the User picked it: it may not reach the Instance */
 const CONNECT_TIMEOUT_MS = 20_000;
 
-/** The way an app reaches TVs: Google's Web Sender in the web app. */
+/** The way an app reaches TVs: Google's Web Sender in the web app, its native SDKs in the mobile one. */
 export interface CastSender {
   /** Resolves with whether this device can cast here, even with no TV around */
   isAvailable: () => Promise<boolean>;

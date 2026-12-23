@@ -37,9 +37,15 @@ In development, no TV is needed: the Player's Cast button, in Chrome, opens one 
 
 The Remote then works from any browser and any device. To try it in the mobile app, sign in to the simulator or the emulator as the same user, then cast from the web app: the TV bar shows over the tabs, and opens the Remote.
 
+Casting from the mobile app itself needs a real Chromecast, as Google's SDKs for phones have no emulator. The Cast button shows in development, and opens Google's list of TVs, but a TV can't load WatchClub from a development server. To try it all:
+
+1. Run WatchClub [on HTTPS, where the TV can reach it](playback/casting.md#host-it-for-tvs), with the server's code of your branch
+2. Until the Cast app is published, register the Chromecast's serial number in the [Google Cast console](https://cast.google.com/publish)
+3. Run the app on a phone on the same Wi-Fi, and sign in at that address: the development app also takes one, until it restarts
+
 ### Mobile app
 
-The mobile app runs in a development build made with `expo-dev-client`, not in Expo Go: Expo Go ships its own, older native libraries, so the app would behave differently. One build serves every worktree: it lists their dev servers, and you can switch between them. To build it for Android, install Android Studio, and set `JAVA_HOME` to its Java (`/Applications/Android Studio.app/Contents/jbr/Contents/Home` on macOS) and `ANDROID_HOME` to its SDK (`~/Library/Android/sdk`). Then connect a phone or start an emulator, and run `turbo run android --filter=mobile`: it starts Expo's dev server in process-compose first. Rebuild it only when native code changes.
+The mobile app runs in a development build made with `expo-dev-client`, not in Expo Go: Expo Go ships its own, older native libraries, so the app would behave differently. One build serves every worktree: it lists their dev servers, and you can switch between them. To build it for Android, install Android Studio, and set `JAVA_HOME` to its Java (`/Applications/Android Studio.app/Contents/jbr/Contents/Home` on macOS) and `ANDROID_HOME` to its SDK (`~/Library/Android/sdk`). Then connect a phone or start an emulator, and run `turbo run android --filter=mobile`: it starts Expo's dev server in process-compose first. Rebuild it only when native code changes, such as `modules/google-cast`, which casts to TVs.
 
 ## Dev catalog
 

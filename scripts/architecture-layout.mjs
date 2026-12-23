@@ -270,6 +270,17 @@ function containers() {
         [tv.x, tv.y + HEIGHT / 2],
         'above',
       ),
+      // Over the web app
+      'watchclub.mobile->watchclub.tv': route(
+        [
+          [right(mobile) - 40, mobile.y],
+          [right(mobile) - 40, mobile.y - 30],
+          [tv.x + 40, tv.y - 30],
+          [tv.x + 40, tv.y],
+        ],
+        'above',
+        {segment: 1, between: [right(web), tv.x + 40]},
+      ),
       'watchclub.server->watchclub.database': arrow(
         [server.x + 64, server.y + HEIGHT],
         [right(database) - 64, database.y],
