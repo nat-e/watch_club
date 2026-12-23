@@ -24,7 +24,7 @@ import {useCSSVariable} from 'uniwind';
 import {Host} from '@/components/host';
 import {RequestStatusSymbol} from '@/components/requests/request-status';
 
-/** The circle a poster shows, in points, the ring around it, and the symbol inside it */
+/** The circle that posters and rows show, in points, the ring around it, and the symbol inside it */
 const CIRCLE_SIZE = 44;
 const RING_WIDTH = 3;
 const SYMBOL_SIZE = 20;
@@ -58,18 +58,23 @@ export function OfferButton({offer}: {offer: PlayOffer | RequestOffer}) {
 }
 
 /**
- * The same action in a circle, over a Content's poster: its symbol alone, and a ring around it
- * once the User follows its Content Request, as in the Phoenix app.
- *
- * A circle with nothing to do lets taps through to the poster under it, which opens the Content.
+ * The same action in a circle, over a Content's poster or at the end of its row: its symbol alone,
+ * and a ring around it once the User follows its Content Request, as in the Phoenix app.
  */
 export function PlayOrRequestCircle({content}: {content: RequestableContent}) {
   const offer = usePlayOrRequest(content);
+  return offer.kind === 'requested' ? (
+    <ProgressRing offer={offer} />
+  ) : (
+    <OfferCircle offer={offer} />
+  );
+}
 
-  if (offer.kind === 'requested') {
-    return <ProgressRing offer={offer} />;
-  }
-
+/**
+ * The circle that plays, reads or requests a Content. One with nothing to do lets taps through to
+ * the poster under it, which opens the Content.
+ */
+export function OfferCircle({offer}: {offer: PlayOffer | RequestOffer}) {
   // Without anything to do, such as Play on a Book, it only shows what the Content offers
   const press = offerPress(offer);
   if (press === undefined) {
@@ -237,7 +242,7 @@ function RequestProgress({offer}: {offer: RequestedOffer}) {
 }
 
 /**
- * How far the Content Request got, over a poster: its percentage in a ring while a Source
+ * How far the Content Request got, in the circle's spot: its percentage in a ring while a Source
  * downloads it, full once it's almost ready, and its symbol in a grey circle once it's stuck.
  */
 function ProgressRing({offer}: {offer: RequestedOffer}) {

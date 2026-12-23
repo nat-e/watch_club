@@ -1,6 +1,7 @@
 import {useMutation} from '@tanstack/react-query';
 import {Link} from '@tanstack/react-router';
 import type {ReadyRequest, RequestedContent, RequestOnTheWay} from '@watchclub/api';
+import {useReadyPlayOffer} from '@watchclub/core/contents/play-state';
 import {type MyRequestsScreen, stopNotificationsMutation} from '@watchclub/core/requests/requests';
 import {ClapperboardIcon, DownloadIcon, XIcon} from 'lucide-react';
 import {type RefObject, useEffect, useId, useRef, useState} from 'react';
@@ -9,6 +10,7 @@ import {toast} from 'sonner';
 import {contentLink} from '@/components/contents/content-page';
 import {Poster} from '@/components/contents/poster';
 import {PosterCard} from '@/components/contents/poster-card';
+import {OfferButton, PlayOrRequestButton} from '@/components/requests/play-or-request-button';
 import {RequestStatus} from '@/components/requests/request-status';
 import {ScrollRow} from '@/components/scroll-row';
 import {Badge} from '@/components/ui/badge';
@@ -72,7 +74,8 @@ export function MyRequestsContent({myRequests}: {myRequests: MyRequestsScreen}) 
 }
 
 /**
- * The Completed Content Requests the User follows, as poster cards in a row that scrolls sideways.
+ * The Completed Content Requests the User follows, as poster cards in a row that scrolls sideways,
+ * with their Play or Request button, as in Browse.
  * The Unseen ones lead, ringed, with a New badge.
  */
 function ReadyToWatch({requests}: {requests: ReadyRequest[]}) {
@@ -86,7 +89,12 @@ function ReadyToWatch({requests}: {requests: ReadyRequest[]}) {
       <ScrollRow list>
         {requests.map(request => (
           <li key={request.content.id} className="w-28 shrink-0 @3xl:w-36">
-            <PosterCard content={request.content} width={144} isNew={request.is_unseen} />
+            <PosterCard
+              content={request.content}
+              width={144}
+              isNew={request.is_unseen}
+              actionButton={<PlayOrRequestButton content={request.content} size="poster" />}
+            />
           </li>
         ))}
       </ScrollRow>
@@ -120,15 +128,7 @@ function OnTheWay({
       <ul className="flex flex-col gap-cluster">
         {requests.map(request => (
           <li key={request.content.id} className="flex items-center gap-group">
-            {/* The title's link leads to the same page, for keyboards and screen readers */}
-            <Link
-              {...contentLink(request.content)}
-              tabIndex={-1}
-              aria-hidden="true"
-              className="shrink-0"
-            >
-              <Poster image={request.content.poster} width={80} className="w-20" />
-            </Link>
+            <OnTheWayPoster content={request.content} />
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="flex min-w-0 items-center gap-related">
                 <Link
@@ -154,6 +154,24 @@ function OnTheWay({
         ))}
       </ul>
     </section>
+  );
+}
+
+/** The Content's poster, with Play over it once what the User watches next is in the Library. */
+function OnTheWayPoster({content}: {content: RequestedContent}) {
+  const playOffer = useReadyPlayOffer(content);
+  return (
+    <div className="relative shrink-0">
+      {/* The title's link leads to the same page, for keyboards and screen readers */}
+      <Link {...contentLink(content)} tabIndex={-1} aria-hidden="true">
+        <Poster image={content.poster} width={80} className="w-20" />
+      </Link>
+      {playOffer && (
+        <div className="-translate-1/2 absolute top-1/2 left-1/2">
+          <OfferButton offer={playOffer} size="poster" />
+        </div>
+      )}
+    </div>
   );
 }
 

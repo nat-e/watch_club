@@ -389,7 +389,7 @@ A **Playlist** shared with a **User** since they last left their Playlists.
 - A **User** with View access sees the **Playlist**; with Edit access, they can also **Add to Playlist** and **Remove from Playlist**, whoever added the **Content**
 - Only the owner can **Share Playlist**, rename the **Playlist** or delete it
 - Everyone with **Playlist Access** sees who else has it, and who added each **Content**
-- A **Playlist** shows its **Playlist Items** the last added first
+- A **Playlist** shows its **Playlist Items** the last added first, each with Play, Request, or the **Content Request Status** of the **Content Request** the **User** follows
 - A **Playlist** holds a **Content** at most once: adding it again changes nothing
 - A **Playlist** holds whole **Content** of any **Content Type**, in the **Library** or not: a whole **TV Show**, never a **TV Show Episode**
 - **Add to Playlist** saves the **Content** from its **Metadata Provider** first when nobody opened it yet
@@ -489,6 +489,7 @@ The WatchClub interface where a **User** follows the **Content Requests** they'r
 - Every 30 seconds, WatchClub saves the **Download State** that each **Source** shows of its **Source Requests** that aren't Downloaded or Deleted, of incomplete **Content Requests**. A **Source** that shows nothing, such as when it briefly loses its download client, changes nothing. Once a **Source Request** is Deleted, WatchClub never asks that **Source** for the **Content** again, even if somebody adds it back there. Each check brings in the files the **Source** has of the **Content**: a **Movie**'s or a **Book**'s once Downloaded, a **TV Show**'s episodes at each check until it's Downloaded. The next **Media Import** tries again when that fails
 - A **Content Request** is Completed once a **Source** shows it Downloaded and its **Content** has **Media Files**, and stays Completed. **Content** that comes in another way doesn't complete it
 - A **Content Request** is **Unseen** for a **Request Subscriber** from when they follow it until they open **My Requests**, and again once it's completed, until they open it again. The link to **My Requests** counts the **Unseen** ones. Its other changes of **Content Request Status** don't make it **Unseen**
+- **My Requests** offers Play on the ready ones, and on a **Movie** or a **TV Show** on the way once the **Media** the **User** watches next is in the **Library**
 - A **Completed Content Request**'s **Content Request Status** is Completed. Another's comes from its **Source Request** that got furthest: Importing when it's Downloaded, Downloading, or Failed when it Needs Attention. Without one, or when each is Deleted, it's Not Released before the **Content**'s release date, else Searching for the first 5 minutes of the request, and Not Found after
 - Deleting a **User** keeps their **Content Requests**, and ends their place among the **Request Subscribers**
 - Deleting a **Source** deletes its **Source Requests**
