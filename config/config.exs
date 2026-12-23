@@ -155,7 +155,7 @@ config :esbuild,
 # Configure tailwind (the version is required)
 config :tailwind,
   # renovate: datasource=github-releases depName=tailwindcss packageName=tailwindlabs/tailwindcss extractVersion=^v(?<version>.+)$
-  version: "4.3.3",
+  version: "4.3.5",
   watch_club: [
     args: ~w(
       --input=assets/css/app.css
