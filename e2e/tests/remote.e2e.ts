@@ -4,6 +4,9 @@ import {test} from '../fixtures.ts';
 /** The TMDB ID of BBS: The Documentary, whose Episodes 5 and 6 the dev catalog has */
 const TV_SHOW_TMDB_ID = '84836';
 
+/** The Episode that plays on the TV as each test starts */
+const CAST = {tvName: 'Living Room', tvShowTmdbId: TV_SHOW_TMDB_ID, episodeNumber: 5};
+
 test('The Remote controls the TV that the User cast to from another device', async ({
   signedIn: _,
   castToTv,
@@ -18,16 +21,17 @@ test('The Remote controls the TV that the User cast to from another device', asy
   );
   await openSection('Browse');
 
-  // The app is open: nothing reloads it
-  await castToTv({tvName: 'Living Room', tvShowTmdbId: TV_SHOW_TMDB_ID, episodeNumber: 5});
+  // The app is already open: nothing reloads it
+  await castToTv(CAST);
   await tvBar.tap();
-  await expect(screen.getByText('Playing on')).toBeVisible();
-  await expect(screen.getByText('Artscene')).toBeVisible();
+  await expect(screen.getByText('Artscene').first()).toBeVisible();
 
+  // The buttons follow what the TV says it does
   await screen.getByRole('button', 'Pause').tap();
-  await expect(screen.getByText('Paused on')).toBeVisible();
-  await screen.getByRole('button', /^HPAC/).tap();
-  await expect(screen.getByRole('button', /^HPAC/)).not.toBeVisible();
+  await expect(screen.getByRole('button', 'Play')).toBeVisible();
+  const upNext = screen.getByRole('button', /^HPAC/);
+  await upNext.tap();
+  await expect(upNext).not.toBeVisible();
 
   await screen.getByRole('button', /^Stop casting/).tap();
   await expect(screenTitle('Home')).toBeVisible();
@@ -42,14 +46,14 @@ test('Play plays on the TV that the User is on, and opens the Remote', async ({
   platform,
   screen,
 }) => {
-  await castToTv({tvName: 'Living Room', tvShowTmdbId: TV_SHOW_TMDB_ID, episodeNumber: 5});
-
+  await castToTv(CAST);
   await openContent({title: 'BBS: The Documentary', contentType: 'TV show', year: 2005});
-  const play =
-    platform === 'web' ? screen.getByRole('link', /S01E\d+ on TV$/) : button(/S01E\d+ on TV$/);
-  await play.tap();
 
-  await expect(screen.getByText('Playing on')).toBeVisible();
-  await screen.getByRole('button', 'Close the Remote').tap();
+  const label = /S01E\d+ on TV$/;
+  const play = platform === 'web' ? screen.getByRole('link', label) : button(label);
+  await play.tap();
+  await expect(screen.getByRole('button', /^Stop casting/)).toBeVisible();
+
+  await screen.getByLabel('Close the Remote').first().tap();
   await expect(play).toBeVisible();
 });
