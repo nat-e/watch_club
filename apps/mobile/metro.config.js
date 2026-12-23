@@ -32,8 +32,6 @@ function forwardApi(request, response) {
     },
     answer => {
       response.writeHead(answer.statusCode, answer.headers);
-      // Before the first byte of the answer, as the changes stream can stay silent for 15 seconds
-      response.flushHeaders();
       answer.pipe(response);
     },
   );
