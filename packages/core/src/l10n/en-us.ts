@@ -498,9 +498,13 @@ export default {
     markAsWatched: 'Mark as watched',
     markSeasonAsNotWatched: 'Mark season {{number}} as not watched',
     markSeasonAsWatched: 'Mark season {{number}} as watched',
+    nobodyYet: 'Nobody yet.',
     percentWatched: '{{percent}}% watched',
     read: 'Read',
     watched: 'Watched',
     watching: 'Watching',
+    whoReadIt: 'Who read it',
+    whoWatchedIt: 'Who watched it',
+    you: 'You',
   },
 } as const;

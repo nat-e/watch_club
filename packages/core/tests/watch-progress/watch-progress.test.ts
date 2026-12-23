@@ -5,6 +5,7 @@ import {
   QueryObserver,
 } from '@tanstack/react-query';
 import {
+  type ContentType,
   type ContinueWatchingItem,
   type CurrentUser,
   client,
@@ -12,9 +13,11 @@ import {
   type MediaWatchProgress,
   type WatchedMark,
   type WatchedScope,
+  type Watcher,
 } from '@watchclub/api';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {forgetCurrentUser, setCurrentUser} from '../../src/accounts/current-user';
+import {createI18n} from '../../src/l10n';
 import {createQueryClient} from '../../src/query-client';
 import {
   areEpisodesWatched,
@@ -22,6 +25,8 @@ import {
   hideMutation,
   markWatchedMutation,
   mediaWatchProgressQuery,
+  watcherCard,
+  watchersQuery,
 } from '../../src/watch-progress/watch-progress';
 
 client.setConfig({baseUrl: 'https://watchclub.example.com'});
@@ -129,12 +134,14 @@ describe('markWatchedMutation', () => {
     });
   }
 
-  it('saves the marks of a Content one at a time, then reloads its progress', async () => {
+  it('saves the marks of a Content one at a time, then reloads its progress and its Watchers', async () => {
     const received = receiveMarks();
     const queryClient = createQueryClient();
     await setCurrentUser(queryClient, ALICE);
     const progressKey = mediaWatchProgressQuery('cinder-cove').queryKey;
+    const watchersKey = watchersQuery('cinder-cove').queryKey;
     queryClient.setQueryData(progressKey, {});
+    queryClient.setQueryData(watchersKey, []);
 
     const marks = Promise.all([mark(queryClient, true), mark(queryClient, false)]);
     await vi.waitUntil(() => received.answers.length === 1);
@@ -148,6 +155,7 @@ describe('markWatchedMutation', () => {
     // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
     expect(received.bodies[1]).toEqual({is_watched: false, scope: ALL});
     expect(queryClient.getQueryState(progressKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(watchersKey)?.isInvalidated).toBe(true);
   });
 
   it('fails at once when the device is offline', async () => {
@@ -175,6 +183,52 @@ describe('markWatchedMutation', () => {
     await first;
     await expect(second).rejects.toThrow('signed out');
     expect(received.bodies).toHaveLength(1);
+  });
+});
+
+describe('watcherCard', () => {
+  const Now = Date.parse('2026-12-23T12:00:00Z');
+  const AliceWatched: Watcher = {
+    // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+    user: {id: ALICE.id, username: ALICE.username},
+    is_watched: true,
+    last_watched_at: '2026-12-21T12:00:00Z',
+    // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+  };
+  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+  const ALICE_WATCHING: Watcher = {...AliceWatched, is_watched: false};
+
+  /** Returns how to write a card in the language. */
+  function words(language: 'en-US' | 'fr-FR') {
+    const i18n = createI18n(language, 'test', {'en-US': {}, 'fr-FR': {}});
+    return {t: i18n.getFixedT(language, 'core'), language, now: Now};
+  }
+
+  it('names the User "You", and the others by their Username', () => {
+    expect(watcherCard(AliceWatched, 'movie', ALICE.id, words('en-US'))).toEqual({
+      user: AliceWatched.user,
+      name: 'You',
+      badge: {isWatched: true, label: 'Watched'},
+      lastWatched: '2 days ago',
+    });
+    expect(watcherCard(AliceWatched, 'movie', ALICE.id, words('fr-FR')).name).toBe('Toi');
+    expect(watcherCard(AliceWatched, 'movie', BOB.id, words('en-US')).name).toBe('alice');
+  });
+
+  it('says whether they finished it, or read it for a Book', () => {
+    const label = (watcher: Watcher, contentType: ContentType) =>
+      watcherCard(watcher, contentType, BOB.id, words('en-US')).badge.label;
+
+    expect(label(AliceWatched, 'tv_show')).toBe('Watched');
+    expect(label(ALICE_WATCHING, 'tv_show')).toBe('Watching');
+    expect(label(AliceWatched, 'book')).toBe('Read');
+  });
+
+  it('is "now" when the server\'s clock is ahead of the device\'s', () => {
+    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+    const ahead: Watcher = {...AliceWatched, last_watched_at: '2026-12-23T12:00:02Z'};
+
+    expect(watcherCard(ahead, 'movie', BOB.id, words('en-US')).lastWatched).toBe('now');
   });
 });
 

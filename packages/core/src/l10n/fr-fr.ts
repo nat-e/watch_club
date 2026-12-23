@@ -516,9 +516,13 @@ export default {
     markAsWatched: 'Marquer comme vu',
     markSeasonAsNotWatched: 'Marquer la saison {{number}} comme non vue',
     markSeasonAsWatched: 'Marquer la saison {{number}} comme vue',
+    nobodyYet: "Personne pour l'instant.",
     percentWatched: 'Vu à {{percent}} %',
     read: 'Lu',
     watched: 'Vu',
     watching: 'En cours',
+    whoReadIt: 'Lu par',
+    whoWatchedIt: 'Vu par',
+    you: 'Toi',
   },
 } as const;
