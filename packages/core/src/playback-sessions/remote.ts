@@ -24,6 +24,7 @@ import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useFormatRuntime} from '../contents/content';
 import {episodeCode} from '../contents/episode-code';
+import {partName} from '../playback/player';
 import {mediaSubtitle} from '../playback/titles';
 import {reloadPlaybackSession, tvPlaybackQuery} from './playback-session';
 
@@ -133,7 +134,7 @@ export function useRemote(onFailed: (message: string) => void): Remote | null {
   return {
     tvName: tv.tv_name,
     isPaused: tv.is_paused,
-    titles: playingTitles(tv.content.title, tv, t),
+    titles: playingTitles(tv.content.title, tv, part => partName(part, t)),
     image: tv.image,
     positionSeconds: positionNow(known, tv, now),
     durationSeconds: tv.duration_seconds,
@@ -257,10 +258,10 @@ interface TitledVideo {
 export function playingTitles(
   contentTitle: string,
   {media, parts}: TitledVideo,
-  t: TFunction<'core'>,
+  namePart: (part: PlaybackPart) => string,
 ): PlayingTitles {
   // i18next-instrument-ignore: a separator, the same in every language
-  const oneLine = [contentTitle, mediaSubtitle(media, parts, t)]
+  const oneLine = [contentTitle, mediaSubtitle(media, parts, namePart)]
     .filter(part => part !== null)
     .join(' · ');
   return media.number_in_group === null
@@ -307,12 +308,13 @@ export function useUpNext(onFailed: (message: string) => void): UpNextVideo[] {
     return [];
   }
 
+  const namePart = (part: PlaybackPart) => partName(part, t);
   return upNext.map(item => {
     const isEpisode = item.media.number_in_group !== null;
-    const episode = isEpisode ? mediaSubtitle(item.media, item.parts, t) : null;
+    const episode = isEpisode ? mediaSubtitle(item.media, item.parts, namePart) : null;
     return {
       id: item.media_file_id,
-      title: playingTitles(tv.content.title, item, t).title,
+      title: playingTitles(tv.content.title, item, namePart).title,
       // i18next-instrument-ignore: a separator, the same in every language
       details: [episode, formatRuntime(item.duration_seconds)]
         .filter(part => part !== null)

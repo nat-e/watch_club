@@ -2,19 +2,24 @@
  * The TV's player: plays what the server says with Google's framework (CAF), which draws the titles,
  * the picture and the loading, and reports what it does.
  */
-import type {TrackChoice, TvPlayback, TvReport} from '@watchclub/api';
-import {createI18n} from '@watchclub/core/l10n';
+import type {Locale, PlaybackPart, TrackChoice, TvPlayback, TvReport} from '@watchclub/api';
 import {mediaSubtitle} from '@watchclub/core/playback/titles';
 import type {PlayerManager} from 'chromecast-caf-receiver/cast.framework';
 import type {ErrorEvent, MediaFinishedEvent} from 'chromecast-caf-receiver/cast.framework.events';
 import type {LoadRequestData, Track} from 'chromecast-caf-receiver/cast.framework.messages';
 import type {TvInstruction} from '@/tv/connection';
 
-/** How often the TV says where it is, paused or not */
+/** The time between two reports of the TV's position, paused or not */
 const REPORT_EVERY_MS = 10_000;
 
-/** How far a video can start from where it should, in seconds, before the TV moves it there */
+/** The seconds a video can start away from where it should, before the TV moves it there */
 const START_TOLERANCE_SECONDS = 1;
+
+/**
+ * The word for a Part without a name, before its number. The TV only needs this one, so its code
+ * leaves out the translations of the apps
+ */
+const PART_BY_LOCALE: Record<Locale, string> = {'en-US': 'Part', 'fr-FR': 'Partie'};
 
 /** The TV's player, until `dispose`. */
 export interface TvPlayer {
@@ -22,10 +27,10 @@ export interface TvPlayer {
   dispose: () => void;
 }
 
-/** What the server says to play. */
+/** The server's instruction to play a video. */
 type PlayInstruction = Extract<TvInstruction, {kind: 'state'}>;
 
-/** Where a video plays from, in the Media File. */
+/** The place a video plays from, in the Media File. */
 interface Place {
   positionSeconds: number;
   isPaused: boolean;
@@ -102,6 +107,11 @@ export function createTvPlayer(
     if (video === null || video.status === 'loading' || video.status === 'starting') {
       return video?.start ?? null;
     }
+    return placeInPlayer();
+  }
+
+  /** Returns where CAF is in the video it plays. */
+  function placeInPlayer(): Place {
     return {
       positionSeconds: manager.getCurrentTimeSec(),
       isPaused: manager.getPlayerState() === PlayerState.PAUSED,
@@ -141,19 +151,16 @@ export function createTvPlayer(
    * latter until the server says what plays next, in case the connection is lost.
    */
   function report() {
-    const place = currentPlace();
-    if (video === null || place === null) {
-      return;
-    }
     // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
-    if (video.status === 'ended') {
+    if (video?.status === 'ended') {
       onReport({kind: 'ended', media_file_id: video.mediaFileId});
-    } else if (video.status === 'playing') {
+    } else if (video?.status === 'playing') {
+      const {positionSeconds, isPaused} = placeInPlayer();
       onReport({
         kind: 'position',
         media_file_id: video.mediaFileId,
-        position_seconds: place.positionSeconds,
-        is_paused: place.isPaused,
+        position_seconds: positionSeconds,
+        is_paused: isPaused,
       });
     }
     // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
@@ -246,12 +253,11 @@ function loadRequest(
   start: Place,
 ): LoadRequestData {
   const {messages} = cast.framework;
-  // The TV has no messages of its own
-  const t = createI18n(locale, 'tv', {'en-US': {}, 'fr-FR': {}}).getFixedT(locale, 'core');
+  const namePart = (part: PlaybackPart) => part.name ?? `${PART_BY_LOCALE[locale]} ${part.number}`;
 
   const metadata = new messages.GenericMediaMetadata();
   metadata.title = playback.content.title;
-  metadata.subtitle = mediaSubtitle(playback.media, playback.parts, t) ?? undefined;
+  metadata.subtitle = mediaSubtitle(playback.media, playback.parts, namePart) ?? undefined;
   // The widest, for a TV's screen
   metadata.images = (playback.image ?? []).slice(-1).map(source => new messages.Image(source.url));
 

@@ -5,7 +5,6 @@
 import {hashKey, mutationOptions, type Query} from '@tanstack/react-query';
 import {
   type AudioLanguage,
-  type Locale,
   type TrackLanguage,
   type UserId,
   type UserPreferences,
@@ -98,10 +97,4 @@ export function labelOf<T>(options: ReadonlyArray<PreferenceOption<T>>, value: T
     throw new Error(`no option has the value ${String(value)}`);
   }
   return option.label;
-}
-
-/** Returns the name of each Locale in the app's language, for Users to pick theirs. */
-export function useLocaleNames(): Record<Locale, string> {
-  const {t} = useTranslation('core');
-  return {'en-US': t($ => $.core.settings.englishUs), 'fr-FR': t($ => $.core.settings.french)};
 }

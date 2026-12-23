@@ -1,17 +1,17 @@
 /**
  * The titles of what plays, which the Player, the Remote and the TV show. The TV's code bundles
- * them, so they do without React.
+ * them, so they do without React and i18next: each caller names the Parts.
  */
 import type {PlaybackMedia, PlaybackPart} from '@watchclub/api';
-import type {TFunction} from 'i18next';
 import {episodeCode} from '../contents/episode-code';
 
-/** Returns the names of the Parts a Media File holds, such as "Prelims, Part 2". */
-export function partNames(parts: readonly PlaybackPart[], t: TFunction<'core'>): string {
+/** Returns the names of the Parts a Media File holds, in watching order, such as "Prelims, Part 2". */
+export function partNames(
+  parts: readonly PlaybackPart[],
+  namePart: (part: PlaybackPart) => string,
+): string {
   // i18next-instrument-ignore: a separator, the same in every language
-  return parts
-    .map(part => part.name ?? t($ => $.core.player.part, {number: part.number}))
-    .join(', ');
+  return parts.map(part => namePart(part)).join(', ');
 }
 
 /**
@@ -21,14 +21,14 @@ export function partNames(parts: readonly PlaybackPart[], t: TFunction<'core'>):
 export function mediaSubtitle(
   media: PlaybackMedia,
   partsToName: readonly PlaybackPart[],
-  t: TFunction<'core'>,
+  namePart: (part: PlaybackPart) => string,
 ): string | null {
   const names: string[] = [];
   if (media.number_in_group !== null) {
     names.push(episodeCode(media));
   }
   if (partsToName.length > 0) {
-    names.push(partNames(partsToName, t));
+    names.push(partNames(partsToName, namePart));
   }
   // i18next-instrument-ignore: a separator, the same in every language
   return names.length === 0 ? null : names.join(' · ');

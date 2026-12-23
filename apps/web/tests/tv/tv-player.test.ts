@@ -56,10 +56,15 @@ function fakeManager() {
     pause: vi.fn(),
     audio,
     text,
-    emit: (type: string, event: object = {}) => listeners.get(type)?.(event),
-    addEventListener: (type: string, listener: (event: object) => void) =>
-      listeners.set(type, listener),
-    removeEventListener: (type: string) => listeners.delete(type),
+    emit: (type: string, event: object = {}) => {
+      listeners.get(type)?.(event);
+    },
+    addEventListener: (type: string, listener: (event: object) => void) => {
+      listeners.set(type, listener);
+    },
+    removeEventListener: (type: string) => {
+      listeners.delete(type);
+    },
     getCurrentTimeSec: () => manager.position,
     getPlayerState: () => manager.state,
     getAudioTracksManager: () => ({
@@ -184,6 +189,24 @@ describe('createTvPlayer', () => {
       'https://watchclub.example.com/api/media-files/file/stream/main.m3u8?token=t&for_tv=true',
     );
     expect(media.metadata).toMatchObject({title: 'Friends', subtitle: 'S06E15 · Partie 2'});
+  });
+
+  it('names a Part in English too, and by its own name', () => {
+    player.follow({
+      kind: 'state',
+      // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+      stream_url: '/main.m3u8',
+      locale: 'en-US',
+      playback: {
+        ...PLAYBACK,
+        parts: [
+          {number: 1, name: 'Prelims'},
+          {number: 2, name: null},
+        ],
+      },
+    });
+
+    expect(lastLoad().request.media.metadata.subtitle).toBe('S06E15 · Prelims, Part 2');
   });
 
   it("switches to the server's tracks, Off included, without loading again", async () => {

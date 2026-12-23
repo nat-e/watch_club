@@ -2,12 +2,12 @@
 import type {TvMessage, TvReport} from '@watchclub/api';
 
 /**
- * How long the TV hears nothing, not even a ping, before it counts the connection as lost. Twice the
+ * The time the TV hears nothing, not even a ping, before it counts the connection as lost. Twice the
  * 15 seconds between two pings, so one lost ping doesn't end it.
  */
 const SILENCE_TIMEOUT_MS = 30_000;
 
-/** How long the TV waits before it connects again, after each failure in a row */
+/** The time the TV waits before it connects again, after each failure in a row */
 const RETRY_DELAYS_MS = [1_000, 2_000, 5_000, 15_000, 30_000];
 
 /** A connection to the server, until it says `stop` or `close` ends it. */
@@ -17,7 +17,7 @@ export interface Connection {
   close: () => void;
 }
 
-/** What the server has the TV do. The connection answers its pings by itself. */
+/** An instruction of the server to the TV. The connection answers its pings by itself. */
 export type TvInstruction = Exclude<TvMessage, {kind: 'ping'}>;
 
 /**

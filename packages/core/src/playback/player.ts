@@ -9,6 +9,7 @@ import {
   type Playback,
   type PlaybackEpisode,
   type PlaybackMediaFile,
+  type PlaybackPart,
 } from '@watchclub/api';
 import type {TFunction} from 'i18next';
 import {useCallback, useEffect, useState} from 'react';
@@ -65,14 +66,20 @@ export interface PlaybackStep {
   previous?: PlaybackTarget;
 }
 
+/** Returns the name of a Part in the app's language, such as "Main Card" or "Part 2". */
+export function partName(part: PlaybackPart, t: TFunction<'core'>): string {
+  return part.name ?? t($ => $.core.player.part, {number: part.number});
+}
+
 /**
- * Returns the step the Player is on for a Media: the Media File playing, the line under its title,
- * and the next and previous moves. Returns undefined when the Playback has no Media File.
+ * Returns the step the Player is on for a Media: the Media File playing, the line under its title
+ * (with `namePart` naming a Part in the app's language), and the next and previous moves. Returns
+ * undefined when the Playback has no Media File.
  */
 export function playbackStep(
   playback: Playback,
   pickedMediaFileId: string | null,
-  t: TFunction<'core'>,
+  namePart: (part: PlaybackPart) => string,
 ): PlaybackStep | undefined {
   // Moving between the Media Files starts each from its beginning
   const start = pickedMediaFileId === null ? playback.start : null;
@@ -97,7 +104,7 @@ export function playbackStep(
       return {
         kind: 'mediaFile',
         mediaFileId: file.media_file_id,
-        name: partNames(file.parts, t),
+        name: partNames(file.parts, namePart),
       };
     }
     if (episode !== null) {
@@ -123,7 +130,7 @@ export function playbackStep(
   return {
     mediaFile,
     startAt: start?.position_seconds ?? 0,
-    subtitle: mediaSubtitle(playback.media, partsToName, t),
+    subtitle: mediaSubtitle(playback.media, partsToName, namePart),
     next,
     previous,
   };
@@ -211,7 +218,10 @@ export function usePlayerPlayback(mediaId: string, navigation: PlayerNavigation)
     setPicked({mediaId, mediaFileId: null});
   }
 
-  const step = playback === undefined ? undefined : playbackStep(playback, pickedMediaFileId, t);
+  const step =
+    playback === undefined
+      ? undefined
+      : playbackStep(playback, pickedMediaFileId, part => partName(part, t));
 
   // A move plays another Media File here, and leaves another Media to the app
   const playbackMove = (target?: PlaybackTarget): PlaybackMove | undefined => {

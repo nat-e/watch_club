@@ -8,7 +8,7 @@ import type {CastReceiverContext} from 'chromecast-caf-receiver/cast.framework';
 import {connect} from '@/tv/connection';
 import {createTvPlayer} from '@/tv/tv-player';
 
-/** What the app that casts sends to the page. */
+/** The message that the app that casts sends to the page. */
 interface CastMessage {
   /** The Instance's address, such as `https://watch.example.com` */
   origin: string;

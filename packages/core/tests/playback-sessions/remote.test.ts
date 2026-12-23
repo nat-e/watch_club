@@ -1,5 +1,11 @@
 import {QueryObserver} from '@tanstack/react-query';
-import {client, type PlaybackMedia, type PlaybackSession, type TvPlayback} from '@watchclub/api';
+import {
+  client,
+  type PlaybackMedia,
+  type PlaybackPart,
+  type PlaybackSession,
+  type TvPlayback,
+} from '@watchclub/api';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {createI18n} from '../../src/l10n';
 import {reloadPlaybackSession, tvPlaybackQuery} from '../../src/playback-sessions/playback-session';
@@ -67,10 +73,12 @@ describe('positionNow', () => {
 });
 
 describe('playingTitles', () => {
+  const namePart = (part: PlaybackPart) => part.name ?? `Part ${part.number}`;
+
   it('names an Episode by its title, then its TV Show, number and Parts', () => {
     const parts = [{number: 2, name: null}];
 
-    expect(playingTitles('Friends', {media: EPISODE, parts}, t)).toEqual({
+    expect(playingTitles('Friends', {media: EPISODE, parts}, namePart)).toEqual({
       title: 'The One with the Thumb',
       subtitle: 'Friends · S01E03 · Part 2',
       oneLine: 'Friends · S01E03 · Part 2',
@@ -80,13 +88,13 @@ describe('playingTitles', () => {
   it('names an Episode without a title by its number', () => {
     const media = {...EPISODE, title: null};
 
-    expect(playingTitles('Friends', {media, parts: []}, t).title).toBe('S01E03');
+    expect(playingTitles('Friends', {media, parts: []}, namePart).title).toBe('S01E03');
   });
 
   it('names another Content on one line, with the Parts that several files hold', () => {
     const parts = [{number: 1, name: 'Main Card'}];
 
-    expect(playingTitles('UFC 300', {media: MOVIE, parts}, t)).toEqual({
+    expect(playingTitles('UFC 300', {media: MOVIE, parts}, namePart)).toEqual({
       title: 'UFC 300 · Main Card',
       subtitle: null,
       oneLine: 'UFC 300 · Main Card',

@@ -7,12 +7,11 @@ import {
 } from '@watchclub/core/accounts/passwords';
 import {
   savePreferencesMutation,
-  useLocaleNames,
   useTrackLanguageOptions,
 } from '@watchclub/core/accounts/preferences';
 import {TMDB_LOGO_SVG, TMDB_URL} from '@watchclub/core/contents/tmdb';
 import {useInstanceName} from '@watchclub/core/instance';
-import {LOCALES} from '@watchclub/core/l10n';
+import {LOCALES, useLocaleNames} from '@watchclub/core/l10n';
 import type {ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
