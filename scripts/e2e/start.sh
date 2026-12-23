@@ -27,7 +27,7 @@ sql() {
 pnpm --silent dev on server
 # The seed's Sources and the server's imports need the dev catalog
 pnpm --silent catalog
-process-compose process stop e2e-server >/dev/null 2>&1 || true
+pnpm --silent dev off e2e-server >/dev/null
 
 # The template's comment keeps a hash of the seed and the migrations that filled it, with their names:
 # a migration edited or renamed since would stop the server on a copy
@@ -51,7 +51,7 @@ SQL
   while [[ $(sql --dbname "$database" <<<"SELECT count(*) FROM jobs WHERE state IN ('available', 'executing')") != 0 ]]; do
     sleep 2
   done
-  process-compose process stop e2e-server >/dev/null
+  pnpm --silent dev off e2e-server >/dev/null
   failed_jobs=$(sql --dbname "$database" <<<"SELECT string_agg(DISTINCT kind, ', ') FROM jobs WHERE state = 'failed'")
   if [[ -n $failed_jobs ]]; then
     echo "The import of the dev catalog failed, in the jobs $failed_jobs: see" \

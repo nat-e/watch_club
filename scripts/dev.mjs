@@ -10,7 +10,7 @@ import {parseEnv} from 'node:util';
 const settings = parseEnv(readFileSync('.env', 'utf8'));
 
 /** The components' URLs, by name */
-const COMPONENTS = {
+const COMPONENT_URLS = {
   server: `http://localhost:${settings.PORT}`,
   web: settings.APP_URL,
   expo: `http://localhost:${settings.RCT_METRO_PORT}`,
@@ -20,21 +20,25 @@ const COMPONENTS = {
   'e2e-expo': `http://localhost:${settings.E2E_METRO_PORT}`,
 };
 
-/** process-compose's statuses of what doesn't run: one stopped before it ran stays `Terminating` */
-const OFF_STATUSES = ['Disabled', 'Completed', 'Skipped', 'Terminating'];
+/** process-compose's statuses of what stopped: one stopped before it ran stays `Terminating` */
+const STOPPED_STATUSES = ['Completed', 'Skipped', 'Terminating'];
 
 const [action, ...names] =
   process.argv.length > 2 ? process.argv.slice(2) : ['on', 'server', 'web'];
-const isValid = names.length > 0 && names.every(name => Object.hasOwn(COMPONENTS, name));
+const isValidCommand =
+  ['on', 'off'].includes(action) &&
+  names.length > 0 &&
+  names.every(name => Object.hasOwn(COMPONENT_URLS, name));
 
-if (action === 'on' && isValid) {
-  await turnOn(names);
-} else if (action === 'off' && isValid) {
-  await turnOff(names);
-} else {
+if (!isValidCommand) {
   exitWithError(
-    `Usage: pnpm dev [on|off <component>...]\nComponents: ${Object.keys(COMPONENTS).join(', ')}`,
+    `Usage: pnpm dev [on|off <component>...]\nComponents: ${Object.keys(COMPONENT_URLS).join(', ')}`,
   );
+}
+if (action === 'on') {
+  await turnOn(names);
+} else {
+  await turnOff(names);
 }
 printStates();
 
@@ -42,9 +46,9 @@ printStates();
 async function turnOn(names) {
   execFileSync('pnpm', ['--silent', 'dev:start'], {stdio: 'inherit'});
 
-  const states = readStates();
-  for (const name of names.filter(name => states[name] === 'off')) {
-    processCompose('process', 'start', name);
+  const processes = readProcesses();
+  for (const name of names.filter(name => componentState(processes[name]) === 'off')) {
+    runProcessCompose('process', 'start', name);
   }
 
   for (const name of names) {
@@ -54,14 +58,14 @@ async function turnOn(names) {
 
 /** Waits until the component is ready, or exits when it stopped. */
 async function waitUntilReady(name) {
-  let state = readStates()[name];
-  while (state !== 'on') {
-    const wasOff = state === 'off';
+  let component = readProcesses()[name];
+  while (componentState(component) !== 'on') {
+    const wasStopped = isStopped(component);
     await sleep(1000);
-    state = readStates()[name];
+    component = readProcesses()[name];
 
-    // Off twice in a row, as a code change also stops the server, but only for an instant
-    if (wasOff && state === 'off') {
+    // Stopped twice in a row, as a code change also stops the server, but only for an instant
+    if (wasStopped && isStopped(component)) {
       exitWithError(`${name} stopped: see process-compose process logs ${name}`);
     }
   }
@@ -71,39 +75,53 @@ async function waitUntilReady(name) {
 async function turnOff(names) {
   for (const name of names) {
     // process-compose returns before it stopped, and fails once there's nothing left to stop
-    while (processCompose('process', 'stop', name).status === 0) {
+    while (runProcessCompose('process', 'stop', name).status === 0) {
       await sleep(200);
     }
   }
 }
 
-/** Returns whether each component is `on`, `starting` or `off`: all are when process-compose is. */
-function readStates() {
-  const {status, stdout} = processCompose('process', 'list', '--output', 'json');
+/** Returns process-compose's processes by name: none when it isn't running. */
+function readProcesses() {
+  const {status, stdout} = runProcessCompose('process', 'list', '--output', 'json');
   const processes = status === 0 ? JSON.parse(stdout) : [];
+  return Object.fromEntries(processes.map(component => [component.name, component]));
+}
 
-  const states = Object.fromEntries(Object.keys(COMPONENTS).map(name => [name, 'off']));
-  for (const {name, status, is_ready: readiness} of processes) {
-    if (Object.hasOwn(COMPONENTS, name) && !OFF_STATUSES.includes(status)) {
-      states[name] = readiness === 'Ready' ? 'on' : 'starting';
-    }
+/**
+ * Returns whether a component is `on`, `starting` or `off`, from its process in `readProcesses`. Every
+ * component is `off` when process-compose isn't running.
+ */
+function componentState(component) {
+  if (isStopped(component) || component.status === 'Disabled') {
+    return 'off';
   }
-  return states;
+  return component.is_ready === 'Ready' ? 'on' : 'starting';
+}
+
+/**
+ * Returns whether a component stopped, or process-compose did. A `Disabled` one didn't: once started,
+ * it keeps this status while it waits for the processes it depends on.
+ */
+function isStopped(component) {
+  return !component || STOPPED_STATUSES.includes(component.status);
 }
 
 /** Prints each component's state, with its URL or how to turn it on. */
 function printStates() {
-  for (const [name, state] of Object.entries(readStates())) {
+  const processes = readProcesses();
+  for (const [name, url] of Object.entries(COMPONENT_URLS)) {
+    const state = componentState(processes[name]);
     if (state === 'off' && name.startsWith('e2e-')) {
       continue;
     }
-    const hint = state === 'off' ? `pnpm dev on ${name}` : COMPONENTS[name];
+    const hint = state === 'off' ? `pnpm dev on ${name}` : url;
     console.log(`${name.padEnd(10)}  ${state.padEnd(8)}  ${hint}`);
   }
 }
 
 /** Runs a process-compose command, and returns its exit status and output. */
-function processCompose(...args) {
+function runProcessCompose(...args) {
   return spawnSync('process-compose', args, {encoding: 'utf8'});
 }
 

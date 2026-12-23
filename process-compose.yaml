@@ -1,6 +1,7 @@
 # This worktree's dev processes, which `pnpm dev` turns on and off in the background.
 # `process-compose` controls them and `process-compose attach` shows them: both reach this worktree's
 # through PC_SOCKET_PATH, set in mise.toml. See docs/dev.md.
+# A new component also goes in scripts/dev.mjs, with its URL.
 version: "0.5"
 
 processes:
@@ -104,6 +105,9 @@ processes:
     environment:
       - "PORT=${E2E_PORT}"
       - "WEB_PORT=${E2E_WEB_PORT}"
+    depends_on:
+      generate:
+        condition: process_completed_successfully
     readiness_probe:
       http_get:
         host: localhost
@@ -120,6 +124,9 @@ processes:
     environment:
       - "PORT=${E2E_PORT}"
       - "RCT_METRO_PORT=${E2E_METRO_PORT}"
+    depends_on:
+      generate:
+        condition: process_completed_successfully
     readiness_probe:
       http_get:
         host: localhost
