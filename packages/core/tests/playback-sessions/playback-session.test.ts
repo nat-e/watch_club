@@ -8,7 +8,7 @@ import {client, type PlaybackSession, type TvPlayback} from '@watchclub/api';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {
   playbackSessionQuery,
-  playMediaMutation,
+  playMediaFileMutation,
   reloadPlaybackSession,
   tvPlaybackQuery,
 } from '../../src/playback-sessions/playback-session';
@@ -22,7 +22,7 @@ const ON_ANOTHER_PLAYER: PlaybackSession = {screen_id: 'another-player', tv: nul
 const PLAYING_ON_TV: TvPlayback = {
   tv_name: 'Living Room',
   content: {id: 'content', content_type: 'movie', external_id: '9000003', title: 'The Paper Comet'},
-  media: {id: 'media', title: null, group_number: null, number_in_group: null},
+  media: [{id: 'media', title: null, group_number: null, number_in_group: null}],
   media_file_id: 'file',
   parts: [],
   image: null,
@@ -83,6 +83,12 @@ type Answer = (response: Response) => void;
 let plays: Answer[];
 let reads: Answer[];
 
+/** Answers that the Media File plays on this Screen, without what a Player needs of it. */
+function playedOn(screenId: string): Response {
+  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+  return Response.json({screen_id: screenId});
+}
+
 /** Plays in this Player, which reads the Playback Session until the test ends. */
 function playInThisPlayer() {
   plays = [];
@@ -96,20 +102,20 @@ function playInThisPlayer() {
   );
   const session = new QueryObserver(queryClient, playbackSessionQuery);
   session.subscribe(() => undefined);
-  const play = new MutationObserver(queryClient, playMediaMutation);
+  const play = new MutationObserver(queryClient, playMediaFileMutation);
   // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-  const played = play.mutate({body: {screen_id: 'this-player', media_id: 'media'}});
+  const played = play.mutate({body: {screen_id: 'this-player', media_file_id: 'file'}});
   return {played, readSession: () => session.getCurrentResult().data};
 }
 
-describe('playMediaMutation', () => {
+describe('playMediaFileMutation', () => {
   it('forgets the answers from before the Player played, also the one on its way', async () => {
     queryClient.setQueryData(playbackSessionQuery.queryKey, ON_ANOTHER_PLAYER);
     void queryClient.invalidateQueries();
     const {played, readSession} = playInThisPlayer();
     await vi.waitUntil(() => plays.length === 1 && reads.length === 1);
 
-    plays[0]?.(Response.json({}));
+    plays[0]?.(playedOn('this-player'));
     await played;
     expect(readSession()).toEqual(ON_THIS_PLAYER);
     reads[0]?.(Response.json(ON_ANOTHER_PLAYER));
@@ -127,7 +133,7 @@ describe('playMediaMutation', () => {
     // What the changes stream makes it read
     reads[0]?.(Response.json(ON_ANOTHER_PLAYER));
     await vi.waitUntil(() => readSession() !== undefined);
-    plays[0]?.(Response.json({}));
+    plays[0]?.(playedOn('this-player'));
     await played;
     await vi.waitUntil(() => reads.length === 2);
     reads[1]?.(Response.json(ON_ANOTHER_PLAYER));
@@ -140,7 +146,7 @@ describe('playMediaMutation', () => {
   it('hears that the User played elsewhere during the first read, and never plays again', async () => {
     const {played, readSession} = playInThisPlayer();
     await vi.waitUntil(() => plays.length === 1 && reads.length === 1);
-    plays[0]?.(Response.json({}));
+    plays[0]?.(playedOn('this-player'));
     await played;
     await vi.waitUntil(() => reads.length === 2);
 
@@ -159,7 +165,7 @@ describe('playMediaMutation', () => {
     const {played, readSession} = playInThisPlayer();
     await vi.waitUntil(() => plays.length === 1 && reads.length === 1);
 
-    plays[0]?.(Response.json({screen: 'tv'}));
+    plays[0]?.(playedOn('tv'));
     await vi.waitUntil(() => reads.length === 2);
     reads[0]?.(Response.json(ON_ANOTHER_PLAYER));
     reads[1]?.(Response.json(ON_TV));
@@ -173,9 +179,9 @@ describe('playMediaMutation', () => {
     vi.stubGlobal('fetch', fetch);
     onlineManager.setOnline(false);
 
-    const play = new MutationObserver(queryClient, playMediaMutation);
+    const play = new MutationObserver(queryClient, playMediaFileMutation);
     // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-    const played = play.mutate({body: {screen_id: 'this-player', media_id: 'media'}});
+    const played = play.mutate({body: {screen_id: 'this-player', media_file_id: 'file'}});
 
     await expect(played).rejects.toThrow();
     expect(fetch).toHaveBeenCalledOnce();

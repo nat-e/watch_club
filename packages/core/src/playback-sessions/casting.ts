@@ -171,13 +171,12 @@ async function isPlaybackSessionTaken(screenId: string): Promise<boolean> {
 /** Returns what the API needs to know of a Player that casts to the TV. */
 function playerCast(
   tvName: string,
-  {screenId, mediaId, mediaFileId}: ReadyStream,
+  {screenId, mediaFileId}: ReadyStream,
   {positionSeconds, isPaused, tracks, quality}: PlayerSnapshot,
 ): PlayerCast {
   return {
     // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
     screen_id: screenId,
-    media_id: mediaId,
     media_file_id: mediaFileId,
     tv_name: tvName,
     position_seconds: positionSeconds,

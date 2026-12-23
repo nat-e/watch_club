@@ -14,7 +14,6 @@ client.setConfig({baseUrl: 'https://watchclub.example.com'});
 const STREAM: ReadyStream = {
   status: 'ready',
   url: 'https://watchclub.example.com/api/media-files/file/stream/main.m3u8?token=t',
-  mediaId: 'media',
   mediaFileId: 'file',
   startAt: 0,
   contentId: 'content',
@@ -98,7 +97,6 @@ describe('createCaster', () => {
       {
         // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
         screen_id: 'this-player',
-        media_id: 'media',
         media_file_id: 'file',
         tv_name: 'Living Room',
         position_seconds: 60,

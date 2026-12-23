@@ -28,7 +28,7 @@ const MOVIE: PlaybackMedia = {id: 'media', title: null, group_number: null, numb
 const PLAYING: TvPlayback = {
   tv_name: 'Living Room',
   content: {id: 'content', content_type: 'tv_show', external_id: '9000004', title: 'Corner Booth'},
-  media: EPISODE,
+  media: [EPISODE],
   media_file_id: 'file',
   parts: [],
   image: null,
@@ -107,15 +107,28 @@ describe('playingTitles', () => {
   it('names an Episode by its title, then its TV Show, number and Parts', () => {
     const parts = [{number: 2, name: null}];
 
-    expect(playingTitles('Corner Booth', {media: EPISODE, parts}, numberedPart)).toEqual({
+    expect(playingTitles('Corner Booth', {media: [EPISODE], parts}, numberedPart)).toEqual({
       title: 'The Umbrella',
       subtitle: 'Corner Booth · S01E03 · Part 2',
       oneLine: 'Corner Booth · S01E03 · Part 2',
     });
   });
 
+  it('names both Episodes of a file of two', () => {
+    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+    const next = {...EPISODE, id: 'next', title: 'The Kettle', number_in_group: 4};
+
+    expect(
+      playingTitles('Corner Booth', {media: [EPISODE, next], parts: []}, numberedPart),
+    ).toEqual({
+      title: 'The Umbrella · The Kettle',
+      subtitle: 'Corner Booth · S01E03–E04',
+      oneLine: 'Corner Booth · S01E03–E04',
+    });
+  });
+
   it('names an Episode without a title by its number', () => {
-    const media = {...EPISODE, title: null};
+    const media = [{...EPISODE, title: null}];
 
     expect(playingTitles('Corner Booth', {media, parts: []}, numberedPart).title).toBe('S01E03');
   });
@@ -124,7 +137,7 @@ describe('playingTitles', () => {
     const parts = [{number: 1, name: 'Main Card'}];
 
     expect(
-      playingTitles('Toro Ávila vs Edgar Lindholm', {media: MOVIE, parts}, numberedPart),
+      playingTitles('Toro Ávila vs Edgar Lindholm', {media: [MOVIE], parts}, numberedPart),
     ).toEqual({
       title: 'Toro Ávila vs Edgar Lindholm · Main Card',
       subtitle: null,

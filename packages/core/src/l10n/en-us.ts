@@ -255,6 +255,7 @@ export default {
     auto: 'Auto',
     autoWithHeight: 'Auto ({{height}}p)',
     backHome: 'Back home',
+    chooseVersion: 'Choose a version',
     notFound: "We couldn't find this video.",
     original: 'Original',
     originalWithHeight: 'Original ({{height}}p)',

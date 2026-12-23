@@ -28,6 +28,7 @@
     "./playback/player": "./src/playback/player.ts",
     "./playback/qualities": "./src/playback/qualities.ts",
     "./playback/titles": "./src/playback/titles.ts",
+    "./playback/versions": "./src/playback/versions.ts",
     "./playback-sessions/cast-app": "./src/playback-sessions/cast-app.ts",
     "./playback-sessions/casting": "./src/playback-sessions/casting.ts",
     "./playback-sessions/playback-session": "./src/playback-sessions/playback-session.ts",

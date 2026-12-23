@@ -57,33 +57,33 @@ export async function reloadPlaybackSession(queryClient: QueryClient): Promise<v
 }
 
 /**
- * The mutation that plays a Media in a Player, which takes the Playback Session from the User's
+ * The mutation that plays a Media File in a Player, which takes the Playback Session from the User's
  * other Player.
  */
-export const playMediaMutation = mutationOptions({
+export const playMediaFileMutation = mutationOptions({
   ...playMutation(),
   // Fails at once when the device is offline, rather than play once it's back
   networkMode: 'always',
   // TanStack Query runs it before the mutation succeeds, so the Player never finds an answer from
   // before it played, whether it's in the cache or on its way, and the Remote opens on the TV
-  onSuccess: async ({screen}, {body}, _onMutateResult, {client}) => {
+  onSuccess: async ({screen_id}, {body}, _onMutateResult, {client}) => {
     const {queryKey} = playbackSessionQuery;
     await client.cancelQueries({queryKey});
-    if (screen === 'tv') {
+    if (screen_id !== body.screen_id) {
       await reloadPlaybackSession(client);
       return;
     }
 
     // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-    const inThisPlayer: PlaybackSession = {screen_id: body.screen_id, tv: null};
+    const inThisPlayer: PlaybackSession = {screen_id, tv: null};
     client.setQueryData(queryKey, inThisPlayer);
     // The User may have played elsewhere since, and the changes stream already said so
     void reloadPlaybackSession(client);
   },
 });
 
-/** The state of a Media that a Player plays. */
-export type PlayedMedia =
+/** The state of a Media File that a Player plays. */
+export type PlayedMediaFile =
   | {status: 'loading'}
   | {status: 'failed'; error: unknown}
   | {
@@ -92,41 +92,41 @@ export type PlayedMedia =
       /** The Player's own ID, which it reports the position with */
       screenId: string;
     }
-  /** The User is on a TV, which plays the Media, or that this Player cast to */
+  /** The User is on a TV, which plays the Media File, or that this Player cast to */
   | {status: 'onTv'}
   /** The User played in another Player since, so this one stops */
   | {status: 'playingElsewhere'};
 
 /**
- * Plays the Media in this Player, or on the TV the User is on, and returns what became of it. The
- * Player stays the same Screen for as long as the calling component is mounted, whichever Media it
- * moves to.
+ * Plays the Media File in this Player, or on the TV the User is on, and returns what became of it.
+ * The Player stays the same Screen for as long as the calling component is mounted, whichever Media
+ * File it moves to.
  *
  * Playing takes the Playback Session from the User's other Player. It's then a mutation, sent once
- * for each Media, and never again by itself: a Player that lost the session would take it back when
+ * for each Media File, and never again by itself: a Player that lost the session would take it back when
  * the device wakes up.
  */
-export function usePlayMedia(mediaId: string): PlayedMedia {
+export function usePlayMediaFile(mediaFileId: string): PlayedMediaFile {
   const [screenId] = useState(createScreenId);
-  const {mutate, ...play} = useMutation(playMediaMutation);
+  const {mutate, ...play} = useMutation(playMediaFileMutation);
 
   useEffect(() => {
     // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-    mutate({body: {screen_id: screenId, media_id: mediaId}});
-  }, [mutate, screenId, mediaId]);
+    mutate({body: {screen_id: screenId, media_file_id: mediaFileId}});
+  }, [mutate, screenId, mediaFileId]);
 
-  // Until the effect runs, the mutation still has the answer about the last Media
-  const isAboutThisMedia = play.variables?.body.media_id === mediaId;
-  const hasPlayed = isAboutThisMedia && play.isSuccess;
+  // Until the effect runs, the mutation still has the answer about the last Media File
+  const isAboutThisFile = play.variables?.body.media_file_id === mediaFileId;
+  const hasPlayed = isAboutThisFile && play.isSuccess;
   const {data: session} = useQuery(playbackSessionQuery);
 
-  if (isAboutThisMedia && play.isError) {
+  if (isAboutThisFile && play.isError) {
     return {status: 'failed', error: play.error};
   }
   if (!hasPlayed) {
     return {status: 'loading'};
   }
-  if (play.data.screen === 'tv' || session?.tv) {
+  if (play.data.screen_id !== screenId || session?.tv) {
     return {status: 'onTv'};
   }
   if (session?.screen_id !== screenId) {

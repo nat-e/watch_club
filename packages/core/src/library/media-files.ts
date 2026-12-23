@@ -19,6 +19,7 @@ import {type Search, useSearch, useTypedQuery} from '../contents/search';
 import {formatRelativeTime, type LanguageLabel, languageLabel} from '../l10n';
 import {sourcesQuery} from '../sources/sources';
 import {reloadLibrary} from './browse';
+import {definitionName, eachLanguageOnce, formatSize} from './video-details';
 
 /** The Media Browser's search and filters. An empty one keeps every file. */
 export interface MediaFileFilters {
@@ -178,7 +179,7 @@ export interface MediaFileDetails {
   partNames: string[];
   /** The year its Content came out, or the day a Sports Event takes place */
   date: string | null;
-  /** Its main Video Track's definition: "4K", "1080p", "720p" or "SD" */
+  /** Its Definition: "4K", "1080p", "720p" or "SD", or null for an ebook */
   resolution: string | null;
   /** Its main Video Track's codec, such as `hevc` */
   videoCodec: string | null;
@@ -247,13 +248,13 @@ export function mediaFileDetails(mediaFile: api.MediaFile, language: string): Me
       content?.release_date == null
         ? null
         : releaseText(content.content_type, content.release_date, language),
-    resolution: mainVideoTrack ? resolutionName(mainVideoTrack) : null,
+    resolution: mediaFile.definition === null ? null : definitionName(mediaFile.definition),
     videoCodec: mainVideoTrack?.codec ?? null,
     frameRate: mainVideoTrack?.frame_rate == null ? null : Math.round(mainVideoTrack.frame_rate),
     audioTracks,
     subtitleTracks,
-    audioLanguages: uniqueLanguages(audioTracks.map(track => track.language)),
-    subtitleLanguages: uniqueLanguages(subtitleTracks.map(track => track.language)),
+    audioLanguages: eachLanguageOnce(audioTracks.map(track => track.language)),
+    subtitleLanguages: eachLanguageOnce(subtitleTracks.map(track => track.language)),
     size: formatSize(mediaFile.size, language),
     added: formatRelativeTime(mediaFile.added_at, language),
   };
@@ -270,23 +271,6 @@ function partName(part: api.HeldPart): string | null {
   return part.name;
 }
 
-/**
- * Returns a Video Track's definition, from the size of its pictures: "SD" up to 576p, "720p",
- * "1080p", or "4K" above 1440p.
- */
-function resolutionName({width, height}: api.VideoTrack): string {
-  if (width <= 1024 && height <= 576) {
-    return 'SD';
-  }
-  if (width <= 1280 && height <= 962) {
-    return '720p';
-  }
-  if (width <= 2560 && height <= 1440) {
-    return '1080p';
-  }
-  return '4K';
-}
-
 /** Returns an Audio Track's channels as home cinemas name them, such as "5.1" for 6. */
 function channelsName(channels: number): string {
   switch (channels) {
@@ -297,30 +281,6 @@ function channelsName(channels: number): string {
     default:
       return `${channels}.0`;
   }
-}
-
-/** Returns the languages each once, in order, without the unknown ones. */
-function uniqueLanguages(languages: ReadonlyArray<LanguageLabel | null>): LanguageLabel[] {
-  const names = new Set<string>();
-  return languages.filter((language): language is LanguageLabel => {
-    if (language === null || names.has(language.name)) {
-      return false;
-    }
-    names.add(language.name);
-    return true;
-  });
-}
-
-/** Returns a size in bytes as `language` writes it, in gigabytes or, below one, megabytes. */
-function formatSize(bytes: number, language: string): string {
-  const unit = bytes >= 1e9 ? 'gigabyte' : 'megabyte';
-  const format = new Intl.NumberFormat(language, {
-    style: 'unit',
-    unit,
-    unitDisplay: 'short',
-    maximumFractionDigits: 1,
-  });
-  return format.format(unit === 'gigabyte' ? bytes / 1e9 : bytes / 1e6);
 }
 
 /** The search scope that finds the Content of each Media Type, and that Content's type */

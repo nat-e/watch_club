@@ -25,7 +25,7 @@ import type {TFunction} from 'i18next';
 import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useFormatRuntime} from '../contents/content';
-import {episodeCode} from '../contents/episode-code';
+import {episodeCode, episodesCode} from '../contents/episode-code';
 import {mediaSubtitle} from '../playback/titles';
 import {playbackSessionQuery, reloadPlaybackSession, tvPlaybackQuery} from './playback-session';
 
@@ -58,8 +58,8 @@ export interface Remote {
 /** The titles of what a TV plays. */
 interface PlayingTitles {
   /**
-   * The TV Show Episode's title, or the Content's with its Part, such as "Toro Ávila vs Edgar
-   * Lindholm · Main Card"
+   * The titles of the TV Show Episodes, such as "Make It Pay · FidoNet" for a file of two, or the
+   * Content's with its Part, such as "Toro Ávila vs Edgar Lindholm · Main Card"
    */
   title: string;
   /**
@@ -262,25 +262,28 @@ export function qualityChoices(
   };
 }
 
-/** A video that a Media File holds, as its titles come from it. */
-interface TitledVideo {
-  media: PlaybackMedia;
+/** A Media File, as its titles come from it. */
+interface TitledMediaFile {
+  media: readonly PlaybackMedia[];
   parts: readonly PlaybackPart[];
 }
 
-/** Returns the titles of a video of the Content with this title. */
+/** Returns the titles of a Media File of the Content with this title. */
 export function playingTitles(
   contentTitle: string,
-  {media, parts}: TitledVideo,
+  {media, parts}: TitledMediaFile,
   numberedPart: (number: number) => string,
 ): PlayingTitles {
   // i18next-instrument-ignore: a separator, the same in every language
   const oneLine = [contentTitle, mediaSubtitle(media, parts, numberedPart)]
     .filter(part => part !== null)
     .join(' · ');
-  return media.number_in_group === null
-    ? {title: oneLine, subtitle: null, oneLine}
-    : {title: media.title ?? episodeCode(media), subtitle: oneLine, oneLine};
+  if (episodesCode(media) === null) {
+    return {title: oneLine, subtitle: null, oneLine};
+  }
+  // i18next-instrument-ignore: a separator, the same in every language
+  const title = media.map(episode => episode.title ?? episodeCode(episode)).join(' · ');
+  return {title, subtitle: oneLine, oneLine};
 }
 
 /**
@@ -324,7 +327,7 @@ export function useUpNext(onFailed: (message: string) => void): UpNextVideo[] {
 
   const numberedPart = (number: number) => t($ => $.core.player.part, {number});
   return upNext.map(item => {
-    const isEpisode = item.media.number_in_group !== null;
+    const isEpisode = episodesCode(item.media) !== null;
     const episode = isEpisode ? mediaSubtitle(item.media, item.parts, numberedPart) : null;
     return {
       id: item.media_file_id,
@@ -335,9 +338,8 @@ export function useUpNext(onFailed: (message: string) => void): UpNextVideo[] {
         .join(' · '),
       image: item.image,
       play: () => {
-        const {media, media_file_id} = item;
         // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-        void send({kind: 'play_media_file', media_id: media.id, media_file_id});
+        void send({kind: 'play_media_file', media_file_id: item.media_file_id});
       },
     };
   });
