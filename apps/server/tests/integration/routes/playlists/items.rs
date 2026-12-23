@@ -13,21 +13,27 @@ use crate::support::{self, Client};
 async fn adds_lists_and_removes_contents(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let ada = support::create_user(&db, "ada").await;
-    let amelie =
-        support::create_content(&db, ContentType::Movie, "194", "Amélie", Some("2001-04-25")).await;
+    let adelie = support::create_content(
+        &db,
+        ContentType::Movie,
+        "9000001",
+        "Adélie",
+        Some("2003-10-08"),
+    )
+    .await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&ada).await;
     let created = browser
         .post("/api/playlists", json!({ "name": "Weekend" }))
         .await;
     let id = created.body["id"].as_str().unwrap().to_owned();
-    let item_path = format!("/api/playlists/{id}/items/{amelie}");
+    let item_path = format!("/api/playlists/{id}/items/{adelie}");
 
     let added = browser.put(&item_path, json!(null)).await;
     let added_again = browser.put(&item_path, json!(null)).await;
     let listed = browser.get(&format!("/api/playlists/{id}/items")).await;
     let holding = browser
-        .get(&format!("/api/contents/{amelie}/playlists"))
+        .get(&format!("/api/contents/{adelie}/playlists"))
         .await;
     let removed = browser.delete(&item_path).await;
     let emptied = browser.get(&format!("/api/playlists/{id}/items")).await;
@@ -44,12 +50,12 @@ async fn adds_lists_and_removes_contents(db: PgPool) {
     assert_eq!(
         items[0]["content"],
         json!({
-            "id": amelie,
+            "id": adelie,
             "content_type": "movie",
-            "external_id": "194",
-            "title": "Amélie",
+            "external_id": "9000001",
+            "title": "Adélie",
             "poster": null,
-            "release_date": "2001-04-25",
+            "release_date": "2003-10-08",
         })
     );
     assert_eq!(
@@ -69,7 +75,7 @@ async fn refuses_view_access_strangers_and_unknown_contents(db: PgPool) {
     let ada = support::create_user(&db, "ada").await;
     let remy = support::create_user(&db, "remy").await;
     let eve = support::create_user(&db, "eve").await;
-    let amelie = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
+    let adelie = support::create_content(&db, ContentType::Movie, "9000001", "Adélie", None).await;
     let mut ada_browser = Client::new(&db).await;
     ada_browser.sign_in(&ada).await;
     let mut remy_browser = Client::new(&db).await;
@@ -86,7 +92,7 @@ async fn refuses_view_access_strangers_and_unknown_contents(db: PgPool) {
             json!([{ "user_id": remy.id, "access": "view" }]),
         )
         .await;
-    let item_path = format!("/api/playlists/{id}/items/{amelie}");
+    let item_path = format!("/api/playlists/{id}/items/{adelie}");
     let unknown_content = "01a25e9b-0000-7000-8000-000000000000";
 
     let added_by_viewer = remy_browser.put(&item_path, json!(null)).await;
@@ -126,7 +132,8 @@ async fn refuses_view_access_strangers_and_unknown_contents(db: PgPool) {
 async fn tells_which_search_results_it_holds(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let ada = support::create_user(&db, "ada").await;
-    let matrix = support::create_content(&db, ContentType::Movie, "603", "The Matrix", None).await;
+    let paper_comet =
+        support::create_content(&db, ContentType::Movie, "9000003", "The Paper Comet", None).await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&ada).await;
     let created = browser
@@ -134,12 +141,15 @@ async fn tells_which_search_results_it_holds(db: PgPool) {
         .await;
     let id = created.body["id"].as_str().unwrap().to_owned();
     browser
-        .put(&format!("/api/playlists/{id}/items/{matrix}"), json!(null))
+        .put(
+            &format!("/api/playlists/{id}/items/{paper_comet}"),
+            json!(null),
+        )
         .await;
 
     let held = browser
         .get(&format!(
-            "/api/playlists/{id}/held?ids=movie:603&ids=tv_show:603&ids=book:42"
+            "/api/playlists/{id}/held?ids=movie:9000003&ids=tv_show:603&ids=book:42"
         ))
         .await;
     let none_asked = browser.get(&format!("/api/playlists/{id}/held")).await;
@@ -150,7 +160,7 @@ async fn tells_which_search_results_it_holds(db: PgPool) {
     assert_eq!(held.status, StatusCode::OK, "{held:?}");
     assert_eq!(
         held.body,
-        json!([{ "content_type": "movie", "external_id": "603", "content_id": matrix }])
+        json!([{ "content_type": "movie", "external_id": "9000003", "content_id": paper_comet }])
     );
     assert_eq!(none_asked.body, json!([]));
     assert_eq!(malformed.status, StatusCode::BAD_REQUEST, "{malformed:?}");

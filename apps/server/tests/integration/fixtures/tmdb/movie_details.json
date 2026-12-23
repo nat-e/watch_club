@@ -1,12 +1,12 @@
 {
-  "id": 194,
+  "id": 9000001,
   "original_language": "fr",
   "origin_country": ["FR"],
-  "overview": "At a tiny Parisian café, the adorable yet painfully shy Amélie accidentally discovers a gift for helping others. Soon Amelie is spending her days as a matchmaker, guardian angel, and all-around do-gooder. But when she bumps into a handsome stranger, will she find the courage to become the star of her very own love story?",
-  "poster_path": "/nSxDa3M9aMvGVLoItzWTepQ5h5d.jpg",
-  "backdrop_path": "/6n53UI4mX9QMfe2S0Pgt8mGebY1.jpg",
-  "vote_average": 7.92,
-  "vote_count": 12841,
+  "overview": "On a windswept Breton island, the quiet yet stubborn Adélie Marchand inherits a lighthouse that has been dark for thirty years. Soon Adelie is mending lamps, nets and old quarrels alike. Then a stranger rows ashore in the fog, with a map of an island that nobody else can see.",
+  "poster_path": "/adelie-poster-en.jpg",
+  "backdrop_path": "/adelie-backdrop.jpg",
+  "vote_average": 6.83,
+  "vote_count": 1204,
   "genres": [
     {
       "id": 35,
@@ -27,11 +27,11 @@
       "name": "Germany"
     }
   ],
-  "title": "Amélie",
-  "original_title": "Le Fabuleux Destin d'Amélie Poulain",
-  "release_date": "2001-04-25",
-  "runtime": 122,
-  "imdb_id": "tt0211915",
+  "title": "Adélie",
+  "original_title": "Le Phare d'Adélie Marchand",
+  "release_date": "2003-10-08",
+  "runtime": 104,
+  "imdb_id": "tt99000001",
   "translations": {
     "translations": [
       {
@@ -40,11 +40,11 @@
         "name": "English",
         "english_name": "English",
         "data": {
-          "homepage": "https://www.miramax.com/movie/amelie/",
-          "overview": "At a tiny Parisian café, the adorable yet painfully shy Amélie accidentally discovers a gift for helping others. Soon Amelie is spending her days as a matchmaker, guardian angel, and all-around do-gooder. But when she bumps into a handsome stranger, will she find the courage to become the star of her very own love story?",
-          "runtime": 122,
-          "tagline": "She’ll change your life.",
-          "title": "Amélie"
+          "homepage": "https://www.example.com/movie/adelie/",
+          "overview": "On a windswept Breton island, the quiet yet stubborn Adélie Marchand inherits a lighthouse that has been dark for thirty years. Soon Adelie is mending lamps, nets and old quarrels alike. Then a stranger rows ashore in the fog, with a map of an island that nobody else can see.",
+          "runtime": 104,
+          "tagline": "She’ll leave the light on.",
+          "title": "Adélie"
         }
       },
       {
@@ -53,11 +53,11 @@
         "name": "Deutsch",
         "english_name": "German",
         "data": {
-          "homepage": "http://www.die-fabelhafte-welt-der-amelie.de",
-          "overview": "Im Herzen von Paris arbeitet die schüchterne Amélie als Kellnerin in einem kleinen Straßencafé. Eine Wendung nimmt das vergleichsweise ereignisarme, von kuriosen Alltagsbeobachtungen gewürzte Leben der jungen Frau, als sie eine Schachtel mit Kindheitserinnerungen eines Fremden entdeckt und dem ursprünglichen Besitzer damit große Freude bereitet. Fortan macht es sich Amélie zur Lebensaufgabe, helfend in das Schicksal ihrer Mitmenschen einzugreifen. Nur als es um das eigene Liebesglück geht, scheint ihr Talent zu versagen.",
-          "runtime": 122,
+          "homepage": "http://www.example.com/der-leuchtturm-der-adelie",
+          "overview": "Auf einer bretonischen Insel erbt die stille Adélie einen Leuchtturm, der seit dreißig Jahren dunkel ist. Fortan macht sie es sich zur Aufgabe, die Lampe vor dem Winter wieder anzuzünden.",
+          "runtime": 104,
           "tagline": "",
-          "title": "Die fabelhafte Welt der Amélie"
+          "title": "Der Leuchtturm der Adélie"
         }
       },
       {
@@ -66,10 +66,10 @@
         "name": "Français",
         "english_name": "French",
         "data": {
-          "homepage": "https://www.miramax.com/movie/amelie/",
-          "overview": "Amélie, une jeune serveuse dans un bar de Montmartre, passe son temps à observer les gens et à laisser son imagination divaguer. Elle s'est fixée un but : faire le bien de ceux qui l'entourent. Elle invente alors des stratagèmes pour intervenir incognito dans leur existence. Le chemin d'Amélie est jalonné de rencontres: Georgette, la buraliste hypocondriaque, Lucien, le commis d'épicerie, Madeleine Wallace, la concierge portée sur le porto et les chiens empaillés, ou encore Raymond Dufayel alias « l'homme de verre », son voisin qui ne vit qu'à travers une reproduction d'un tableau de Renoir. Cette quête du bonheur amène Amélie à faire la connaissance de Nino Quincampoix, un étrange « prince charmant ». Celui-ci partage son temps entre un train fantôme et un sex-shop, et cherche à identifier un inconnu dont la photo réapparaît sans cesse dans plusieurs cabines de photomaton.",
-          "runtime": 120,
-          "tagline": "Une personne peut changer votre vie pour toujours.",
+          "homepage": "https://www.example.com/movie/adelie/",
+          "overview": "Adélie, une jeune horlogère, hérite d'un phare éteint depuis trente ans sur une île bretonne. Elle s'est fixé un but : rallumer la lampe avant l'hiver. Le chemin d'Adélie est jalonné de rencontres : Raphaël, son père brouillé avec la mer, Armand Corbel, « l'homme aux cartes », ou encore Tristan Kermarec, un étrange rameur qui cherche une île absente de toutes les cartes.",
+          "runtime": 102,
+          "tagline": "Une lampe suffit à changer la nuit.",
           "title": ""
         }
       },
@@ -79,11 +79,11 @@
         "name": "Français",
         "english_name": "French",
         "data": {
-          "homepage": "https://www.miramax.com/movie/amelie/",
-          "overview": "Amélie, une jeune serveuse dans un bar de Montmartre, passe son temps à observer les gens et à laisser son imagination divaguer. Elle s'est fixé un but : faire le bien de ceux qui l'entourent. Elle invente alors des stratagèmes pour intervenir incognito dans leur existence.",
+          "homepage": "https://www.example.com/movie/adelie/",
+          "overview": "Adélie, une jeune horlogère, hérite d'un phare éteint depuis trente ans sur une île bretonne. Elle s'est fixé un but : rallumer la lampe avant l'hiver.",
           "runtime": 0,
-          "tagline": "Une personne peut changer votre vie pour toujours.",
-          "title": "Le fabuleux destin d'Amélie Poulain"
+          "tagline": "Une lampe suffit à changer la nuit.",
+          "title": "Le phare d'Adélie Marchand"
         }
       }
     ]
@@ -95,7 +95,7 @@
         "height": 3000,
         "iso_3166_1": "US",
         "iso_639_1": "en",
-        "file_path": "/nSxDa3M9aMvGVLoItzWTepQ5h5d.jpg",
+        "file_path": "/adelie-poster-en.jpg",
         "vote_average": 6.722,
         "vote_count": 9,
         "width": 2000
@@ -105,7 +105,7 @@
         "height": 1920,
         "iso_3166_1": "US",
         "iso_639_1": "en",
-        "file_path": "/oTKduWL2tpIKEmkAqF4mFEAWAsv.jpg",
+        "file_path": "/adelie-poster-en-2.jpg",
         "vote_average": 4.884,
         "vote_count": 14,
         "width": 1280
@@ -115,7 +115,7 @@
         "height": 3000,
         "iso_3166_1": "FR",
         "iso_639_1": "fr",
-        "file_path": "/tdXtLG6L1QMwrv0MNdW6B9IwC8B.jpg",
+        "file_path": "/adelie-poster-fr.jpg",
         "vote_average": 8.362,
         "vote_count": 6,
         "width": 2000
@@ -125,7 +125,7 @@
         "height": 3000,
         "iso_3166_1": "FR",
         "iso_639_1": "fr",
-        "file_path": "/7dkCfOJ4rjEZNrNJQReht5od7aW.jpg",
+        "file_path": "/adelie-poster-fr-2.jpg",
         "vote_average": 3.334,
         "vote_count": 2,
         "width": 2000
@@ -135,7 +135,7 @@
         "height": 1920,
         "iso_3166_1": null,
         "iso_639_1": null,
-        "file_path": "/bgWRWA4cSjMrBEGaJSrWxsItsXE.jpg",
+        "file_path": "/adelie-poster-textless.jpg",
         "vote_average": 3.334,
         "vote_count": 1,
         "width": 1280
@@ -147,7 +147,7 @@
         "height": 720,
         "iso_3166_1": "US",
         "iso_639_1": "en",
-        "file_path": "/iC21kBqdxieLEwg10Tlos24S4pe.jpg",
+        "file_path": "/adelie-backdrop-en.jpg",
         "vote_average": 3.334,
         "vote_count": 1,
         "width": 1280
@@ -157,7 +157,7 @@
         "height": 2160,
         "iso_3166_1": null,
         "iso_639_1": null,
-        "file_path": "/6n53UI4mX9QMfe2S0Pgt8mGebY1.jpg",
+        "file_path": "/adelie-backdrop.jpg",
         "vote_average": 6.346,
         "vote_count": 12,
         "width": 3840
@@ -169,62 +169,62 @@
       {
         "iso_639_1": "en",
         "iso_3166_1": "US",
-        "name": "The Wait is Over! It's time to get (re)Acquainted with AMÉLIE. [Subtitled]",
-        "key": "j0aotpJRPgc",
+        "name": "The Light is Back! Meet ADÉLIE again. [Subtitled]",
+        "key": "example-en1",
         "site": "YouTube",
         "size": 1080,
         "type": "Teaser",
         "official": true,
-        "id": "69d0d79c85fd8a43464d29e0",
-        "published_at": "2026-04-03T07:45:02.000Z"
+        "id": "0000000000000002328003e9",
+        "published_at": "2025-10-08T08:00:00.000Z"
       },
       {
         "iso_639_1": "en",
         "iso_3166_1": "US",
-        "name": "AMÉLIE Is Coming Back to The Big Screen on 3 April [Subtitled]",
-        "key": "NkvJh8cpVCE",
+        "name": "ADÉLIE Is Coming Back to The Big Screen [Subtitled]",
+        "key": "example-en2",
         "site": "YouTube",
         "size": 1080,
         "type": "Teaser",
         "official": true,
-        "id": "69b2b94d0f132ad972a76f8d",
-        "published_at": "2026-03-11T11:30:17.000Z"
+        "id": "0000000000000002328003ea",
+        "published_at": "2025-09-10T08:00:00.000Z"
       },
       {
         "iso_639_1": "en",
         "iso_3166_1": "US",
-        "name": "How 'Amélie' Convinced Eva Longoria She Was in Paris!",
-        "key": "LqZ3eW33oRw",
+        "name": "How 'Adélie' Built Its Lighthouse",
+        "key": "example-en3",
         "site": "YouTube",
         "size": 1080,
         "type": "Featurette",
         "official": true,
-        "id": "6a5227ae40554f7ebe595b90",
-        "published_at": "2026-07-01T16:00:15.000Z"
+        "id": "0000000000000002328003eb",
+        "published_at": "2025-11-12T08:00:00.000Z"
       },
       {
         "iso_639_1": "fr",
         "iso_3166_1": "FR",
-        "name": "Bande annonce Le fabuleux destin d'Amélie Poulain",
-        "key": "_cZyjM_R6-E",
+        "name": "Bande annonce Le phare d'Adélie Marchand",
+        "key": "example-fr1",
         "site": "YouTube",
         "size": 480,
         "type": "Trailer",
         "official": false,
-        "id": "63c1a3f3df857c009f44202a",
-        "published_at": "2020-03-28T19:02:51.000Z"
+        "id": "0000000000000002328003ec",
+        "published_at": "2019-02-20T08:00:00.000Z"
       },
       {
         "iso_639_1": "fr",
         "iso_3166_1": "FR",
-        "name": "Le Fabuleux Destin d'Amélie Poulain - Extrait - Le  Train Fantôme",
-        "key": "DRJb84DcRgA",
+        "name": "Le Phare d'Adélie Marchand - Extrait - Le  Rameur",
+        "key": "example-fr2",
         "site": "YouTube",
         "size": 720,
         "type": "Clip",
         "official": false,
-        "id": "5edcfe73b422420022931a2c",
-        "published_at": "2014-10-09T07:25:30.000Z"
+        "id": "0000000000000002328003ed",
+        "published_at": "2013-06-05T08:00:00.000Z"
       }
     ]
   },
@@ -233,92 +233,92 @@
       {
         "adult": false,
         "gender": 1,
-        "id": 2405,
+        "id": 9200001,
         "known_for_department": "Acting",
-        "name": "Audrey Tautou",
-        "original_name": "Audrey Tautou",
-        "popularity": 1.8008,
-        "profile_path": "/d1HVrV8zXy1FJVptmOCkHWG8Jf2.jpg",
-        "cast_id": 4,
-        "character": "Amélie Poulain",
-        "credit_id": "52fe4225c3a36847f800779b",
+        "name": "Inès Caradec",
+        "original_name": "Inès Caradec",
+        "popularity": 2.2,
+        "profile_path": "/person-9200001.jpg",
+        "cast_id": 1,
+        "character": "Adélie Marchand",
+        "credit_id": "0000000000000000008c6181",
         "order": 0
       },
       {
         "adult": false,
         "gender": 2,
-        "id": 2406,
+        "id": 9200002,
         "known_for_department": "Acting",
-        "name": "Mathieu Kassovitz",
-        "original_name": "Mathieu Kassovitz",
-        "popularity": 1.3017,
-        "profile_path": "/3FRBEdKKlxhvPWPt0jzgmSjeHwn.jpg",
-        "cast_id": 28,
-        "character": "Nino Quincampoix",
-        "credit_id": "52fe4225c3a36847f8007805",
+        "name": "Lucas Fontanel",
+        "original_name": "Lucas Fontanel",
+        "popularity": 1.9,
+        "profile_path": "/person-9200002.jpg",
+        "cast_id": 2,
+        "character": "Tristan Kermarec",
+        "credit_id": "0000000000000000008c6182",
         "order": 1
       },
       {
         "adult": false,
         "gender": 2,
-        "id": 2407,
+        "id": 9200003,
         "known_for_department": "Acting",
-        "name": "Rufus",
-        "original_name": "Rufus",
-        "popularity": 0.768,
-        "profile_path": "/aC6rEJrBgCNjeG6vetJPBdgj5h3.jpg",
-        "cast_id": 6,
-        "character": "Raphaël Poulain",
-        "credit_id": "52fe4225c3a36847f800779f",
+        "name": "Bastien",
+        "original_name": "Bastien",
+        "popularity": 1.6,
+        "profile_path": "/person-9200003.jpg",
+        "cast_id": 3,
+        "character": "Raphaël Marchand",
+        "credit_id": "0000000000000000008c6183",
         "order": 2
       },
       {
         "adult": false,
         "gender": 2,
-        "id": 2410,
+        "id": 9200004,
         "known_for_department": "Acting",
-        "name": "Serge Merlin",
-        "original_name": "Serge Merlin",
-        "popularity": 0.5414,
-        "profile_path": "/90Kwb8hfORDXcEeA1lzikAubcQe.jpg",
-        "cast_id": 9,
-        "character": "Raymond Dufayel",
-        "credit_id": "52fe4225c3a36847f80077ab",
+        "name": "Gérard Vasseur",
+        "original_name": "Gérard Vasseur",
+        "popularity": 1.3,
+        "profile_path": "/person-9200004.jpg",
+        "cast_id": 4,
+        "character": "Armand Corbel",
+        "credit_id": "0000000000000000008c6184",
         "order": 3
       }
     ],
     "crew": [
       {
         "adult": false,
-        "gender": 2,
-        "id": 2419,
+        "gender": 1,
+        "id": 9200011,
         "known_for_department": "Directing",
-        "name": "Jean-Pierre Jeunet",
-        "original_name": "Jean-Pierre Jeunet",
-        "popularity": 1.0334,
-        "profile_path": "/4DhPaNaxYnkgxVJHVLyL5gKmKpG.jpg",
-        "credit_id": "52fe4225c3a36847f8007801",
+        "name": "Marie-Claire Delorme",
+        "original_name": "Marie-Claire Delorme",
+        "popularity": 2.2,
+        "profile_path": "/person-9200011.jpg",
+        "credit_id": "0000000000000000008c618b",
         "department": "Directing",
         "job": "Director"
       },
       {
         "adult": false,
         "gender": 2,
-        "id": 2420,
+        "id": 9200012,
         "known_for_department": "Writing",
-        "name": "Guillaume Laurant",
-        "original_name": "Guillaume Laurant",
-        "popularity": 0.3867,
-        "profile_path": "/4l92fKi1WuJmTlS8lrTVVSSK2XG.jpg",
-        "credit_id": "52fe4225c3a36847f80077fb",
+        "name": "Étienne Roussel",
+        "original_name": "Étienne Roussel",
+        "popularity": 1.9,
+        "profile_path": "/person-9200012.jpg",
+        "credit_id": "0000000000000000008c618c",
         "department": "Writing",
         "job": "Dialogue"
       }
     ]
   },
   "external_ids": {
-    "imdb_id": "tt0211915",
-    "wikidata_id": "Q484048",
+    "imdb_id": "tt99000001",
+    "wikidata_id": "Q900000001",
     "facebook_id": null,
     "instagram_id": null,
     "twitter_id": null

@@ -109,7 +109,7 @@ mod run_due_jobs_until_idle {
                     content_type, metadata_provider, external_ids, original_title, genres,
                     metadata_refreshed_at
                 )
-                VALUES ('movie', 'tmdb', '{"tmdb": "194"}', 'Amélie', '{}', now())
+                VALUES ('movie', 'tmdb', '{"tmdb": "9000001"}', 'Adélie', '{}', now())
                 RETURNING id
             )
             INSERT INTO jobs (queue, kind, args, max_attempts)

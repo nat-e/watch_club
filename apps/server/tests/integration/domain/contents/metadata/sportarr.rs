@@ -27,7 +27,7 @@ async fn search_returns_the_events_with_the_querys_words_in_their_title_without_
     let sportarr = FakeSportarr::start().await;
     Mock::given(method("GET"))
         // `%` stands for any text, in place of the spaces and punctuation
-        .and(path("/search/event/Canelo%25%C3%81lvarez%25vs%25Berlanga"))
+        .and(path("/search/event/Toro%25%C3%81vila%25vs%25Lindholm"))
         .respond_with(ResponseTemplate::new(200).set_body_json(fixture("search_events")))
         .expect(1)
         .mount(&sportarr.server)
@@ -35,23 +35,23 @@ async fn search_returns_the_events_with_the_querys_words_in_their_title_without_
 
     let found = sportarr
         .client()
-        .search("Canelo Álvarez vs. Berlanga", NonZeroU32::MIN)
+        .search("Toro Ávila vs. Lindholm", NonZeroU32::MIN)
         .await
         .unwrap();
 
-    // The fixture is sportarr.net's answer to `canelo`
-    assert_eq!(found.results.len(), 18);
+    // The fixture is an answer to `toro`
+    assert_eq!(found.results.len(), 6);
     assert_eq!(
         found.results[3],
         SearchResult {
-            external_content_id: ExternalContentId::SportsEvent(SportarrId::new("ev-575969")),
-            title: "Canelo Álvarez vs Edgar Berlanga".to_owned(),
-            date: Some(date(2024, 9, 15)),
+            external_content_id: ExternalContentId::SportsEvent(SportarrId::new("ev-9000001")),
+            title: "Toro Ávila vs Edgar Lindholm".to_owned(),
+            date: Some(date(2024, 11, 9)),
             overview: None,
             poster: Image::new([ImageSource {
-                url: "https://sportarr.net/static/images/event/58/\
-                      58ab0873-e360-4e8f-b6ea-eed1f9378de4/poster_thesportsdb_b6a5111271d5.jpg\
-                      ?v=g1-b6a5111271d5"
+                url: "https://sportarr.net/static/images/event/00/\
+                      00000000-0000-4000-8000-000000000001/poster_thesportsdb_000000000011.jpg\
+                      ?v=g1-000000000011"
                     .to_owned(),
                 width: 680,
                 height: 1000,
@@ -66,12 +66,12 @@ async fn search_returns_the_events_with_the_querys_words_in_their_title_without_
 async fn search_calls_sportarr_anonymously() {
     let sportarr = FakeSportarr::start().await;
     sportarr
-        .answer("/search/event/canelo", search_answer(&[]))
+        .answer("/search/event/toro", search_answer(&[]))
         .await;
 
     sportarr
         .client()
-        .search("canelo", NonZeroU32::MIN)
+        .search("toro", NonZeroU32::MIN)
         .await
         .unwrap();
 
@@ -112,7 +112,7 @@ async fn search_finds_nothing_on_the_next_pages_without_asking_sportarr() {
 
     let found = sportarr
         .client()
-        .search("canelo", NonZeroU32::new(2).unwrap())
+        .search("toro", NonZeroU32::new(2).unwrap())
         .await
         .unwrap();
 
@@ -137,7 +137,7 @@ async fn search_fails_with_the_status_sportarr_answers() {
 
     let error = sportarr
         .client()
-        .search("canelo", NonZeroU32::MIN)
+        .search("toro", NonZeroU32::MIN)
         .await
         .unwrap_err();
 
@@ -154,29 +154,29 @@ async fn search_fails_with_the_status_sportarr_answers() {
 async fn fetch_sports_event_returns_it_with_its_one_media() {
     let sportarr = FakeSportarr::start().await;
     sportarr
-        .answer("/lookup/event/ev-575969", fixture("event"))
+        .answer("/lookup/event/ev-9000001", fixture("event"))
         .await;
 
     let event = sportarr
         .client()
-        .fetch_sports_event(&SportarrId::new("ev-575969"))
+        .fetch_sports_event(&SportarrId::new("ev-9000001"))
         .await
         .unwrap()
         .unwrap();
 
     assert_eq!(
         event.id,
-        ExternalContentId::SportsEvent(SportarrId::new("ev-575969"))
+        ExternalContentId::SportsEvent(SportarrId::new("ev-9000001"))
     );
-    assert_eq!(event.original_title, "Canelo Álvarez vs Edgar Berlanga");
-    assert_eq!(event.release_date, Some(date(2024, 9, 15)));
+    assert_eq!(event.original_title, "Toro Ávila vs Edgar Lindholm");
+    assert_eq!(event.release_date, Some(date(2024, 11, 9)));
     assert_eq!(event.origin_country.as_deref(), Some("US"));
     assert!(event.texts.overviews.original.is_some());
     assert!(event.texts.posters.original.is_some());
     assert_eq!(
         event.backdrop.unwrap().sources(),
         [ImageSource {
-            url: "https://sportarr.net/static/images/event/58/58ab0873-e360-4e8f-b6ea-eed1f9378de4/backdrop_thesportsdb_3e52cef8a113.jpg?v=g1-3e52cef8a113".to_owned(),
+            url: "https://sportarr.net/static/images/event/00/00000000-0000-4000-8000-000000000001/backdrop_thesportsdb_000000000014.jpg?v=g1-000000000014".to_owned(),
             width: 1280,
             height: 720,
         }]
@@ -189,7 +189,7 @@ async fn fetch_sports_event_returns_it_with_its_one_media() {
     assert_eq!(credits, [(CreditKind::League, "Boxing")]);
     assert_eq!(event.media.len(), 1);
     assert_eq!(event.media[0].media_type, MediaType::SportsEvent);
-    assert_eq!(event.media[0].release_date, Some(date(2024, 9, 15)));
+    assert_eq!(event.media[0].release_date, Some(date(2024, 11, 9)));
 }
 
 #[tokio::test]
@@ -212,7 +212,7 @@ async fn fetch_sports_event_is_none_when_sportarr_doesnt_know_the_id() {
 /// to wait `retry_after` seconds, as past 20 lookups a minute.
 async fn limit_lookups(sportarr: &FakeSportarr, retry_after: &str, times: Option<u64>) {
     let mock = Mock::given(method("GET"))
-        .and(path("/lookup/event/ev-575969"))
+        .and(path("/lookup/event/ev-9000001"))
         .respond_with(ResponseTemplate::new(429).insert_header("Retry-After", retry_after))
         .with_priority(1);
     let mock = match times {
@@ -227,13 +227,13 @@ async fn fetch_sports_event_waits_the_time_sportarr_asks_when_it_limits_lookups(
     let sportarr = FakeSportarr::start().await;
     limit_lookups(&sportarr, "1", Some(1)).await;
     sportarr
-        .answer("/lookup/event/ev-575969", fixture("event"))
+        .answer("/lookup/event/ev-9000001", fixture("event"))
         .await;
 
     let started = Instant::now();
     let event = sportarr
         .client()
-        .fetch_sports_event(&SportarrId::new("ev-575969"))
+        .fetch_sports_event(&SportarrId::new("ev-9000001"))
         .await
         .unwrap();
 
@@ -249,7 +249,7 @@ async fn fetch_sports_event_fails_when_sportarr_still_limits_lookups_after_3_wai
 
     let error = sportarr
         .client()
-        .fetch_sports_event(&SportarrId::new("ev-575969"))
+        .fetch_sports_event(&SportarrId::new("ev-9000001"))
         .await
         .unwrap_err();
 
@@ -265,7 +265,7 @@ async fn fetch_sports_event_fails_at_once_when_sportarr_asks_to_wait_over_a_minu
 
     let error = sportarr
         .client()
-        .fetch_sports_event(&SportarrId::new("ev-575969"))
+        .fetch_sports_event(&SportarrId::new("ev-9000001"))
         .await
         .unwrap_err();
 

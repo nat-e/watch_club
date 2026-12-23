@@ -14,7 +14,7 @@ async fn removes_the_media_file(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let mut browser = support::admin_browser(&db).await;
     let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
-    let media_file_id = support::create_media_file(&db, source_id, "Amélie.mkv").await;
+    let media_file_id = support::create_media_file(&db, source_id, "Adélie.mkv").await;
 
     let response = browser
         .delete(&format!("/api/media-files/{media_file_id}"))
@@ -46,7 +46,7 @@ async fn refuses_users_other_than_the_instance_administrator(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
     let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
-    let media_file_id = support::create_media_file(&db, source_id, "Amélie.mkv").await;
+    let media_file_id = support::create_media_file(&db, source_id, "Adélie.mkv").await;
     let uri = format!("/api/media-files/{media_file_id}");
     let mut browser = Client::new(&db).await;
 

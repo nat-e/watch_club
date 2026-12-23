@@ -46,7 +46,7 @@ async fn search_returns_the_best_matches_and_most_read_books_first_with_their_cr
         .and(path("/graphql"))
         .and(header("authorization", format!("Bearer {TOKEN}")))
         .and(body_partial_json(json!({
-            "variables": {"query": "asterix", "page": 1, "perPage": 20},
+            "variables": {"query": "balthazar", "page": 1, "perPage": 20},
         })))
         .and(body_string_contains(
             "_text_match(buckets: 3):desc,users_count:desc",
@@ -58,36 +58,35 @@ async fn search_returns_the_best_matches_and_most_read_books_first_with_their_cr
 
     let found = hardcover
         .client()
-        .search("asterix", NonZeroU32::MIN)
+        .search("balthazar", NonZeroU32::MIN)
         .await
         .unwrap();
 
-    assert_eq!(found.results.len(), 20);
+    assert_eq!(found.results.len(), 5);
     assert_eq!(
         found.results[1],
         SearchResult {
-            external_content_id: ExternalContentId::Book(HardcoverId::new(474_594)),
-            title: "Asterix and the Golden Sickle".to_owned(),
-            date: Some(date(1961, 1, 1)),
+            external_content_id: ExternalContentId::Book(HardcoverId::new(9_100_002)),
+            title: "Balthazar and the Copper Whisk".to_owned(),
+            date: Some(date(1973, 1, 1)),
             overview: Some(
-                "Getafix has broken his golden sickle, so Asterix and Obelix visit Lutetia to buy \
-                 a new one for him. But the sicklesmith—a cousin of Obelix—has vanished without a \
-                 trace. Where could he have gone? And can Asterix solve the mystery and bring \
-                 Getafix what he needs?"
+                "Every cake in Little Crumb falls flat on the same morning. Balthazar blames the \
+                 weather—his sister blames his whisk—and the two of them set out to beat an egg on \
+                 the highest hill in the county."
                     .to_owned()
             ),
             poster: Image::new([ImageSource {
-                url: "https://assets.hardcover.app/edition/30395784/\
-                      ceee7f04890930494ba86a1e0f009c2ca83ee5dd.jpeg"
+                url: "https://assets.hardcover.app/edition/9120002/\
+                      0000000000000000000000000000000000000002.jpeg"
                     .to_owned(),
                 width: 376,
                 height: 500,
             }]),
             // Without the translators
-            creators: vec!["René Goscinny".to_owned(), "Albert Uderzo".to_owned()],
+            creators: vec!["Rémi Castellane".to_owned(), "Hugo Berthier".to_owned()],
         }
     );
-    // The fixture is the first page of 194 Books
+    // The fixture is the first page of 43 Books, cut to 5 of its 20
     assert_eq!(found.next_page, NonZeroU32::new(2));
 }
 
@@ -108,7 +107,7 @@ async fn search_signs_in_with_the_token_as_hardcover_shows_it() {
     )
     .unwrap();
 
-    client.search("asterix", NonZeroU32::MIN).await.unwrap();
+    client.search("balthazar", NonZeroU32::MIN).await.unwrap();
 }
 
 #[tokio::test]
@@ -136,26 +135,26 @@ async fn search_leaves_out_what_hardcover_lacks() {
 #[tokio::test]
 async fn search_lists_a_creator_once_and_counts_a_contribution_without_a_role() {
     let hardcover = FakeHardcover::start().await;
-    let mut asterix = book(1, "Asterix");
-    asterix["contributions"] = json!([
-        {"author": {"name": "René Goscinny"}, "contribution": null},
-        {"author": {"name": "Albert Uderzo"}, "contribution": "Author"},
-        {"author": {"name": "Albert Uderzo"}, "contribution": "Illustrations"},
-        {"author": {"name": "Anthea Bell"}, "contribution": "Translator"},
+    let mut balthazar = book(1, "Balthazar");
+    balthazar["contributions"] = json!([
+        {"author": {"name": "Rémi Castellane"}, "contribution": null},
+        {"author": {"name": "Hugo Berthier"}, "contribution": "Author"},
+        {"author": {"name": "Hugo Berthier"}, "contribution": "Illustrations"},
+        {"author": {"name": "Clara Whitfield"}, "contribution": "Translator"},
     ]);
     hardcover
-        .answer("SearchBooks", search_page(1, &[asterix]))
+        .answer("SearchBooks", search_page(1, &[balthazar]))
         .await;
 
     let found = hardcover
         .client()
-        .search("asterix", NonZeroU32::MIN)
+        .search("balthazar", NonZeroU32::MIN)
         .await
         .unwrap();
 
     assert_eq!(
         found.results[0].creators,
-        ["René Goscinny", "Albert Uderzo"]
+        ["Rémi Castellane", "Hugo Berthier"]
     );
 }
 
@@ -163,12 +162,14 @@ async fn search_lists_a_creator_once_and_counts_a_contribution_without_a_role() 
 async fn search_has_no_next_page_once_every_book_is_on_a_page() {
     let hardcover = FakeHardcover::start().await;
     hardcover
-        .answer("SearchBooks", search_page(40, &[book(1, "Dune")]))
+        .answer("SearchBooks", search_page(40, &[book(1, "Sandglass")]))
         .await;
     let client = hardcover.client();
 
-    let second = client.search("dune", NonZeroU32::new(2).unwrap()).await;
-    let first = client.search("dune", NonZeroU32::MIN).await;
+    let second = client
+        .search("sandglass", NonZeroU32::new(2).unwrap())
+        .await;
+    let first = client.search("sandglass", NonZeroU32::MIN).await;
 
     assert_eq!(second.unwrap().next_page, None);
     assert_eq!(first.unwrap().next_page, NonZeroU32::new(2));
@@ -189,7 +190,7 @@ async fn search_fails_with_the_errors_hardcover_answers() {
 
     let error = hardcover
         .client()
-        .search("dune", NonZeroU32::MIN)
+        .search("sandglass", NonZeroU32::MIN)
         .await
         .unwrap_err();
 
@@ -212,7 +213,7 @@ async fn search_fails_with_the_status_hardcover_answers() {
 
     let error = hardcover
         .client()
-        .search("dune", NonZeroU32::MIN)
+        .search("sandglass", NonZeroU32::MIN)
         .await
         .unwrap_err();
 
@@ -243,25 +244,20 @@ async fn find_book_by_title_takes_the_first_book_with_the_title_by_one_of_the_au
     Mock::given(method("POST"))
         .and(path("/graphql"))
         .and(body_partial_json(json!({
-            "variables": {"query": "The Hobbit Tolkien, J.R.R.", "page": 1, "perPage": 20},
+            "variables": {"query": "The Tinker Hollis, E.M.W.", "page": 1, "perPage": 20},
         })))
         .respond_with(ResponseTemplate::new(200).set_body_json(search_page(
             4,
             &[
-                book_by(1, "Summary: The Hobbit", &["Book Smart Publishing"], &[]),
-                book_by(
-                    2,
-                    "The Hobbit & The Lord of the Rings",
-                    &["J.R.R. Tolkien"],
-                    &[],
-                ),
+                book_by(1, "Summary: The Tinker", &["Quick Digest Publishing"], &[]),
+                book_by(2, "The Tinker & The Clockwork Sea", &["E.M.W. Hollis"], &[]),
                 book_by(
                     3,
-                    "The Hobbit, or There and Back Again",
-                    &["J.R.R. Tolkien"],
-                    &["Le Hobbit", "The Hobbit"],
+                    "The Tinker, or A Winter's Errand",
+                    &["E.M.W. Hollis"],
+                    &["Le Rétameur", "The Tinker"],
                 ),
-                book_by(4, "The Hobbit", &["Someone Else"], &[]),
+                book_by(4, "The Tinker", &["Someone Else"], &[]),
             ],
         )))
         .expect(1)
@@ -270,7 +266,7 @@ async fn find_book_by_title_takes_the_first_book_with_the_title_by_one_of_the_au
 
     let found = hardcover
         .client()
-        .find_book_by_title("The Hobbit", Some("Tolkien, J.R.R."))
+        .find_book_by_title("The Tinker", Some("Hollis, E.M.W."))
         .await
         .unwrap();
 
@@ -288,7 +284,7 @@ async fn find_book_by_title_ignores_case_accents_and_punctuation() {
                 &[
                     book_by(1, "Emma", &["Jane Austen"], &[]),
                     book_by(2, "Emma", &["Charlotte Brontë"], &[]),
-                    book_by(3, "Mistborn: The Final Empire", &["Brandon Sanderson"], &[]),
+                    book_by(3, "Ashlight: The Silver Road", &["Marcus Thorne"], &[]),
                 ],
             ),
         )
@@ -299,13 +295,13 @@ async fn find_book_by_title_ignores_case_accents_and_punctuation() {
         .find_book_by_title("emma", Some("Charlotte Bronte"))
         .await
         .unwrap();
-    let final_empire = client
-        .find_book_by_title("Mistborn - The Final Empire", Some("Brandon Sanderson"))
+    let silver_road = client
+        .find_book_by_title("Ashlight - The Silver Road", Some("Marcus Thorne"))
         .await
         .unwrap();
 
     assert_eq!(emma, Some(HardcoverId::new(2)));
-    assert_eq!(final_empire, Some(HardcoverId::new(3)));
+    assert_eq!(silver_road, Some(HardcoverId::new(3)));
 }
 
 #[tokio::test]
@@ -317,21 +313,21 @@ async fn find_book_by_title_finds_the_title_and_the_author_in_the_parts_of_a_nam
             search_page(
                 2,
                 &[
-                    book_by(1, "Dune Messiah", &["Frank Herbert"], &[]),
-                    book_by(2, "Dune", &["Frank Herbert"], &[]),
+                    book_by(1, "Sandglass Rising", &["Nora Whitlock"], &[]),
+                    book_by(2, "Sandglass", &["Nora Whitlock"], &[]),
                 ],
             ),
         )
         .await;
     let client = hardcover.client();
 
-    let dune = client
-        .find_book_by_title("Frank Herbert - Dune", None)
+    let sandglass = client
+        .find_book_by_title("Nora Whitlock - Sandglass", None)
         .await
         .unwrap();
-    let without_author = client.find_book_by_title("Dune", None).await.unwrap();
+    let without_author = client.find_book_by_title("Sandglass", None).await.unwrap();
 
-    assert_eq!(dune, Some(HardcoverId::new(2)));
+    assert_eq!(sandglass, Some(HardcoverId::new(2)));
     assert_eq!(without_author, None);
 }
 
@@ -343,17 +339,17 @@ async fn find_book_by_title_searches_without_a_series_number_unless_the_title_is
         &[
             book_by(
                 1,
-                "Mistborn: The Final Empire",
-                &["Brandon Sanderson"],
-                &["The Final Empire"],
+                "Ashlight: The Silver Road",
+                &["Marcus Thorne"],
+                &["The Silver Road"],
             ),
-            book_by(2, "1984", &["George Orwell"], &[]),
+            book_by(2, "1907", &["Edith Hale"], &[]),
         ],
     );
     for query in [
-        "The Final Empire Brandon Sanderson",
-        "George Orwell",
-        "1984 George Orwell",
+        "The Silver Road Marcus Thorne",
+        "Edith Hale",
+        "1907 Edith Hale",
     ] {
         Mock::given(method("POST"))
             .and(path("/graphql"))
@@ -365,22 +361,22 @@ async fn find_book_by_title_searches_without_a_series_number_unless_the_title_is
     }
     let client = hardcover.client();
 
-    let final_empire = client
-        .find_book_by_title("01 - The Final Empire", Some("Brandon Sanderson"))
+    let silver_road = client
+        .find_book_by_title("01 - The Silver Road", Some("Marcus Thorne"))
         .await
         .unwrap();
-    let flat_1984 = client
-        .find_book_by_title("George Orwell - 1984", None)
+    let flat_1907 = client
+        .find_book_by_title("Edith Hale - 1907", None)
         .await
         .unwrap();
-    let foldered_1984 = client
-        .find_book_by_title("1984", Some("George Orwell"))
+    let foldered_1907 = client
+        .find_book_by_title("1907", Some("Edith Hale"))
         .await
         .unwrap();
 
-    assert_eq!(final_empire, Some(HardcoverId::new(1)));
-    assert_eq!(flat_1984, Some(HardcoverId::new(2)));
-    assert_eq!(foldered_1984, Some(HardcoverId::new(2)));
+    assert_eq!(silver_road, Some(HardcoverId::new(1)));
+    assert_eq!(flat_1907, Some(HardcoverId::new(2)));
+    assert_eq!(foldered_1907, Some(HardcoverId::new(2)));
 }
 
 #[tokio::test]
@@ -419,7 +415,7 @@ async fn fetch_book_returns_it_with_its_authors_and_its_ebook() {
     let hardcover = FakeHardcover::start().await;
     Mock::given(method("POST"))
         .and(path("/graphql"))
-        .and(body_partial_json(json!({"variables": {"id": 442_623}})))
+        .and(body_partial_json(json!({"variables": {"id": 9_100_001}})))
         .respond_with(ResponseTemplate::new(200).set_body_json(fixture("book")))
         .expect(1)
         .mount(&hardcover.server)
@@ -427,19 +423,22 @@ async fn fetch_book_returns_it_with_its_authors_and_its_ebook() {
 
     let book = hardcover
         .client()
-        .fetch_book(HardcoverId::new(442_623))
+        .fetch_book(HardcoverId::new(9_100_001))
         .await
         .unwrap()
         .unwrap();
 
-    assert_eq!(book.id, ExternalContentId::Book(HardcoverId::new(442_623)));
-    assert_eq!(book.original_title, "Asterix the Gaul");
-    assert_eq!(book.release_date, Some(date(1961, 9, 1)));
+    assert_eq!(
+        book.id,
+        ExternalContentId::Book(HardcoverId::new(9_100_001))
+    );
+    assert_eq!(book.original_title, "Balthazar the Baker");
+    assert_eq!(book.release_date, Some(date(1972, 10, 4)));
     assert!(book.texts.overviews.original.is_some());
     assert_eq!(
         book.texts.posters.original.unwrap().sources(),
         [ImageSource {
-            url: "https://assets.hardcover.app/edition/17733379/1b12f2204159c59a4c5f644014bc1ada55440d4e.jpeg".to_owned(),
+            url: "https://assets.hardcover.app/edition/9120001/0000000000000000000000000000000000000001.jpeg".to_owned(),
             width: 377,
             height: 500,
         }]
@@ -452,8 +451,8 @@ async fn fetch_book_returns_it_with_its_authors_and_its_ebook() {
     assert_eq!(
         credits,
         [
-            (CreditKind::Author, "René Goscinny", true),
-            (CreditKind::Author, "Albert Uderzo", false),
+            (CreditKind::Author, "Rémi Castellane", true),
+            (CreditKind::Author, "Hugo Berthier", false),
         ]
     );
     let media: Vec<_> = book
@@ -461,7 +460,7 @@ async fn fetch_book_returns_it_with_its_authors_and_its_ebook() {
         .iter()
         .map(|media| (media.media_type, media.release_date))
         .collect();
-    assert_eq!(media, [(MediaType::Ebook, Some(date(1961, 9, 1)))]);
+    assert_eq!(media, [(MediaType::Ebook, Some(date(1972, 10, 4)))]);
 }
 
 #[tokio::test]
@@ -472,12 +471,12 @@ async fn fetch_book_credits_each_person_once_per_role_and_leaves_out_translators
         .answer(
             "Book",
             json!({"data": {"books_by_pk": {
-                "title": "Asterix the Gaul",
+                "title": "Balthazar the Baker",
                 "contributions": [
-                    contribution(1, "René Goscinny", None),
-                    contribution(1, "René Goscinny", Some("Author")),
-                    contribution(2, "Albert Uderzo", Some("Illustrations")),
-                    contribution(3, "Anthea Bell", Some("Translator")),
+                    contribution(1, "Rémi Castellane", None),
+                    contribution(1, "Rémi Castellane", Some("Author")),
+                    contribution(2, "Hugo Berthier", Some("Illustrations")),
+                    contribution(3, "Clara Whitfield", Some("Translator")),
                 ],
             }}}),
         )
@@ -485,7 +484,7 @@ async fn fetch_book_credits_each_person_once_per_role_and_leaves_out_translators
 
     let book = hardcover
         .client()
-        .fetch_book(HardcoverId::new(442_623))
+        .fetch_book(HardcoverId::new(9_100_001))
         .await
         .unwrap()
         .unwrap();
@@ -498,8 +497,8 @@ async fn fetch_book_credits_each_person_once_per_role_and_leaves_out_translators
     assert_eq!(
         credits,
         [
-            (CreditKind::Author, "René Goscinny"),
-            (CreditKind::Illustrator, "Albert Uderzo"),
+            (CreditKind::Author, "Rémi Castellane"),
+            (CreditKind::Illustrator, "Hugo Berthier"),
         ]
     );
 }

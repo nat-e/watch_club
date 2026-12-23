@@ -77,13 +77,13 @@ async fn lists_the_ebooks_of_the_authors_on_the_sources_profile_and_in_its_folde
                 author(1, "Jane Austen", 3),
                 author(2, "Mary Wollstonecraft Shelley", 1),
                 author_elsewhere(3, "Herman Melville", 1, ROOT_FOLDER),
-                author_elsewhere(4, "Frank Herbert", 4, "/audiobooks"),
+                author_elsewhere(4, "Nora Whitlock", 4, "/audiobooks"),
             ],
             vec![
                 book(10, 1, "Pride and Prejudice", Some(194_793)),
                 book(20, 2, "Frankenstein", None),
                 book(30, 3, "Moby Dick", Some(1_788_666)),
-                book(40, 4, "Dune", Some(427_363)),
+                book(40, 4, "Sandglass", Some(9_100_010)),
             ],
             vec![
                 book_file(
@@ -104,7 +104,7 @@ async fn lists_the_ebooks_of_the_authors_on_the_sources_profile_and_in_its_folde
                 ),
                 book_file(20, 2, "Mary Shelley/Frankenstein/Frankenstein.epub"),
                 book_file(30, 3, "Herman Melville/Moby Dick/Moby Dick.epub"),
-                book_file(40, 4, "Frank Herbert/Dune/Dune.epub"),
+                book_file(40, 4, "Nora Whitlock/Sandglass/Sandglass.epub"),
             ],
         )
         .await;
@@ -178,7 +178,7 @@ async fn asks_for_the_files_of_each_author_with_files_and_reads_100_books_per_ca
         author(1, "Jane Austen", 100),
         author(2, "Mary Wollstonecraft Shelley", 100),
         author(3, "Herman Melville", 50),
-        author(4, "Frank Herbert", 0),
+        author(4, "Nora Whitlock", 0),
     ];
     let mut books = Vec::new();
     let mut files = Vec::new();

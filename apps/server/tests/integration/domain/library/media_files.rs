@@ -66,7 +66,7 @@ async fn create_movie(db: &Pool, external_id: u32, title: &str) -> (ContentId, M
         ContentType::Movie,
         &external_id.to_string(),
         title,
-        Some("2001-04-25"),
+        Some("2003-10-08"),
     )
     .await;
     (movie_id, support::media_ids(db, movie_id).await[0])
@@ -80,13 +80,13 @@ async fn create_tv_show(db: &Pool, external_id: u32, title: &str) -> Vec<MediaId
         ContentType::TvShow,
         &external_id.to_string(),
         title,
-        Some("2019-05-06"),
+        Some("2017-03-07"),
     )
     .await;
     support::add_episodes(
         db,
         tv_show_id,
-        &[(1, 1, "1:23:45"), (1, 2, "Please Remain Calm")],
+        &[(1, 1, "2:34:56"), (1, 2, "Keep the Lamps Lit")],
     )
     .await
 }
@@ -138,9 +138,9 @@ mod list {
         let db = watch_club::db::instrument(db);
         let movies = support::create_filesystem_source(&db, MediaType::Movie).await;
         let books = support::create_filesystem_source(&db, MediaType::Ebook).await;
-        support::create_media_file(&db, movies, "Amélie.mkv").await;
+        support::create_media_file(&db, movies, "Adélie.mkv").await;
         support::create_media_file(&db, books, "Frankenstein.epub").await;
-        support::create_media_file(&db, movies, "Brazil.mkv").await;
+        support::create_media_file(&db, movies, "Brambles.mkv").await;
         let oldest_first = MediaFileQuery {
             direction: SortDirection::Ascending,
             ..every_file()
@@ -148,11 +148,11 @@ mod list {
 
         assert_eq!(
             paths(&db, &every_file()).await,
-            ["Brazil.mkv", "Frankenstein.epub", "Amélie.mkv"]
+            ["Brambles.mkv", "Frankenstein.epub", "Adélie.mkv"]
         );
         assert_eq!(
             paths(&db, &oldest_first).await,
-            ["Amélie.mkv", "Frankenstein.epub", "Brazil.mkv"]
+            ["Adélie.mkv", "Frankenstein.epub", "Brambles.mkv"]
         );
     }
 
@@ -160,8 +160,8 @@ mod list {
     async fn lists_each_files_content_parts_and_tracks(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let source_id = support::create_filesystem_source(&db, MediaType::TvShowEpisode).await;
-        let episodes = create_tv_show(&db, 87108, "Chernobyl").await;
-        let path = "Chernobyl/Season 1/Chernobyl S01E01-E02.mkv";
+        let episodes = create_tv_show(&db, 9_000_002, "Cinder Cove").await;
+        let path = "Cinder Cove/Season 1/Cinder Cove S01E01-E02.mkv";
         let media_file_id = support::create_media_file(&db, source_id, path).await;
         support::hold_part(&db, media_file_id, episodes[1], 1).await;
         support::hold_part(&db, media_file_id, episodes[0], 1).await;
@@ -182,7 +182,7 @@ mod list {
             ),
             subtitle_file AS (
                 INSERT INTO subtitle_files (media_file_id, path, size, modified_at, changed_at)
-                VALUES ($1, 'Chernobyl/Season 1/Chernobyl S01E01-E02.fr.srt', 1, now(), now())
+                VALUES ($1, 'Cinder Cove/Season 1/Cinder Cove S01E01-E02.fr.srt', 1, now(), now())
                 RETURNING id
             )
             INSERT INTO text_tracks (
@@ -213,8 +213,8 @@ mod list {
         assert_eq!(media_file.path, path);
         assert_eq!(media_file.duration_seconds, Some(7200.0));
         let content = media_file.content.as_ref().unwrap();
-        assert_eq!(content.title, "Chernobyl");
-        assert_eq!(content.external_content_id.external_id(), "87108");
+        assert_eq!(content.title, "Cinder Cove");
+        assert_eq!(content.external_content_id.external_id(), "9000002");
         assert_eq!(
             media_file.parts,
             [
@@ -222,7 +222,7 @@ mod list {
                     media_id: episodes[0],
                     group_number: Some(1),
                     number_in_group: Some(1),
-                    title: Some("1:23:45".to_owned()),
+                    title: Some("2:34:56".to_owned()),
                     number: 1,
                     name: None,
                 },
@@ -230,7 +230,7 @@ mod list {
                     media_id: episodes[1],
                     group_number: Some(1),
                     number_in_group: Some(2),
-                    title: Some("Please Remain Calm".to_owned()),
+                    title: Some("Keep the Lamps Lit".to_owned()),
                     number: 1,
                     name: None,
                 },
@@ -281,7 +281,7 @@ mod list {
                 (
                     Some("fr"),
                     false,
-                    Some("Chernobyl/Season 1/Chernobyl S01E01-E02.fr.srt")
+                    Some("Cinder Cove/Season 1/Cinder Cove S01E01-E02.fr.srt")
                 ),
             ]
         );
@@ -292,15 +292,15 @@ mod list {
         let db = watch_club::db::instrument(db);
         let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
         for path in [
-            "The Matrix (1999)/The Matrix 1080p.mkv",
-            "1080P/Matrix Reloaded.mkv",
-            "The Matrix (1999)/The Matrix 720p.mkv",
-            "Amélie (2001)/Amélie 1080p.mkv",
+            "The Paper Comet (1998)/The Paper Comet 1080p.mkv",
+            "1080P/Paper Comet Returns.mkv",
+            "The Paper Comet (1998)/The Paper Comet 720p.mkv",
+            "Adélie (2003)/Adélie 1080p.mkv",
         ] {
             support::create_media_file(&db, source_id, path).await;
         }
         let search = MediaFileQuery {
-            search: " matrix  1080P ".to_owned(),
+            search: " comet  1080P ".to_owned(),
             direction: SortDirection::Ascending,
             ..every_file()
         };
@@ -308,8 +308,8 @@ mod list {
         assert_eq!(
             paths(&db, &search).await,
             [
-                "The Matrix (1999)/The Matrix 1080p.mkv",
-                "1080P/Matrix Reloaded.mkv"
+                "The Paper Comet (1998)/The Paper Comet 1080p.mkv",
+                "1080P/Paper Comet Returns.mkv"
             ]
         );
     }
@@ -319,10 +319,10 @@ mod list {
         let db = watch_club::db::instrument(db);
         let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
         for path in [
-            "100% Wolf.mkv",
-            "1000 Wolves.mkv",
-            "Up_2009.mkv",
-            "Up 2009.mkv",
+            "100% Kettle.mkv",
+            "1000 Kettles.mkv",
+            "Ox_2009.mkv",
+            "Ox 2009.mkv",
         ] {
             support::create_media_file(&db, source_id, path).await;
         }
@@ -331,8 +331,8 @@ mod list {
             ..every_file()
         };
 
-        assert_eq!(paths(&db, &search("100%")).await, ["100% Wolf.mkv"]);
-        assert_eq!(paths(&db, &search("up_")).await, ["Up_2009.mkv"]);
+        assert_eq!(paths(&db, &search("100%")).await, ["100% Kettle.mkv"]);
+        assert_eq!(paths(&db, &search("ox_")).await, ["Ox_2009.mkv"]);
     }
 
     #[database_test]
@@ -340,9 +340,9 @@ mod list {
         let db = watch_club::db::instrument(db);
         let radarr = support::create_filesystem_source(&db, MediaType::Movie).await;
         let other = support::create_filesystem_source(&db, MediaType::Movie).await;
-        let (_, amelie) = create_movie(&db, 194, "Amélie").await;
-        let matched = support::create_media_file(&db, radarr, "Amélie.mkv").await;
-        support::hold_part(&db, matched, amelie, 1).await;
+        let (_, adelie) = create_movie(&db, 9_000_001, "Adélie").await;
+        let matched = support::create_media_file(&db, radarr, "Adélie.mkv").await;
+        support::hold_part(&db, matched, adelie, 1).await;
         support::create_media_file(&db, radarr, "Home video.mkv").await;
         support::create_media_file(&db, other, "Other.mkv").await;
         let sources_files = MediaFileQuery {
@@ -357,7 +357,7 @@ mod list {
         let all = page(&db, &sources_files, 1).await;
         let unmatched = page(&db, &sources_unmatched_files, 1).await;
 
-        assert_eq!(paths_of(&all), ["Home video.mkv", "Amélie.mkv"]);
+        assert_eq!(paths_of(&all), ["Home video.mkv", "Adélie.mkv"]);
         assert_eq!((all.total_count, all.unmatched_count), (2, 1));
         assert_eq!(paths_of(&unmatched), ["Home video.mkv"]);
         assert_eq!((unmatched.total_count, unmatched.unmatched_count), (1, 1));
@@ -402,25 +402,25 @@ mod list {
     async fn sorts_by_title_in_the_locale_with_the_unmatched_files_names_then_by_path(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
-        let (amelie_id, amelie) = create_movie(&db, 194, "Amélie").await;
-        let (_, brazil) = create_movie(&db, 68, "Brazil").await;
+        let (adelie_id, adelie) = create_movie(&db, 9_000_001, "Adélie").await;
+        let (_, brambles) = create_movie(&db, 9_000_006, "Brambles").await;
         sqlx::query!(
             r#"
             UPDATE content_localizations
-            SET title = 'Le Fabuleux Destin d''Amélie Poulain'
+            SET title = 'Le Phare d''Adélie Marchand'
             WHERE content_id = $1 AND locale = 'fr-FR'
             "#,
-            amelie_id as ContentId,
+            adelie_id as ContentId,
         )
         .execute(&db)
         .await
         .unwrap();
         for (path, media_id) in [
-            ("b/Amélie 720p.mkv", Some(amelie)),
-            ("Movies/caché.mkv", None),
-            ("a/Amélie 1080p.mkv", Some(amelie)),
-            ("Brazil.mkv", Some(brazil)),
-            ("Zodiac.mkv", None),
+            ("b/Adélie 720p.mkv", Some(adelie)),
+            ("Movies/corvée.mkv", None),
+            ("a/Adélie 1080p.mkv", Some(adelie)),
+            ("Brambles.mkv", Some(brambles)),
+            ("Zephyr Street.mkv", None),
         ] {
             let media_file_id = support::create_media_file(&db, source_id, path).await;
             if let Some(media_id) = media_id {
@@ -444,31 +444,31 @@ mod list {
         assert_eq!(
             paths(&db, &by_title(SortDirection::Ascending)).await,
             [
-                "a/Amélie 1080p.mkv",
-                "b/Amélie 720p.mkv",
-                "Brazil.mkv",
-                "Movies/caché.mkv",
-                "Zodiac.mkv"
+                "a/Adélie 1080p.mkv",
+                "b/Adélie 720p.mkv",
+                "Brambles.mkv",
+                "Movies/corvée.mkv",
+                "Zephyr Street.mkv"
             ]
         );
         assert_eq!(
             paths(&db, &by_title(SortDirection::Descending)).await,
             [
-                "Zodiac.mkv",
-                "Movies/caché.mkv",
-                "Brazil.mkv",
-                "b/Amélie 720p.mkv",
-                "a/Amélie 1080p.mkv"
+                "Zephyr Street.mkv",
+                "Movies/corvée.mkv",
+                "Brambles.mkv",
+                "b/Adélie 720p.mkv",
+                "a/Adélie 1080p.mkv"
             ]
         );
         assert_eq!(
             paths_of(&in_french),
             [
-                "Brazil.mkv",
-                "Movies/caché.mkv",
-                "a/Amélie 1080p.mkv",
-                "b/Amélie 720p.mkv",
-                "Zodiac.mkv"
+                "Brambles.mkv",
+                "Movies/corvée.mkv",
+                "a/Adélie 1080p.mkv",
+                "b/Adélie 720p.mkv",
+                "Zephyr Street.mkv"
             ]
         );
     }
@@ -481,19 +481,19 @@ mod match_by_hand {
     async fn matches_an_unmatched_video_to_a_movie_which_joins_the_library(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
-        let media_file_id = support::create_media_file(&db, source_id, "Amélie.mkv").await;
-        let (amelie_id, amelie) = create_movie(&db, 194, "Amélie").await;
+        let media_file_id = support::create_media_file(&db, source_id, "Adélie.mkv").await;
+        let (adelie_id, adelie) = create_movie(&db, 9_000_001, "Adélie").await;
 
-        match_by_hand(&db, media_file_id, &[amelie]).await.unwrap();
+        match_by_hand(&db, media_file_id, &[adelie]).await.unwrap();
 
-        assert_eq!(held(&db, media_file_id).await, [(amelie, 1)]);
+        assert_eq!(held(&db, media_file_id).await, [(adelie, 1)]);
         let joined_today = sqlx::query_scalar!(
             r#"
             SELECT added_to_library_at > now() - interval '1 minute' AS "joined_today!"
             FROM contents
             WHERE id = $1
             "#,
-            amelie_id as ContentId,
+            adelie_id as ContentId,
         )
         .fetch_one(&db)
         .await
@@ -507,17 +507,17 @@ mod match_by_hand {
         let context = support::app_context(&db).await;
         let user = support::create_user(&db, "ada").await;
         let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
-        let media_file_id = support::create_media_file(&db, source_id, "Amélie.mkv").await;
-        let (amelie_id, amelie) = create_movie(&db, 194, "Amélie").await;
+        let media_file_id = support::create_media_file(&db, source_id, "Adélie.mkv").await;
+        let (adelie_id, adelie) = create_movie(&db, 9_000_001, "Adélie").await;
         let mut changes = Box::pin(context.changes.subscribe(&user));
 
-        media_files::match_by_hand(&context, media_file_id, &BTreeSet::from([amelie]))
+        media_files::match_by_hand(&context, media_file_id, &BTreeSet::from([adelie]))
             .await
             .unwrap();
 
         // Its Play or Request button now offers Play, to every User
         let change = Change::Availability {
-            content_id: amelie_id,
+            content_id: adelie_id,
         };
         assert_eq!(changes.next().await, Some(change));
     }
@@ -528,19 +528,19 @@ mod match_by_hand {
         let context = support::app_context(&db).await;
         let user = support::create_user(&db, "ada").await;
         let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
-        let media_file_id = support::create_media_file(&db, source_id, "Am\u{e9}lie 4K.mkv").await;
-        let (amelie_id, amelie) = create_movie(&db, 194, "Am\u{e9}lie").await;
+        let media_file_id = support::create_media_file(&db, source_id, "Ad\u{e9}lie 4K.mkv").await;
+        let (adelie_id, adelie) = create_movie(&db, 9_000_001, "Ad\u{e9}lie").await;
         // Another file brought it into the Library, so it only gets its date once
-        support::add_to_library(&db, amelie_id).await;
+        support::add_to_library(&db, adelie_id).await;
         let mut changes = Box::pin(context.changes.subscribe(&user));
 
-        media_files::match_by_hand(&context, media_file_id, &BTreeSet::from([amelie]))
+        media_files::match_by_hand(&context, media_file_id, &BTreeSet::from([adelie]))
             .await
             .unwrap();
 
         // What it offers changed all the same: another file plays it now
         let change = Change::Availability {
-            content_id: amelie_id,
+            content_id: adelie_id,
         };
         assert_eq!(changes.next().await, Some(change));
     }
@@ -550,7 +550,7 @@ mod match_by_hand {
         let db = watch_club::db::instrument(db);
         let source_id = support::create_filesystem_source(&db, MediaType::TvShowEpisode).await;
         let media_file_id = support::create_media_file(&db, source_id, "Pilot.mkv").await;
-        let episodes = create_tv_show(&db, 87108, "Chernobyl").await;
+        let episodes = create_tv_show(&db, 9_000_002, "Cinder Cove").await;
 
         match_by_hand(&db, media_file_id, &episodes).await.unwrap();
 
@@ -563,14 +563,16 @@ mod match_by_hand {
     async fn replaces_the_parts_of_a_matched_file_whose_old_content_leaves_browse(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
-        let media_file_id = support::create_media_file(&db, source_id, "Brazil.mkv").await;
-        let (_, amelie) = create_movie(&db, 194, "Amélie").await;
-        let (_, brazil) = create_movie(&db, 68, "Brazil").await;
-        support::hold_part(&db, media_file_id, amelie, 1).await;
+        let media_file_id = support::create_media_file(&db, source_id, "Brambles.mkv").await;
+        let (_, adelie) = create_movie(&db, 9_000_001, "Adélie").await;
+        let (_, brambles) = create_movie(&db, 9_000_006, "Brambles").await;
+        support::hold_part(&db, media_file_id, adelie, 1).await;
 
-        match_by_hand(&db, media_file_id, &[brazil]).await.unwrap();
+        match_by_hand(&db, media_file_id, &[brambles])
+            .await
+            .unwrap();
 
-        assert_eq!(held(&db, media_file_id).await, [(brazil, 1)]);
+        assert_eq!(held(&db, media_file_id).await, [(brambles, 1)]);
         let browse = BrowseQuery {
             content_type: ContentType::Movie,
             genres: Vec::new(),
@@ -587,7 +589,7 @@ mod match_by_hand {
             .iter()
             .map(|content| content.title.as_str())
             .collect();
-        assert_eq!(titles, ["Brazil"]);
+        assert_eq!(titles, ["Brambles"]);
     }
 
     #[database_test]
@@ -596,21 +598,21 @@ mod match_by_hand {
         let context = support::app_context(&db).await;
         let user = support::create_user(&db, "ada").await;
         let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
-        let media_file_id = support::create_media_file(&db, source_id, "Brazil.mkv").await;
-        let (amelie_id, amelie) = create_movie(&db, 194, "Amélie").await;
-        let (brazil_id, brazil) = create_movie(&db, 68, "Brazil").await;
-        let (zodiac_id, _) = create_movie(&db, 1_949, "Zodiac").await;
+        let media_file_id = support::create_media_file(&db, source_id, "Brambles.mkv").await;
+        let (adelie_id, adelie) = create_movie(&db, 9_000_001, "Adélie").await;
+        let (brambles_id, brambles) = create_movie(&db, 9_000_006, "Brambles").await;
+        let (zephyr_street_id, _) = create_movie(&db, 9_000_007, "Zephyr Street").await;
         // The only file the first Movie had, which the match gives to the other one
-        support::hold_part(&db, media_file_id, amelie, 1).await;
+        support::hold_part(&db, media_file_id, adelie, 1).await;
         let changes = Box::pin(context.changes.subscribe(&user));
 
-        media_files::match_by_hand(&context, media_file_id, &BTreeSet::from([brazil]))
+        media_files::match_by_hand(&context, media_file_id, &BTreeSet::from([brambles]))
             .await
             .unwrap();
 
         // A change of our own ends the stream, so a missing one fails rather than waits for it
         let last_change = Change::Availability {
-            content_id: zodiac_id,
+            content_id: zephyr_street_id,
         };
         context.changes.publish(last_change, Audience::Everyone);
         let published: Vec<Change> = changes
@@ -621,10 +623,10 @@ mod match_by_hand {
         // One Movie plays now, the other has no file left: both buttons changed
         assert_eq!(published.len(), 2);
         assert!(published.contains(&Change::Availability {
-            content_id: brazil_id,
+            content_id: brambles_id,
         }));
         assert!(published.contains(&Change::Availability {
-            content_id: amelie_id,
+            content_id: adelie_id,
         }));
     }
 
@@ -632,16 +634,16 @@ mod match_by_hand {
     async fn creates_the_first_part_of_a_sports_event_that_has_none(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let source_id = support::create_filesystem_source(&db, MediaType::SportsEvent).await;
-        let media_file_id = support::create_media_file(&db, source_id, "UFC 300.mkv").await;
-        let ufc_300 = support::create_content(
+        let media_file_id = support::create_media_file(&db, source_id, "ICF 112.mkv").await;
+        let icf_112 = support::create_content(
             &db,
             ContentType::SportsEvent,
-            "ev-369605",
-            "UFC 300",
-            Some("2024-04-13"),
+            "ev-9000002",
+            "ICF 112",
+            Some("2024-05-11"),
         )
         .await;
-        let media_id = support::media_ids(&db, ufc_300).await[0];
+        let media_id = support::media_ids(&db, icf_112).await[0];
 
         match_by_hand(&db, media_file_id, &[media_id])
             .await
@@ -654,9 +656,9 @@ mod match_by_hand {
     async fn leaves_a_file_matched_to_no_media_unmatched(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
-        let media_file_id = support::create_media_file(&db, source_id, "Amélie.mkv").await;
-        let (_, amelie) = create_movie(&db, 194, "Amélie").await;
-        support::hold_part(&db, media_file_id, amelie, 1).await;
+        let media_file_id = support::create_media_file(&db, source_id, "Adélie.mkv").await;
+        let (_, adelie) = create_movie(&db, 9_000_001, "Adélie").await;
+        support::hold_part(&db, media_file_id, adelie, 1).await;
 
         match_by_hand(&db, media_file_id, &[]).await.unwrap();
 
@@ -668,11 +670,11 @@ mod match_by_hand {
         let db = watch_club::db::instrument(db);
         let sonarr = support::create_filesystem_source(&db, MediaType::TvShowEpisode).await;
         let media_file_id = support::create_media_file(&db, sonarr, "Pilot.mkv").await;
-        let episodes = create_tv_show(&db, 87108, "Chernobyl").await;
+        let episodes = create_tv_show(&db, 9_000_002, "Cinder Cove").await;
         support::hold_part(&db, media_file_id, episodes[0], 1).await;
-        let (_, amelie) = create_movie(&db, 194, "Amélie").await;
+        let (_, adelie) = create_movie(&db, 9_000_001, "Adélie").await;
 
-        let error = match_by_hand(&db, media_file_id, &[amelie]).await;
+        let error = match_by_hand(&db, media_file_id, &[adelie]).await;
 
         assert!(matches!(error, Err(MatchByHandError::UnsuitableMedia)));
         assert_eq!(held(&db, media_file_id).await, [(episodes[0], 1)]);
@@ -683,16 +685,16 @@ mod match_by_hand {
         let db = watch_club::db::instrument(db);
         let source_id = support::create_filesystem_source(&db, MediaType::TvShowEpisode).await;
         let media_file_id = support::create_media_file(&db, source_id, "Pilot.mkv").await;
-        let chernobyl = create_tv_show(&db, 87108, "Chernobyl").await;
-        let dark = create_tv_show(&db, 70523, "Dark").await;
+        let cinder_cove = create_tv_show(&db, 9_000_002, "Cinder Cove").await;
+        let driftwood = create_tv_show(&db, 9_000_008, "Driftwood").await;
         let gone = create_tv_show(&db, 1, "Gone").await;
         sqlx::query!("DELETE FROM media WHERE id = $1", gone[0] as MediaId)
             .execute(&db)
             .await
             .unwrap();
 
-        let two_tv_shows = match_by_hand(&db, media_file_id, &[chernobyl[0], dark[0]]).await;
-        let gone_media = match_by_hand(&db, media_file_id, &[chernobyl[0], gone[0]]).await;
+        let two_tv_shows = match_by_hand(&db, media_file_id, &[cinder_cove[0], driftwood[0]]).await;
+        let gone_media = match_by_hand(&db, media_file_id, &[cinder_cove[0], gone[0]]).await;
 
         assert!(matches!(
             two_tv_shows,
@@ -707,9 +709,9 @@ mod match_by_hand {
         let db = watch_club::db::instrument(db);
         let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
         let media_file_id = removed_media_file(&db, source_id).await;
-        let (_, amelie) = create_movie(&db, 194, "Amélie").await;
+        let (_, adelie) = create_movie(&db, 9_000_001, "Adélie").await;
 
-        let error = match_by_hand(&db, media_file_id, &[amelie]).await;
+        let error = match_by_hand(&db, media_file_id, &[adelie]).await;
 
         assert!(matches!(error, Err(MatchByHandError::MediaFileNotFound)));
     }
@@ -719,15 +721,15 @@ mod match_by_hand {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "remy").await;
         let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
-        let media_file_id = support::create_media_file(&db, source_id, "Amélie.mkv").await;
-        let (amelie_id, amelie) = create_movie(&db, 194, "Amélie").await;
-        requests::request_content(&support::app_context(&db).await, user.id, amelie_id)
+        let media_file_id = support::create_media_file(&db, source_id, "Adélie.mkv").await;
+        let (adelie_id, adelie) = create_movie(&db, 9_000_001, "Adélie").await;
+        requests::request_content(&support::app_context(&db).await, user.id, adelie_id)
             .await
             .unwrap();
         // A Source downloaded it, and its file came in Unmatched
-        support::finish_download(&db, amelie_id).await;
+        support::finish_download(&db, adelie_id).await;
 
-        match_by_hand(&db, media_file_id, &[amelie]).await.unwrap();
+        match_by_hand(&db, media_file_id, &[adelie]).await.unwrap();
         requests::sync_content_requests_with_sources(&support::app_context(&db).await)
             .await
             .unwrap();
@@ -746,15 +748,15 @@ mod delete_media_file {
     async fn removes_the_media_file_with_its_tracks_but_not_its_parts(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
-        let media_file_id = support::create_media_file(&db, source_id, "Amélie.mkv").await;
-        let kept = support::create_media_file(&db, source_id, "Brazil.mkv").await;
-        let (_, amelie) = create_movie(&db, 194, "Amélie").await;
-        support::hold_part(&db, media_file_id, amelie, 1).await;
+        let media_file_id = support::create_media_file(&db, source_id, "Adélie.mkv").await;
+        let kept = support::create_media_file(&db, source_id, "Brambles.mkv").await;
+        let (_, adelie) = create_movie(&db, 9_000_001, "Adélie").await;
+        support::hold_part(&db, media_file_id, adelie, 1).await;
         sqlx::query!(
             r#"
             WITH subtitle_file AS (
                 INSERT INTO subtitle_files (media_file_id, path, size, modified_at, changed_at)
-                VALUES ($1, 'Amélie.fr.srt', 1, now(), now())
+                VALUES ($1, 'Adélie.fr.srt', 1, now(), now())
             )
             INSERT INTO audio_tracks (
                 media_file_id, stream_index, codec, is_default, is_commentary,
@@ -817,9 +819,9 @@ mod delete_media_file {
         let context = support::app_context(&db).await;
         let user = support::create_user(&db, "ada").await;
         let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
-        let media_file_id = support::create_media_file(&db, source_id, "Am\u{e9}lie.mkv").await;
-        let (amelie_id, amelie) = create_movie(&db, 194, "Am\u{e9}lie").await;
-        support::hold_part(&db, media_file_id, amelie, 1).await;
+        let media_file_id = support::create_media_file(&db, source_id, "Ad\u{e9}lie.mkv").await;
+        let (adelie_id, adelie) = create_movie(&db, 9_000_001, "Ad\u{e9}lie").await;
+        support::hold_part(&db, media_file_id, adelie, 1).await;
         let mut changes = Box::pin(context.changes.subscribe(&user));
 
         media_files::delete_media_file(&context, media_file_id)
@@ -828,7 +830,7 @@ mod delete_media_file {
 
         // The Movie has no file left: its Play or Request button offers Request once more
         let change = Change::Availability {
-            content_id: amelie_id,
+            content_id: adelie_id,
         };
         assert_eq!(changes.next().await, Some(change));
     }
@@ -839,11 +841,11 @@ mod delete_media_file {
         let context = support::app_context(&db).await;
         let user = support::create_user(&db, "ada").await;
         let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
-        let removed = support::create_media_file(&db, source_id, "Am\u{e9}lie.mkv").await;
-        let kept = support::create_media_file(&db, source_id, "Am\u{e9}lie 4K.mkv").await;
-        let (amelie_id, amelie) = create_movie(&db, 194, "Am\u{e9}lie").await;
-        support::hold_part(&db, removed, amelie, 1).await;
-        support::hold_part(&db, kept, amelie, 1).await;
+        let removed = support::create_media_file(&db, source_id, "Ad\u{e9}lie.mkv").await;
+        let kept = support::create_media_file(&db, source_id, "Ad\u{e9}lie 4K.mkv").await;
+        let (adelie_id, adelie) = create_movie(&db, 9_000_001, "Ad\u{e9}lie").await;
+        support::hold_part(&db, removed, adelie, 1).await;
+        support::hold_part(&db, kept, adelie, 1).await;
         let mut changes = Box::pin(context.changes.subscribe(&user));
 
         media_files::delete_media_file(&context, removed)
@@ -852,7 +854,7 @@ mod delete_media_file {
 
         // The Movie keeps a file, but the apps reload what it offers all the same
         let change = Change::Availability {
-            content_id: amelie_id,
+            content_id: adelie_id,
         };
         assert_eq!(changes.next().await, Some(change));
     }

@@ -38,8 +38,8 @@ async fn connect(db: &Pool, source_id: SourceId) -> ServarrApp {
     .unwrap()
 }
 
-/// Amélie's TMDB ID
-const TMDB_ID: u32 = 194;
+/// Adélie's TMDB ID
+const TMDB_ID: u32 = 9_000_001;
 
 /// Radarr's ID of the Movie
 const MOVIE_ID: i32 = 7;
@@ -52,7 +52,7 @@ async fn request_movie(db: &Pool, source_id: SourceId) -> anyhow::Result<Servarr
         .await
         .request_download(
             &ExternalContentId::Movie(TmdbId::new(TMDB_ID)),
-            "Le Fabuleux Destin d'Amélie Poulain",
+            "Le Phare d'Adélie Marchand",
         )
         .await
 }
@@ -114,7 +114,7 @@ mod request_movie {
             radarr.received_bodies("POST", "/api/v3/movie").await,
             [json!({
                 "tmdbId": TMDB_ID,
-                "title": "Le Fabuleux Destin d'Amélie Poulain",
+                "title": "Le Phare d'Adélie Marchand",
                 "qualityProfileId": 4,
                 "rootFolderPath": ROOT_FOLDER,
                 "minimumAvailability": "announced",
@@ -186,9 +186,9 @@ mod check_radarrs_downloads {
             .answer_movie(fake_servarr::movie(
                 MOVIE_ID,
                 TMDB_ID,
-                "Amélie",
-                2001,
-                "Amélie (2001)/Amélie (2001).mkv",
+                "Adélie",
+                2003,
+                "Adélie (2003)/Adélie (2003).mkv",
             ))
             .await;
 
@@ -198,7 +198,7 @@ mod check_radarrs_downloads {
             downloads.states,
             states([(MOVIE_ID, DownloadState::Downloaded)])
         );
-        assert_eq!(paths(&downloads), ["Amélie (2001)/Amélie (2001).mkv"]);
+        assert_eq!(paths(&downloads), ["Adélie (2003)/Adélie (2003).mkv"]);
         assert_eq!(
             radarr
                 .received_queries("GET", "/api/v3/queue/details")
@@ -620,26 +620,26 @@ mod check_chaptarrs_downloads {
     }
 }
 
-/// Chernobyl's TMDB ID
-const CHERNOBYL_TMDB_ID: u32 = 87108;
+/// Cinder Cove's TMDB ID
+const CINDER_COVE_TMDB_ID: u32 = 9_000_002;
 
-/// Sonarr's ID of Chernobyl
+/// Sonarr's ID of Cinder Cove
 const SERIES_ID: i32 = 3;
 
-/// Asks the Sonarr Source with this ID to download Chernobyl.
-async fn request_chernobyl(db: &Pool, source_id: SourceId) -> anyhow::Result<ServarrItemId> {
+/// Asks the Sonarr Source with this ID to download Cinder Cove.
+async fn request_cinder_cove(db: &Pool, source_id: SourceId) -> anyhow::Result<ServarrItemId> {
     connect(db, source_id)
         .await
         .request_download(
-            &ExternalContentId::TvShow(TmdbId::new(CHERNOBYL_TMDB_ID)),
-            "Chernobyl",
+            &ExternalContentId::TvShow(TmdbId::new(CINDER_COVE_TMDB_ID)),
+            "Cinder Cove",
         )
         .await
 }
 
 mod request_tv_show {
     use super::*;
-    use crate::support::fake_servarr::CHERNOBYL_TVDB_ID;
+    use crate::support::fake_servarr::CINDER_COVE_TVDB_ID;
 
     #[database_test]
     async fn adds_the_whole_series_in_the_sources_profile_and_folder_and_searches_for_it(
@@ -648,17 +648,17 @@ mod request_tv_show {
         let db = watch_club::db::instrument(db);
         let sonarr = FakeServarr::sonarr().await;
         let source_id = support::create_app_source(&db, &sonarr).await;
-        sonarr.answer_series_lookup(CHERNOBYL_TMDB_ID, None).await;
+        sonarr.answer_series_lookup(CINDER_COVE_TMDB_ID, None).await;
         sonarr.accept_new_series(SERIES_ID).await;
 
-        let item_id = request_chernobyl(&db, source_id).await.unwrap();
+        let item_id = request_cinder_cove(&db, source_id).await.unwrap();
 
         assert_eq!(item_id, ServarrItemId::new(SERIES_ID));
         assert_eq!(
             sonarr.received_bodies("POST", "/api/v3/series").await,
             [json!({
-                "tvdbId": CHERNOBYL_TVDB_ID,
-                "title": "Chernobyl",
+                "tvdbId": CINDER_COVE_TVDB_ID,
+                "title": "Cinder Cove",
                 "qualityProfileId": 4,
                 "rootFolderPath": ROOT_FOLDER,
                 "monitored": true,
@@ -675,10 +675,10 @@ mod request_tv_show {
         let sonarr = FakeServarr::sonarr().await;
         let source_id = support::create_app_source(&db, &sonarr).await;
         sonarr
-            .answer_series_lookup(CHERNOBYL_TMDB_ID, Some(SERIES_ID))
+            .answer_series_lookup(CINDER_COVE_TMDB_ID, Some(SERIES_ID))
             .await;
 
-        let item_id = request_chernobyl(&db, source_id).await.unwrap();
+        let item_id = request_cinder_cove(&db, source_id).await.unwrap();
 
         assert_eq!(item_id, ServarrItemId::new(SERIES_ID));
         let calls = sonarr.server.received_requests().await.unwrap();
@@ -694,10 +694,10 @@ mod request_tv_show {
         let sonarr = FakeServarr::sonarr().await;
         let source_id = support::create_app_source(&db, &sonarr).await;
         sonarr
-            .answer_series_lookup_with(CHERNOBYL_TMDB_ID, vec![])
+            .answer_series_lookup_with(CINDER_COVE_TMDB_ID, vec![])
             .await;
 
-        let result = request_chernobyl(&db, source_id).await;
+        let result = request_cinder_cove(&db, source_id).await;
 
         assert!(result.is_err(), "{result:?}");
     }
@@ -707,10 +707,10 @@ mod check_sonarrs_downloads {
     use super::*;
     use crate::support::fake_servarr::{episode, episode_id, episode_queue_entry, series};
 
-    /// Has the Sonarr show Chernobyl, with these episodes.
-    async fn answer_chernobyl(sonarr: &FakeServarr, episodes: Vec<serde_json::Value>) {
+    /// Has the Sonarr show Cinder Cove, with these episodes.
+    async fn answer_cinder_cove(sonarr: &FakeServarr, episodes: Vec<serde_json::Value>) {
         sonarr
-            .answer_one_series(series(SERIES_ID, CHERNOBYL_TMDB_ID, "Chernobyl"))
+            .answer_one_series(series(SERIES_ID, CINDER_COVE_TMDB_ID, "Cinder Cove"))
             .await;
         sonarr.answer_episodes(SERIES_ID, episodes).await;
     }
@@ -722,14 +722,14 @@ mod check_sonarrs_downloads {
         let db = watch_club::db::instrument(db);
         let sonarr = FakeServarr::sonarr().await;
         let source_id = support::create_app_source(&db, &sonarr).await;
-        let mut unmonitored = episode(1, 3, "Open Wide, O Earth", None);
+        let mut unmonitored = episode(1, 3, "Rise Early, O Tide", None);
         unmonitored["monitored"] = json!(false);
-        answer_chernobyl(
+        answer_cinder_cove(
             &sonarr,
             vec![
                 episode(0, 1, "Behind the Scenes", None),
-                episode(1, 1, "1:23:45", Some("Chernobyl/S01E01.mkv")),
-                episode(1, 2, "Please Remain Calm", Some("Chernobyl/S01E02.mkv")),
+                episode(1, 1, "2:34:56", Some("Cinder Cove/S01E01.mkv")),
+                episode(1, 2, "Keep the Lamps Lit", Some("Cinder Cove/S01E02.mkv")),
                 unmonitored,
             ],
         )
@@ -743,7 +743,7 @@ mod check_sonarrs_downloads {
         );
         assert_eq!(
             paths(&downloads),
-            ["Chernobyl/S01E01.mkv", "Chernobyl/S01E02.mkv"]
+            ["Cinder Cove/S01E01.mkv", "Cinder Cove/S01E02.mkv"]
         );
         assert_eq!(
             sonarr
@@ -759,10 +759,17 @@ mod check_sonarrs_downloads {
         let sonarr = FakeServarr::sonarr().await;
         let source_id = support::create_app_source(&db, &sonarr).await;
         let mut episodes: Vec<_> = (1..=4)
-            .map(|number| episode(1, number, "", Some(&format!("Chernobyl/S01E0{number}.mkv"))))
+            .map(|number| {
+                episode(
+                    1,
+                    number,
+                    "",
+                    Some(&format!("Cinder Cove/S01E0{number}.mkv")),
+                )
+            })
             .collect();
         episodes.extend((5..=10).map(|number| episode(1, number, "", None)));
-        answer_chernobyl(&sonarr, episodes).await;
+        answer_cinder_cove(&sonarr, episodes).await;
         // A season pack, half done, which Sonarr shows once per episode, and a stuck download of
         // one of them
         sonarr
@@ -792,13 +799,13 @@ mod check_sonarrs_downloads {
         let db = watch_club::db::instrument(db);
         let sonarr = FakeServarr::sonarr().await;
         let source_id = support::create_app_source(&db, &sonarr).await;
-        let mut elsewhere = series(SERIES_ID, CHERNOBYL_TMDB_ID, "Chernobyl");
+        let mut elsewhere = series(SERIES_ID, CINDER_COVE_TMDB_ID, "Cinder Cove");
         elsewhere["qualityProfileId"] = json!(1);
         sonarr.answer_one_series(elsewhere).await;
         sonarr
             .answer_episodes(
                 SERIES_ID,
-                vec![episode(1, 1, "1:23:45", Some("Chernobyl/S01E01.mkv"))],
+                vec![episode(1, 1, "2:34:56", Some("Cinder Cove/S01E01.mkv"))],
             )
             .await;
 

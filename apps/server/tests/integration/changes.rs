@@ -18,20 +18,20 @@ async fn reads_the_changes_for_everyone_and_for_the_user(db: PgPool) {
     let context = support::app_context(&db).await;
     let ada = support::create_user(&db, "ada").await;
     let grace = support::create_user(&db, "grace").await;
-    let amelie = availability(&db, "194", "Amélie").await;
-    let chernobyl = availability(&db, "87108", "Chernobyl").await;
+    let adelie = availability(&db, "9000001", "Adélie").await;
+    let cinder_cove = availability(&db, "9000002", "Cinder Cove").await;
     let mut stream = Box::pin(context.changes.subscribe(&ada));
 
-    context.changes.publish(amelie, Audience::User(grace.id));
+    context.changes.publish(adelie, Audience::User(grace.id));
     context
         .changes
-        .publish(amelie, Audience::InstanceAdministrator);
-    context.changes.publish(amelie, Audience::User(ada.id));
-    context.changes.publish(chernobyl, Audience::Everyone);
+        .publish(adelie, Audience::InstanceAdministrator);
+    context.changes.publish(adelie, Audience::User(ada.id));
+    context.changes.publish(cinder_cove, Audience::Everyone);
 
     // The changes for the other User and for the Instance Administrator are left out
-    assert_eq!(stream.next().await, Some(amelie));
-    assert_eq!(stream.next().await, Some(chernobyl));
+    assert_eq!(stream.next().await, Some(adelie));
+    assert_eq!(stream.next().await, Some(cinder_cove));
 }
 
 #[database_test]
@@ -39,14 +39,14 @@ async fn reads_the_changes_for_the_instance_administrator(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let context = support::app_context(&db).await;
     let administrator = support::create_instance_administrator(&db).await;
-    let amelie = availability(&db, "194", "Amélie").await;
+    let adelie = availability(&db, "9000001", "Adélie").await;
     let mut stream = Box::pin(context.changes.subscribe(&administrator));
 
     context
         .changes
-        .publish(amelie, Audience::InstanceAdministrator);
+        .publish(adelie, Audience::InstanceAdministrator);
 
-    assert_eq!(stream.next().await, Some(amelie));
+    assert_eq!(stream.next().await, Some(adelie));
 }
 
 #[database_test]
@@ -54,13 +54,13 @@ async fn ends_the_stream_that_fell_behind(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let context = support::app_context(&db).await;
     let ada = support::create_user(&db, "ada").await;
-    let amelie = availability(&db, "194", "Amélie").await;
+    let adelie = availability(&db, "9000001", "Adélie").await;
     let mut stream: BoxStream<Change> = Box::pin(context.changes.subscribe(&ada));
 
     // More changes than a stream can fall behind by: its app can only catch up by reloading what
     // it shows
     for _ in 0..1_000 {
-        context.changes.publish(amelie, Audience::Everyone);
+        context.changes.publish(adelie, Audience::Everyone);
     }
 
     assert_eq!(stream.next().await, None);

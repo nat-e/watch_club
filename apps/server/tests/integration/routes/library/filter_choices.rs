@@ -10,20 +10,26 @@ use crate::support::{self, Client};
 async fn returns_the_choices_of_the_content_types_filters(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let amelie =
-        support::create_content(&db, ContentType::Movie, "194", "Amélie", Some("2001-04-25")).await;
+    let adelie = support::create_content(
+        &db,
+        ContentType::Movie,
+        "9000001",
+        "Adélie",
+        Some("2003-10-08"),
+    )
+    .await;
     sqlx::query!(
         r#"
         UPDATE contents
         SET genres = '{comedy,romance}', original_language = 'fr'
         WHERE id = $1
         "#,
-        amelie as ContentId,
+        adelie as ContentId,
     )
     .execute(&db)
     .await
     .unwrap();
-    support::add_to_library(&db, amelie).await;
+    support::add_to_library(&db, adelie).await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 

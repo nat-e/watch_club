@@ -21,9 +21,9 @@ use crate::support;
 
 mod continue_watching;
 
-/// Saves Chernobyl, a TV Show without Episodes, and returns its ID.
-async fn create_chernobyl(db: &Pool) -> ContentId {
-    support::create_content(db, ContentType::TvShow, "87108", "Chernobyl", None).await
+/// Saves Cinder Cove, a TV Show without Episodes, and returns its ID.
+async fn create_cinder_cove(db: &Pool) -> ContentId {
+    support::create_content(db, ContentType::TvShow, "9000002", "Cinder Cove", None).await
 }
 
 /// Returns the User's progress in the Content.
@@ -82,13 +82,14 @@ mod mark {
         let db = watch_club::db::instrument(db);
         let ada = support::create_user(&db, "ada").await;
         let grace = support::create_user(&db, "grace").await;
-        let amelie = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
+        let adelie =
+            support::create_content(&db, ContentType::Movie, "9000001", "Adélie", None).await;
 
-        mark(&db, &ada, amelie, WatchedScope::All, true).await;
-        let for_ada = progress(&db, &ada, amelie).await.status;
-        let for_grace = progress(&db, &grace, amelie).await.status;
-        mark(&db, &ada, amelie, WatchedScope::All, false).await;
-        let once_unmarked = progress(&db, &ada, amelie).await.status;
+        mark(&db, &ada, adelie, WatchedScope::All, true).await;
+        let for_ada = progress(&db, &ada, adelie).await.status;
+        let for_grace = progress(&db, &grace, adelie).await.status;
+        mark(&db, &ada, adelie, WatchedScope::All, false).await;
+        let once_unmarked = progress(&db, &ada, adelie).await.status;
 
         assert_eq!(for_ada, WatchStatus::Watched);
         assert_eq!(for_grace, WatchStatus::NotStarted);
@@ -99,14 +100,15 @@ mod mark {
     async fn marks_a_movie_that_comes_out_later(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let ada = support::create_user(&db, "ada").await;
-        let amelie = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
-        let media_id = support::media_ids(&db, amelie).await[0];
+        let adelie =
+            support::create_content(&db, ContentType::Movie, "9000001", "Adélie", None).await;
+        let media_id = support::media_ids(&db, adelie).await[0];
         support::set_release_date(&db, media_id, &days_from_today(1)).await;
 
-        mark(&db, &ada, amelie, WatchedScope::Media { media_id }, true).await;
+        mark(&db, &ada, adelie, WatchedScope::Media { media_id }, true).await;
 
         assert_eq!(
-            progress(&db, &ada, amelie).await.status,
+            progress(&db, &ada, adelie).await.status,
             WatchStatus::Watched
         );
     }
@@ -115,8 +117,8 @@ mod mark {
     async fn leaves_out_the_episodes_that_arent_released(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let ada = support::create_user(&db, "ada").await;
-        let chernobyl = create_chernobyl(&db).await;
-        let episodes = support::add_released_season(&db, chernobyl, 4).await;
+        let cinder_cove = create_cinder_cove(&db).await;
+        let episodes = support::add_released_season(&db, cinder_cove, 4).await;
         support::set_release_date(&db, episodes[1], &days_from_today(0)).await;
         support::set_release_date(&db, episodes[2], &days_from_today(1)).await;
         sqlx::query!(
@@ -134,19 +136,19 @@ mod mark {
                 media_id: episodes[2],
             },
         ] {
-            mark(&db, &ada, chernobyl, scope, true).await;
+            mark(&db, &ada, cinder_cove, scope, true).await;
         }
 
-        assert_eq!(watched_media(&db, &ada, chernobyl).await, episodes[..2]);
+        assert_eq!(watched_media(&db, &ada, cinder_cove).await, episodes[..2]);
         assert_eq!(
-            progress(&db, &ada, chernobyl).await.status,
+            progress(&db, &ada, cinder_cove).await.status,
             WatchStatus::Watched
         );
 
         // Then the next one comes out
         support::set_release_date(&db, episodes[2], &days_from_today(0)).await;
         assert_eq!(
-            progress(&db, &ada, chernobyl).await.status,
+            progress(&db, &ada, cinder_cove).await.status,
             WatchStatus::InProgress
         );
     }
@@ -155,10 +157,10 @@ mod mark {
     async fn marks_one_season(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let ada = support::create_user(&db, "ada").await;
-        let tv_show = create_chernobyl(&db).await;
+        let tv_show = create_cinder_cove(&db).await;
         let first_season = support::add_released_season(&db, tv_show, 2).await;
         let second_season = support::add_episodes(&db, tv_show, &[(2, 1, "Next")]).await;
-        support::set_release_date(&db, second_season[0], "2020-05-06").await;
+        support::set_release_date(&db, second_season[0], "2018-03-07").await;
         let scope = WatchedScope::Group { group_number: 1 };
 
         mark(&db, &ada, tv_show, scope, true).await;
@@ -175,29 +177,29 @@ mod mark {
     async fn clears_every_episode_even_one_no_longer_released(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let ada = support::create_user(&db, "ada").await;
-        let chernobyl = create_chernobyl(&db).await;
-        let episodes = support::add_released_season(&db, chernobyl, 2).await;
-        mark(&db, &ada, chernobyl, WatchedScope::All, true).await;
+        let cinder_cove = create_cinder_cove(&db).await;
+        let episodes = support::add_released_season(&db, cinder_cove, 2).await;
+        mark(&db, &ada, cinder_cove, WatchedScope::All, true).await;
         // A refresh can move a release date
         support::set_release_date(&db, episodes[1], &days_from_today(7)).await;
 
-        mark(&db, &ada, chernobyl, WatchedScope::All, false).await;
+        mark(&db, &ada, cinder_cove, WatchedScope::All, false).await;
 
-        assert_eq!(watched_media(&db, &ada, chernobyl).await, []);
+        assert_eq!(watched_media(&db, &ada, cinder_cove).await, []);
     }
 
     #[database_test]
     async fn never_watches_a_tv_show_without_a_released_episode(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let ada = support::create_user(&db, "ada").await;
-        let chernobyl = create_chernobyl(&db).await;
-        let without_episodes = progress(&db, &ada, chernobyl).await;
-        let episodes = support::add_episodes(&db, chernobyl, &[(1, 1, "1:23:45")]).await;
+        let cinder_cove = create_cinder_cove(&db).await;
+        let without_episodes = progress(&db, &ada, cinder_cove).await;
+        let episodes = support::add_episodes(&db, cinder_cove, &[(1, 1, "2:34:56")]).await;
 
-        mark(&db, &ada, chernobyl, WatchedScope::All, true).await;
-        let with_an_unreleased_episode = progress(&db, &ada, chernobyl).await;
+        mark(&db, &ada, cinder_cove, WatchedScope::All, true).await;
+        let with_an_unreleased_episode = progress(&db, &ada, cinder_cove).await;
         support::set_release_date(&db, episodes[0], &days_from_today(0)).await;
-        let once_released = progress(&db, &ada, chernobyl).await;
+        let once_released = progress(&db, &ada, cinder_cove).await;
 
         assert_eq!(
             without_episodes,
@@ -219,17 +221,18 @@ mod mark {
         let db = watch_club::db::instrument(db);
         let context = support::app_context(&db).await;
         let ada = support::create_user(&db, "ada").await;
-        let chernobyl = create_chernobyl(&db).await;
+        let cinder_cove = create_cinder_cove(&db).await;
         // Out later, so that nothing would change if it was found
-        let episodes = support::add_episodes(&db, chernobyl, &[(1, 1, "1:23:45")]).await;
-        let amelie = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
+        let episodes = support::add_episodes(&db, cinder_cove, &[(1, 1, "2:34:56")]).await;
+        let adelie =
+            support::create_content(&db, ContentType::Movie, "9000001", "Adélie", None).await;
         let mut changes = Box::pin(context.changes.subscribe(&ada));
 
         for (content_id, scope) in [
-            (chernobyl, WatchedScope::Group { group_number: 2 }),
-            (amelie, WatchedScope::Group { group_number: 1 }),
+            (cinder_cove, WatchedScope::Group { group_number: 2 }),
+            (adelie, WatchedScope::Group { group_number: 1 }),
             (
-                amelie,
+                adelie,
                 WatchedScope::Media {
                     media_id: episodes[0],
                 },
@@ -242,8 +245,8 @@ mod mark {
             }
         }
 
-        assert_eq!(watched_media(&db, &ada, amelie).await, []);
-        assert_eq!(watched_media(&db, &ada, chernobyl).await, []);
+        assert_eq!(watched_media(&db, &ada, adelie).await, []);
+        assert_eq!(watched_media(&db, &ada, cinder_cove).await, []);
         assert_eq!(changes.next().now_or_never(), None);
     }
 
@@ -253,17 +256,18 @@ mod mark {
         let context = support::app_context(&db).await;
         let ada = support::create_user(&db, "ada").await;
         let grace = support::create_user(&db, "grace").await;
-        let amelie = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
+        let adelie =
+            support::create_content(&db, ContentType::Movie, "9000001", "Adélie", None).await;
         let mut adas_changes = Box::pin(context.changes.subscribe(&ada));
         let mut graces_changes = Box::pin(context.changes.subscribe(&grace));
 
         for is_watched in [true, false] {
-            watch_progress::mark(&context, ada.id, amelie, WatchedScope::All, is_watched)
+            watch_progress::mark(&context, ada.id, adelie, WatchedScope::All, is_watched)
                 .await
                 .unwrap();
         }
 
-        let change = Change::WatchProgress { content_id: amelie };
+        let change = Change::WatchProgress { content_id: adelie };
         assert_eq!(adas_changes.next().await, Some(change));
         assert_eq!(adas_changes.next().await, Some(change));
         assert_eq!(graces_changes.next().now_or_never(), None);
@@ -277,8 +281,8 @@ mod next_media {
     async fn is_the_episode_after_the_last_marked_even_when_its_missing(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let ada = support::create_user(&db, "ada").await;
-        let chernobyl = create_chernobyl(&db).await;
-        let episodes = support::add_released_season(&db, chernobyl, 5).await;
+        let cinder_cove = create_cinder_cove(&db).await;
+        let episodes = support::add_released_season(&db, cinder_cove, 5).await;
         // All but Episode 4
         for index in [0, 1, 2, 4] {
             support::add_media_to_library(&db, episodes[index]).await;
@@ -287,14 +291,14 @@ mod next_media {
             media_id: episodes[index],
         };
 
-        mark(&db, &ada, chernobyl, episode(2), true).await;
-        let missing = next_media(&db, &ada, chernobyl).await;
+        mark(&db, &ada, cinder_cove, episode(2), true).await;
+        let missing = next_media(&db, &ada, cinder_cove).await;
         support::add_media_to_library(&db, episodes[3]).await;
-        let arrived = next_media(&db, &ada, chernobyl).await;
-        mark(&db, &ada, chernobyl, episode(3), true).await;
-        let after_marking_it = next_media(&db, &ada, chernobyl).await;
-        mark(&db, &ada, chernobyl, episode(4), true).await;
-        let after_the_last = next_media(&db, &ada, chernobyl).await;
+        let arrived = next_media(&db, &ada, cinder_cove).await;
+        mark(&db, &ada, cinder_cove, episode(3), true).await;
+        let after_marking_it = next_media(&db, &ada, cinder_cove).await;
+        mark(&db, &ada, cinder_cove, episode(4), true).await;
+        let after_the_last = next_media(&db, &ada, cinder_cove).await;
 
         assert_eq!(
             missing,
@@ -321,20 +325,20 @@ mod next_media {
     async fn starts_with_the_first_episode_and_ends_with_the_specials(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let ada = support::create_user(&db, "ada").await;
-        let chernobyl = create_chernobyl(&db).await;
-        let episodes = support::add_released_season(&db, chernobyl, 2).await;
-        let specials = support::add_episodes(&db, chernobyl, &[(0, 1, "The Making Of")]).await;
-        support::set_release_date(&db, specials[0], "2019-05-06").await;
+        let cinder_cove = create_cinder_cove(&db).await;
+        let episodes = support::add_released_season(&db, cinder_cove, 2).await;
+        let specials = support::add_episodes(&db, cinder_cove, &[(0, 1, "The Making Of")]).await;
+        support::set_release_date(&db, specials[0], "2017-03-07").await;
         // Only the last ones, which don't change where to start
         support::add_media_to_library(&db, episodes[1]).await;
         support::add_media_to_library(&db, specials[0]).await;
 
-        let first = next_media(&db, &ada, chernobyl).await;
+        let first = next_media(&db, &ada, cinder_cove).await;
         // Marks both at the same time, whatever was marked before
         mark(
             &db,
             &ada,
-            chernobyl,
+            cinder_cove,
             WatchedScope::Media {
                 media_id: episodes[1],
             },
@@ -344,12 +348,12 @@ mod next_media {
         mark(
             &db,
             &ada,
-            chernobyl,
+            cinder_cove,
             WatchedScope::Group { group_number: 1 },
             true,
         )
         .await;
-        let after_the_season = next_media(&db, &ada, chernobyl).await;
+        let after_the_season = next_media(&db, &ada, cinder_cove).await;
 
         assert_eq!(first.id, episodes[0]);
         assert!(!first.is_in_library);
@@ -360,14 +364,14 @@ mod next_media {
     async fn leaves_out_an_unreleased_episode_unless_its_in_the_library(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let ada = support::create_user(&db, "ada").await;
-        let chernobyl = create_chernobyl(&db).await;
-        let episodes = support::add_released_season(&db, chernobyl, 2).await;
+        let cinder_cove = create_cinder_cove(&db).await;
+        let episodes = support::add_released_season(&db, cinder_cove, 2).await;
         support::set_release_date(&db, episodes[1], &days_from_today(7)).await;
-        mark(&db, &ada, chernobyl, WatchedScope::All, true).await;
+        mark(&db, &ada, cinder_cove, WatchedScope::All, true).await;
 
-        let unreleased = next_media(&db, &ada, chernobyl).await;
+        let unreleased = next_media(&db, &ada, cinder_cove).await;
         support::add_media_to_library(&db, episodes[1]).await;
-        let in_library = next_media(&db, &ada, chernobyl).await;
+        let in_library = next_media(&db, &ada, cinder_cove).await;
 
         assert_eq!(unreleased.id, episodes[0]);
         assert_eq!(in_library.id, episodes[1]);
@@ -398,12 +402,13 @@ mod next_media {
     async fn stays_a_movies_own_media_once_watched(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let ada = support::create_user(&db, "ada").await;
-        let amelie = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
-        let media_id = support::add_to_library(&db, amelie).await;
+        let adelie =
+            support::create_content(&db, ContentType::Movie, "9000001", "Adélie", None).await;
+        let media_id = support::add_to_library(&db, adelie).await;
 
-        mark(&db, &ada, amelie, WatchedScope::All, true).await;
+        mark(&db, &ada, adelie, WatchedScope::All, true).await;
 
-        let next_media = next_media(&db, &ada, amelie).await;
+        let next_media = next_media(&db, &ada, adelie).await;
         assert_eq!(next_media.id, media_id);
         assert!(next_media.is_in_library);
     }

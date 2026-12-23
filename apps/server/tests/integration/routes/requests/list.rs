@@ -10,9 +10,10 @@ use crate::support::{self, Client};
 async fn lists_the_users_requests_ready_and_on_the_way(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let ready_id = support::create_content(&db, ContentType::Movie, "1", "Alien", None).await;
+    let ready_id =
+        support::create_content(&db, ContentType::Movie, "1", "Adrift Again", None).await;
     let on_the_way_id =
-        support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
+        support::create_content(&db, ContentType::Movie, "9000001", "Adélie", None).await;
     for content_id in [ready_id, on_the_way_id] {
         requests::request_content(&support::app_context(&db).await, user.id, content_id)
             .await
@@ -37,7 +38,7 @@ async fn lists_the_users_requests_ready_and_on_the_way(db: PgPool) {
                     "id": ready_id,
                     "content_type": "movie",
                     "external_id": "1",
-                    "title": "Alien",
+                    "title": "Adrift Again",
                     "poster": null,
                 },
                 "is_unseen": true,
@@ -46,8 +47,8 @@ async fn lists_the_users_requests_ready_and_on_the_way(db: PgPool) {
                 "content": {
                     "id": on_the_way_id,
                     "content_type": "movie",
-                    "external_id": "194",
-                    "title": "Amélie",
+                    "external_id": "9000001",
+                    "title": "Adélie",
                     "poster": null,
                 },
                 "status": { "kind": "searching" },

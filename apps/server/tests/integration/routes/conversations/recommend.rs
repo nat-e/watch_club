@@ -13,7 +13,8 @@ async fn starts_a_conversation_in_the_recipients_inbox(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let ada = support::create_user(&db, "ada").await;
     let remy = support::create_user(&db, "remy").await;
-    let content_id = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
+    let content_id =
+        support::create_content(&db, ContentType::Movie, "9000001", "Adélie", None).await;
     let mut ada_browser = Client::new(&db).await;
     ada_browser.sign_in(&ada).await;
     let mut remy_browser = Client::new(&db).await;
@@ -29,7 +30,7 @@ async fn starts_a_conversation_in_the_recipients_inbox(db: PgPool) {
     assert_eq!(response.status, StatusCode::CREATED, "{response:?}");
     let inbox = remy_browser.get("/api/conversations").await;
     assert_eq!(inbox.body[0]["id"], response.body["id"]);
-    assert_eq!(inbox.body[0]["content"]["title"], "Amélie");
+    assert_eq!(inbox.body[0]["content"]["title"], "Adélie");
     assert_eq!(inbox.body[0]["content"]["content_type"], "movie");
     assert_eq!(inbox.body[0]["recommendation"]["text"], json!(null));
     assert_eq!(inbox.body[0]["recommendation"]["author"]["username"], "ada");
@@ -42,7 +43,8 @@ async fn starts_a_conversation_in_the_recipients_inbox(db: PgPool) {
 async fn refuses_a_recommendation_without_another_recipient(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let ada = support::create_user(&db, "ada").await;
-    let content_id = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
+    let content_id =
+        support::create_content(&db, ContentType::Movie, "9000001", "Adélie", None).await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&ada).await;
 
@@ -61,7 +63,8 @@ async fn refuses_a_recommendation_without_another_recipient(db: PgPool) {
 async fn refuses_an_unknown_recipient(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let ada = support::create_user(&db, "ada").await;
-    let content_id = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
+    let content_id =
+        support::create_content(&db, ContentType::Movie, "9000001", "Adélie", None).await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&ada).await;
 
@@ -84,7 +87,8 @@ async fn refuses_text_longer_than_2000_characters(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let ada = support::create_user(&db, "ada").await;
     let remy = support::create_user(&db, "remy").await;
-    let content_id = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
+    let content_id =
+        support::create_content(&db, ContentType::Movie, "9000001", "Adélie", None).await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&ada).await;
 

@@ -29,20 +29,20 @@ use crate::support::{
     videos,
 };
 
-/// Amélie's TMDB ID
-const TMDB_ID: u32 = 194;
+/// Adélie's TMDB ID
+const TMDB_ID: u32 = 9_000_001;
 
-/// Radarr's ID of Amélie
+/// Radarr's ID of Adélie
 const MOVIE_ID: i32 = 7;
 
-/// Saves Amélie, a Movie that isn't in the Library, and returns its ID.
-async fn create_amelie(db: &Pool) -> ContentId {
+/// Saves Adélie, a Movie that isn't in the Library, and returns its ID.
+async fn create_adelie(db: &Pool) -> ContentId {
     support::create_content(
         db,
         ContentType::Movie,
         &TMDB_ID.to_string(),
-        "Amélie",
-        Some("2001-04-25"),
+        "Adélie",
+        Some("2003-10-08"),
     )
     .await
 }
@@ -62,34 +62,27 @@ async fn create_frankenstein(db: &Pool) -> ContentId {
     .await
 }
 
-/// Chernobyl's TMDB ID
-const CHERNOBYL_TMDB_ID: u32 = 87108;
+/// Cinder Cove's TMDB ID
+const CINDER_COVE_TMDB_ID: u32 = 9_000_002;
 
-/// Sonarr's ID of Chernobyl
+/// Sonarr's ID of Cinder Cove
 const SERIES_ID: i32 = 3;
 
-/// Saves Chernobyl, a TV Show that isn't in the Library, and returns its ID.
-async fn create_chernobyl(db: &Pool) -> ContentId {
+/// Saves Cinder Cove, a TV Show that isn't in the Library, and returns its ID.
+async fn create_cinder_cove(db: &Pool) -> ContentId {
     support::create_content(
         db,
         ContentType::TvShow,
-        &CHERNOBYL_TMDB_ID.to_string(),
-        "Chernobyl",
-        Some("2019-05-06"),
+        &CINDER_COVE_TMDB_ID.to_string(),
+        "Cinder Cove",
+        Some("2017-03-07"),
     )
     .await
 }
 
 /// Saves a Sports Event that isn't in the Library, and returns its ID.
 async fn create_sports_event(db: &Pool) -> ContentId {
-    support::create_content(
-        db,
-        ContentType::SportsEvent,
-        "4be5a0e0-ufc-309",
-        "UFC 309",
-        None,
-    )
-    .await
+    support::create_content(db, ContentType::SportsEvent, "ev-9000002", "ICF 109", None).await
 }
 
 /// Returns what the Content's Play or Request button offers the User.
@@ -171,15 +164,15 @@ async fn source_requests(db: &Pool, content_id: ContentId) -> Vec<(SourceId, i32
     .collect()
 }
 
-/// Requests Amélie for the User, and has a Radarr Source add it, which it returns, with the
+/// Requests Adélie for the User, and has a Radarr Source add it, which it returns, with the
 /// Movie's ID.
-async fn request_amelie_from_radarr(db: &Pool, user: &CurrentUser) -> (ContentId, FakeServarr) {
+async fn request_adelie_from_radarr(db: &Pool, user: &CurrentUser) -> (ContentId, FakeServarr) {
     let radarr = FakeServarr::radarr().await;
     support::create_app_source(db, &radarr).await;
     radarr.answer_movie_lookup(TMDB_ID, None).await;
     radarr.accept_new_movies(MOVIE_ID).await;
     radarr.accept_commands().await;
-    let content_id = create_amelie(db).await;
+    let content_id = create_adelie(db).await;
     request(db, user, content_id).await;
     run_jobs(db).await;
     (content_id, radarr)
@@ -192,7 +185,7 @@ mod availability_by_content {
     async fn is_requestable_for_a_movie_nobody_requested(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "remy").await;
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
 
         assert_eq!(
             availability(&db, &user, content_id).await,
@@ -205,7 +198,7 @@ mod availability_by_content {
         let db = watch_club::db::instrument(db);
         let requester = support::create_user(&db, "remy").await;
         let user = support::create_user(&db, "colette").await;
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
         request(&db, &requester, content_id).await;
 
         assert_eq!(
@@ -218,7 +211,7 @@ mod availability_by_content {
     async fn is_the_status_of_the_content_request_the_user_follows(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "remy").await;
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
         request(&db, &user, content_id).await;
 
         assert_eq!(
@@ -231,7 +224,7 @@ mod availability_by_content {
     async fn is_in_the_library_once_the_movie_has_a_media_file(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "remy").await;
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
         request(&db, &user, content_id).await;
         support::add_to_library(&db, content_id).await;
 
@@ -257,11 +250,11 @@ mod availability_by_content {
     async fn reads_what_several_contents_offer_at_once(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "remy").await;
-        let requested_id = create_amelie(&db).await;
+        let requested_id = create_adelie(&db).await;
         let in_library_id = create_frankenstein(&db).await;
         support::add_to_library(&db, in_library_id).await;
         let requestable_id =
-            support::create_content(&db, ContentType::Movie, "68", "Brazil", None).await;
+            support::create_content(&db, ContentType::Movie, "9000006", "Brambles", None).await;
         request(&db, &user, requested_id).await;
 
         let availabilities = requests::availability_by_content(
@@ -287,7 +280,7 @@ mod availability_by_content {
     async fn is_requestable_for_a_tv_show_that_isnt_in_the_library(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "remy").await;
-        let content_id = create_chernobyl(&db).await;
+        let content_id = create_cinder_cove(&db).await;
 
         assert_eq!(
             availability(&db, &user, content_id).await,
@@ -315,7 +308,7 @@ mod request_content {
     async fn creates_the_content_request_and_queues_its_submission(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "remy").await;
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
 
         request(&db, &user, content_id).await;
 
@@ -335,7 +328,7 @@ mod request_content {
         let db = watch_club::db::instrument(db);
         let requester = support::create_user(&db, "remy").await;
         let user = support::create_user(&db, "colette").await;
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
         request(&db, &requester, content_id).await;
 
         request(&db, &user, content_id).await;
@@ -353,7 +346,7 @@ mod request_content {
         let db = watch_club::db::instrument(db);
         let requester = support::create_user(&db, "remy").await;
         let user = support::create_user(&db, "colette").await;
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
         request(&db, &requester, content_id).await;
 
         request(&db, &user, content_id).await;
@@ -372,7 +365,7 @@ mod request_content {
         let db = watch_club::db::instrument(db);
         let context = support::app_context(&db).await;
         let user = support::create_user(&db, "remy").await;
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
         let mut changes = Box::pin(context.changes.subscribe(&user));
 
         requests::request_content(&context, user.id, content_id)
@@ -392,7 +385,7 @@ mod request_content {
     async fn refuses_a_movie_in_the_library_and_a_sports_event(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "remy").await;
-        let movie_id = create_amelie(&db).await;
+        let movie_id = create_adelie(&db).await;
         support::add_to_library(&db, movie_id).await;
         let sports_event_id = create_sports_event(&db).await;
 
@@ -424,7 +417,7 @@ mod submit_to_sources {
             radarr.accept_new_movies(movie_id).await;
             radarrs.push((source_id, movie_id, radarr));
         }
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
         request(&db, &user, content_id).await;
 
         run_jobs(&db).await;
@@ -482,9 +475,9 @@ mod submit_to_sources {
         let user = support::create_user(&db, "remy").await;
         let sonarr = FakeServarr::sonarr().await;
         let source_id = support::create_app_source(&db, &sonarr).await;
-        sonarr.answer_series_lookup(CHERNOBYL_TMDB_ID, None).await;
+        sonarr.answer_series_lookup(CINDER_COVE_TMDB_ID, None).await;
         sonarr.accept_new_series(SERIES_ID).await;
-        let content_id = create_chernobyl(&db).await;
+        let content_id = create_cinder_cove(&db).await;
         request(&db, &user, content_id).await;
 
         run_jobs(&db).await;
@@ -503,9 +496,9 @@ mod submit_to_sources {
         let sonarr = FakeServarr::sonarr().await;
         support::create_app_source(&db, &sonarr).await;
         sonarr
-            .answer_series_lookup_with(CHERNOBYL_TMDB_ID, vec![])
+            .answer_series_lookup_with(CINDER_COVE_TMDB_ID, vec![])
             .await;
-        let content_id = create_chernobyl(&db).await;
+        let content_id = create_cinder_cove(&db).await;
         request(&db, &user, content_id).await;
 
         run_jobs(&db).await;
@@ -548,7 +541,7 @@ mod submit_to_sources {
         let failing = FakeServarr::radarr().await;
         support::create_app_source(&db, &failing).await;
         failing.answer_movie_lookup(TMDB_ID, None).await;
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
         request(&db, &user, content_id).await;
 
         run_jobs(&db).await;
@@ -564,12 +557,12 @@ mod submit_to_sources {
 mod sync_content_requests_with_sources {
     use super::*;
 
-    /// The path of Amélie's file, relative to the Radarr Source's root folder
-    const AMELIE_FILE: &str = "Amélie (2001)/Amélie (2001).mkv";
+    /// The path of Adélie's file, relative to the Radarr Source's root folder
+    const ADELIE_FILE: &str = "Adélie (2003)/Adélie (2003).mkv";
 
-    /// Requests Amélie for the User from a Radarr Source whose root folder WatchClub sees in
+    /// Requests Adélie for the User from a Radarr Source whose root folder WatchClub sees in
     /// `folder`, and returns the Content and the Radarr.
-    async fn request_amelie_from_radarr_in(
+    async fn request_adelie_from_radarr_in(
         db: &Pool,
         user: &CurrentUser,
         folder: &TempDir,
@@ -587,27 +580,27 @@ mod sync_content_requests_with_sources {
         .unwrap();
         radarr.answer_movie_lookup(TMDB_ID, None).await;
         radarr.accept_new_movies(MOVIE_ID).await;
-        let content_id = create_amelie(db).await;
+        let content_id = create_adelie(db).await;
         request(db, user, content_id).await;
         run_jobs(db).await;
         (content_id, radarr)
     }
 
-    /// Has the Radarr show that it downloaded Amélie, to `AMELIE_FILE`.
-    async fn finish_downloading_amelie(radarr: &FakeServarr) {
+    /// Has the Radarr show that it downloaded Adélie, to `ADELIE_FILE`.
+    async fn finish_downloading_adelie(radarr: &FakeServarr) {
         radarr.answer_movie_files(&[MOVIE_ID]).await;
         radarr
             .answer_movie(fake_servarr::movie(
                 MOVIE_ID,
                 TMDB_ID,
-                "Amélie",
-                2001,
-                AMELIE_FILE,
+                "Adélie",
+                2003,
+                ADELIE_FILE,
             ))
             .await;
     }
 
-    /// Returns the number of times the Radarr was asked for Amélie.
+    /// Returns the number of times the Radarr was asked for Adélie.
     async fn movie_reads(radarr: &FakeServarr) -> usize {
         radarr
             .received_queries("GET", &format!("/api/v3/movie/{MOVIE_ID}"))
@@ -619,7 +612,7 @@ mod sync_content_requests_with_sources {
     async fn saves_what_radarr_shows_of_the_download(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "remy").await;
-        let (content_id, radarr) = request_amelie_from_radarr(&db, &user).await;
+        let (content_id, radarr) = request_adelie_from_radarr(&db, &user).await;
         radarr.answer_movie_files(&[]).await;
         radarr
             .answer_queue(vec![queue_entry(MOVIE_ID, "downloading", 480)])
@@ -639,7 +632,7 @@ mod sync_content_requests_with_sources {
         let context = support::app_context(&db).await;
         let user = support::create_user(&db, "remy").await;
         let onlooker = support::create_user(&db, "colette").await;
-        let (content_id, radarr) = request_amelie_from_radarr(&db, &user).await;
+        let (content_id, radarr) = request_adelie_from_radarr(&db, &user).await;
         radarr.answer_movie_files(&[]).await;
         radarr
             .answer_queue(vec![queue_entry(MOVIE_ID, "downloading", 480)])
@@ -661,7 +654,7 @@ mod sync_content_requests_with_sources {
     async fn keeps_the_download_when_radarr_shows_nothing(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "remy").await;
-        let (content_id, radarr) = request_amelie_from_radarr(&db, &user).await;
+        let (content_id, radarr) = request_adelie_from_radarr(&db, &user).await;
         radarr.answer_movie_files(&[]).await;
         radarr
             .answer_queue(vec![queue_entry(MOVIE_ID, "downloading", 480)])
@@ -699,11 +692,11 @@ mod sync_content_requests_with_sources {
         tmdb.answer_fixtures().await;
         let user = support::create_user(&db, "remy").await;
         let folder = TempDir::new().unwrap();
-        let (content_id, radarr) = request_amelie_from_radarr_in(&db, &user, &folder).await;
-        let file = folder.path().join(AMELIE_FILE);
+        let (content_id, radarr) = request_adelie_from_radarr_in(&db, &user, &folder).await;
+        let file = folder.path().join(ADELIE_FILE);
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::copy(videos::short(), file).unwrap();
-        finish_downloading_amelie(&radarr).await;
+        finish_downloading_adelie(&radarr).await;
 
         sync_with_sources_using(&db, &tmdb.metadata_providers()).await;
 
@@ -724,8 +717,8 @@ mod sync_content_requests_with_sources {
         let user = support::create_user(&db, "remy").await;
         // Radarr shows a file that WatchClub doesn't see
         let folder = TempDir::new().unwrap();
-        let (content_id, radarr) = request_amelie_from_radarr_in(&db, &user, &folder).await;
-        finish_downloading_amelie(&radarr).await;
+        let (content_id, radarr) = request_adelie_from_radarr_in(&db, &user, &folder).await;
+        finish_downloading_adelie(&radarr).await;
 
         sync_with_sources(&db).await;
         sync_with_sources(&db).await;
@@ -839,10 +832,10 @@ mod sync_content_requests_with_sources {
         )
         .await
         .unwrap();
-        sonarr.answer_series_lookup(CHERNOBYL_TMDB_ID, None).await;
+        sonarr.answer_series_lookup(CINDER_COVE_TMDB_ID, None).await;
         sonarr.accept_new_series(SERIES_ID).await;
         sonarr.accept_commands().await;
-        let content_id = create_chernobyl(&db).await;
+        let content_id = create_cinder_cove(&db).await;
         let episodes: Vec<(i32, i32, &str)> = (1..=5).map(|number| (1, number, "")).collect();
         support::add_episodes(&db, content_id, &episodes).await;
         request(&db, &user, content_id).await;
@@ -850,13 +843,13 @@ mod sync_content_requests_with_sources {
         sonarr
             .answer_one_series(fake_servarr::series(
                 SERIES_ID,
-                CHERNOBYL_TMDB_ID,
-                "Chernobyl",
+                CINDER_COVE_TMDB_ID,
+                "Cinder Cove",
             ))
             .await;
         // Sonarr has 2 of the 5 episodes, and downloads a third
         let episode_file =
-            |number: i32| format!("Chernobyl/Season 01/Chernobyl - S01E0{number}.mkv");
+            |number: i32| format!("Cinder Cove/Season 01/Cinder Cove - S01E0{number}.mkv");
         let episodes_with_files = |count: i32| {
             (1..=5)
                 .map(|number| {
@@ -904,8 +897,8 @@ mod sync_content_requests_with_sources {
         sonarr
             .answer_one_series(fake_servarr::series(
                 SERIES_ID,
-                CHERNOBYL_TMDB_ID,
-                "Chernobyl",
+                CINDER_COVE_TMDB_ID,
+                "Cinder Cove",
             ))
             .await;
         sonarr
@@ -945,7 +938,7 @@ mod sync_content_requests_with_sources {
         let db = watch_club::db::instrument(db);
         let requester = support::create_user(&db, "remy").await;
         let subscriber = support::create_user(&db, "colette").await;
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
         request(&db, &requester, content_id).await;
         request(&db, &subscriber, content_id).await;
         for user in [&requester, &subscriber] {
@@ -973,7 +966,7 @@ mod sync_content_requests_with_sources {
     async fn leaves_on_the_way_a_requested_movie_that_came_in_another_way(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "remy").await;
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
         request(&db, &user, content_id).await;
         // From a folder, which no Source Request asked for
         support::add_to_library(&db, content_id).await;
@@ -1018,7 +1011,11 @@ mod my_requests {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "remy").await;
         let mut content_ids = Vec::new();
-        for (tmdb_id, title) in [("1", "Alien"), ("2", "Brazil"), ("3", "Casablanca")] {
+        for (tmdb_id, title) in [
+            ("1", "Adrift Again"),
+            ("2", "Brambles"),
+            ("3", "Candlewick Row"),
+        ] {
             let content_id =
                 support::create_content(&db, ContentType::Movie, tmdb_id, title, None).await;
             request(&db, &user, content_id).await;
@@ -1032,7 +1029,7 @@ mod my_requests {
 
         assert_eq!(
             titles(&my_requests),
-            (vec!["Alien"], vec!["Casablanca", "Brazil"])
+            (vec!["Adrift Again"], vec!["Candlewick Row", "Brambles"])
         );
     }
 
@@ -1040,13 +1037,15 @@ mod my_requests {
     async fn lists_the_unseen_requests_first(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "remy").await;
-        let alien = support::create_content(&db, ContentType::Movie, "1", "Alien", None).await;
-        request(&db, &user, alien).await;
+        let adrift_again =
+            support::create_content(&db, ContentType::Movie, "1", "Adrift Again", None).await;
+        request(&db, &user, adrift_again).await;
         requests::mark_content_requests_seen(&support::app_context(&db).await, user.id)
             .await
             .unwrap();
-        let brazil = support::create_content(&db, ContentType::Movie, "2", "Brazil", None).await;
-        request(&db, &user, brazil).await;
+        let brambles =
+            support::create_content(&db, ContentType::Movie, "2", "Brambles", None).await;
+        request(&db, &user, brambles).await;
 
         let my_requests = list(&db, &user).await;
 
@@ -1055,14 +1054,14 @@ mod my_requests {
             .iter()
             .map(|request| (request.content.title.as_str(), request.is_unseen))
             .collect();
-        assert_eq!(unseen, [("Brazil", true), ("Alien", false)]);
+        assert_eq!(unseen, [("Brambles", true), ("Adrift Again", false)]);
     }
 
     #[database_test]
     async fn no_request_is_unseen_once_the_user_saw_them(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "remy").await;
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
         request(&db, &user, content_id).await;
         support::add_to_library(&db, content_id).await;
         support::finish_download(&db, content_id).await;
@@ -1081,7 +1080,7 @@ mod my_requests {
         let db = watch_club::db::instrument(db);
         let requester = support::create_user(&db, "remy").await;
         let subscriber = support::create_user(&db, "colette").await;
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
         request(&db, &requester, content_id).await;
         request(&db, &subscriber, content_id).await;
 
@@ -1097,7 +1096,7 @@ mod my_requests {
     async fn counts_a_tv_shows_aired_episodes_and_those_in_the_library(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "remy").await;
-        let content_id = create_chernobyl(&db).await;
+        let content_id = create_cinder_cove(&db).await;
         let episodes = support::add_episodes(
             &db,
             content_id,
@@ -1105,9 +1104,9 @@ mod my_requests {
         )
         .await;
         for (media_id, release_date) in episodes.iter().zip([
-            Some("2019-05-06"),
-            Some("2019-05-13"),
-            Some("2019-05-20"),
+            Some("2017-03-07"),
+            Some("2017-03-14"),
+            Some("2017-03-21"),
             Some("2999-01-01"),
             None,
         ]) {

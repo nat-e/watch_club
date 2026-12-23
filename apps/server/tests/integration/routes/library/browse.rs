@@ -21,7 +21,7 @@ async fn add_movie(
         ContentType::Movie,
         external_id,
         title,
-        Some("2001-04-25"),
+        Some("2003-10-08"),
     )
     .await;
     sqlx::query!(
@@ -51,16 +51,16 @@ async fn returns_a_page_of_the_library_in_the_users_locale(db: PgPool) {
     )
     .await
     .unwrap();
-    let amelie = add_movie(&db, "194", "Amélie", "comedy,romance").await;
-    let brazil = add_movie(&db, "68", "Brazil", "drama").await;
-    add_movie(&db, "1018", "Mulholland Drive", "thriller").await;
+    let adelie = add_movie(&db, "9000001", "Adélie", "comedy,romance").await;
+    let brambles = add_movie(&db, "9000006", "Brambles", "drama").await;
+    add_movie(&db, "9000010", "Mulberry Crossing", "thriller").await;
     sqlx::query!(
         r#"
         UPDATE content_localizations
-        SET title = 'Le Fabuleux Destin d''Amélie Poulain'
+        SET title = 'Le Phare d''Adélie Marchand'
         WHERE content_id = $1 AND locale = 'fr-FR'
         "#,
-        amelie as ContentId,
+        adelie as ContentId,
     )
     .execute(&db)
     .await
@@ -78,22 +78,22 @@ async fn returns_a_page_of_the_library_in_the_users_locale(db: PgPool) {
         json!({
             "contents": [
                 {
-                    "id": brazil,
+                    "id": brambles,
                     "content_type": "movie",
-                    "external_id": "68",
-                    "title": "Brazil",
+                    "external_id": "9000006",
+                    "title": "Brambles",
                     "poster": null,
-                    "release_date": "2001-04-25",
+                    "release_date": "2003-10-08",
                     "rating": 7.9,
                     "original_language": "fr",
                 },
                 {
-                    "id": amelie,
+                    "id": adelie,
                     "content_type": "movie",
-                    "external_id": "194",
-                    "title": "Le Fabuleux Destin d'Amélie Poulain",
+                    "external_id": "9000001",
+                    "title": "Le Phare d'Adélie Marchand",
                     "poster": null,
-                    "release_date": "2001-04-25",
+                    "release_date": "2003-10-08",
                     "rating": 7.9,
                     "original_language": "fr",
                 },
@@ -107,19 +107,19 @@ async fn returns_a_page_of_the_library_in_the_users_locale(db: PgPool) {
 async fn returns_the_page_after_a_content(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
-    let amelie = add_movie(&db, "194", "Amélie", "comedy").await;
-    add_movie(&db, "68", "Brazil", "drama").await;
+    let adelie = add_movie(&db, "9000001", "Adélie", "comedy").await;
+    add_movie(&db, "9000006", "Brambles", "drama").await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser
         .get(&format!(
-            "/api/library?content_type=movie&sort=title&after={amelie}"
+            "/api/library?content_type=movie&sort=title&after={adelie}"
         ))
         .await;
 
     assert_eq!(response.status, StatusCode::OK, "{response:?}");
-    assert_eq!(response.body["contents"][0]["title"], "Brazil");
+    assert_eq!(response.body["contents"][0]["title"], "Brambles");
     assert_eq!(response.body["contents"].as_array().unwrap().len(), 1);
 }
 

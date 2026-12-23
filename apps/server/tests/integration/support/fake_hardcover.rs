@@ -1,5 +1,5 @@
-//! A fake Hardcover, which answers what each test mounts on its `server`, such as the real
-//! Hardcover's answers in `fixtures/hardcover/`.
+//! A fake Hardcover, which answers what each test mounts on its `server`, such as the answers in
+//! `fixtures/hardcover/`, shaped like the real Hardcover's, about invented Books.
 
 use std::{fs, path::Path};
 
@@ -68,7 +68,7 @@ pub fn unreachable() -> Hardcover {
     .unwrap()
 }
 
-/// Returns a real answer of Hardcover, from `fixtures/hardcover/{name}.json`.
+/// Returns an answer shaped like Hardcover's, from `fixtures/hardcover/{name}.json`.
 pub fn fixture(name: &str) -> Value {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/integration/fixtures/hardcover")

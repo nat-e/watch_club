@@ -78,8 +78,14 @@ async fn save_video(
     .await
     .unwrap();
 
-    let movie_id =
-        support::create_content(db, ContentType::Movie, "194", "Amélie", Some("2001-04-25")).await;
+    let movie_id = support::create_content(
+        db,
+        ContentType::Movie,
+        "9000001",
+        "Adélie",
+        Some("2003-10-08"),
+    )
+    .await;
     let media_id = support::media_ids(db, movie_id).await[0];
     support::hold_part(db, media_file_id, media_id, 1).await;
     (media_file_id, media_id.to_string())
@@ -673,7 +679,7 @@ async fn refuses_a_token_of_another_media_file(db: PgPool) {
     let user = support::create_user(&db, "ada").await;
     let (_, media_id) = save_video(&db, videos::long_mkv(), 30).await;
     let other_source = support::create_filesystem_source(&db, MediaType::Movie).await;
-    let other_file = support::create_media_file(&db, other_source, "Other (2001).mkv").await;
+    let other_file = support::create_media_file(&db, other_source, "Other (2003).mkv").await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     let stream_url = stream_url(&mut browser, &media_id).await;

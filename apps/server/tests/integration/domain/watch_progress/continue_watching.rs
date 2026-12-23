@@ -37,7 +37,7 @@ async fn create_movie(db: &Pool, tmdb_id: &str) -> (ContentId, MediaId, MediaFil
 /// Saves a TV Show with a season of released Episodes, none in the Library.
 async fn create_tv_show(db: &Pool, episode_count: i32) -> (ContentId, Vec<MediaId>) {
     let tv_show =
-        support::create_content(db, ContentType::TvShow, "900100", "Example Show", None).await;
+        support::create_content(db, ContentType::TvShow, "9000104", "Example Show", None).await;
     let episodes = support::add_released_season(db, tv_show, episode_count).await;
     (tv_show, episodes)
 }
@@ -105,7 +105,7 @@ async fn lists_a_movie_from_10_percent_for_its_user_only(db: PgPool) {
     let context = support::app_context(&db).await;
     let ada = support::create_user(&db, "ada").await;
     let grace = support::create_user(&db, "grace").await;
-    let (movie, media_id, video) = create_movie(&db, "900001").await;
+    let (movie, media_id, video) = create_movie(&db, "9000101").await;
     let just_before = Duration::from_mins(12) - Duration::from_millis(1);
 
     playback::record_position(&context, ada.id, video, just_before)
@@ -120,7 +120,7 @@ async fn lists_a_movie_from_10_percent_for_its_user_only(db: PgPool) {
         [ContinueWatchingItem {
             content: ContinueWatchingContent {
                 id: movie,
-                external_content_id: ExternalContentId::parse(ContentType::Movie, "900001")
+                external_content_id: ExternalContentId::parse(ContentType::Movie, "9000101")
                     .unwrap(),
                 title: "Example Movie".to_owned(),
                 poster: None,
@@ -145,7 +145,7 @@ async fn leaves_out_a_finished_movie_until_its_replayed(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let context = support::app_context(&db).await;
     let ada = support::create_user(&db, "ada").await;
-    let (movie, _, video) = create_movie(&db, "900001").await;
+    let (movie, _, video) = create_movie(&db, "9000101").await;
 
     play(&context, &ada, video, 119).await;
     let finished = listed_content_ids(&db, &ada).await;
@@ -164,7 +164,7 @@ async fn drops_a_content_90_days_after_its_last_watched(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let context = support::app_context(&db).await;
     let ada = support::create_user(&db, "ada").await;
-    let (movie, _, video) = create_movie(&db, "900001").await;
+    let (movie, _, video) = create_movie(&db, "9000101").await;
     play(&context, &ada, video, 18).await;
 
     age_progress(&db, &ada, 89).await;
@@ -181,7 +181,7 @@ async fn keeps_a_movie_whose_file_is_removed(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let context = support::app_context(&db).await;
     let ada = support::create_user(&db, "ada").await;
-    let (movie, _, video) = create_movie(&db, "900001").await;
+    let (movie, _, video) = create_movie(&db, "9000101").await;
     play(&context, &ada, video, 30).await;
 
     sqlx::query!(
@@ -250,10 +250,10 @@ async fn lists_the_last_watched_first_and_never_a_book(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let context = support::app_context(&db).await;
     let ada = support::create_user(&db, "ada").await;
-    let (first_movie, _, first_video) = create_movie(&db, "900001").await;
-    let (second_movie, _, second_video) = create_movie(&db, "900002").await;
+    let (first_movie, _, first_video) = create_movie(&db, "9000101").await;
+    let (second_movie, _, second_video) = create_movie(&db, "9000102").await;
     let (tv_show, episodes) = create_tv_show(&db, 2).await;
-    let book = support::create_content(&db, ContentType::Book, "900003", "Example", None).await;
+    let book = support::create_content(&db, ContentType::Book, "9000103", "Example", None).await;
 
     play(&context, &ada, first_video, 30).await;
     play(&context, &ada, second_video, 30).await;
@@ -313,7 +313,7 @@ async fn refuses_to_hide_an_unknown_content(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let context = support::app_context(&db).await;
     let ada = support::create_user(&db, "ada").await;
-    let (movie, ..) = create_movie(&db, "900001").await;
+    let (movie, ..) = create_movie(&db, "9000101").await;
     sqlx::query!("DELETE FROM contents WHERE id = $1", movie as ContentId)
         .execute(&db)
         .await

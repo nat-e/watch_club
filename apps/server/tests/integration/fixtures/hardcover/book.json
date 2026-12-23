@@ -1,11 +1,11 @@
 {
   "data": {
     "books_by_pk": {
-      "title": "Asterix the Gaul",
-      "description": "The year is 50BC, and all Gaul is occupied. Only one small village of indomitable Gauls still holds out against the invaders. But how much longer can Asterix, Obelix and their friends resist the mighty Roman legions of Julius Caesar? Anything is possible, with a little cunning plus the druid Getafix's magic potions! Their effects can be truly hair-raising...",
-      "release_date": "1961-09-01",
+      "title": "Balthazar the Baker",
+      "description": "Balthazar wants to bake the longest loaf in Little Crumb. His oven is too short, so he takes a hammer to the bakery's back wall, and then to the neighbor's...",
+      "release_date": "1972-10-04",
       "image": {
-        "url": "https://assets.hardcover.app/edition/17733379/1b12f2204159c59a4c5f644014bc1ada55440d4e.jpeg",
+        "url": "https://assets.hardcover.app/edition/9120001/0000000000000000000000000000000000000001.jpeg",
         "width": 377,
         "height": 500
       },
@@ -13,10 +13,10 @@
         {
           "contribution": "Author",
           "author": {
-            "id": 137295,
-            "name": "René Goscinny",
+            "id": 9110001,
+            "name": "Rémi Castellane",
             "image": {
-              "url": "https://assets.hardcover.app/authors/137295/10232732-L.jpg",
+              "url": "https://assets.hardcover.app/authors/9110001/9110001-L.jpg",
               "width": 317,
               "height": 500
             }
@@ -25,8 +25,8 @@
         {
           "contribution": "Author",
           "author": {
-            "id": 253600,
-            "name": "Albert Uderzo",
+            "id": 9110002,
+            "name": "Hugo Berthier",
             "image": null
           }
         }

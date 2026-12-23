@@ -22,28 +22,34 @@ async fn returns_a_page_of_media_files_in_the_administrators_locale(db: PgPool) 
     .await
     .unwrap();
     let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
-    let amelie_id =
-        support::create_content(&db, ContentType::Movie, "194", "Amélie", Some("2001-04-25")).await;
+    let adelie_id = support::create_content(
+        &db,
+        ContentType::Movie,
+        "9000001",
+        "Adélie",
+        Some("2003-10-08"),
+    )
+    .await;
     sqlx::query!(
         r#"
         UPDATE content_localizations
-        SET title = 'Le Fabuleux Destin d''Amélie Poulain'
+        SET title = 'Le Phare d''Adélie Marchand'
         WHERE content_id = $1 AND locale = 'fr-FR'
         "#,
-        amelie_id as ContentId,
+        adelie_id as ContentId,
     )
     .execute(&db)
     .await
     .unwrap();
-    let amelie = support::media_ids(&db, amelie_id).await[0];
-    let path = "Amélie (2001)/Amélie (2001).mkv";
+    let adelie = support::media_ids(&db, adelie_id).await[0];
+    let path = "Adélie (2003)/Adélie (2003).mkv";
     let media_file_id = support::create_media_file(&db, source_id, path).await;
-    support::hold_part(&db, media_file_id, amelie, 1).await;
+    support::hold_part(&db, media_file_id, adelie, 1).await;
     sqlx::query!(
         r#"
         WITH subtitle_file AS (
             INSERT INTO subtitle_files (media_file_id, path, size, modified_at, changed_at)
-            VALUES ($1, 'Amélie (2001)/Amélie (2001).en.srt', 1, now(), now())
+            VALUES ($1, 'Adélie (2003)/Adélie (2003).en.srt', 1, now(), now())
             RETURNING id
         ),
         video AS (
@@ -94,15 +100,15 @@ async fn returns_a_page_of_media_files_in_the_administrators_locale(db: PgPool) 
                 "bit_rate": 4_444_444,
                 "added_at": added_at,
                 "content": {
-                    "id": amelie_id,
+                    "id": adelie_id,
                     "content_type": "movie",
-                    "external_id": "194",
-                    "title": "Le Fabuleux Destin d'Amélie Poulain",
+                    "external_id": "9000001",
+                    "title": "Le Phare d'Adélie Marchand",
                     "poster": null,
-                    "release_date": "2001-04-25",
+                    "release_date": "2003-10-08",
                 },
                 "parts": [{
-                    "media_id": amelie,
+                    "media_id": adelie,
                     "group_number": null,
                     "number_in_group": null,
                     "title": null,
@@ -140,7 +146,7 @@ async fn returns_a_page_of_media_files_in_the_administrators_locale(db: PgPool) 
                     "is_default": false,
                     "is_forced": false,
                     "is_sdh": false,
-                    "subtitle_file_path": "Amélie (2001)/Amélie (2001).en.srt",
+                    "subtitle_file_path": "Adélie (2003)/Adélie (2003).en.srt",
                 }],
             }],
             "page": 1,
@@ -160,7 +166,7 @@ async fn takes_the_search_filters_sort_and_page(db: PgPool) {
     for number in 1..=25 {
         support::create_media_file(&db, source_id, &format!("Wolf {number:02}.mkv")).await;
     }
-    support::create_media_file(&db, source_id, "Amélie.mkv").await;
+    support::create_media_file(&db, source_id, "Adélie.mkv").await;
     support::create_media_file(&db, other, "Wolf 99.mkv").await;
 
     let response = browser

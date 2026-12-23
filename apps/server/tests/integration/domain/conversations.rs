@@ -20,9 +20,16 @@ use watch_club_test_macros::database_test;
 
 use crate::support;
 
-/// Saves Amélie, a Movie, and returns its ID.
-async fn create_amelie(db: &Pool) -> ContentId {
-    support::create_content(db, ContentType::Movie, "194", "Amélie", Some("2001-04-25")).await
+/// Saves Adélie, a Movie, and returns its ID.
+async fn create_adelie(db: &Pool) -> ContentId {
+    support::create_content(
+        db,
+        ContentType::Movie,
+        "9000001",
+        "Adélie",
+        Some("2003-10-08"),
+    )
+    .await
 }
 
 /// Has the sender recommend the Content to the recipients, with this text.
@@ -118,14 +125,14 @@ mod recommend_content {
         let db = watch_club::db::instrument(db);
         let ada = support::create_user(&db, "ada").await;
         let remy = support::create_user(&db, "remy").await;
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
 
         let conversation_id =
             recommend(&db, &ada, content_id, &[&remy], Some(" You'll love it ")).await;
 
         let conversation = open(&db, &remy, conversation_id).await;
         assert_eq!(conversation.content.id, content_id);
-        assert_eq!(conversation.content.title, "Amélie");
+        assert_eq!(conversation.content.title, "Adélie");
         assert_eq!(
             conversation.participants,
             vec![summary(&ada), summary(&remy)]
@@ -144,7 +151,7 @@ mod recommend_content {
         let db = watch_club::db::instrument(db);
         let ada = support::create_user(&db, "ada").await;
         let remy = support::create_user(&db, "remy").await;
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
 
         let conversation_id = recommend(&db, &ada, content_id, &[&remy], None).await;
 
@@ -157,7 +164,7 @@ mod recommend_content {
         let db = watch_club::db::instrument(db);
         let ada = support::create_user(&db, "ada").await;
         let remy = support::create_user(&db, "remy").await;
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
 
         let conversation_id = recommend(&db, &ada, content_id, &[&remy, &ada, &remy], None).await;
 
@@ -173,7 +180,7 @@ mod recommend_content {
         let db = watch_club::db::instrument(db);
         let ada = support::create_user(&db, "ada").await;
         let remy = support::create_user(&db, "remy").await;
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
 
         recommend(&db, &ada, content_id, &[&remy], None).await;
         recommend(&db, &ada, content_id, &[&remy], None).await;
@@ -185,7 +192,7 @@ mod recommend_content {
     async fn refuses_a_recommendation_to_the_sender_only_or_to_nobody(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let ada = support::create_user(&db, "ada").await;
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
 
         let to_herself = conversations::recommend_content(
             &support::app_context(&db).await,
@@ -220,7 +227,7 @@ mod recommend_content {
         let db = watch_club::db::instrument(db);
         let ada = support::create_user(&db, "ada").await;
         let remy = support::create_user(&db, "remy").await;
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
         users::delete(&support::app_context(&db).await, remy.id)
             .await
             .unwrap();
@@ -246,7 +253,7 @@ mod recommend_content {
         let db = watch_club::db::instrument(db);
         let ada = support::create_user(&db, "ada").await;
         let remy = support::create_user(&db, "remy").await;
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
         sqlx::query!("DELETE FROM contents")
             .execute(&db)
             .await
@@ -292,7 +299,7 @@ mod inbox {
         let db = watch_club::db::instrument(db);
         let ada = support::create_user(&db, "ada").await;
         let remy = support::create_user(&db, "remy").await;
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
 
         let conversation_id = recommend(&db, &ada, content_id, &[&remy], Some("Watch it")).await;
 
@@ -311,7 +318,7 @@ mod inbox {
         let db = watch_club::db::instrument(db);
         let ada = support::create_user(&db, "ada").await;
         let remy = support::create_user(&db, "remy").await;
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
         let first = recommend(&db, &ada, content_id, &[&remy], None).await;
         let second = recommend(&db, &ada, content_id, &[&remy], None).await;
 
@@ -334,7 +341,7 @@ mod inbox {
         let db = watch_club::db::instrument(db);
         let ada = support::create_user(&db, "ada").await;
         let remy = support::create_user(&db, "remy").await;
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
         let conversation_id = recommend(&db, &ada, content_id, &[&remy], None).await;
 
         post(&db, &ada, conversation_id, "Seriously").await;
@@ -352,7 +359,7 @@ mod get {
         let db = watch_club::db::instrument(db);
         let ada = support::create_user(&db, "ada").await;
         let remy = support::create_user(&db, "remy").await;
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
         let conversation_id = recommend(&db, &ada, content_id, &[&remy], None).await;
 
         post(&db, &remy, conversation_id, "One").await;
@@ -382,7 +389,7 @@ mod get {
         let ada = support::create_user(&db, "ada").await;
         let remy = support::create_user(&db, "remy").await;
         let zoe = support::create_user(&db, "zoe").await;
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
         let conversation_id = recommend(&db, &ada, content_id, &[&remy], None).await;
         let recommendation_id = open(&db, &ada, conversation_id).await.messages[0].id;
 
@@ -417,7 +424,7 @@ mod read_marker {
         let db = watch_club::db::instrument(db);
         let ada = support::create_user(&db, "ada").await;
         let remy = support::create_user(&db, "remy").await;
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
 
         let conversation_id = recommend(&db, &ada, content_id, &[&remy], None).await;
 
@@ -430,7 +437,7 @@ mod read_marker {
         let db = watch_club::db::instrument(db);
         let ada = support::create_user(&db, "ada").await;
         let remy = support::create_user(&db, "remy").await;
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
         let conversation_id = recommend(&db, &ada, content_id, &[&remy], None).await;
         let recommendation_id = open(&db, &remy, conversation_id).await.messages[0].id;
 
@@ -448,7 +455,7 @@ mod read_marker {
         let db = watch_club::db::instrument(db);
         let ada = support::create_user(&db, "ada").await;
         let remy = support::create_user(&db, "remy").await;
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
         let conversation_id = recommend(&db, &ada, content_id, &[&remy], None).await;
         let recommendation_id = open(&db, &remy, conversation_id).await.messages[0].id;
         let reply_id = post(&db, &ada, conversation_id, "Seriously").await;
@@ -467,7 +474,7 @@ mod read_marker {
         let db = watch_club::db::instrument(db);
         let ada = support::create_user(&db, "ada").await;
         let remy = support::create_user(&db, "remy").await;
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
         let first = recommend(&db, &ada, content_id, &[&remy], None).await;
         let second = recommend(&db, &ada, content_id, &[&remy], None).await;
         let other_message_id = open(&db, &remy, second).await.messages[0].id;
@@ -482,7 +489,7 @@ mod read_marker {
         let db = watch_club::db::instrument(db);
         let ada = support::create_user(&db, "ada").await;
         let remy = support::create_user(&db, "remy").await;
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
         let conversation_id = recommend(&db, &ada, content_id, &[&remy], None).await;
 
         let reply_id = post(&db, &remy, conversation_id, "On it").await;
@@ -505,7 +512,7 @@ mod deletions {
         let ada = support::create_user(&db, "ada").await;
         let remy = support::create_user(&db, "remy").await;
         let zoe = support::create_user(&db, "zoe").await;
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
         let conversation_id =
             recommend(&db, &ada, content_id, &[&remy, &zoe], Some("Watch it")).await;
 
@@ -528,7 +535,7 @@ mod deletions {
         let db = watch_club::db::instrument(db);
         let ada = support::create_user(&db, "ada").await;
         let remy = support::create_user(&db, "remy").await;
-        let content_id = create_amelie(&db).await;
+        let content_id = create_adelie(&db).await;
         let conversation_id = recommend(&db, &ada, content_id, &[&remy], None).await;
         let recommendation_id = open(&db, &remy, conversation_id).await.messages[0].id;
         mark_read(&db, &remy, conversation_id, recommendation_id).await;

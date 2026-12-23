@@ -23,12 +23,12 @@ use wiremock::{
 
 use crate::support::{FakeSportarr, FakeTmdb, fake_sportarr, fake_tmdb};
 
-/// The IMDb ID of the Movie of `fixtures/tmdb`, Amélie
-const IMDB_ID: &str = "tt0211915";
+/// The IMDb ID of the Movie of `fixtures/tmdb`, Adélie
+const IMDB_ID: &str = "tt99000001";
 
-/// The TVDB and IMDb IDs of the TV Show of `fixtures/tmdb`, Chernobyl
-const TV_SHOW_TVDB_ID: u32 = 360_893;
-const TV_SHOW_IMDB_ID: &str = "tt7366338";
+/// The TVDB and IMDb IDs of the TV Show of `fixtures/tmdb`, Cinder Cove
+const TV_SHOW_TVDB_ID: u32 = 9_300_002;
+const TV_SHOW_IMDB_ID: &str = "tt99000002";
 
 /// Returns the ID of the one Media of the saved Movie with this TMDB ID.
 async fn media_id_of_movie(db: &Pool, tmdb_id: u32) -> MediaId {
@@ -163,10 +163,10 @@ async fn match_media_finds_the_movie_with_the_files_title_and_year(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
-    answer_search_by_title(&tmdb, "Amélie", Some(fake_tmdb::MOVIE_ID)).await;
+    answer_search_by_title(&tmdb, "Adélie", Some(fake_tmdb::MOVIE_ID)).await;
     let identity = MovieIdentity {
-        title: Some("Amélie".to_owned()),
-        year: Some(2001),
+        title: Some("Adélie".to_owned()),
+        year: Some(2003),
         ..MovieIdentity::default()
     };
 
@@ -183,7 +183,7 @@ async fn match_media_finds_the_movie_with_the_files_title_and_year(db: PgPool) {
 #[database_test]
 async fn match_media_goes_on_to_the_next_step_when_tmdb_doesnt_know_an_id(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    // TMDB knows no Movie 1, such as a duplicate it deleted, and finds Amélie by its IMDb ID
+    // TMDB knows no Movie 1, such as a duplicate it deleted, and finds Adélie by its IMDb ID
     let tmdb = FakeTmdb::start().await;
     tmdb.answer_fixtures().await;
     answer_find_by_imdb_id(&tmdb, IMDB_ID, Some(fake_tmdb::MOVIE_ID)).await;
@@ -208,12 +208,12 @@ async fn match_media_finds_no_part_when_no_step_finds_the_movie(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
     answer_find_by_imdb_id(&tmdb, IMDB_ID, None).await;
-    answer_search_by_title(&tmdb, "Amélie", None).await;
+    answer_search_by_title(&tmdb, "Adélie", None).await;
     let identity = MovieIdentity {
         tmdb_id: Some(TmdbId::new(1)),
         imdb_id: Some(IMDB_ID.to_owned()),
-        title: Some("Amélie".to_owned()),
-        year: Some(2001),
+        title: Some("Adélie".to_owned()),
+        year: Some(2003),
     };
 
     let parts = match_movie(&db, &tmdb, identity).await;
@@ -291,7 +291,7 @@ async fn match_media_finds_the_tv_show_episodes_with_the_tv_shows_tmdb_id(db: Pg
         &db,
         &tmdb,
         tv_show,
-        &[(2, "Please Remain Calm"), (3, "Open Wide, O Earth")],
+        &[(2, "Keep the Lamps Lit"), (3, "Rise Early, O Tide")],
     )
     .await;
 
@@ -327,7 +327,7 @@ async fn match_media_finds_the_tv_show_with_its_tvdb_id_else_its_imdb_id(db: PgP
     };
 
     for tv_show in [by_tvdb_id, by_imdb_id] {
-        let parts = match_episodes(&db, &tmdb, tv_show, &[(1, "1:23:45")]).await;
+        let parts = match_episodes(&db, &tmdb, tv_show, &[(1, "2:34:56")]).await;
 
         assert_eq!(
             parts,
@@ -345,8 +345,8 @@ async fn match_media_finds_the_tv_show_with_its_title_and_year(db: PgPool) {
     tmdb.answer_fixtures().await;
     Mock::given(method("GET"))
         .and(path("/search/tv"))
-        .and(query_param("query", "Chernobyl"))
-        .and(query_param("first_air_date_year", "2019"))
+        .and(query_param("query", "Cinder Cove"))
+        .and(query_param("first_air_date_year", "2017"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "page": 1,
             "total_pages": 1,
@@ -356,12 +356,12 @@ async fn match_media_finds_the_tv_show_with_its_title_and_year(db: PgPool) {
         .mount(&tmdb.server)
         .await;
     let tv_show = TvShowIdentity {
-        title: Some("Chernobyl".to_owned()),
-        year: Some(2019),
+        title: Some("Cinder Cove".to_owned()),
+        year: Some(2017),
         ..TvShowIdentity::default()
     };
 
-    let parts = match_episodes(&db, &tmdb, tv_show, &[(5, "Vichnaya Pamyat")]).await;
+    let parts = match_episodes(&db, &tmdb, tv_show, &[(5, "The Last Ferry")]).await;
 
     assert_eq!(
         parts,
@@ -381,12 +381,12 @@ async fn match_media_finds_no_part_when_one_episode_isnt_the_tv_shows(db: PgPool
         ..TvShowIdentity::default()
     };
 
-    // Chernobyl has 5 TV Show Episodes
+    // Cinder Cove has 5 TV Show Episodes
     let parts = match_episodes(
         &db,
         &tmdb,
         tv_show,
-        &[(5, "Vichnaya Pamyat"), (6, "Behind the Scenes")],
+        &[(5, "The Last Ferry"), (6, "Behind the Scenes")],
     )
     .await;
 
@@ -411,9 +411,9 @@ async fn match_media_asks_tmdb_nothing_when_the_file_names_no_episode(db: PgPool
     assert_eq!(parts, []);
 }
 
-/// The sportarr.net ID of the Sports Event of `fixtures/sportarr/event.json`, Canelo Álvarez vs
-/// Edgar Berlanga, on 15 September 2024
-const SPORTS_EVENT_ID: &str = "ev-575969";
+/// The sportarr.net ID of the Sports Event of `fixtures/sportarr/event.json`, Toro Ávila vs
+/// Edgar Lindholm, on 9 November 2024
+const SPORTS_EVENT_ID: &str = "ev-9000001";
 
 /// Returns the ID of the one Media of the saved Sports Event with this sportarr.net ID.
 async fn media_id_of_sports_event(db: &Pool, sportarr_id: &str) -> MediaId {
@@ -446,8 +446,8 @@ async fn match_sports_event(
     .unwrap()
 }
 
-/// Answers sportarr.net's search of this percent-encoded pattern, such as `UFC%25Prelims` for
-/// `UFC Prelims`, with these events.
+/// Answers sportarr.net's search of this percent-encoded pattern, such as `ICF%25Prelims` for
+/// `ICF Prelims`, with these events.
 async fn answer_search_events(sportarr: &FakeSportarr, pattern: &str, events: Vec<Value>) {
     sportarr
         .answer(
@@ -536,20 +536,20 @@ async fn match_media_finds_the_sports_event_by_its_title_without_the_words_it_do
         .await;
     answer_search_events(
         &sportarr,
-        "Canelo%25%C3%81lvarez%25vs%25Edgar%25Berlanga%25Prelims",
+        "Toro%25%C3%81vila%25vs%25Edgar%25Lindholm%25Prelims",
         Vec::new(),
     )
     .await;
     answer_search_events(
         &sportarr,
-        "Canelo%25%C3%81lvarez%25vs%25Edgar%25Berlanga",
+        "Toro%25%C3%81vila%25vs%25Edgar%25Lindholm",
         vec![fixture_event()],
     )
     .await;
     let identity = SportsEventIdentity {
         sportarr_id: Some(SportarrId::new("ev-1")),
         // Punctuation separates words, as spaces do
-        title: Some("Canelo-Álvarez vs. Edgar Berlanga - Prelims".to_owned()),
+        title: Some("Toro-Ávila vs. Edgar Lindholm - Prelims".to_owned()),
         year: Some(2024),
         ..SportsEventIdentity::default()
     };
@@ -567,16 +567,16 @@ async fn match_media_finds_the_sports_event_by_its_title_without_the_words_it_do
 #[database_test]
 async fn match_media_finds_no_sports_event_when_its_title_matches_several_of_its_year(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    // The fixture lists two of Canelo's fights in 2024
+    // The fixture lists two of Toro Ávila's fights in 2024
     let sportarr = FakeSportarr::start().await;
     sportarr
         .answer(
-            "/search/event/Canelo%25Alvarez",
+            "/search/event/Toro%25Avila",
             fake_sportarr::fixture("search_events"),
         )
         .await;
     let identity = SportsEventIdentity {
-        title: Some("Canelo Alvarez".to_owned()),
+        title: Some("Toro Avila".to_owned()),
         year: Some(2024),
         ..SportsEventIdentity::default()
     };
@@ -591,15 +591,15 @@ async fn match_media_finds_no_sports_event_when_its_title_matches_several_of_its
 async fn match_media_searches_no_sports_event_by_a_single_word(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let sportarr = FakeSportarr::start().await;
-    answer_search_events(&sportarr, "UFC%25Prelims", Vec::new()).await;
+    answer_search_events(&sportarr, "ICF%25Prelims", Vec::new()).await;
     let identity = SportsEventIdentity {
-        title: Some("UFC - Prelims".to_owned()),
+        title: Some("ICF - Prelims".to_owned()),
         ..SportsEventIdentity::default()
     };
 
     let parts = match_sports_event(&db, &sportarr, identity).await;
 
-    // "UFC" alone would match every UFC event
+    // "ICF" alone would match every ICF event
     assert_eq!(parts, []);
     assert_eq!(sportarr.server.received_requests().await.unwrap().len(), 1);
 }

@@ -8,12 +8,13 @@ use watch_club_test_macros::database_test;
 
 use crate::support::{self, Client};
 
-/// Has Ada recommend Amélie to Remy, and returns the Conversation's ID with a browser signed in as
+/// Has Ada recommend Adélie to Remy, and returns the Conversation's ID with a browser signed in as
 /// each.
-async fn recommend_amelie(db: &watch_club::db::Pool) -> (String, Client, Client) {
+async fn recommend_adelie(db: &watch_club::db::Pool) -> (String, Client, Client) {
     let ada = support::create_user(db, "ada").await;
     let remy = support::create_user(db, "remy").await;
-    let content_id = support::create_content(db, ContentType::Movie, "194", "Amélie", None).await;
+    let content_id =
+        support::create_content(db, ContentType::Movie, "9000001", "Adélie", None).await;
     let mut ada_browser = Client::new(db).await;
     ada_browser.sign_in(&ada).await;
     let mut remy_browser = Client::new(db).await;
@@ -31,7 +32,7 @@ async fn recommend_amelie(db: &watch_club::db::Pool) -> (String, Client, Client)
 #[database_test]
 async fn reads_posts_in_and_marks_read_a_conversation(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    let (id, mut ada_browser, mut remy_browser) = recommend_amelie(&db).await;
+    let (id, mut ada_browser, mut remy_browser) = recommend_adelie(&db).await;
 
     let opened = remy_browser.get(&format!("/api/conversations/{id}")).await;
     let recommendation_id = opened.body["messages"][0]["id"].clone();
@@ -65,7 +66,7 @@ async fn reads_posts_in_and_marks_read_a_conversation(db: PgPool) {
 #[database_test]
 async fn refuses_a_blank_message(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    let (id, _, mut remy_browser) = recommend_amelie(&db).await;
+    let (id, _, mut remy_browser) = recommend_adelie(&db).await;
 
     let response = remy_browser
         .post(
@@ -81,7 +82,7 @@ async fn refuses_a_blank_message(db: PgPool) {
 #[database_test]
 async fn answers_not_found_to_a_user_who_isnt_a_participant(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    let (id, mut ada_browser, _) = recommend_amelie(&db).await;
+    let (id, mut ada_browser, _) = recommend_adelie(&db).await;
     let recommendation_id = ada_browser
         .get(&format!("/api/conversations/{id}"))
         .await
@@ -117,7 +118,7 @@ async fn answers_not_found_to_a_user_who_isnt_a_participant(db: PgPool) {
 #[database_test]
 async fn refuses_requests_without_a_session(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    let (id, _, _) = recommend_amelie(&db).await;
+    let (id, _, _) = recommend_adelie(&db).await;
     let mut client = Client::new(&db).await;
 
     let opened = client.get(&format!("/api/conversations/{id}")).await;

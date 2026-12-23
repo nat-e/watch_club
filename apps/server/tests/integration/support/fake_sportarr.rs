@@ -1,5 +1,5 @@
-//! A fake sportarr.net, which answers what each test mounts on its `server`, such as the real
-//! sportarr.net's answers in `fixtures/sportarr/`.
+//! A fake sportarr.net, which answers what each test mounts on its `server`, such as the answers in
+//! `fixtures/sportarr/`, shaped like the real sportarr.net's, about invented Sports Events.
 
 use std::{fs, path::Path};
 
@@ -52,7 +52,7 @@ pub fn unreachable() -> Sportarr {
     Sportarr::with_base_url(&super::http_client(), "http://127.0.0.1:1".parse().unwrap())
 }
 
-/// Returns a real answer of sportarr.net, from `fixtures/sportarr/{name}.json`.
+/// Returns an answer shaped like sportarr.net's, from `fixtures/sportarr/{name}.json`.
 pub fn fixture(name: &str) -> Value {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/integration/fixtures/sportarr")

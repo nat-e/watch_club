@@ -23,8 +23,8 @@ pub const API_KEY: &str = "servarr-api-key";
 /// The root folder a fake app downloads to
 pub const ROOT_FOLDER: &str = "/movies";
 
-/// Chernobyl's TVDB ID, which Sonarr's lookup gives
-pub const CHERNOBYL_TVDB_ID: u32 = 360_893;
+/// Cinder Cove's TVDB ID, which Sonarr's lookup gives
+pub const CINDER_COVE_TVDB_ID: u32 = 9_300_002;
 
 /// The versions of the fake apps: those the dev catalog runs
 const RADARR_VERSION: &str = "6.2.1.10461";
@@ -275,12 +275,12 @@ impl FakeServarr {
             .await;
     }
 
-    /// Answers `GET /series/lookup?term=tmdb:…` for this TMDB ID with Chernobyl, which Sonarr has
+    /// Answers `GET /series/lookup?term=tmdb:…` for this TMDB ID with Cinder Cove, which Sonarr has
     /// with this Sonarr ID, or doesn't have without one.
     pub async fn answer_series_lookup(&self, tmdb_id: u32, series_id: Option<i32>) {
         let mut series = json!({
-            "title": "Chernobyl",
-            "tvdbId": CHERNOBYL_TVDB_ID,
+            "title": "Cinder Cove",
+            "tvdbId": CINDER_COVE_TVDB_ID,
             "tmdbId": tmdb_id,
             "seasons": [{ "seasonNumber": 0, "monitored": false }, { "seasonNumber": 1, "monitored": true }],
             "monitored": true,
@@ -669,7 +669,7 @@ pub fn series(id: i32, tmdb_id: u32, title: &str) -> Value {
     })
 }
 
-/// Returns an episode of a Sonarr series, which Sonarr monitors, aired in 2019, downloaded to
+/// Returns an episode of a Sonarr series, which Sonarr monitors, aired in 2017, downloaded to
 /// `file` under `ROOT_FOLDER`, or not downloaded without one. Its Sonarr ID is `episode_id`'s.
 pub fn episode(season: i32, number: i32, title: &str, file: Option<&str>) -> Value {
     let episode_file = file.map(|file| json!({"path": format!("{ROOT_FOLDER}/{file}")}));
@@ -678,8 +678,8 @@ pub fn episode(season: i32, number: i32, title: &str, file: Option<&str>) -> Val
         "seasonNumber": season,
         "episodeNumber": number,
         "title": title,
-        "airDate": "2019-05-06",
-        "airDateUtc": "2019-05-07T01:00:00Z",
+        "airDate": "2017-03-07",
+        "airDateUtc": "2017-03-08T01:00:00Z",
         "monitored": true,
         "hasFile": file.is_some(),
         "episodeFile": episode_file,
@@ -698,7 +698,7 @@ pub fn sports_event(sportarr_id: &str, title: &str, files: &[Value]) -> Value {
         "id": 1,
         "externalId": sportarr_id,
         "title": title,
-        "eventDate": "2024-09-15T00:00:00Z",
+        "eventDate": "2024-11-09T00:00:00Z",
         "qualityProfileId": 4,
         "hasFile": !files.is_empty(),
         "files": files,

@@ -229,14 +229,19 @@ mod list_for_user {
             &[(&remy, PlaylistAccess::View), (&bob, PlaylistAccess::Edit)],
         )
         .await;
-        let amelie = create_movie(&db, "194", "Amélie").await;
-        let matrix = create_movie(&db, "603", "The Matrix").await;
-        let show =
-            support::create_content(&db, ContentType::TvShow, "1399", "Game of Thrones", None)
-                .await;
-        add(&db, &ada, playlist_id, amelie).await;
+        let adelie = create_movie(&db, "9000001", "Adélie").await;
+        let paper_comet = create_movie(&db, "9000003", "The Paper Comet").await;
+        let show = support::create_content(
+            &db,
+            ContentType::TvShow,
+            "9000005",
+            "Kingdom of Kettles",
+            None,
+        )
+        .await;
+        add(&db, &ada, playlist_id, adelie).await;
         add(&db, &ada, playlist_id, show).await;
-        add(&db, &bob, playlist_id, matrix).await;
+        add(&db, &bob, playlist_id, paper_comet).await;
 
         let playlist = find(&db, &remy, playlist_id).await;
 
@@ -273,24 +278,25 @@ mod list_for_user {
         let db = watch_club::db::instrument(db);
         let ada = support::create_user(&db, "ada").await;
         let playlist_id = create_playlist(&db, &ada, "Weekend").await;
-        let amelie = create_movie(&db, "194", "Amélie").await;
-        let matrix = create_movie(&db, "603", "The Matrix").await;
-        let amelie_poster = give_poster(&db, amelie, "https://image.tmdb.org/amelie.jpg").await;
-        let matrix_poster = give_poster(&db, matrix, "https://image.tmdb.org/matrix.jpg").await;
-        add(&db, &ada, playlist_id, amelie).await;
-        add(&db, &ada, playlist_id, matrix).await;
+        let adelie = create_movie(&db, "9000001", "Adélie").await;
+        let paper_comet = create_movie(&db, "9000003", "The Paper Comet").await;
+        let adelie_poster = give_poster(&db, adelie, "https://image.tmdb.org/adelie.jpg").await;
+        let paper_comet_poster =
+            give_poster(&db, paper_comet, "https://image.tmdb.org/paper-comet.jpg").await;
+        add(&db, &ada, playlist_id, adelie).await;
+        add(&db, &ada, playlist_id, paper_comet).await;
         assert_eq!(
             find(&db, &ada, playlist_id).await.poster,
-            Some(matrix_poster)
+            Some(paper_comet_poster)
         );
 
-        playlists::remove_content(&db, ada.id, playlist_id, matrix)
+        playlists::remove_content(&db, ada.id, playlist_id, paper_comet)
             .await
             .unwrap();
 
         assert_eq!(
             find(&db, &ada, playlist_id).await.poster,
-            Some(amelie_poster)
+            Some(adelie_poster)
         );
     }
 
@@ -318,10 +324,10 @@ mod items {
         let remy = support::create_user(&db, "remy").await;
         let playlist_id = create_playlist(&db, &ada, "Weekend").await;
         share(&db, &ada, playlist_id, &[(&remy, PlaylistAccess::Edit)]).await;
-        let amelie = create_movie(&db, "194", "Amélie").await;
-        let matrix = create_movie(&db, "603", "The Matrix").await;
-        add(&db, &ada, playlist_id, amelie).await;
-        add(&db, &remy, playlist_id, matrix).await;
+        let adelie = create_movie(&db, "9000001", "Adélie").await;
+        let paper_comet = create_movie(&db, "9000003", "The Paper Comet").await;
+        add(&db, &ada, playlist_id, adelie).await;
+        add(&db, &remy, playlist_id, paper_comet).await;
 
         let page = playlists::list_items(&db, remy.id, playlist_id, None, Locale::EnUs)
             .await
@@ -329,13 +335,13 @@ mod items {
 
         assert_eq!(page.next_after, None);
         assert_eq!(page.items.len(), 2);
-        assert_eq!(page.items[0].content.id, matrix);
+        assert_eq!(page.items[0].content.id, paper_comet);
         assert_eq!(
             page.items[0].content.external_content_id,
-            ExternalContentId::parse(ContentType::Movie, "603").unwrap()
+            ExternalContentId::parse(ContentType::Movie, "9000003").unwrap()
         );
         assert_eq!(page.items[0].added_by, Some(summary(&remy)));
-        assert_eq!(page.items[1].content.title, "Amélie");
+        assert_eq!(page.items[1].content.title, "Adélie");
         assert_eq!(page.items[1].added_by, Some(summary(&ada)));
     }
 
@@ -346,10 +352,10 @@ mod items {
         let remy = support::create_user(&db, "remy").await;
         let playlist_id = create_playlist(&db, &ada, "Weekend").await;
         share(&db, &ada, playlist_id, &[(&remy, PlaylistAccess::Edit)]).await;
-        let amelie = create_movie(&db, "194", "Amélie").await;
-        add(&db, &ada, playlist_id, amelie).await;
+        let adelie = create_movie(&db, "9000001", "Adélie").await;
+        add(&db, &ada, playlist_id, adelie).await;
 
-        add(&db, &remy, playlist_id, amelie).await;
+        add(&db, &remy, playlist_id, adelie).await;
 
         let page = playlists::list_items(&db, ada.id, playlist_id, None, Locale::EnUs)
             .await
@@ -401,13 +407,13 @@ mod items {
         let db = watch_club::db::instrument(db);
         let ada = support::create_user(&db, "ada").await;
         let playlist_id = create_playlist(&db, &ada, "Weekend").await;
-        let amelie = create_movie(&db, "194", "Amélie").await;
-        sqlx::query!("DELETE FROM contents WHERE id = $1", amelie as ContentId)
+        let adelie = create_movie(&db, "9000001", "Adélie").await;
+        sqlx::query!("DELETE FROM contents WHERE id = $1", adelie as ContentId)
             .execute(&db)
             .await
             .unwrap();
 
-        let added = playlists::add_content(&db, ada.id, playlist_id, amelie).await;
+        let added = playlists::add_content(&db, ada.id, playlist_id, adelie).await;
 
         assert!(matches!(added, Err(AddToPlaylistError::ContentNotFound)));
     }
@@ -421,15 +427,15 @@ mod held_contents {
         let db = watch_club::db::instrument(db);
         let ada = support::create_user(&db, "ada").await;
         let playlist_id = create_playlist(&db, &ada, "Weekend").await;
-        let movie = create_movie(&db, "603", "The Matrix").await;
-        support::create_content(&db, ContentType::TvShow, "603", "A show", None).await;
-        create_movie(&db, "194", "Amélie").await;
+        let movie = create_movie(&db, "9000003", "The Paper Comet").await;
+        support::create_content(&db, ContentType::TvShow, "9000003", "A show", None).await;
+        create_movie(&db, "9000001", "Adélie").await;
         add(&db, &ada, playlist_id, movie).await;
-        let movie_603 = ExternalContentId::parse(ContentType::Movie, "603").unwrap();
+        let movie_id = ExternalContentId::parse(ContentType::Movie, "9000003").unwrap();
         let search = [
-            movie_603.clone(),
-            ExternalContentId::parse(ContentType::TvShow, "603").unwrap(),
-            ExternalContentId::parse(ContentType::Movie, "194").unwrap(),
+            movie_id.clone(),
+            ExternalContentId::parse(ContentType::TvShow, "9000003").unwrap(),
+            ExternalContentId::parse(ContentType::Movie, "9000001").unwrap(),
             ExternalContentId::parse(ContentType::Movie, "999").unwrap(),
         ];
 
@@ -438,7 +444,7 @@ mod held_contents {
             .unwrap();
 
         assert_eq!(held.len(), 1);
-        assert_eq!(held[0].external_content_id, movie_603);
+        assert_eq!(held[0].external_content_id, movie_id);
         assert_eq!(held[0].content_id, movie);
     }
 }
@@ -456,12 +462,12 @@ mod holding {
         let shared = create_playlist(&db, &remy, "Shared").await;
         let private = create_playlist(&db, &remy, "Private").await;
         share(&db, &remy, shared, &[(&ada, PlaylistAccess::View)]).await;
-        let amelie = create_movie(&db, "194", "Amélie").await;
-        add(&db, &ada, mine, amelie).await;
-        add(&db, &remy, shared, amelie).await;
-        add(&db, &remy, private, amelie).await;
+        let adelie = create_movie(&db, "9000001", "Adélie").await;
+        add(&db, &ada, mine, adelie).await;
+        add(&db, &remy, shared, adelie).await;
+        add(&db, &remy, private, adelie).await;
 
-        let mut holding = playlists::holding(&db, ada.id, amelie).await.unwrap();
+        let mut holding = playlists::holding(&db, ada.id, adelie).await.unwrap();
 
         holding.sort_by_key(ToString::to_string);
         let mut expected = vec![mine, shared];
@@ -588,8 +594,8 @@ mod share {
 mod allowed {
     use super::*;
 
-    /// Has Ada create a Playlist holding Amélie, shared with Remy (View) and Bob (Edit), and returns
-    /// them with the Playlist and Amélie.
+    /// Has Ada create a Playlist holding Adélie, shared with Remy (View) and Bob (Edit), and returns
+    /// them with the Playlist and Adélie.
     async fn shared_playlist(
         db: &Pool,
     ) -> (CurrentUser, CurrentUser, CurrentUser, PlaylistId, ContentId) {
@@ -604,31 +610,31 @@ mod allowed {
             &[(&remy, PlaylistAccess::View), (&bob, PlaylistAccess::Edit)],
         )
         .await;
-        let amelie = create_movie(db, "194", "Amélie").await;
-        add(db, &ada, playlist_id, amelie).await;
-        (ada, remy, bob, playlist_id, amelie)
+        let adelie = create_movie(db, "9000001", "Adélie").await;
+        add(db, &ada, playlist_id, adelie).await;
+        (ada, remy, bob, playlist_id, adelie)
     }
 
     #[database_test]
     async fn view_access_sees_it_but_cant_add_or_remove(db: PgPool) {
         let db = watch_club::db::instrument(db);
-        let (_, remy, _, playlist_id, amelie) = shared_playlist(&db).await;
-        let matrix = create_movie(&db, "603", "The Matrix").await;
+        let (_, remy, _, playlist_id, adelie) = shared_playlist(&db).await;
+        let paper_comet = create_movie(&db, "9000003", "The Paper Comet").await;
 
-        let added = playlists::add_content(&db, remy.id, playlist_id, matrix).await;
-        let removed = playlists::remove_content(&db, remy.id, playlist_id, amelie).await;
+        let added = playlists::add_content(&db, remy.id, playlist_id, paper_comet).await;
+        let removed = playlists::remove_content(&db, remy.id, playlist_id, adelie).await;
 
         assert!(matches!(added, Err(AddToPlaylistError::NotAllowed)));
         assert!(matches!(removed, Err(PlaylistAccessError::NotAllowed)));
-        assert_eq!(titles(&db, &remy, playlist_id).await, vec!["Amélie"]);
+        assert_eq!(titles(&db, &remy, playlist_id).await, vec!["Adélie"]);
     }
 
     #[database_test]
     async fn edit_access_removes_what_others_added_but_cant_rename_share_or_delete(db: PgPool) {
         let db = watch_club::db::instrument(db);
-        let (ada, remy, bob, playlist_id, amelie) = shared_playlist(&db).await;
+        let (ada, remy, bob, playlist_id, adelie) = shared_playlist(&db).await;
 
-        playlists::remove_content(&db, bob.id, playlist_id, amelie)
+        playlists::remove_content(&db, bob.id, playlist_id, adelie)
             .await
             .unwrap();
         let renamed = playlists::rename(
@@ -710,8 +716,8 @@ mod deleted_users {
         let remy = support::create_user(&db, "remy").await;
         let playlist_id = create_playlist(&db, &ada, "Weekend").await;
         share(&db, &ada, playlist_id, &[(&remy, PlaylistAccess::Edit)]).await;
-        let amelie = create_movie(&db, "194", "Amélie").await;
-        add(&db, &remy, playlist_id, amelie).await;
+        let adelie = create_movie(&db, "9000001", "Adélie").await;
+        add(&db, &remy, playlist_id, adelie).await;
 
         users::delete(&support::app_context(&db).await, remy.id)
             .await
