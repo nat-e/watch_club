@@ -100,7 +100,7 @@ function fakeManager() {
 const PLAYBACK: TvPlayback = {
   tv_name: 'Living Room',
   content: {id: 'content', content_type: 'tv_show', external_id: '9000004', title: 'Corner Booth'},
-  media: {id: 'media', title: 'The Umbrella', group_number: 6, number_in_group: 15},
+  media: [{id: 'media', title: 'The Umbrella', group_number: 6, number_in_group: 15}],
   media_file_id: 'file',
   parts: [{number: 2, name: null}],
   image: null,

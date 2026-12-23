@@ -11,20 +11,19 @@ export const Route = createFileRoute('/watch/$id')({
       throw redirect({to: '/sign-in', search: {return_to: location.href}});
     }
   },
-  // No loader: the Player reads what to play once it opens. A loader also runs when the User hovers
-  // Play, and the position it reads would be old by the time they press it
+  // No loader: the Player plays the Media File once it opens, which a loader would do again
   component: Watch,
 });
 
 function Watch() {
-  const {id: mediaId} = Route.useParams();
+  const {id: mediaFileId} = Route.useParams();
   const navigate = useNavigate();
   const router = useRouter();
 
   return (
     <Player
-      mediaId={mediaId}
-      onOpenMedia={id => {
+      mediaFileId={mediaFileId}
+      onOpenMediaFile={id => {
         // Replaces the Player's page: Back then leaves the Player rather than walking the Episodes
         void navigate({to: '/watch/$id', params: {id}, replace: true});
       }}

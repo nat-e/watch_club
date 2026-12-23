@@ -35,24 +35,27 @@ import {
 } from '@/components/ui/empty';
 
 /**
- * The Player, where a User watches a Media from where they stopped: full-viewport HLS video,
+ * The Player, where a User watches a Media File from where they stopped: full-viewport HLS video,
  * Phoenix-style auto-hiding controls with Quality, Audio, and Subtitles menus, keyboard shortcuts,
  * and previous/next Episode or Part navigation. When an error stops playback, it reloads the stream
  * once from where it stopped, then shows the error. Once the User plays in another Player, it stops
  * and says so. It opens the Remote once they cast to a TV, or when they're already on one.
  */
 export function Player({
-  mediaId,
-  onOpenMedia,
+  mediaFileId,
+  onOpenMediaFile,
   onClose,
 }: {
-  mediaId: string;
-  /** Opens another Media in the Player, such as the next TV Show Episode */
-  onOpenMedia: (mediaId: string) => void;
-  /** Leaves the Player, such as when the Media ends */
+  mediaFileId: string;
+  /** Opens another Media File in the Player, such as the next TV Show Episode's */
+  onOpenMediaFile: (mediaFileId: string) => void;
+  /** Leaves the Player, such as when nothing follows the video */
   onClose: () => void;
 }) {
-  const playback = usePlayerPlayback(mediaId, {openMedia: onOpenMedia, close: onClose});
+  const playback = usePlayerPlayback(mediaFileId, {
+    openMediaFile: onOpenMediaFile,
+    close: onClose,
+  });
 
   return (
     <main className="relative h-dvh w-full overflow-hidden bg-black text-white">
@@ -466,8 +469,8 @@ function PlayerControls({
 }
 
 /**
- * The button that moves to the previous or next Media File or TV Show Episode. It's disabled while
- * that Episode isn't in the Library, which its tooltip says.
+ * The button that moves to the previous or next Media File. It's disabled for a TV Show Episode that
+ * isn't in the Library, which its tooltip says.
  */
 function MoveButton({
   move,

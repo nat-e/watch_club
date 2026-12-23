@@ -1,6 +1,5 @@
 import {Radio} from '@base-ui/react/radio';
 import {RadioGroup} from '@base-ui/react/radio-group';
-import {Link} from '@tanstack/react-router';
 import type {Content, Media} from '@watchclub/api';
 import {type MediaGroup, useEpisodeDetails, useEpisodes} from '@watchclub/core/contents/media';
 import {
@@ -9,13 +8,20 @@ import {
   useMarkSeasonWatched,
 } from '@watchclub/core/watch-progress/watch-progress';
 import {cn} from 'cn';
-import {ImageIcon, ListVideoIcon, PlayIcon, TriangleAlertIcon} from 'lucide-react';
+import {
+  ImageIcon,
+  ListVideoIcon,
+  LoaderCircleIcon,
+  PlayIcon,
+  TriangleAlertIcon,
+} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
 import {RoundAction} from '@/components/contents/round-action';
 import {SizedImage} from '@/components/contents/sized-image';
 import {WatchedIcon} from '@/components/contents/watched-icon';
 import {WatchedPercentBar} from '@/components/contents/watched-percent-bar';
+import {PlayButton} from '@/components/playback/play-button';
 import {ScrollRow} from '@/components/scroll-row';
 import {Button} from '@/components/ui/button';
 import {
@@ -206,16 +212,26 @@ function EpisodeRow({tvShowId, episode}: {tvShowId: string; episode: Media}) {
           <ImageIcon className="size-1/4" />
         )}
         {details.canPlay && (
-          <Button
-            size="icon"
-            emphasis
-            aria-label={playLabel}
-            title={playLabel}
-            className="absolute rounded-full"
-            render={<Link to="/watch/$id" params={{id: episode.id}} />}
-          >
-            <PlayIcon />
-          </Button>
+          <PlayButton
+            mediaId={episode.id}
+            render={({press, isLoading}) => (
+              <Button
+                size="icon"
+                emphasis
+                aria-label={playLabel}
+                aria-busy={isLoading}
+                title={playLabel}
+                className="absolute rounded-full"
+                onClick={press}
+              >
+                {isLoading ? (
+                  <LoaderCircleIcon className="motion-safe:animate-spin" />
+                ) : (
+                  <PlayIcon />
+                )}
+              </Button>
+            )}
+          />
         )}
         {watched && <WatchedPercentBar watched={watched} />}
       </div>

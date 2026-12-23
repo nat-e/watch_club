@@ -1,4 +1,3 @@
-import {Link} from '@tanstack/react-router';
 import type {PlayOffer} from '@watchclub/core/contents/play-state';
 import {
   type OfferAction,
@@ -8,9 +7,10 @@ import {
   usePlayOrRequest,
 } from '@watchclub/core/requests/requests';
 import {cn} from 'cn';
-import {BookOpenIcon, DownloadIcon, PlayIcon} from 'lucide-react';
-import {type ReactElement, useId} from 'react';
+import {BookOpenIcon, DownloadIcon, LoaderCircleIcon, PlayIcon} from 'lucide-react';
+import {useId} from 'react';
 import {toast} from 'sonner';
+import {PlayButton} from '@/components/playback/play-button';
 import {RequestStatusIcon} from '@/components/requests/request-status';
 import {Button} from '@/components/ui/button';
 
@@ -88,13 +88,60 @@ export function PlayOrRequestButton({
   );
 }
 
-/** The button that plays, reads or requests the Content, disabled while it can't, which it says. */
+/**
+ * The button that plays, reads or requests the Content, disabled while it can't, which it says:
+ * while the app loads what the Content offers, for what nobody can request, for a Book, which Users
+ * can't read yet, and for an Episode that isn't in the Library.
+ */
 export function OfferButton({
   offer,
   size,
 }: {
   offer: PlayOffer | RequestOffer;
   size: PlayOrRequestSize;
+}) {
+  if (offer.kind === 'play') {
+    const {mediaId} = offer;
+    return mediaId === null ? (
+      <OfferButtonLook offer={offer} size={size} onPress={null} />
+    ) : (
+      <PlayButton
+        mediaId={mediaId}
+        render={({press, isLoading}) => (
+          <OfferButtonLook offer={offer} size={size} onPress={press} isLoading={isLoading} />
+        )}
+      />
+    );
+  }
+
+  const {action} = offer;
+  return (
+    <OfferButtonLook
+      offer={offer}
+      size={size}
+      onPress={
+        action &&
+        (() => {
+          sendRequest(action);
+        })
+      }
+    />
+  );
+}
+
+/** How the button shows, with the reason that it's disabled, if any. */
+function OfferButtonLook({
+  offer,
+  size,
+  onPress,
+  isLoading = false,
+}: {
+  offer: PlayOffer | RequestOffer;
+  size: PlayOrRequestSize;
+  /** Null disables it */
+  onPress: (() => void) | null;
+  /** Whether it's finding out what to play */
+  isLoading?: boolean;
 }) {
   const look = LOOKS_BY_SIZE[size];
   const messageId = useId();
@@ -109,12 +156,20 @@ export function OfferButton({
     >
       <Button
         aria-describedby={message === null ? undefined : messageId}
+        aria-busy={isLoading}
+        disabled={onPress === null}
+        onClick={() => {
+          onPress?.();
+        }}
         {...look.button}
         {...labelProps(offer, look.isRound)}
-        {...offerAction(offer)}
         emphasis={offer.kind === 'play' && !look.isRound}
       >
-        <ActionIcon offer={offer} />
+        {isLoading ? (
+          <LoaderCircleIcon className="motion-safe:animate-spin" />
+        ) : (
+          <ActionIcon offer={offer} />
+        )}
         {!look.isRound && offer.label}
       </Button>
     </span>
@@ -135,33 +190,6 @@ export function OfferButton({
       </span>
     </span>
   );
-}
-
-/** What the button does: open the Player, ask for the Content, or nothing, which disables it. */
-type ButtonAction = {render: ReactElement} | {onClick: () => void} | {disabled: true};
-
-/**
- * Returns what a press on the offer does: Play opens the Player on the Media the API names, and
- * Request asks for the Content. Nothing while the app loads what the Content offers, for what
- * nobody can request, for a Book, which Users can't read yet, and for an Episode that isn't in the
- * Library.
- */
-function offerAction(offer: PlayOffer | RequestOffer): ButtonAction {
-  if (offer.kind === 'play') {
-    const {mediaId} = offer;
-    return mediaId === null
-      ? {disabled: true}
-      : {render: <Link to="/watch/$id" params={{id: mediaId}} />};
-  }
-
-  const {action} = offer;
-  return action === null
-    ? {disabled: true}
-    : {
-        onClick: () => {
-          sendRequest(action);
-        },
-      };
 }
 
 /** Play, Read or Request, in one icon. */
