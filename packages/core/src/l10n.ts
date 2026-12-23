@@ -5,7 +5,6 @@
  */
 import type {Locale} from '@watchclub/api';
 import {createInstance, type i18n, type ResourceLanguage} from 'i18next';
-import {useTranslation} from 'react-i18next';
 import enUs from './l10n/en-us';
 import frFr from './l10n/fr-fr';
 
@@ -143,10 +142,4 @@ function flagEmoji(country: string): string {
       letter => regionalIndicatorA + letter.charCodeAt(0) - 'A'.charCodeAt(0),
     ),
   );
-}
-
-/** Returns the name of each Locale in the app's language, for Users to pick theirs. */
-export function useLocaleNames(): Record<Locale, string> {
-  const {t} = useTranslation('core');
-  return {'en-US': t($ => $.core.settings.englishUs), 'fr-FR': t($ => $.core.settings.french)};
 }

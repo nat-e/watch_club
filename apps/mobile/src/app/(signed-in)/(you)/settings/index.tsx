@@ -1,7 +1,10 @@
 import {FieldGroup} from '@expo/ui';
 import {useCurrentUser} from '@watchclub/core/accounts/current-user';
-import {labelOf, useTrackLanguageOptions} from '@watchclub/core/accounts/preferences';
-import {useLocaleNames} from '@watchclub/core/l10n';
+import {
+  labelOf,
+  useLocaleNames,
+  useTrackLanguageOptions,
+} from '@watchclub/core/accounts/preferences';
 import {useTranslation} from 'react-i18next';
 import {ListScreen} from '@/components/layouts/list-screen';
 import {linkRow} from '@/components/lists/link-row';

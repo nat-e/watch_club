@@ -1,0 +1,154 @@
+import {QueryObserver} from '@tanstack/react-query';
+import {client, type PlaybackMedia, type PlaybackSession, type TvPlayback} from '@watchclub/api';
+import {afterEach, describe, expect, it, vi} from 'vitest';
+import {createI18n} from '../../src/l10n';
+import {reloadPlaybackSession, tvPlaybackQuery} from '../../src/playback-sessions/playback-session';
+import {
+  formatClock,
+  playingTitles,
+  positionNow,
+  qualityChoices,
+} from '../../src/playback-sessions/remote';
+import {createQueryClient} from '../../src/query-client';
+
+client.setConfig({baseUrl: 'https://watchclub.example.com'});
+
+const t = createI18n('en-US', 'test', {'en-US': {}, 'fr-FR': {}}).getFixedT('en-US', 'core');
+
+// biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+const EPISODE: PlaybackMedia = {
+  id: 'media',
+  title: 'The One with the Thumb',
+  group_number: 1,
+  number_in_group: 3,
+};
+const MOVIE: PlaybackMedia = {id: 'media', title: null, group_number: null, number_in_group: null};
+
+const PLAYING: TvPlayback = {
+  tv_name: 'Living Room',
+  content: {id: 'content', content_type: 'tv_show', external_id: '1668', title: 'Friends'},
+  media: EPISODE,
+  media_file_id: 'file',
+  parts: [],
+  image: null,
+  duration_seconds: 1200,
+  position_seconds: 60,
+  is_paused: false,
+  audio_tracks: [],
+  audio_track_id: null,
+  text_tracks: [],
+  text_track_id: null,
+  qualities: [
+    {name: 'original', height: 1080},
+    {name: '720p', height: 720},
+  ],
+  quality: null,
+};
+const ON_TV: PlaybackSession = {screen_id: 'tv', tv: PLAYING};
+// biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('positionNow', () => {
+  const known = {seconds: 60, at: 10_000};
+
+  it('moves on from where the TV was, up to the end', () => {
+    expect(positionNow(known, PLAYING, 17_500)).toBe(67.5);
+    expect(positionNow(known, PLAYING, 10_000_000)).toBe(1200);
+  });
+
+  it('stays there while the TV is paused, and before a clock that ticks late', () => {
+    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+    expect(positionNow(known, {...PLAYING, is_paused: true}, 17_500)).toBe(60);
+    expect(positionNow(known, PLAYING, 9_500)).toBe(60);
+  });
+});
+
+describe('playingTitles', () => {
+  it('names an Episode by its title, then its TV Show, number and Parts', () => {
+    const parts = [{number: 2, name: null}];
+
+    expect(playingTitles('Friends', {media: EPISODE, parts}, t)).toEqual({
+      title: 'The One with the Thumb',
+      subtitle: 'Friends · S01E03 · Part 2',
+      oneLine: 'Friends · S01E03 · Part 2',
+    });
+  });
+
+  it('names an Episode without a title by its number', () => {
+    const media = {...EPISODE, title: null};
+
+    expect(playingTitles('Friends', {media, parts: []}, t).title).toBe('S01E03');
+  });
+
+  it('names another Content on one line, with the Parts that several files hold', () => {
+    const parts = [{number: 1, name: 'Main Card'}];
+
+    expect(playingTitles('UFC 300', {media: MOVIE, parts}, t)).toEqual({
+      title: 'UFC 300 · Main Card',
+      subtitle: null,
+      oneLine: 'UFC 300 · Main Card',
+    });
+  });
+});
+
+describe('qualityChoices', () => {
+  const send = async () => true;
+
+  it('offers Auto, then the Qualities', () => {
+    const {options, selectedId} = qualityChoices({...PLAYING, quality: '720p'}, send, t);
+
+    expect(options.map(option => option.label)).toEqual(['Auto', 'Original (1080p)', '720p']);
+    expect(selectedId).toBe('720p');
+  });
+
+  it('shows the only Quality as the one that plays', () => {
+    const original = {name: 'original', height: 480};
+    const {options, selectedId} = qualityChoices({...PLAYING, qualities: [original]}, send, t);
+
+    expect(options).toEqual([{id: 'original', label: 'Original (480p)'}]);
+    expect(selectedId).toBe('original');
+  });
+});
+
+describe('formatClock', () => {
+  it.each([
+    [0, '0:00'],
+    [59.9, '0:59'],
+    [754, '12:34'],
+    [3723, '1:02:03'],
+  ])('writes %d seconds as %s', (seconds, clock) => {
+    expect(formatClock(seconds)).toBe(clock);
+  });
+});
+
+describe('tvPlaybackQuery', () => {
+  it('reads what the TV plays once, then only once it changed', async () => {
+    const queryClient = createQueryClient();
+    let session: PlaybackSession = ON_TV;
+    const fetch = vi.fn(async () => Response.json(session));
+    vi.stubGlobal('fetch', fetch);
+
+    /** Reads it as each Play button does, until the test ends. */
+    const observe = () => {
+      const observer = new QueryObserver(queryClient, tvPlaybackQuery);
+      observer.subscribe(() => undefined);
+      return observer;
+    };
+    const observer = observe();
+    await vi.waitUntil(() => observer.getCurrentResult().isSuccess);
+    expect(observer.getCurrentResult().data?.tv_name).toBe('Living Room');
+    observe();
+    expect(fetch).toHaveBeenCalledOnce();
+
+    // A Player took over
+    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+    session = {screen_id: 'player', tv: null};
+    await reloadPlaybackSession(queryClient);
+
+    expect(observer.getCurrentResult().data).toBeNull();
+    queryClient.clear();
+  });
+});

@@ -6,7 +6,8 @@ import {AsyncBatcher} from '@tanstack/pacer';
 import {type QueryClient, queryOptions} from '@tanstack/react-query';
 import * as api from '@watchclub/api';
 import {useTranslation} from 'react-i18next';
-import {episodeCode} from './media';
+import {useIsOnTv} from '../playback-sessions/playback-session';
+import {episodeCode} from './episode-code';
 
 /**
  * The most Contents one call asks about, under the limit the API's document gives `content_ids`:
@@ -43,7 +44,7 @@ interface PlayLabels {
   episode: string | null;
   /**
    * The action: "Play", or "Play S01E04" for a TV Show, "Resume" in place of "Play" when the User
-   * stopped in the middle, or "Read" for a Book
+   * stopped in the middle, each with "on TV" while they're on one, or "Read" for a Book
    */
   label: string;
   /** The action and the Content's title, for a button that shows only its icon */
@@ -98,6 +99,7 @@ function usePlayLabels(
   nextMedia: api.NextMedia | null,
 ): PlayLabels {
   const {t} = useTranslation('core');
+  const context = useIsOnTv() ? 'onTv' : undefined;
   if (content_type === 'book') {
     return {
       episode: null,
@@ -112,25 +114,25 @@ function usePlayLabels(
     return canResume
       ? {
           episode,
-          label: t($ => $.core.contents.resumeEpisode, {episode}),
-          labelWithTitle: t($ => $.core.contents.resumeEpisodeOfContent, {episode, title}),
+          label: t($ => $.core.contents.resumeEpisode, {context, episode}),
+          labelWithTitle: t($ => $.core.contents.resumeEpisodeOfContent, {context, episode, title}),
         }
       : {
           episode,
-          label: t($ => $.core.contents.playNextEpisode, {episode}),
-          labelWithTitle: t($ => $.core.contents.playEpisodeOfContent, {episode, title}),
+          label: t($ => $.core.contents.playNextEpisode, {context, episode}),
+          labelWithTitle: t($ => $.core.contents.playEpisodeOfContent, {context, episode, title}),
         };
   }
   return canResume
     ? {
         episode: null,
-        label: t($ => $.core.contents.resume),
-        labelWithTitle: t($ => $.core.contents.resumeContent, {title}),
+        label: t($ => $.core.contents.resume, {context}),
+        labelWithTitle: t($ => $.core.contents.resumeContent, {context, title}),
       }
     : {
         episode: null,
-        label: t($ => $.core.contents.play),
-        labelWithTitle: t($ => $.core.contents.playContent, {title}),
+        label: t($ => $.core.contents.play, {context}),
+        labelWithTitle: t($ => $.core.contents.playContent, {context, title}),
       };
 }
 

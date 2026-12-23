@@ -1,8 +1,8 @@
 import {useMutation} from '@tanstack/react-query';
 import {useCurrentUser} from '@watchclub/core/accounts/current-user';
-import {savePreferencesMutation} from '@watchclub/core/accounts/preferences';
+import {savePreferencesMutation, useLocaleNames} from '@watchclub/core/accounts/preferences';
 import {useInstanceName} from '@watchclub/core/instance';
-import {LOCALES, useLocaleNames} from '@watchclub/core/l10n';
+import {LOCALES} from '@watchclub/core/l10n';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner-native';
 import {ChoiceScreen} from '@/components/layouts/choice-screen';

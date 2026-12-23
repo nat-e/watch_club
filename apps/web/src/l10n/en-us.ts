@@ -129,16 +129,7 @@ export default {
     usernameTooShort: 'Username must be at least {{min}} characters',
   },
   player: {
-    audio: 'Audio',
-    auto: 'Auto',
-    autoWithHeight: 'Auto ({{height}}p)',
-    original: 'Original',
-    originalWithHeight: 'Original ({{height}}p)',
     playTarget: 'Play {{name}}',
-    quality: 'Quality',
-    settings: 'Settings',
-    subtitles: 'Subtitles',
-    subtitlesOff: 'Off',
   },
   playlists: {
     backToPlaylists: 'Back to Playlists',
