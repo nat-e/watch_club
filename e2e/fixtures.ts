@@ -21,7 +21,7 @@ interface SearchedContent {
 }
 
 /** An Episode to cast to a TV. */
-interface TvCast {
+export interface TvCast {
   tvName: string;
   /** The TMDB ID of its TV Show, whose season 1 it's in */
   tvShowTmdbId: string;

@@ -213,7 +213,7 @@ async function call(method: string, path: string, body?: object, token?: string)
   return answer;
 }
 
-/** Whether the value is an object with the property. */
+/** Returns whether the value is an object with the property. */
 export function hasProperty<Key extends string>(
   value: unknown,
   key: Key,

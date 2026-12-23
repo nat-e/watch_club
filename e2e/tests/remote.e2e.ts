@@ -1,11 +1,11 @@
 import {expect} from 'e2e';
-import {test} from '../fixtures.ts';
+import {type TvCast, test} from '../fixtures.ts';
 
 /** The TMDB ID of BBS: The Documentary, whose Episodes 5 and 6 the dev catalog has */
 const TV_SHOW_TMDB_ID = '84836';
 
 /** The Episode that plays on the TV as each test starts */
-const CAST = {tvName: 'Living Room', tvShowTmdbId: TV_SHOW_TMDB_ID, episodeNumber: 5};
+const CAST: TvCast = {tvName: 'Living Room', tvShowTmdbId: TV_SHOW_TMDB_ID, episodeNumber: 5};
 
 test('The Remote controls the TV that the User cast to from another device', async ({
   signedIn: _,
