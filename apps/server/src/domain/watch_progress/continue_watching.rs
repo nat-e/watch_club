@@ -10,7 +10,7 @@ use sqlx::types::Json;
 use sqlx_otel::QueryAnnotateExt;
 use utoipa::ToSchema;
 
-use super::{MIN_PERCENT_TO_CONTINUE, NextMedia, ProgressWithNextMedia, WatchStatus};
+use super::{MIN_PERCENT_TO_COUNT, NextMedia, ProgressWithNextMedia, WatchStatus};
 use crate::{
     AppContext,
     changes::{Audience, Change},
@@ -179,7 +179,7 @@ fn item_to_continue(
 ) -> Option<ContinueWatchingItem> {
     // Even in a Content they finished, and watch again
     let is_in_next_media =
-        next_media_percent.is_some_and(|percent| percent >= MIN_PERCENT_TO_CONTINUE);
+        next_media_percent.is_some_and(|percent| percent >= MIN_PERCENT_TO_COUNT);
     // Such as a TV Show whose next Episode they haven't started
     let is_between_two_media =
         progress.status == WatchStatus::InProgress && has_media_to_continue_from;

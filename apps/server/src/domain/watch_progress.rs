@@ -27,9 +27,8 @@ use crate::{
     },
 };
 
-/// How far into a Media a User gets before Continue Watching counts it: under that, they only tried
-/// it
-const MIN_PERCENT_TO_CONTINUE: u8 = 10;
+/// How far into a Media a User gets before it counts: under that, they only tried it
+const MIN_PERCENT_TO_COUNT: u8 = 10;
 
 /// How far a User got in a Content.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
@@ -89,7 +88,7 @@ pub struct MediaWatchProgress {
 /// in the Media they watch next.
 struct ProgressWithNextMedia {
     progress: ContentWatchProgress,
-    /// Whether they watched one of its Media, or are at least `MIN_PERCENT_TO_CONTINUE` into one
+    /// Whether they watched one of its Media, or are at least `MIN_PERCENT_TO_COUNT` into one
     has_media_to_continue_from: bool,
     /// None without a position to resume from
     next_media_percent: Option<u8>,
@@ -271,7 +270,7 @@ async fn read_progress_with_next_media(
         "#,
         content_ids as &[ContentId],
         user_id as UserId,
-        i32::from(MIN_PERCENT_TO_CONTINUE),
+        i32::from(MIN_PERCENT_TO_COUNT),
     )
     .with_operation("SELECT", "watch_progress")
     .fetch_all(db)
@@ -483,7 +482,7 @@ pub async fn record(
         &duration_seconds as &[Option<f64>],
         &resume_part_numbers as &[Option<i32>],
         &resume_seconds as &[Option<f64>],
-        i32::from(MIN_PERCENT_TO_CONTINUE),
+        i32::from(MIN_PERCENT_TO_COUNT),
     )
     .with_operation("INSERT", "watch_progress")
     .fetch_all(&context.db)
