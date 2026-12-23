@@ -12,7 +12,7 @@ import {
 import {duplicateQualityIndices, playlistName} from '@watchclub/core/playback/qualities';
 import {
   type CastingPlayer,
-  type PlayerSnapshot,
+  type PlayingStreams,
   useCasting,
 } from '@watchclub/core/playback-sessions/casting';
 import {cn} from 'cn';
@@ -239,7 +239,7 @@ function castingPlayer(adapter: HlsJsAdapter | null, position: () => number): Ca
     snapshot: () => ({
       positionSeconds: position(),
       isPaused: adapter?.paused ?? true,
-      ...playingStreams(adapter?.engine ?? null),
+      ...playingStreams(adapter),
     }),
     pause: () => {
       adapter?.pause();
@@ -251,19 +251,27 @@ function castingPlayer(adapter: HlsJsAdapter | null, position: () => number): Ca
   };
 }
 
-/** Returns the tracks and the Quality that hls.js plays, or none known without it. */
-function playingStreams(engine: Hls | null): Pick<PlayerSnapshot, 'tracks' | 'quality'> {
-  if (engine === null) {
+/**
+ * Returns the tracks and the Quality that hls.js plays. It can't tell without hls.js, nor before the
+ * video's metadata, as hls.js only picks the tracks once it has the playlists.
+ */
+function playingStreams(adapter: HlsJsAdapter | null): PlayingStreams {
+  const engine = adapter?.engine ?? null;
+  if (adapter === null || engine === null || adapter.readyState < HTMLMediaElement.HAVE_METADATA) {
     return {tracks: null, quality: null};
   }
-  // hls.js gives -1 for no subtitles, and for the Auto Quality
+
+  // Video.js hides the subtitles once they're Off, and leaves hls.js on the last ones
+  const hasSubtitles = Array.from(adapter.textTracks ?? []).some(track => track.mode === 'showing');
+  const subtitles = hasSubtitles ? engine.subtitleTracks[engine.subtitleTrack] : undefined;
   return {
     tracks: {
       // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
       audio_track_id: playlistName(engine.audioTracks[engine.audioTrack]?.url),
-      text_track_id: playlistName(engine.subtitleTracks[engine.subtitleTrack]?.url),
+      text_track_id: playlistName(subtitles?.url),
       // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
     },
+    // No level for Auto, where hls.js gives -1
     quality: playlistName(engine.levels[engine.manualLevel]?.url[0]),
   };
 }

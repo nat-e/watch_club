@@ -47,8 +47,8 @@ interface PlayerMenu {
 /**
  * The right-hand controls of the Player's top bar: Quality (when more than one exists), Audio,
  * and Subtitles menus on wide screens (greyed out when a track menu has no tracks), Mute on
- * pointer devices, casting where the browser can, Fullscreen, and a Settings menu folding those menus into submenus on narrow
- * screens.
+ * pointer devices, casting where the browser can, Fullscreen, and a Settings menu folding those
+ * menus into submenus on narrow screens.
  */
 export function PlayerTopBarActions({
   renditionUrlsById,

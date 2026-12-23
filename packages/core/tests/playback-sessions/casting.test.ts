@@ -55,7 +55,7 @@ beforeEach(() => {
   });
   connect.mockResolvedValue(tv);
   playerShows({isPaused: false});
-  caster = createCaster({isAvailable: async () => true, connect}, STREAM, {onConnecting, onFailed});
+  caster = createCaster({isAvailable: async () => true, connect}, {onConnecting, onFailed});
 });
 
 afterEach(() => {
@@ -75,7 +75,7 @@ function playerShows({isPaused}: {isPaused: boolean}) {
 
 describe('createCaster', () => {
   it('pauses the Player, and hands what it showed over to the TV', async () => {
-    await caster.cast(player);
+    await caster.cast(STREAM, player);
 
     expect(player.snapshot).toHaveBeenCalledBefore(player.pause);
     expect(onConnecting).toHaveBeenLastCalledWith('Living Room');
@@ -99,7 +99,7 @@ describe('createCaster', () => {
   it('changes nothing when the User closes the list of TVs', async () => {
     connect.mockResolvedValue(null);
 
-    await caster.cast(player);
+    await caster.cast(STREAM, player);
 
     expect(player.pause).not.toHaveBeenCalled();
     expect(received).toEqual([]);
@@ -107,7 +107,7 @@ describe('createCaster', () => {
   });
 
   it('goes on in the Player when the TV did not take over after 20 seconds', async () => {
-    await caster.cast(player);
+    await caster.cast(STREAM, player);
 
     vi.advanceTimersByTime(19_999);
     expect(tv.end).not.toHaveBeenCalled();
@@ -120,7 +120,7 @@ describe('createCaster', () => {
   });
 
   it('leaves the TV alone once it took over, which closes the Player', async () => {
-    await caster.cast(player);
+    await caster.cast(STREAM, player);
 
     caster.dispose();
     vi.advanceTimersByTime(60_000);
@@ -129,8 +129,43 @@ describe('createCaster', () => {
     expect(onFailed).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['picked a TV', () => Promise.resolve(tv), 1],
+    ['closed the list', () => Promise.resolve(null), 0],
+    ['got an error', () => Promise.reject(new Error('session_error')), 0],
+  ])('does nothing more when the User %s after the Player closed', async (_what, pick, ended) => {
+    let pickNow: () => void = () => undefined;
+    connect.mockReturnValue(
+      new Promise((resolve, reject) => {
+        pickNow = () => {
+          pick().then(resolve, reject);
+        };
+      }),
+    );
+
+    const casting = caster.cast(STREAM, player);
+    caster.dispose();
+    pickNow();
+    await casting;
+    vi.advanceTimersByTime(60_000);
+
+    expect(tv.end).toHaveBeenCalledTimes(ended);
+    expect(player.pause).not.toHaveBeenCalled();
+    expect(received).toEqual([]);
+    expect(onConnecting).not.toHaveBeenCalled();
+    expect(onFailed).not.toHaveBeenCalled();
+  });
+
+  it("casts after Strict Mode's unmount and mount", async () => {
+    caster.dispose();
+
+    await caster.cast(STREAM, player);
+
+    expect(tv.sendToken).toHaveBeenCalledOnce();
+  });
+
   it('goes on in the Player when the User cancels, without an error', async () => {
-    await caster.cast(player);
+    await caster.cast(STREAM, player);
 
     caster.cancel();
     vi.advanceTimersByTime(60_000);
@@ -143,9 +178,9 @@ describe('createCaster', () => {
   it('keeps a Player paused that was, and can cast again', async () => {
     playerShows({isPaused: true});
 
-    await caster.cast(player);
+    await caster.cast(STREAM, player);
     caster.cancel();
-    await caster.cast(player);
+    await caster.cast(STREAM, player);
 
     expect(player.play).not.toHaveBeenCalled();
     expect(received.map(cast => cast.is_paused)).toEqual([true, true]);
@@ -163,7 +198,7 @@ describe('createCaster', () => {
         };
       });
 
-    const casting = caster.cast(player);
+    const casting = caster.cast(STREAM, player);
     await vi.waitUntil(() => received.length === 1);
     caster.cancel();
     answerNow();
@@ -177,7 +212,7 @@ describe('createCaster', () => {
     answer = async () =>
       Response.json({code: 'playing_elsewhere', message: 'elsewhere'}, {status: 409});
 
-    await caster.cast(player);
+    await caster.cast(STREAM, player);
 
     expect(tv.end).toHaveBeenCalledOnce();
     expect(player.play).toHaveBeenCalledOnce();
@@ -187,7 +222,7 @@ describe('createCaster', () => {
   it('says when it cannot reach the TV', async () => {
     connect.mockRejectedValue('session_error');
 
-    await caster.cast(player);
+    await caster.cast(STREAM, player);
 
     expect(player.pause).not.toHaveBeenCalled();
     expect(onFailed).toHaveBeenCalledOnce();

@@ -9,7 +9,7 @@ import {useTranslation} from 'react-i18next';
 import {useCurrentUser} from '../accounts/current-user';
 import type {ReadyStream} from '../playback/player';
 
-/** How long a TV has to take over once the User picked it: it may not reach the Instance. */
+/** The time a TV has to take over once the User picked it: it may not reach the Instance */
 const CONNECT_TIMEOUT_MS = 20_000;
 
 /** The way an app reaches TVs: Google's Web Sender in the web app. */
@@ -41,30 +41,34 @@ export interface CastingPlayer {
   play: () => void;
 }
 
-/** What a Player shows as its User casts. */
-export interface PlayerSnapshot {
-  positionSeconds: number;
-  isPaused: boolean;
-  /** Its tracks, or null when it can't tell, which starts the TV on the User's preferred ones */
+/** The tracks and the Quality that a Player plays. */
+export interface PlayingStreams {
+  /** Null when the Player can't tell, which starts the TV on the User's preferred tracks */
   tracks: PlayingTracks | null;
   /** The name of the Quality the User picked, such as `720p`, or null for Auto */
   quality: string | null;
 }
 
+/** The state of a Player as its User casts. */
+export interface PlayerSnapshot extends PlayingStreams {
+  positionSeconds: number;
+  isPaused: boolean;
+}
+
 /** The casts of a Player, one at a time. */
 export interface Caster {
   /**
-   * Lets the User pick a TV, then pauses the Player and has the TV go on from there. When the TV
-   * didn't take over after 20 seconds, the Player goes on as before
+   * Lets the User pick a TV, then pauses the Player and has the TV go on with its stream from there.
+   * When the TV didn't take over after 20 seconds, the Player goes on as before
    */
-  cast: (player: CastingPlayer) => Promise<void>;
+  cast: (stream: ReadyStream, player: CastingPlayer) => Promise<void>;
   /** Gives up on the TV: the Player goes on as before */
   cancel: () => void;
-  /** Forgets the TV, which goes on without this Player */
+  /** Forgets the TV, which goes on without this Player, and the one the User is still picking */
   dispose: () => void;
 }
 
-/** What a caster tells the app. */
+/** The app's side of a caster, which shows how the cast goes. */
 interface CasterListener {
   /** The name of the TV that's taking over, or null once the Player goes on */
   onConnecting: (tvName: string | null) => void;
@@ -79,29 +83,33 @@ interface HandOver {
   timeout: ReturnType<typeof setTimeout>;
 }
 
-/** Returns what casts the stream that a Player plays. */
-export function createCaster(
-  sender: CastSender,
-  {screenId, mediaId, mediaFileId}: ReadyStream,
-  {onConnecting, onFailed}: CasterListener,
-): Caster {
-  let isPickingTv = false;
+/** Returns the caster of a Player, which reaches TVs through the sender. */
+export function createCaster(sender: CastSender, {onConnecting, onFailed}: CasterListener): Caster {
+  // The pick that's on, which `dispose` forgets: the list of TVs stays open once the Player is gone
+  let currentPick: symbol | null = null;
   let handOver: HandOver | null = null;
 
-  async function castToPickedTv(player: CastingPlayer): Promise<void> {
-    if (isPickingTv || handOver !== null) {
+  async function castToPickedTv(stream: ReadyStream, player: CastingPlayer): Promise<void> {
+    if (currentPick !== null || handOver !== null) {
       return;
     }
 
-    let tv: TvLink | null;
-    isPickingTv = true;
+    const pick = Symbol('pick');
+    currentPick = pick;
+    let tv: TvLink | null = null;
+    let hasFailed = false;
     try {
       tv = await sender.connect();
     } catch {
-      onFailed();
+      hasFailed = true;
+    }
+    if (currentPick !== pick) {
+      tv?.end();
       return;
-    } finally {
-      isPickingTv = false;
+    }
+    currentPick = null;
+    if (hasFailed) {
+      onFailed();
     }
     if (tv === null) {
       return;
@@ -124,7 +132,8 @@ export function createCaster(
     // The User may cancel at any time, and then cast again
     const isStillHandingOver = () => handOver === thisHandOver;
     try {
-      const {data} = await cast({body: playerCast(tv.tvName, shown), throwOnError: true});
+      const body = playerCast(tv.tvName, stream, shown);
+      const {data} = await cast({body, throwOnError: true});
       if (isStillHandingOver()) {
         await tv.sendToken(data.token);
       }
@@ -133,21 +142,6 @@ export function createCaster(
         fail();
       }
     }
-  }
-
-  function playerCast(tvName: string, shown: PlayerSnapshot): PlayerCast {
-    return {
-      // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
-      screen_id: screenId,
-      media_id: mediaId,
-      media_file_id: mediaFileId,
-      tv_name: tvName,
-      position_seconds: shown.positionSeconds,
-      is_paused: shown.isPaused,
-      tracks: shown.tracks,
-      quality: shown.quality,
-      // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
-    };
   }
 
   /** Has the Player go on in place of the TV. Does nothing once it already does. */
@@ -172,9 +166,30 @@ export function createCaster(
     cast: castToPickedTv,
     cancel,
     dispose: () => {
+      currentPick = null;
       clearTimeout(handOver?.timeout);
       handOver = null;
     },
+  };
+}
+
+/** Returns what the API needs to know of a Player that casts to the TV. */
+function playerCast(
+  tvName: string,
+  {screenId, mediaId, mediaFileId}: ReadyStream,
+  {positionSeconds, isPaused, tracks, quality}: PlayerSnapshot,
+): PlayerCast {
+  return {
+    // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+    screen_id: screenId,
+    media_id: mediaId,
+    media_file_id: mediaFileId,
+    tv_name: tvName,
+    position_seconds: positionSeconds,
+    is_paused: isPaused,
+    tracks,
+    quality,
+    // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
   };
 }
 
@@ -206,8 +221,10 @@ export function useCasting(
   const [canCast, setCanCast] = useState(false);
   const [tvName, setTvName] = useState<string | null>(null);
   const [caster] = useState(() =>
-    createCaster(sender, stream, {
-      onConnecting: setTvName,
+    createCaster(sender, {
+      onConnecting: connectingTvName => {
+        setTvName(connectingTvName);
+      },
       onFailed: () => {
         onFailed(
           user.is_instance_administrator
@@ -219,14 +236,16 @@ export function useCasting(
   );
 
   useEffect(() => {
-    void sender.isAvailable().then(setCanCast);
+    void sender.isAvailable().then(isAvailable => {
+      setCanCast(isAvailable);
+    });
   }, [sender]);
   useEffect(() => caster.dispose, [caster]);
 
   return {
     cast: canCast
       ? () => {
-          void caster.cast(player);
+          void caster.cast(stream, player);
         }
       : null,
     connecting:
