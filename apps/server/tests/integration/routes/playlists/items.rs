@@ -149,12 +149,12 @@ async fn tells_which_search_results_it_holds(db: PgPool) {
 
     let held = browser
         .get(&format!(
-            "/api/playlists/{id}/held?ids=movie:9000003&ids=tv_show:603&ids=book:42"
+            "/api/playlists/{id}/held?ids=movie:9000003&ids=tv_show:9000003&ids=book:42"
         ))
         .await;
     let none_asked = browser.get(&format!("/api/playlists/{id}/held")).await;
     let malformed = browser
-        .get(&format!("/api/playlists/{id}/held?ids=603"))
+        .get(&format!("/api/playlists/{id}/held?ids=9000003"))
         .await;
 
     assert_eq!(held.status, StatusCode::OK, "{held:?}");
