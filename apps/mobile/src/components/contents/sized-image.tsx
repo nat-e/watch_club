@@ -12,7 +12,7 @@ export function SizedImage({
 }: {
   image: Image;
   style: ImageProps['style'];
-  /** How much to blur it, such as to fill a place it's too small for. Sharp without one */
+  /** The strength of its blur, such as to fill a place it's too small for. Sharp without one */
   blurRadius?: number;
 }) {
   return (

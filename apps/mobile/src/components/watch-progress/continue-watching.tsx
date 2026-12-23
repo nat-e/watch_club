@@ -1,10 +1,9 @@
 import type {ContinueWatchingContent, ContinueWatchingItem} from '@watchclub/api';
 import type {PlayOffer} from '@watchclub/core/contents/play-state';
 import {
-  useContinueWatching,
+  type ContinueWatching,
   useContinueWatchingCard,
-} from '@watchclub/core/watch-progress/continue-watching';
-import type {WatchedPercent} from '@watchclub/core/watch-progress/watch-progress';
+} from '@watchclub/core/watch-progress/watch-progress';
 import {router} from 'expo-router';
 import {SymbolView} from 'expo-symbols';
 import {useTranslation} from 'react-i18next';
@@ -24,8 +23,8 @@ import {ScrollRow} from '@/components/scroll-row';
  *
  * Both show the Content's backdrop, never an Episode's still, which could spoil it.
  */
-export function ContinueWatchingSections() {
-  const {items, hide} = useContinueWatching();
+export function ContinueWatchingSections({continueWatching}: {continueWatching: ContinueWatching}) {
+  const {items, hide} = continueWatching;
   const [latest, ...upNext] = items;
   if (!latest) {
     return null;
@@ -33,11 +32,14 @@ export function ContinueWatchingSections() {
 
   /** Hides the item, and tells the User once it's saved, or that it failed. */
   function hideItem(item: ContinueWatchingItem) {
-    void hide(item).then(({isHidden, text}) => {
-      if (isHidden) {
-        toast.success(text);
+    void hide(item).then(message => {
+      if (message === null) {
+        return;
+      }
+      if (message.isHidden) {
+        toast.success(message.text);
       } else {
-        toast.error(text);
+        toast.error(message.text);
       }
     });
   }
@@ -97,14 +99,16 @@ function Spotlight({item, onHide}: {item: ContinueWatchingItem; onHide: () => vo
             {content.title}
           </Text>
         </Pressable>
-        <View className="flex-row items-center gap-related">
-          {watched && (
-            <View className="h-1 w-24 overflow-hidden rounded-full">
-              <WatchedPercentBar watched={watched} />
-            </View>
-          )}
-          <Text className="text-sm text-muted-foreground">{timeLeft}</Text>
-        </View>
+        {timeLeft !== null && (
+          <View className="flex-row items-center gap-related">
+            {watched && (
+              <View className="h-1 w-24 overflow-hidden rounded-full">
+                <WatchedPercentBar watched={watched} />
+              </View>
+            )}
+            <Text className="text-sm text-muted-foreground">{timeLeft}</Text>
+          </View>
+        )}
       </View>
       <View className="flex-row items-start gap-related">
         <View className="flex-1">
@@ -186,7 +190,11 @@ function UpNextCard({item, onHide}: {item: ContinueWatchingItem; onHide: () => v
 
   return (
     <View className="w-64 gap-related">
-      <PlayPicture content={content} play={play} watched={watched} details={details} />
+      <View className="overflow-hidden rounded-card">
+        <PlayPicture content={content} play={play} details={details} />
+        {/* Beside the button rather than in it, where screen readers would skip it */}
+        {watched && <WatchedPercentBar watched={watched} />}
+      </View>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t($ => $.core.home.hideContent, {title: content.title})}
@@ -216,18 +224,16 @@ function UpNextCard({item, onHide}: {item: ContinueWatchingItem; onHide: () => v
 }
 
 /**
- * The picture that plays the item, with the User's progress at its bottom. Disabled while what they
- * watch next isn't in the Library, which `details` says.
+ * The picture that plays the item. Disabled while what the User watches next isn't in the Library,
+ * which `details` says.
  */
 function PlayPicture({
   content,
   play,
-  watched,
   details,
 }: {
   content: ContinueWatchingContent;
   play: PlayOffer;
-  watched: WatchedPercent | null;
   details: string;
 }) {
   const {mediaId} = play;
@@ -242,7 +248,7 @@ function PlayPicture({
           router.push({pathname: '/watch/[mediaId]', params: {mediaId}});
         }
       }}
-      className="aspect-video overflow-hidden rounded-card bg-accent active:opacity-70 focus:opacity-70"
+      className="aspect-video bg-accent active:opacity-70 focus:opacity-70"
     >
       <ContentPicture content={content} />
       <View className="absolute inset-0 items-center justify-center">
@@ -254,7 +260,6 @@ function PlayPicture({
           />
         </View>
       </View>
-      {watched && <WatchedPercentBar watched={watched} />}
     </Pressable>
   );
 }

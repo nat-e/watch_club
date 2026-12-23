@@ -2,13 +2,12 @@ import {Link} from '@tanstack/react-router';
 import type {ContinueWatchingContent, ContinueWatchingItem} from '@watchclub/api';
 import type {PlayOffer} from '@watchclub/core/contents/play-state';
 import {
-  useContinueWatching,
+  type ContinueWatching,
   useContinueWatchingCard,
-} from '@watchclub/core/watch-progress/continue-watching';
-import type {WatchedPercent} from '@watchclub/core/watch-progress/watch-progress';
+} from '@watchclub/core/watch-progress/watch-progress';
 import {cn} from 'cn';
 import {EyeOffIcon, PlayIcon} from 'lucide-react';
-import {useId} from 'react';
+import {useId, useRef} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
 import {contentLink} from '@/components/contents/content-page';
@@ -24,55 +23,40 @@ import {Button} from '@/components/ui/button';
  *
  * Both show the Content's backdrop, never an Episode's still, which could spoil it.
  */
-export function ContinueWatchingSections() {
-  const {items, hide} = useContinueWatching();
+export function ContinueWatchingSections({continueWatching}: {continueWatching: ContinueWatching}) {
+  const container = useRef<HTMLDivElement>(null);
+  const {items, hide} = continueWatching;
   const [latest, ...upNext] = items;
-  if (!latest) {
-    return null;
-  }
 
   /** Hides the item, and tells the User once it's saved, or that it failed. */
   function hideItem(item: ContinueWatchingItem) {
-    void hide(item).then(({isHidden, text}) => {
-      if (isHidden) {
-        toast.success(text);
+    // The item leaves with its button, which would lose the keyboard's focus
+    container.current?.focus({preventScroll: true});
+    void hide(item).then(message => {
+      if (message === null) {
+        return;
+      }
+      if (message.isHidden) {
+        toast.success(message.text);
       } else {
-        toast.error(text);
+        toast.error(message.text);
       }
     });
   }
 
   return (
-    <>
-      <Spotlight
-        item={latest}
-        onHide={() => {
-          // The next item takes its place, and the keyboard's focus stays on Hide
-          hideItem(latest);
-        }}
-      />
-      {upNext.length > 0 && (
-        <UpNext
-          items={upNext}
-          onHide={item => {
-            // The card leaves with the focus, which goes to the next card, else the one before, else
-            // the spotlight
-            const index = items.indexOf(item);
-            const neighbor = items[index + 1] ?? items[index - 1];
-            if (neighbor) {
-              document.getElementById(hideButtonId(neighbor.content))?.focus();
-            }
-            hideItem(item);
+    <div ref={container} tabIndex={-1} className="flex min-w-0 flex-col gap-6 outline-none">
+      {latest && (
+        <Spotlight
+          item={latest}
+          onHide={() => {
+            hideItem(latest);
           }}
         />
       )}
-    </>
+      {upNext.length > 0 && <UpNext items={upNext} onHide={hideItem} />}
+    </div>
   );
-}
-
-/** Returns the ID of the button that hides the Content, which gets the focus once another hides. */
-function hideButtonId(content: ContinueWatchingContent): string {
-  return `hide-${content.id}`;
 }
 
 /**
@@ -130,21 +114,22 @@ function Spotlight({item, onHide}: {item: ContinueWatchingItem; onHide: () => vo
               {content.title}
             </Link>
           </h2>
-          <div className="flex items-center gap-related text-sm text-muted-foreground">
-            {watched && (
-              <span className="relative h-1 w-24 overflow-hidden rounded-full">
-                <WatchedPercentBar watched={watched} />
-              </span>
-            )}
-            {timeLeft}
-          </div>
+          {timeLeft !== null && (
+            <div className="flex items-center gap-related text-sm text-muted-foreground">
+              {watched && (
+                <span className="relative h-1 w-24 overflow-hidden rounded-full">
+                  <WatchedPercentBar watched={watched} />
+                </span>
+              )}
+              {timeLeft}
+            </div>
+          )}
         </div>
         <div className="flex items-start gap-related">
           <span className="flex min-w-48">
             <OfferButton offer={play} size="lg" />
           </span>
           <Button
-            id={hideButtonId(content)}
             variant="overlay"
             size="lg"
             aria-label={t($ => $.core.home.hideContent, {title: content.title})}
@@ -202,9 +187,14 @@ function UpNextCard({item, onHide}: {item: ContinueWatchingItem; onHide: () => v
   return (
     <li className="group/card flex w-64 flex-col gap-related @5xl:w-72">
       <div className="relative">
-        <PlayPicture content={content} play={play} watched={watched} detailsId={detailsId} />
+        <PlayPicture content={content} play={play} detailsId={detailsId} />
+        {watched && (
+          // Lets clicks through to the picture under it
+          <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-card">
+            <WatchedPercentBar watched={watched} />
+          </span>
+        )}
         <Button
-          id={hideButtonId(content)}
           variant="secondary"
           size="icon"
           title={t($ => $.core.home.hide)}
@@ -228,18 +218,16 @@ function UpNextCard({item, onHide}: {item: ContinueWatchingItem; onHide: () => v
 }
 
 /**
- * The picture that plays the item, with the User's progress at its bottom. Disabled while what they
- * watch next isn't in the Library, which the card's details say.
+ * The picture that plays the item. Disabled while what the User watches next isn't in the Library,
+ * which the card's details say.
  */
 function PlayPicture({
   content,
   play,
-  watched,
   detailsId,
 }: {
   content: ContinueWatchingContent;
   play: PlayOffer;
-  watched: WatchedPercent | null;
   /** The ID of the card's details */
   detailsId: string;
 }) {
@@ -248,11 +236,10 @@ function PlayPicture({
       <ContentPicture content={content} />
       <span
         aria-hidden="true"
-        className="absolute inset-0 m-auto grid size-control-lg place-items-center rounded-full bg-black/60 text-white transition-colors group-disabled/play:text-white/40 group-hover/play:bg-primary group-hover/play:text-primary-foreground"
+        className="absolute inset-0 m-auto grid size-control-lg place-items-center rounded-full bg-black/60 text-white transition-colors group-disabled/play:text-white/40 group-not-disabled/play:group-hover/play:bg-primary group-not-disabled/play:group-hover/play:text-primary-foreground"
       >
         <PlayIcon className="size-icon-lg" />
       </span>
-      {watched && <WatchedPercentBar watched={watched} />}
     </>
   );
   const props = {
