@@ -21,7 +21,7 @@ The position goes with the Media rather than its file, so it stays when a better
 
 ## One screen at a time
 
-A User watches on one screen at a time. When they play something in another Player, on another device or in another tab, the first one stops and says "Playing somewhere else". To watch there again, they press Play again, and it starts where they stopped on the other.
+A User watches on one screen at a time, a Player or [a TV](casting.md). When they play something in another Player, on another device or in another tab, the first one stops and says "Playing somewhere else". To watch there again, they press Play again, and it starts where they stopped on the other.
 
 ## What plays
 
@@ -31,7 +31,7 @@ When a file ends, the Player plays the next one, then the next Episode it hasn't
 
 ## Controls
 
-- **On the web**: Back, the titles, play, seek (with 10-second jumps and keyboard shortcuts), the quality, audio and subtitle menus (folded into a Settings menu on narrow screens), mute, fullscreen, and previous and next, which name and open the previous or next file, else Episode. Next is disabled when that Episode isn't in the Library.
+- **On the web**: Back, the titles, play, seek (with 10-second jumps and keyboard shortcuts), the quality, audio and subtitle menus (folded into a Settings menu on narrow screens), mute, fullscreen, and casting to a TV, and previous and next, which name and open the previous or next file, else Episode. Next is disabled when that Episode isn't in the Library.
 - **In the mobile app**: the phone's or the TV's own controls, with their audio and subtitle menus.
 
 ## Audio
@@ -51,7 +51,6 @@ When an error stops the video, the Player reloads it once from where it stopped,
 ## Not supported yet
 
 - Choosing a quality in the mobile app
-- Casting to a Chromecast
 - Skipping intros
 - Keeping the User's audio and subtitles for the next Episode, and counting down to it
 - Downloads and watch parties

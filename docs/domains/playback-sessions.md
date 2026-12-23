@@ -36,6 +36,8 @@ sequenceDiagram
 
 The app asks for a TV token, and sends it to WatchClub's receiver page on the TV, over Google Cast. The page then talks to the server itself, over a WebSocket, so the device that cast can leave. The token holds what the Player showed, sealed, so nothing changes until the TV connects: a cast that fails leaves the Player as it was. It lets the TV take over for 30 seconds, then only come back.
 
+Google Cast opens a page at the fixed address of a Cast app, which each Instance can't register for itself. So every Instance shares the receiver page, `cast_receiver/index.html`, which GitHub Pages publishes from `main`. It holds nothing of an Instance: it runs the TV's code of the one that casts, `apps/web/src/tv`, which can change with each release. The page can't: it has to work with older Instances too.
+
 The TV is refused once the User plays on another Screen, and stops when they do so while it connects. The socket opens even then, to say so: a browser can't tell a refusal from a server that restarts, and would try again forever. A TV that lost its connection has 2 minutes to come back.
 
 ```mermaid

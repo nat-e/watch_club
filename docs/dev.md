@@ -31,6 +31,10 @@ Each worktree has its own database in the shared Postgres: a copy of the primary
 
 Each worktree's web app runs at `http://<branch>.localhost:<port>`, and `wt list` shows the URLs. Browsers keep cookies per domain, so each worktree has its own sessions. `wt open` opens the web app.
 
+### Casting
+
+In development, no TV is needed: the Player's Cast button, in Chrome, opens one in a window, with [an emulator](https://github.com/MattiasBuelens/chromecast-emulator) that Vite serves. It runs the same receiver page and the same code as a real TV, except that Chrome decodes the video. Allow pop-ups if Chrome blocks the window. The Remote then works from any browser and any device.
+
 ### Mobile app
 
 The mobile app runs in a development build made with `expo-dev-client`, not in Expo Go: Expo Go ships its own, older native libraries, so the app would behave differently. One build serves every worktree: it lists their dev servers, and you can switch between them. To build it for Android, install Android Studio, and set `JAVA_HOME` to its Java (`/Applications/Android Studio.app/Contents/jbr/Contents/Home` on macOS) and `ANDROID_HOME` to its SDK (`~/Library/Android/sdk`). Then connect a phone or start an emulator, and run `turbo run android --filter=mobile`: it starts Expo's dev server in process-compose first. Rebuild it only when native code changes.

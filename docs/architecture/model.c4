@@ -32,6 +32,16 @@ model {
       link ../../apps/mobile 'Code'
     }
 
+    tv = container 'TV' {
+      technology 'Google Cast Web Receiver'
+      description 'Plays what a User casts. A receiver page that every Instance shares runs the code of the one that casts'
+      style {
+        shape browser
+      }
+      link ../../apps/web/src/tv 'Code'
+      link ../../cast_receiver 'Receiver page'
+    }
+
     server = container 'Server' {
       technology 'Rust, axum'
       description 'API and background jobs'
@@ -132,6 +142,15 @@ model {
   watchclub.mobile -> watchclub.server.api 'listens to the changes stream of' {
     technology 'Server-sent events'
     description 'Reloads what a change names, while the app is open'
+  }
+
+  watchclub.web -> watchclub.tv 'casts to' {
+    technology 'Google Cast'
+    description 'Hands it the address of the Instance and a token'
+  }
+  watchclub.tv -> watchclub.server.api 'gets what to play from, and reports to' {
+    technology 'WebSocket, HLS over HTTP'
+    description 'TV token'
   }
 
   watchclub.server.api -> watchclub.server.domains 'calls use cases'

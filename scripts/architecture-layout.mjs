@@ -186,16 +186,18 @@ function containers() {
   ]);
   const right = b => b.x + b.width;
 
-  // WatchClub: the apps in a row, the server below between them, and the database below the web app
+  // WatchClub: the apps and the TV in a row, the server below the web app, and the database below the
+  // mobile app
   const clientsGap = 120;
   const frameX = right(providers.bounds) + GROUP_GAP;
   const left = frameX + PADDING;
-  const web = box(left, rows[0]);
-  const mobile = box(left + WIDTH + clientsGap, rows[0]);
-  const server = box(left + (WIDTH + clientsGap) / 2, rows[1]);
+  const mobile = box(left, rows[0]);
+  const web = box(left + WIDTH + clientsGap, rows[0]);
+  const tv = box(left + 2 * (WIDTH + clientsGap), rows[0]);
+  const server = box(web.x, rows[1]);
   const centerX = server.x + WIDTH / 2;
   const database = box(left, rows[2]);
-  const watchclub = frame(frameX, rows, 2 * WIDTH + clientsGap + 2 * PADDING);
+  const watchclub = frame(frameX, rows, 3 * WIDTH + 2 * clientsGap + 2 * PADDING);
 
   // Each person above the app they use most
   const administrator = box(web.x, watchclub.y - 160 - HEIGHT);
@@ -223,6 +225,7 @@ function containers() {
       watchclub,
       'watchclub.web': web,
       'watchclub.mobile': mobile,
+      'watchclub.tv': tv,
       'watchclub.server': server,
       'watchclub.database': database,
       filesystem,
@@ -233,29 +236,39 @@ function containers() {
     },
     arrows: {
       'administrator->watchclub.web': arrow(
-        [web.x + 80, administrator.y + HEIGHT],
-        [web.x + 80, web.y],
-        'left',
+        [right(web) - 80, administrator.y + HEIGHT],
+        [right(web) - 80, web.y],
+        'right',
       ),
       'user->watchclub.web': arrow(
-        [user.x + 64, user.y + HEIGHT],
-        [right(web) - 64, web.y],
+        [right(user) - 64, user.y + HEIGHT],
+        [web.x + 64, web.y],
         'right',
       ),
       'user->watchclub.mobile': arrow(
-        [right(user) - 80, user.y + HEIGHT],
-        [right(mobile) - 80, mobile.y],
-        'right',
+        [user.x + 80, user.y + HEIGHT],
+        [mobile.x + 80, mobile.y],
+        'left',
       ),
       'watchclub.web->watchclub.server': arrow(
         [center(web), web.y + HEIGHT],
-        [server.x + 64, server.y],
-        'left',
+        [center(server), server.y],
+        'right',
       ),
       'watchclub.mobile->watchclub.server': arrow(
         [center(mobile), mobile.y + HEIGHT],
+        [server.x + 64, server.y],
+        'left',
+      ),
+      'watchclub.tv->watchclub.server': arrow(
+        [center(tv), tv.y + HEIGHT],
         [right(server) - 64, server.y],
         'right',
+      ),
+      'watchclub.web->watchclub.tv': arrow(
+        [right(web), web.y + HEIGHT / 2],
+        [tv.x, tv.y + HEIGHT / 2],
+        'above',
       ),
       'watchclub.server->watchclub.database': arrow(
         [server.x + 64, server.y + HEIGHT],
@@ -340,8 +353,9 @@ function serverComponents() {
 
   // The apps above, as in the Containers view, and the database below
   const clientsGap = 120;
-  const web = box(api.x - (WIDTH + clientsGap) / 2, server.y - 160 - HEIGHT);
-  const mobile = box(api.x + (WIDTH + clientsGap) / 2, web.y);
+  const web = box(api.x, server.y - 160 - HEIGHT);
+  const mobile = box(web.x - WIDTH - clientsGap, web.y);
+  const tv = box(right(web) + clientsGap, web.y);
   const database = box(api.x, bottom(server) + 160);
   const apps = group(
     right(server) + GROUP_GAP,
@@ -359,6 +373,7 @@ function serverComponents() {
     nodes: {
       'watchclub.web': web,
       'watchclub.mobile': mobile,
+      'watchclub.tv': tv,
       'watchclub.server': server,
       'watchclub.server.api': api,
       'watchclub.server.jobs': jobs,
@@ -374,11 +389,16 @@ function serverComponents() {
     arrows: {
       'watchclub.web->watchclub.server.api': arrow(
         [center(web), bottom(web)],
-        [api.x + 64, api.y],
-        'left',
+        [center(api), api.y],
+        'right',
       ),
       'watchclub.mobile->watchclub.server.api': arrow(
         [center(mobile), bottom(mobile)],
+        [api.x + 64, api.y],
+        'left',
+      ),
+      'watchclub.tv->watchclub.server.api': arrow(
+        [center(tv), bottom(tv)],
         [right(api) - 64, api.y],
         'right',
       ),
