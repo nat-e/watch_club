@@ -16,6 +16,7 @@ import {Host} from '@/components/host';
 import {StatusScreen} from '@/components/layouts/status-screen';
 import {CastButton} from '@/components/playback-sessions/cast-button';
 import {NATIVE_CAST_SENDER} from '@/components/playback-sessions/cast-sender';
+import {useAnnouncement} from '@/components/text';
 
 /** The time the Cast button stays after a touch, about as long as the phone's own controls */
 const CONTROLS_TIMEOUT_MS = 4000;
@@ -210,16 +211,12 @@ function Stream({stream, onEnded}: {stream: ReadyStream; onEnded: () => void}) {
 /** The cover of the paused video while the TV takes over, in place of the controls. */
 function CastConnecting({label, onCancel}: {label: string; onCancel: () => void}) {
   const {t} = useTranslation('core');
+  useAnnouncement(label);
 
   return (
-    <View className="absolute inset-0 items-center justify-center gap-group bg-black/80 px-group">
+    <View className="absolute inset-0 items-center justify-center gap-group bg-scrim px-group">
       <ActivityIndicator color="white" />
-      <Text
-        accessibilityLiveRegion="polite"
-        className="text-center font-semibold text-lg text-white"
-      >
-        {label}
-      </Text>
+      <Text className="text-center font-semibold text-lg text-white">{label}</Text>
       <Host matchContents>
         <Button variant="outlined" label={t($ => $.core.controls.cancel)} onPress={onCancel} />
       </Host>
