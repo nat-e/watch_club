@@ -188,12 +188,6 @@ export function useCreditRole(): (credit: Credit) => string | null {
   };
 }
 
-/** Returns the label of a Content's main action once it's in the Library: Play, or Read for a Book. */
-export function usePlayLabel(contentType: ContentType): string {
-  const {t} = useTranslation('core');
-  return contentType === 'book' ? t($ => $.core.contents.read) : t($ => $.core.contents.play);
-}
-
 /** Returns a person's initials, such as "AT" for Audrey Tautou, for a photo they don't have. */
 export function initials(name: string): string {
   return name

@@ -1,0 +1,75 @@
+/**
+ * The position reporter: saves how far the User is in the Media File they're playing, so that they
+ * can resume it, on any device. The Player tells it what its video does, and it decides what to
+ * save.
+ */
+import {type PlayerPosition, recordPosition} from '@watchclub/api';
+
+/** The seconds the video moves between two reports: at most what a crash loses. */
+const REPORT_EVERY_SECONDS = 10;
+
+/** The shortest move worth a report, in seconds: a video that didn't play has nothing to save. */
+const MIN_MOVE_SECONDS = 1;
+
+/** The position of a video, which it saves as it plays. */
+export interface PositionReporter {
+  /** Returns the video's last position, in seconds, or the one it starts at until it plays */
+  position: () => number;
+  /** Takes the video's position, in seconds, and saves it every 10 seconds of video */
+  handleTimeUpdate: (seconds: number) => void;
+  /** Saves the position unless it barely moved, and resolves once it reached the API, or failed */
+  savePosition: () => Promise<void>;
+}
+
+/** Returns the reporter of a Media File, which the video starts at `startAt` seconds. */
+export function createPositionReporter(mediaFileId: string, startAt: number): PositionReporter {
+  let position = startAt;
+  let reportedPosition = startAt;
+  let sending: Promise<void> | null = null;
+
+  function hasMovedBy(seconds: number): boolean {
+    return Math.abs(position - reportedPosition) >= seconds;
+  }
+
+  /**
+   * Sends the position, then the latest one if it moved meanwhile. One report at a time, so that an
+   * old position can't replace a newer one, and a slow network doesn't pile them up.
+   */
+  async function sendLatestPosition(): Promise<void> {
+    do {
+      reportedPosition = position;
+      // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+      const body: PlayerPosition = {position_seconds: position};
+      // Resolves when it fails too: a failure stays silent, as the next report replaces it
+      await recordPosition({
+        // biome-ignore lint/style/useNamingConvention: the API's path parameters are snake_case
+        path: {media_file_id: mediaFileId},
+        body,
+        // Lets the last report finish once the tab is closed
+        keepalive: true,
+      });
+    } while (hasMovedBy(MIN_MOVE_SECONDS));
+    sending = null;
+  }
+
+  function savePosition(): Promise<void> {
+    if (sending === null && hasMovedBy(MIN_MOVE_SECONDS)) {
+      sending = sendLatestPosition();
+    }
+    return sending ?? Promise.resolve();
+  }
+
+  return {
+    position: () => position,
+    handleTimeUpdate: seconds => {
+      // A video says 0 until it moves to where it starts, which would lose where the User stopped
+      if (seconds > 0) {
+        position = seconds;
+      }
+      if (hasMovedBy(REPORT_EVERY_SECONDS)) {
+        void savePosition();
+      }
+    },
+    savePosition,
+  };
+}

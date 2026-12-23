@@ -202,6 +202,7 @@ mod mark {
             ContentWatchProgress {
                 status: WatchStatus::NotStarted,
                 next_media: None,
+                percent: None,
                 can_mark_watched: false,
             }
         );
@@ -300,6 +301,7 @@ mod next_media {
                 group_number: Some(1),
                 number_in_group: Some(4),
                 is_in_library: false,
+                can_resume: false,
             }
         );
         assert_eq!(
@@ -384,6 +386,7 @@ mod next_media {
             ContentWatchProgress {
                 status: WatchStatus::Watched,
                 next_media: None,
+                percent: None,
                 can_mark_watched: true,
             }
         );

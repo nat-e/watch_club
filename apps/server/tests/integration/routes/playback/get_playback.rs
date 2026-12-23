@@ -32,6 +32,7 @@ async fn returns_the_media_file_of_a_movie_with_its_stream_url(db: PgPool) {
     assert_eq!(response.body["media"]["id"], media_id.to_string());
     assert_eq!(response.body["previous_episode"], serde_json::Value::Null);
     assert_eq!(response.body["next_episode"], serde_json::Value::Null);
+    assert_eq!(response.body["start"], serde_json::Value::Null);
     let media_files = response.body["media_files"].as_array().unwrap();
     assert_eq!(media_files.len(), 1);
     assert_eq!(media_files[0]["media_file_id"], media_file_id.to_string());
@@ -102,7 +103,8 @@ async fn plays_the_tv_show_episodes_in_the_library_around_the_one_playing(db: Pg
         ],
     )
     .await;
-    // The third Episode has no Media File, so the Player skips it
+    // The third Episode isn't in the Library, and isn't released either, so the Player leaves it
+    // out
     for (number, episode) in [(1, episodes[0]), (2, episodes[1]), (4, episodes[3])] {
         let media_file_id =
             support::create_media_file(&db, source_id, &format!("Friends/S01E0{number}.mkv")).await;
@@ -118,11 +120,11 @@ async fn plays_the_tv_show_episodes_in_the_library_around_the_one_playing(db: Pg
     assert_eq!(response.status, StatusCode::OK, "{response:?}");
     assert_eq!(
         response.body["previous_episode"],
-        serde_json::json!({"id": episodes[0], "group_number": 1, "number_in_group": 1}),
+        serde_json::json!({"id": episodes[0], "group_number": 1, "number_in_group": 1, "is_in_library": true}),
     );
     assert_eq!(
         response.body["next_episode"],
-        serde_json::json!({"id": episodes[3], "group_number": 1, "number_in_group": 4}),
+        serde_json::json!({"id": episodes[3], "group_number": 1, "number_in_group": 4, "is_in_library": true}),
     );
 }
 
@@ -142,11 +144,11 @@ async fn plays_the_next_tv_show_episode_that_the_media_files_playing_dont_hold(d
     assert_eq!(response.status, StatusCode::OK, "{response:?}");
     assert_eq!(
         response.body["previous_episode"],
-        serde_json::json!({"id": episodes[0], "group_number": 1, "number_in_group": 1}),
+        serde_json::json!({"id": episodes[0], "group_number": 1, "number_in_group": 1, "is_in_library": true}),
     );
     assert_eq!(
         response.body["next_episode"],
-        serde_json::json!({"id": episodes[3], "group_number": 1, "number_in_group": 4}),
+        serde_json::json!({"id": episodes[3], "group_number": 1, "number_in_group": 4, "is_in_library": true}),
     );
 }
 
@@ -166,11 +168,11 @@ async fn plays_back_the_tv_show_episode_before_it_even_when_the_file_playing_hol
     assert_eq!(response.status, StatusCode::OK, "{response:?}");
     assert_eq!(
         response.body["previous_episode"],
-        serde_json::json!({"id": episodes[1], "group_number": 1, "number_in_group": 2}),
+        serde_json::json!({"id": episodes[1], "group_number": 1, "number_in_group": 2, "is_in_library": true}),
     );
     assert_eq!(
         response.body["next_episode"],
-        serde_json::json!({"id": episodes[3], "group_number": 1, "number_in_group": 4}),
+        serde_json::json!({"id": episodes[3], "group_number": 1, "number_in_group": 4, "is_in_library": true}),
     );
 }
 
@@ -250,7 +252,7 @@ async fn plays_the_specials_after_the_seasons(db: PgPool) {
     assert_eq!(response.body["previous_episode"], serde_json::Value::Null);
     assert_eq!(
         response.body["next_episode"],
-        serde_json::json!({"id": episodes[0], "group_number": 0, "number_in_group": 1}),
+        serde_json::json!({"id": episodes[0], "group_number": 0, "number_in_group": 1, "is_in_library": true}),
     );
 }
 
@@ -261,6 +263,27 @@ async fn answers_not_found_for_a_media_without_a_media_file(db: PgPool) {
     let movie_id =
         support::create_content(&db, ContentType::Movie, "194", "Amélie", Some("2001-04-25")).await;
     let media_id = support::media_ids(&db, movie_id).await[0];
+    let mut browser = Client::new(&db).await;
+    browser.sign_in(&user).await;
+
+    let response = browser
+        .get(&format!("/api/media/{media_id}/playback"))
+        .await;
+
+    assert_eq!(response.status, StatusCode::NOT_FOUND, "{response:?}");
+    assert_eq!(response.body["code"], "not_in_library");
+}
+
+#[database_test]
+async fn answers_not_found_for_a_book_which_the_player_cant_play(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    let source_id = support::create_filesystem_source(&db, MediaType::Ebook).await;
+    let book =
+        support::create_content(&db, ContentType::Book, "900002", "Example Book", None).await;
+    let media_id = support::media_ids(&db, book).await[0];
+    let ebook_file = support::create_ebook_file(&db, source_id, "Example Book.epub").await;
+    support::hold_part(&db, ebook_file, media_id, 1).await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 

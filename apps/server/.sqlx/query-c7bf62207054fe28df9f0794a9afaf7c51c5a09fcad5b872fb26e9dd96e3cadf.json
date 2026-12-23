@@ -1,0 +1,108 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH content_media AS (\n            SELECT m.id, m.content_id, m.media_type, m.group_number, m.number_in_group,\n                o.watching_order, w.is_watched, w.last_watched_at, w.position, w.duration,\n                -- Only a TV Show waits for its Episodes to come out, as in `mark`\n                m.media_type <> 'tv_show_episode' OR coalesce(m.release_date <= $3, false)\n                    AS is_released\n            FROM media m\n            JOIN media_in_watching_order o ON o.media_id = m.id\n            LEFT JOIN watch_progress w ON w.media_id = m.id AND w.user_id = $2\n            WHERE m.content_id = ANY($1)\n        ),\n        progress AS (\n            SELECT content_id, count(last_watched_at) > 0 AS is_started,\n                -- Null, rather than true, when nothing is released\n                bool_and(coalesce(is_watched, false)) FILTER (WHERE is_released) AS is_watched,\n                bool_or(is_released) AS can_mark_watched,\n                -- A TV Show's percentage, null when nothing is released\n                100 * count(*) FILTER (WHERE is_released AND is_watched)\n                    / nullif(count(*) FILTER (WHERE is_released), 0) AS percent_of_media_watched\n            FROM content_media\n            GROUP BY content_id\n        ),\n        -- Marking a season gives its Episodes the same time, as playing a file of two does: the\n        -- last one counts\n        last_watched AS (\n            SELECT DISTINCT ON (content_id) content_id, id, watching_order\n            FROM content_media\n            WHERE last_watched_at IS NOT NULL\n            ORDER BY content_id, last_watched_at DESC, watching_order DESC\n        ),\n        -- The last watched Media while it has a position, else the first one after it that the User\n        -- can expect to watch, else the first\n        next_media AS (\n            SELECT DISTINCT ON (m.content_id) m.content_id, m.id, m.group_number, m.number_in_group,\n                m.media_type, m.position, m.duration\n            FROM content_media m\n            LEFT JOIN last_watched l ON l.content_id = m.content_id\n            WHERE m.media_type <> 'ebook'\n            ORDER BY m.content_id,\n                coalesce(\n                    (m.id = l.id AND m.position IS NOT NULL)\n                    OR (\n                        m.watching_order > l.watching_order\n                        AND (\n                            m.is_released\n                            OR EXISTS (SELECT FROM media_in_library i WHERE i.media_id = m.id)\n                        )\n                    ),\n                    false\n                ) DESC,\n                m.watching_order\n        )\n        SELECT c.id, coalesce(p.is_started, false) AS \"is_started!\",\n            coalesce(p.is_watched, false) AS \"is_watched!\",\n            coalesce(p.can_mark_watched, false) AS \"can_mark_watched!\",\n            n.id AS \"next_media_id?\", n.group_number AS \"group_number?\",\n            n.number_in_group AS \"number_in_group?\",\n            EXISTS (SELECT FROM media_in_library i WHERE i.media_id = n.id) AS \"is_in_library!\",\n            n.position IS NOT NULL AS \"can_resume!\",\n            CASE\n                WHEN n.media_type <> 'tv_show_episode' THEN\n                    floor(100 * extract(epoch FROM n.position) / extract(epoch FROM n.duration))\n                WHEN p.is_started AND NOT coalesce(p.is_watched, false) THEN p.percent_of_media_watched\n            END::integer AS percent\n        FROM contents c\n        LEFT JOIN progress p ON p.content_id = c.id\n        LEFT JOIN next_media n ON n.content_id = c.id\n        WHERE c.id = ANY($1)\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "is_started!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "is_watched!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "can_mark_watched!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "next_media_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "group_number?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media",
+            "name": "group_number"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "number_in_group?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media",
+            "name": "number_in_group"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "is_in_library!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "can_resume!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "percent",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Uuid",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null,
+      true,
+      true,
+      true,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "c7bf62207054fe28df9f0794a9afaf7c51c5a09fcad5b872fb26e9dd96e3cadf"
+}

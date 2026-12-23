@@ -30,6 +30,70 @@ export async function setAdminLocale(locale: Locale): Promise<void> {
  */
 export async function watchOnlyEpisode(tvShowTmdbId: string, episodeNumber: number): Promise<void> {
   const token = await signInAdmin();
+  const {tvShowId, episodeId} = await findEpisode(tvShowTmdbId, episodeNumber, token);
+
+  const watchedPath = `/api/contents/${tvShowId}/watched`;
+  // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+  await call('PUT', watchedPath, {is_watched: false, scope: {kind: 'all'}}, token);
+  const scope = {kind: 'media', media_id: episodeId};
+  await call('PUT', watchedPath, {is_watched: true, scope}, token);
+  // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+}
+
+/** An Episode that the Instance Administrator stopped in the middle of. */
+interface ResumedEpisode {
+  /** Returns the second of its video they'd resume it from, or null for its beginning */
+  resumeSeconds: () => Promise<number | null>;
+}
+
+/**
+ * Makes one Episode of season 1 the only one the Instance Administrator started of the TV Show with
+ * this TMDB ID: they stopped at this second of its video.
+ */
+export async function stopInEpisode(
+  tvShowTmdbId: string,
+  episodeNumber: number,
+  seconds: number,
+): Promise<ResumedEpisode> {
+  const token = await signInAdmin();
+  const {tvShowId, episodeId} = await findEpisode(tvShowTmdbId, episodeNumber, token);
+  const playbackPath = `/api/media/${episodeId}/playback`;
+
+  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+  const notWatched = {is_watched: false, scope: {kind: 'all'}};
+  await call('PUT', `/api/contents/${tvShowId}/watched`, notWatched, token);
+
+  const playback = await call('GET', playbackPath, undefined, token);
+  const files: unknown[] =
+    hasProperty(playback, 'media_files') && Array.isArray(playback.media_files)
+      ? playback.media_files
+      : [];
+  const file = files[0];
+  if (!hasProperty(file, 'media_file_id') || typeof file.media_file_id !== 'string') {
+    throw new Error('the API answered without a file to play');
+  }
+  const positionPath = `/api/media-files/${file.media_file_id}/position`;
+  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+  await call('PUT', positionPath, {position_seconds: seconds}, token);
+
+  return {
+    resumeSeconds: async () => {
+      const resumed = await call('GET', playbackPath, undefined, token);
+      return hasProperty(resumed, 'start') &&
+        hasProperty(resumed.start, 'position_seconds') &&
+        typeof resumed.start.position_seconds === 'number'
+        ? resumed.start.position_seconds
+        : null;
+    },
+  };
+}
+
+/** Finds an Episode of season 1 of the TV Show with this TMDB ID. */
+async function findEpisode(
+  tvShowTmdbId: string,
+  episodeNumber: number,
+  token: string,
+): Promise<{tvShowId: string; episodeId: string}> {
   const tvShowPath = `/api/contents/tv_show/${tvShowTmdbId}`;
   const tvShowId = idOf(await call('GET', tvShowPath, undefined, token));
 
@@ -48,13 +112,7 @@ export async function watchOnlyEpisode(tvShowTmdbId: string, episodeNumber: numb
   if (episode === undefined) {
     throw new Error(`the TV Show has no Episode ${episodeNumber} in season 1`);
   }
-
-  const watchedPath = `/api/contents/${tvShowId}/watched`;
-  // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
-  await call('PUT', watchedPath, {is_watched: false, scope: {kind: 'all'}}, token);
-  const scope = {kind: 'media', media_id: idOf(episode)};
-  await call('PUT', watchedPath, {is_watched: true, scope}, token);
-  // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+  return {tvShowId, episodeId: idOf(episode)};
 }
 
 /** Signs the Instance Administrator in, and returns their session's token. */

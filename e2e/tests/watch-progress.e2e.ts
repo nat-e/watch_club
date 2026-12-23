@@ -1,5 +1,5 @@
 import {expect} from 'e2e';
-import {watchOnlyEpisode} from '../api.ts';
+import {stopInEpisode, watchOnlyEpisode} from '../api.ts';
 import {test} from '../fixtures.ts';
 
 /** The TMDB ID of BBS: The Documentary, whose Episode 7 the dev catalog lacks */
@@ -34,4 +34,23 @@ test('Play waits for a missing Episode, until the TV Show is marked as watched',
   );
   await firstEpisodeCheck.tap();
   await expect(screen.getByRole('button', 'Mark as watched').first()).toBeVisible();
+});
+
+test('Resume plays an Episode from where the User stopped, and saves how far they get', async ({
+  signedIn: _,
+  button,
+  openContent,
+  platform,
+  screen,
+}) => {
+  // Its video lasts 4 minutes
+  const episode = await stopInEpisode(TV_SHOW_TMDB_ID, /* episodeNumber= */ 5, /* seconds= */ 60);
+
+  await openContent({title: 'BBS: The Documentary', contentType: 'TV show', year: 2005});
+  const resume =
+    platform === 'web' ? screen.getByRole('link', 'Resume S01E05') : button('Resume S01E05');
+  await resume.tap();
+
+  // It would save about 10 seconds if it played from the beginning
+  await expect.poll(episode.resumeSeconds, {timeout: 60_000}).toBeGreaterThan(65);
 });

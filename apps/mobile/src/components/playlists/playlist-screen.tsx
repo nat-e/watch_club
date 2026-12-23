@@ -19,6 +19,7 @@ import {
   usePlaylistName,
   useSharedWith,
 } from '@watchclub/core/playlists/words';
+import {useContentWatchedPercent} from '@watchclub/core/watch-progress/watch-progress';
 import {router, Stack} from 'expo-router';
 import {SymbolView} from 'expo-symbols';
 import type {ReactNode} from 'react';
@@ -29,6 +30,7 @@ import {toast} from 'sonner-native';
 import {useCSSVariable} from 'uniwind';
 import {openContentScreen} from '@/components/contents/content-screen';
 import {Poster} from '@/components/contents/poster';
+import {WatchedPercentBar} from '@/components/contents/watched-percent-bar';
 import {UserAvatar, UserAvatars} from '@/components/conversations/people';
 import {StatusScreen} from '@/components/layouts/status-screen';
 import {Message} from '@/components/message';
@@ -232,9 +234,9 @@ function Detail({children}: {children: ReactNode}) {
 }
 
 /**
- * A Content in the Playlist: its poster, title, year and type, and who added it once the Playlist
- * is shared. It opens the Content's screen. The Users who can edit the Playlist swipe it to remove
- * it, which hides it at once, and says so in a toast.
+ * A Content in the Playlist: its poster, with how far the User got, title, year and type, and who
+ * added it once the Playlist is shared. It opens the Content's screen. The Users who can edit the
+ * Playlist swipe it to remove it, which hides it at once, and says so in a toast.
  */
 function PlaylistItemRow({
   item,
@@ -251,6 +253,7 @@ function PlaylistItemRow({
   const addedBy = useAddedBy();
   const remove = useMutation(removeFromPlaylistMutation);
   const {content} = item;
+  const watched = useContentWatchedPercent(content.id);
   const removeLabel = t($ => $.core.playlists.removeFrom, {playlist: playlistName(playlist)});
 
   const removeContent = () => {
@@ -288,7 +291,10 @@ function PlaylistItemRow({
       }}
       className="flex-row items-center gap-4 bg-background px-4 py-2 active:bg-pressed focus:bg-accent"
     >
-      <Poster image={content.poster} width={56} />
+      <View className="overflow-hidden rounded-lg">
+        <Poster image={content.poster} width={56} />
+        {watched && <WatchedPercentBar watched={watched} />}
+      </View>
       <View className="flex-1 gap-1">
         <Text className="text-base font-semibold text-foreground" numberOfLines={2}>
           {content.title}

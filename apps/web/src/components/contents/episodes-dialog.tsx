@@ -4,6 +4,7 @@ import {Link} from '@tanstack/react-router';
 import type {Content, Media} from '@watchclub/api';
 import {type MediaGroup, useEpisodeDetails, useEpisodes} from '@watchclub/core/contents/media';
 import {
+  useEpisodeWatchedPercent,
   useMarkEpisodeWatched,
   useMarkSeasonWatched,
 } from '@watchclub/core/watch-progress/watch-progress';
@@ -14,6 +15,7 @@ import {toast} from 'sonner';
 import {RoundAction} from '@/components/contents/round-action';
 import {SizedImage} from '@/components/contents/sized-image';
 import {WatchedIcon} from '@/components/contents/watched-icon';
+import {WatchedPercentBar} from '@/components/contents/watched-percent-bar';
 import {ScrollRow} from '@/components/scroll-row';
 import {Button} from '@/components/ui/button';
 import {
@@ -173,15 +175,19 @@ function EpisodeCheck({tvShowId, episode}: {tvShowId: string; episode: Media}) {
 }
 
 /**
- * A TV Show Episode: its still, with Play once it's in the Library, its number, title, runtime and
- * when it comes out, and the watched check once it's out. The still is grey before it comes out.
- * Its overview would crowd the list.
+ * A TV Show Episode: its still, with Play once it's in the Library and how far the User got, its
+ * number, title, runtime and when it comes out, and the watched check once it's out. The still is
+ * grey before it comes out. Its overview would crowd the list.
  */
 function EpisodeRow({tvShowId, episode}: {tvShowId: string; episode: Media}) {
   const {t} = useTranslation('core');
   const details = useEpisodeDetails(episode);
+  const watched = useEpisodeWatchedPercent(tvShowId, episode.id);
   // The labels name the Episode by its number in its season, as its row shows it
-  const playLabel = t($ => $.core.episodes.playEpisode, {number: details.number});
+  const {number} = details;
+  const playLabel = watched
+    ? t($ => $.core.episodes.resumeEpisode, {number})
+    : t($ => $.core.episodes.playEpisode, {number});
   return (
     <li className="flex items-start gap-4 py-2">
       <div
@@ -211,6 +217,7 @@ function EpisodeRow({tvShowId, episode}: {tvShowId: string; episode: Media}) {
             <PlayIcon />
           </Button>
         )}
+        {watched && <WatchedPercentBar watched={watched} />}
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <span>

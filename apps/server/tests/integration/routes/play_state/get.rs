@@ -19,7 +19,9 @@ fn not_started(media_id: MediaId, is_in_library: bool) -> Value {
             "group_number": null,
             "number_in_group": null,
             "is_in_library": is_in_library,
+            "can_resume": false,
         },
+        "percent": null,
         "can_mark_watched": true,
     })
 }

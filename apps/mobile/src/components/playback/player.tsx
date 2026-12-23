@@ -1,14 +1,18 @@
-import {usePlayerPlayback, useStreamRetry} from '@watchclub/core/playback/player';
+import {
+  type ReadyStream,
+  usePlayerPlayback,
+  useStreamPlayback,
+} from '@watchclub/core/playback/player';
 import {useEventListener} from 'expo';
 import {useVideoPlayer, VideoView} from 'expo-video';
 import {useEffect, useRef} from 'react';
 import {useTranslation} from 'react-i18next';
-import {ActivityIndicator, Text, View} from 'react-native';
+import {ActivityIndicator, AppState, Text, View} from 'react-native';
 
 /**
- * The Player, where a User watches a Media: the video with the phone's or the TV's own controls,
- * which hold its audio and subtitle menus. When an error stops it, it reloads the stream once from
- * where it stopped, then shows the error.
+ * The Player, where a User watches a Media from where they stopped: the video with the phone's or
+ * the TV's own controls, which hold its audio and subtitle menus. When an error stops it, it
+ * reloads the stream once from where it stopped, then shows the error.
  */
 export function Player({
   mediaId,
@@ -26,10 +30,10 @@ export function Player({
 
   if (playback.stream.status === 'ready') {
     return (
-      // A new player for each Media File, which starts it on its own tracks
+      // A new player for each stream, which starts it on its own tracks
       <Stream
-        key={playback.stream.mediaFileId}
-        streamUrl={playback.stream.url}
+        key={playback.stream.url}
+        stream={playback.stream}
         onEnded={playback.handleMediaFileEnded}
       />
     );
@@ -46,51 +50,74 @@ export function Player({
   );
 }
 
-/** The video itself, which expo-video plays from the Media File's master playlist. */
-function Stream({streamUrl, onEnded}: {streamUrl: string; onEnded: () => void}) {
-  const retry = useStreamRetry();
+/**
+ * The video itself, which expo-video plays from the Media File's master playlist, and which saves
+ * how far the User is.
+ */
+function Stream({stream, onEnded}: {stream: ReadyStream; onEnded: () => void}) {
+  const {reloadCount, startAt, errorMessage, handleTimeUpdate, savePosition, handleError} =
+    useStreamPlayback(stream);
 
-  const player = useVideoPlayer(streamUrl, video => {
+  const player = useVideoPlayer(stream.url, video => {
     // Says where the video is every second, which it only does when asked for an interval
     video.timeUpdateEventInterval = 1;
+    video.currentTime = startAt;
     video.play();
   });
 
   useEventListener(player, 'statusChange', ({status}) => {
     if (status === 'error') {
-      retry.handleError();
+      handleError();
     }
   });
 
   // Android's player starts on the stream's default Audio Track but not on its default subtitles,
-  // so the Player picks them itself, once per load of this stream (`Stream` remounts per Media
-  // File, so `retry.count` identifies each load): what the User picks then stays, while a reload
-  // starts on the default again
+  // so the Player picks them itself, once per load of this stream (`Stream` remounts per stream, so
+  // `reloadCount` identifies each load): what the User picks then stays, while a reload starts on
+  // the default again
   const pickedSubtitlesForReload = useRef<number | null>(null);
   useEventListener(player, 'availableSubtitleTracksChange', ({availableSubtitleTracks}) => {
-    if (pickedSubtitlesForReload.current === retry.count) {
+    if (pickedSubtitlesForReload.current === reloadCount) {
       return;
     }
-    pickedSubtitlesForReload.current = retry.count;
+    pickedSubtitlesForReload.current = reloadCount;
     player.subtitleTrack = availableSubtitleTracks.find(track => track.isDefault) ?? null;
   });
 
   useEventListener(player, 'timeUpdate', ({currentTime}) => {
-    retry.handleProgress(currentTime);
+    handleTimeUpdate(currentTime);
   });
+
+  useEventListener(player, 'playingChange', ({isPlaying}) => {
+    if (!isPlaying) {
+      savePosition();
+    }
+  });
+
+  // The system can end a hidden app without telling it
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state !== 'active') {
+        savePosition();
+      }
+    });
+    return () => {
+      subscription.remove();
+    };
+  }, [savePosition]);
 
   useEventListener(player, 'playToEnd', onEnded);
 
   // A reload plays the stream again from where it stopped, which an error gets one of
   useEffect(() => {
-    if (retry.count === 0) {
+    if (reloadCount === 0) {
       return;
     }
-    player.replaceAsync(streamUrl).then(() => {
-      player.currentTime = retry.resumeAt;
+    player.replaceAsync(stream.url).then(() => {
+      player.currentTime = startAt;
       player.play();
-    }, retry.handleError);
-  }, [player, streamUrl, retry.count, retry.resumeAt, retry.handleError]);
+    }, handleError);
+  }, [player, stream.url, reloadCount, startAt, handleError]);
 
   return (
     <View className="flex-1 bg-black">
@@ -101,9 +128,9 @@ function Stream({streamUrl, onEnded}: {streamUrl: string; onEnded: () => void}) 
         allowsPictureInPicture={false}
         contentFit="contain"
       />
-      {retry.errorMessage !== null ? (
+      {errorMessage !== null ? (
         <Text className="absolute inset-x-0 bottom-24 px-group text-center text-sm text-white">
-          {retry.errorMessage}
+          {errorMessage}
         </Text>
       ) : null}
     </View>

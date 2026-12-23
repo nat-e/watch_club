@@ -1,6 +1,7 @@
 /**
- * Watch Progress: what the User watched, and marking a Content, a season or an Episode as watched
- * or not, as both apps show them.
+ * Watch Progress: what the User watched, how far they got, and marking a Content, a season or an
+ * Episode as watched or not, as both apps show them. The Player saves how far they got through
+ * `position-reporter.ts`.
  */
 import {
   type Mutation,
@@ -76,7 +77,10 @@ function isCurrentUser(queryClient: QueryClient, userId: api.UserId): boolean {
 }
 
 /** Reloads what shows the User's progress in the Content. */
-async function reloadWatchProgress(queryClient: QueryClient, contentId: string): Promise<void> {
+export async function reloadWatchProgress(
+  queryClient: QueryClient,
+  contentId: string,
+): Promise<void> {
   await Promise.all(
     queryKeysShowingWatchProgress(contentId).map(queryKey =>
       queryClient.invalidateQueries({queryKey}),
@@ -310,6 +314,40 @@ function useWatchedLabel(contentType: api.ContentType): string {
   return contentType === 'book'
     ? t($ => $.core.watchProgress.read)
     : t($ => $.core.watchProgress.watched);
+}
+
+/** The User's progress, as a progress bar shows it. */
+export interface WatchedPercent {
+  /** From 0 to 100 */
+  percent: number;
+  /** The bar's name for screen readers, such as "25% watched" */
+  label: string;
+}
+
+/**
+ * Returns how far the User is into a Movie or a Sports Event, or the share of a TV Show's released
+ * Episodes they watched, or null when there's nothing to continue.
+ */
+export function useContentWatchedPercent(contentId: string): WatchedPercent | null {
+  const {data: playState} = useQuery(playStateQuery(contentId));
+  return useWatchedPercent(playState?.watch_progress.percent ?? null);
+}
+
+/** Returns how far the User is into an Episode of the TV Show, or null without a position. */
+export function useEpisodeWatchedPercent(
+  tvShowId: string,
+  episodeId: string,
+): WatchedPercent | null {
+  const {data: progressByMedia} = useQuery(mediaWatchProgressQuery(tvShowId));
+  return useWatchedPercent(progressByMedia?.[episodeId]?.percent ?? null);
+}
+
+/** Returns the percentage with its label, or null without one. */
+function useWatchedPercent(percent: number | null): WatchedPercent | null {
+  const {t} = useTranslation('core');
+  return percent === null
+    ? null
+    : {percent, label: t($ => $.core.watchProgress.percentWatched, {percent})};
 }
 
 /** The badge on the poster of a Content the User watched, or is watching. */

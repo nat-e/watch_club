@@ -4,24 +4,25 @@ import {type HlsJsAdapter, HlsJsVideo} from '@videojs/react/media/hlsjs-video';
 import {VideoPlayer} from '@videojs/react/video';
 import {
   type PlaybackMove,
+  type ReadyStream,
   usePlayerPlayback,
-  useStreamRetry,
+  useStreamPlayback,
 } from '@watchclub/core/playback/player';
 import {duplicateQualityIndices} from '@watchclub/core/playback/qualities';
 import {cn} from 'cn';
 import Hls from 'hls.js';
 import * as icons from 'lucide-react';
-import {type ReactNode, useEffect, useState} from 'react';
+import {type ReactNode, useEffect, useId, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {PLAYER_ICON_BUTTON_CLASS, PlayerTopBarActions} from '@/components/playback/menus';
 import {SeekBar} from '@/components/playback/seek-bar';
 import {Button} from '@/components/ui/button';
 
 /**
- * The Player, where a User watches a Media: full-viewport HLS video, Phoenix-style auto-hiding
- * controls with Quality, Audio, and Subtitles menus, keyboard shortcuts, and previous/next
- * Episode or Part navigation. When an error stops playback, it reloads the stream once from where
- * it stopped, then shows the error.
+ * The Player, where a User watches a Media from where they stopped: full-viewport HLS video,
+ * Phoenix-style auto-hiding controls with Quality, Audio, and Subtitles menus, keyboard shortcuts,
+ * and previous/next Episode or Part navigation. When an error stops playback, it reloads the stream
+ * once from where it stopped, then shows the error.
  */
 export function Player({
   mediaId,
@@ -39,10 +40,10 @@ export function Player({
   return (
     <main className="relative h-dvh w-full overflow-hidden bg-black text-white">
       {playback.stream.status === 'ready' ? (
-        // A new player for each Media File, which starts it on its own tracks
+        // A new player for each stream, which starts it on its own tracks
         <Stream
-          key={playback.stream.mediaFileId}
-          streamUrl={playback.stream.url}
+          key={playback.stream.url}
+          stream={playback.stream}
           title={playback.title}
           subtitle={playback.subtitle}
           previous={playback.previous}
@@ -74,10 +75,11 @@ export function Player({
 
 /**
  * The video stream and its Phoenix-style Video.js player: handles hls.js quality deduplication,
- * gestures, document hotkeys, buffering spinner, and retry-once-on-error.
+ * gestures, document hotkeys, buffering spinner, retry-once-on-error, and saving how far the User
+ * is.
  */
 function Stream({
-  streamUrl,
+  stream,
   title,
   subtitle,
   previous,
@@ -85,7 +87,7 @@ function Stream({
   onClose,
   onEnded,
 }: {
-  streamUrl: string;
+  stream: ReadyStream;
   title: string;
   subtitle: string | null;
   previous?: PlaybackMove;
@@ -94,27 +96,36 @@ function Stream({
   onEnded: () => void;
 }) {
   const {i18n} = useTranslation();
-  // A reload plays the same stream again from where it stopped, with a new player
-  const retry = useStreamRetry();
+  const {reloadCount, startAt, errorMessage, handleTimeUpdate, savePosition, handleError} =
+    useStreamPlayback(stream);
   const [adapter, setAdapter] = useState<HlsJsAdapter | null>(null);
   const renditionUrlsById = useStreamQualities(adapter);
 
-  if (retry.errorMessage !== null) {
+  // The last moment a browser tells the page about, whether its tab closes or another one shows
+  useEffect(() => {
+    const saveWhenHidden = () => {
+      if (document.visibilityState === 'hidden') {
+        savePosition();
+      }
+    };
+    document.addEventListener('visibilitychange', saveWhenHidden);
+    return () => {
+      document.removeEventListener('visibilitychange', saveWhenHidden);
+    };
+  }, [savePosition]);
+
+  if (errorMessage !== null) {
     // Replaces VideoPlayer so the Back button stays clickable and document hotkeys unmount
     return (
-      <PlayerError
-        title={title}
-        subtitle={subtitle}
-        message={retry.errorMessage}
-        onClose={onClose}
-      />
+      <PlayerError title={title} subtitle={subtitle} message={errorMessage} onClose={onClose} />
     );
   }
 
   return (
     <div className="relative size-full">
       <I18nProvider locale={i18n.language}>
-        <VideoPlayer key={retry.count}>
+        {/* A reload plays the same stream again from where it stopped, with a new player */}
+        <VideoPlayer key={reloadCount}>
           {/* The browser draws captions raised by the footer's height while the controls show */}
           <videojs.Container
             data-player-container=""
@@ -122,17 +133,19 @@ function Stream({
           >
             <HlsJsVideo
               mediaRef={setAdapter}
-              src={streamUrl}
+              source={{src: stream.url, engine: {hlsJs: {startPosition: startAt}}}}
               preload="metadata"
               autoPlay
               playsInline
               className="absolute inset-0 block size-full object-contain"
               onTimeUpdate={event => {
-                retry.handleProgress(event.currentTarget.currentTime);
+                handleTimeUpdate(event.currentTarget.currentTime);
               }}
+              onPause={savePosition}
               onLoadedMetadata={event => {
-                if (retry.resumeAt > 0) {
-                  event.currentTarget.currentTime = retry.resumeAt;
+                // Without hls.js, the browser plays HLS itself and starts at 0
+                if (adapter?.engine === null) {
+                  event.currentTarget.currentTime = startAt;
                 }
               }}
               onEnded={onEnded}
@@ -166,7 +179,7 @@ function Stream({
             />
           </videojs.Container>
 
-          <PlaybackErrors onError={retry.handleError} />
+          <PlaybackErrors onError={handleError} />
         </VideoPlayer>
       </I18nProvider>
     </div>
@@ -282,8 +295,6 @@ function PlayerControls({
   renditionUrlsById: ReadonlyMap<string, string>;
   onClose: () => void;
 }) {
-  const {t} = useTranslation('web');
-
   return (
     <videojs.Controls.Root>
       <videojs.Controls.Group className="group/controls pointer-events-none absolute inset-0 z-30 flex flex-col justify-between bg-linear-to-t from-black/80 via-transparent to-black/80 opacity-0 transition-opacity has-focus-visible:opacity-100 data-visible:opacity-100">
@@ -334,15 +345,11 @@ function PlayerControls({
 
           <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-related">
             {previous !== undefined ? (
-              <Button
-                variant="secondary"
-                onClick={previous.play}
-                aria-label={t($ => $.web.player.playTarget, {name: previous.name})}
-                className="col-start-1 min-w-0 max-w-full justify-self-start"
-              >
-                <icons.SkipBackIcon />
-                <span className="truncate">{previous.name}</span>
-              </Button>
+              <MoveButton
+                move={previous}
+                icon={<icons.SkipBackIcon />}
+                className="col-start-1 justify-self-start"
+              />
             ) : null}
 
             <div className="col-start-2 flex items-center gap-tight text-sm text-white/90 tabular-nums has-data-unavailable:invisible">
@@ -352,20 +359,61 @@ function PlayerControls({
             </div>
 
             {next !== undefined ? (
-              <Button
-                variant="secondary"
-                onClick={next.play}
-                aria-label={t($ => $.web.player.playTarget, {name: next.name})}
-                className="col-start-3 min-w-0 max-w-full justify-self-end"
-              >
-                <icons.SkipForwardIcon />
-                <span className="truncate">{next.name}</span>
-              </Button>
+              <MoveButton
+                move={next}
+                icon={<icons.SkipForwardIcon />}
+                className="col-start-3 justify-self-end"
+              />
             ) : null}
           </div>
         </footer>
       </videojs.Controls.Group>
     </videojs.Controls.Root>
+  );
+}
+
+/**
+ * The button that moves to the previous or next Media File or TV Show Episode. It's disabled while
+ * that Episode isn't in the Library, which its tooltip says.
+ */
+function MoveButton({
+  move,
+  icon,
+  className,
+}: {
+  move: PlaybackMove;
+  icon: ReactNode;
+  className: string;
+}) {
+  const {t} = useTranslation('web');
+  const messageId = useId();
+  const {name, play, missingEpisodeMessage} = move;
+
+  return (
+    // It has the tooltip, as a disabled button gets no pointer
+    <span
+      title={missingEpisodeMessage ?? undefined}
+      className={cn('flex min-w-0 max-w-full', className)}
+    >
+      <Button
+        variant="secondary"
+        disabled={play === null}
+        onClick={() => {
+          play?.();
+        }}
+        aria-label={t($ => $.web.player.playTarget, {name})}
+        aria-describedby={missingEpisodeMessage === null ? undefined : messageId}
+        className="min-w-0 max-w-full"
+      >
+        {icon}
+        <span className="truncate">{name}</span>
+      </Button>
+      {missingEpisodeMessage !== null && (
+        <span id={messageId} className="sr-only">
+          {missingEpisodeMessage}
+        </span>
+      )}
+    </span>
   );
 }
 

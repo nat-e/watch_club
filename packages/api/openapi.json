@@ -4989,6 +4989,186 @@
         ]
       }
     },
+    "/api/media-files/{media_file_id}/position": {
+      "put": {
+        "summary": "Saves how far the signed-in User is in a Media File they're playing, which counts for each Media\nit holds. From 90% of a Media, it's watched, and its position clears. The last position saved is\nthe one the User resumes from, whichever device sent it.",
+        "operationId": "record_position",
+        "parameters": [
+          {
+            "name": "media_file_id",
+            "in": "path",
+            "description": "The Media File's ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MediaFileId"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayerPosition"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The position is saved"
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There's no such video, or it holds no Media",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_RecordPositionRequestError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "payload_too_large"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body isn't JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unsupported_media_type"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
     "/api/media-files/{media_file_id}/stream/main.m3u8": {
       "get": {
         "summary": "Returns the User's master playlist of the Media File: the Qualities, Audio Tracks and Text\nTrack Choices their player can play, named in their Locale, with their Preferred Audio Track\nand Preferred Text Track as the defaults.",
@@ -5086,7 +5266,7 @@
     },
     "/api/media/{media_id}/playback": {
       "get": {
-        "summary": "Returns what the Player plays for the Media: the Media Files that hold its Parts, in watching\norder, each with the URL its player streams it from, the TV Show Episodes it moves to, and its\ntexts in the signed-in User's Locale.",
+        "summary": "Returns what the Player plays for the Media: the Media Files that hold its Parts, in watching\norder, each with the URL its player streams it from, where the signed-in User stopped, the TV\nShow Episodes it moves to, and its texts in the User's Locale.",
         "operationId": "get_playback",
         "parameters": [
           {
@@ -5162,7 +5342,7 @@
             }
           },
           "404": {
-            "description": "The Media isn't in the Library",
+            "description": "The Media isn't in the Library, or no video holds it, as for a Book",
             "content": {
               "application/json": {
                 "schema": {
@@ -9583,6 +9763,7 @@
         "required": [
           "status",
           "next_media",
+          "percent",
           "can_mark_watched"
         ],
         "properties": {
@@ -9600,6 +9781,15 @@
                 "type": "null"
               }
             ]
+          },
+          "percent": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "What its progress bar shows, from 0 to 100, or null without one: how far into a Movie or a\nSports Event the User is, or the share of the released Episodes they watched, for a TV Show\nin progress",
+            "minimum": 0
           },
           "status": {
             "$ref": "#/components/schemas/WatchStatus"
@@ -11100,6 +11290,42 @@
               }
             ],
             "description": "The failures of a request to recommend a Content."
+          },
+          {
+            "type": "object",
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "The failure in English, for developers rather than users"
+              }
+            }
+          }
+        ],
+        "description": "The body of every error response: the error's `code` and details, and a message."
+      },
+      "ErrorBody_RecordPositionRequestError": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "not_found"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "The failures of a request to save a position."
           },
           {
             "type": "object",
@@ -12663,11 +12889,22 @@
         "type": "object",
         "description": "A User's progress in a Media they started.",
         "required": [
-          "is_watched"
+          "is_watched",
+          "percent"
         ],
         "properties": {
           "is_watched": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Stays true while they play it again"
+          },
+          "percent": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How far into it they are, from 0 to 100, or null without a position to resume from",
+            "minimum": 0
           }
         }
       },
@@ -12857,9 +13094,14 @@
           "id",
           "group_number",
           "number_in_group",
-          "is_in_library"
+          "is_in_library",
+          "can_resume"
         ],
         "properties": {
+          "can_resume": {
+            "type": "boolean",
+            "description": "Whether it has a position to resume from"
+          },
           "group_number": {
             "type": [
               "integer",
@@ -13008,6 +13250,7 @@
           "content",
           "media",
           "media_files",
+          "start",
           "previous_episode",
           "next_episode"
         ],
@@ -13029,7 +13272,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/PlaybackEpisode",
-                "description": "The next TV Show Episode in the Library that its Media Files don't hold, which Next and the\nend of its last Media File go to"
+                "description": "The next TV Show Episode, released or in the Library, that its Media Files don't hold, which\nNext and the end of its last Media File go to"
               },
               {
                 "type": "null"
@@ -13041,6 +13284,17 @@
               {
                 "$ref": "#/components/schemas/PlaybackEpisode",
                 "description": "The TV Show Episode in the Library before it, which Previous goes to"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "start": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlaybackStart",
+                "description": "Where the User stopped, or null to play it from the beginning of its first Media File"
               },
               {
                 "type": "null"
@@ -13078,7 +13332,8 @@
         "required": [
           "id",
           "group_number",
-          "number_in_group"
+          "number_in_group",
+          "is_in_library"
         ],
         "properties": {
           "group_number": {
@@ -13091,6 +13346,10 @@
           },
           "id": {
             "$ref": "#/components/schemas/MediaId"
+          },
+          "is_in_library": {
+            "type": "boolean",
+            "description": "Whether the Player can play it: it never skips a missing one, but stops before it"
           },
           "number_in_group": {
             "type": [
@@ -13182,6 +13441,40 @@
             "type": "integer",
             "format": "int32",
             "description": "From 1, in watching order: 1 for the whole of most Media"
+          }
+        }
+      },
+      "PlaybackStart": {
+        "type": "object",
+        "description": "Where the Player starts a Media that the User resumes.",
+        "required": [
+          "media_file_id",
+          "position_seconds"
+        ],
+        "properties": {
+          "media_file_id": {
+            "$ref": "#/components/schemas/MediaFileId",
+            "description": "One of the Playback's Media Files"
+          },
+          "position_seconds": {
+            "type": "number",
+            "format": "double",
+            "description": "How far into that Media File"
+          }
+        }
+      },
+      "PlayerPosition": {
+        "type": "object",
+        "description": "How far the User is in a Media File.",
+        "required": [
+          "position_seconds"
+        ],
+        "properties": {
+          "position_seconds": {
+            "type": "number",
+            "format": "double",
+            "description": "From the beginning of the Media File. Past its end, it counts as its end",
+            "minimum": 0
           }
         }
       },
@@ -13715,6 +14008,25 @@
           }
         ],
         "description": "The Content of a Conversation, with its texts in one Locale."
+      },
+      "RecordPositionRequestError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_found"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The failures of a request to save a position."
       },
       "RedeemInvitationRequestError": {
         "oneOf": [

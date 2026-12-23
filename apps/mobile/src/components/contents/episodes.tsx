@@ -1,6 +1,7 @@
 import type {Media} from '@watchclub/api';
 import {type MediaGroup, useEpisodeDetails, useEpisodes} from '@watchclub/core/contents/media';
 import {
+  useEpisodeWatchedPercent,
   useMarkEpisodeWatched,
   useMarkSeasonWatched,
 } from '@watchclub/core/watch-progress/watch-progress';
@@ -12,6 +13,7 @@ import {toast} from 'sonner-native';
 import {useCSSVariable} from 'uniwind';
 import {ChoiceChips} from '@/components/choice-chips';
 import {SizedImage} from '@/components/contents/sized-image';
+import {WatchedPercentBar} from '@/components/contents/watched-percent-bar';
 import {WatchedSymbol} from '@/components/contents/watched-symbol';
 import {StatusScreen} from '@/components/layouts/status-screen';
 
@@ -150,12 +152,14 @@ function WatchedCircle({isWatched, isDisabled}: {isWatched: boolean; isDisabled:
 }
 
 /**
- * A TV Show Episode: its still, its number, title, runtime and when it comes out, and the watched
- * check once it's out. An Episode in the Library plays when the row is pressed, and shows Play over
- * its still. The still is grey before it comes out. Its overview would crowd the list.
+ * A TV Show Episode: its still, with how far the User got, its number, title, runtime and when it
+ * comes out, and the watched check once it's out. An Episode in the Library plays when the row is
+ * pressed, and shows Play over its still. The still is grey before it comes out. Its overview would
+ * crowd the list.
  */
 function EpisodeRow({tvShowId, episode}: {tvShowId: string; episode: Media}) {
   const details = useEpisodeDetails(episode);
+  const watched = useEpisodeWatchedPercent(tvShowId, episode.id);
   const notes = [details.runtime, details.releaseNote].filter(note => note !== null);
   return (
     <View className="flex-row items-start pr-1">
@@ -185,6 +189,7 @@ function EpisodeRow({tvShowId, episode}: {tvShowId: string; episode: Media}) {
               />
             </View>
           )}
+          {watched && <WatchedPercentBar watched={watched} />}
         </View>
         <View className="flex-1 gap-1">
           <Text className="text-base text-foreground">

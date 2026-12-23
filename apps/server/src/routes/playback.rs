@@ -1,4 +1,7 @@
-//! Playback: what the Player plays for a Media, and the HLS files its player streams.
+//! Playback: what the Player plays for a Media, the position it saves as it plays, and the HLS
+//! files its player streams.
+
+use std::time::Duration;
 
 use axum::{
     body::Body,
@@ -16,12 +19,12 @@ use crate::{
     auth::{self, CurrentSession, StreamRequest},
     db::Pool,
     domain::{
-        accounts::sessions::SessionToken,
+        accounts::{sessions::SessionToken, users::CurrentUser},
         contents::MediaId,
         library::media_files::MediaFileId,
         playback::{
             self, GetPlaybackError, Playback, PlaybackContent, PlaybackEpisode, PlaybackMedia,
-            PlaybackPart, StreamError, StreamFile, Streams,
+            PlaybackPart, RecordPositionError, StreamError, StreamFile, Streams,
         },
     },
     error::{self, ApiError, ErrorBody},
@@ -32,6 +35,7 @@ use crate::{
 pub(super) fn routes() -> OpenApiRouter<AppContext> {
     OpenApiRouter::new()
         .routes(routes!(get_playback))
+        .routes(routes!(record_position))
         .routes(routes!(get_master_playlist))
         // The files under a stream, whose paths hold slashes, which the OpenAPI document can't
         // describe: only players fetch them, by following the playlists
@@ -50,11 +54,14 @@ struct PlaybackResponse {
     media: PlaybackMedia,
     /// Each Part of the Media once, in watching order
     media_files: Vec<PlaybackMediaFileResponse>,
+    /// Where the User stopped, or null to play it from the beginning of its first Media File
+    #[schema(required = true)]
+    start: Option<PlaybackStartResponse>,
     /// The TV Show Episode in the Library before it, which Previous goes to
     #[schema(required = true)]
     previous_episode: Option<PlaybackEpisode>,
-    /// The next TV Show Episode in the Library that its Media Files don't hold, which Next and the
-    /// end of its last Media File go to
+    /// The next TV Show Episode, released or in the Library, that its Media Files don't hold, which
+    /// Next and the end of its last Media File go to
     #[schema(required = true)]
     next_episode: Option<PlaybackEpisode>,
 }
@@ -69,16 +76,26 @@ struct PlaybackMediaFileResponse {
     parts: Vec<PlaybackPart>,
 }
 
+/// Where the Player starts a Media that the User resumes.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = PlaybackStart)]
+struct PlaybackStartResponse {
+    /// One of the Playback's Media Files
+    media_file_id: MediaFileId,
+    /// How far into that Media File
+    position_seconds: f64,
+}
+
 /// Returns what the Player plays for the Media: the Media Files that hold its Parts, in watching
-/// order, each with the URL its player streams it from, the TV Show Episodes it moves to, and its
-/// texts in the signed-in User's Locale.
+/// order, each with the URL its player streams it from, where the signed-in User stopped, the TV
+/// Show Episodes it moves to, and its texts in the User's Locale.
 #[utoipa::path(
     get,
     path = "/media/{media_id}/playback",
     params(("media_id" = MediaId, Path, description = "The Media's ID in WatchClub")),
     responses(
         (status = OK, body = PlaybackResponse),
-        (status = NOT_FOUND, body = ErrorBody<GetPlaybackRequestError>, description = "The Media isn't in the Library"),
+        (status = NOT_FOUND, body = ErrorBody<GetPlaybackRequestError>, description = "The Media isn't in the Library, or no video holds it, as for a Book"),
     ),
     security(("session_cookie" = []), ("session_token" = [])),
 )]
@@ -88,9 +105,44 @@ async fn get_playback(
     session: CurrentSession,
     Path(media_id): Path<MediaId>,
 ) -> Result<Json<PlaybackResponse>, GetPlaybackRequestError> {
-    let locale = session.user.preferences.locale;
-    let playback = playback::get_playback(&db, media_id, locale).await?;
+    let user = &session.user;
+    let playback = playback::get_playback(&db, user.id, media_id, user.preferences.locale).await?;
     Ok(Json(response(playback, &encryption_key, &session.token)))
+}
+
+/// Saves how far the signed-in User is in a Media File they're playing, which counts for each Media
+/// it holds. From 90% of a Media, it's watched, and its position clears. The last position saved is
+/// the one the User resumes from, whichever device sent it.
+#[utoipa::path(
+    put,
+    path = "/media-files/{media_file_id}/position",
+    params(("media_file_id" = MediaFileId, Path, description = "The Media File's ID")),
+    request_body = RecordPositionBody,
+    responses(
+        (status = NO_CONTENT, description = "The position is saved"),
+        (status = NOT_FOUND, body = ErrorBody<RecordPositionRequestError>, description = "There's no such video, or it holds no Media"),
+    ),
+    security(("session_cookie" = []), ("session_token" = [])),
+)]
+async fn record_position(
+    State(context): State<AppContext>,
+    current_user: CurrentUser,
+    Path(media_file_id): Path<MediaFileId>,
+    Json(body): Json<RecordPositionBody>,
+) -> Result<StatusCode, RecordPositionRequestError> {
+    let position = Duration::try_from_secs_f64(body.position_seconds)
+        .map_err(|_| RecordPositionRequestError::InvalidPosition)?;
+    playback::record_position(&context, current_user.id, media_file_id, position).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// How far the User is in a Media File.
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = PlayerPosition)]
+struct RecordPositionBody {
+    /// From the beginning of the Media File. Past its end, it counts as its end
+    #[schema(minimum = 0)]
+    position_seconds: f64,
 }
 
 /// Returns the User's master playlist of the Media File: the Qualities, Audio Tracks and Text
@@ -175,6 +227,10 @@ fn response(
                 }
             })
             .collect(),
+        start: playback.start.map(|start| PlaybackStartResponse {
+            media_file_id: start.media_file_id,
+            position_seconds: start.position.as_secs_f64(),
+        }),
         previous_episode: playback.previous_episode,
         next_episode: playback.next_episode,
     }
@@ -218,6 +274,43 @@ impl IntoResponse for GetPlaybackRequestError {
     fn into_response(self) -> Response {
         let status = match self {
             Self::NotInLibrary => StatusCode::NOT_FOUND,
+            Self::Internal(error) => return ApiError::from(error).into_response(),
+        };
+        error::response(status, &self)
+    }
+}
+
+/// The failures of a request to save a position.
+#[derive(Debug, Serialize, ToSchema, thiserror::Error)]
+#[serde(tag = "code", rename_all = "snake_case")]
+enum RecordPositionRequestError {
+    #[error("no such video in the Library")]
+    NotFound,
+    /// A negative position, or one no video reaches, which the API's 400 answers
+    #[error("a position is a positive number of seconds")]
+    #[serde(skip)]
+    InvalidPosition,
+    #[error(transparent)]
+    #[serde(skip)]
+    Internal(anyhow::Error),
+}
+
+impl From<RecordPositionError> for RecordPositionRequestError {
+    fn from(error: RecordPositionError) -> Self {
+        match error {
+            RecordPositionError::NotFound => Self::NotFound,
+            RecordPositionError::Internal(error) => Self::Internal(error),
+        }
+    }
+}
+
+impl IntoResponse for RecordPositionRequestError {
+    fn into_response(self) -> Response {
+        let status = match self {
+            Self::NotFound => StatusCode::NOT_FOUND,
+            Self::InvalidPosition => {
+                return ApiError::InvalidRequest(self.to_string()).into_response();
+            }
             Self::Internal(error) => return ApiError::from(error).into_response(),
         };
         error::response(status, &self)

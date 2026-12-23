@@ -110,8 +110,14 @@ function markLoaded(queryClient: QueryClient): void {
   for (const contentId of ['matrix', 'alien']) {
     queryClient.setQueryData(playStateQuery(contentId).queryKey, {
       availability: {kind: 'requestable'},
-      // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-      watch_progress: {status: 'not_started', next_media: null, can_mark_watched: true},
+      // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+      watch_progress: {
+        status: 'not_started',
+        next_media: null,
+        percent: null,
+        can_mark_watched: true,
+      },
+      // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
     });
     queryClient.setQueryData(mediaWatchProgressQuery(contentId).queryKey, {});
   }
