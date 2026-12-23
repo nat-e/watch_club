@@ -7,6 +7,7 @@ interface ChoiceChipsProps<Value extends string | null> {
   label: string;
   options: ReadonlyArray<{value: Value; label: string}>;
   value: Value;
+  /** Picks another option than `value` */
   onChange: (value: Value) => void;
   /**
    * `chip` for filters, such as a search's scopes, and `pill` for views, such as a TV Show's
@@ -36,7 +37,9 @@ export function ChoiceChips<Value extends string | null>({
           label={option.label}
           isOn={option.value === value}
           onPress={() => {
-            onChange(option.value);
+            if (option.value !== value) {
+              onChange(option.value);
+            }
           }}
           variant={variant}
         />
