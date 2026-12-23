@@ -7,17 +7,20 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../apps/server"
 
-# Lists the packages of the server's dependency tree on a platform, as `name version|features`. A
-# package has a line per set of features, as macros and build scripts can use it with other ones.
+# Lists the packages of the server's dependency tree on a platform, as `name@version|features`, without
+# what Cargo adds after the version, such as `(proc-macro)` or a path. A package has a line per set of
+# features, as macros and build scripts can use it with other ones.
 # Usage: list_package_features <platform> <kinds of dependencies>
 list_package_features() {
   cargo tree --locked --no-dedupe --target "$1" --edges "$2" --prefix none --format '{p}|{f}' |
-    sed -E 's/^([^ ]+ [^ |]+)[^|]*/\1/' |
+    sed -E 's/^([^ ]+) v([^ |]+)[^|]*/\1@\2/' |
     LC_ALL=C sort -u
 }
 
 differences=""
-# One platform at a time: `--target all` merges their features, which hides differences
+# One platform at a time: `--target all` merges their features, which hides differences.
+# Macros and build scripts still use this machine's platform, so a difference in them can show up only
+# in CI.
 for platform in aarch64-apple-darwin x86_64-unknown-linux-gnu; do
   # In variables, so that a failure of cargo tree stops the script
   server_features=$(list_package_features "$platform" normal,build)
