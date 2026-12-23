@@ -9,8 +9,8 @@ import {othersWithPlaylist} from '@watchclub/core/playlists/playlists';
 import {useContentCounts, usePlaylistName} from '@watchclub/core/playlists/words';
 import {ListIcon, LockIcon} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
+import {UserAvatars} from '@/components/accounts/user-avatar';
 import {Poster} from '@/components/contents/poster';
-import {UserAvatars} from '@/components/conversations/people';
 import {Badge} from '@/components/ui/badge';
 
 /**

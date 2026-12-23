@@ -7,8 +7,9 @@ import {SymbolView} from 'expo-symbols';
 import {useTranslation} from 'react-i18next';
 import {Pressable, Text, View} from 'react-native';
 import {useCSSVariable} from 'uniwind';
+import {UserAvatar} from '@/components/accounts/user-avatar';
 import {openConversationScreen} from '@/components/conversations/conversation-row';
-import {RecommenderWords, ToRecipients, UserAvatar} from '@/components/conversations/people';
+import {RecommenderWords, ToRecipients} from '@/components/conversations/people';
 import {ScrollRow} from '@/components/scroll-row';
 
 /**

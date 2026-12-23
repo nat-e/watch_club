@@ -6,8 +6,8 @@ import {correspondentOf, isGroup, useLastMessagePreview} from '@watchclub/core/c
 import {cn} from 'cn';
 import {InboxIcon} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
+import {UserAvatar} from '@/components/accounts/user-avatar';
 import {Poster} from '@/components/contents/poster';
-import {UserAvatar} from '@/components/conversations/people';
 import {Page} from '@/components/layouts/page';
 import {Badge} from '@/components/ui/badge';
 import {buttonVariants} from '@/components/ui/button';

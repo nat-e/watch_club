@@ -34,9 +34,10 @@ import {
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useCSSVariable} from 'uniwind';
+import {UserAvatar} from '@/components/accounts/user-avatar';
 import {openContentScreen} from '@/components/contents/content-screen';
 import {SizedImage} from '@/components/contents/sized-image';
-import {RecommendedIt, UserAvatar} from '@/components/conversations/people';
+import {RecommendedIt} from '@/components/conversations/people';
 import {useAppForm} from '@/components/forms/form';
 import {StatusScreen} from '@/components/layouts/status-screen';
 import {PlayOrRequestButton} from '@/components/requests/play-or-request-button';
