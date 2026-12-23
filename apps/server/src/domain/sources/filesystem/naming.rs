@@ -4,7 +4,7 @@
 //!
 //! A port of Jellyfin's naming rules, through Phoenix: `CleanDateTimes` takes the year out of a
 //! file's name, `CleanStrings` strips the quality and release details around the title, the
-//! bracket forms, such as `{tmdb-603}`, give the IDs, `EpisodeExpressions` read a TV Show
+//! bracket forms, such as `{tmdb-9000003}`, give the IDs, `EpisodeExpressions` read a TV Show
 //! Episode's season and number, such as `S01E02`, and `SeasonPathParser` tells a season's folder.
 //! Sportarr's names give a Sports Event's sportarr.net ID and Part, such as
 //! `sportarr-ev-369605` and `pt2`. They need lookarounds, so they use `fancy-regex` rather than
@@ -124,7 +124,7 @@ static CLEAN_STRINGS: LazyLock<[Regex; 6]> = LazyLock::new(|| {
     ]
 });
 
-/// An ID written in brackets, such as `{tmdb-603}`, `[tvdbid=73378]` or `[imdbid-tt0133093]`
+/// An ID written in brackets, such as `{tmdb-9000003}`, `[tvdbid=73378]` or `[imdbid-tt0000000]`
 static BRACKET_ID: LazyLock<Regex> = LazyLock::new(|| {
     regex(
         r"(?i)[\[\(\{]\s*(tmdbid|tmdb|tvdbid|tvdb|imdbid|imdb)\s*[=\-\s]\s*([^\]\)\}]+?)\s*[\]\)\}]",
@@ -302,8 +302,8 @@ pub(super) fn sports_event_identity(path: &Path) -> SportsEventIdentity {
 ///
 /// Its author is the name of its folder right under the Source's folder, and none when it's right
 /// in it. Its title is its name without its extension and what's in brackets, cut at ` - `, without
-/// the part that is its author: `Dune` for `Frank Herbert/Dune (42)/Dune - Frank Herbert.epub`.
-/// Underscores count as spaces.
+/// the part that is its author: `Sandglass` for
+/// `Nora Whitlock/Sandglass (42)/Sandglass - Nora Whitlock.epub`. Underscores count as spaces.
 pub(super) fn book_identity(folder: &Path, path: &Path) -> BookIdentity {
     let relative = path.strip_prefix(folder).unwrap_or(path);
     let mut components = relative.components();
@@ -343,7 +343,7 @@ fn book_text(text: &str) -> Option<String> {
     (!trimmed.is_empty()).then_some(trimmed)
 }
 
-/// Returns the year the name of the video's folder gives, such as 1999 for `The Matrix (1999)`.
+/// Returns the year the name of the video's folder gives, such as 1998 for `The Paper Comet (1998)`.
 fn folder_year(path: &Path) -> Option<i16> {
     let folder = path.parent()?.file_name()?.to_str()?;
     title_and_year(folder).1
@@ -389,7 +389,7 @@ pub(super) fn tv_show_episodes_identity(folder: &Path, path: &Path) -> TvShowEpi
 }
 
 /// What a video's name says of the TV Show Episodes it holds, such as
-/// `The Office (US) - S04E01-E02 - Fun Run.mkv`.
+/// `The Depot (US) - S04E01-E02 - Flat Tire.mkv`.
 #[derive(Debug, PartialEq, Eq)]
 struct EpisodeName {
     /// The TV Show's name before the numbers, if any
@@ -417,7 +417,7 @@ impl EpisodeName {
 
         let (last_episode, numbers_end) =
             last_episode(&name, first_episode).unwrap_or((first_episode, first.end()));
-        // Sonarr puts the release details in brackets after the title: `Fun Run [WEBDL-1080p]`
+        // Sonarr puts the release details in brackets after the title: `Flat Tire [WEBDL-1080p]`
         let title = name[numbers_end..].split('[').next().and_then(clean_title);
 
         Some(Self {
@@ -434,8 +434,8 @@ impl EpisodeName {
     /// Returns the TV Show Episodes the name gives, in watching order.
     ///
     /// Sonarr joins the titles of a file's episodes with ` + `, but names the halves of one story
-    /// by their shared title, `Fun Run` for "Fun Run (1)" and "Fun Run (2)": each half gets its
-    /// part number back.
+    /// by their shared title, `Flat Tire` for "Flat Tire (1)" and "Flat Tire (2)": each half gets
+    /// its part number back.
     fn into_episodes(self) -> Vec<EpisodeIdentity> {
         let numbers: Vec<i32> = (self.first_episode..=self.last_episode).collect();
         let titles: Vec<Option<String>> = match &self.title {
@@ -472,7 +472,7 @@ fn last_episode(name: &str, first_episode: i32) -> Option<(i32, usize)> {
         let found = rule.captures(name).ok().flatten()?;
         let last = found.name("endingepnumber")?;
         let number: i32 = last.as_str().parse().ok()?;
-        // A range can't end before it starts: `S03E21 - E2` is a title
+        // A range can't end before it starts: `S02E17 - E2` is a title
         (number >= first_episode).then_some((number, last.end()))
     })
 }
@@ -510,8 +510,8 @@ fn is_season_folder(name: &str) -> bool {
 }
 
 /// Returns the title and the year a file's name gives: the year it holds, and the name around it
-/// without the quality and release details, such as `(The Matrix, 1999)` for
-/// `The Matrix (1999) 1080p.mkv`. Either is None when the name doesn't give it.
+/// without the quality and release details, such as `(The Paper Comet, 1998)` for
+/// `The Paper Comet (1998) 1080p.mkv`. Either is None when the name doesn't give it.
 fn title_and_year(file_name: &str) -> (Option<String>, Option<i16>) {
     let stem = drop_extension(file_name);
     let (name_without_year, year) = take_year(stem);
@@ -519,8 +519,8 @@ fn title_and_year(file_name: &str) -> (Option<String>, Option<i16>) {
     (clean_title(name_without_year), year)
 }
 
-/// Returns the text without the quality and release details around it, such as `Amélie` for
-/// `Amélie.2001.1080p.BluRay.x264`, or None when nothing is left.
+/// Returns the text without the quality and release details around it, such as `Adélie` for
+/// `Adélie.2003.1080p.BluRay.x264`, or None when nothing is left.
 fn clean_title(text: &str) -> Option<String> {
     let mut cleaned = text.to_owned();
     for rule in CLEAN_STRINGS.iter() {
@@ -553,7 +553,7 @@ struct PathIds {
 }
 
 impl PathIds {
-    /// Returns the IDs the text names, such as `{tmdb-603}`, `{tvdb-73378}` or `tt0133093` in a
+    /// Returns the IDs the text names, such as `{tmdb-9000003}`, `{tvdb-73378}` or `tt0000000` in a
     /// path, the first of each. Only the bracket forms give a TMDB or TVDB ID, as a bare number
     /// could be anything.
     fn read(text: &str) -> Self {
@@ -604,7 +604,7 @@ pub(super) fn is_hidden_or_trickplay(name: &str) -> bool {
 }
 
 /// Returns whether the name is the word, or ends with it after a separator, such as
-/// `The Matrix-trailer`.
+/// `The Paper Comet-trailer`.
 fn ends_with_word(name: &str, word: &str) -> bool {
     name == word
         || [".", "-", "_", " "]
@@ -622,8 +622,8 @@ fn drop_extension(file_name: &str) -> &str {
     }
 }
 
-/// Returns the name without the year it holds, with that year, such as `(The Matrix, 1999)` for
-/// `The Matrix (1999)`.
+/// Returns the name without the year it holds, with that year, such as `(The Paper Comet, 1998)` for
+/// `The Paper Comet (1998)`.
 fn take_year(stem: &str) -> (&str, Option<i16>) {
     for rule in CLEAN_DATE_TIMES.iter() {
         let Ok(Some(found)) = rule.captures(stem) else {
@@ -649,46 +649,50 @@ mod tests {
         // Jellyfin's CleanDateTime tests, through Phoenix's port
         let names = [
             (
-                "The Wolf of Wall Street (2013).mkv",
-                "The Wolf of Wall Street",
+                "The Clockmaker of Fennel Street (2013).mkv",
+                "The Clockmaker of Fennel Street",
                 Some(2013),
             ),
             (
-                "The Wolf of Wall Street 2001 (2013).mkv",
-                "The Wolf of Wall Street 2001",
+                "The Clockmaker of Fennel Street 2001 (2013).mkv",
+                "The Clockmaker of Fennel Street 2001",
                 Some(2013),
             ),
-            ("300 (2006).mkv", "300", Some(2006)),
+            ("512 (2006).mkv", "512", Some(2006)),
             (
-                "curse.of.chucky.2013.stv.unrated.multi.1080p.bluray.x264-rough",
-                "curse of chucky",
+                "night.of.the.lanterns.2013.stv.unrated.multi.1080p.bluray.x264-group",
+                "night of the lanterns",
                 Some(2013),
             ),
-            ("Arrival.2016.2160p.Blu-Ray.HEVC.mkv", "Arrival", Some(2016)),
+            (
+                "Overcast.2016.2160p.Blu-Ray.HEVC.mkv",
+                "Overcast",
+                Some(2016),
+            ),
             ("Super movie(2009).mp4", "Super movie", Some(2009)),
-            ("Drug War 2013.mp4", "Drug War", Some(2013)),
+            ("Paper War 2013.mp4", "Paper War", Some(2013)),
             (
                 "My Movie (1997) - GreatestReleaseGroup 2019.mp4",
                 "My Movie",
                 Some(1997),
             ),
-            ("First Man 2018 1080p.mkv", "First Man", Some(2018)),
+            ("Second Sailor 2018 1080p.mkv", "Second Sailor", Some(2018)),
             (
-                "Maximum Ride - 2016 - WEBDL-1080p - x264 AC3.mkv",
-                "Maximum Ride",
+                "Minimum Fare - 2016 - WEBDL-1080p - x264 AC3.mkv",
+                "Minimum Fare",
                 Some(2016),
             ),
             (
-                "3.Days.to.Kill.2014.720p.BluRay.x264.YIFY.mkv",
-                "3 Days to Kill",
+                "3.Nights.to.Sail.2014.720p.BluRay.x264.GROUP.mkv",
+                "3 Nights to Sail",
                 Some(2014),
             ),
             (
-                "Rain Man 1988 REMASTERED 1080p BluRay x264 AAC - Ozlem.mp4",
-                "Rain Man",
+                "Snow Keeper 1988 REMASTERED 1080p BluRay x264 AAC - Encoder.mp4",
+                "Snow Keeper",
                 Some(1988),
             ),
-            ("American.Psycho.mkv", "American Psycho", None),
+            ("Distant.Cousin.mkv", "Distant Cousin", None),
             ("My Movie 2013.12.09", "My Movie 2013 12 09", None),
         ];
 
@@ -716,12 +720,12 @@ mod tests {
             ("Super movie [480p].mp4", "Super movie"),
             ("480 Super movie [tmdbid=12345].mp4", "480 Super movie"),
             (
-                "Crouching.Tiger.Hidden.Dragon.4K.UltraHD.HDR.BDrip-HDC.mkv",
-                "Crouching Tiger Hidden Dragon",
+                "Sleeping.Heron.Silent.River.4K.UltraHD.HDR.BDrip-GRP.mkv",
+                "Sleeping Heron Silent River",
             ),
             (
-                "[HorribleSubs] Made in Abyss - 13 [720p].mkv",
-                "Made in Abyss",
+                "[ExampleSubs] Lanterns in Fog - 13 [720p].mkv",
+                "Lanterns in Fog",
             ),
         ];
 
@@ -739,24 +743,24 @@ mod tests {
         let paths = [
             // The file's own name gives everything
             (
-                "/media/movies/Am\u{e9}lie (2001) {tmdb-194}.mkv",
-                "Am\u{e9}lie",
-                Some(2001),
-                Some(194),
+                "/media/movies/Ad\u{e9}lie (2003) {tmdb-9000001}.mkv",
+                "Ad\u{e9}lie",
+                Some(2003),
+                Some(9_000_001),
             ),
             // Its folder gives the year and the ID
             (
-                "/media/movies/Am\u{e9}lie (2001) {tmdb-194}/Am\u{e9}lie.mkv",
-                "Am\u{e9}lie",
-                Some(2001),
-                Some(194),
+                "/media/movies/Ad\u{e9}lie (2003) {tmdb-9000001}/Ad\u{e9}lie.mkv",
+                "Ad\u{e9}lie",
+                Some(2003),
+                Some(9_000_001),
             ),
             // A file right in the Source's folder, whose name is the Movie's
             (
-                "/media/Am\u{e9}lie (2001) {tmdb-194}/Am\u{e9}lie.mkv",
-                "Am\u{e9}lie",
-                Some(2001),
-                Some(194),
+                "/media/Ad\u{e9}lie (2003) {tmdb-9000001}/Ad\u{e9}lie.mkv",
+                "Ad\u{e9}lie",
+                Some(2003),
+                Some(9_000_001),
             ),
         ];
 
@@ -787,31 +791,31 @@ mod tests {
                 Some(2),
             ),
             (
-                "/sports/UFC/UFC - s2025e002 - UFC 311 - 1080p - Sportarr-EV-028133.mkv",
-                Some("ev-028133"),
-                "UFC - s2025e002 - UFC 311",
+                "/sports/ICF/ICF - s2025e002 - ICF 111 - 1080p - Sportarr-EV-0900001.mkv",
+                Some("ev-0900001"),
+                "ICF - s2025e002 - ICF 111",
                 None,
                 None,
             ),
             (
-                "/sports/UFC 294 (2023)/UFC.294.Part.1.Prelims.1080p.WEB-DL.H264-GROUP.mp4",
+                "/sports/ICF 107 (2023)/ICF.107.Part.1.Prelims.1080p.WEB-DL.H264-GROUP.mp4",
                 None,
-                "UFC 294 Prelims",
+                "ICF 107 Prelims",
                 Some(2023),
                 Some(1),
             ),
             (
-                "/sports/UFC.328.Prelims.2026.1080p.WEB-DL.mp4",
+                "/sports/ICF.128.Prelims.2026.1080p.WEB-DL.mp4",
                 None,
-                "UFC 328 Prelims",
+                "ICF 128 Prelims",
                 Some(2026),
                 None,
             ),
             // A word that only starts with `part` gives no Part
             (
-                "/sports/Partizan vs Crvena Zvezda 2024.mkv",
+                "/sports/Partridges vs Riverside 2024.mkv",
                 None,
-                "Partizan vs Crvena Zvezda",
+                "Partridges vs Riverside",
                 Some(2024),
                 None,
             ),
@@ -835,20 +839,32 @@ mod tests {
     fn reads_the_ids_a_path_names_in_brackets() {
         let paths = [
             (
-                "The Matrix (1999) {tmdb-603}/The Matrix.mkv",
-                Some(603),
+                "The Paper Comet (1998) {tmdb-9000003}/The Paper Comet.mkv",
+                Some(9_000_003),
                 None,
             ),
-            ("The Matrix [tmdbid-603].mkv", Some(603), None),
-            ("The Matrix [tmdbid=603].mkv", Some(603), None),
-            ("The Matrix [imdbid-tt0133093].mkv", None, Some("tt0133093")),
-            ("The Matrix tt0133093.mkv", None, Some("tt0133093")),
             (
-                "The Matrix {tmdb-603} [imdbid-tt0133093].mkv",
-                Some(603),
-                Some("tt0133093"),
+                "The Paper Comet [tmdbid-9000003].mkv",
+                Some(9_000_003),
+                None,
             ),
-            ("The Matrix (1999).mkv", None, None),
+            (
+                "The Paper Comet [tmdbid=9000003].mkv",
+                Some(9_000_003),
+                None,
+            ),
+            (
+                "The Paper Comet [imdbid-tt0000000].mkv",
+                None,
+                Some("tt0000000"),
+            ),
+            ("The Paper Comet tt0000000.mkv", None, Some("tt0000000")),
+            (
+                "The Paper Comet {tmdb-9000003} [imdbid-tt0000000].mkv",
+                Some(9_000_003),
+                Some("tt0000000"),
+            ),
+            ("The Paper Comet (1998).mkv", None, None),
         ];
 
         for (path, tmdb_id, imdb_id) in paths {
@@ -882,25 +898,30 @@ mod tests {
             ("Foo s01x01", Some("Foo"), 1, 1),
             ("Foo (2019).S04E03", Some("Foo (2019)"), 4, 3),
             ("seriesname S01E02 blah.avi", Some("seriesname"), 1, 2),
-            ("Running Man S2017E368.mkv", Some("Running Man"), 2017, 368),
+            (
+                "Walking Club S2017E368.mkv",
+                Some("Walking Club"),
+                2017,
+                368,
+            ),
             ("seriesname 01x02 blah.avi", Some("seriesname"), 1, 2),
             (
-                "The Simpsons.S25E09.Steal this episode.mp4",
-                Some("The Simpsons"),
+                "The Hartleys.S25E09.Mind the gap.mp4",
+                Some("The Hartleys"),
                 25,
                 9,
             ),
             ("seriesname S01x02 blah.avi", Some("seriesname"), 1, 2),
             ("seriesname S01xE02 blah.avi", Some("seriesname"), 1, 2),
             (
-                "The Wonder Years s04e07 Christmas Party NTSC PDTV.avi",
-                Some("The Wonder Years"),
+                "The Quiet Years s04e07 Harvest Party NTSC PDTV.avi",
+                Some("The Quiet Years"),
                 4,
                 7,
             ),
             (
-                "The Sopranos Season 3 Episode 09 - The Telltale Moozadell.avi",
-                Some("The Sopranos"),
+                "The Altos Season 3 Episode 09 - The Borrowed Trumpet.avi",
+                Some("The Altos"),
                 3,
                 9,
             ),
@@ -925,7 +946,7 @@ mod tests {
     fn reads_no_episode_from_a_name_without_a_season() {
         for file_name in [
             "Home video (2024).mkv",
-            "[HorribleSubs] Hunter X Hunter - 136[720p].mkv",
+            "[ExampleSubs] Baker X Baker - 136[720p].mkv",
             "Show 2019-01-02.mkv",
             "Episode 16.mkv",
         ] {
@@ -937,27 +958,30 @@ mod tests {
     fn reads_the_last_episode_of_a_range() {
         // Jellyfin's MultiEpisodeTests, through Phoenix's port
         let names = [
-            ("4x01 – 20 Hours in America (1).mkv", 1),
+            ("4x01 – 20 Miles to Harbor (1).mkv", 1),
             ("01x02 blah.avi", 2),
             ("S01E02 blah.avi", 2),
             ("02x03 - 04 Ep Name.mp4", 3),
             ("My show name 02x03 - 04 Ep Name.mp4", 3),
-            ("Elementary - 02x03 - 02x04 - 02x15 - Ep Name.mp4", 15),
+            ("Rudiments - 02x03 - 02x04 - 02x15 - Ep Name.mp4", 15),
             ("02x03-04-15 - Ep Name.mp4", 15),
-            ("Elementary - 02x03-E15 - Ep Name.mp4", 15),
-            ("Elementary - 02x03 - x04 - x15 - Ep Name.mp4", 15),
-            ("Elementary - 02x03x04x15 - Ep Name.mp4", 15),
-            ("Elementary - S01E23-E24-E26 - The Woman.mp4", 26),
-            ("S2009E23-E24-E26 - The Woman.mp4", 26),
+            ("Rudiments - 02x03-E15 - Ep Name.mp4", 15),
+            ("Rudiments - 02x03 - x04 - x15 - Ep Name.mp4", 15),
+            ("Rudiments - 02x03x04x15 - Ep Name.mp4", 15),
+            ("Rudiments - S01E23-E24-E26 - The Lost Glove.mp4", 26),
+            ("S2009E23-E24-E26 - The Lost Glove.mp4", 26),
             ("series-s09e14-1080p.mkv", 14),
             ("series-s09e14-720p.mkv", 14),
-            ("MOONLIGHTING_s01e01-e04.mkv", 4),
-            ("S01E01 The 6-10 to Lubbock [WEBRip-1080p][AV1 Opus].mkv", 1),
-            ("S05E23 11-59 [HDTV-1080p][x265 AC3].mkv", 23),
-            ("S01E01 1-23-45 [Bluray-1080p][AV1 Opus].mkv", 1),
+            ("LAMPLIGHTERS_s01e01-e04.mkv", 4),
             (
-                "Star Trek Enterprise (2001) - S03E21 - E2 (1080p BluRay x265).mkv",
-                21,
+                "S01E01 The 6-10 to Brightwater [WEBRip-1080p][AV1 Opus].mkv",
+                1,
+            ),
+            ("S05E23 10-58 [HDTV-1080p][x265 AC3].mkv", 23),
+            ("S01E01 2-34-56 [Bluray-1080p][AV1 Opus].mkv", 1),
+            (
+                "Star Ferry (2004) - S02E17 - E2 (1080p BluRay x265).mkv",
+                17,
             ),
             ("Show - S01E23-24-1080p.mkv", 24),
         ];
@@ -992,27 +1016,27 @@ mod tests {
     fn reads_the_title_after_the_episode_numbers() {
         let names = [
             (
-                "The Office (US) - S04E02 - Fun Run (2).mkv",
-                Some("Fun Run (2)"),
+                "The Depot (US) - S04E02 - Flat Tire (2).mkv",
+                Some("Flat Tire (2)"),
             ),
             (
-                "The Office (US) - S04E02 - Fun Run (2) Bluray-1080p.mkv",
-                Some("Fun Run (2)"),
+                "The Depot (US) - S04E02 - Flat Tire (2) Bluray-1080p.mkv",
+                Some("Flat Tire (2)"),
             ),
             (
-                "Friends (1994) - S01E02 - The One with the Sonogram at the End [WEBDL-1080p][EAC3 5.1][h265]-FTMVHD.mkv",
-                Some("The One with the Sonogram at the End"),
+                "Corner Booth (1996) - S01E02 - The Kettle at the End [WEBDL-1080p][EAC3 5.1][h265]-GROUP.mkv",
+                Some("The Kettle at the End"),
             ),
             (
-                "The.Office.US.S04E02.Fun.Run.Part.2.720p.HDTV.x264-GRP.mkv",
-                Some("Fun Run Part 2"),
+                "The.Depot.US.S04E02.Flat.Tire.Part.2.720p.HDTV.x264-GRP.mkv",
+                Some("Flat Tire Part 2"),
             ),
-            ("Elementary - 02x03 - Ep Name.mp4", Some("Ep Name")),
+            ("Rudiments - 02x03 - Ep Name.mp4", Some("Ep Name")),
             (
-                "Star Trek Enterprise (2001) - S03E21 - E2 (1080p BluRay x265).mkv",
+                "Star Ferry (2004) - S02E17 - E2 (1080p BluRay x265).mkv",
                 Some("E2"),
             ),
-            ("The Office (US) - S04E02.mkv", None),
+            ("The Depot (US) - S04E02.mkv", None),
         ];
 
         for (file_name, title) in names {
@@ -1120,7 +1144,7 @@ mod tests {
         ] {
             assert!(is_season_folder(name), "{name}");
         }
-        for name in ["Bonanza (1959)", "S01E01", "Seasons of Love"] {
+        for name in ["Bonanza (1959)", "S01E01", "Seasons of Rain"] {
             assert!(!is_season_folder(name), "{name}");
         }
     }
@@ -1136,9 +1160,9 @@ mod tests {
     #[test]
     fn skips_the_samples_and_extras_that_sit_next_to_a_movie() {
         assert!(is_sample_or_extra("sample.mkv"));
-        assert!(is_sample_or_extra("The Matrix-trailer.mkv"));
-        assert!(is_sample_or_extra("The Matrix.sample.mkv"));
-        assert!(!is_sample_or_extra("The Matrix (1999).mkv"));
+        assert!(is_sample_or_extra("The Paper Comet-trailer.mkv"));
+        assert!(is_sample_or_extra("The Paper Comet.sample.mkv"));
+        assert!(!is_sample_or_extra("The Paper Comet (1998).mkv"));
     }
 
     #[test]
@@ -1147,45 +1171,45 @@ mod tests {
         let paths = [
             // Readarr's and Bookshelf's layout
             (
-                "/books/Frank Herbert/Dune/Frank Herbert - Dune.epub",
-                Some("Dune"),
-                Some("Frank Herbert"),
+                "/books/Nora Whitlock/Sandglass/Nora Whitlock - Sandglass.epub",
+                Some("Sandglass"),
+                Some("Nora Whitlock"),
             ),
             // Calibre's, with its ID in brackets
             (
-                "/books/Frank Herbert/Dune (42)/Dune - Frank Herbert.epub",
-                Some("Dune"),
-                Some("Frank Herbert"),
+                "/books/Nora Whitlock/Sandglass (42)/Sandglass - Nora Whitlock.epub",
+                Some("Sandglass"),
+                Some("Nora Whitlock"),
             ),
             // A series in brackets
             (
-                "/books/Brandon Sanderson/Mistborn/01 - The Final Empire [Mistborn #1].epub",
-                Some("01 - The Final Empire"),
-                Some("Brandon Sanderson"),
+                "/books/Marcus Thorne/Ashlight/01 - The Silver Road [Ashlight #1].epub",
+                Some("01 - The Silver Road"),
+                Some("Marcus Thorne"),
             ),
             // A title cut in parts, and underscores for spaces
             (
-                "/books/Brandon_Sanderson/Brandon_Sanderson_-_Mistborn_-_The_Final_Empire.epub",
-                Some("Mistborn - The Final Empire"),
-                Some("Brandon Sanderson"),
+                "/books/Marcus_Thorne/Marcus_Thorne_-_Ashlight_-_The_Silver_Road.epub",
+                Some("Ashlight - The Silver Road"),
+                Some("Marcus Thorne"),
             ),
             // A file right in the Source's folder, whose name has its author
             (
-                "/books/Frank Herbert - Dune.pdf",
-                Some("Frank Herbert - Dune"),
+                "/books/Nora Whitlock - Sandglass.pdf",
+                Some("Nora Whitlock - Sandglass"),
                 None,
             ),
             // A name that's only its author
             (
-                "/books/Frank Herbert/Frank Herbert.epub",
+                "/books/Nora Whitlock/Nora Whitlock.epub",
                 None,
-                Some("Frank Herbert"),
+                Some("Nora Whitlock"),
             ),
             // A title that's a number
             (
-                "/books/George Orwell/1984.epub",
-                Some("1984"),
-                Some("George Orwell"),
+                "/books/Edith Hale/1907.epub",
+                Some("1907"),
+                Some("Edith Hale"),
             ),
         ];
 
@@ -1207,9 +1231,9 @@ mod tests {
         assert!(is_ignored_folder("Extras"));
         assert!(is_ignored_folder("subs"));
         assert!(is_ignored_folder("behind the scenes"));
-        assert!(!is_ignored_folder("The Matrix (1999)"));
+        assert!(!is_ignored_folder("The Paper Comet (1998)"));
         assert!(is_hidden_or_trickplay(".hidden"));
-        assert!(is_hidden_or_trickplay("The Matrix.trickplay"));
-        assert!(!is_hidden_or_trickplay("The Matrix (1999)"));
+        assert!(is_hidden_or_trickplay("The Paper Comet.trickplay"));
+        assert!(!is_hidden_or_trickplay("The Paper Comet (1998)"));
     }
 }

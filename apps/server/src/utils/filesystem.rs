@@ -57,13 +57,13 @@ impl Display for AbsoluteFolder {
     }
 }
 
-/// Returns the name of the file at this path, such as `Amélie (2001).mkv`, whose folders a slash
+/// Returns the name of the file at this path, such as `Adélie (2003).mkv`, whose folders a slash
 /// separates, as the Sources and their apps give them.
 pub(crate) fn file_name(path: &str) -> &str {
     path.rsplit_once('/').map_or(path, |(_, name)| name)
 }
 
-/// Returns the file's name without its extension, such as `Amélie (2001)`.
+/// Returns the file's name without its extension, such as `Adélie (2003)`.
 pub(crate) fn stem(file_name: &str) -> &str {
     match file_name.rsplit_once('.') {
         Some((stem, _)) if !stem.is_empty() => stem,

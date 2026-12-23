@@ -41,7 +41,7 @@ pub(super) struct CheckedFile {
 
 /// Returns the `FileStamp` of the video at the path, relative to the folder, and its subtitle files:
 /// those next to it whose name is the video's, or starts with it and a dot, whatever the case, such
-/// as `Amélie (2001).en.srt`. It fails with the error that keeps WatchClub from seeing them, such as
+/// as `Adélie (2003).en.srt`. It fails with the error that keeps WatchClub from seeing them, such as
 /// a missing file or a folder it can't read.
 ///
 /// It follows the folders on the way when they're symlinks, a common way to keep some Movies on
@@ -69,7 +69,7 @@ pub(super) async fn check_file(folder: &Path, path: &str) -> io::Result<CheckedF
 }
 
 /// Returns what a Subtitle File's name adds to its video's, in lowercase, such as `fr.forced` for
-/// `Amélie (2001).FR.forced.srt`.
+/// `Adélie (2003).FR.forced.srt`.
 ///
 /// Its name starts with its video's whatever the case, so it compares them in lowercase too, which
 /// can change their length, as `İ` becomes `i̇`.
@@ -189,15 +189,15 @@ mod tests {
     use super::*;
 
     /// The name of a video, without its extension, as the rule takes it
-    const VIDEO_STEM: &str = "the matrix (1999)";
+    const VIDEO_STEM: &str = "the paper comet (1998)";
 
     #[test]
     fn takes_the_subtitle_files_that_start_with_their_videos_name() {
         let names = [
-            "The Matrix (1999).srt",
-            "The Matrix (1999).en.srt",
-            "The Matrix (1999).fr.forced.ASS",
-            "the matrix (1999).vtt",
+            "The Paper Comet (1998).srt",
+            "The Paper Comet (1998).en.srt",
+            "The Paper Comet (1998).fr.forced.ASS",
+            "the paper comet (1998).vtt",
         ];
 
         for name in names {
@@ -207,14 +207,14 @@ mod tests {
 
     #[test]
     fn takes_the_label_of_a_subtitle_file_after_its_videos_name() {
-        let video = "Amélie (2001)/Amélie (2001).mkv";
+        let video = "Adélie (2003)/Adélie (2003).mkv";
 
         assert_eq!(
-            subtitle_label(video, "Amélie (2001)/Amélie (2001).fr.forced.srt"),
+            subtitle_label(video, "Adélie (2003)/Adélie (2003).fr.forced.srt"),
             "fr.forced"
         );
         assert_eq!(
-            subtitle_label(video, "Amélie (2001)/AMÉLIE (2001).EN.srt"),
+            subtitle_label(video, "Adélie (2003)/ADÉLIE (2003).EN.srt"),
             "en"
         );
         // Lowercase gives `İ` a combining dot
@@ -222,19 +222,19 @@ mod tests {
             subtitle_label("İyi (2017).mkv", "i\u{307}yi (2017).en.srt"),
             "en"
         );
-        assert_eq!(subtitle_label(video, "Amélie (2001)/Amélie (2001).srt"), "");
+        assert_eq!(subtitle_label(video, "Adélie (2003)/Adélie (2003).srt"), "");
     }
 
     #[test]
     fn leaves_out_the_files_that_arent_their_videos_subtitles() {
         let names = [
             // Another video's, whose name starts the same
-            "The Matrix (1999) Reloaded.srt",
+            "The Paper Comet (1998) Returns.srt",
             // Not a subtitle file
-            "The Matrix (1999).nfo",
-            "The Matrix (1999).mkv",
+            "The Paper Comet (1998).nfo",
+            "The Paper Comet (1998).mkv",
             // Hidden, such as a file a copy left behind
-            ".The Matrix (1999).srt",
+            ".The Paper Comet (1998).srt",
         ];
 
         for name in names {
