@@ -1,14 +1,15 @@
-import {Button} from '@expo/ui';
+import {Button, Text as NativeText} from '@expo/ui';
 import {clip, background as composeBackground, height} from '@expo/ui/jetpack-compose/modifiers';
 import {
   buttonBorderShape,
+  controlSize,
+  frame,
   shapes,
   background as swiftUiBackground,
 } from '@expo/ui/swift-ui/modifiers';
+import type {PlayOffer} from '@watchclub/core/contents/play-state';
 import {
   type OfferAction,
-  type PlayOffer,
-  type PlayOrRequest,
   type RequestableContent,
   type RequestedOffer,
   type RequestOffer,
@@ -36,12 +37,16 @@ const SYMBOL_SIZE = 20;
  */
 export function PlayOrRequestButton({content}: {content: RequestableContent}) {
   const offer = usePlayOrRequest(content);
+  return offer.kind === 'requested' ? (
+    <RequestProgress offer={offer} />
+  ) : (
+    <OfferButton offer={offer} />
+  );
+}
 
-  if (offer.kind === 'requested') {
-    return <RequestProgress offer={offer} />;
-  }
-
-  const message = offer.kind === 'play' ? offer.missingEpisodeMessage : null;
+/** The button that plays, reads or requests a Content, disabled while it can't, which it says. */
+export function OfferButton({offer}: {offer: PlayOffer | RequestOffer}) {
+  const message = offer.kind === 'play' ? offer.missingMessage : null;
   return (
     <View className="w-full items-center gap-related">
       <MainButton label={offer.label} onPress={offerPress(offer)} />
@@ -73,12 +78,10 @@ export function PlayOrRequestCircle({content}: {content: RequestableContent}) {
         pointerEvents="none"
         accessibilityRole="button"
         accessibilityLabel={offer.labelWithTitle}
-        accessibilityHint={
-          offer.kind === 'play' ? (offer.missingEpisodeMessage ?? undefined) : undefined
-        }
+        accessibilityHint={offer.kind === 'play' ? (offer.missingMessage ?? undefined) : undefined}
         accessibilityState={{disabled: true}}
       >
-        <ActionCircle offer={offer} content={content} hasAction={false} />
+        <ActionCircle offer={offer} hasAction={false} />
       </View>
     );
   }
@@ -90,7 +93,7 @@ export function PlayOrRequestCircle({content}: {content: RequestableContent}) {
       onPress={press}
       className="rounded-full active:opacity-70"
     >
-      <ActionCircle offer={offer} content={content} hasAction />
+      <ActionCircle offer={offer} hasAction />
     </Pressable>
   );
 }
@@ -98,11 +101,9 @@ export function PlayOrRequestCircle({content}: {content: RequestableContent}) {
 /** The circle itself: the action's symbol on its fill, faded when the action isn't there. */
 function ActionCircle({
   offer,
-  content,
   hasAction,
 }: {
   offer: PlayOffer | RequestOffer;
-  content: RequestableContent;
   /** Whether the offer has an action to do, which the circle shows on a full fill */
   hasAction: boolean;
 }) {
@@ -116,14 +117,14 @@ function ActionCircle({
         style={{width: CIRCLE_SIZE, height: CIRCLE_SIZE}}
         className={`items-center justify-center rounded-full bg-primary ${hasAction ? '' : 'opacity-40'}`}
       >
-        <ActionSymbol offer={offer} content={content} />
+        <ActionSymbol offer={offer} />
       </View>
     </View>
   );
 }
 
 /** Play, Read or Request, as the platform's symbol. */
-function ActionSymbol({offer, content}: {offer: PlayOrRequest; content: RequestableContent}) {
+function ActionSymbol({offer}: {offer: PlayOffer | RequestOffer}) {
   const primaryForeground = String(useCSSVariable('--color-primary-foreground'));
 
   /** Returns the symbol of the offer's action, on each platform. */
@@ -131,7 +132,7 @@ function ActionSymbol({offer, content}: {offer: PlayOrRequest; content: Requesta
     if (offer.kind !== 'play') {
       return {ios: 'arrow.down', android: 'download'} as const;
     }
-    return content.content_type === 'book'
+    return offer.isBook
       ? ({ios: 'book', android: 'book_2'} as const)
       : ({ios: 'play.fill', android: 'play_arrow'} as const);
   }
@@ -181,7 +182,6 @@ function MainButton({label, onPress}: {label: string; onPress?: () => void}) {
     <Host matchContents={{vertical: true}} style={{width: '100%', maxWidth: 384}}>
       <Button
         variant="filled"
-        label={label}
         disabled={onPress === undefined}
         onPress={onPress ?? (() => undefined)}
         // On the page's background, in the button's pill shape, so the backdrop doesn't show
@@ -191,10 +191,14 @@ function MainButton({label, onPress}: {label: string; onPress?: () => void}) {
           height(48),
           clip({type: 'circle'}),
           composeBackground(background),
+          controlSize('large'),
           buttonBorderShape('capsule'),
           swiftUiBackground(background, shapes.capsule()),
         ]}
-      />
+      >
+        {/* iOS sizes a button after its label */}
+        <NativeText modifiers={[frame({maxWidth: Number.POSITIVE_INFINITY})]}>{label}</NativeText>
+      </Button>
     </Host>
   );
 }

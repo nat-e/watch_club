@@ -1,7 +1,7 @@
 /**
- * Watch Progress: what the User watched, how far they got, and marking a Content, a season or an
- * Episode as watched or not, as both apps show them. The Player saves how far they got through
- * `position-reporter.ts`.
+ * Watch Progress: what the User watched, how far they got, marking a Content, a season or an Episode
+ * as watched or not, and Continue Watching, as both apps show them. The Player saves how far they
+ * got through `position-reporter.ts`.
  */
 import {
   type Mutation,
@@ -12,12 +12,14 @@ import {
   useMutation,
   useMutationState,
   useQuery,
+  useQueryClient,
 } from '@tanstack/react-query';
 import * as api from '@watchclub/api';
 import {useTranslation} from 'react-i18next';
 import {currentUserQuery, useCurrentUser} from '../accounts/current-user';
+import {useFormatRuntime} from '../contents/content';
 import {isReleased, type MediaGroup, useEpisodeDetails} from '../contents/media';
-import {playStateQuery} from '../contents/play-state';
+import {type PlayOffer, playStateQuery, usePlayOffer} from '../contents/play-state';
 
 /**
  * Returns the query of the User's progress in each Media of a Content they started, by Media ID,
@@ -28,12 +30,19 @@ export function mediaWatchProgressQuery(contentId: string) {
   return queryOptions(api.getWatchProgressByMediaOptions({path: {content_id: contentId}}));
 }
 
+/** The query of the User's Continue Watching, the last watched first. */
+export const continueWatchingQuery = queryOptions(api.listContinueWatchingOptions());
+
 /**
  * Returns the queries to reload once what the User watched of a Content changed: its play state,
- * and its Episodes' progress.
+ * its Episodes' progress, and Continue Watching.
  */
 export function queryKeysShowingWatchProgress(contentId: string): QueryKey[] {
-  return [playStateQuery(contentId).queryKey, mediaWatchProgressQuery(contentId).queryKey];
+  return [
+    playStateQuery(contentId).queryKey,
+    mediaWatchProgressQuery(contentId).queryKey,
+    continueWatchingQuery.queryKey,
+  ];
 }
 
 /** Returns the key of the mutations of the User's marks in a Content, to find those still saving. */
@@ -372,4 +381,133 @@ export function useWatchBadge(content: WatchableContent): WatchBadge | null {
     case undefined:
       return null;
   }
+}
+
+/** Returns the key of the mutations that hide a Content for the User, to find those still saving. */
+function hideKey(userId: api.UserId) {
+  return ['hideFromContinueWatching', userId] as const;
+}
+
+/**
+ * Returns the mutation that hides a Content from the Continue Watching of the current User, whose ID
+ * is `userId`, until they play it again. It then reloads Continue Watching.
+ */
+export function hideMutation(userId: api.UserId) {
+  return mutationOptions({
+    mutationKey: hideKey(userId),
+    // Fails at once when the device is offline, rather than hide it until it's back
+    networkMode: 'always',
+    mutationFn: async (contentId: string) => {
+      // biome-ignore lint/style/useNamingConvention: the API's path parameters are snake_case
+      await api.hideFromContinueWatching({path: {content_id: contentId}, throwOnError: true});
+    },
+    // Saving until Continue Watching has reloaded, so the Content doesn't come back in between
+    onSuccess: async (_result, _contentId, _onMutateResult, {client}) => {
+      await client.invalidateQueries({queryKey: continueWatchingQuery.queryKey});
+    },
+  });
+}
+
+/** The message that tells the User whether a Content they hid is hidden. */
+export interface HideMessage {
+  /** Whether the API hid it: otherwise, it's back */
+  isHidden: boolean;
+  /** The message to show them */
+  text: string;
+}
+
+/** The User's Continue Watching, as Home shows it. */
+export interface ContinueWatching {
+  /** The progress of loading it: it loads when Home opens */
+  status: 'loading' | 'failed' | 'done';
+  /** The last watched first, without those the User is hiding */
+  items: api.ContinueWatchingItem[];
+  /**
+   * Hides the item's Content at once, and returns the message to show once it's saved, or null when
+   * the User signed out meanwhile
+   */
+  hide: (item: api.ContinueWatchingItem) => Promise<HideMessage | null>;
+  /** Loads it again, after it failed */
+  retry: () => void;
+}
+
+/** Returns the User's Continue Watching. */
+export function useContinueWatching(): ContinueWatching {
+  const {t} = useTranslation('core');
+  const queryClient = useQueryClient();
+  const {id: userId} = useCurrentUser();
+  const continueWatching = useQuery(continueWatchingQuery);
+  const hideContent = useMutation(hideMutation(userId));
+  const hidingContentIds = useMutationState({
+    filters: {mutationKey: hideKey(userId), status: 'pending'},
+    select: (mutation: Mutation<void, Error, string>) => mutation.state.variables,
+  });
+
+  const items = continueWatching.data ?? [];
+  return {
+    status: continueWatching.data ? 'done' : continueWatching.isError ? 'failed' : 'loading',
+    items: items.filter(item => !hidingContentIds.includes(item.content.id)),
+    hide: async ({content}) => {
+      const isHidden = await hideContent.mutateAsync(content.id).then(
+        () => true,
+        () => false,
+      );
+      // The next User has nothing to do with what the one who signed out hid
+      if (!isCurrentUser(queryClient, userId)) {
+        return null;
+      }
+      return isHidden
+        ? {isHidden, text: t($ => $.core.home.hidden, {title: content.title})}
+        : {isHidden, text: t($ => $.core.errors.somethingWentWrong)};
+    },
+    retry: () => {
+      void continueWatching.refetch();
+    },
+  };
+}
+
+/** A Content the User is in the middle of, as Home shows it beside its title and its picture. */
+export interface ContinueWatchingCard {
+  play: PlayOffer;
+  /** The User's progress in the Media they watch next, or null when they haven't started it */
+  watched: WatchedPercent | null;
+  /**
+   * The time left of the Media they watch next, such as "42 min left", or "Not started". Null when
+   * they haven't started it and it isn't in the Library, as Play then says why it's disabled
+   */
+  timeLeft: string | null;
+  /**
+   * The line under the title in Up next: the Episode and the time left, such as "S01E04 · 42 min
+   * left", or the reason Play is disabled
+   */
+  details: string;
+}
+
+/** Returns the item as Home shows it. */
+export function useContinueWatchingCard({
+  content,
+  next_media,
+  percent,
+  seconds_left,
+}: api.ContinueWatchingItem): ContinueWatchingCard {
+  const {t} = useTranslation('core');
+  const play = usePlayOffer(content, next_media);
+  const watched = useWatchedPercent(percent);
+  const startedTimeLeft = useTimeLeft(seconds_left);
+
+  const notStarted = play.missingMessage === null ? t($ => $.core.home.notStarted) : null;
+  const timeLeft = startedTimeLeft ?? notStarted;
+  const episodeAndTimeLeft = [play.episode, timeLeft].filter(part => part !== null).join(' · ');
+  return {play, watched, timeLeft, details: play.missingMessage ?? episodeAndTimeLeft};
+}
+
+/** Returns the time left of a video, such as "42 min left", or null without one. */
+function useTimeLeft(secondsLeft: number | null): string | null {
+  const {t} = useTranslation('core');
+  const formatRuntime = useFormatRuntime();
+  if (secondsLeft === null) {
+    return null;
+  }
+  // A minute at least, as a short video's end would show as "0 min left"
+  return t($ => $.core.home.timeLeft, {time: formatRuntime(Math.max(secondsLeft, 60))});
 }

@@ -7,6 +7,8 @@
 //! `playback` calls `record` as a Media plays, and `last_played` to resume it: it knows the Media
 //! Files, and this domain what a position in them means.
 
+pub mod continue_watching;
+
 use std::{collections::HashMap, time::Duration};
 
 use anyhow::Context;
@@ -25,6 +27,10 @@ use crate::{
         library::media_files::MediaFileId,
     },
 };
+
+/// How far into a Media a User gets before Continue Watching counts it: under that, they only tried
+/// it
+const MIN_PERCENT_TO_CONTINUE: u8 = 10;
 
 /// How far a User got in a Content.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
@@ -78,6 +84,18 @@ pub struct MediaWatchProgress {
     /// How far into it they are, from 0 to 100, or null without a position to resume from
     #[schema(required = true)]
     pub percent: Option<u8>,
+}
+
+/// A User's progress in a Content, with what only Continue Watching needs, such as how far they are
+/// in the Media they watch next.
+struct ProgressWithNextMedia {
+    progress: ContentWatchProgress,
+    /// Whether they watched one of its Media, or are at least `MIN_PERCENT_TO_CONTINUE` into one
+    has_media_to_continue_from: bool,
+    /// None without a position to resume from
+    next_media_percent: Option<u8>,
+    /// None without a position to resume from
+    next_media_seconds_left: Option<u32>,
 }
 
 /// How far a User is in a Media, as the Player reports it.
@@ -159,6 +177,24 @@ pub async fn progress_by_content(
     user_id: UserId,
     content_ids: &[ContentId],
 ) -> anyhow::Result<HashMap<ContentId, ContentWatchProgress>> {
+    let progress_by_content = read_progress_with_next_media(db, user_id, content_ids).await?;
+    Ok(progress_by_content
+        .into_iter()
+        .map(|(content_id, it)| (content_id, it.progress))
+        .collect())
+}
+
+/// Reads the User's progress in each Content, and in the Media they watch next in it, by Content.
+async fn read_progress_with_next_media(
+    db: &Pool,
+    user_id: UserId,
+    content_ids: &[ContentId],
+) -> anyhow::Result<HashMap<ContentId, ProgressWithNextMedia>> {
+    // Continue Watching asks about none for a User who watched nothing lately
+    if content_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+
     let rows = sqlx::query!(
         r#"
         WITH content_media AS (
@@ -179,7 +215,9 @@ pub async fn progress_by_content(
                 bool_or(is_released) AS can_mark_watched,
                 -- A TV Show's percentage, null when nothing is released
                 100 * count(*) FILTER (WHERE is_released AND is_watched)
-                    / nullif(count(*) FILTER (WHERE is_released), 0) AS percent_of_media_watched
+                    / nullif(count(*) FILTER (WHERE is_released), 0) AS percent_of_media_watched,
+                bool_or(is_watched OR position * 100 >= duration * $4::integer)
+                    AS has_media_to_continue_from
             FROM content_media
             GROUP BY content_id
         ),
@@ -195,7 +233,10 @@ pub async fn progress_by_content(
         -- can expect to watch, else the first
         next_media AS (
             SELECT DISTINCT ON (m.content_id) m.content_id, m.id, m.group_number, m.number_in_group,
-                m.media_type, m.position, m.duration
+                m.media_type,
+                floor(100 * extract(epoch FROM m.position) / extract(epoch FROM m.duration))::integer
+                    AS percent,
+                extract(epoch FROM m.duration - m.position)::integer AS seconds_left
             FROM content_media m
             LEFT JOIN last_watched l ON l.content_id = m.content_id
             WHERE m.media_type <> 'ebook'
@@ -216,13 +257,13 @@ pub async fn progress_by_content(
         SELECT c.id, coalesce(p.is_started, false) AS "is_started!",
             coalesce(p.is_watched, false) AS "is_watched!",
             coalesce(p.can_mark_watched, false) AS "can_mark_watched!",
+            coalesce(p.has_media_to_continue_from, false) AS "has_media_to_continue_from!",
             n.id AS "next_media_id?", n.group_number AS "group_number?",
             n.number_in_group AS "number_in_group?",
             EXISTS (SELECT FROM media_in_library i WHERE i.media_id = n.id) AS "is_in_library!",
-            n.position IS NOT NULL AS "can_resume!",
+            n.percent AS "next_media_percent?", n.seconds_left AS "next_media_seconds_left?",
             CASE
-                WHEN n.media_type <> 'tv_show_episode' THEN
-                    floor(100 * extract(epoch FROM n.position) / extract(epoch FROM n.duration))
+                WHEN n.media_type <> 'tv_show_episode' THEN n.percent
                 WHEN p.is_started AND NOT coalesce(p.is_watched, false) THEN p.percent_of_media_watched
             END::integer AS percent
         FROM contents c
@@ -233,6 +274,7 @@ pub async fn progress_by_content(
         content_ids as &[ContentId],
         user_id as UserId,
         contents::today_in_utc().to_sqlx(),
+        i32::from(MIN_PERCENT_TO_CONTINUE),
     )
     .with_operation("SELECT", "watch_progress")
     .fetch_all(db)
@@ -241,6 +283,8 @@ pub async fn progress_by_content(
 
     let progress_by_content = rows.into_iter().map(|row| {
         let percent = row.percent.map(u8::try_from).transpose()?;
+        let next_media_percent = row.next_media_percent.map(u8::try_from).transpose()?;
+        let next_media_seconds_left = row.next_media_seconds_left.map(u32::try_from).transpose()?;
         let status = if row.is_watched {
             WatchStatus::Watched
         } else if row.is_started {
@@ -253,13 +297,18 @@ pub async fn progress_by_content(
             group_number: row.group_number,
             number_in_group: row.number_in_group,
             is_in_library: row.is_in_library,
-            can_resume: row.can_resume,
+            can_resume: next_media_percent.is_some(),
         });
-        let progress = ContentWatchProgress {
-            status,
-            next_media,
-            percent,
-            can_mark_watched: row.can_mark_watched,
+        let progress = ProgressWithNextMedia {
+            progress: ContentWatchProgress {
+                status,
+                next_media,
+                percent,
+                can_mark_watched: row.can_mark_watched,
+            },
+            has_media_to_continue_from: row.has_media_to_continue_from,
+            next_media_percent,
+            next_media_seconds_left,
         };
         Ok((row.id, progress))
     });
@@ -341,10 +390,11 @@ pub async fn last_played(
 
 /// Saves how far the User is in each of these Media, which they're playing at once: a Media File
 /// can hold several. From 90%, a Media is Watched, and its position clears so that it plays from
-/// its beginning next time.
+/// its beginning next time. A Content that the User hid from Continue Watching comes back to it.
 ///
-/// The User's apps reload the Content's progress when a Media starts, passes 10% or is Watched,
-/// rather than at each position, as the Player reports one every 10 seconds.
+/// The User's apps reload the Content's progress when a Media starts, passes 10% or is Watched, or
+/// when the Content comes back, rather than at each position, as the Player reports one every 10
+/// seconds.
 #[tracing::instrument(skip_all, fields(media.count = positions.len()))]
 pub async fn record(
     context: &AppContext,
@@ -404,14 +454,29 @@ pub async fn record(
                 -- It started, whether for the first time or again, or is now Watched
                 (old.position IS NULL) <> (new.position IS NULL)
                     OR old.is_watched IS DISTINCT FROM new.is_watched
-                    -- Or it passed 10%
-                    OR (old.position * 10 < old.duration AND new.position * 10 >= new.duration)
+                    -- Or it's now far enough to continue from
+                    OR (
+                        old.position * 100 < old.duration * $9::integer
+                        AND new.position * 100 >= new.duration * $9::integer
+                    )
                     AS is_worth_a_reload
+        ),
+        saved_contents AS (
+            SELECT m.content_id, bool_or(saved.is_worth_a_reload) AS is_worth_a_reload
+            FROM saved
+            JOIN media m ON m.id = saved.media_id
+            GROUP BY m.content_id
+        ),
+        brought_back AS (
+            DELETE FROM hidden_from_continue_watching h
+            USING saved_contents s
+            WHERE h.user_id = $1 AND h.content_id = s.content_id
+            RETURNING h.content_id
         )
-        SELECT DISTINCT m.content_id
-        FROM saved
-        JOIN media m ON m.id = saved.media_id
-        WHERE saved.is_worth_a_reload
+        SELECT s.content_id
+        FROM saved_contents s
+        WHERE s.is_worth_a_reload
+            OR EXISTS (SELECT FROM brought_back b WHERE b.content_id = s.content_id)
         "#,
         user_id as UserId,
         &media_ids as &[MediaId],
@@ -421,6 +486,7 @@ pub async fn record(
         &duration_seconds as &[Option<f64>],
         &resume_part_numbers as &[Option<i32>],
         &resume_seconds as &[Option<f64>],
+        i32::from(MIN_PERCENT_TO_CONTINUE),
     )
     .with_operation("INSERT", "watch_progress")
     .fetch_all(&context.db)

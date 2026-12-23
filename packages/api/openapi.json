@@ -555,6 +555,124 @@
         ]
       }
     },
+    "/api/contents/{content_id}/hidden-from-continue-watching": {
+      "put": {
+        "summary": "Hides a Content from the signed-in User's Continue Watching, until they play it again. It keeps\nits Watch Progress.",
+        "operationId": "hide_from_continue_watching",
+        "parameters": [
+          {
+            "name": "content_id",
+            "in": "path",
+            "description": "The Content's ID in WatchClub",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ContentId"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The Content is hidden"
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There's no such Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_HideFromContinueWatchingRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
     "/api/contents/{content_id}/media": {
       "get": {
         "summary": "Returns the Content's Media in watching order, such as a TV Show's Episodes by season and\nepisode, its specials last, with their texts in the signed-in User's Locale. A Content that\nisn't saved has none.",
@@ -1184,6 +1302,87 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody_GetContentRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
+    "/api/continue-watching": {
+      "get": {
+        "summary": "Returns the signed-in User's Continue Watching, the last watched first: the Contents they're in\nthe middle of and what they watch next in each, in the Library or not, with their texts in the\nUser's Locale.",
+        "operationId": "list_continue_watching",
+        "responses": {
+          "200": {
+            "description": "The User's Continue Watching",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ContinueWatchingItem"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
                 }
               }
             }
@@ -9796,6 +9995,88 @@
           }
         }
       },
+      "ContinueWatchingContent": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ExternalContentId"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "poster",
+              "backdrop"
+            ],
+            "properties": {
+              "backdrop": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Image"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "id": {
+                "$ref": "#/components/schemas/ContentId"
+              },
+              "poster": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Image"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "The Content of a Continue Watching item, with its texts in one Locale."
+      },
+      "ContinueWatchingItem": {
+        "type": "object",
+        "description": "A Content the User is in the middle of, and where they are in it.",
+        "required": [
+          "content",
+          "next_media",
+          "percent",
+          "seconds_left"
+        ],
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/ContinueWatchingContent"
+          },
+          "next_media": {
+            "$ref": "#/components/schemas/NextMedia",
+            "description": "What the User watches next, in the Library or not"
+          },
+          "percent": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How far into `next_media` they are, from 0 to 100, or null when they haven't started it",
+            "minimum": 0
+          },
+          "seconds_left": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How long is left of `next_media`, or null when they haven't started it",
+            "minimum": 0
+          }
+        }
+      },
       "Conversation": {
         "type": "object",
         "description": "A Conversation with all its Messages, as a Participant reads it.",
@@ -10911,6 +11192,42 @@
               }
             ],
             "description": "The failures of a request for what the Player plays."
+          },
+          {
+            "type": "object",
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "The failure in English, for developers rather than users"
+              }
+            }
+          }
+        ],
+        "description": "The body of every error response: the error's `code` and details, and a message."
+      },
+      "ErrorBody_HideFromContinueWatchingRequestError": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "not_found"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "The failures of a request to hide a Content from Continue Watching."
           },
           {
             "type": "object",
@@ -12150,6 +12467,25 @@
             "description": "Its Media's title in the Locale, such as a TV Show Episode's"
           }
         }
+      },
+      "HideFromContinueWatchingRequestError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_found"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The failures of a request to hide a Content from Continue Watching."
       },
       "Image": {
         "type": "array",

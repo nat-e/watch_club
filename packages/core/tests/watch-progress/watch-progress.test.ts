@@ -1,5 +1,11 @@
-import {MutationObserver, onlineManager, type QueryClient} from '@tanstack/react-query';
 import {
+  MutationObserver,
+  onlineManager,
+  type QueryClient,
+  QueryObserver,
+} from '@tanstack/react-query';
+import {
+  type ContinueWatchingItem,
   type CurrentUser,
   client,
   type Media,
@@ -12,6 +18,8 @@ import {forgetCurrentUser, setCurrentUser} from '../../src/accounts/current-user
 import {createQueryClient} from '../../src/query-client';
 import {
   areEpisodesWatched,
+  continueWatchingQuery,
+  hideMutation,
   markWatchedMutation,
   mediaWatchProgressQuery,
 } from '../../src/watch-progress/watch-progress';
@@ -167,5 +175,54 @@ describe('markWatchedMutation', () => {
     await first;
     await expect(second).rejects.toThrow('signed out');
     expect(received.bodies).toHaveLength(1);
+  });
+});
+
+describe('hideMutation', () => {
+  it('is saving until Continue Watching has reloaded, so the Content never shows again in between', async () => {
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(null, {status: 204})));
+    const queryClient = createQueryClient();
+    queryClient.setQueryData(continueWatchingQuery.queryKey, []);
+    const reload = Promise.withResolvers<ContinueWatchingItem[]>();
+    const reloadContinueWatching = vi.fn(() => reload.promise);
+    // Home shows it
+    const leaveHome = new QueryObserver(queryClient, {
+      queryKey: continueWatchingQuery.queryKey,
+      queryFn: reloadContinueWatching,
+      staleTime: Number.POSITIVE_INFINITY,
+    }).subscribe(() => undefined);
+
+    const hiding = new MutationObserver(queryClient, hideMutation(ALICE.id)).mutate(
+      'example-movie',
+    );
+    await vi.waitFor(() => {
+      expect(reloadContinueWatching).toHaveBeenCalledOnce();
+    });
+    const savingWhileItReloads = queryClient.isMutating({
+      mutationKey: hideMutation(ALICE.id).mutationKey,
+    });
+    const savingForTheNextUser = queryClient.isMutating({
+      mutationKey: hideMutation(BOB.id).mutationKey,
+    });
+    reload.resolve([]);
+    await hiding;
+    leaveHome();
+
+    expect(savingWhileItReloads).toBe(1);
+    expect(savingForTheNextUser).toBe(0);
+    expect(queryClient.isMutating()).toBe(0);
+  });
+
+  it('fails at once when the device is offline', async () => {
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+    onlineManager.setOnline(false);
+    const queryClient = createQueryClient();
+
+    const hiding = new MutationObserver(queryClient, hideMutation(ALICE.id)).mutate(
+      'example-movie',
+    );
+
+    await expect(hiding).rejects.toThrow();
+    expect(queryClient.isMutating()).toBe(0);
   });
 });

@@ -1,8 +1,7 @@
 import {Link} from '@tanstack/react-router';
+import type {PlayOffer} from '@watchclub/core/contents/play-state';
 import {
   type OfferAction,
-  type PlayOffer,
-  type PlayOrRequest,
   type RequestableContent,
   type RequestedOffer,
   type RequestOffer,
@@ -82,14 +81,25 @@ export function PlayOrRequestButton({
   size?: PlayOrRequestSize;
 }) {
   const offer = usePlayOrRequest(content);
+  return offer.kind === 'requested' ? (
+    <RequestProgress offer={offer} look={LOOKS_BY_SIZE[size]} />
+  ) : (
+    <OfferButton offer={offer} size={size} />
+  );
+}
+
+/** The button that plays, reads or requests the Content, disabled while it can't, which it says. */
+export function OfferButton({
+  offer,
+  size,
+}: {
+  offer: PlayOffer | RequestOffer;
+  size: PlayOrRequestSize;
+}) {
   const look = LOOKS_BY_SIZE[size];
   const messageId = useId();
 
-  if (offer.kind === 'requested') {
-    return <RequestProgress offer={offer} look={look} />;
-  }
-
-  const message = offer.kind === 'play' ? offer.missingEpisodeMessage : null;
+  const message = offer.kind === 'play' ? offer.missingMessage : null;
   const button = (
     // Solid only while disabled, so a backdrop doesn't show through and an enabled button has no
     // dark ring. It has the tooltip, as a disabled button gets no pointer
@@ -104,7 +114,7 @@ export function PlayOrRequestButton({
         {...offerAction(offer)}
         emphasis={offer.kind === 'play' && !look.isRound}
       >
-        <ActionIcon offer={offer} content={content} />
+        <ActionIcon offer={offer} />
         {!look.isRound && offer.label}
       </Button>
     </span>
@@ -155,11 +165,11 @@ function offerAction(offer: PlayOffer | RequestOffer): ButtonAction {
 }
 
 /** Play, Read or Request, in one icon. */
-function ActionIcon({offer, content}: {offer: PlayOrRequest; content: RequestableContent}) {
+function ActionIcon({offer}: {offer: PlayOffer | RequestOffer}) {
   if (offer.kind !== 'play') {
     return <DownloadIcon />;
   }
-  return content.content_type === 'book' ? <BookOpenIcon /> : <PlayIcon />;
+  return offer.isBook ? <BookOpenIcon /> : <PlayIcon />;
 }
 
 /** A circle shows only its icon: its label goes to screen readers, and its action to the tooltip. */

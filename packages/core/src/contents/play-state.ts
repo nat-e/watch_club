@@ -38,7 +38,7 @@ interface PlayableContent {
 }
 
 /** The names of a Content's main action once it's in the Library. */
-export interface PlayLabels {
+interface PlayLabels {
   /** The code of the Episode the action plays, such as "S01E04", or null when it isn't an Episode */
   episode: string | null;
   /**
@@ -50,8 +50,50 @@ export interface PlayLabels {
   labelWithTitle: string;
 }
 
+/** Play the Content, or Read it for a Book. */
+export interface PlayOffer extends PlayLabels {
+  kind: 'play';
+  /** Whether the Content is a Book, which Users read, for the button's icon */
+  isBook: boolean;
+  /**
+   * The Media the Player opens: what the User watches next. Null for a Book, which Users read
+   * instead, and for a Media that isn't in the Library, so the button shows as disabled.
+   */
+  mediaId: string | null;
+  /** The reason Play can't open the Media, which isn't in the Library, or null when it can */
+  missingMessage: string | null;
+}
+
+/** Returns the offer of the button that plays `nextMedia`, which the User watches next. */
+export function usePlayOffer(content: PlayableContent, nextMedia: api.NextMedia | null): PlayOffer {
+  const labels = usePlayLabels(content, nextMedia);
+  const missingMessage = useMissingMessage(content.content_type, labels.episode);
+  const isInLibrary = nextMedia?.is_in_library === true;
+  return {
+    kind: 'play',
+    isBook: content.content_type === 'book',
+    ...labels,
+    mediaId: isInLibrary ? nextMedia.id : null,
+    missingMessage: nextMedia === null || isInLibrary ? null : missingMessage,
+  };
+}
+
+/**
+ * Returns the message that says the Library misses an Episode, such as "S01E04", or without one, a
+ * Movie or a Sports Event, whose file was removed.
+ */
+function useMissingMessage(contentType: api.ContentType, episode: string | null): string {
+  const {t} = useTranslation('core');
+  if (episode !== null) {
+    return t($ => $.core.contents.episodeMissing, {episode});
+  }
+  return contentType === 'sports_event'
+    ? t($ => $.core.contents.contentMissing, {context: 'sportsEvent'})
+    : t($ => $.core.contents.contentMissing, {context: 'movie'});
+}
+
 /** Returns the names of the button that plays `nextMedia`, which the User watches next. */
-export function usePlayLabels(
+function usePlayLabels(
   {title, content_type}: PlayableContent,
   nextMedia: api.NextMedia | null,
 ): PlayLabels {
