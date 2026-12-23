@@ -1,9 +1,10 @@
 /**
  * The words Conversations show, in both apps: who recommended a Content to whom, the last Message
- * of a Conversation in the Inbox, the details of its Content, and the names of its Participants.
+ * of a Conversation in the Inbox, and the details of its Content.
  */
 import type * as api from '@watchclub/api';
 import {useTranslation} from 'react-i18next';
+import {useUserName} from '../accounts/users';
 import {useContentTypeNames, useFormatRuntime} from '../contents/content';
 
 /**
@@ -67,12 +68,6 @@ export function correspondentOf(
   const recommender = conversation.recommendation.author;
   const user = recommender && recommender.id !== currentUserId ? recommender : (others[0] ?? null);
   return {user, othersCount: others.filter(other => other.id !== user?.id).length};
-}
-
-/** Returns the name of a User, or "Deleted user" once they're deleted. */
-export function useUserName(): (user: api.UserSummary | null) => string {
-  const {t} = useTranslation('core');
-  return user => user?.username ?? t($ => $.core.conversations.deletedUser);
 }
 
 /** Returns names as a list in the app's language: "lea and vinz", or "bastou, lea and vinz". */

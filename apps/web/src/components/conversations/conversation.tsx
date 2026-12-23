@@ -1,6 +1,7 @@
 import {Link} from '@tanstack/react-router';
 import type {Conversation} from '@watchclub/api';
 import {useCurrentUser} from '@watchclub/core/accounts/current-user';
+import {useUserName} from '@watchclub/core/accounts/users';
 import {
   MESSAGE_MAX_LENGTH,
   useConversation,
@@ -16,7 +17,6 @@ import {
   isGroup,
   useRecommendedBy,
   useRecommendedContentDetails,
-  useUserName,
 } from '@watchclub/core/conversations/words';
 import {formatRelativeTime} from '@watchclub/core/l10n';
 import {cn} from 'cn';
