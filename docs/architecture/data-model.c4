@@ -324,6 +324,12 @@ model {
       }
     }
 
+    hidden_from_continue_watching = table 'hidden_from_continue_watching' {
+      metadata { domain 'watch_progress' doc 'The Contents a User hid from their Continue Watching, until they play them again' }
+      user_id = column 'user_id' { metadata { type 'uuid, primary key, foreign key' } }
+      content_id = column 'content_id' { metadata { type 'uuid, primary key, foreign key' } }
+    }
+
     // Sources
     sources = table 'sources' {
       metadata { domain 'sources' doc 'Each Source Type fills its own columns, which the table checks' }
@@ -499,6 +505,8 @@ model {
   watchclub.database.watch_progress.user_id -> watchclub.database.users.id
   watchclub.database.watch_progress.media_id -> watchclub.database.media.id
   watchclub.database.watch_progress.last_media_file_id -> watchclub.database.media_files.id
+  watchclub.database.hidden_from_continue_watching.user_id -> watchclub.database.users.id
+  watchclub.database.hidden_from_continue_watching.content_id -> watchclub.database.contents.id
   watchclub.database.conversations.content_id -> watchclub.database.contents.id
   watchclub.database.participants.conversation_id -> watchclub.database.conversations.id
   watchclub.database.participants.user_id -> watchclub.database.users.id
