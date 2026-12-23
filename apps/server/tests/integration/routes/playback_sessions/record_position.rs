@@ -86,7 +86,7 @@ async fn answers_not_found_for_a_file_that_plays_no_media(db: PgPool) {
     let ebook_file = support::create_ebook_file(&db, source_id, "Example Book.epub").await;
     support::hold_part(&db, ebook_file, ebook, 1).await;
     let movie =
-        support::create_content(&db, ContentType::Movie, "900001", "Example Movie", None).await;
+        support::create_content(&db, ContentType::Movie, "9000001", "Example Movie", None).await;
     let playing = support::add_to_library(&db, movie).await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&ada).await;
@@ -110,7 +110,7 @@ async fn refuses_a_position_from_a_player_that_isnt_the_screen(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let ada = support::create_user(&db, "ada").await;
     let movie =
-        support::create_content(&db, ContentType::Movie, "900001", "Example Movie", None).await;
+        support::create_content(&db, ContentType::Movie, "9000001", "Example Movie", None).await;
     let media_id = support::media_ids(&db, movie).await[0];
     let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
     let media_file_id = support::create_media_file(&db, source_id, "Example Movie.mkv").await;

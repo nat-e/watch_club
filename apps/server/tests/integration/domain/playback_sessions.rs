@@ -28,7 +28,7 @@ fn screen(id: &str) -> ScreenId {
 
 /// Saves a Movie with one video of 2 hours, and returns its Media and its video.
 async fn create_movie(db: &Pool) -> (MediaId, MediaFileId) {
-    let movie = support::create_content(db, ContentType::Movie, "900001", "Example", None).await;
+    let movie = support::create_content(db, ContentType::Movie, "9000001", "Example", None).await;
     let media_id = support::media_ids(db, movie).await[0];
     let source_id = support::create_filesystem_source(db, MediaType::Movie).await;
     let media_file_id = support::create_media_file(db, source_id, "Example.mkv").await;
@@ -154,7 +154,7 @@ async fn stays_on_its_screen_when_another_player_opens_what_it_cant_play(db: PgP
     let context = support::app_context(&db).await;
     let ada = support::create_user(&db, "ada").await;
     let (media_id, _) = create_movie(&db).await;
-    let missing = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
+    let missing = support::create_content(&db, ContentType::Movie, "9000002", "Adélie", None).await;
     let missing_media_id = support::media_ids(&db, missing).await[0];
     let (phone, laptop) = (screen(support::PHONE), screen(support::LAPTOP));
 

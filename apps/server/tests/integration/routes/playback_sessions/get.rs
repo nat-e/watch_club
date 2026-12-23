@@ -11,7 +11,7 @@ async fn returns_the_screen_of_the_users_own_session(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let ada = support::create_user(&db, "ada").await;
     let grace = support::create_user(&db, "grace").await;
-    let movie = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
+    let movie = support::create_content(&db, ContentType::Movie, "9000001", "Adélie", None).await;
     let media_id = support::add_to_library(&db, movie).await;
     let mut adas_browser = Client::new(&db).await;
     adas_browser.sign_in(&ada).await;
