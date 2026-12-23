@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "build": "cargo build --release --locked --bin watch_club",
-    "check": "cargo fmt --all --check && cargo clippy --workspace --all-targets --all-features --locked -- --deny warnings",
+    "check": "../../scripts/shared-build.sh && cargo fmt --all --check && cargo clippy --workspace --all-targets --all-features --locked -- --deny warnings",
     "test": "cargo test --locked",
     "format": "cargo fmt --all",
     "seed": "cargo run --bin seed"

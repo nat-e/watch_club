@@ -100,6 +100,12 @@ uuid = { version = "1.29.2", features = ["serde", "v4"] }
 # Walks a Filesystem Source's folder, where imports look for videos
 walkdir = "2.5.1"
 
+# The server doesn't use these three directly. They have the features that the tests' dependencies turn
+# on, so that Cargo builds the server once for both: scripts/shared-build.sh checks it
+bitflags = { version = "2.13.2", features = ["std"] }
+hyper = { version = "1.12.0", features = ["full"] }
+regex = "1.13.1"
+
 [dev-dependencies]
 http-body-util = "0.1.5"
 # The folders of files that the tests of imports read
