@@ -20,14 +20,10 @@ export function definitionName(definition: Definition): string {
 
 /** Returns a size in bytes as `language` writes it, in gigabytes or, below one, megabytes. */
 export function formatSize(bytes: number, language: string): string {
-  const unit = bytes >= 1e9 ? 'gigabyte' : 'megabyte';
-  const format = new Intl.NumberFormat(language, {
-    style: 'unit',
-    unit,
-    unitDisplay: 'short',
-    maximumFractionDigits: 1,
-  });
-  return format.format(unit === 'gigabyte' ? bytes / 1e9 : bytes / 1e6);
+  const [unit, amount] = bytes >= 1e9 ? ['gigabyte', bytes / 1e9] : ['megabyte', bytes / 1e6];
+  const format = new Intl.NumberFormat(language, {style: 'unit', unit, unitDisplay: 'short'});
+  // An iPhone neither rounds an amount with a unit nor puts a space between both
+  return format.format(Math.round(amount * 10) / 10).replace(/(\d)([A-Z])/, '$1\u00a0$2');
 }
 
 /** Returns the languages each once, in order, without the unknown ones. */
