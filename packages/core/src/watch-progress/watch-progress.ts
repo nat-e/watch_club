@@ -21,7 +21,7 @@ import {currentUserQuery, useCurrentUser} from '../accounts/current-user';
 import {useFormatRuntime} from '../contents/content';
 import {isReleased, type MediaGroup, useEpisodeDetails} from '../contents/media';
 import {type PlayOffer, playStateQuery, usePlayOffer} from '../contents/play-state';
-import {formatRelativeTime} from '../l10n';
+import {formatTimeAgo} from '../l10n';
 
 /**
  * Returns the query of the User's progress in each Media of a Content they started, by Media ID,
@@ -414,42 +414,38 @@ export function useWatchers(content: WatchableContent): WatchersOfContent {
   const {t, i18n} = useTranslation('core');
   const {id: userId} = useCurrentUser();
   const {data: watchers} = useQuery(watchersQuery(content.id));
-
-  const isBook = content.content_type === 'book';
-  return {
-    heading: isBook
-      ? t($ => $.core.watchProgress.whoReadIt)
-      : t($ => $.core.watchProgress.whoWatchedIt),
-    watchers:
-      watchers?.map(watcher =>
-        watcherCard(watcher, content.content_type, userId, {t, language: i18n.language}),
-      ) ?? null,
-  };
+  return watchersOfContent(watchers ?? null, content.content_type, userId, {
+    t,
+    language: i18n.language,
+  });
 }
 
 /**
- * Returns the Watcher of a Content of this type as its page shows them to the current User, whose ID
- * is `userId`, in the language that `t` translates into.
+ * Returns the Watchers of a Content of this type, or null without them, as its page shows them to the
+ * current User, whose ID is `userId`, in the language that `t` translates into.
  */
-export function watcherCard(
-  {user, is_watched, last_watched_at}: api.Watcher,
+export function watchersOfContent(
+  watchers: readonly api.Watcher[] | null,
   contentType: api.ContentType,
   userId: api.UserId,
   {t, language, now = Date.now()}: {t: TFunction<'core'>; language: string; now?: number},
-): WatcherCard {
-  return {
+): WatchersOfContent {
+  const cards = watchers?.map<WatcherCard>(({user, is_watched, last_watched_at}) => ({
     user,
     name: user.id === userId ? t($ => $.core.watchProgress.you) : user.username,
     badge: {
       isWatched: is_watched,
       label: is_watched ? watchedLabel(contentType, t) : t($ => $.core.watchProgress.watching),
     },
-    // The device's clock can be behind the server's, which would show as "in 2 seconds"
-    lastWatched: formatRelativeTime(
-      last_watched_at,
-      language,
-      Math.max(now, Date.parse(last_watched_at)),
-    ),
+    lastWatched: formatTimeAgo(last_watched_at, language, now),
+  }));
+
+  return {
+    heading:
+      contentType === 'book'
+        ? t($ => $.core.watchProgress.whoReadIt)
+        : t($ => $.core.watchProgress.whoWatchedIt),
+    watchers: cards ?? null,
   };
 }
 

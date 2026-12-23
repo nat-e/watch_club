@@ -2,7 +2,7 @@ import {Link} from '@tanstack/react-router';
 import type {Content, ConversationSummary} from '@watchclub/api';
 import {useConversationsAbout} from '@watchclub/core/conversations/conversations';
 import {useRecommendHint} from '@watchclub/core/conversations/words';
-import {formatRelativeTime} from '@watchclub/core/l10n';
+import {formatTimeAgo} from '@watchclub/core/l10n';
 import {SendIcon} from 'lucide-react';
 import {useId, useState} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -89,7 +89,7 @@ function ConversationCard({conversation}: {conversation: ConversationSummary}) {
             />
           </span>
           <span className="shrink-0 text-xs text-subtle-foreground">
-            {formatRelativeTime(recommendation.posted_at, i18n.language)}
+            {formatTimeAgo(recommendation.posted_at, i18n.language)}
           </span>
         </span>
         {recommendation.text !== null && (

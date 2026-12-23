@@ -18,7 +18,7 @@ import {
   useRecommendedBy,
   useRecommendedContentDetails,
 } from '@watchclub/core/conversations/words';
-import {formatRelativeTime} from '@watchclub/core/l10n';
+import {formatTimeAgo} from '@watchclub/core/l10n';
 import {cn} from 'cn';
 import {ArrowLeftIcon, SendHorizontalIcon} from 'lucide-react';
 import {Fragment, type RefObject, useEffect, useRef, useState} from 'react';
@@ -208,7 +208,7 @@ function Hero({
             recommender={recommendation.author}
           />
           <span className="ml-related inline-flex items-center gap-tight align-middle text-xs text-subtle-foreground">
-            {formatRelativeTime(recommendation.posted_at, i18n.language)}
+            {formatTimeAgo(recommendation.posted_at, i18n.language)}
             {thread.isRecommendationNew && (
               <Badge variant="highlight" size="sm">
                 {t($ => $.core.conversations.new)}

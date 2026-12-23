@@ -6,7 +6,7 @@ import {
   deleteUserMutation,
   usersQuery,
 } from '@watchclub/core/accounts/users';
-import {formatRelativeTime} from '@watchclub/core/l10n';
+import {formatTimeAgo} from '@watchclub/core/l10n';
 import {EllipsisVerticalIcon, KeyRoundIcon, ShieldIcon, Trash2Icon} from 'lucide-react';
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -105,7 +105,7 @@ function UserRow({user}: {user: User}) {
         </div>
       </TableCell>
       <TableCell className="hidden text-muted-foreground @xl:table-cell">
-        {formatRelativeTime(user.member_since, i18n.language)}
+        {formatTimeAgo(user.member_since, i18n.language)}
       </TableCell>
       <TableCell className="text-end">
         <DropdownMenu>

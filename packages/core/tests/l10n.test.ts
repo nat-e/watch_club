@@ -1,5 +1,11 @@
 import {describe, expect, it} from 'vitest';
-import {createI18n, formatRelativeTime, languageLabel, negotiateLocale} from '../src/l10n';
+import {
+  createI18n,
+  formatRelativeTime,
+  formatTimeAgo,
+  languageLabel,
+  negotiateLocale,
+} from '../src/l10n';
 
 declare module 'i18next' {
   interface ResourceNamespaceMap {
@@ -48,6 +54,18 @@ describe('formatRelativeTime', () => {
   it('names the nearest days', () => {
     expect(formatRelativeTime('2026-11-19T12:00:00Z', 'en-US', now)).toBe('yesterday');
     expect(formatRelativeTime('2026-11-20T12:00:00Z', 'en-US', now)).toBe('now');
+  });
+});
+
+describe('formatTimeAgo', () => {
+  const now = Date.parse('2026-11-20T12:00:00Z');
+
+  it('says how long ago a moment was', () => {
+    expect(formatTimeAgo('2026-11-20T09:00:00Z', 'en-US', now)).toBe('3 hours ago');
+  });
+
+  it("is now for a moment ahead of the device's clock", () => {
+    expect(formatTimeAgo('2026-11-20T12:00:02Z', 'en-US', now)).toBe('now');
   });
 });
 

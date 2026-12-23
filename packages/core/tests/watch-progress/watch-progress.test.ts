@@ -5,7 +5,6 @@ import {
   QueryObserver,
 } from '@tanstack/react-query';
 import {
-  type ContentType,
   type ContinueWatchingItem,
   type CurrentUser,
   client,
@@ -25,7 +24,7 @@ import {
   hideMutation,
   markWatchedMutation,
   mediaWatchProgressQuery,
-  watcherCard,
+  watchersOfContent,
   watchersQuery,
 } from '../../src/watch-progress/watch-progress';
 
@@ -186,9 +185,9 @@ describe('markWatchedMutation', () => {
   });
 });
 
-describe('watcherCard', () => {
-  const Now = Date.parse('2026-12-23T12:00:00Z');
-  const AliceWatched: Watcher = {
+describe('watchersOfContent', () => {
+  const now = Date.parse('2026-12-23T12:00:00Z');
+  const aliceWatched: Watcher = {
     // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
     user: {id: ALICE.id, username: ALICE.username},
     is_watched: true,
@@ -196,39 +195,57 @@ describe('watcherCard', () => {
     // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
   };
   // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-  const ALICE_WATCHING: Watcher = {...AliceWatched, is_watched: false};
+  const aliceWatching: Watcher = {...aliceWatched, is_watched: false};
 
-  /** Returns how to write a card in the language. */
+  /** Returns how to word the section in the language. */
   function words(language: 'en-US' | 'fr-FR') {
     const i18n = createI18n(language, 'test', {'en-US': {}, 'fr-FR': {}});
-    return {t: i18n.getFixedT(language, 'core'), language, now: Now};
+    return {t: i18n.getFixedT(language, 'core'), language, now};
   }
 
   it('names the User "You", and the others by their Username', () => {
-    expect(watcherCard(AliceWatched, 'movie', ALICE.id, words('en-US'))).toEqual({
-      user: AliceWatched.user,
-      name: 'You',
-      badge: {isWatched: true, label: 'Watched'},
-      lastWatched: '2 days ago',
+    const name = (userId: string, language: 'en-US' | 'fr-FR') =>
+      watchersOfContent([aliceWatched], 'movie', userId, words(language)).watchers?.[0]?.name;
+
+    expect(name(ALICE.id, 'en-US')).toBe('You');
+    expect(name(ALICE.id, 'fr-FR')).toBe('Toi');
+    expect(name(BOB.id, 'en-US')).toBe('alice');
+  });
+
+  it('says who watched it, whether they finished it, and when', () => {
+    const {user} = aliceWatched;
+
+    expect(
+      watchersOfContent([aliceWatched, aliceWatching], 'tv_show', BOB.id, words('en-US')),
+    ).toEqual({
+      heading: 'Who watched it',
+      watchers: [
+        {
+          user,
+          name: 'alice',
+          badge: {isWatched: true, label: 'Watched'},
+          lastWatched: '2 days ago',
+        },
+        {
+          user,
+          name: 'alice',
+          badge: {isWatched: false, label: 'Watching'},
+          lastWatched: '2 days ago',
+        },
+      ],
     });
-    expect(watcherCard(AliceWatched, 'movie', ALICE.id, words('fr-FR')).name).toBe('Toi');
-    expect(watcherCard(AliceWatched, 'movie', BOB.id, words('en-US')).name).toBe('alice');
   });
 
-  it('says whether they finished it, or read it for a Book', () => {
-    const label = (watcher: Watcher, contentType: ContentType) =>
-      watcherCard(watcher, contentType, BOB.id, words('en-US')).badge.label;
+  it('is about reading for a Book', () => {
+    const section = watchersOfContent([aliceWatched], 'book', BOB.id, words('en-US'));
 
-    expect(label(AliceWatched, 'tv_show')).toBe('Watched');
-    expect(label(ALICE_WATCHING, 'tv_show')).toBe('Watching');
-    expect(label(AliceWatched, 'book')).toBe('Read');
+    expect(section.heading).toBe('Who read it');
+    expect(section.watchers?.[0]?.badge.label).toBe('Read');
   });
 
-  it('is "now" when the server\'s clock is ahead of the device\'s', () => {
-    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-    const ahead: Watcher = {...AliceWatched, last_watched_at: '2026-12-23T12:00:02Z'};
-
-    expect(watcherCard(ahead, 'movie', BOB.id, words('en-US')).lastWatched).toBe('now');
+  it('has no Watchers until they load, unlike a Content that nobody watched', () => {
+    expect(watchersOfContent(null, 'movie', BOB.id, words('en-US')).watchers).toBeNull();
+    expect(watchersOfContent([], 'movie', BOB.id, words('en-US')).watchers).toEqual([]);
   });
 });
 

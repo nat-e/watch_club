@@ -7,7 +7,7 @@ use sqlx::PgPool;
 use watch_club::{
     db::Pool,
     domain::{
-        accounts::users::{CurrentUser, UserId},
+        accounts::users::{self, CurrentUser, UserId},
         contents::{ContentId, ContentType, MediaId, MediaType},
         playback,
         watch_progress::{self, WatchedScope, continue_watching},
@@ -176,10 +176,7 @@ async fn stay_until_they_mark_it_as_not_watched_or_are_deleted(db: PgPool) {
     let once_old_and_hidden = list(&db, movie).await;
     mark(&db, &ada, movie, WatchedScope::All, false).await;
     let once_marked_as_not_watched = list(&db, movie).await;
-    sqlx::query!("DELETE FROM users WHERE id = $1", grace.id as UserId)
-        .execute(&db)
-        .await
-        .unwrap();
+    users::delete(&context, grace.id).await.unwrap();
     let once_deleted = list(&db, movie).await;
 
     assert_eq!(
