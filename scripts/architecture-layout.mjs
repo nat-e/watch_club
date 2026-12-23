@@ -32,6 +32,7 @@ const DOMAINS = [
   'watchProgress',
   'library',
   'playback',
+  'playbackSessions',
   'sources',
 ];
 
