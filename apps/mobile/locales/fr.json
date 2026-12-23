@@ -1,0 +1,5 @@
+{
+  "ios": {
+    "NSLocalNetworkUsageDescription": "On s'en sert pour lire des vidéos sur ta TV, et pour joindre WatchClub quand il tourne chez toi."
+  }
+}

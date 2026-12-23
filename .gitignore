@@ -15,6 +15,8 @@ dist/
 # Expo generates the native projects on prebuild
 /apps/mobile/android/
 /apps/mobile/ios/
+# Gradle builds the app's own native modules in their folder
+/apps/mobile/modules/*/android/build/
 /apps/mobile/.expo/
 /apps/mobile/expo-env.d.ts
 # The diagrams' layouts, which scripts/architecture-layout.mjs writes for the tasks that need them

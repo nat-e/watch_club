@@ -12,11 +12,15 @@
       "infoPlist": {
         "NSAppTransportSecurity": {
           "NSAllowsArbitraryLoads": true
-        }
+        },
+        "NSLocalNetworkUsageDescription": "We use it to play videos on your TV, and to reach WatchClub when it runs at your home."
       }
     },
     "android": {
       "package": "club.watch.app"
+    },
+    "locales": {
+      "fr": "./locales/fr.json"
     },
     "plugins": [
       "expo-router",

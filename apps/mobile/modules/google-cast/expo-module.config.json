@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["GoogleCastModule"]
+  },
+  "android": {
+    "modules": ["club.watch.googlecast.GoogleCastModule"]
+  }
+}
