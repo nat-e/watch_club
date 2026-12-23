@@ -54,3 +54,23 @@ test('Resume plays an Episode from where the User stopped, and saves how far the
   // It would save about 10 seconds if it played from the beginning
   await expect.poll(episode.resumeSeconds, {timeout: 60_000}).toBeGreaterThan(65);
 });
+
+test('Home shows what to continue as another device plays it, until the User hides it', async ({
+  signedIn: _,
+  button,
+  platform,
+  screen,
+}) => {
+  const resume =
+    platform === 'web' ? screen.getByRole('link', 'Resume S01E05') : button('Resume S01E05');
+
+  // The API stands for the other device, and Home is already open: nothing reloads it
+  await stopInEpisode(TV_SHOW_TMDB_ID, /* episodeNumber= */ 5, /* seconds= */ 60);
+  await expect(resume).toBeVisible();
+
+  await screen.getByRole('button', 'Hide BBS: The Documentary').tap();
+  await expect(resume).not.toBeVisible();
+
+  await stopInEpisode(TV_SHOW_TMDB_ID, /* episodeNumber= */ 5, /* seconds= */ 70);
+  await expect(resume).toBeVisible();
+});
