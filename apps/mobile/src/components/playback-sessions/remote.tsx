@@ -71,16 +71,16 @@ export function RemoteControl({
 /** The Remote's title: the TV's name, under whether it plays or is paused. */
 export function RemoteTitle() {
   const {t} = useTranslation('core');
-  const remote = useRemote(showError);
+  const {data: tv} = useQuery(tvPlaybackQuery);
   return (
     <View accessible accessibilityRole="header" className="items-center">
-      {remote && (
+      {tv && (
         <Text className="text-xs text-muted-foreground">
-          {remote.isPaused ? t($ => $.core.remote.pausedOn) : t($ => $.core.remote.playingOn)}
+          {tv.is_paused ? t($ => $.core.remote.pausedOn) : t($ => $.core.remote.playingOn)}
         </Text>
       )}
       <Text numberOfLines={1} className="text-base font-semibold text-foreground">
-        {remote?.tvName ?? t($ => $.core.remote.title)}
+        {tv?.tv_name ?? t($ => $.core.remote.title)}
       </Text>
     </View>
   );
