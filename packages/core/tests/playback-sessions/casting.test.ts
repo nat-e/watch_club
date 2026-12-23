@@ -119,6 +119,19 @@ describe('createCaster', () => {
     expect(onFailed).toHaveBeenCalledOnce();
   });
 
+  it('plays on the TV when a phone paused the video as it locked', async () => {
+    connect.mockImplementation(async () => {
+      playerShows({isPaused: true});
+      return tv;
+    });
+
+    await caster.cast(STREAM, player);
+    expect(received.map(cast => cast.is_paused)).toEqual([false]);
+
+    caster.cancel();
+    expect(player.play).toHaveBeenCalledOnce();
+  });
+
   it('leaves the TV alone once it took over, which closes the Player', async () => {
     await caster.cast(STREAM, player);
 

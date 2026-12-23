@@ -96,6 +96,8 @@ export function createCaster(sender: CastSender, {onConnecting, onFailed}: Caste
 
     const pick = Symbol('pick');
     currentPick = pick;
+    // Before the list opens: a phone that locks meanwhile pauses the video, which the User didn't
+    const {isPaused} = player.snapshot();
     let tv: TvLink | null = null;
     let hasFailed = false;
     try {
@@ -115,12 +117,12 @@ export function createCaster(sender: CastSender, {onConnecting, onFailed}: Caste
       return;
     }
 
-    const shown = player.snapshot();
+    const shown = {...player.snapshot(), isPaused};
     player.pause();
     const thisHandOver: HandOver = {
       tv,
       resumePlayer: () => {
-        if (!shown.isPaused) {
+        if (!isPaused) {
           player.play();
         }
       },
