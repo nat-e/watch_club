@@ -21,7 +21,7 @@ export function TvBar() {
   const remote = useRemote(message => {
     toast.error(message);
   });
-  if (remote === null) {
+  if (!remote) {
     return null;
   }
 

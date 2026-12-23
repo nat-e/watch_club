@@ -37,10 +37,8 @@ export function RemoteControl({
 }) {
   const {t} = useTranslation('core');
   const remote = useRemote(showError);
-  // What's cached can be old, as right after a cast
-  const {isFetching} = useQuery(tvPlaybackQuery);
 
-  if (remote === null && isFetching) {
+  if (remote === undefined) {
     return (
       <View className="flex-1 items-center justify-center">
         <ActivityIndicator accessibilityLabel={t($ => $.core.contents.loading)} />

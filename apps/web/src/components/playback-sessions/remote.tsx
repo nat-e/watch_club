@@ -68,7 +68,7 @@ export function RemoteControl({
           </h1>
         </div>
       </header>
-      {remote === null ? (
+      {!remote ? (
         <NothingPlaying />
       ) : (
         <div className="@container">
