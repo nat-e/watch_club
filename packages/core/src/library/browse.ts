@@ -63,12 +63,17 @@ export interface BrowseQuery {
   sort: LibrarySort;
 }
 
-/** The filters that are off */
-const NO_FILTERS = {
+/** The filters whose choices depend on the Content Type, all off */
+const NO_CONTENT_TYPE_FILTERS = {
   genres: [],
   decades: [],
   originalLanguages: [],
   minRating: null,
+} as const satisfies Partial<BrowseQuery>;
+
+/** Every filter, all off */
+const NO_FILTERS = {
+  ...NO_CONTENT_TYPE_FILTERS,
   notWatched: false,
   recommended: false,
 } as const satisfies Partial<BrowseQuery>;
@@ -279,13 +284,7 @@ export async function reloadLibrary(queryClient: QueryClient): Promise<void> {
  * and Recommended by friends stay on, as each Content Type has its own choices of the others.
  */
 export function changeContentType(query: BrowseQuery, contentType: ContentType): BrowseQuery {
-  return {
-    ...query,
-    ...NO_FILTERS,
-    notWatched: query.notWatched,
-    recommended: query.recommended,
-    contentType,
-  };
+  return {...query, ...NO_CONTENT_TYPE_FILTERS, contentType};
 }
 
 /** Returns the query without its filters, with the same Content Type and sort. */

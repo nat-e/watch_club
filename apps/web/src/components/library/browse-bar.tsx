@@ -109,7 +109,8 @@ export function BrowseBar({
               })}
             </RadioGroup>
           </ScrollRow>
-          <Divider />
+          {/* The dividers hide once the filters wrap, as they could start or end a line */}
+          <Divider className="@max-4xl:hidden" />
           <Toggle
             ref={focusAfterClearing}
             variant="chip"
@@ -146,7 +147,7 @@ export function BrowseBar({
           )}
           {hasMore && (
             <>
-              <Divider />
+              <Divider className="@max-4xl:hidden" />
               <Button
                 variant="secondary"
                 size="sm"
@@ -187,12 +188,9 @@ export function BrowseBar({
   );
 }
 
-/**
- * A line between groups of chips, while they're all on one line: once the filters go under the
- * Content Types, it could start or end a line.
- */
-function Divider() {
-  return <span aria-hidden="true" className="h-6 w-px bg-border @max-4xl:hidden" />;
+/** A line between groups of chips. */
+function Divider({className}: {className?: string}) {
+  return <span aria-hidden="true" className={cn('h-6 w-px bg-border', className)} />;
 }
 
 /** The menu of the orders Browse shows the Library in: its button shows its icon only on phones. */

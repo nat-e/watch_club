@@ -553,7 +553,7 @@ pub async fn add_media_to_library(db: &Pool, media_id: MediaId) {
 
 /// Has the sender recommend the Content to the recipients, with this text, and returns the
 /// Conversation it starts.
-pub async fn recommend(
+pub async fn recommend_content(
     db: &Pool,
     sender: &CurrentUser,
     content_id: ContentId,

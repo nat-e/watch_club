@@ -161,8 +161,8 @@ async fn keeps_only_what_was_recommended_to_the_signed_in_user_when_asked(db: Pg
     let grace = support::create_user(&db, "grace").await;
     let adelie = add_movie(&db, "9000001", "Adélie", "comedy").await;
     let brambles = add_movie(&db, "9000006", "Brambles", "drama").await;
-    support::recommend(&db, &grace, adelie, &[&ada], None).await;
-    support::recommend(&db, &ada, brambles, &[&grace], None).await;
+    support::recommend_content(&db, &grace, adelie, &[&ada], None).await;
+    support::recommend_content(&db, &ada, brambles, &[&grace], None).await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&ada).await;
 

@@ -160,8 +160,9 @@ pub async fn browse(
                 )
                 AND (
                     $11::uuid IS NULL
-                    OR c.id IN (
-                        SELECT r.content_id FROM recommended_contents r WHERE r.user_id = $11
+                    OR EXISTS (
+                        SELECT FROM recommended_contents r
+                        WHERE r.user_id = $11 AND r.content_id = c.id
                     )
                 )
         ),

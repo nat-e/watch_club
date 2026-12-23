@@ -107,7 +107,8 @@ mod recommend_content {
         let content_id = create_adelie(&db).await;
 
         let conversation_id =
-            support::recommend(&db, &ada, content_id, &[&remy], Some(" You'll love it ")).await;
+            support::recommend_content(&db, &ada, content_id, &[&remy], Some(" You'll love it "))
+                .await;
 
         let conversation = open(&db, &remy, conversation_id).await;
         assert_eq!(conversation.content.id, content_id);
@@ -132,7 +133,8 @@ mod recommend_content {
         let remy = support::create_user(&db, "remy").await;
         let content_id = create_adelie(&db).await;
 
-        let conversation_id = support::recommend(&db, &ada, content_id, &[&remy], None).await;
+        let conversation_id =
+            support::recommend_content(&db, &ada, content_id, &[&remy], None).await;
 
         let conversation = open(&db, &remy, conversation_id).await;
         assert_eq!(conversation.messages[0].text, None);
@@ -146,7 +148,7 @@ mod recommend_content {
         let content_id = create_adelie(&db).await;
 
         let conversation_id =
-            support::recommend(&db, &ada, content_id, &[&remy, &ada, &remy], None).await;
+            support::recommend_content(&db, &ada, content_id, &[&remy, &ada, &remy], None).await;
 
         let conversation = open(&db, &ada, conversation_id).await;
         assert_eq!(
@@ -162,8 +164,8 @@ mod recommend_content {
         let remy = support::create_user(&db, "remy").await;
         let content_id = create_adelie(&db).await;
 
-        support::recommend(&db, &ada, content_id, &[&remy], None).await;
-        support::recommend(&db, &ada, content_id, &[&remy], None).await;
+        support::recommend_content(&db, &ada, content_id, &[&remy], None).await;
+        support::recommend_content(&db, &ada, content_id, &[&remy], None).await;
 
         assert_eq!(inbox(&db, &remy).await.len(), 2);
     }
@@ -282,7 +284,7 @@ mod inbox {
         let content_id = create_adelie(&db).await;
 
         let conversation_id =
-            support::recommend(&db, &ada, content_id, &[&remy], Some("Watch it")).await;
+            support::recommend_content(&db, &ada, content_id, &[&remy], Some("Watch it")).await;
 
         let remy_inbox = inbox(&db, &remy).await;
         assert_eq!(remy_inbox.len(), 1);
@@ -300,8 +302,8 @@ mod inbox {
         let ada = support::create_user(&db, "ada").await;
         let remy = support::create_user(&db, "remy").await;
         let content_id = create_adelie(&db).await;
-        let first = support::recommend(&db, &ada, content_id, &[&remy], None).await;
-        let second = support::recommend(&db, &ada, content_id, &[&remy], None).await;
+        let first = support::recommend_content(&db, &ada, content_id, &[&remy], None).await;
+        let second = support::recommend_content(&db, &ada, content_id, &[&remy], None).await;
 
         post(&db, &remy, first, "Loved it").await;
 
@@ -323,7 +325,8 @@ mod inbox {
         let ada = support::create_user(&db, "ada").await;
         let remy = support::create_user(&db, "remy").await;
         let content_id = create_adelie(&db).await;
-        let conversation_id = support::recommend(&db, &ada, content_id, &[&remy], None).await;
+        let conversation_id =
+            support::recommend_content(&db, &ada, content_id, &[&remy], None).await;
 
         post(&db, &ada, conversation_id, "Seriously").await;
 
@@ -341,7 +344,8 @@ mod get {
         let ada = support::create_user(&db, "ada").await;
         let remy = support::create_user(&db, "remy").await;
         let content_id = create_adelie(&db).await;
-        let conversation_id = support::recommend(&db, &ada, content_id, &[&remy], None).await;
+        let conversation_id =
+            support::recommend_content(&db, &ada, content_id, &[&remy], None).await;
 
         post(&db, &remy, conversation_id, "One").await;
         post(&db, &ada, conversation_id, "Two").await;
@@ -371,7 +375,8 @@ mod get {
         let remy = support::create_user(&db, "remy").await;
         let zoe = support::create_user(&db, "zoe").await;
         let content_id = create_adelie(&db).await;
-        let conversation_id = support::recommend(&db, &ada, content_id, &[&remy], None).await;
+        let conversation_id =
+            support::recommend_content(&db, &ada, content_id, &[&remy], None).await;
         let recommendation_id = open(&db, &ada, conversation_id).await.messages[0].id;
 
         let opened = conversations::get(&db, zoe.id, conversation_id, Locale::EnUs).await;
@@ -407,7 +412,8 @@ mod read_marker {
         let remy = support::create_user(&db, "remy").await;
         let content_id = create_adelie(&db).await;
 
-        let conversation_id = support::recommend(&db, &ada, content_id, &[&remy], None).await;
+        let conversation_id =
+            support::recommend_content(&db, &ada, content_id, &[&remy], None).await;
 
         let conversation = open(&db, &ada, conversation_id).await;
         assert_eq!(conversation.read_up_to, Some(conversation.messages[0].id));
@@ -419,7 +425,8 @@ mod read_marker {
         let ada = support::create_user(&db, "ada").await;
         let remy = support::create_user(&db, "remy").await;
         let content_id = create_adelie(&db).await;
-        let conversation_id = support::recommend(&db, &ada, content_id, &[&remy], None).await;
+        let conversation_id =
+            support::recommend_content(&db, &ada, content_id, &[&remy], None).await;
         let recommendation_id = open(&db, &remy, conversation_id).await.messages[0].id;
 
         mark_read(&db, &remy, conversation_id, recommendation_id).await;
@@ -437,7 +444,8 @@ mod read_marker {
         let ada = support::create_user(&db, "ada").await;
         let remy = support::create_user(&db, "remy").await;
         let content_id = create_adelie(&db).await;
-        let conversation_id = support::recommend(&db, &ada, content_id, &[&remy], None).await;
+        let conversation_id =
+            support::recommend_content(&db, &ada, content_id, &[&remy], None).await;
         let recommendation_id = open(&db, &remy, conversation_id).await.messages[0].id;
         let reply_id = post(&db, &ada, conversation_id, "Seriously").await;
 
@@ -456,8 +464,8 @@ mod read_marker {
         let ada = support::create_user(&db, "ada").await;
         let remy = support::create_user(&db, "remy").await;
         let content_id = create_adelie(&db).await;
-        let first = support::recommend(&db, &ada, content_id, &[&remy], None).await;
-        let second = support::recommend(&db, &ada, content_id, &[&remy], None).await;
+        let first = support::recommend_content(&db, &ada, content_id, &[&remy], None).await;
+        let second = support::recommend_content(&db, &ada, content_id, &[&remy], None).await;
         let other_message_id = open(&db, &remy, second).await.messages[0].id;
 
         mark_read(&db, &remy, first, other_message_id).await;
@@ -471,7 +479,8 @@ mod read_marker {
         let ada = support::create_user(&db, "ada").await;
         let remy = support::create_user(&db, "remy").await;
         let content_id = create_adelie(&db).await;
-        let conversation_id = support::recommend(&db, &ada, content_id, &[&remy], None).await;
+        let conversation_id =
+            support::recommend_content(&db, &ada, content_id, &[&remy], None).await;
 
         let reply_id = post(&db, &remy, conversation_id, "On it").await;
 
@@ -495,7 +504,8 @@ mod deletions {
         let zoe = support::create_user(&db, "zoe").await;
         let content_id = create_adelie(&db).await;
         let conversation_id =
-            support::recommend(&db, &ada, content_id, &[&remy, &zoe], Some("Watch it")).await;
+            support::recommend_content(&db, &ada, content_id, &[&remy, &zoe], Some("Watch it"))
+                .await;
 
         users::delete(&support::app_context(&db).await, ada.id)
             .await
@@ -517,7 +527,8 @@ mod deletions {
         let ada = support::create_user(&db, "ada").await;
         let remy = support::create_user(&db, "remy").await;
         let content_id = create_adelie(&db).await;
-        let conversation_id = support::recommend(&db, &ada, content_id, &[&remy], None).await;
+        let conversation_id =
+            support::recommend_content(&db, &ada, content_id, &[&remy], None).await;
         let recommendation_id = open(&db, &remy, conversation_id).await.messages[0].id;
         mark_read(&db, &remy, conversation_id, recommendation_id).await;
 

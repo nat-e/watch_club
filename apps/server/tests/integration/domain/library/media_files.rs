@@ -13,7 +13,7 @@ use watch_club::{
         accounts::preferences::Locale,
         contents::{ContentId, ContentType, MediaId, MediaType},
         library::{
-            self, BrowseQuery, LibrarySort,
+            LibrarySort,
             media_files::{
                 self, HeldPart, MatchByHandError, MediaFileId, MediaFilePage, MediaFileQuery,
                 MediaFileSort, RemoveMediaFileError, SortDirection,
@@ -26,6 +26,7 @@ use watch_club::{
 };
 use watch_club_test_macros::database_test;
 
+use super::{query, titles};
 use crate::support;
 
 /// Returns the Media Browser's query of every Media File, the latest added first.
@@ -573,25 +574,8 @@ mod match_by_hand {
             .unwrap();
 
         assert_eq!(held(&db, media_file_id).await, [(brambles, 1)]);
-        let browse = BrowseQuery {
-            content_type: ContentType::Movie,
-            genres: Vec::new(),
-            decades: Vec::new(),
-            original_languages: Vec::new(),
-            min_rating: None,
-            not_watched_by: None,
-            recommended_to: None,
-            sort: LibrarySort::Title,
-        };
-        let library = library::browse(&db, &browse, None, Locale::EnUs)
-            .await
-            .unwrap();
-        let titles: Vec<&str> = library
-            .contents
-            .iter()
-            .map(|content| content.title.as_str())
-            .collect();
-        assert_eq!(titles, ["Brambles"]);
+        let movies = query(ContentType::Movie, LibrarySort::Title);
+        assert_eq!(titles(&db, &movies).await, ["Brambles"]);
     }
 
     #[database_test]

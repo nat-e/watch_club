@@ -10,12 +10,12 @@ use watch_club::{
         contents::{ContentId, ContentType, Genre, MediaId, MediaType},
         library::{BrowseQuery, LibrarySort},
         playback,
-        watch_progress::{self, WatchedScope},
+        watch_progress::WatchedScope,
     },
 };
 use watch_club_test_macros::database_test;
 
-use super::{Facts, NO_FACTS, add, add_movie, page, query, titles, titles_of};
+use super::{Facts, NO_FACTS, add, add_movie, mark_watched, page, query, titles, titles_of};
 use crate::support;
 
 /// Returns Browse's query of what the User hasn't Watched of the Content Type, from A to Z.
@@ -24,14 +24,6 @@ fn not_watched_by(user: &CurrentUser, content_type: ContentType) -> BrowseQuery 
         not_watched_by: Some(user.id),
         ..query(content_type, LibrarySort::Title)
     }
-}
-
-/// Marks what the scope names in the Content as watched by the User.
-async fn mark_watched(db: &Pool, user: &CurrentUser, content_id: ContentId, scope: WatchedScope) {
-    let context = support::app_context(db).await;
-    watch_progress::mark(&context, user.id, content_id, scope, true)
-        .await
-        .unwrap();
 }
 
 /// Plays half of the Movie, from a new video of it.
