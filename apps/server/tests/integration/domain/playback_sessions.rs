@@ -94,7 +94,7 @@ async fn only_the_last_player_that_plays_saves_the_position(db: PgPool) {
         panic!("it plays on a TV");
     };
     assert_eq!(
-        on_the_laptop.start.unwrap().position,
+        on_the_laptop.media_to_play.start.unwrap().position,
         Duration::from_secs(60)
     );
     assert!(

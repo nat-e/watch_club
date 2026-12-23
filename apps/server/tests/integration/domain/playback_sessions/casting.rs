@@ -194,6 +194,30 @@ async fn starts_on_the_preferred_tracks_when_the_player_doesnt_know_its_own(db: 
 }
 
 #[database_test]
+async fn starts_on_the_preferred_audio_when_the_file_lacks_the_players(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let cast = Cast::new(&db).await;
+    let choices = cast.choices().await;
+    // A Text Track is no Audio Track
+    let tracks = PlayingTracks {
+        audio_track_id: Some(choices.text_tracks[0].id),
+        text_track_id: None,
+    };
+
+    let ticket = cast
+        .prepare(PlayerSnapshot {
+            tracks: Some(tracks),
+            ..cast.snapshot()
+        })
+        .await
+        .unwrap();
+    let mut tv = cast.open(&ticket).await.unwrap();
+    let state = next_state(&mut tv).await;
+
+    assert_eq!(state.audio_track_id, Some(choices.audio_tracks[0].id));
+}
+
+#[database_test]
 async fn refuses_to_cast_what_the_player_doesnt_play(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let cast = Cast::new(&db).await;

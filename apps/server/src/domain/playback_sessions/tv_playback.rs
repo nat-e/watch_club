@@ -1,6 +1,7 @@
 //! What a TV plays: how the Remote and the TV show it, and how the server has it play something
 //! else.
 
+use anyhow::Context;
 use serde::Serialize;
 use utoipa::ToSchema;
 
@@ -132,7 +133,8 @@ pub(super) async fn start(
         &user.preferences,
         last_of_content,
     )
-    .await?;
+    .await?
+    .context("the Media File to play on a TV is gone")?;
 
     store::start_media_file(db, user.id, tv, ended_media_file_id, media_file, tracks).await
 }

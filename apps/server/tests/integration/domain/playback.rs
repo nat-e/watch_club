@@ -124,7 +124,7 @@ async fn resumes_a_movie_where_its_user_stopped_and_nobody_else(db: PgPool) {
     assert_eq!(for_ada.percent, Some(25));
     assert!(for_ada.next_media.unwrap().can_resume);
     assert_eq!(
-        open(&db, &ada, media_id).await.start,
+        open(&db, &ada, media_id).await.media_to_play.start,
         Some(PlaybackStart {
             media_file_id,
             position: minutes(30),
@@ -134,7 +134,7 @@ async fn resumes_a_movie_where_its_user_stopped_and_nobody_else(db: PgPool) {
         progress(&db, &grace, movie).await.status,
         WatchStatus::NotStarted
     );
-    assert_eq!(open(&db, &grace, media_id).await.start, None);
+    assert_eq!(open(&db, &grace, media_id).await.media_to_play.start, None);
 }
 
 #[database_test]
@@ -149,7 +149,7 @@ async fn watches_a_movie_from_90_percent_then_keeps_it_watched_when_replayed(db:
     let before = progress(&db, &ada, movie).await;
     play(&context, &ada, media_file_id, minutes(108)).await;
     let finished = progress(&db, &ada, movie).await;
-    let finished_start = open(&db, &ada, media_id).await.start;
+    let finished_start = open(&db, &ada, media_id).await.media_to_play.start;
     play(&context, &ada, media_file_id, minutes(5)).await;
     let replayed = progress(&db, &ada, movie).await;
     mark(&context, &ada, movie, true).await;
@@ -187,7 +187,7 @@ async fn resumes_a_sports_event_in_its_second_file(db: PgPool) {
 
     // The end of the first file is where the second one starts, not 90% of the Sports Event
     play(&context, &ada, media_files[0], minutes(120)).await;
-    let after_the_first = open(&db, &ada, media_id).await.start;
+    let after_the_first = open(&db, &ada, media_id).await.media_to_play.start;
     play(&context, &ada, media_files[1], minutes(60)).await;
     let in_the_second = open(&db, &ada, media_id).await;
 
@@ -198,8 +198,8 @@ async fn resumes_a_sports_event_in_its_second_file(db: PgPool) {
         })
     };
     assert_eq!(after_the_first, start(Duration::ZERO));
-    assert_eq!(in_the_second.start, start(minutes(60)));
-    assert_eq!(in_the_second.media_files.len(), 2);
+    assert_eq!(in_the_second.media_to_play.start, start(minutes(60)));
+    assert_eq!(in_the_second.media_to_play.media_files.len(), 2);
     assert_eq!(progress(&db, &ada, event).await.percent, Some(75));
 }
 
@@ -280,7 +280,8 @@ async fn keeps_playing_the_copy_last_played_even_once_watched(db: PgPool) {
     let ada = support::create_user(&db, "ada").await;
     let (movie, media_id, oldest) = create_movie(&db).await;
     let other_copy = add_video(&db, MediaType::Movie, &[media_id]).await;
-    let file_playing = async || open(&db, &ada, media_id).await.media_files[0].media_file_id;
+    let file_playing =
+        async || open(&db, &ada, media_id).await.media_to_play.media_files[0].media_file_id;
 
     assert_eq!(file_playing().await, oldest);
     play(&context, &ada, other_copy, minutes(30)).await;
@@ -311,7 +312,7 @@ async fn keeps_the_position_when_another_copy_replaces_the_file(db: PgPool) {
     let new_copy = add_video(&db, MediaType::Movie, &[media_id]).await;
 
     assert_eq!(
-        open(&db, &ada, media_id).await.start,
+        open(&db, &ada, media_id).await.media_to_play.start,
         Some(PlaybackStart {
             media_file_id: new_copy,
             position: minutes(30),

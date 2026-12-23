@@ -65,7 +65,8 @@ pub enum PrepareCastError {
 /// Returns the ticket that lets a TV of this name go on with what the Player shows. The Player keeps
 /// the User's Playback Session until the TV connects, so a cast that fails changes nothing.
 ///
-/// A track or a Quality that the TV isn't offered is left out.
+/// The User's Preferred Audio Track replaces one that the TV isn't offered. Subtitles or a Quality it
+/// isn't offered are left out.
 #[tracing::instrument(
     skip_all,
     fields(media.id = %shown.media_id, media_file.id = %shown.media_file_id),
@@ -103,12 +104,13 @@ pub async fn prepare_cast(
         Some(shown) => PlayingTracks {
             audio_track_id: shown
                 .audio_track_id
-                .filter(|&track_id| choices.has_audio_track(track_id)),
+                .filter(|&track_id| choices.has_audio_track(track_id))
+                .or(choices.preferred_tracks.audio_track_id),
             text_track_id: shown
                 .text_track_id
                 .filter(|&track_id| choices.has_text_track(track_id)),
         },
-        None => playback::choose_tracks(db, media_file_id, &user.preferences, None).await?,
+        None => choices.preferred_tracks,
     };
 
     observability::cast_stepped(CastStep::Started);

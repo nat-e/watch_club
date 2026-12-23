@@ -3,8 +3,11 @@
 
 use std::time::Duration;
 
+use anyhow::Context;
+
 use super::{
-    GetPlaybackError, Playback, PlaybackContent, PlaybackMedia, PlaybackPart, read_playback,
+    GetPlaybackError, MediaToPlay, PlaybackContent, PlaybackMedia, PlaybackPart,
+    read_media_to_play, read_playback, store,
 };
 use crate::{
     db::Pool,
@@ -12,6 +15,7 @@ use crate::{
         accounts::{preferences::Locale, users::UserId},
         contents::{Image, MediaId},
         library::media_files::MediaFileId,
+        watch_progress,
     },
 };
 
@@ -31,7 +35,7 @@ pub struct MediaFileToPlay {
     pub start: Duration,
 }
 
-impl Playback {
+impl MediaToPlay {
     /// Returns the Media File that the User starts with: the one they stopped in, else the first.
     pub fn first_to_play(&self) -> MediaFileToPlay {
         let index = self
@@ -74,6 +78,9 @@ impl Playback {
 }
 
 /// Returns the Media File as it plays for the Media, or None when it holds none of its Parts.
+///
+/// Each app of a User on a TV reads it at every report, so it leaves out what `get_playback` reads
+/// of the TV Show Episodes around.
 #[tracing::instrument(skip_all, fields(media.id = %media_id, media_file.id = %media_file_id))]
 pub async fn get_media_file_to_play(
     db: &Pool,
@@ -82,14 +89,30 @@ pub async fn get_media_file_to_play(
     media_file_id: MediaFileId,
     locale: Locale,
 ) -> anyhow::Result<Option<MediaFileToPlay>> {
-    let playback = read_playback(db, user_id, media_id, Some(media_file_id), locale).await;
-    match playback {
-        Ok(playback) => Ok(playback
-            .index_of(media_file_id)
-            .map(|index| playback.media_file_to_play(index))),
-        Err(GetPlaybackError::NotInLibrary) => Ok(None),
-        Err(GetPlaybackError::Internal(error)) => Err(error),
-    }
+    let last_played = watch_progress::last_played(db, user_id, media_id).await?;
+
+    let mut snapshot = store::begin_snapshot(db).await?;
+    let read = read_media_to_play(
+        &mut snapshot,
+        media_id,
+        Some(media_file_id),
+        last_played,
+        locale,
+    )
+    .await;
+    let media_to_play = match read {
+        Ok(media_to_play) => media_to_play,
+        Err(GetPlaybackError::NotInLibrary) => return Ok(None),
+        Err(GetPlaybackError::Internal(error)) => return Err(error),
+    };
+    snapshot
+        .commit()
+        .await
+        .context("failed to end the snapshot of what a TV plays")?;
+
+    Ok(media_to_play
+        .index_of(media_file_id)
+        .map(|index| media_to_play.media_file_to_play(index)))
 }
 
 /// Returns the Media Files that play after this one, up to `limit`, as the Player would play them:
@@ -118,17 +141,18 @@ pub async fn list_next_media_files(
                 Err(GetPlaybackError::NotInLibrary) => break,
                 Err(GetPlaybackError::Internal(error)) => return Err(error),
             };
+        let media_to_play = &playback.media_to_play;
 
         let first_index = match playing_media_file_id {
-            Some(playing) => match playback.index_of(playing) {
+            Some(playing) => match media_to_play.index_of(playing) {
                 Some(index) => index + 1,
                 // It no longer holds the Media, so nothing follows it
                 None => break,
             },
             None => 0,
         };
-        let following = first_index..playback.media_files.len();
-        next_media_files.extend(following.map(|index| playback.media_file_to_play(index)));
+        let following = first_index..media_to_play.media_files.len();
+        next_media_files.extend(following.map(|index| media_to_play.media_file_to_play(index)));
 
         media_to_read = playback
             .next_episode

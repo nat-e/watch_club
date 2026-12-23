@@ -43,10 +43,13 @@ pub use self::{
     streams::Streams,
     tracks::PlayingTracks,
 };
-use self::{store::HeldPart, stream_path::SegmentFormat};
+use self::{
+    store::HeldPart,
+    stream_path::{QualityName, SegmentFormat},
+};
 use crate::{
     AppContext,
-    db::Pool,
+    db::{Pool, Transaction},
     domain::{
         accounts::{
             preferences::{Locale, UserPreferences},
@@ -62,9 +65,20 @@ use crate::{
 /// length can fall a few seconds short of the file's, and its last report comes before its end.
 const FILE_END: Duration = Duration::from_secs(10);
 
-/// What the Player plays for a Media: its Media Files in order, and the TV Show Episodes around it.
+/// What the Player plays for a Media, and the TV Show Episodes around it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Playback {
+    pub media_to_play: MediaToPlay,
+    /// The TV Show Episode in the Library before it, which Previous goes to
+    pub previous_episode: Option<PlaybackEpisode>,
+    /// The next TV Show Episode, released or in the Library, that its Media Files don't hold, which
+    /// Next and the end of its last Media File go to
+    pub next_episode: Option<PlaybackEpisode>,
+}
+
+/// A Media with the Media Files it plays from, and where the User stopped in them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MediaToPlay {
     pub content: PlaybackContent,
     pub media: PlaybackMedia,
     /// The Media's picture, else its Content's backdrop
@@ -73,11 +87,6 @@ pub struct Playback {
     pub media_files: Vec<PlaybackMediaFile>,
     /// Where the User stopped, or None to play it from its beginning
     pub start: Option<PlaybackStart>,
-    /// The TV Show Episode in the Library before it, which Previous goes to
-    pub previous_episode: Option<PlaybackEpisode>,
-    /// The next TV Show Episode, released or in the Library, that its Media Files don't hold, which
-    /// Next and the end of its last Media File go to
-    pub next_episode: Option<PlaybackEpisode>,
 }
 
 /// The Content of the Media being played, with its texts in the User's Locale.
@@ -245,20 +254,18 @@ async fn read_playback(
     let last_played = watch_progress::last_played(db, user_id, media_id).await?;
 
     let mut snapshot = store::begin_snapshot(db).await?;
-
-    let media = store::read_media(&mut snapshot, media_id, locale)
-        .await?
-        .ok_or(GetPlaybackError::NotInLibrary)?;
-    let held_parts = store::read_held_parts(&mut snapshot, media_id).await?;
-    let last_media_file_id = last_played.and_then(|last_played| last_played.media_file_id);
-    let media_files =
-        media_files_to_play(&held_parts, playing_media_file_id.or(last_media_file_id));
-    if media_files.is_empty() {
-        return Err(GetPlaybackError::NotInLibrary);
-    }
+    let media_to_play = read_media_to_play(
+        &mut snapshot,
+        media_id,
+        playing_media_file_id,
+        last_played,
+        locale,
+    )
+    .await?;
 
     // The Episodes the Player moves to, which depend on what the files playing already hold
-    let media_file_ids_playing: Vec<MediaFileId> = media_files
+    let media_file_ids_playing: Vec<MediaFileId> = media_to_play
+        .media_files
         .iter()
         .map(|media_file| media_file.media_file_id)
         .collect();
@@ -270,8 +277,35 @@ async fn read_playback(
         .await
         .context("failed to end the snapshot of what the Player plays")?;
 
-    let start = last_played.and_then(|last_played| start_to_resume(&media_files, last_played));
     Ok(Playback {
+        media_to_play,
+        previous_episode: episodes_around.previous,
+        next_episode: episodes_around.next,
+    })
+}
+
+/// Reads what the Media plays: from the Media File it already plays from, if any, else from the one
+/// the User last played.
+async fn read_media_to_play(
+    transaction: &mut Transaction,
+    media_id: MediaId,
+    playing_media_file_id: Option<MediaFileId>,
+    last_played: Option<LastPlayed>,
+    locale: Locale,
+) -> Result<MediaToPlay, GetPlaybackError> {
+    let media = store::read_media(transaction, media_id, locale)
+        .await?
+        .ok_or(GetPlaybackError::NotInLibrary)?;
+    let held_parts = store::read_held_parts(transaction, media_id).await?;
+    let last_media_file_id = last_played.and_then(|last_played| last_played.media_file_id);
+    let media_files =
+        media_files_to_play(&held_parts, playing_media_file_id.or(last_media_file_id));
+    if media_files.is_empty() {
+        return Err(GetPlaybackError::NotInLibrary);
+    }
+
+    let start = last_played.and_then(|last_played| start_to_resume(&media_files, last_played));
+    Ok(MediaToPlay {
         content: PlaybackContent {
             id: media.content_id,
             external_content_id: media.external_content_id,
@@ -286,8 +320,6 @@ async fn read_playback(
         image: media.image,
         media_files,
         start,
-        previous_episode: episodes_around.previous,
-        next_episode: episodes_around.next,
     })
 }
 
@@ -345,10 +377,11 @@ pub async fn get_master_playlist(
     let qualities = match target {
         StreamTarget::Player => qualities::qualities(&video),
         StreamTarget::Tv { quality_name } => {
+            let picked_name = quality_name.and_then(QualityName::parse);
             let offered = qualities::qualities_for_tv(&video);
             let picked = offered
                 .iter()
-                .find(|quality| Some(quality.name.to_string().as_str()) == quality_name);
+                .find(|quality| Some(quality.name) == picked_name);
             match picked {
                 Some(picked) => vec![picked.clone()],
                 None => offered,

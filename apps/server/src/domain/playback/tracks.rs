@@ -33,6 +33,8 @@ pub(super) struct PlayerTracks {
     pub(super) audio: Vec<PlayerTrack>,
     /// Its Text Track Choices, by name
     pub(super) subtitles: Vec<PlayerTrack>,
+    /// The ones the Media File starts with, which are marked as the defaults too
+    pub(super) preferred: PlayingTracks,
 }
 
 /// A track one of the Player's menus offers, as the master playlist lists it.
@@ -88,7 +90,11 @@ pub(super) fn player_tracks(video: &SavedVideo, preferences: &UserPreferences) -
     subtitles.sort_by(|track, other| track.name.cmp(&other.name));
     number_repeated_names(&mut subtitles);
 
-    PlayerTracks { audio, subtitles }
+    PlayerTracks {
+        audio,
+        subtitles,
+        preferred,
+    }
 }
 
 /// Numbers the tracks of a menu that share a name, such as "English" then "English 2". HLS asks for

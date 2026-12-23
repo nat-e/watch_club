@@ -1,7 +1,6 @@
 //! The tracks and Qualities that a TV offers of a Media File, and the tracks the server starts it
 //! with. A Player reads both in its master playlist, while the server chooses for a TV.
 
-use anyhow::Context;
 use serde::Serialize;
 use utoipa::ToSchema;
 
@@ -26,6 +25,8 @@ use crate::{
 pub struct StreamChoices {
     pub audio_tracks: Vec<TrackChoice>,
     pub text_tracks: Vec<TrackChoice>,
+    /// The User's Preferred Audio Track and Preferred Text Track among them
+    pub preferred_tracks: PlayingTracks,
     /// The best first
     pub qualities: Vec<QualityChoice>,
 }
@@ -100,6 +101,7 @@ pub async fn get_stream_choices(
             .into_iter()
             .map(TrackChoice::from)
             .collect(),
+        preferred_tracks: tracks.preferred,
         qualities: qualities
             .into_iter()
             .map(|quality| QualityChoice {
@@ -111,25 +113,28 @@ pub async fn get_stream_choices(
 }
 
 /// Returns the tracks the Media File starts with: the User's preferred ones or, after another Media
-/// File of the same Content, those in the languages it played.
+/// File of the same Content, those in the languages it played. None when there's no such video.
 #[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
 pub async fn choose_tracks(
     db: &Pool,
     media_file_id: MediaFileId,
     preferences: &UserPreferences,
     last_of_content: Option<LastPlaying>,
-) -> anyhow::Result<PlayingTracks> {
-    let video = media_files::get_video(db, media_file_id)
-        .await?
-        .context("the Media File to play is gone")?;
-    let Some(last) = last_of_content else {
-        return Ok(tracks::preferred_tracks(&video, preferences));
+) -> anyhow::Result<Option<PlayingTracks>> {
+    let Some(video) = media_files::get_video(db, media_file_id).await? else {
+        return Ok(None);
+    };
+    let last_of_content = match last_of_content {
+        Some(last) => media_files::get_video(db, last.media_file_id)
+            .await?
+            .map(|last_video| (last_video, last.tracks)),
+        None => None,
     };
 
-    Ok(
-        match media_files::get_video(db, last.media_file_id).await? {
-            Some(last_video) => tracks::tracks_after(&last_video, last.tracks, &video, preferences),
-            None => tracks::preferred_tracks(&video, preferences),
-        },
-    )
+    Ok(Some(match last_of_content {
+        Some((last_video, last_tracks)) => {
+            tracks::tracks_after(&last_video, last_tracks, &video, preferences)
+        }
+        None => tracks::preferred_tracks(&video, preferences),
+    }))
 }

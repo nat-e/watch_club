@@ -116,7 +116,7 @@ pub async fn play(
         if tv.playing.media_id == media_id {
             return Ok(PlayedOn::Tv);
         }
-        let media_file = playback.first_to_play();
+        let media_file = playback.media_to_play.first_to_play();
         if tv_playback::start(&context.db, user, &tv, None, &media_file).await? {
             announce_change(context, user.id);
             return Ok(PlayedOn::Tv);

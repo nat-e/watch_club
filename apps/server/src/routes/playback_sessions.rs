@@ -321,10 +321,11 @@ fn playback_response(
     encryption_key: &EncryptionKey,
     session_id: SessionId,
 ) -> PlaybackResponse {
+    let media_to_play = playback.media_to_play;
     PlaybackResponse {
-        content: playback.content,
-        media: playback.media,
-        media_files: playback
+        content: media_to_play.content,
+        media: media_to_play.media,
+        media_files: media_to_play
             .media_files
             .into_iter()
             .map(|media_file| PlaybackMediaFileResponse {
@@ -333,7 +334,7 @@ fn playback_response(
                 parts: media_file.parts,
             })
             .collect(),
-        start: playback.start.map(|start| PlaybackStartResponse {
+        start: media_to_play.start.map(|start| PlaybackStartResponse {
             media_file_id: start.media_file_id,
             position_seconds: start.position.as_secs_f64(),
         }),
