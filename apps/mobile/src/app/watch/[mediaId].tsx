@@ -1,6 +1,7 @@
 import {router, useLocalSearchParams} from 'expo-router';
 import {StatusBar} from 'expo-status-bar';
 import {Player} from '@/components/playback/player';
+import {goBackOrHome} from '@/navigation';
 
 /** The Player's screen, which opens over any tab and fills the screen. */
 export default function WatchScreen() {
@@ -16,13 +17,7 @@ export default function WatchScreen() {
           // walk the Episodes
           router.setParams({mediaId: id});
         }}
-        onClose={() => {
-          if (router.canGoBack()) {
-            router.back();
-          } else {
-            router.replace('/');
-          }
-        }}
+        onClose={goBackOrHome}
       />
     </>
   );

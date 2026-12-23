@@ -2,7 +2,7 @@ import {Chip, type ChipVariant} from '@/components/chip';
 import {ScrollRow} from '@/components/scroll-row';
 
 /** The options of `ChoiceChips`, and the one picked. */
-interface ChoiceChipsProps<Value extends string> {
+interface ChoiceChipsProps<Value extends string | null> {
   /** The purpose of the options, which screen readers announce */
   label: string;
   options: ReadonlyArray<{value: Value; label: string}>;
@@ -16,7 +16,7 @@ interface ChoiceChipsProps<Value extends string> {
 }
 
 /** A row of chips of which one is picked. It scrolls sideways when they don't fit. */
-export function ChoiceChips<Value extends string>({
+export function ChoiceChips<Value extends string | null>({
   label,
   options,
   value,

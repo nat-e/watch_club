@@ -24,6 +24,8 @@ export function Chip({
       accessibilityRole={role}
       accessibilityState={{checked: isOn}}
       onPress={onPress}
+      // Up to its row's edges, for fingers
+      hitSlop={{top: 8, bottom: 8}}
       // The border shows which one a TV's remote is on, whether it's on or not
       className={`rounded-full border px-4 py-1.5 focus:border-ring ${classes.pill}`}
     >
