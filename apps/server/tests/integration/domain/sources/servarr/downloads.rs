@@ -1079,7 +1079,7 @@ mod request_sports_event {
         let refused = request_icf_109(&db, source_id).await;
 
         assert!(refused.is_err(), "{refused:?}");
-        sportarr.server.reset().await;
+        sportarr.reset().await;
         sportarr
             .answer_leagues(vec![league(LEAGUE_ID, "lg-900002", "Combat")])
             .await;

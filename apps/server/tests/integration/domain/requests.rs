@@ -1088,7 +1088,7 @@ mod sync_content_requests_with_sources {
         );
 
         // Sportarr has every Part but the Post Show
-        sportarr.server.reset().await;
+        sportarr.reset().await;
         sportarr
             .answer_event(fake_servarr::fighting_event(
                 SPORTARR_ID,

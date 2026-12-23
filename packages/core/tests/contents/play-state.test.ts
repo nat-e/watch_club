@@ -147,7 +147,12 @@ describe('buildPlayOffer', () => {
   }
 
   it("plays a TV Show once the User's next Episode is in the Library", () => {
-    const offer = buildPlayOffer(comet('tv_show'), nextEpisode({isInLibrary: true}), false, t);
+    const offer = buildPlayOffer(
+      comet('tv_show'),
+      nextEpisode({isInLibrary: true}),
+      /* isOnTv= */ false,
+      t,
+    );
 
     expect(offer).toMatchObject({
       mediaId: 'episode-4',
@@ -157,20 +162,25 @@ describe('buildPlayOffer', () => {
   });
 
   it('has nothing to play while only other Episodes are in the Library, and says so', () => {
-    const offer = buildPlayOffer(comet('tv_show'), nextEpisode({isInLibrary: false}), false, t);
+    const offer = buildPlayOffer(
+      comet('tv_show'),
+      nextEpisode({isInLibrary: false}),
+      /* isOnTv= */ false,
+      t,
+    );
 
     expect(offer.mediaId).toBeNull();
     expect(offer.missingMessage).toContain('S01E04');
   });
 
   it("has nothing to play for a Book, which Users can't read yet", () => {
-    const offer = buildPlayOffer(comet('book'), null, false, t);
+    const offer = buildPlayOffer(comet('book'), /* nextMedia= */ null, /* isOnTv= */ false, t);
 
     expect(offer).toMatchObject({mediaId: null, isBook: true, label: 'Read', missingMessage: null});
   });
 
   it('has nothing to play until the play state loads', () => {
-    const offer = buildPlayOffer(comet('movie'), null, false, t);
+    const offer = buildPlayOffer(comet('movie'), /* nextMedia= */ null, /* isOnTv= */ false, t);
 
     expect(offer).toMatchObject({mediaId: null, missingMessage: null});
   });

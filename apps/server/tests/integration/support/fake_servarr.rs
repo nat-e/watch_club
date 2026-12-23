@@ -222,16 +222,6 @@ impl FakeServarr {
             .await;
     }
 
-    /// Answers `GET /bookfile` with a 404 once, whichever Books it asks for.
-    pub async fn miss_book_files_once(&self) {
-        Mock::given(method("GET"))
-            .and(path("/ebook/api/v1/bookfile"))
-            .respond_with(ResponseTemplate::new(404))
-            .up_to_n_times(1)
-            .mount(&self.server)
-            .await;
-    }
-
     /// Answers `GET /moviefile` with a file for each of the Movies of these Radarr IDs, whichever
     /// Movies it asks for.
     pub async fn answer_movie_files(&self, movie_ids: &[i32]) {
@@ -548,6 +538,16 @@ impl FakeServarr {
                     .collect();
                 ResponseTemplate::new(200).set_body_json(found)
             })
+            .mount(&self.server)
+            .await;
+    }
+
+    /// Answers `GET /bookfile` with a 404 once, whichever Books it asks for.
+    pub async fn miss_book_files_once(&self) {
+        Mock::given(method("GET"))
+            .and(path("/ebook/api/v1/bookfile"))
+            .respond_with(ResponseTemplate::new(404))
+            .up_to_n_times(1)
             .mount(&self.server)
             .await;
     }
