@@ -1,9 +1,15 @@
-//! An app's download queue, which Radarr, Sonarr and Chaptarr show the same way: the downloads of
-//! what they download, before they have its file. Radarr and Chaptarr download a Movie or a Book in
-//! one file, and Sonarr each episode of a TV Show in its own, or a season in one for all its
-//! episodes.
+//! The downloads of an app's download queue, before it has their files, and the Download State they
+//! give a Content.
+//!
+//! Radarr and Chaptarr download a Movie or a Book in one file. Sonarr downloads each episode of a TV
+//! Show in its own, or a season in one for all its episodes, and Sportarr a Sports Event whole or by
+//! Part: `state_of_awaited_files` gives the Download State of a Content of several files. Radarr,
+//! Sonarr and Chaptarr show their queue the same way, which `check_downloads` reads.
 
-use std::{collections::HashMap, hash::Hash};
+use std::{
+    collections::{HashMap, HashSet},
+    hash::Hash,
+};
 
 use anyhow::Context;
 use serde::{Deserialize, de::DeserializeOwned, de::IgnoredAny};
@@ -13,14 +19,25 @@ use tracing::Level;
 use super::{DownloadState, ServarrAppKind};
 use crate::api_client::ApiClient;
 
-/// What an app's download queue shows of an item's downloads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A download of an app's download queue. Of an item's downloads, such as a stuck one beside its
+/// next try, the greatest is the one that got furthest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum QueuedDownload {
-    /// The download that got furthest of those going on, with how much is done, from 0 to 100
-    GoingOn { percent: u8 },
-    /// Each of its downloads is stuck, such as when it failed or the download client can't be
-    /// reached: the Instance Administrator has to look into it
+    /// It's stuck, such as when it failed or the download client can't be reached: the Instance
+    /// Administrator has to look into it
     Stuck,
+    /// It goes on, with how much is done, from 0 to 100
+    GoingOn { percent: u8 },
+}
+
+impl QueuedDownload {
+    /// Returns a download that goes on, with this much done, rounded down to a whole percent.
+    pub(super) fn going_on(percent: f64) -> Self {
+        // Between 0 and 100, so it fits
+        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let percent = percent.clamp(0.0, 100.0).floor() as u8;
+        Self::GoingOn { percent }
+    }
 }
 
 impl From<QueuedDownload> for DownloadState {
@@ -32,13 +49,66 @@ impl From<QueuedDownload> for DownloadState {
     }
 }
 
-/// Returns what the app's download queue shows of the downloads of each of these items, by the
-/// app's ID of the item: Radarr's Movies, Sonarr's episodes or Chaptarr's Books. Leaves out those it
-/// has no download of. Asks the app to refresh its downloads while one goes on, so that the next
-/// check is current.
+/// A file that a request waits for: a TV Show Episode's, or a Part's of a Sports Event.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum AwaitedFile {
+    /// The app has it
+    Present,
+    /// The app doesn't have it, with its download that got furthest, when there's one
+    Missing(Option<QueuedDownload>),
+}
+
+/// Returns the Download State of a Content from the files a request waits for: Downloaded once the
+/// app has each, Needs Attention when a download of one is stuck and none goes on, else
+/// Downloading, with the share of them it has, where a missing one counts its download. None
+/// without a file to wait for, and while the app has none and downloads none.
+pub(super) fn state_of_awaited_files(files: &[AwaitedFile]) -> Option<DownloadState> {
+    if files.is_empty() {
+        return None;
+    }
+    let present_count = files
+        .iter()
+        .filter(|file| matches!(file, AwaitedFile::Present))
+        .count();
+    if present_count == files.len() {
+        return Some(DownloadState::Downloaded);
+    }
+
+    let mut downloading_percents = Vec::new();
+    let mut is_stuck = false;
+    for file in files {
+        match file {
+            AwaitedFile::Missing(Some(QueuedDownload::GoingOn { percent })) => {
+                downloading_percents.push(*percent);
+            }
+            AwaitedFile::Missing(Some(QueuedDownload::Stuck)) => is_stuck = true,
+            AwaitedFile::Missing(None) | AwaitedFile::Present => {}
+        }
+    }
+    if downloading_percents.is_empty() {
+        if is_stuck {
+            return Some(DownloadState::NeedsAttention);
+        }
+        if present_count == 0 {
+            return None;
+        }
+    }
+
+    let done: usize = present_count * 100
+        + downloading_percents
+            .iter()
+            .map(|&percent| usize::from(percent))
+            .sum::<usize>();
+    let percent = u8::try_from(done / files.len())
+        .expect("each file counts at most 100%, so their share is at most 100%");
+    Some(DownloadState::Downloading { percent })
+}
+
+/// Returns the download that got furthest of each of these items, by the app's ID of the item:
+/// Radarr's Movies, Sonarr's episodes or Chaptarr's Books. Leaves out those it has no download of.
+/// Asks the app to refresh its downloads while one goes on, so that the next check is current.
 ///
-/// It reads the whole queue in one call, which only holds what the app downloads. An item can have
-/// several downloads, such as a stuck one beside its next try.
+/// It reads the whole queue in one call, which only holds what the app downloads.
 pub(super) async fn check_downloads<Id>(
     api: &ApiClient,
     app: ServarrAppKind,
@@ -55,21 +125,18 @@ where
         .get_required("/queue/details", &[], &[])
         .await
         .with_context(|| format!("failed to read {}'s download queue", app.name()))?;
-    let mut entries_by_item: HashMap<Id, Vec<QueueEntry<Id>>> =
-        HashMap::with_capacity(entries.len());
+    let asked_item_ids: HashSet<Id> = item_ids.iter().copied().collect();
+    let mut downloads: HashMap<Id, QueuedDownload> = HashMap::new();
     for entry in entries {
-        if let Some(item_id) = entry.item_id {
-            entries_by_item.entry(item_id).or_default().push(entry);
-        }
+        let Some(item_id) = entry.item_id.filter(|id| asked_item_ids.contains(id)) else {
+            continue;
+        };
+        let download = entry.download();
+        downloads
+            .entry(item_id)
+            .and_modify(|furthest| *furthest = download.max(*furthest))
+            .or_insert(download);
     }
-
-    let downloads: HashMap<Id, QueuedDownload> = item_ids
-        .iter()
-        .filter_map(|item_id| {
-            let entries = entries_by_item.get(item_id)?;
-            Some((*item_id, furthest_download(entries)?))
-        })
-        .collect();
 
     let is_going_on = downloads
         .values()
@@ -78,20 +145,6 @@ where
         refresh_downloads(api, app).await;
     }
     Ok(downloads)
-}
-
-/// Returns the download that got furthest of those going on, else Stuck, or None without one.
-fn furthest_download<Id>(entries: &[QueueEntry<Id>]) -> Option<QueuedDownload> {
-    let furthest_percent = entries
-        .iter()
-        .filter(|entry| !entry.is_stuck())
-        .map(QueueEntry::downloaded_percent)
-        .max();
-    match furthest_percent {
-        Some(percent) => Some(QueuedDownload::GoingOn { percent }),
-        None if entries.is_empty() => None,
-        None => Some(QueuedDownload::Stuck),
-    }
 }
 
 /// Asks the app to read its download client's progress now, which it does every minute or two
@@ -134,6 +187,17 @@ struct QueueEntry<Id> {
 }
 
 impl<Id> QueueEntry<Id> {
+    /// Returns the download the entry shows.
+    fn download(&self) -> QueuedDownload {
+        if self.is_stuck() {
+            return QueuedDownload::Stuck;
+        }
+        if self.size <= 0.0 {
+            return QueuedDownload::GoingOn { percent: 0 };
+        }
+        QueuedDownload::going_on((self.size - self.size_left) / self.size * 100.0)
+    }
+
     /// Returns whether the download needs the Instance Administrator, as when it failed, the
     /// download client can't be reached, or the app can't import its file.
     fn is_stuck(&self) -> bool {
@@ -146,17 +210,5 @@ impl<Id> QueueEntry<Id> {
             Some("warning" | "error")
         );
         is_status_stuck || is_tracking_stuck
-    }
-
-    /// Returns how much of the download is done, in percent.
-    fn downloaded_percent(&self) -> u8 {
-        if self.size <= 0.0 {
-            return 0;
-        }
-        let percent = ((self.size - self.size_left) / self.size * 100.0).clamp(0.0, 100.0);
-        // Between 0 and 100, so it fits
-        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let percent = percent.floor() as u8;
-        percent
     }
 }
