@@ -1,20 +1,27 @@
 import {useQuery} from '@tanstack/react-query';
 import {unreadCountQuery} from '@watchclub/core/conversations/conversations';
+import {useIsOnTv} from '@watchclub/core/playback-sessions/playback-session';
 import {sharedUnseenCountQuery} from '@watchclub/core/playlists/playlists';
 import {unseenCountQuery} from '@watchclub/core/requests/requests';
 import {NativeTabs} from 'expo-router/native-tabs';
-import {useState} from 'react';
+import {useMemo, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Platform} from 'react-native';
 import {useCSSVariable} from 'uniwind';
+import {TvBar} from '@/components/playback-sessions/tv-bar';
 import {TabBarContext} from '@/tab-bar';
+
+/** Whether the platform's tab bar holds the TV bar itself, as iOS does since version 26 */
+const HAS_TAB_BAR_ACCESSORY =
+  Platform.OS === 'ios' && !Platform.isTV && Number(Platform.Version.split('.')[0]) >= 26;
 
 /**
  * The screens of signed-in Users: the app's sections, as the platform's own tabs with its own
  * symbols, SF Symbols on iOS and Material Symbols on Android. Each section stacks its screens under
  * a header with their name. Playlists counts the Shared Unseen Playlists, Inbox the Conversations
  * with unread Messages, and You holds the pages that have no tab, such as My Requests, whose Unseen
- * Content Requests it counts. A screen can hide the tab bar with `useHiddenTabBar`.
+ * Content Requests it counts. The TV bar shows over the tabs while the User is on a TV. A screen can
+ * hide the tab bar, and the TV bar with it, with `useHiddenTabBar`.
  */
 export default function SignedInLayout() {
   const {t} = useTranslation(['mobile', 'core']);
@@ -24,7 +31,14 @@ export default function SignedInLayout() {
     '--color-muted-foreground',
     '--color-selected',
   ]).map(value => String(value));
-  const [isTabBarHidden, setTabBarHidden] = useState(false);
+  const [isTabBarHidden, setIsTabBarHidden] = useState(false);
+  const isOnTv = useIsOnTv();
+  const hasTvBar = isOnTv && !isTabBarHidden;
+  const hasDockedTvBar = hasTvBar && !HAS_TAB_BAR_ACCESSORY;
+  const tabBar = useMemo(
+    () => ({setIsHidden: setIsTabBarHidden, hasDockedTvBar}),
+    [hasDockedTvBar],
+  );
   const unseenCount = useQuery(unseenCountQuery).data?.count ?? 0;
   const unreadCount = useQuery(unreadCountQuery).data?.count ?? 0;
   const sharedUnseenCount = useQuery(sharedUnseenCountQuery).data?.count ?? 0;
@@ -37,7 +51,7 @@ export default function SignedInLayout() {
   };
 
   return (
-    <TabBarContext value={setTabBarHidden}>
+    <TabBarContext value={tabBar}>
       <NativeTabs
         hidden={isTabBarHidden}
         backgroundColor={card}
@@ -47,6 +61,11 @@ export default function SignedInLayout() {
         indicatorColor={selected}
         labelVisibilityMode="labeled"
       >
+        {hasTvBar && HAS_TAB_BAR_ACCESSORY && (
+          <NativeTabs.BottomAccessory>
+            <TvBar />
+          </NativeTabs.BottomAccessory>
+        )}
         <NativeTabs.Trigger name="(home)" accessibilityLabel={iosAccessibilityLabel(labels.home)}>
           <NativeTabs.Trigger.Icon sf={{default: 'house', selected: 'house.fill'}} md="home" />
           <NativeTabs.Trigger.Label>{labels.home}</NativeTabs.Trigger.Label>

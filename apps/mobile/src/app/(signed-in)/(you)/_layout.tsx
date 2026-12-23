@@ -1,5 +1,6 @@
 import {Stack} from 'expo-router';
 import {useTranslation} from 'react-i18next';
+import {TabStack} from '@/components/layouts/tab-stack';
 
 // A link to My Requests or Settings, or to one of Settings' screens, opens You below it, for the
 // back button
@@ -19,7 +20,7 @@ export default function YouLayout() {
   // when the screen's own header changes, which, as the User changes their language, can come
   // before the screen below gets its new title
   return (
-    <Stack>
+    <TabStack>
       <Stack.Screen name="you" options={{title: you}} />
       <Stack.Screen
         name="my-requests"
@@ -51,6 +52,6 @@ export default function YouLayout() {
         name="settings/languages-without-subtitles"
         options={{title: t($ => $.core.settings.languagesWithoutSubtitles), presentation: 'modal'}}
       />
-    </Stack>
+    </TabStack>
   );
 }

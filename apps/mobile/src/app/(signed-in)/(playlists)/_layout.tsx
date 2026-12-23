@@ -3,6 +3,7 @@ import {markPlaylistsSeen, reloadPlaylists} from '@watchclub/core/playlists/play
 import {Stack, useFocusEffect} from 'expo-router';
 import {useCallback} from 'react';
 import {useTranslation} from 'react-i18next';
+import {TabStack} from '@/components/layouts/tab-stack';
 
 // A link to a Playlist, such as from a Content's screen, opens the Playlists below it, for the back
 // button
@@ -31,7 +32,7 @@ export default function PlaylistsLayout() {
   );
 
   return (
-    <Stack>
+    <TabStack>
       <Stack.Screen name="playlists" options={{title: t($ => $.core.playlists.title)}} />
       <Stack.Screen name="playlists/[id]" options={{title: ''}} />
       <Stack.Screen
@@ -44,6 +45,6 @@ export default function PlaylistsLayout() {
       />
       <Stack.Screen name="share/[playlistId]" options={{title: '', presentation: 'modal'}} />
       <Stack.Screen name="add/[playlistId]" options={{title: '', presentation: 'modal'}} />
-    </Stack>
+    </TabStack>
   );
 }

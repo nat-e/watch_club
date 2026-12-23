@@ -3,6 +3,7 @@ import {reloadLibrary} from '@watchclub/core/library/browse';
 import {Stack, useFocusEffect} from 'expo-router';
 import {useCallback} from 'react';
 import {useTranslation} from 'react-i18next';
+import {TabStack} from '@/components/layouts/tab-stack';
 import {BrowseQueryProvider} from '@/components/library/browse-query';
 
 /**
@@ -25,7 +26,7 @@ export default function BrowseLayout() {
 
   return (
     <BrowseQueryProvider>
-      <Stack>
+      <TabStack>
         <Stack.Screen name="browse" options={{title: t($ => $.core.browse.title)}} />
         <Stack.Screen
           name="browse-filters"
@@ -44,7 +45,7 @@ export default function BrowseLayout() {
           name="add-to-playlist/[contentId]"
           options={{title: '', presentation: 'modal'}}
         />
-      </Stack>
+      </TabStack>
     </BrowseQueryProvider>
   );
 }

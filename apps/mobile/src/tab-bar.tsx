@@ -1,21 +1,33 @@
 /**
- * The tab bar of signed-in Users, which a screen can hide to cover the whole screen, such as search.
+ * The tab bar of signed-in Users, which a screen can hide to cover the whole screen, such as search,
+ * and the TV bar over it.
  */
 import {useFocusEffect} from 'expo-router';
 import {createContext, use, useCallback} from 'react';
 
-/** The function that hides the tab bar, or shows it again, which the tabs' layout provides */
-export const TabBarContext = createContext<(hidden: boolean) => void>(() => undefined);
+/** The bars that the tabs' layout shows, and what hides them. */
+interface TabBar {
+  /** Hides the tab bar and the TV bar, or shows them again */
+  setIsHidden: (isHidden: boolean) => void;
+  /** Whether each tab docks the TV bar at its bottom, where the tab bar can't hold it */
+  hasDockedTvBar: boolean;
+}
 
-/** Hides the tab bar while the screen that calls it has focus. */
+/** The bars, which the tabs' layout provides */
+export const TabBarContext = createContext<TabBar>({
+  setIsHidden: () => undefined,
+  hasDockedTvBar: false,
+});
+
+/** Hides the tab bar, and the TV bar with it, while the screen that calls it has focus. */
 export function useHiddenTabBar() {
-  const setTabBarHidden = use(TabBarContext);
+  const {setIsHidden} = use(TabBarContext);
   useFocusEffect(
     useCallback(() => {
-      setTabBarHidden(true);
+      setIsHidden(true);
       return () => {
-        setTabBarHidden(false);
+        setIsHidden(false);
       };
-    }, [setTabBarHidden]),
+    }, [setIsHidden]),
   );
 }
