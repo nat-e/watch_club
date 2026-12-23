@@ -26,7 +26,7 @@ use crate::{
     domain::{
         accounts::preferences::Locale,
         playback::StreamTarget,
-        playback_sessions::{OpenTvError, TvConnection, TvMessage, TvPlayback, TvReport, TvTicket},
+        playback_sessions::{OpenTvError, TvConnection, TvPlayback, TvReport, TvSignal, TvTicket},
     },
     observability,
     routes::{Query, playback::stream_url},
@@ -47,7 +47,7 @@ pub(super) fn routes() -> OpenApiRouter<AppContext> {
 
 /// The messages of the socket, whose types the TV's code gets from the OpenAPI document.
 #[derive(OpenApi)]
-#[openapi(components(schemas(TvMessageBody, TvReport)))]
+#[openapi(components(schemas(TvMessage, TvReport)))]
 struct TvSchemas;
 
 /// The TV token, from the app that cast.
@@ -83,7 +83,7 @@ async fn run_tv(context: AppContext, ticket: Option<TvTicket>, mut socket: WebSo
         Ok(tv) => exchange_messages(tv, &encryption_key, &mut socket).await,
         Err(OpenTvError::Refused) => {
             // Without it, the TV asks again, and hears it then
-            let _ = send(&mut socket, &TvMessageBody::Stop).await;
+            let _ = send(&mut socket, &TvMessage::Stop).await;
             Ok(())
         }
         Err(OpenTvError::Internal(error)) => Err(error),
@@ -121,16 +121,25 @@ async fn exchange_messages(
                 tv.handle_report(report).await?;
                 continue;
             }
-            message = tv.next_message() => {
-                let Some(message) = message? else {
-                    return Ok(());
-                };
-                TvMessageBody::new(message, encryption_key, &tv)
-            }
-            _ = pings.tick() => TvMessageBody::Ping,
+            signal = tv.next_signal() => match signal {
+                Some(TvSignal::SessionChanged) => {
+                    let playback = tv.read_playback().await?;
+                    playback.map_or(TvMessage::Stop, |playback| {
+                        TvMessage::state(playback, encryption_key, &tv)
+                    })
+                }
+                Some(TvSignal::Play) => TvMessage::Play,
+                Some(TvSignal::Pause) => TvMessage::Pause,
+                Some(TvSignal::Seek { position }) => TvMessage::Seek {
+                    position_seconds: position.as_secs_f64(),
+                },
+                // A newer connection of the TV replaced this one
+                None => return Ok(()),
+            },
+            _ = pings.tick() => TvMessage::Ping,
         };
 
-        let is_last = matches!(message, TvMessageBody::Stop);
+        let is_last = matches!(message, TvMessage::Stop);
         let has_left = send(&mut to_tv, &message).await.is_err();
         if is_last || has_left {
             return Ok(());
@@ -168,7 +177,7 @@ fn read_reports<E>(
 /// Sends the message to the TV, unless it left.
 async fn send(
     to_tv: &mut (impl Sink<Message, Error = axum::Error> + Unpin),
-    message: &TvMessageBody,
+    message: &TvMessage,
 ) -> Result<(), axum::Error> {
     let json = serde_json::to_string(message).expect("a message is JSON");
     to_tv.send(Message::Text(json.into())).await
@@ -176,9 +185,8 @@ async fn send(
 
 /// What the server tells a TV.
 #[derive(Serialize, ToSchema)]
-#[schema(as = TvMessage)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-enum TvMessageBody {
+enum TvMessage {
     /// What to play: first when the TV connects, then each time it changes. The TV loads it again
     /// for another `media_file_id`, or another `quality`, then from where it is. Otherwise, it only
     /// switches to its tracks
@@ -202,29 +210,21 @@ enum TvMessageBody {
     Ping,
 }
 
-impl TvMessageBody {
-    /// Returns the message as the TV gets it: what it plays comes with its URL, whose token is of
-    /// the sign-in that cast, and with the User's Locale.
-    fn new(message: TvMessage, encryption_key: &EncryptionKey, tv: &TvConnection) -> Self {
-        match message {
-            TvMessage::State(playback) => Self::State {
-                stream_url: stream_url(
-                    encryption_key,
-                    tv.session_id(),
-                    playback.media_file_id,
-                    StreamTarget::Tv {
-                        quality_name: playback.quality.as_deref(),
-                    },
-                ),
-                locale: tv.locale(),
-                playback,
-            },
-            TvMessage::Play => Self::Play,
-            TvMessage::Pause => Self::Pause,
-            TvMessage::Seek { position } => Self::Seek {
-                position_seconds: position.as_secs_f64(),
-            },
-            TvMessage::Stop => Self::Stop,
+impl TvMessage {
+    /// Returns what the TV plays, with its URL, whose token is of the sign-in that cast, and with the
+    /// User's Locale.
+    fn state(playback: TvPlayback, encryption_key: &EncryptionKey, tv: &TvConnection) -> Self {
+        Self::State {
+            stream_url: stream_url(
+                encryption_key,
+                tv.session_id(),
+                playback.media_file_id,
+                StreamTarget::Tv {
+                    quality_name: playback.quality.as_deref(),
+                },
+            ),
+            locale: tv.locale(),
+            playback: Box::new(playback),
         }
     }
 }

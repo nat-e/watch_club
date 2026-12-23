@@ -18,15 +18,15 @@ use watch_club::{
         contents::{ContentId, ContentType, MediaId, MediaType},
         library::media_files::MediaFileId,
         playback_sessions::{
-            self, ControlTvError, PlayedOn, PlayerSnapshot, RemoteCommand, TvConnection, TvMessage,
-            TvPlayback, TvReport,
+            self, ControlTvError, PlayedOn, PlayerSnapshot, RemoteCommand, TvConnection,
+            TvPlayback, TvReport, TvSignal,
         },
         watch_progress,
     },
 };
 use watch_club_test_macros::database_test;
 
-use super::{create_movie, next_state, resume_second, screen};
+use super::{create_movie, next_playback, next_state, resume_second, screen};
 use crate::support::{self, LAPTOP, PASSWORD, PHONE};
 
 /// A User whose TV plays the first Episode of a TV Show.
@@ -186,12 +186,8 @@ async fn hands_play_pause_and_seek_to_the_tv_of_the_user_only(db: PgPool) {
     assert!(matches!(by_grace, Err(ControlTvError::NotOnTv)));
     let seen_by_grace = playback_sessions::get_playback_session(&on_tv.context, &grace).await;
     assert_eq!(seen_by_grace.unwrap(), None);
-    for told in [
-        TvMessage::Pause,
-        TvMessage::Seek { position },
-        TvMessage::Play,
-    ] {
-        assert_eq!(on_tv.tv.next_message().await.unwrap(), Some(told));
+    for told in [TvSignal::Pause, TvSignal::Seek { position }, TvSignal::Play] {
+        assert_eq!(on_tv.tv.next_signal().await, Some(told));
     }
 }
 
@@ -261,10 +257,7 @@ async fn plays_the_next_episode_and_stops_before_a_missing_one(db: PgPool) {
     }
     on_tv.report_end(on_tv.media_files[2]).await;
 
-    assert_eq!(
-        on_tv.tv.next_message().await.unwrap(),
-        Some(TvMessage::Stop)
-    );
+    assert_eq!(next_playback(&mut on_tv.tv).await, None);
     assert!(on_tv.is_watched(on_tv.episodes[2]).await);
     let session = playback_sessions::get_playback_session(&on_tv.context, &on_tv.user).await;
     assert_eq!(session.unwrap(), None);
@@ -290,7 +283,7 @@ async fn plays_on_the_tv_while_the_user_is_on_it(db: PgPool) {
 
     assert_eq!(again, PlayedOn::Tv);
     assert_eq!(changes.next().now_or_never(), None);
-    assert_eq!(on_tv.tv.next_message().now_or_never().map(drop), None);
+    assert_eq!(on_tv.tv.next_signal().now_or_never(), None);
 
     let another = on_tv.play(on_tv.episodes[2]).await;
 
@@ -429,10 +422,7 @@ async fn ends_on_stop_casting_for_good(db: PgPool) {
 
     on_tv.control(RemoteCommand::StopCasting).await.unwrap();
 
-    assert_eq!(
-        on_tv.tv.next_message().await.unwrap(),
-        Some(TvMessage::Stop)
-    );
+    assert_eq!(next_playback(&mut on_tv.tv).await, None);
     // A report on its way doesn't bring it back
     on_tv
         .report_position(on_tv.media_files[0], 600.0, false)
@@ -454,10 +444,7 @@ async fn stops_at_the_next_report_once_the_device_that_cast_signs_out(db: PgPool
         .report_position(on_tv.media_files[0], 600.0, false)
         .await;
 
-    assert_eq!(
-        on_tv.tv.next_message().await.unwrap(),
-        Some(TvMessage::Stop)
-    );
+    assert_eq!(next_playback(&mut on_tv.tv).await, None);
     assert_eq!(on_tv.shown_on_remote().await, None);
     assert_eq!(
         resume_second(&db, &on_tv.user, on_tv.episodes[0]).await,
@@ -476,8 +463,8 @@ async fn stops_at_the_next_report_once_its_user_is_deleted(db: PgPool) {
         .report_position(on_tv.media_files[0], 600.0, false)
         .await;
 
-    let told = time::timeout(Duration::from_secs(10), on_tv.tv.next_message())
+    let told = time::timeout(Duration::from_secs(10), next_playback(&mut on_tv.tv))
         .await
         .expect("the TV is told nothing");
-    assert_eq!(told.unwrap(), Some(TvMessage::Stop));
+    assert_eq!(told, None);
 }

@@ -32,9 +32,9 @@ use uuid::Uuid;
 use self::store::SavedSession;
 pub use self::{
     casting::{PlayerSnapshot, PrepareCastError, TvTicket, prepare_cast},
-    connected_tvs::ConnectedTvs,
+    connected_tvs::{ConnectedTvs, TvSignal},
     remote::{ControlTvError, RemoteCommand, UpNextItem, control_tv, list_up_next},
-    tv_connection::{OpenTvError, TvConnection, TvMessage, TvReport},
+    tv_connection::{OpenTvError, TvConnection, TvReport},
     tv_playback::TvPlayback,
 };
 use crate::{

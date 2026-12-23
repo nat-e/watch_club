@@ -36,20 +36,6 @@ const TIME_TO_TAKE_OVER: SignedDuration = SignedDuration::from_secs(30);
 /// How long after its last report a TV that lost its connection can come back
 const TIME_TO_COME_BACK: Duration = Duration::from_mins(2);
 
-/// What the server tells a TV.
-#[derive(Clone, Debug, PartialEq)]
-pub enum TvMessage {
-    /// What to play. A TV that already plays it only takes what changed, such as its subtitles
-    State(Box<TvPlayback>),
-    Play,
-    Pause,
-    Seek {
-        position: Duration,
-    },
-    /// Nothing more to play: the User's Playback Session ended, or plays on another Screen
-    Stop,
-}
-
 /// What a TV reports.
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -104,8 +90,6 @@ pub struct TvConnection {
     screen_id: ScreenId,
     connection_id: ConnectionId,
     signals: UnboundedReceiver<TvSignal>,
-    /// Whether the session changed since the TV was last told what to play
-    has_news: bool,
 }
 
 impl TvConnection {
@@ -130,7 +114,6 @@ impl TvConnection {
             screen_id: ticket.tv_screen_id,
             connection_id,
             signals,
-            has_news: false,
         };
         observability::cast_stepped(step);
         announce_change(&connection.context, connection.user.id);
@@ -147,61 +130,37 @@ impl TvConnection {
         self.user.preferences.locale
     }
 
-    /// Waits for what to tell the TV: first what it plays, at once. Returns None when nothing more
-    /// comes: the server stops, or a newer connection of the TV replaced this one.
+    /// Waits for what the TV has to do: first `SessionChanged`, at once. Returns None once a newer
+    /// connection of the TV replaced this one.
     ///
     /// Nothing is lost when its caller stops waiting, such as in a `select!`.
-    pub async fn next_message(&mut self) -> anyhow::Result<Option<TvMessage>> {
-        while !self.has_news {
-            let signal = tokio::select! {
-                () = self.context.connected_tvs.server_stopped() => return Ok(None),
-                signal = self.signals.recv() => signal,
-            };
-            match signal {
-                None => return Ok(None),
-                Some(TvSignal::SessionChanged) => self.has_news = true,
-                Some(TvSignal::Play) => return Ok(Some(TvMessage::Play)),
-                Some(TvSignal::Pause) => return Ok(Some(TvMessage::Pause)),
-                Some(TvSignal::Seek { position }) => {
-                    return Ok(Some(TvMessage::Seek { position }));
-                }
-            }
-        }
-
-        let message = self.read_state().await?;
-        // Only now, as the caller may stop waiting during the read
-        self.has_news = false;
-        Ok(Some(message))
+    pub async fn next_signal(&mut self) -> Option<TvSignal> {
+        self.signals.recv().await
     }
 
-    /// Returns what the TV plays, or that it stops, as the User's Playback Session says now.
-    async fn read_state(&self) -> anyhow::Result<TvMessage> {
+    /// Returns what the TV plays now, or None when it has nothing more to play: the User's Playback
+    /// Session ended, or plays on another Screen.
+    pub async fn read_playback(&self) -> anyhow::Result<Option<TvPlayback>> {
         let db = &self.context.db;
-        let playback = match store::read_session(db, self.user.id).await? {
+        match store::read_session(db, self.user.id).await? {
             Some(SavedSession::Tv(tv)) if tv.screen_id == self.screen_id => {
-                tv_playback::describe(db, &self.user, tv).await?
+                tv_playback::describe(db, &self.user, tv).await
             }
-            _ => None,
-        };
-        Ok(playback.map_or(TvMessage::Stop, |playback| {
-            TvMessage::State(Box::new(playback))
-        }))
+            _ => Ok(None),
+        }
     }
 
     /// Follows what the TV reports. One about a Media File that no longer plays changes nothing.
     ///
-    /// Once the device that cast signed out, any report ends the User's Playback Session, and the
-    /// next message is Stop.
+    /// Once the device that cast signed out, any report ends the User's Playback Session.
     #[tracing::instrument(skip_all)]
     pub async fn handle_report(&mut self, report: TvReport) -> anyhow::Result<()> {
         let db = &self.context.db;
         let Some(user) = sessions::get_current_user_by_id(db, &self.session_id).await? else {
-            if store::end_session(db, self.user.id, self.screen_id, None).await? {
-                announce_change(&self.context, self.user.id);
-            }
+            store::end_session(db, self.user.id, self.screen_id, None).await?;
             // Also when the session was already gone, as with a deleted User: the TV hears nothing of
             // that by itself
-            self.has_news = true;
+            announce_change(&self.context, self.user.id);
             return Ok(());
         };
         self.user = user;

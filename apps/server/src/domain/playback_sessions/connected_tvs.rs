@@ -8,7 +8,6 @@ use std::{
 };
 
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
-use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::ScreenId;
@@ -16,11 +15,9 @@ use crate::domain::accounts::users::UserId;
 
 /// The TVs connected to the server, one per User at most. Part of `AppContext`, so that a request of
 /// the Remote reaches the connection of its TV: an Instance runs one server.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct ConnectedTvs {
     tvs: Arc<Mutex<HashMap<UserId, ConnectedTv>>>,
-    /// Ends the connections when the server stops
-    shutdown: CancellationToken,
 }
 
 /// The way to a TV's connection.
@@ -37,10 +34,10 @@ struct ConnectedTv {
 pub(super) struct ConnectionId(Uuid);
 
 /// What a TV's connection hears from the rest of the server.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum TvSignal {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TvSignal {
     /// The User's Playback Session changed: another Screen may have it, or the TV something else to
-    /// play
+    /// play, as `TvConnection::read_playback` says
     SessionChanged,
     Play,
     Pause,
@@ -50,13 +47,6 @@ pub(super) enum TvSignal {
 }
 
 impl ConnectedTvs {
-    pub fn new(shutdown: CancellationToken) -> Self {
-        Self {
-            tvs: Arc::default(),
-            shutdown,
-        }
-    }
-
     /// Adds the User's TV, and returns what its connection hears from then on. The connection it
     /// replaces, if any, hears nothing more.
     pub(super) fn connect(
@@ -104,11 +94,6 @@ impl ConnectedTvs {
         self.lock()
             .get(&user_id)
             .is_some_and(|tv| tv.signals.send(signal).is_ok())
-    }
-
-    /// Waits until the server stops.
-    pub(super) async fn server_stopped(&self) {
-        self.shutdown.cancelled().await;
     }
 
     /// Returns the TVs, also after a panic: nothing leaves them half-changed.

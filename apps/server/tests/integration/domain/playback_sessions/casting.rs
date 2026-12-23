@@ -5,7 +5,6 @@ use std::time::Duration;
 use futures_util::{FutureExt as _, StreamExt as _};
 use jiff::SignedDuration;
 use sqlx::PgPool;
-use tokio_util::sync::CancellationToken;
 use watch_club::{
     AppContext,
     changes::Change,
@@ -20,13 +19,13 @@ use watch_club::{
         playback::{self, PlayingTracks, StreamChoices},
         playback_sessions::{
             self, ConnectedTvs, OpenTvError, PlayedOn, PlayerSnapshot, PrepareCastError,
-            TvConnection, TvMessage, TvPlayback, TvTicket,
+            TvConnection, TvPlayback, TvTicket,
         },
     },
 };
 use watch_club_test_macros::database_test;
 
-use super::{create_movie, next_state, screen};
+use super::{create_movie, next_playback, next_state, screen};
 use crate::support::{self, LAPTOP, PASSWORD, PHONE};
 
 /// A User who watches a Movie on their phone, 60 seconds in, and casts it.
@@ -320,12 +319,7 @@ async fn leaves_one_screen_when_a_player_plays_while_the_tv_joins(db: PgPool) {
         let (opened, played_on) = tokio::join!(cast.open(&ticket), cast.play_on(LAPTOP));
 
         let is_on_tv = match opened {
-            Ok(mut tv) => {
-                let message = tv.next_message().await.unwrap();
-                let plays = matches!(message, Some(TvMessage::State(_)));
-                assert!(plays || message == Some(TvMessage::Stop), "{message:?}");
-                plays
-            }
+            Ok(mut tv) => next_playback(&mut tv).await.is_some(),
             Err(error) => {
                 assert!(matches!(error, OpenTvError::Refused), "{error:?}");
                 false
@@ -366,20 +360,15 @@ async fn lets_a_tv_come_back_within_2_minutes(db: PgPool) {
 async fn lets_a_tv_come_back_after_the_server_restarts(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let mut cast = Cast::new(&db).await;
-    let shutdown = CancellationToken::new();
-    cast.context.connected_tvs = ConnectedTvs::new(shutdown.clone());
     let ticket = cast.prepare(cast.snapshot()).await.unwrap();
-    let mut tv = cast.open(&ticket).await.unwrap();
-    let state = next_state(&mut tv).await;
+    let mut before = cast.open(&ticket).await.unwrap();
+    let state = next_state(&mut before).await;
 
-    shutdown.cancel();
-    let as_the_server_stops = tv.next_message().await.unwrap();
     // A new server knows no TV
-    cast.context.connected_tvs = ConnectedTvs::new(CancellationToken::new());
-    let mut tv = cast.open(&ticket).await.unwrap();
+    cast.context.connected_tvs = ConnectedTvs::default();
+    let mut after = cast.open(&ticket).await.unwrap();
 
-    assert_eq!(as_the_server_stops, None);
-    assert_eq!(next_state(&mut tv).await, state);
+    assert_eq!(next_state(&mut after).await, state);
 }
 
 #[database_test]
@@ -391,7 +380,7 @@ async fn keeps_the_new_connection_of_a_tv_when_its_old_one_ends_late(db: PgPool)
     next_state(&mut old).await;
 
     let mut new = cast.open(&ticket).await.unwrap();
-    let told_to_the_old = old.next_message().await.unwrap();
+    let told_to_the_old = old.next_signal().await;
     drop(old);
 
     assert_eq!(told_to_the_old, None);
