@@ -98,6 +98,7 @@ async fn returns_a_page_of_media_files_in_the_administrators_locale(db: PgPool) 
                 "format": "matroska,webm",
                 "duration_seconds": 7200.0,
                 "bit_rate": 4_444_444,
+                "definition": "4k",
                 "added_at": added_at,
                 "content": {
                     "id": adelie_id,

@@ -173,6 +173,35 @@ pub enum HdrFormat {
     DolbyVisionSdr,
 }
 
+/// How sharp a video is, from the size of its pictures, from the lowest to the highest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, ToSchema)]
+pub enum Definition {
+    #[serde(rename = "sd")]
+    Sd,
+    #[serde(rename = "720p")]
+    Hd720,
+    #[serde(rename = "1080p")]
+    Hd1080,
+    #[serde(rename = "4k")]
+    Uhd4k,
+}
+
+impl Definition {
+    /// Returns the Definition of pictures of this size, in pixels: a film's are often less high than
+    /// their Definition's name says, as they leave out its black bars.
+    pub const fn of_size(width: i32, height: i32) -> Self {
+        if width <= 1024 && height <= 576 {
+            Self::Sd
+        } else if width <= 1280 && height <= 962 {
+            Self::Hd720
+        } else if width <= 2560 && height <= 1440 {
+            Self::Hd1080
+        } else {
+            Self::Uhd4k
+        }
+    }
+}
+
 /// Reads the video with ffprobe, and returns what it holds, with its tracks corrected and the
 /// Keyframes of its Default Video Track.
 ///
@@ -500,6 +529,25 @@ mod tests {
             fields.extend(extra);
         }
         stream
+    }
+
+    #[test]
+    fn names_the_definition_of_pictures_even_without_their_black_bars() {
+        for (width, height, definition) in [
+            (640, 480, Definition::Sd),
+            (1024, 576, Definition::Sd),
+            (1280, 536, Definition::Hd720),
+            (960, 720, Definition::Hd720),
+            (1920, 800, Definition::Hd1080),
+            (2560, 1440, Definition::Hd1080),
+            (3840, 1600, Definition::Uhd4k),
+        ] {
+            assert_eq!(
+                Definition::of_size(width, height),
+                definition,
+                "{width}x{height}"
+            );
+        }
     }
 
     #[test]
