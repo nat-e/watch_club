@@ -75,8 +75,7 @@ export function MyRequestsContent({myRequests}: {myRequests: MyRequestsScreen}) 
 
 /**
  * The Completed Content Requests the User follows, as poster cards in a row that scrolls sideways,
- * with their Play or Request button, as in Browse.
- * The Unseen ones lead, ringed, with a New badge.
+ * with their Play or Request button, as in Browse. The Unseen ones lead, ringed, with a New badge.
  */
 function ReadyToWatch({requests}: {requests: ReadyRequest[]}) {
   const {t} = useTranslation('core');
