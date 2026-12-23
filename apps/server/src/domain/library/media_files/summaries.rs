@@ -9,6 +9,7 @@ use super::MediaFileId;
 use crate::{
     db::Transaction,
     domain::{library::tracks::Definition, sources::SourceId},
+    utils::filesystem::file_name,
 };
 
 /// What tells a video from another copy of the same Media.
@@ -30,6 +31,7 @@ pub struct VideoSummary {
 }
 
 /// Returns the summary of each of these Media Files that is a video, in the caller's snapshot.
+#[tracing::instrument(skip_all, fields(media_files.count = media_file_ids.len()))]
 pub async fn list_video_summaries(
     transaction: &mut Transaction,
     media_file_ids: &[MediaFileId],
@@ -79,9 +81,4 @@ pub async fn list_video_summaries(
             (row.id, summary)
         })
         .collect())
-}
-
-/// Returns the name of the file at the path, without its folders.
-fn file_name(path: &str) -> &str {
-    path.rsplit_once('/').map_or(path, |(_, name)| name)
 }

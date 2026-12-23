@@ -42,7 +42,7 @@ Play on a TV Show plays the Episode the User watches next, which its play state 
 
 Of several files that can come next, the server takes the closest to the one playing, so a TV Show stays in the Version the User picked, or follows what the Library has. The rules are in one place, `playback/versions.rs`, which saving a position reads too, to count how far the User is in a Media in several files.
 
-A TV follows the same rules: to list what [plays next](playback-sessions.md#control-the-tv), the server reads the answer a Player would get for each file in turn. It also picks the tracks each file starts with: those in the languages of the last one, in the same Content, else the User's preferred ones. A TV's master playlist leaves out the Qualities whose codecs it can't name, which Google's player would take for H.264, and lists the one the User picked alone, as that player can't be told to switch.
+A TV follows the same rules: to list what [plays next](playback-sessions.md#control-the-tv), the server goes from each file to the one a Player would play after it. It also picks the tracks each file starts with: those in the languages of the last one, in the same Content, else the User's preferred ones. A TV's master playlist leaves out the Qualities whose codecs it can't name, which Google's player would take for H.264, and lists the one the User picked alone, as that player can't be told to switch.
 
 ```mermaid
 sequenceDiagram

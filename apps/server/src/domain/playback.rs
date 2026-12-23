@@ -27,7 +27,7 @@ mod streams;
 mod tracks;
 mod versions;
 
-use std::{collections::HashMap, time::Duration};
+use std::time::Duration;
 
 use anyhow::Context;
 use serde::Serialize;
@@ -35,8 +35,8 @@ use utoipa::ToSchema;
 
 pub use self::{
     media_file_to_play::{
-        MediaFileToPlay, NeighboringFile, Playback, get_media_file_to_play, get_playback,
-        list_next_media_files,
+        MediaFileToPlay, NeighboringFile, Playback, PlaybackContent, PlaybackMedia, PlaybackPart,
+        get_media_file_to_play, get_playback, list_next_media_files,
     },
     stream_choices::{
         LastPlaying, QualityChoice, StreamChoices, TrackChoice, choose_tracks, get_stream_choices,
@@ -46,14 +46,14 @@ pub use self::{
 };
 use self::{
     stream_path::{QualityName, SegmentFormat},
-    versions::{Video, Videos},
+    versions::{SummarizedVideo, Video, Videos},
 };
 use crate::{
     AppContext,
-    db::Pool,
+    db::{Pool, Transaction},
     domain::{
         accounts::{preferences::UserPreferences, users::UserId},
-        contents::{ContentId, ExternalContentId, MediaId},
+        contents::MediaId,
         library::{
             media_files::{self, MediaFileId},
             tracks::Definition,
@@ -80,39 +80,6 @@ pub struct Version {
     /// Each once, in the file's order, as BCP 47 tags such as `fr-CA`, without commentaries and
     /// audio descriptions
     pub audio_languages: Vec<String>,
-}
-
-/// The Content of the Media being played, with its texts in the User's Locale.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
-pub struct PlaybackContent {
-    pub id: ContentId,
-    #[serde(flatten)]
-    pub external_content_id: ExternalContentId,
-    pub title: String,
-}
-
-/// The Media being played, with its texts in the User's Locale.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
-pub struct PlaybackMedia {
-    pub id: MediaId,
-    /// Its title, such as a TV Show Episode's, or null for a Movie's one Media
-    #[schema(required = true)]
-    pub title: Option<String>,
-    /// The group it's in, such as a TV Show Episode's season
-    #[schema(required = true)]
-    pub group_number: Option<i32>,
-    #[schema(required = true)]
-    pub number_in_group: Option<i32>,
-}
-
-/// A Part of the Media that a Media File holds.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
-pub struct PlaybackPart {
-    /// From 1, in watching order: 1 for the whole of most Media
-    pub number: i32,
-    /// Its name from its file's Source, such as Sportarr's Main Card
-    #[schema(required = true)]
-    pub name: Option<String>,
 }
 
 /// The reason a Media or a Media File can't play.
@@ -195,12 +162,16 @@ pub async fn list_versions(
     user_id: UserId,
     media_id: MediaId,
 ) -> Result<Vec<Version>, GetPlaybackError> {
-    let last_played = watch_progress::last_played(db, user_id, &[media_id]).await?;
-    let last_media_file_id =
-        watch_progress::last_media_file_of_content(db, user_id, media_id).await?;
-
     let mut snapshot = store::begin_snapshot(db).await?;
     let videos = store::read_videos_of_media(&mut snapshot, &[media_id]).await?;
+    if videos.is_empty() {
+        return Err(GetPlaybackError::NotInLibrary);
+    }
+
+    let last_played = watch_progress::last_played(&mut snapshot, user_id, &[media_id]).await?;
+    let last_media_file_id =
+        watch_progress::last_media_file_of_content(&mut snapshot, user_id, media_id).await?;
+    // With the last one played, which can be of another Media
     let compared_ids: Vec<MediaFileId> = videos
         .iter()
         .map(|video| video.id)
@@ -212,12 +183,17 @@ pub async fn list_versions(
         .await
         .context("failed to end the snapshot of a Media's Versions")?;
 
+    let last_video = last_media_file_id.and_then(|id| Some((id, summaries.get(&id)?.clone())));
     let videos = Videos::new(videos, summaries);
     let resume_part_number = last_played.map(|it| it.resume_point.part_number);
-    let versions: Vec<Version> = videos
-        .versions_to_pick(media_id, resume_part_number, last_media_file_id)
+    let versions = videos.versions_to_pick(
+        media_id,
+        resume_part_number,
+        last_video.as_ref().map(|(id, summary)| (*id, summary)),
+    );
+    Ok(versions
         .into_iter()
-        .map(|(video, summary)| Version {
+        .map(|SummarizedVideo { video, summary }| Version {
             media_file_id: video.id,
             file_name: summary.file_name.clone(),
             definition: summary.definition,
@@ -225,11 +201,15 @@ pub async fn list_versions(
             size: summary.size,
             audio_languages: summary.audio_languages.clone(),
         })
-        .collect();
-    if versions.is_empty() {
-        return Err(GetPlaybackError::NotInLibrary);
-    }
-    Ok(versions)
+        .collect())
+}
+
+/// Reads the videos that hold a Part of these Media, for the rules to choose among.
+async fn read_videos(snapshot: &mut Transaction, media_ids: &[MediaId]) -> anyhow::Result<Videos> {
+    let videos = store::read_videos_of_media(snapshot, media_ids).await?;
+    let video_ids: Vec<MediaFileId> = videos.iter().map(|video| video.id).collect();
+    let summaries = media_files::list_video_summaries(snapshot, &video_ids).await?;
+    Ok(Videos::new(videos, summaries))
 }
 
 /// Saves that the User is at this position of the Media File, in the progress of each Media it
@@ -242,38 +222,43 @@ pub async fn record_position(
     media_file_id: MediaFileId,
     position: Duration,
 ) -> Result<(), RecordPositionError> {
-    let db = &context.db;
-    let mut snapshot = store::begin_snapshot(db).await?;
-    let media_ids = store::read_media_in_file(&mut snapshot, media_file_id).await?;
-    let videos = store::read_videos_of_media(&mut snapshot, &media_ids).await?;
-    // Each viewer's Player reports every 10 seconds, and most videos play alone: only the others are
-    // compared
-    let plays_alone = videos
-        .iter()
-        .any(|video| video.id == media_file_id && video.holds_its_whole_media());
-    let summaries = if plays_alone {
-        HashMap::new()
-    } else {
-        let video_ids: Vec<MediaFileId> = videos.iter().map(|video| video.id).collect();
-        media_files::list_video_summaries(&mut snapshot, &video_ids).await?
-    };
-    snapshot
-        .commit()
-        .await
-        .context("failed to end the snapshot of the Media playing")?;
-
-    let videos = Videos::new(videos, summaries);
-    let playing = videos
-        .get(media_file_id)
+    let playing = store::read_video(&context.db, media_file_id)
+        .await?
         .ok_or(RecordPositionError::NotFound)?;
-    let positions: Vec<MediaPosition> = playing
-        .media_ids()
-        .into_iter()
-        .filter_map(|media_id| {
+
+    // Each viewer's Player reports every 10 seconds, and most videos play alone: only the others are
+    // compared with the rest of their Media
+    let positions: Vec<MediaPosition> = if playing.holds_its_whole_media() {
+        let position_in =
+            |media_id| position_in_media(media_id, &[&playing], media_file_id, position);
+        playing
+            .media_ids()
+            .into_iter()
+            .filter_map(position_in)
+            .collect()
+    } else {
+        let mut snapshot = store::begin_snapshot(&context.db).await?;
+        let videos = read_videos(&mut snapshot, &playing.media_ids()).await?;
+        snapshot
+            .commit()
+            .await
+            .context("failed to end the snapshot of the Media playing")?;
+
+        // It can have gone since
+        let playing = videos
+            .get(media_file_id)
+            .ok_or(RecordPositionError::NotFound)?;
+        let position_in = |media_id| {
             let playing_media = videos.playing_media(playing, media_id);
             position_in_media(media_id, &playing_media, media_file_id, position)
-        })
-        .collect();
+        };
+        playing
+            .video
+            .media_ids()
+            .into_iter()
+            .filter_map(position_in)
+            .collect()
+    };
 
     watch_progress::record(context, user_id, &positions).await?;
     Ok(())
@@ -350,6 +335,7 @@ fn position_in_media(
         },
     })
 }
+
 #[cfg(test)]
 mod tests {
     use super::{

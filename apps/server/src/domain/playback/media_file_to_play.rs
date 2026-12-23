@@ -1,25 +1,58 @@
 //! The Media File that a Player or a TV plays, with what shows it, and the ones around it.
 
-use std::{collections::HashMap, time::Duration};
+use std::time::Duration;
 
 use anyhow::Context;
 use serde::Serialize;
 use utoipa::ToSchema;
 
 use super::{
-    GetPlaybackError, PlaybackContent, PlaybackMedia, PlaybackPart,
+    GetPlaybackError, read_videos,
     store::{self, MediaRow},
-    versions::{EpisodeToStart, Video, Videos},
+    versions::{self, EpisodeToStart, Video},
 };
 use crate::{
-    db::Pool,
+    db::{Pool, Transaction},
     domain::{
         accounts::{preferences::Locale, users::UserId},
-        contents::{Image, MediaId},
-        library::media_files::{self, MediaFileId},
+        contents::{ContentId, ExternalContentId, Image, MediaId},
+        library::media_files::MediaFileId,
         watch_progress,
     },
 };
+
+/// The Content of the Media being played, with its texts in the User's Locale.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub struct PlaybackContent {
+    pub id: ContentId,
+    #[serde(flatten)]
+    pub external_content_id: ExternalContentId,
+    pub title: String,
+}
+
+/// The Media being played, with its texts in the User's Locale.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub struct PlaybackMedia {
+    pub id: MediaId,
+    /// Its title, such as a TV Show Episode's, or null for a Movie's one Media
+    #[schema(required = true)]
+    pub title: Option<String>,
+    /// The group it's in, such as a TV Show Episode's season
+    #[schema(required = true)]
+    pub group_number: Option<i32>,
+    #[schema(required = true)]
+    pub number_in_group: Option<i32>,
+}
+
+/// A Part of the Media that a Media File holds.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub struct PlaybackPart {
+    /// From 1, in watching order: 1 for the whole of most Media
+    pub number: i32,
+    /// Its name from its file's Source, such as Sportarr's Main Card
+    #[schema(required = true)]
+    pub name: Option<String>,
+}
 
 /// What a Player plays: a Media File, and the ones around it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -68,59 +101,60 @@ pub async fn get_playback(
     media_file_id: MediaFileId,
     locale: Locale,
 ) -> Result<Playback, GetPlaybackError> {
-    // The videos of its Media and of the Episodes around, which can play before or after it
     let mut snapshot = store::begin_snapshot(db).await?;
-    let playing_media_ids = store::read_media_in_file(&mut snapshot, media_file_id).await?;
-    let episodes_around = store::read_episodes_around(&mut snapshot, &playing_media_ids).await?;
-    let mut media_ids = playing_media_ids.clone();
-    media_ids.extend(episodes_around.previous);
-    media_ids.extend(episodes_around.next);
-    let videos = store::read_videos_of_media(&mut snapshot, &media_ids).await?;
+    let playing_media_ids = store::read_media_in_video(&mut snapshot, media_file_id).await?;
+    if playing_media_ids.is_empty() {
+        return Err(GetPlaybackError::NotInLibrary);
+    }
 
+    let previous_media_id = store::read_previous_episode(&mut snapshot, &playing_media_ids).await?;
+    let previous_episode = episode_to_start(&mut snapshot, user_id, previous_media_id).await?;
+    let next_media_id = store::read_next_episode(&mut snapshot, &playing_media_ids).await?;
+    let next_episode = episode_to_start(&mut snapshot, user_id, next_media_id).await?;
+
+    // The videos of its Media and of the Episodes around, which can play before or after it
+    let mut media_ids = playing_media_ids.clone();
+    media_ids.extend(previous_media_id);
+    media_ids.extend(next_media_id);
+    let videos = read_videos(&mut snapshot, &media_ids).await?;
     // They can hold other Media too, such as the Episode after the next one
     media_ids.extend(videos.iter().flat_map(Video::media_ids));
     let titles = MediaTitles::new(store::read_media(&mut snapshot, &media_ids, locale).await?);
-    let video_ids: Vec<MediaFileId> = videos.iter().map(|video| video.id).collect();
-    let summaries = media_files::list_video_summaries(&mut snapshot, &video_ids).await?;
+    let last_played =
+        watch_progress::last_played(&mut snapshot, user_id, &playing_media_ids).await?;
     snapshot
         .commit()
         .await
         .context("failed to end the snapshot of what a Player plays")?;
 
-    let videos = Videos::new(videos, summaries);
     let playing = videos
         .get(media_file_id)
         .ok_or(GetPlaybackError::NotInLibrary)?;
-    let last_played = watch_progress::last_played(db, user_id, &playing_media_ids).await?;
-    let previous_episode = episode_to_start(db, user_id, episodes_around.previous).await?;
-    let next_episode = episode_to_start(db, user_id, episodes_around.next).await?;
-
+    let start = versions::start_of(&playing.video, videos.iter(), last_played);
     let next = match videos.after(playing, next_episode) {
-        Some(video) => Some(titles.neighboring_file(video)),
+        Some(next) => Some(titles.neighboring_file(&next.video)),
         // A missing Episode has no video to play
-        None => episodes_around
-            .next
-            .map(|media_id| titles.missing_episode(media_id)),
+        None => next_media_id.map(|media_id| titles.missing_episode(media_id)),
     };
     Ok(Playback {
-        playing: titles.media_file_to_play(playing, videos.start_of(playing, last_played))?,
+        playing: titles.media_file_to_play(&playing.video, start)?,
         previous: videos
             .before(playing, previous_episode)
-            .map(|video| titles.neighboring_file(video)),
+            .map(|previous| titles.neighboring_file(&previous.video)),
         next,
     })
 }
 
 /// Returns the TV Show Episode as Play would start it for the User.
 async fn episode_to_start(
-    db: &Pool,
+    snapshot: &mut Transaction,
     user_id: UserId,
     media_id: Option<MediaId>,
 ) -> anyhow::Result<Option<EpisodeToStart>> {
     let Some(media_id) = media_id else {
         return Ok(None);
     };
-    let last_played = watch_progress::last_played(db, user_id, &[media_id]).await?;
+    let last_played = watch_progress::last_played(snapshot, user_id, &[media_id]).await?;
     Ok(Some(EpisodeToStart {
         media_id,
         resume_part_number: last_played.map(|it| it.resume_point.part_number),
@@ -139,29 +173,42 @@ pub async fn get_media_file_to_play(
     locale: Locale,
 ) -> anyhow::Result<Option<MediaFileToPlay>> {
     let mut snapshot = store::begin_snapshot(db).await?;
-    let media_ids = store::read_media_in_file(&mut snapshot, media_file_id).await?;
-    let videos = store::read_videos_of_media(&mut snapshot, &media_ids).await?;
-    let titles = MediaTitles::new(store::read_media(&mut snapshot, &media_ids, locale).await?);
+    let media_file = read_media_file_to_play(&mut snapshot, user_id, media_file_id, locale).await?;
     snapshot
         .commit()
         .await
         .context("failed to end the snapshot of what a TV plays")?;
+    Ok(media_file)
+}
 
-    // Nothing here compares them
-    let videos = Videos::new(videos, HashMap::new());
-    let Some(video) = videos.get(media_file_id) else {
+/// Does what `get_media_file_to_play` does, in the caller's snapshot.
+async fn read_media_file_to_play(
+    snapshot: &mut Transaction,
+    user_id: UserId,
+    media_file_id: MediaFileId,
+    locale: Locale,
+) -> anyhow::Result<Option<MediaFileToPlay>> {
+    let media_ids = store::read_media_in_video(snapshot, media_file_id).await?;
+    if media_ids.is_empty() {
         return Ok(None);
-    };
-    let last_played = watch_progress::last_played(db, user_id, &media_ids).await?;
-    let start = videos.start_of(video, last_played);
+    }
+
+    let videos = store::read_videos_of_media(snapshot, &media_ids).await?;
+    let video = videos
+        .iter()
+        .find(|video| video.id == media_file_id)
+        .context("a video wasn't among those of its Media")?;
+    let titles = MediaTitles::new(store::read_media(snapshot, &media_ids, locale).await?);
+    let last_played = watch_progress::last_played(snapshot, user_id, &media_ids).await?;
+
+    let start = versions::start_of(video, &videos, last_played);
     titles.media_file_to_play(video, start).map(Some)
 }
 
 /// Returns the Media Files that play after this one, up to `limit`, as the Player would play them,
 /// up to the first TV Show Episode missing from the Library.
 ///
-/// It reads each of them as `get_playback` does, so that one place says what plays next. That's a
-/// few queries for each: call it when what plays changes, not as it goes.
+/// That's a few queries for each of them: call it when what plays changes, not as it goes.
 #[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
 pub async fn list_next_media_files(
     db: &Pool,
@@ -170,26 +217,50 @@ pub async fn list_next_media_files(
     locale: Locale,
     limit: usize,
 ) -> anyhow::Result<Vec<MediaFileToPlay>> {
+    let mut snapshot = store::begin_snapshot(db).await?;
     let mut next_media_files = Vec::new();
-    let mut read_media_file_id = media_file_id;
+    let mut playing_id = media_file_id;
 
-    loop {
-        let playback = match get_playback(db, user_id, read_media_file_id, locale).await {
-            Ok(playback) => playback,
-            // It went away meanwhile, so nothing follows
-            Err(GetPlaybackError::NotInLibrary) => break,
-            Err(GetPlaybackError::Internal(error)) => return Err(error),
+    while next_media_files.len() < limit {
+        let Some(next_id) = read_next_media_file_id(&mut snapshot, user_id, playing_id).await?
+        else {
+            break;
         };
-        if read_media_file_id != media_file_id {
-            next_media_files.push(playback.playing);
-        }
-
-        match playback.next.and_then(|next| next.media_file_id) {
-            Some(next_id) if next_media_files.len() < limit => read_media_file_id = next_id,
-            _ => break,
-        }
+        let next = read_media_file_to_play(&mut snapshot, user_id, next_id, locale)
+            .await?
+            .context("the video that plays next is gone from its own snapshot")?;
+        next_media_files.push(next);
+        playing_id = next_id;
     }
+
+    snapshot
+        .commit()
+        .await
+        .context("failed to end the snapshot of what plays next")?;
     Ok(next_media_files)
+}
+
+/// Returns the Media File that plays once this one ended, or None after the last, or before a TV
+/// Show Episode missing from the Library. It's the one that `get_playback` names as the next.
+async fn read_next_media_file_id(
+    snapshot: &mut Transaction,
+    user_id: UserId,
+    media_file_id: MediaFileId,
+) -> anyhow::Result<Option<MediaFileId>> {
+    let mut media_ids = store::read_media_in_video(snapshot, media_file_id).await?;
+    if media_ids.is_empty() {
+        return Ok(None);
+    }
+
+    let next_media_id = store::read_next_episode(snapshot, &media_ids).await?;
+    let next_episode = episode_to_start(snapshot, user_id, next_media_id).await?;
+    media_ids.extend(next_media_id);
+    let videos = read_videos(snapshot, &media_ids).await?;
+
+    let next = videos
+        .get(media_file_id)
+        .and_then(|playing| videos.after(playing, next_episode));
+    Ok(next.map(|next| next.video.id))
 }
 
 /// The Media that videos hold, with what shows them, in the User's Locale.

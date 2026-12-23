@@ -169,10 +169,9 @@ mod list {
         sqlx::query!(
             r#"
             WITH video AS (
-                INSERT INTO video_tracks (
-                    media_file_id, stream_index, codec, width, height, hdr_format, is_default
-                )
-                VALUES ($1, 0, 'hevc', 3840, 2160, 'hdr10', true)
+                UPDATE video_tracks
+                SET codec = 'hevc', width = 3840, height = 2160, hdr_format = 'hdr10'
+                WHERE media_file_id = $1
             ),
             audio AS (
                 INSERT INTO audio_tracks (

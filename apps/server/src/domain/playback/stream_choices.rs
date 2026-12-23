@@ -125,12 +125,13 @@ pub async fn choose_tracks(
     let Some(video) = media_files::get_video(db, media_file_id).await? else {
         return Ok(None);
     };
-    let last_video = media_files::get_video(db, last.media_file_id).await?;
+    // Unmatched files have no Content, which doesn't make them of the same one
+    let last_of_content = media_files::get_video(db, last.media_file_id)
+        .await?
+        .filter(|last| last.content_id.is_some() && last.content_id == video.content_id);
 
-    Ok(Some(match last_video {
-        Some(last_video) if last_video.content_id == video.content_id => {
-            tracks::tracks_after(&last_video, last.tracks, &video, preferences)
-        }
-        _ => tracks::preferred_tracks(&video, preferences),
+    Ok(Some(match last_of_content {
+        Some(last_video) => tracks::tracks_after(&last_video, last.tracks, &video, preferences),
+        None => tracks::preferred_tracks(&video, preferences),
     }))
 }

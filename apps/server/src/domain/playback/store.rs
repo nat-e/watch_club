@@ -30,13 +30,14 @@ pub(super) struct MediaRow {
     pub(super) image: Option<Image>,
 }
 
-/// The TV Show Episodes around those that a video holds.
-#[derive(Default)]
-pub(super) struct EpisodesAround {
-    /// The last one in the Library before them
-    pub(super) previous: Option<MediaId>,
-    /// The first one after them, released or in the Library
-    pub(super) next: Option<MediaId>,
+/// A Part that a video holds, with the video.
+struct HeldPartRow {
+    media_file_id: MediaFileId,
+    duration_seconds: f64,
+    media_id: MediaId,
+    number: i32,
+    name: Option<String>,
+    is_of_whole_media: bool,
 }
 
 /// Starts the transaction that several reads share, so that they all see the same database: an
@@ -99,41 +100,87 @@ pub(super) async fn read_media(
     .collect()
 }
 
-/// Returns the videos that hold a Part of these Media, the oldest first: none for a Book, whose
-/// files aren't videos.
+/// Returns the video with every Part it holds, or None when there's no such video, or when it's
+/// Unmatched. A single statement, as each viewer's Player saves a position every 10 seconds.
+pub(super) async fn read_video(
+    db: &Pool,
+    media_file_id: MediaFileId,
+) -> anyhow::Result<Option<Video>> {
+    let rows = sqlx::query_as!(
+        HeldPartRow,
+        r#"
+        WITH held AS (
+            SELECT p.media_id, p.number, p.name, count(*) OVER (PARTITION BY p.media_id) AS count
+            FROM media_file_parts fp
+            JOIN media_parts p ON p.id = fp.media_part_id
+            WHERE fp.media_file_id = $1
+        ),
+        in_library AS (
+            SELECT p.media_id, count(DISTINCT p.id) AS count
+            FROM media_parts p
+            JOIN media_file_parts fp ON fp.media_part_id = p.id
+            WHERE p.media_id IN (SELECT media_id FROM held)
+            GROUP BY p.media_id
+        )
+        SELECT f.id AS "media_file_id: MediaFileId",
+            extract(epoch FROM f.duration)::float8 AS "duration_seconds!",
+            held.media_id, held.number, held.name,
+            held.count = in_library.count AS "is_of_whole_media!"
+        FROM media_files f
+        CROSS JOIN held
+        JOIN in_library ON in_library.media_id = held.media_id
+        JOIN media_in_watching_order o ON o.media_id = held.media_id
+        WHERE f.id = $1 AND f.duration IS NOT NULL
+        ORDER BY o.watching_order, held.number
+        "#,
+        media_file_id as MediaFileId,
+    )
+    .with_operation("SELECT", "media_files")
+    .fetch_all(db)
+    .await
+    .context("failed to read the video playing")?;
+    Ok(videos_from_rows(rows)?.pop())
+}
+
+/// Returns the videos that hold a Part of these Media, the oldest first, each with every Part it
+/// holds: none for a Book, whose files aren't videos.
 pub(super) async fn read_videos_of_media(
     transaction: &mut Transaction,
     media_ids: &[MediaId],
 ) -> anyhow::Result<Vec<Video>> {
-    let rows = sqlx::query!(
+    let rows = sqlx::query_as!(
+        HeldPartRow,
         r#"
         WITH holding AS (
             SELECT DISTINCT fp.media_file_id AS id
             FROM media_parts p
             JOIN media_file_parts fp ON fp.media_part_id = p.id
             WHERE p.media_id = ANY($1)
+        ),
+        held AS (
+            SELECT fp.media_file_id, p.media_id, p.number, p.name,
+                count(*) OVER (PARTITION BY fp.media_file_id, p.media_id) AS count
+            FROM holding
+            JOIN media_file_parts fp ON fp.media_file_id = holding.id
+            JOIN media_parts p ON p.id = fp.media_part_id
+        ),
+        in_library AS (
+            SELECT p.media_id, count(DISTINCT p.id) AS count
+            FROM media_parts p
+            JOIN media_file_parts fp ON fp.media_part_id = p.id
+            WHERE p.media_id IN (SELECT media_id FROM held)
+            GROUP BY p.media_id
         )
         SELECT f.id AS "media_file_id: MediaFileId",
             extract(epoch FROM f.duration)::float8 AS "duration_seconds!",
-            p.media_id, p.number, p.name,
-            NOT EXISTS (
-                SELECT
-                FROM media_parts other
-                JOIN media_file_parts ofp ON ofp.media_part_id = other.id
-                WHERE other.media_id = p.media_id
-                    AND NOT EXISTS (
-                        SELECT
-                        FROM media_file_parts same
-                        WHERE same.media_file_id = f.id AND same.media_part_id = other.id
-                    )
-            ) AS "is_of_whole_media!"
-        FROM holding
-        JOIN media_files f ON f.id = holding.id
-        JOIN media_file_parts fp ON fp.media_file_id = f.id
-        JOIN media_parts p ON p.id = fp.media_part_id
-        JOIN media_in_watching_order o ON o.media_id = p.media_id
+            held.media_id, held.number, held.name,
+            held.count = in_library.count AS "is_of_whole_media!"
+        FROM held
+        JOIN in_library ON in_library.media_id = held.media_id
+        JOIN media_files f ON f.id = held.media_file_id
+        JOIN media_in_watching_order o ON o.media_id = held.media_id
         WHERE f.duration IS NOT NULL
-        ORDER BY f.id, o.watching_order, p.number
+        ORDER BY f.id, o.watching_order, held.number
         "#,
         media_ids as &[MediaId],
     )
@@ -141,7 +188,11 @@ pub(super) async fn read_videos_of_media(
     .fetch_all(&mut *transaction)
     .await
     .context("failed to read the videos of Media")?;
+    videos_from_rows(rows)
+}
 
+/// Returns the videos whose Parts the rows are, which come sorted by video.
+fn videos_from_rows(rows: Vec<HeldPartRow>) -> anyhow::Result<Vec<Video>> {
     let mut videos: Vec<Video> = Vec::new();
     for row in rows {
         let part = HeldPart {
@@ -163,77 +214,93 @@ pub(super) async fn read_videos_of_media(
     Ok(videos)
 }
 
-/// Returns the Media that the Media File holds Parts of, such as both Episodes of a file of two:
-/// none when there's no such file, or when it's Unmatched.
-pub(super) async fn read_media_in_file(
+/// Returns the Media that the video holds Parts of, such as both Episodes of a file of two: none
+/// when there's no such video, or when it's Unmatched.
+pub(super) async fn read_media_in_video(
     transaction: &mut Transaction,
     media_file_id: MediaFileId,
 ) -> anyhow::Result<Vec<MediaId>> {
     sqlx::query_scalar!(
         r#"
         SELECT DISTINCT p.media_id
-        FROM media_file_parts fp
+        FROM media_files f
+        JOIN media_file_parts fp ON fp.media_file_id = f.id
         JOIN media_parts p ON p.id = fp.media_part_id
-        WHERE fp.media_file_id = $1
+        WHERE f.id = $1 AND f.duration IS NOT NULL
         "#,
         media_file_id as MediaFileId,
     )
     .with_operation("SELECT", "media_file_parts")
     .fetch_all(&mut *transaction)
     .await
-    .context("failed to read the Media in a Media File")
+    .context("failed to read the Media in a video")
 }
 
-/// Returns the TV Show Episodes around these Media: the last one before them in the Library, and the
-/// first one after them, released or in the Library. The next one can be missing from the Library, as
-/// the Player never skips it, but not when it isn't released either. Both are None for a Movie or a
-/// Sports Event.
-pub(super) async fn read_episodes_around(
+/// Returns the last TV Show Episode before these Media in the Library, or None before the first, and
+/// for a Movie or a Sports Event.
+pub(super) async fn read_previous_episode(
     transaction: &mut Transaction,
     media_ids: &[MediaId],
-) -> anyhow::Result<EpisodesAround> {
-    let row = sqlx::query!(
+) -> anyhow::Result<Option<MediaId>> {
+    sqlx::query_scalar!(
         r#"
         WITH playing AS (
-            SELECT m.content_id, min(o.watching_order) AS first, max(o.watching_order) AS last
+            SELECT m.content_id, min(o.watching_order) AS first
             FROM media m
             JOIN media_in_watching_order o ON o.media_id = m.id
             WHERE m.id = ANY($1) AND m.media_type = 'tv_show_episode'
             GROUP BY m.content_id
         )
-        SELECT (
-                SELECT i.media_id
-                FROM media_in_library i
-                WHERE i.content_id = playing.content_id AND i.watching_order < playing.first
-                ORDER BY i.watching_order DESC
-                LIMIT 1
-            ) AS "previous: MediaId",
-            (
-                SELECT o.media_id
-                FROM media_in_watching_order o
-                JOIN media_releases r ON r.media_id = o.media_id
-                WHERE o.content_id = playing.content_id AND o.watching_order > playing.last
-                    AND (
-                        r.is_released
-                        OR EXISTS (SELECT FROM media_in_library i WHERE i.media_id = o.media_id)
-                    )
-                ORDER BY o.watching_order
-                LIMIT 1
-            ) AS "next: MediaId"
+        SELECT i.media_id AS "media_id!: MediaId"
         FROM playing
+        JOIN media_in_library i ON i.content_id = playing.content_id
+        WHERE i.watching_order < playing.first
+        ORDER BY i.watching_order DESC
+        LIMIT 1
         "#,
         media_ids as &[MediaId],
     )
     .with_operation("SELECT", "media")
     .fetch_optional(&mut *transaction)
     .await
-    .context("failed to read the TV Show Episodes around a video")?;
+    .context("failed to read the TV Show Episode before a video")
+}
 
-    // No row for a Movie or a Sports Event, which no Episode follows
-    Ok(
-        row.map_or_else(EpisodesAround::default, |row| EpisodesAround {
-            previous: row.previous,
-            next: row.next,
-        }),
+/// Returns the first TV Show Episode after these Media, released or in the Library, or None after the
+/// last, and for a Movie or a Sports Event. It can be missing from the Library, as the Player never
+/// skips it, but not when it isn't released either.
+pub(super) async fn read_next_episode(
+    transaction: &mut Transaction,
+    media_ids: &[MediaId],
+) -> anyhow::Result<Option<MediaId>> {
+    sqlx::query_scalar!(
+        r#"
+        WITH playing AS (
+            SELECT m.content_id, max(o.watching_order) AS last
+            FROM media m
+            JOIN media_in_watching_order o ON o.media_id = m.id
+            WHERE m.id = ANY($1) AND m.media_type = 'tv_show_episode'
+            GROUP BY m.content_id
+        ),
+        -- Read apart: Postgres would look an Episode up among the whole Library's otherwise
+        in_library AS (
+            SELECT i.media_id
+            FROM playing
+            JOIN media_in_library i ON i.content_id = playing.content_id
+        )
+        SELECT o.media_id AS "media_id!: MediaId"
+        FROM playing
+        JOIN media_in_watching_order o ON o.content_id = playing.content_id
+        JOIN media_releases r ON r.media_id = o.media_id
+        WHERE o.watching_order > playing.last
+            AND (r.is_released OR o.media_id IN (SELECT media_id FROM in_library))
+        ORDER BY o.watching_order
+        LIMIT 1
+        "#,
+        media_ids as &[MediaId],
     )
+    .with_operation("SELECT", "media")
+    .fetch_optional(&mut *transaction)
+    .await
+    .context("failed to read the TV Show Episode after a video")
 }

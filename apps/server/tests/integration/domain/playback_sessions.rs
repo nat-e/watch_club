@@ -63,7 +63,8 @@ async fn next_state(tv: &mut TvConnection) -> TvPlayback {
 
 /// Returns the second the User resumes the Media from.
 async fn resume_second(db: &Pool, user: &CurrentUser, media_id: MediaId) -> Option<u64> {
-    watch_progress::last_played(db, user.id, &[media_id])
+    let mut transaction = db.begin().await.unwrap();
+    watch_progress::last_played(&mut transaction, user.id, &[media_id])
         .await
         .unwrap()
         .map(|last_played| last_played.resume_point.position.as_secs())

@@ -20,7 +20,7 @@ use utoipa::ToSchema;
 use crate::{
     AppContext,
     changes::{Audience, Change},
-    db::Pool,
+    db::{Pool, Transaction},
     domain::{
         accounts::users::UserId,
         contents::{ContentId, MediaId},
@@ -349,11 +349,11 @@ pub async fn progress_by_media(
 }
 
 /// Returns where the User stopped in the last of these Media they played, among those with a
-/// position. Those that a Media File holds play at once: the first in watching order then counts, as
+/// position, in the caller's snapshot. Those that a Media File holds play at once: the first in watching order then counts, as
 /// it's where the file starts.
 #[tracing::instrument(skip_all, fields(media.count = media_ids.len()))]
 pub async fn last_played(
-    db: &Pool,
+    transaction: &mut Transaction,
     user_id: UserId,
     media_ids: &[MediaId],
 ) -> anyhow::Result<Option<LastPlayed>> {
@@ -371,7 +371,7 @@ pub async fn last_played(
         media_ids as &[MediaId],
     )
     .with_operation("SELECT", "watch_progress")
-    .fetch_optional(db)
+    .fetch_optional(&mut *transaction)
     .await
     .context("failed to read where a User stopped")?;
 
@@ -388,10 +388,11 @@ pub async fn last_played(
     }))
 }
 
-/// Returns the Media File the User last played of the Media's Content, among those still there.
+/// Returns the Media File the User last played of the Media's Content, among those still there in
+/// the caller's snapshot.
 #[tracing::instrument(skip_all, fields(media.id = %media_id))]
 pub async fn last_media_file_of_content(
-    db: &Pool,
+    transaction: &mut Transaction,
     user_id: UserId,
     media_id: MediaId,
 ) -> anyhow::Result<Option<MediaFileId>> {
@@ -409,7 +410,7 @@ pub async fn last_media_file_of_content(
         media_id as MediaId,
     )
     .with_operation("SELECT", "watch_progress")
-    .fetch_optional(db)
+    .fetch_optional(&mut *transaction)
     .await
     .context("failed to read the Media File a User last played of a Content")
 }
