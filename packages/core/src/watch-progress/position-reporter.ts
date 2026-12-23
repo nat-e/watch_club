@@ -67,7 +67,9 @@ export function createPositionReporter(
         keepalive: true,
       });
       if (hasCode(error, 'playing_elsewhere')) {
+        // Reporting again at once would only restart what it reloads
         onPlayingElsewhere();
+        break;
       }
     } while (hasMovedBy(MIN_MOVE_SECONDS));
     sending = null;
