@@ -1,7 +1,7 @@
 /** The controls of what the TV plays, which the Remote and the TV bar lay out. */
 import {Slider} from '@base-ui/react/slider';
 import type {Image} from '@watchclub/api';
-import {formatClock, type Remote, SKIP_SECONDS} from '@watchclub/core/playback-sessions/remote';
+import {formatPosition, type Remote, SKIP_SECONDS} from '@watchclub/core/playback-sessions/remote';
 import {cn} from 'cn';
 import {PauseIcon, PlayIcon, RotateCcwIcon, RotateCwIcon} from 'lucide-react';
 import {useState} from 'react';
@@ -101,14 +101,16 @@ export function SeekBar({
   const {positionSeconds, durationSeconds, seek} = remote;
   const [draggedTo, setDraggedTo] = useState<number | null>(null);
   const shownSeconds = draggedTo ?? positionSeconds;
-  const elapsed = formatClock(shownSeconds);
+  const elapsed = formatPosition(shownSeconds);
   const isInline = layout === 'inline';
 
   return (
     <Slider.Root
       value={shownSeconds}
       max={durationSeconds}
-      onValueChange={setDraggedTo}
+      onValueChange={seconds => {
+        setDraggedTo(seconds);
+      }}
       onValueCommitted={seconds => {
         setDraggedTo(null);
         seek(seconds);
@@ -136,7 +138,7 @@ export function SeekBar({
         </Slider.Track>
       </Slider.Control>
       {/* i18next-instrument-ignore: a sign, the same in every language */}
-      <span className="justify-self-end">{`-${formatClock(durationSeconds - shownSeconds)}`}</span>
+      <span className="justify-self-end">{`-${formatPosition(durationSeconds - shownSeconds)}`}</span>
     </Slider.Root>
   );
 }

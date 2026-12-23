@@ -98,8 +98,9 @@ export type PlayedMedia =
   | {status: 'playingElsewhere'};
 
 /**
- * Plays the Media in this Player, or on the TV the User is on, and returns what became of it. The Player stays the same Screen
- * for as long as the calling component is mounted, whichever Media it moves to.
+ * Plays the Media in this Player, or on the TV the User is on, and returns what became of it. The
+ * Player stays the same Screen for as long as the calling component is mounted, whichever Media it
+ * moves to.
  *
  * Playing takes the Playback Session from the User's other Player. It's then a mutation, sent once
  * for each Media, and never again by itself: a Player that lost the session would take it back when

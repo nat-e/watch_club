@@ -14,13 +14,14 @@ import {
   hasCode,
   type Image,
   listUpNext,
+  listUpNextQueryKey,
   type PlaybackMedia,
   type PlaybackPart,
   type RemoteCommand,
   type TvPlayback,
 } from '@watchclub/api';
 import type {TFunction} from 'i18next';
-import {useEffect, useState} from 'react';
+import {type Dispatch, type SetStateAction, useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useFormatRuntime} from '../contents/content';
 import {episodeCode} from '../contents/episode-code';
@@ -31,7 +32,7 @@ import {reloadPlaybackSession, tvPlaybackQuery} from './playback-session';
 /** The seconds that a press on Back or Forward moves the TV by. */
 export const SKIP_SECONDS = 10;
 
-/** What the TV plays, as the Remote and the TV bar show it, and its controls. */
+/** The Remote and the TV bar's view of what the TV plays, and its controls. */
 export interface Remote {
   /** As Google Cast names it, such as Living Room */
   tvName: string;
@@ -39,7 +40,7 @@ export interface Remote {
   titles: PlayingTitles;
   /** The Media's picture, else its Content's */
   image: Image | null;
-  /** Where the TV is in the video now: it moves on by itself between the TV's reports */
+  /** The TV's position in the video now: it moves on by itself between the TV's reports */
   positionSeconds: number;
   durationSeconds: number;
   /** Null for a video without sound */
@@ -79,8 +80,8 @@ export interface RemoteChoice {
   label: string;
 }
 
-/** Where the TV was at a time, in milliseconds since the epoch. */
-interface KnownPosition {
+/** The TV's position in the video at a time, in milliseconds since the epoch. */
+export interface KnownPosition {
   seconds: number;
   at: number;
 }
@@ -100,8 +101,10 @@ const remoteCommandMutation = mutationOptions({
   ...controlTvMutation(),
   // Fails at once when the device is offline, rather than reach the TV once it's back
   networkMode: 'always',
-  // What the Remote shows may be old, as once the TV stopped
-  onError: (_error, _command, _onMutateResult, {client}) => reloadPlaybackSession(client),
+  // The Remote may show something old, as once the TV stopped
+  onError: (_error, _command, _onMutateResult, {client}) => {
+    void reloadPlaybackSession(client);
+  },
 });
 
 /**
@@ -125,10 +128,7 @@ export function useRemote(onFailed: (message: string) => void): Remote | null {
       ? seekedTo
       : {seconds: tv.position_seconds, at: reportedAt};
   const seek = (seconds: number) => {
-    const position = Math.min(Math.max(seconds, 0), tv.duration_seconds);
-    setSeekedTo({seconds: position, at: Date.now()});
-    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-    void send({kind: 'seek', position_seconds: position});
+    void seekTv(Math.min(Math.max(seconds, 0), tv.duration_seconds), send, setSeekedTo);
   };
 
   return {
@@ -177,6 +177,24 @@ function useSendToTv(onFailed: (message: string) => void): SendToTv {
       return false;
     }
   };
+}
+
+/**
+ * Moves the TV to a position, which the Remote shows at once. When that didn't reach the TV, it
+ * forgets the position, unless the User moved the TV again meanwhile.
+ */
+export async function seekTv(
+  positionSeconds: number,
+  send: SendToTv,
+  setSeekedTo: Dispatch<SetStateAction<KnownPosition | null>>,
+): Promise<void> {
+  const seekedTo: KnownPosition = {seconds: positionSeconds, at: Date.now()};
+  setSeekedTo(seekedTo);
+  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+  const hasReachedTv = await send({kind: 'seek', position_seconds: positionSeconds});
+  if (!hasReachedTv) {
+    setSeekedTo(latest => (latest === seekedTo ? null : latest));
+  }
 }
 
 /** Returns the time, which goes on every second while it `isRunning`. */
@@ -275,7 +293,7 @@ export function playingTitles(
  */
 function upNextQuery(mediaFileId?: string) {
   return queryOptions({
-    queryKey: ['upNext', mediaFileId],
+    queryKey: [...listUpNextQueryKey(), mediaFileId],
     queryFn: async ({signal}) => {
       const {data} = await listUpNext({signal, throwOnError: true});
       return data;
@@ -330,7 +348,7 @@ export function useUpNext(onFailed: (message: string) => void): UpNextVideo[] {
 }
 
 /** Returns a position in a video as its clock shows it, such as "1:02:03" or "2:03". */
-export function formatClock(positionSeconds: number): string {
+export function formatPosition(positionSeconds: number): string {
   const totalSeconds = Math.max(Math.floor(positionSeconds), 0);
   const hours = Math.floor(totalSeconds / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);

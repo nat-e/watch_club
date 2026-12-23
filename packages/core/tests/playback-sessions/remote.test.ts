@@ -1,23 +1,15 @@
-import {QueryObserver} from '@tanstack/react-query';
-import {
-  client,
-  type PlaybackMedia,
-  type PlaybackPart,
-  type PlaybackSession,
-  type TvPlayback,
-} from '@watchclub/api';
-import {afterEach, describe, expect, it, vi} from 'vitest';
+import type {PlaybackMedia, PlaybackPart, TvPlayback} from '@watchclub/api';
+import type {SetStateAction} from 'react';
+import {beforeEach, describe, expect, it} from 'vitest';
 import {createI18n} from '../../src/l10n';
-import {reloadPlaybackSession, tvPlaybackQuery} from '../../src/playback-sessions/playback-session';
 import {
-  formatClock,
+  formatPosition,
+  type KnownPosition,
   playingTitles,
   positionNow,
   qualityChoices,
+  seekTv,
 } from '../../src/playback-sessions/remote';
-import {createQueryClient} from '../../src/query-client';
-
-client.setConfig({baseUrl: 'https://watchclub.example.com'});
 
 const t = createI18n('en-US', 'test', {'en-US': {}, 'fr-FR': {}}).getFixedT('en-US', 'core');
 
@@ -50,12 +42,7 @@ const PLAYING: TvPlayback = {
   ],
   quality: null,
 };
-const ON_TV: PlaybackSession = {screen_id: 'tv', tv: PLAYING};
 // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
 
 describe('positionNow', () => {
   const known = {seconds: 60, at: 10_000};
@@ -69,6 +56,48 @@ describe('positionNow', () => {
     // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
     expect(positionNow(known, {...PLAYING, is_paused: true}, 17_500)).toBe(60);
     expect(positionNow(known, PLAYING, 9_500)).toBe(60);
+  });
+});
+
+describe('seekTv', () => {
+  /** The position that the Remote shows until the TV says where it is, as `useState` keeps it. */
+  let seekedTo: KnownPosition | null;
+  const setSeekedTo = (update: SetStateAction<KnownPosition | null>) => {
+    seekedTo = typeof update === 'function' ? update(seekedTo) : update;
+  };
+
+  beforeEach(() => {
+    seekedTo = null;
+  });
+
+  it('shows the position at once, and keeps it once it reached the TV', async () => {
+    const seeking = seekTv(90, async () => true, setSeekedTo);
+
+    expect(seekedTo?.seconds).toBe(90);
+    await seeking;
+    expect(seekedTo?.seconds).toBe(90);
+  });
+
+  it('forgets a position that did not reach the TV', async () => {
+    await seekTv(90, async () => false, setSeekedTo);
+
+    expect(seekedTo).toBeNull();
+  });
+
+  it('keeps a newer position when the one before fails', async () => {
+    let failFirst: () => void = () => undefined;
+    const firstSend = new Promise<boolean>(resolve => {
+      failFirst = () => {
+        resolve(false);
+      };
+    });
+
+    const firstSeek = seekTv(90, () => firstSend, setSeekedTo);
+    await seekTv(100, async () => true, setSeekedTo);
+    failFirst();
+    await firstSeek;
+
+    expect(seekedTo?.seconds).toBe(100);
   });
 });
 
@@ -121,42 +150,13 @@ describe('qualityChoices', () => {
   });
 });
 
-describe('formatClock', () => {
+describe('formatPosition', () => {
   it.each([
     [0, '0:00'],
     [59.9, '0:59'],
     [754, '12:34'],
     [3723, '1:02:03'],
   ])('writes %d seconds as %s', (seconds, clock) => {
-    expect(formatClock(seconds)).toBe(clock);
-  });
-});
-
-describe('tvPlaybackQuery', () => {
-  it('reads what the TV plays once, then only once it changed', async () => {
-    const queryClient = createQueryClient();
-    let session: PlaybackSession = ON_TV;
-    const fetch = vi.fn(async () => Response.json(session));
-    vi.stubGlobal('fetch', fetch);
-
-    /** Reads it as each Play button does, until the test ends. */
-    const observe = () => {
-      const observer = new QueryObserver(queryClient, tvPlaybackQuery);
-      observer.subscribe(() => undefined);
-      return observer;
-    };
-    const observer = observe();
-    await vi.waitUntil(() => observer.getCurrentResult().isSuccess);
-    expect(observer.getCurrentResult().data?.tv_name).toBe('Living Room');
-    observe();
-    expect(fetch).toHaveBeenCalledOnce();
-
-    // A Player took over
-    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-    session = {screen_id: 'player', tv: null};
-    await reloadPlaybackSession(queryClient);
-
-    expect(observer.getCurrentResult().data).toBeNull();
-    queryClient.clear();
+    expect(formatPosition(seconds)).toBe(clock);
   });
 });

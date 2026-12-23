@@ -109,7 +109,7 @@ function NothingPlaying() {
   );
 }
 
-/** What the TV plays, its main controls and Stop casting. */
+/** The picture and titles of what the TV plays, its main controls and Stop casting. */
 function NowPlaying({remote, onStopped}: {remote: Remote; onStopped: () => void}) {
   const {t} = useTranslation('core');
   const {tvName, titles, image, stopCasting} = remote;
@@ -176,7 +176,9 @@ function UpNextAndSettings({remote}: {remote: Remote}) {
         <RadioGroup
           aria-label={t($ => $.core.remote.sections)}
           value={picked}
-          onValueChange={setPicked}
+          onValueChange={section => {
+            setPicked(section);
+          }}
           className="flex gap-related @3xl:hidden"
         >
           {/* `cn` lets the pill's classes replace the toggle's defaults */}
@@ -276,7 +278,9 @@ function ChoiceChips({label, choices}: {label: string; choices: RemoteChoices}) 
       <RadioGroup
         aria-labelledby={labelId}
         value={selectedId}
-        onValueChange={pick}
+        onValueChange={id => {
+          pick(id);
+        }}
         className="flex flex-wrap gap-related"
       >
         {options.map(option => (

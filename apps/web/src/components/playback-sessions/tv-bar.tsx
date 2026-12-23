@@ -7,17 +7,26 @@ import {SeekBar, TransportButtons, VideoPicture} from '@/components/playback-ses
 
 /**
  * The bar docked at the bottom of every page while the User is on a TV, but the Remote, which it
- * opens. It has a progress line and Play or Pause, then all the main controls once it's wide.
+ * opens.
+ */
+export function TvBar() {
+  const matchRoute = useMatchRoute();
+  const isOnRemote = matchRoute({to: '/remote'}) !== false;
+  return isOnRemote ? null : <NowPlayingBar />;
+}
+
+/**
+ * The TV bar itself, unless the User isn't on a TV. It has a progress line and Play or Pause, then
+ * all the main controls once it's wide.
  *
  * The page and the toasts stay above it with `--tv-bar-height`, which `index.css` sets.
  */
-export function TvBar() {
+function NowPlayingBar() {
   const {t} = useTranslation('core');
-  const matchRoute = useMatchRoute();
   const remote = useRemote(message => {
     toast.error(message);
   });
-  if (remote === null || matchRoute({to: '/remote'}) !== false) {
+  if (remote === null) {
     return null;
   }
 

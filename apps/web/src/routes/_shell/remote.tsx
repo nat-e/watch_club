@@ -4,7 +4,8 @@ import {RemoteControl} from '@/components/playback-sessions/remote';
 
 /** The Remote, which the TV bar and Play on TV open. */
 export const Route = createFileRoute('/_shell/remote')({
-  loader: ({context}) => context.queryClient.ensureQueryData(tvPlaybackQuery),
+  // Waits for the answer when a change made the cached one old, as right after a cast
+  loader: ({context}) => context.queryClient.fetchQuery(tvPlaybackQuery),
   component: RemotePage,
 });
 

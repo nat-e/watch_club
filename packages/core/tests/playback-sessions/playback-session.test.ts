@@ -4,12 +4,13 @@ import {
   type QueryClient,
   QueryObserver,
 } from '@tanstack/react-query';
-import {client, type PlaybackSession} from '@watchclub/api';
+import {client, type PlaybackSession, type TvPlayback} from '@watchclub/api';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {
   playbackSessionQuery,
   playMediaMutation,
   reloadPlaybackSession,
+  tvPlaybackQuery,
 } from '../../src/playback-sessions/playback-session';
 import {createQueryClient} from '../../src/query-client';
 
@@ -18,6 +19,24 @@ client.setConfig({baseUrl: 'https://watchclub.example.com'});
 // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
 const ON_THIS_PLAYER: PlaybackSession = {screen_id: 'this-player', tv: null};
 const ON_ANOTHER_PLAYER: PlaybackSession = {screen_id: 'another-player', tv: null};
+const PLAYING_ON_TV: TvPlayback = {
+  tv_name: 'Living Room',
+  content: {id: 'content', content_type: 'movie', external_id: '603', title: 'The Matrix'},
+  media: {id: 'media', title: null, group_number: null, number_in_group: null},
+  media_file_id: 'file',
+  parts: [],
+  image: null,
+  duration_seconds: 1200,
+  position_seconds: 60,
+  is_paused: false,
+  audio_tracks: [],
+  audio_track_id: null,
+  text_tracks: [],
+  text_track_id: null,
+  qualities: [],
+  quality: null,
+};
+const ON_TV: PlaybackSession = {screen_id: 'tv', tv: PLAYING_ON_TV};
 // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
 
 let queryClient: QueryClient;
@@ -30,6 +49,31 @@ afterEach(() => {
   queryClient.clear();
   vi.unstubAllGlobals();
   onlineManager.setOnline(true);
+});
+
+describe('tvPlaybackQuery', () => {
+  it('reads what the TV plays once, then only once it changed', async () => {
+    let session: PlaybackSession = ON_TV;
+    const fetch = vi.fn(async () => Response.json(session));
+    vi.stubGlobal('fetch', fetch);
+
+    /** Reads it as each Play button does, until the test ends. */
+    const observe = () => {
+      const observer = new QueryObserver(queryClient, tvPlaybackQuery);
+      observer.subscribe(() => undefined);
+      return observer;
+    };
+    const observer = observe();
+    await vi.waitUntil(() => observer.getCurrentResult().isSuccess);
+    expect(observer.getCurrentResult().data?.tv_name).toBe('Living Room');
+    observe();
+    expect(fetch).toHaveBeenCalledOnce();
+
+    session = ON_ANOTHER_PLAYER;
+    await reloadPlaybackSession(queryClient);
+
+    expect(observer.getCurrentResult().data).toBeNull();
+  });
 });
 
 /** Answers a request that waits for it. */
@@ -109,6 +153,19 @@ describe('playMediaMutation', () => {
 
     expect(readSession()).toEqual(ON_ANOTHER_PLAYER);
     expect(plays).toHaveLength(1);
+  });
+
+  it('waits for what the TV plays, rather than an answer from before, when the User is on one', async () => {
+    const {played, readSession} = playInThisPlayer();
+    await vi.waitUntil(() => plays.length === 1 && reads.length === 1);
+
+    plays[0]?.(Response.json({screen: 'tv'}));
+    await vi.waitUntil(() => reads.length === 2);
+    reads[0]?.(Response.json(ON_ANOTHER_PLAYER));
+    reads[1]?.(Response.json(ON_TV));
+    await played;
+
+    expect(readSession()).toEqual(ON_TV);
   });
 
   it('fails at once when the device is offline, without trying again', async () => {
