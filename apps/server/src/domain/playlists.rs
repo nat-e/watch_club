@@ -149,6 +149,24 @@ pub struct MyPlaylists {
     pub shared: Vec<Playlist>,
 }
 
+/// A Playlist that somebody else shared with a User, with its poster in one Locale.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub struct SharedPlaylist {
+    pub id: PlaylistId,
+    /// None for To Watch, which the apps name in the User's language
+    #[schema(required = true)]
+    pub name: Option<String>,
+    pub owner: UserSummary,
+    /// The poster of its last added Content, or None while it's empty or that Content has none
+    #[schema(required = true)]
+    pub poster: Option<Image>,
+    /// The number of its Contents of each Content Type it holds, in the Content Types' order
+    pub content_counts: Vec<ContentTypeCount>,
+    /// When it was shared with the User
+    #[schema(value_type = String, format = DateTime)]
+    pub shared_at: Timestamp,
+}
+
 /// The Content of a Playlist Item, with its texts in one Locale.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 pub struct PlaylistContent {
@@ -378,6 +396,81 @@ pub async fn list_for_user(
         }
     }
     Ok(my_playlists)
+}
+
+/// Returns the Playlists last shared with the User, the newest first, with their posters in the
+/// Locale.
+#[tracing::instrument(skip_all)]
+pub async fn latest_shared_playlists(
+    db: &Pool,
+    user_id: UserId,
+    locale: Locale,
+    limit: i64,
+) -> anyhow::Result<Vec<SharedPlaylist>> {
+    // The counts and the poster are the same as in `list_for_user`
+    let rows = sqlx::query!(
+        r#"
+        WITH last_shared AS (
+            SELECT playlist_id, inserted_at AS shared_at
+            FROM playlist_accesses
+            WHERE user_id = $1
+            ORDER BY inserted_at DESC, playlist_id
+            LIMIT $3
+        )
+        SELECT p.id, p.name, owner.id AS owner_id, owner.username AS owner_username, s.shared_at,
+            counts.list AS "content_counts!: Json<Vec<ContentTypeCount>>",
+            latest.poster AS "poster?: Json<Image>"
+        FROM last_shared s
+        JOIN playlists p ON p.id = s.playlist_id
+        JOIN users owner ON owner.id = p.owner_id
+        CROSS JOIN LATERAL (
+            SELECT coalesce(
+                json_agg(json_build_object('content_type', content_type, 'count', count)
+                    ORDER BY content_type),
+                '[]'
+            ) AS list
+            FROM (
+                SELECT c.content_type, count(*) AS count
+                FROM playlist_items i
+                JOIN contents c ON c.id = i.content_id
+                WHERE i.playlist_id = p.id
+                GROUP BY c.content_type
+            ) by_type
+        ) counts
+        LEFT JOIN LATERAL (
+            SELECT l.poster
+            FROM playlist_items i
+            JOIN content_localizations l ON l.content_id = i.content_id AND l.locale = $2
+            WHERE i.playlist_id = p.id
+            ORDER BY i.id DESC
+            LIMIT 1
+        ) latest ON true
+        ORDER BY s.shared_at DESC, p.id
+        "#,
+        user_id as UserId,
+        locale as Locale,
+        limit,
+    )
+    .with_operation("SELECT", "playlist_accesses")
+    .fetch_all(db)
+    .await
+    .context("failed to list the Playlists last shared with a User")?;
+
+    let shared_playlists = rows
+        .into_iter()
+        .map(|row| SharedPlaylist {
+            id: row.id,
+            name: row.name,
+            owner: UserSummary {
+                id: row.owner_id,
+                username: row.owner_username,
+            },
+            poster: row.poster.map(|Json(poster)| poster),
+            content_counts: row.content_counts.0,
+            shared_at: row.shared_at.to_jiff(),
+        })
+        .collect();
+    Ok(shared_playlists)
 }
 
 /// Creates an empty, private Playlist that the User owns.

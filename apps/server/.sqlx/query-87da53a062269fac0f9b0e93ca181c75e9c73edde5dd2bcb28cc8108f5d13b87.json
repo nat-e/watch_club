@@ -1,0 +1,112 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT c.id, c.content_type, c.main_external_id, l.title, l.poster,\n            r.completed_at AS \"completed_at!\"\n        FROM request_subscribers s\n        JOIN content_requests r ON r.content_id = s.content_id\n        JOIN contents c ON c.id = s.content_id\n        JOIN content_localizations l ON l.content_id = s.content_id AND l.locale = $2\n        WHERE s.user_id = $1\n            AND r.completed_at IS NOT NULL\n            AND EXISTS (SELECT FROM media_in_library i WHERE i.content_id = s.content_id)\n        ORDER BY r.completed_at DESC, s.content_id\n        LIMIT $3\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "content_type",
+        "type_info": {
+          "Custom": {
+            "name": "content_type",
+            "kind": {
+              "Enum": [
+                "movie",
+                "tv_show",
+                "sports_event",
+                "book"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "content_type"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "main_external_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "main_external_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "content_localizations",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "poster",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "content_localizations",
+            "name": "poster"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "completed_at!",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "content_requests",
+            "name": "completed_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "locale",
+            "kind": {
+              "Enum": [
+                "en-US",
+                "fr-FR"
+              ]
+            }
+          }
+        },
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "87da53a062269fac0f9b0e93ca181c75e9c73edde5dd2bcb28cc8108f5d13b87"
+}
