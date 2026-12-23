@@ -5,6 +5,7 @@ test("creating a Playlist from a Movie's page adds the Movie to it", async ({
   signedIn: _,
   button,
   fill,
+  openContent,
   openSection,
   platform,
   screen,
@@ -15,19 +16,7 @@ test("creating a Playlist from a Movie's page adds the Movie to it", async ({
   const playlist = new RegExp(`^${playlistName}\\b`);
   const movieTitle = screenTitle('Big Buck Bunny');
 
-  // The Movie's page, which a search opens, as in search.e2e.ts
-  await openSection('Browse');
-  if (platform === 'web') {
-    await screen.getByRole('combobox', 'Search').fill('Big Buck Bunny');
-    await screen.getByRole('combobox', 'Search').press('Enter');
-  } else {
-    await screen.getByRole('button', 'Search').tap();
-    await screen.getByRole('textbox', 'Search').fill('Big Buck Bunny');
-  }
-  await screen
-    .getByRole(platform === 'web' ? 'link' : 'button', /^Big Buck Bunny,? Movie\W+2008/)
-    .tap();
-  await movieTitle.waitFor();
+  await openContent({title: 'Big Buck Bunny', contentType: 'Movie', year: 2008});
 
   // Add to playlist is a dialog on web and a sheet on mobile. The mobile card's name goes on with a
   // hint while no Playlist holds the Movie

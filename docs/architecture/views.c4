@@ -18,6 +18,9 @@ views {
     group 'Library' {
       include watchclub.database.* where metadata.domain is 'library'
     }
+    group 'Watch Progress' {
+      include watchclub.database.* where metadata.domain is 'watch_progress'
+    }
     group 'Sources' {
       include watchclub.database.* where metadata.domain is 'sources'
     }

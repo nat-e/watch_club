@@ -1,0 +1,94 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH content_media AS (\n            SELECT m.id, m.content_id, m.media_type, m.group_number, m.number_in_group,\n                o.watching_order, w.is_watched, w.last_watched_at,\n                -- Only a TV Show waits for its Episodes to come out, as in `mark`\n                m.media_type <> 'tv_show_episode' OR coalesce(m.release_date <= $3, false)\n                    AS is_released\n            FROM media m\n            JOIN media_in_watching_order o ON o.media_id = m.id\n            LEFT JOIN watch_progress w ON w.media_id = m.id AND w.user_id = $2\n            WHERE m.content_id = ANY($1)\n        ),\n        progress AS (\n            SELECT content_id, count(last_watched_at) > 0 AS is_started,\n                -- Null, rather than true, when nothing is released\n                bool_and(coalesce(is_watched, false)) FILTER (WHERE is_released) AS is_watched,\n                bool_or(is_released) AS can_mark_watched\n            FROM content_media\n            GROUP BY content_id\n        ),\n        -- Marking a season gives its Episodes the same time: the last one counts\n        last_watched AS (\n            SELECT DISTINCT ON (content_id) content_id, watching_order\n            FROM content_media\n            WHERE last_watched_at IS NOT NULL\n            ORDER BY content_id, last_watched_at DESC, watching_order DESC\n        ),\n        -- The first Media after the last watched that the User can expect to watch, else the first\n        next_media AS (\n            SELECT DISTINCT ON (m.content_id) m.content_id, m.id, m.group_number, m.number_in_group\n            FROM content_media m\n            LEFT JOIN last_watched l ON l.content_id = m.content_id\n            WHERE m.media_type <> 'ebook'\n            ORDER BY m.content_id,\n                coalesce(m.watching_order > l.watching_order, false)\n                    AND (\n                        m.is_released\n                        OR EXISTS (SELECT FROM media_in_library i WHERE i.media_id = m.id)\n                    ) DESC,\n                m.watching_order\n        )\n        SELECT c.id, coalesce(p.is_started, false) AS \"is_started!\",\n            coalesce(p.is_watched, false) AS \"is_watched!\",\n            coalesce(p.can_mark_watched, false) AS \"can_mark_watched!\",\n            n.id AS \"next_media_id?\", n.group_number AS \"group_number?\",\n            n.number_in_group AS \"number_in_group?\",\n            EXISTS (SELECT FROM media_in_library i WHERE i.media_id = n.id) AS \"is_in_library!\"\n        FROM contents c\n        LEFT JOIN progress p ON p.content_id = c.id\n        LEFT JOIN next_media n ON n.content_id = c.id\n        WHERE c.id = ANY($1)\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "is_started!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "is_watched!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "can_mark_watched!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "next_media_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "group_number?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media",
+            "name": "group_number"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "number_in_group?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "media",
+            "name": "number_in_group"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "is_in_library!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Uuid",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null,
+      true,
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "8d927147e721e30394761f23e08e49e9acb488065cd206b8628da96534982adb"
+}

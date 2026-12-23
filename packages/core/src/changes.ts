@@ -6,6 +6,7 @@ import type {QueryClient, QueryKey} from '@tanstack/react-query';
 import type {Change} from '@watchclub/api';
 import {EventSource, type FetchLike} from 'eventsource';
 import {queryKeysShowingAvailability} from './requests/requests';
+import {queryKeysShowingWatchProgress} from './watch-progress/watch-progress';
 
 /** The stream's path on the Instance */
 const CHANGES_PATH = '/api/changes';
@@ -112,6 +113,8 @@ function queryKeysShowingChange(change: Change): QueryKey[] {
   switch (change.kind) {
     case 'availability':
       return queryKeysShowingAvailability(change.content_id);
+    case 'watch_progress':
+      return queryKeysShowingWatchProgress(change.content_id);
   }
   // A kind this version of the app doesn't know yet
   return [];

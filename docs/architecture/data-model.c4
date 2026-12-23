@@ -150,7 +150,7 @@ model {
     media_in_library = table 'media_in_library' {
       metadata {
         domain 'library'
-        doc 'View: the Media that a Media File holds a Part of, which says what\'s in the Library. Play opens a Content\'s first one'
+        doc 'View: the Media that a Media File holds a Part of, which says what\'s in the Library'
       }
       media_id = column 'media_id' { metadata { type 'uuid' } }
       content_id = column 'content_id' { metadata { type 'uuid' } }
@@ -298,6 +298,17 @@ model {
       is_default = column 'is_default' { metadata { type 'boolean' } }
       is_forced = column 'is_forced' { metadata { type 'boolean' } }
       is_sdh = column 'is_sdh' { metadata { type 'boolean' } }
+    }
+
+    // Watch Progress
+    watch_progress = table 'watch_progress' {
+      metadata { domain 'watch_progress' doc 'What a User watched of a Media, none when they haven\'t started it' }
+      user_id = column 'user_id' { metadata { type 'uuid, primary key, foreign key' } }
+      media_id = column 'media_id' { metadata { type 'uuid, primary key, foreign key' } }
+      is_watched = column 'is_watched' { metadata { type 'boolean' doc 'always true' } }
+      last_watched_at = column 'last_watched_at' {
+        metadata { type 'timestamptz' doc 'when the User last marked it, which says what they watch next' }
+      }
     }
 
     // Sources
@@ -472,6 +483,8 @@ model {
   watchclub.database.subtitle_files.media_file_id -> watchclub.database.media_files.id
   watchclub.database.video_tracks.media_file_id -> watchclub.database.media_files.id
   watchclub.database.audio_tracks.media_file_id -> watchclub.database.media_files.id
+  watchclub.database.watch_progress.user_id -> watchclub.database.users.id
+  watchclub.database.watch_progress.media_id -> watchclub.database.media.id
   watchclub.database.conversations.content_id -> watchclub.database.contents.id
   watchclub.database.participants.conversation_id -> watchclub.database.conversations.id
   watchclub.database.participants.user_id -> watchclub.database.users.id

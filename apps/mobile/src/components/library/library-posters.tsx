@@ -10,6 +10,8 @@ import {
   useEmptyLibraryText,
   useLibraryContentTypeNames,
 } from '@watchclub/core/library/browse';
+import {useWatchBadge, type WatchBadge} from '@watchclub/core/watch-progress/watch-progress';
+import {SymbolView} from 'expo-symbols';
 import {useTranslation} from 'react-i18next';
 import {
   ActivityIndicator,
@@ -19,6 +21,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import {useCSSVariable} from 'uniwind';
 import {ChoiceChips} from '@/components/choice-chips';
 import {openContentScreen} from '@/components/contents/content-screen';
 import {Poster} from '@/components/contents/poster';
@@ -106,14 +109,17 @@ function ContentTypes({
 
 /**
  * A Content's poster, `width` points wide, with its title under it, which opens its screen. Its
- * Play or Request button sits on the poster, as on Browse's cards on the web.
+ * Play or Request button sits on the poster, and its badge once the User started it, as on Browse's
+ * cards on the web.
  */
 function PosterTile({content, width}: {content: LibraryContent; width: number}) {
+  const watchBadge = useWatchBadge(content);
   return (
     <View style={{width}} className="gap-1">
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={content.title}
+        accessibilityValue={watchBadge ? {text: watchBadge.label} : undefined}
         onPress={() => {
           openContentScreen(content);
         }}
@@ -129,9 +135,36 @@ function PosterTile({content, width}: {content: LibraryContent; width: number}) 
       >
         <PlayOrRequestCircle content={content} />
       </View>
+      {watchBadge && <WatchBadgeSymbol badge={watchBadge} />}
       <Text className="text-xs text-muted-foreground" numberOfLines={1}>
         {content.title}
       </Text>
+    </View>
+  );
+}
+
+/**
+ * A check over the poster of a Content the User watched, or a half circle on one in progress. The
+ * poster reads its label, and takes its taps.
+ */
+function WatchBadgeSymbol({badge}: {badge: WatchBadge}) {
+  const [success, primary] = useCSSVariable(['--color-success', '--color-primary']);
+  return (
+    <View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      className="absolute top-1.5 right-1.5 size-6 items-center justify-center rounded-full bg-black/80"
+    >
+      <SymbolView
+        name={
+          badge.isWatched
+            ? {ios: 'checkmark', android: 'check'}
+            : {ios: 'circle.lefthalf.filled', android: 'contrast'}
+        }
+        tintColor={String(badge.isWatched ? success : primary)}
+        size={14}
+      />
     </View>
   );
 }

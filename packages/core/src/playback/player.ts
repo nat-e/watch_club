@@ -4,8 +4,6 @@
  */
 import {queryOptions, useQuery} from '@tanstack/react-query';
 import {
-  type Availability,
-  type ContentType,
   client,
   getPlaybackOptions,
   hasCode,
@@ -17,9 +15,6 @@ import {
 import {useCallback, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {episodeCode} from '../contents/media';
-
-/** The Content Types the Player plays: every one but a Book, which Users read instead */
-const PLAYABLE_CONTENT_TYPES: readonly ContentType[] = ['movie', 'tv_show', 'sports_event'];
 
 /**
  * Returns the URL a player streams the Media File from: the API's, as the mobile app's player
@@ -39,18 +34,6 @@ export function playbackQuery(mediaId: string) {
     // stream tokens, and reading it again would start the Media File over
     staleTime: Number.POSITIVE_INFINITY,
   });
-}
-
-/**
- * Returns the Media that Play opens for a Content in the Library, which the API names: a Movie's
- * or a Sports Event's Media, or a TV Show's first Episode in the Library. Null for a Book, which
- * Users read instead.
- */
-export function mediaToPlay(availability: Availability, contentType: ContentType): string | null {
-  if (availability.kind !== 'in_library' || !PLAYABLE_CONTENT_TYPES.includes(contentType)) {
-    return null;
-  }
-  return availability.media_id;
 }
 
 /** The moves the Player leaves to the app, which knows its screens. */

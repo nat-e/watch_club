@@ -9,16 +9,18 @@ import {
   useCreditedPeopleHeading,
   useCreditRole,
   useGenreNames,
-  useMarkAsWatchedLabel,
 } from '@watchclub/core/contents/content';
+import {useMarkContentWatched} from '@watchclub/core/watch-progress/watch-progress';
 import {router, Stack, useLocalSearchParams} from 'expo-router';
-import {SymbolView, type SymbolViewProps} from 'expo-symbols';
-import {useState} from 'react';
+import {SymbolView} from 'expo-symbols';
+import {type ReactNode, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {ActivityIndicator, Linking, Pressable, ScrollView, Text, View} from 'react-native';
+import {toast} from 'sonner-native';
 import {useCSSVariable} from 'uniwind';
 import {Poster} from '@/components/contents/poster';
 import {SizedImage} from '@/components/contents/sized-image';
+import {WatchedSymbol} from '@/components/contents/watched-symbol';
 import {ConversationsSection} from '@/components/conversations/conversations-section';
 import {StatusScreen} from '@/components/layouts/status-screen';
 import {PlaylistsSection} from '@/components/playlists/playlists-section';
@@ -219,11 +221,13 @@ function Overview({text}: {text: string}) {
 
 /**
  * Play or Request first, then the quieter Episodes of a TV Show, Watch trailer, and Mark as watched,
- * or Mark as read for a Book. Play and Mark as watched wait for their features.
+ * or Mark as read for a Book.
  */
 function Actions({content}: {content: Content}) {
   const {t} = useTranslation('core');
-  const markAsWatchedLabel = useMarkAsWatchedLabel(content.content_type);
+  const {isWatched, label, actionLabel, toggle} = useMarkContentWatched(content, message => {
+    toast.error(message);
+  });
   const trailerUrl = content.trailer_url;
   return (
     <View className="w-full items-center gap-4">
@@ -232,7 +236,13 @@ function Actions({content}: {content: Content}) {
         {content.content_type === 'tv_show' && content.media_group_count > 0 && (
           <RoundAction
             label={t($ => $.core.contents.episodes)}
-            symbol={{ios: 'list.bullet.rectangle', android: 'video_library'}}
+            renderSymbol={color => (
+              <SymbolView
+                name={{ios: 'list.bullet.rectangle', android: 'video_library'}}
+                tintColor={color}
+                size={22}
+              />
+            )}
             onPress={() => {
               router.push({
                 pathname: '/episodes/[contentId]',
@@ -244,16 +254,26 @@ function Actions({content}: {content: Content}) {
         {trailerUrl && (
           <RoundAction
             label={t($ => $.core.contents.watchTrailer)}
-            symbol={{ios: 'play.circle', android: 'play_circle'}}
+            renderSymbol={color => (
+              <SymbolView
+                name={{ios: 'play.circle', android: 'play_circle'}}
+                tintColor={color}
+                size={22}
+              />
+            )}
             onPress={() => {
               void Linking.openURL(trailerUrl);
             }}
           />
         )}
         <RoundAction
-          label={markAsWatchedLabel}
-          symbol={{ios: 'circle', android: 'radio_button_unchecked'}}
-          disabled
+          label={label}
+          hint={isWatched ? actionLabel : undefined}
+          renderSymbol={color => <WatchedSymbol isWatched={isWatched} color={color} />}
+          disabled={toggle === null}
+          onPress={() => {
+            toggle?.();
+          }}
         />
       </View>
     </View>
@@ -267,13 +287,16 @@ function Actions({content}: {content: Content}) {
  */
 function RoundAction({
   label,
-  symbol,
+  hint,
+  renderSymbol,
   onPress,
   disabled = false,
 }: {
   label: string;
-  /** Its symbol on each platform: SF Symbols on iOS, Material Symbols on Android */
-  symbol: SymbolViewProps['name'];
+  /** The action of a press, for screen readers, when the label says a state instead */
+  hint?: string;
+  /** Returns its symbol, in the color the action gives it */
+  renderSymbol: (color: string) => ReactNode;
   onPress?: () => void;
   disabled?: boolean;
 }) {
@@ -285,17 +308,14 @@ function RoundAction({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityHint={hint}
       disabled={disabled}
       onPress={onPress}
       className="w-20 items-center gap-1 rounded-md"
     >
       {/* The border shows which one a TV's remote is on */}
       <View className="size-12 items-center justify-center rounded-full border border-border bg-secondary focus:border-ring">
-        <SymbolView
-          name={symbol}
-          tintColor={String(disabled ? disabledForeground : foreground)}
-          size={22}
-        />
+        {renderSymbol(String(disabled ? disabledForeground : foreground))}
       </View>
       <Text
         className={`text-center text-xs ${disabled ? 'text-disabled-foreground' : 'text-muted-foreground'}`}

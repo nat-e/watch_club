@@ -418,10 +418,10 @@
         ]
       }
     },
-    "/api/contents/availability": {
+    "/api/contents/play-state": {
       "get": {
-        "summary": "Returns what each Content's Play or Request button offers the signed-in User, by Content ID:\nPlay once it's in the Library, Request while they can request it, or the Content Request Status\nof the one they follow.",
-        "operationId": "get_availability_by_content",
+        "summary": "Returns what each Content's Play or Request button and poster show the signed-in User, by\nContent ID: whether it's in the Library, requested or requestable, how far they got in it, and\nwhat they watch next.",
+        "operationId": "get_play_state_by_content",
         "parameters": [
           {
             "name": "content_ids",
@@ -439,13 +439,13 @@
         ],
         "responses": {
           "200": {
-            "description": "What each Content offers, by Content ID",
+            "description": "Each Content's play state, by Content ID",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "additionalProperties": {
-                    "$ref": "#/components/schemas/Availability"
+                    "$ref": "#/components/schemas/PlayState"
                   },
                   "propertyNames": {
                     "type": "string",
@@ -513,7 +513,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorBody_GetAvailabilityByContentRequestError"
+                  "$ref": "#/components/schemas/ErrorBody_GetPlayStateByContentRequestError"
                 }
               }
             }
@@ -741,6 +741,309 @@
                       "type": "string",
                       "enum": [
                         "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
+    "/api/contents/{content_id}/watch-progress": {
+      "get": {
+        "summary": "Returns the signed-in User's progress in each Media of the Content they started, by Media ID,\nsuch as a TV Show's Episodes. It leaves out those they didn't start, so a Content that isn't\nsaved has none.",
+        "operationId": "get_watch_progress_by_media",
+        "parameters": [
+          {
+            "name": "content_id",
+            "in": "path",
+            "description": "The Content's ID in WatchClub",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ContentId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The User's progress, by Media ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "$ref": "#/components/schemas/MediaWatchProgress"
+                  },
+                  "propertyNames": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The unique ID of a Media."
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
+    "/api/contents/{content_id}/watched": {
+      "put": {
+        "summary": "Marks a Content, one of its seasons or one of its Media as watched or not by the signed-in User.\nMarking as watched leaves out the TV Show Episodes that aren't released, and succeeds even when\nthat leaves nothing to change.",
+        "operationId": "mark_watched",
+        "parameters": [
+          {
+            "name": "content_id",
+            "in": "path",
+            "description": "The Content's ID in WatchClub",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ContentId"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WatchedMark"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "What the scope names is watched, or not"
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There's no such Content, or it doesn't have the season or the Media",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_MarkWatchedRequestError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "payload_too_large"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body isn't JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unsupported_media_type"
                       ]
                     },
                     "message": {
@@ -8753,9 +9056,8 @@
         "oneOf": [
           {
             "type": "object",
-            "description": "It has Media Files, and `media_id` is its first Media in the Library in watching order,\nsuch as a TV Show's first Episode: the Media that Play opens, for the Content Types the\napps play. A Book names its Ebook too, which Users read rather than play",
+            "description": "It has Media Files",
             "required": [
-              "media_id",
               "kind"
             ],
             "properties": {
@@ -8764,9 +9066,6 @@
                 "enum": [
                   "in_library"
                 ]
-              },
-              "media_id": {
-                "$ref": "#/components/schemas/MediaId"
               }
             }
           },
@@ -8839,6 +9138,25 @@
                 "type": "string",
                 "enum": [
                   "availability"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "What the User watched of the Content changed",
+            "required": [
+              "content_id",
+              "kind"
+            ],
+            "properties": {
+              "content_id": {
+                "$ref": "#/components/schemas/ContentId"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "watch_progress"
                 ]
               }
             }
@@ -9256,6 +9574,35 @@
           "count": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "ContentWatchProgress": {
+        "type": "object",
+        "description": "A User's progress in a Content, which its Play button and its poster show.",
+        "required": [
+          "status",
+          "next_media",
+          "can_mark_watched"
+        ],
+        "properties": {
+          "can_mark_watched": {
+            "type": "boolean",
+            "description": "Whether the User can mark all of it as watched: not a TV Show without a released Episode"
+          },
+          "next_media": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NextMedia",
+                "description": "What the User watches next, or null for a Book, which they read, and for a TV Show without\nEpisodes"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/WatchStatus"
           }
         }
       },
@@ -10281,43 +10628,6 @@
         ],
         "description": "The body of every error response: the error's `code` and details, and a message."
       },
-      "ErrorBody_GetAvailabilityByContentRequestError": {
-        "allOf": [
-          {
-            "oneOf": [
-              {
-                "type": "object",
-                "description": "One of the IDs is no Content's, which only a bug in the app asks about: WatchClub never\ndeletes a Content",
-                "required": [
-                  "code"
-                ],
-                "properties": {
-                  "code": {
-                    "type": "string",
-                    "enum": [
-                      "unknown_content"
-                    ]
-                  }
-                }
-              }
-            ],
-            "description": "The failures of a request for what some Contents offer."
-          },
-          {
-            "type": "object",
-            "required": [
-              "message"
-            ],
-            "properties": {
-              "message": {
-                "type": "string",
-                "description": "The failure in English, for developers rather than users"
-              }
-            }
-          }
-        ],
-        "description": "The body of every error response: the error's `code` and details, and a message."
-      },
       "ErrorBody_GetContentRequestError": {
         "allOf": [
           {
@@ -10338,6 +10648,43 @@
               }
             ],
             "description": "The failures of a request for a Content."
+          },
+          {
+            "type": "object",
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "The failure in English, for developers rather than users"
+              }
+            }
+          }
+        ],
+        "description": "The body of every error response: the error's `code` and details, and a message."
+      },
+      "ErrorBody_GetPlayStateByContentRequestError": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "One of the IDs is no Content's, which only a bug in the app asks about: WatchClub never\ndeletes a Content",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "unknown_content"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "The failures of a request for the play state of some Contents."
           },
           {
             "type": "object",
@@ -10410,6 +10757,42 @@
               }
             ],
             "description": "The failures of a request to sign in."
+          },
+          {
+            "type": "object",
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "The failure in English, for developers rather than users"
+              }
+            }
+          }
+        ],
+        "description": "The body of every error response: the error's `code` and details, and a message."
+      },
+      "ErrorBody_MarkWatchedRequestError": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "not_found"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "The failures of a request to mark a Content as watched or not."
           },
           {
             "type": "object",
@@ -11401,26 +11784,6 @@
           "western"
         ]
       },
-      "GetAvailabilityByContentRequestError": {
-        "oneOf": [
-          {
-            "type": "object",
-            "description": "One of the IDs is no Content's, which only a bug in the app asks about: WatchClub never\ndeletes a Content",
-            "required": [
-              "code"
-            ],
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "unknown_content"
-                ]
-              }
-            }
-          }
-        ],
-        "description": "The failures of a request for what some Contents offer."
-      },
       "GetContentRequestError": {
         "oneOf": [
           {
@@ -11439,6 +11802,26 @@
           }
         ],
         "description": "The failures of a request for a Content."
+      },
+      "GetPlayStateByContentRequestError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "One of the IDs is no Content's, which only a bug in the app asks about: WatchClub never\ndeletes a Content",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "unknown_content"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The failures of a request for the play state of some Contents."
       },
       "GetPlaybackRequestError": {
         "oneOf": [
@@ -11879,6 +12262,25 @@
         ],
         "description": "The failures of a request to sign in."
       },
+      "MarkWatchedRequestError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_found"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The failures of a request to mark a Content as watched or not."
+      },
       "MatchMediaFileRequestError": {
         "oneOf": [
           {
@@ -12257,6 +12659,18 @@
           "ebook"
         ]
       },
+      "MediaWatchProgress": {
+        "type": "object",
+        "description": "A User's progress in a Media they started.",
+        "required": [
+          "is_watched"
+        ],
+        "properties": {
+          "is_watched": {
+            "type": "boolean"
+          }
+        }
+      },
       "Message": {
         "type": "object",
         "description": "Something a Participant posted: the recommendation, or text.",
@@ -12436,6 +12850,41 @@
           }
         }
       },
+      "NextMedia": {
+        "type": "object",
+        "description": "The Media of a Content that a User watches next.",
+        "required": [
+          "id",
+          "group_number",
+          "number_in_group",
+          "is_in_library"
+        ],
+        "properties": {
+          "group_number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "A TV Show Episode's season"
+          },
+          "id": {
+            "$ref": "#/components/schemas/MediaId"
+          },
+          "is_in_library": {
+            "type": "boolean",
+            "description": "Whether Play can open it"
+          },
+          "number_in_group": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "A TV Show Episode's number in its season"
+          }
+        }
+      },
       "PasswordChange": {
         "type": "object",
         "description": "The signed-in User's current password, and the one they choose instead.",
@@ -12533,6 +12982,22 @@
               "null"
             ],
             "description": "The User's username, or null when the link no longer works: it expired, was used or\nreplaced, or never existed"
+          }
+        }
+      },
+      "PlayState": {
+        "type": "object",
+        "description": "Whether a User can play a Content, and what they watch next in it.",
+        "required": [
+          "availability",
+          "watch_progress"
+        ],
+        "properties": {
+          "availability": {
+            "$ref": "#/components/schemas/Availability"
+          },
+          "watch_progress": {
+            "$ref": "#/components/schemas/ContentWatchProgress"
           }
         }
       },
@@ -14664,6 +15129,91 @@
             "format": "int32"
           }
         }
+      },
+      "WatchStatus": {
+        "type": "string",
+        "description": "How far a User got in a Content.",
+        "enum": [
+          "not_started",
+          "in_progress",
+          "watched"
+        ]
+      },
+      "WatchedMark": {
+        "type": "object",
+        "description": "What to mark in a Content, and how.",
+        "required": [
+          "is_watched",
+          "scope"
+        ],
+        "properties": {
+          "is_watched": {
+            "type": "boolean",
+            "description": "Whether to mark it as watched, or as not watched"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/WatchedScope"
+          }
+        }
+      },
+      "WatchedScope": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Every Media of the Content",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "all"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "One group, such as a TV Show's season",
+            "required": [
+              "group_number",
+              "kind"
+            ],
+            "properties": {
+              "group_number": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "group"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "One Media, such as a TV Show Episode",
+            "required": [
+              "media_id",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "media"
+                ]
+              },
+              "media_id": {
+                "$ref": "#/components/schemas/MediaId"
+              }
+            }
+          }
+        ],
+        "description": "The Media of a Content that a User marks as watched or not."
       }
     },
     "securitySchemes": {

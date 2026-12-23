@@ -10,7 +10,7 @@ import {
 } from '@watchclub/core/requests/requests';
 import {cn} from 'cn';
 import {BookOpenIcon, DownloadIcon, PlayIcon} from 'lucide-react';
-import type {ReactElement} from 'react';
+import {type ReactElement, useId} from 'react';
 import {toast} from 'sonner';
 import {RequestStatusIcon} from '@/components/requests/request-status';
 import {Button} from '@/components/ui/button';
@@ -26,6 +26,8 @@ type PlayOrRequestSize = 'lg' | 'default' | 'icon' | 'poster';
 interface PlayOrRequestLook {
   /** Whether it's a circle with only its icon, whose label goes to screen readers */
   isRound: boolean;
+  /** Whether there's room under it to say why Play is disabled, which the tooltip says elsewhere */
+  hasRoomForMessage: boolean;
   /** What the button itself takes */
   button: {size: 'lg' | 'default' | 'icon' | 'icon-lg'; className?: string};
   /** The shape behind it, which keeps a poster from showing through a disabled button */
@@ -38,24 +40,28 @@ interface PlayOrRequestLook {
 const LOOKS_BY_SIZE: Record<PlayOrRequestSize, PlayOrRequestLook> = {
   lg: {
     isRound: false,
+    hasRoomForMessage: true,
     button: {size: 'lg', className: 'w-full'},
     frameClassName: 'w-full rounded-control',
     progressClassName: 'h-control-lg w-full rounded-control px-cluster text-base',
   },
   default: {
     isRound: false,
+    hasRoomForMessage: false,
     button: {size: 'default'},
     frameClassName: 'rounded-control',
     progressClassName: 'h-control-md rounded-control px-group text-sm',
   },
   icon: {
     isRound: true,
+    hasRoomForMessage: false,
     button: {size: 'icon', className: 'rounded-full!'},
     frameClassName: 'rounded-full',
     progressClassName: 'size-control-md',
   },
   poster: {
     isRound: true,
+    hasRoomForMessage: false,
     button: {size: 'icon-lg', className: 'rounded-full!'},
     frameClassName: 'rounded-full shadow-overlay',
     progressClassName: 'size-control-lg shadow-overlay',
@@ -64,8 +70,9 @@ const LOOKS_BY_SIZE: Record<PlayOrRequestSize, PlayOrRequestLook> = {
 
 /**
  * A Content's main action, as in the Phoenix app: Play once it's in the Library, or Read for a
- * Book, disabled until Users can play or read it, Request while the User can request it, or how
- * far the Content Request they follow got, in Play's spot.
+ * Book, Request while the User can request it, or how far the Content Request they follow got, in
+ * Play's spot. Read is disabled until Users can read a Book, and Play while the Episode they watch
+ * next is missing, which it says.
  */
 export function PlayOrRequestButton({
   content,
@@ -76,14 +83,22 @@ export function PlayOrRequestButton({
 }) {
   const offer = usePlayOrRequest(content);
   const look = LOOKS_BY_SIZE[size];
+  const messageId = useId();
 
   if (offer.kind === 'requested') {
     return <RequestProgress offer={offer} look={look} />;
   }
-  return (
-    // Solid only while disabled, so a backdrop doesn't show through and an enabled button has no dark ring
-    <span className={cn('flex has-disabled:bg-background', look.frameClassName)}>
+
+  const message = offer.kind === 'play' ? offer.missingEpisodeMessage : null;
+  const button = (
+    // Solid only while disabled, so a backdrop doesn't show through and an enabled button has no
+    // dark ring. It has the tooltip, as a disabled button gets no pointer
+    <span
+      title={message ?? undefined}
+      className={cn('flex has-disabled:bg-background', look.frameClassName)}
+    >
       <Button
+        aria-describedby={message === null ? undefined : messageId}
         {...look.button}
         {...labelProps(offer, look.isRound)}
         {...offerAction(offer)}
@@ -94,6 +109,22 @@ export function PlayOrRequestButton({
       </Button>
     </span>
   );
+  if (message === null) {
+    return button;
+  }
+  return (
+    <span
+      className={cn('flex flex-col items-center gap-related', look.hasRoomForMessage && 'w-full')}
+    >
+      {button}
+      <span
+        id={messageId}
+        className={look.hasRoomForMessage ? 'text-center text-sm text-muted-foreground' : 'sr-only'}
+      >
+        {message}
+      </span>
+    </span>
+  );
 }
 
 /** What the button does: open the Player, ask for the Content, or nothing, which disables it. */
@@ -102,7 +133,8 @@ type ButtonAction = {render: ReactElement} | {onClick: () => void} | {disabled: 
 /**
  * Returns what a press on the offer does: Play opens the Player on the Media the API names, and
  * Request asks for the Content. Nothing while the app loads what the Content offers, for what
- * nobody can request, and for a Book, which Users can't read yet.
+ * nobody can request, for a Book, which Users can't read yet, and for an Episode that isn't in the
+ * Library.
  */
 function offerAction(offer: PlayOffer | RequestOffer): ButtonAction {
   if (offer.kind === 'play') {

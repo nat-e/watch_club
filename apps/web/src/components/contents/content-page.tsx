@@ -10,12 +10,11 @@ import {
   useCreditedPeopleHeading,
   useCreditRole,
   useGenreNames,
-  useMarkAsWatchedLabel,
 } from '@watchclub/core/contents/content';
+import {useMarkContentWatched} from '@watchclub/core/watch-progress/watch-progress';
 import {cn} from 'cn';
 import {
   ArrowLeftIcon,
-  CircleIcon,
   CirclePlayIcon,
   ExternalLinkIcon,
   LoaderCircleIcon,
@@ -23,10 +22,12 @@ import {
 } from 'lucide-react';
 import {Fragment, type ReactNode, type RefObject, useEffect, useId, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
+import {toast} from 'sonner';
 import {EpisodesDialog} from '@/components/contents/episodes-dialog';
 import {Poster} from '@/components/contents/poster';
 import {RoundAction} from '@/components/contents/round-action';
 import {SizedImage} from '@/components/contents/sized-image';
+import {WatchedIcon} from '@/components/contents/watched-icon';
 import {ConversationsSection} from '@/components/conversations/conversations-section';
 import {Page} from '@/components/layouts/page';
 import {PlaylistsSection} from '@/components/playlists/playlists-section';
@@ -373,11 +374,13 @@ function Overview({
 
 /**
  * Play or Request first, then the quieter Episodes of a TV Show, Watch trailer, and Mark as watched,
- * or Mark as read for a Book. Play and Mark as watched wait for their features.
+ * or Mark as read for a Book.
  */
 function Actions({content}: {content: Content}) {
   const {t} = useTranslation('core');
-  const markAsWatchedLabel = useMarkAsWatchedLabel(content.content_type);
+  const {isWatched, label, actionLabel, toggle} = useMarkContentWatched(content, message => {
+    toast.error(message);
+  });
   return (
     <div className="flex flex-col gap-4 @3xl:flex-row @3xl:flex-wrap @3xl:items-start @3xl:gap-x-6">
       <span className="flex w-full @max-3xl:mx-auto @max-3xl:max-w-sm @3xl:w-auto @3xl:min-w-64">
@@ -394,7 +397,16 @@ function Actions({content}: {content: Content}) {
             render={<a href={content.trailer_url} target="_blank" rel="noopener noreferrer" />}
           />
         )}
-        <RoundAction label={markAsWatchedLabel} icon={<CircleIcon />} disabled />
+        {/* Its label says its state, so it has no `aria-pressed` */}
+        <RoundAction
+          label={label}
+          title={actionLabel}
+          icon={<WatchedIcon isWatched={isWatched} />}
+          disabled={toggle === null}
+          onClick={() => {
+            toggle?.();
+          }}
+        />
       </div>
     </div>
   );

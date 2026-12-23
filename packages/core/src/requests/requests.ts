@@ -2,7 +2,6 @@
  * Content Requests: Users request a Movie, a TV Show or a Book that isn't in the Library, and follow
  * it in My Requests until it's ready, as both apps show them.
  */
-import {AsyncBatcher} from '@tanstack/pacer';
 import {
   mutationOptions,
   type QueryClient,
@@ -14,92 +13,8 @@ import {
 import * as api from '@watchclub/api';
 import {useTranslation} from 'react-i18next';
 import {longDate, usePlayLabel} from '../contents/content';
-import {mediaToPlay} from '../playback/player';
-
-/**
- * The most Contents one call asks about, under the limit the API's document gives `content_ids`:
- * it keeps the URL around 2.4 kB, and splits a burst, such as a page of posters, into calls of the
- * same size.
- */
-export const MAX_CONTENTS_PER_CALL = 50;
-
-/** Returns the key of the query of what a Content's Play or Request button offers. */
-export function availabilityKey(contentId: string) {
-  return ['availability', contentId] as const;
-}
-
-/**
- * Returns the query of what a Content's Play or Request button offers the User: Play once it's in
- * the Library, Request, or the status of the Content Request they follow. Each Content has its own
- * query, and the buttons that ask in the same tick share one call to the API.
- */
-export function availabilityQuery(contentId: string) {
-  return queryOptions({
-    queryKey: availabilityKey(contentId),
-    // The call is shared: a screen the User leaves doesn't cancel what the others wait for
-    queryFn: ({client}) =>
-      new Promise<api.Availability>((resolve, reject) => {
-        void getClientAvailabilityBatcher(client).addItem({contentId, resolve, reject});
-      }),
-  });
-}
-
-/** One button's wait for a Content's Availability, which its batch's answer ends. */
-interface AvailabilityRequest {
-  contentId: string;
-  resolve: (availability: api.Availability) => void;
-  reject: (error: Error) => void;
-}
-
-/**
- * The batcher of each query client, so that a batch never outlives the client that started it,
- * such as over a sign-out.
- */
-const AVAILABILITY_BATCHERS = new WeakMap<QueryClient, AsyncBatcher<AvailabilityRequest>>();
-
-/** Returns the client's batcher, which asks the API about the Contents of one tick in one call. */
-function getClientAvailabilityBatcher(queryClient: QueryClient): AsyncBatcher<AvailabilityRequest> {
-  const batcher = AVAILABILITY_BATCHERS.get(queryClient) ?? createAvailabilityBatcher();
-  AVAILABILITY_BATCHERS.set(queryClient, batcher);
-  return batcher;
-}
-
-/**
- * Returns a batcher that asks the API about the Contents of one tick in one call, and hands each
- * button waiting for one its own answer, or the call's failure.
- */
-function createAvailabilityBatcher(): AsyncBatcher<AvailabilityRequest> {
-  return new AsyncBatcher<AvailabilityRequest>(
-    async requests => {
-      const {data: availabilityByContent} = await api.getAvailabilityByContent({
-        // biome-ignore lint/style/useNamingConvention: the API's parameters are snake_case
-        query: {content_ids: requests.map(request => request.contentId)},
-        throwOnError: true,
-      });
-      return availabilityByContent;
-    },
-    {
-      maxSize: MAX_CONTENTS_PER_CALL,
-      // The same tick: the batch is what the screen asked for while it rendered
-      wait: 0,
-      onSuccess: (availabilities: api.GetAvailabilityByContentResponse, requests) => {
-        for (const request of requests) {
-          const availability = availabilities[request.contentId];
-          if (availability) {
-            request.resolve(availability);
-          } else {
-            request.reject(new Error('The API answered about other Contents'));
-          }
-        }
-      },
-      onError: (error, requests) => {
-        for (const request of requests) {
-          request.reject(error);
-        }
-      },
-    },
-  );
-}
+import {episodeCode} from '../contents/media';
+import {playStateQuery} from '../contents/play-state';
 
 /** The query of My Requests: the Content Requests the User follows. */
 export const myRequestsQuery = queryOptions(api.listMyRequestsOptions());
@@ -111,11 +26,11 @@ export const myRequestsQuery = queryOptions(api.listMyRequestsOptions());
 export const unseenCountQuery = queryOptions(api.countUnseenRequestsOptions());
 
 /**
- * Returns the queries to reload once what a Content offers changed: its Play or Request button, My
- * Requests and the number of Unseen ones, which all show its Content Request.
+ * Returns the queries to reload once what a Content offers changed: its play state, My Requests and
+ * the number of Unseen ones, which all show its Content Request.
  */
 export function queryKeysShowingAvailability(contentId: string): QueryKey[] {
-  return [availabilityKey(contentId), myRequestsQuery.queryKey, unseenCountQuery.queryKey];
+  return [playStateQuery(contentId).queryKey, myRequestsQuery.queryKey, unseenCountQuery.queryKey];
 }
 
 /**
@@ -176,16 +91,17 @@ export type OfferAction = () => Promise<RequestMessage>;
 /** Play the Content, which is in the Library, or Read it for a Book. */
 export interface PlayOffer {
   kind: 'play';
-  /** The action, "Play" or "Read" */
+  /** The action: "Play", "Play S01E04" for a TV Show, or "Read" */
   label: string;
   /** The action and the Content's title, for a button that shows only its icon */
   labelWithTitle: string;
   /**
-   * The Media the Player opens, which the API names: a Movie's or a Sports Event's Media, or a TV
-   * Show's first Episode in the Library. Null for a Book, which Users read instead, so the button
-   * shows as disabled.
+   * The Media the Player opens: what the User watches next. Null for a Book, which Users read
+   * instead, and for an Episode that isn't in the Library, so the button shows as disabled.
    */
   mediaId: string | null;
+  /** The reason Play can't open the Episode the User watches next, or null when it can */
+  missingEpisodeMessage: string | null;
 }
 
 /** Request the Content, or nothing to do while the app loads what it offers. */
@@ -234,20 +150,33 @@ export interface RequestMessage {
  */
 export function usePlayOrRequest(content: RequestableContent): PlayOrRequest {
   const {t} = useTranslation('core');
-  const {data: availability} = useQuery(availabilityQuery(content.id));
+  const {data: playState} = useQuery(playStateQuery(content.id));
   const requestContent = useMutation(contentRequestMutation);
-  const playLabel = usePlayLabel(content.content_type);
+  const actionLabel = usePlayLabel(content.content_type);
   const sentMessage = useRequestSentMessage(content.title, content.content_type);
   const statusWords = useRequestStatusWords();
   const withTitle = (action: string) =>
     t($ => $.core.contents.actionOnContent, {action, title: content.title});
 
-  if (availability?.kind === 'in_library') {
+  const availability = playState?.availability;
+  if (playState && availability?.kind === 'in_library') {
+    const nextMedia = playState.watch_progress.next_media;
+    const isPlayable = nextMedia?.is_in_library === true;
+    const nextEpisode =
+      nextMedia && nextMedia.number_in_group !== null ? episodeCode(nextMedia) : null;
+    const label =
+      nextEpisode === null
+        ? actionLabel
+        : t($ => $.core.contents.playNextEpisode, {episode: nextEpisode});
     return {
       kind: 'play',
-      label: playLabel,
-      labelWithTitle: withTitle(playLabel),
-      mediaId: mediaToPlay(availability, content.content_type),
+      label,
+      labelWithTitle: withTitle(label),
+      mediaId: isPlayable ? nextMedia.id : null,
+      missingEpisodeMessage:
+        nextEpisode === null || isPlayable
+          ? null
+          : t($ => $.core.contents.episodeMissing, {episode: nextEpisode}),
     };
   }
 

@@ -1,0 +1,405 @@
+//! Watch Progress, through `domain::watch_progress`: marking a Content as watched or not, and what
+//! its User watches next.
+
+use futures_util::{FutureExt as _, StreamExt as _};
+use jiff::{Timestamp, ToSpan as _, tz::TimeZone};
+use sqlx::PgPool;
+use watch_club::{
+    changes::Change,
+    db::Pool,
+    domain::{
+        accounts::users::CurrentUser,
+        contents::{ContentId, ContentType, MediaId},
+        watch_progress::{
+            self, ContentWatchProgress, MarkError, NextMedia, WatchStatus, WatchedScope,
+        },
+    },
+};
+use watch_club_test_macros::database_test;
+
+use crate::support;
+
+/// Saves Chernobyl, a TV Show without Episodes, and returns its ID.
+async fn create_chernobyl(db: &Pool) -> ContentId {
+    support::create_content(db, ContentType::TvShow, "87108", "Chernobyl", None).await
+}
+
+/// Returns the User's progress in the Content.
+async fn progress(db: &Pool, user: &CurrentUser, content_id: ContentId) -> ContentWatchProgress {
+    watch_progress::progress_by_content(db, user.id, &[content_id])
+        .await
+        .unwrap()
+        .remove(&content_id)
+        .unwrap()
+}
+
+/// Returns the Media the User watches next in the Content.
+async fn next_media(db: &Pool, user: &CurrentUser, content_id: ContentId) -> NextMedia {
+    progress(db, user, content_id).await.next_media.unwrap()
+}
+
+/// Returns the Media of the Content that the User watched, in watching order.
+async fn watched_media(db: &Pool, user: &CurrentUser, content_id: ContentId) -> Vec<MediaId> {
+    let progress_by_media = watch_progress::progress_by_media(db, user.id, content_id)
+        .await
+        .unwrap();
+    let mut media_ids = support::media_ids(db, content_id).await;
+    media_ids.retain(|media_id| {
+        progress_by_media
+            .get(media_id)
+            .is_some_and(|progress| progress.is_watched)
+    });
+    media_ids
+}
+
+/// Marks what the scope names in the Content as watched by the User, or as not watched.
+async fn mark(
+    db: &Pool,
+    user: &CurrentUser,
+    content_id: ContentId,
+    scope: WatchedScope,
+    is_watched: bool,
+) {
+    let context = support::app_context(db).await;
+    watch_progress::mark(&context, user.id, content_id, scope, is_watched)
+        .await
+        .unwrap();
+}
+
+/// Returns the day that many days from today in UTC, such as `2026-12-23`.
+fn days_from_today(days: i32) -> String {
+    let today = Timestamp::now().to_zoned(TimeZone::UTC).date();
+    today.checked_add(days.days()).unwrap().to_string()
+}
+
+mod mark {
+    use super::*;
+
+    #[database_test]
+    async fn marks_a_movie_as_watched_for_its_user_only_then_as_not_watched(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let ada = support::create_user(&db, "ada").await;
+        let grace = support::create_user(&db, "grace").await;
+        let amelie = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
+
+        mark(&db, &ada, amelie, WatchedScope::All, true).await;
+        let for_ada = progress(&db, &ada, amelie).await.status;
+        let for_grace = progress(&db, &grace, amelie).await.status;
+        mark(&db, &ada, amelie, WatchedScope::All, false).await;
+        let once_unmarked = progress(&db, &ada, amelie).await.status;
+
+        assert_eq!(for_ada, WatchStatus::Watched);
+        assert_eq!(for_grace, WatchStatus::NotStarted);
+        assert_eq!(once_unmarked, WatchStatus::NotStarted);
+    }
+
+    #[database_test]
+    async fn marks_a_movie_that_comes_out_later(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let ada = support::create_user(&db, "ada").await;
+        let amelie = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
+        let media_id = support::media_ids(&db, amelie).await[0];
+        support::set_release_date(&db, media_id, &days_from_today(1)).await;
+
+        mark(&db, &ada, amelie, WatchedScope::Media { media_id }, true).await;
+
+        assert_eq!(
+            progress(&db, &ada, amelie).await.status,
+            WatchStatus::Watched
+        );
+    }
+
+    #[database_test]
+    async fn leaves_out_the_episodes_that_arent_released(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let ada = support::create_user(&db, "ada").await;
+        let chernobyl = create_chernobyl(&db).await;
+        let episodes = support::add_released_season(&db, chernobyl, 4).await;
+        support::set_release_date(&db, episodes[1], &days_from_today(0)).await;
+        support::set_release_date(&db, episodes[2], &days_from_today(1)).await;
+        sqlx::query!(
+            "UPDATE media SET release_date = NULL WHERE id = $1",
+            episodes[3] as MediaId
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+
+        for scope in [
+            WatchedScope::All,
+            WatchedScope::Group { group_number: 1 },
+            WatchedScope::Media {
+                media_id: episodes[2],
+            },
+        ] {
+            mark(&db, &ada, chernobyl, scope, true).await;
+        }
+
+        assert_eq!(watched_media(&db, &ada, chernobyl).await, episodes[..2]);
+        assert_eq!(
+            progress(&db, &ada, chernobyl).await.status,
+            WatchStatus::Watched
+        );
+
+        // Then the next one comes out
+        support::set_release_date(&db, episodes[2], &days_from_today(0)).await;
+        assert_eq!(
+            progress(&db, &ada, chernobyl).await.status,
+            WatchStatus::InProgress
+        );
+    }
+
+    #[database_test]
+    async fn marks_one_season(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let ada = support::create_user(&db, "ada").await;
+        let tv_show = create_chernobyl(&db).await;
+        let first_season = support::add_released_season(&db, tv_show, 2).await;
+        let second_season = support::add_episodes(&db, tv_show, &[(2, 1, "Next")]).await;
+        support::set_release_date(&db, second_season[0], "2020-05-06").await;
+        let scope = WatchedScope::Group { group_number: 1 };
+
+        mark(&db, &ada, tv_show, scope, true).await;
+        let once_marked = watched_media(&db, &ada, tv_show).await;
+        let status = progress(&db, &ada, tv_show).await.status;
+        mark(&db, &ada, tv_show, scope, false).await;
+
+        assert_eq!(once_marked, first_season);
+        assert_eq!(status, WatchStatus::InProgress);
+        assert_eq!(watched_media(&db, &ada, tv_show).await, []);
+    }
+
+    #[database_test]
+    async fn clears_every_episode_even_one_no_longer_released(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let ada = support::create_user(&db, "ada").await;
+        let chernobyl = create_chernobyl(&db).await;
+        let episodes = support::add_released_season(&db, chernobyl, 2).await;
+        mark(&db, &ada, chernobyl, WatchedScope::All, true).await;
+        // A refresh can move a release date
+        support::set_release_date(&db, episodes[1], &days_from_today(7)).await;
+
+        mark(&db, &ada, chernobyl, WatchedScope::All, false).await;
+
+        assert_eq!(watched_media(&db, &ada, chernobyl).await, []);
+    }
+
+    #[database_test]
+    async fn never_watches_a_tv_show_without_a_released_episode(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let ada = support::create_user(&db, "ada").await;
+        let chernobyl = create_chernobyl(&db).await;
+        let without_episodes = progress(&db, &ada, chernobyl).await;
+        let episodes = support::add_episodes(&db, chernobyl, &[(1, 1, "1:23:45")]).await;
+
+        mark(&db, &ada, chernobyl, WatchedScope::All, true).await;
+        let with_an_unreleased_episode = progress(&db, &ada, chernobyl).await;
+        support::set_release_date(&db, episodes[0], &days_from_today(0)).await;
+        let once_released = progress(&db, &ada, chernobyl).await;
+
+        assert_eq!(
+            without_episodes,
+            ContentWatchProgress {
+                status: WatchStatus::NotStarted,
+                next_media: None,
+                can_mark_watched: false,
+            }
+        );
+        assert_eq!(with_an_unreleased_episode.status, WatchStatus::NotStarted);
+        assert!(!with_an_unreleased_episode.can_mark_watched);
+        assert_eq!(once_released.status, WatchStatus::NotStarted);
+        assert!(once_released.can_mark_watched);
+    }
+
+    #[database_test]
+    async fn refuses_what_the_content_doesnt_have(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let context = support::app_context(&db).await;
+        let ada = support::create_user(&db, "ada").await;
+        let chernobyl = create_chernobyl(&db).await;
+        // Out later, so that nothing would change if it was found
+        let episodes = support::add_episodes(&db, chernobyl, &[(1, 1, "1:23:45")]).await;
+        let amelie = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
+        let mut changes = Box::pin(context.changes.subscribe(&ada));
+
+        for (content_id, scope) in [
+            (chernobyl, WatchedScope::Group { group_number: 2 }),
+            (amelie, WatchedScope::Group { group_number: 1 }),
+            (
+                amelie,
+                WatchedScope::Media {
+                    media_id: episodes[0],
+                },
+            ),
+        ] {
+            for is_watched in [true, false] {
+                let result =
+                    watch_progress::mark(&context, ada.id, content_id, scope, is_watched).await;
+                assert!(matches!(result, Err(MarkError::NotFound)), "{scope:?}");
+            }
+        }
+
+        assert_eq!(watched_media(&db, &ada, amelie).await, []);
+        assert_eq!(watched_media(&db, &ada, chernobyl).await, []);
+        assert_eq!(changes.next().now_or_never(), None);
+    }
+
+    #[database_test]
+    async fn tells_the_users_apps_and_nobody_elses(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let context = support::app_context(&db).await;
+        let ada = support::create_user(&db, "ada").await;
+        let grace = support::create_user(&db, "grace").await;
+        let amelie = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
+        let mut adas_changes = Box::pin(context.changes.subscribe(&ada));
+        let mut graces_changes = Box::pin(context.changes.subscribe(&grace));
+
+        for is_watched in [true, false] {
+            watch_progress::mark(&context, ada.id, amelie, WatchedScope::All, is_watched)
+                .await
+                .unwrap();
+        }
+
+        let change = Change::WatchProgress { content_id: amelie };
+        assert_eq!(adas_changes.next().await, Some(change));
+        assert_eq!(adas_changes.next().await, Some(change));
+        assert_eq!(graces_changes.next().now_or_never(), None);
+    }
+}
+
+mod next_media {
+    use super::*;
+
+    #[database_test]
+    async fn is_the_episode_after_the_last_marked_even_when_its_missing(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let ada = support::create_user(&db, "ada").await;
+        let chernobyl = create_chernobyl(&db).await;
+        let episodes = support::add_released_season(&db, chernobyl, 5).await;
+        // All but Episode 4
+        for index in [0, 1, 2, 4] {
+            support::add_media_to_library(&db, episodes[index]).await;
+        }
+        let episode = |index: usize| WatchedScope::Media {
+            media_id: episodes[index],
+        };
+
+        mark(&db, &ada, chernobyl, episode(2), true).await;
+        let missing = next_media(&db, &ada, chernobyl).await;
+        support::add_media_to_library(&db, episodes[3]).await;
+        let arrived = next_media(&db, &ada, chernobyl).await;
+        mark(&db, &ada, chernobyl, episode(3), true).await;
+        let after_marking_it = next_media(&db, &ada, chernobyl).await;
+        mark(&db, &ada, chernobyl, episode(4), true).await;
+        let after_the_last = next_media(&db, &ada, chernobyl).await;
+
+        assert_eq!(
+            missing,
+            NextMedia {
+                id: episodes[3],
+                group_number: Some(1),
+                number_in_group: Some(4),
+                is_in_library: false,
+            }
+        );
+        assert_eq!(
+            arrived,
+            NextMedia {
+                is_in_library: true,
+                ..missing
+            }
+        );
+        assert_eq!(after_marking_it.id, episodes[4]);
+        assert_eq!(after_the_last.id, episodes[0]);
+    }
+
+    #[database_test]
+    async fn starts_with_the_first_episode_and_ends_with_the_specials(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let ada = support::create_user(&db, "ada").await;
+        let chernobyl = create_chernobyl(&db).await;
+        let episodes = support::add_released_season(&db, chernobyl, 2).await;
+        let specials = support::add_episodes(&db, chernobyl, &[(0, 1, "The Making Of")]).await;
+        support::set_release_date(&db, specials[0], "2019-05-06").await;
+        // Only the last ones, which don't change where to start
+        support::add_media_to_library(&db, episodes[1]).await;
+        support::add_media_to_library(&db, specials[0]).await;
+
+        let first = next_media(&db, &ada, chernobyl).await;
+        // Marks both at the same time, whatever was marked before
+        mark(
+            &db,
+            &ada,
+            chernobyl,
+            WatchedScope::Media {
+                media_id: episodes[1],
+            },
+            true,
+        )
+        .await;
+        mark(
+            &db,
+            &ada,
+            chernobyl,
+            WatchedScope::Group { group_number: 1 },
+            true,
+        )
+        .await;
+        let after_the_season = next_media(&db, &ada, chernobyl).await;
+
+        assert_eq!(first.id, episodes[0]);
+        assert!(!first.is_in_library);
+        assert_eq!(after_the_season.id, specials[0]);
+    }
+
+    #[database_test]
+    async fn leaves_out_an_unreleased_episode_unless_its_in_the_library(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let ada = support::create_user(&db, "ada").await;
+        let chernobyl = create_chernobyl(&db).await;
+        let episodes = support::add_released_season(&db, chernobyl, 2).await;
+        support::set_release_date(&db, episodes[1], &days_from_today(7)).await;
+        mark(&db, &ada, chernobyl, WatchedScope::All, true).await;
+
+        let unreleased = next_media(&db, &ada, chernobyl).await;
+        support::add_media_to_library(&db, episodes[1]).await;
+        let in_library = next_media(&db, &ada, chernobyl).await;
+
+        assert_eq!(unreleased.id, episodes[0]);
+        assert_eq!(in_library.id, episodes[1]);
+    }
+
+    #[database_test]
+    async fn is_none_for_a_book_which_can_be_read(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let ada = support::create_user(&db, "ada").await;
+        let book =
+            support::create_content(&db, ContentType::Book, "28722", "Frankenstein", None).await;
+        support::add_to_library(&db, book).await;
+
+        mark(&db, &ada, book, WatchedScope::All, true).await;
+
+        assert_eq!(
+            progress(&db, &ada, book).await,
+            ContentWatchProgress {
+                status: WatchStatus::Watched,
+                next_media: None,
+                can_mark_watched: true,
+            }
+        );
+    }
+
+    #[database_test]
+    async fn stays_a_movies_own_media_once_watched(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let ada = support::create_user(&db, "ada").await;
+        let amelie = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
+        let media_id = support::add_to_library(&db, amelie).await;
+
+        mark(&db, &ada, amelie, WatchedScope::All, true).await;
+
+        let next_media = next_media(&db, &ada, amelie).await;
+        assert_eq!(next_media.id, media_id);
+        assert!(next_media.is_in_library);
+    }
+}

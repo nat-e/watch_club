@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT w.media_id, w.is_watched\n        FROM watch_progress w\n        JOIN media m ON m.id = w.media_id\n        WHERE w.user_id = $1 AND m.content_id = $2\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "media_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "watch_progress",
+            "name": "media_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "is_watched",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "watch_progress",
+            "name": "is_watched"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "6f8ad85c342e75ab749ce58f5634f612cf164e5bde7b5fff91b6a353c6301384"
+}

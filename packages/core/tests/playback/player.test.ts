@@ -1,15 +1,6 @@
-import type {
-  Availability,
-  Playback,
-  PlaybackEpisode,
-  PlaybackMediaFile,
-  PlaybackPart,
-} from '@watchclub/api';
+import type {Playback, PlaybackEpisode, PlaybackMediaFile, PlaybackPart} from '@watchclub/api';
 import {describe, expect, it} from 'vitest';
-import {mediaToPlay, playbackStep} from '../../src/playback/player';
-
-// biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-const IN_LIBRARY: Availability = {kind: 'in_library', media_id: 'media-1'};
+import {playbackStep} from '../../src/playback/player';
 
 /**
  * Returns what the Player plays for S06E15 of Friends, its Media Files holding the Part numbers
@@ -64,22 +55,6 @@ function mediaFiles(files: PlaybackPart[][]): PlaybackMediaFile[] {
 function namePart(playbackPart: PlaybackPart): string {
   return playbackPart.name ?? `Part ${playbackPart.number}`;
 }
-
-describe('mediaToPlay', () => {
-  it('is the Media the API names for a Content in the Library', () => {
-    expect(mediaToPlay(IN_LIBRARY, 'movie')).toBe('media-1');
-    expect(mediaToPlay(IN_LIBRARY, 'tv_show')).toBe('media-1');
-    expect(mediaToPlay(IN_LIBRARY, 'sports_event')).toBe('media-1');
-  });
-
-  it('is none for a Book, which Users read instead', () => {
-    expect(mediaToPlay(IN_LIBRARY, 'book')).toBeNull();
-  });
-
-  it('is none for a Content that is not in the Library', () => {
-    expect(mediaToPlay({kind: 'requestable'}, 'movie')).toBeNull();
-  });
-});
 
 describe('playbackStep', () => {
   it('returns undefined when the Playback has no Media File', () => {

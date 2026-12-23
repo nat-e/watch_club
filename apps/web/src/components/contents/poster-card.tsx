@@ -1,8 +1,9 @@
 import {Link} from '@tanstack/react-router';
 import type {ExternalContentId, Image} from '@watchclub/api';
 import type {PosterDetails} from '@watchclub/core/contents/content';
+import type {WatchBadge} from '@watchclub/core/watch-progress/watch-progress';
 import {cn} from 'cn';
-import {StarIcon} from 'lucide-react';
+import {CheckIcon, ContrastIcon, StarIcon} from 'lucide-react';
 import {type ReactNode, useCallback, useEffect, useId, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {contentLink} from '@/components/contents/content-page';
@@ -63,8 +64,8 @@ function useTapToReveal(): TapToReveal {
  * A Content's poster that opens its page, as the Phoenix app's poster card: its title shows on
  * hover or focus, over a shade, with its `details` when given: its rating, original language and
  * year, and its `actionButton`, such as its Play or Request button. A new one is ringed, with a New
- * badge. `width` is the widest it shows, in pixels, for the browser to download the smallest sharp
- * size; its parent sets its width.
+ * badge, and one the User watched or is watching has its `watchBadge`. `width` is the widest it
+ * shows, in pixels, for the browser to download the smallest sharp size; its parent sets its width.
  *
  * On a screen that can't hover, the first tap on a card with an action shows them, and the next
  * one opens the Content or does the action.
@@ -74,16 +75,22 @@ export function PosterCard({
   width,
   details,
   actionButton,
+  watchBadge = null,
   isNew = false,
 }: {
   content: PosterCardContent;
   width: number;
   details?: PosterDetails;
   actionButton?: ReactNode;
+  watchBadge?: WatchBadge | null;
   isNew?: boolean;
 }) {
   const {t} = useTranslation('core');
-  const badgeId = useId();
+  const newBadgeId = useId();
+  const watchBadgeId = useId();
+  const badgeIds = [isNew ? newBadgeId : null, watchBadge ? watchBadgeId : null].filter(
+    id => id !== null,
+  );
   const {isRevealed, reveal} = useTapToReveal();
 
   return (
@@ -98,10 +105,11 @@ export function PosterCard({
       />
       <span className="absolute top-related right-related flex flex-col items-end gap-tight">
         {isNew && (
-          <Badge id={badgeId} variant="highlight" size="sm" aria-hidden="true">
+          <Badge id={newBadgeId} variant="highlight" size="sm" aria-hidden="true">
             {t($ => $.core.myRequests.new)}
           </Badge>
         )}
+        {watchBadge && <WatchBadgeIcon id={watchBadgeId} badge={watchBadge} />}
       </span>
       <span
         aria-hidden="true"
@@ -110,18 +118,19 @@ export function PosterCard({
         <span className="line-clamp-3 text-sm font-semibold text-white">{content.title}</span>
         {details && <DetailsLine details={details} />}
       </span>
-      {/* The link reads the badge */}
+      {/* The link reads the badges */}
       <Link
         {...contentLink(content)}
         aria-label={content.title}
-        aria-describedby={isNew ? badgeId : undefined}
+        aria-describedby={badgeIds.length > 0 ? badgeIds.join(' ') : undefined}
         className="absolute inset-0 rounded-lg"
       />
       {actionButton && (
         <>
           {/* Only the action takes clicks, whether it's a button or a link, such as Play: a
-              disabled one lets them through to the Content's link */}
-          <div className="pointer-events-none absolute inset-0 grid place-items-center opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100 group-data-revealed:opacity-100 [&_:is(a,button)]:pointer-events-auto">
+              disabled one lets them through to the Content's link. So does the rest, except what
+              has a tooltip, where the User can hover to read it */}
+          <div className="pointer-events-none absolute inset-0 grid place-items-center opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100 group-data-revealed:opacity-100 [&_:is(a,button)]:pointer-events-auto [@media(hover:hover)]:[&_[title]:not(:disabled)]:pointer-events-auto">
             {actionButton}
           </div>
           {/* Screen readers and the keyboard reach the link and the action themselves */}
@@ -135,6 +144,26 @@ export function PosterCard({
         </>
       )}
     </div>
+  );
+}
+
+/** A check on the poster of a Content the User watched, or a half circle on one in progress. */
+function WatchBadgeIcon({id, badge}: {id: string; badge: WatchBadge}) {
+  return (
+    <span
+      id={id}
+      role="img"
+      aria-hidden="true"
+      aria-label={badge.label}
+      title={badge.label}
+      className="grid size-7 place-items-center rounded-full bg-black/80"
+    >
+      {badge.isWatched ? (
+        <CheckIcon className="size-icon-sm text-success" />
+      ) : (
+        <ContrastIcon className="size-icon-sm text-primary" />
+      )}
+    </span>
   );
 }
 

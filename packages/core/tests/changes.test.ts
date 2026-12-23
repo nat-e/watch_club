@@ -1,7 +1,9 @@
 import {QueryClient} from '@tanstack/react-query';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {listenToChanges} from '../src/changes';
-import {availabilityKey, myRequestsQuery, unseenCountQuery} from '../src/requests/requests';
+import {playStateQuery} from '../src/contents/play-state';
+import {myRequestsQuery, unseenCountQuery} from '../src/requests/requests';
+import {mediaWatchProgressQuery} from '../src/watch-progress/watch-progress';
 
 const INSTANCE_URL = 'https://watchclub.example.com';
 
@@ -88,6 +90,9 @@ afterEach(() => {
 /** An availability change, as the API sends it. */
 const AVAILABILITY_CHANGE = 'data: {"kind":"availability","content_id":"matrix"}\n\n';
 
+/** A change of the User's progress, as the API sends it. */
+const WATCH_PROGRESS_CHANGE = 'data: {"kind":"watch_progress","content_id":"matrix"}\n\n';
+
 /** Returns whether the query the key names has to be loaded again. */
 function isReloading(queryClient: QueryClient, queryKey: readonly unknown[]): boolean {
   return queryClient.getQueryState(queryKey)?.isInvalidated === true;
@@ -102,8 +107,14 @@ function clientWithRequests(): QueryClient {
 
 /** Fills the queries again, so that only what happens next marks one to be loaded again. */
 function markLoaded(queryClient: QueryClient): void {
-  queryClient.setQueryData(availabilityKey('matrix'), {kind: 'requestable'});
-  queryClient.setQueryData(availabilityKey('alien'), {kind: 'requestable'});
+  for (const contentId of ['matrix', 'alien']) {
+    queryClient.setQueryData(playStateQuery(contentId).queryKey, {
+      availability: {kind: 'requestable'},
+      // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+      watch_progress: {status: 'not_started', next_media: null, can_mark_watched: true},
+    });
+    queryClient.setQueryData(mediaWatchProgressQuery(contentId).queryKey, {});
+  }
   // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
   queryClient.setQueryData(myRequestsQuery.queryKey, {ready: [], on_the_way: []});
   queryClient.setQueryData(unseenCountQuery.queryKey, {count: 0});
@@ -125,11 +136,31 @@ describe('listenToChanges', () => {
     stream.send(AVAILABILITY_CHANGE);
 
     await vi.waitFor(() => {
-      expect(isReloading(queryClient, availabilityKey('matrix'))).toBe(true);
+      expect(isReloading(queryClient, playStateQuery('matrix').queryKey)).toBe(true);
     });
     expect(isReloading(queryClient, myRequestsQuery.queryKey)).toBe(true);
     expect(isReloading(queryClient, unseenCountQuery.queryKey)).toBe(true);
-    expect(isReloading(queryClient, availabilityKey('alien'))).toBe(false);
+    expect(isReloading(queryClient, playStateQuery('alien').queryKey)).toBe(false);
+  });
+
+  it("reloads the Content's play state and its Media's progress on a watch progress change", async () => {
+    const api = fakeChangesApi();
+    const queryClient = clientWithRequests();
+    listen(queryClient);
+    const stream = await api.nextStream();
+    await vi.waitFor(() => {
+      expect(isReloading(queryClient, myRequestsQuery.queryKey)).toBe(true);
+    });
+    markLoaded(queryClient);
+
+    stream.send(WATCH_PROGRESS_CHANGE);
+
+    await vi.waitFor(() => {
+      expect(isReloading(queryClient, playStateQuery('matrix').queryKey)).toBe(true);
+    });
+    expect(isReloading(queryClient, mediaWatchProgressQuery('matrix').queryKey)).toBe(true);
+    expect(isReloading(queryClient, playStateQuery('alien').queryKey)).toBe(false);
+    expect(isReloading(queryClient, myRequestsQuery.queryKey)).toBe(false);
   });
 
   it('reloads every query each time the stream opens, as the app may have missed changes', async () => {

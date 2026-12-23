@@ -1,8 +1,8 @@
 use axum::http::StatusCode;
-use serde_json::json;
+use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
-use watch_club::domain::contents::ContentType;
+use watch_club::domain::contents::{ContentType, MediaId};
 use watch_club_test_macros::database_test;
 
 use crate::support::{self, Client};
@@ -10,15 +10,30 @@ use crate::support::{self, Client};
 /// An ID no Content has
 const UNKNOWN_ID: &str = "01a1f51d-b4d0-7612-b428-7d695b6a08c4";
 
+/// Returns the progress in a Movie nobody started, whose Media is this one.
+fn not_started(media_id: MediaId, is_in_library: bool) -> Value {
+    json!({
+        "status": "not_started",
+        "next_media": {
+            "id": media_id,
+            "group_number": null,
+            "number_in_group": null,
+            "is_in_library": is_in_library,
+        },
+        "can_mark_watched": true,
+    })
+}
+
 #[database_test]
 async fn offers_to_request_a_movie_then_shows_the_status_of_its_request(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
     let content_id =
         support::create_content(&db, ContentType::Movie, "194", "Amélie", Some("2001-04-25")).await;
+    let media_id = support::media_ids(&db, content_id).await[0];
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
-    let uri = format!("/api/contents/availability?content_ids={content_id}");
+    let uri = format!("/api/contents/play-state?content_ids={content_id}");
 
     let before = browser.get(&uri).await;
     browser
@@ -29,14 +44,19 @@ async fn offers_to_request_a_movie_then_shows_the_status_of_its_request(db: PgPo
     assert_eq!(before.status, StatusCode::OK, "{before:?}");
     assert_eq!(
         before.body,
-        json!({ content_id.to_string(): { "kind": "requestable" } })
+        json!({
+            content_id.to_string(): {
+                "availability": { "kind": "requestable" },
+                "watch_progress": not_started(media_id, false),
+            },
+        })
     );
     assert_eq!(
         after.body,
         json!({
             content_id.to_string(): {
-                "kind": "requested",
-                "status": { "kind": "searching" },
+                "availability": { "kind": "requested", "status": { "kind": "searching" } },
+                "watch_progress": not_started(media_id, false),
             },
         })
     );
@@ -48,21 +68,28 @@ async fn answers_for_every_content_at_once(db: PgPool) {
     let user = support::create_user(&db, "ada").await;
     let amelie_id = support::create_content(&db, ContentType::Movie, "194", "Amélie", None).await;
     let brazil_id = support::create_content(&db, ContentType::Movie, "68", "Brazil", None).await;
-    let media_id = support::add_to_library(&db, brazil_id).await;
+    let amelie_media_id = support::media_ids(&db, amelie_id).await[0];
+    let brazil_media_id = support::add_to_library(&db, brazil_id).await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
     let response = browser
         .get(&format!(
-            "/api/contents/availability?content_ids={amelie_id}&content_ids={brazil_id}"
+            "/api/contents/play-state?content_ids={amelie_id}&content_ids={brazil_id}"
         ))
         .await;
 
     assert_eq!(
         response.body,
         json!({
-            amelie_id.to_string(): { "kind": "requestable" },
-            brazil_id.to_string(): { "kind": "in_library", "media_id": media_id },
+            amelie_id.to_string(): {
+                "availability": { "kind": "requestable" },
+                "watch_progress": not_started(amelie_media_id, false),
+            },
+            brazil_id.to_string(): {
+                "availability": { "kind": "in_library" },
+                "watch_progress": not_started(brazil_media_id, true),
+            },
         })
     );
 }
@@ -79,7 +106,7 @@ async fn refuses_more_contents_than_one_call_takes(db: PgPool) {
 
     let response = browser
         .get(&format!(
-            "/api/contents/availability?{}",
+            "/api/contents/play-state?{}",
             content_ids.join("&")
         ))
         .await;
@@ -100,7 +127,7 @@ async fn refuses_the_whole_call_for_an_unknown_content(db: PgPool) {
 
     let response = browser
         .get(&format!(
-            "/api/contents/availability?content_ids={content_id}&content_ids={UNKNOWN_ID}"
+            "/api/contents/play-state?content_ids={content_id}&content_ids={UNKNOWN_ID}"
         ))
         .await;
 
@@ -118,7 +145,7 @@ async fn refuses_requests_without_a_session(db: PgPool) {
     let response = Client::new(&db)
         .await
         .get(&format!(
-            "/api/contents/availability?content_ids={UNKNOWN_ID}"
+            "/api/contents/play-state?content_ids={UNKNOWN_ID}"
         ))
         .await;
 
