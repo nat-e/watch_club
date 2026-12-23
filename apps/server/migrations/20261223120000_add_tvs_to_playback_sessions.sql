@@ -12,7 +12,7 @@ ALTER TABLE playback_sessions
     -- they have it. Null for Auto
     ADD COLUMN quality text,
     -- In the Media File, when the TV last reported it
-    ADD COLUMN position interval,
+    ADD COLUMN position interval CHECK (position >= interval '0'),
     ADD COLUMN is_paused boolean,
     -- When it last did, or when the Media File started, until it does. A TV that lost its connection
     -- can come back for a while after it
@@ -26,7 +26,11 @@ ALTER TABLE playback_sessions
     );
 
 -- What deleting a Media, a Media File or a track looks for
-CREATE INDEX playback_sessions_media_id ON playback_sessions (media_id);
-CREATE INDEX playback_sessions_media_file_id ON playback_sessions (media_file_id);
-CREATE INDEX playback_sessions_audio_track_id ON playback_sessions (audio_track_id);
-CREATE INDEX playback_sessions_text_track_id ON playback_sessions (text_track_id);
+CREATE INDEX playback_sessions_media_id ON playback_sessions (media_id)
+    WHERE media_id IS NOT NULL;
+CREATE INDEX playback_sessions_media_file_id ON playback_sessions (media_file_id)
+    WHERE media_file_id IS NOT NULL;
+CREATE INDEX playback_sessions_audio_track_id ON playback_sessions (audio_track_id)
+    WHERE audio_track_id IS NOT NULL;
+CREATE INDEX playback_sessions_text_track_id ON playback_sessions (text_track_id)
+    WHERE text_track_id IS NOT NULL;
