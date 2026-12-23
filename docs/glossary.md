@@ -20,7 +20,7 @@ A **User**’s unique public name in WatchClub.
 One installation of WatchClub, for a group of **Users**.
 
 **Instance Name**:
-The name **Users** see for the **Instance**.
+The name **Users** see for the **Instance**, which the **Instance Administrator** chooses.
 
 **Instance Administrator**:
 The single **User** who administers the **Instance**.
@@ -68,6 +68,7 @@ The audio languages a **User** watches without subtitles.
 - An **Invitation** can be redeemed for 7 days after its creation, until it reaches its **Max Uses**
 - Only new people **Redeem Invitations**: a signed-in **User** never does
 - Deleting an **Invitation** keeps the **Users** it created
+- Only the **Instance Administrator** changes the **Instance Name**, which has up to 30 characters and is WatchClub until then
 - The **Instance Administrator** can delete any other **User**, and can't be deleted
 - Only the **Instance Administrator** creates **Password Reset Links**, for any **User**
 - A **Password Reset Link** works once, for 3 days, and a new one replaces the **User**'s last one

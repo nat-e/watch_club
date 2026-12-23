@@ -60,14 +60,6 @@ impl Client {
         })
     }
 
-    /// Calls an app whose host named the Instance.
-    pub async fn with_instance_name(db: &Pool, instance_name: &str) -> Self {
-        Self::with_context(AppContext {
-            instance_name: instance_name.into(),
-            ..app_context(db).await
-        })
-    }
-
     /// Calls an app whose host set these Sentry settings for the apps.
     pub async fn with_apps_sentry(db: &Pool, apps_sentry: AppsSentry) -> Self {
         Self::with_context(AppContext {

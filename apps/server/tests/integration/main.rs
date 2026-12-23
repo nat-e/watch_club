@@ -10,6 +10,7 @@ mod config;
 mod domain {
     mod accounts {
         mod instance_administrator;
+        mod instance_name;
         mod invitations;
         mod preferences;
         mod sessions;
@@ -38,6 +39,7 @@ mod routes {
     mod instance {
         mod create_administrator;
         mod get;
+        mod rename;
     }
     mod invitations {
         mod check;

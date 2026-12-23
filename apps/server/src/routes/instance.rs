@@ -1,5 +1,5 @@
-//! The WatchClub instance: its name, whether it's set up yet, and Setup, where its first visitor creates
-//! the Instance Administrator.
+//! The WatchClub instance: its name, which the Instance Administrator changes, whether it's set up yet,
+//! and Setup, where its first visitor creates the Instance Administrator.
 
 use std::sync::Arc;
 
@@ -16,9 +16,10 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
     AppContext,
-    auth::SessionCookie,
+    auth::{InstanceAdministrator, SessionCookie},
     domain::accounts::{
         instance_administrator::{self, CreateInstanceAdministratorError},
+        instance_name::{self, InstanceName, ParseInstanceNameError},
         preferences::Locale,
         users::{Password, Username},
     },
@@ -32,7 +33,7 @@ use crate::{
 
 pub(super) fn routes() -> OpenApiRouter<AppContext> {
     OpenApiRouter::new()
-        .routes(routes!(get_instance))
+        .routes(routes!(get_instance, rename_instance))
         .routes(routes!(create_instance_administrator))
 }
 
@@ -42,9 +43,10 @@ pub(super) fn routes() -> OpenApiRouter<AppContext> {
 async fn get_instance(
     State(context): State<AppContext>,
 ) -> Result<Json<GetInstanceResponse>, ApiError> {
+    let name = instance_name::get(&context.db).await?;
     let needs_setup = !instance_administrator::exists(&context.db).await?;
     Ok(Json(GetInstanceResponse {
-        name: context.instance_name,
+        name,
         version: env!("CARGO_PKG_VERSION"),
         needs_setup,
         web_sentry_dsn: context.apps_sentry.web_dsn,
@@ -57,9 +59,8 @@ async fn get_instance(
 #[derive(Serialize, ToSchema)]
 #[schema(as = Instance)]
 struct GetInstanceResponse {
-    /// The Instance Name, which the host chooses
-    #[schema(value_type = String)]
-    name: Arc<str>,
+    /// The Instance Name, which the Instance Administrator chooses
+    name: String,
     /// The server's version
     version: &'static str,
     /// Whether Setup still has to create the Instance Administrator
@@ -74,6 +75,68 @@ struct GetInstanceResponse {
     /// The environment the apps' Sentry reports name, as the server's do, such as `production`
     #[schema(value_type = String)]
     sentry_environment: Arc<str>,
+}
+
+/// Changes the Instance Name.
+#[utoipa::path(
+    patch,
+    path = "/instance",
+    request_body = RenameInstanceRequest,
+    responses(
+        (status = NO_CONTENT, description = "Renamed"),
+        (status = UNPROCESSABLE_ENTITY, body = ErrorBody<RenameInstanceRequestError>, description = "The name is blank or too long"),
+    ),
+    security(("session_cookie" = ["instance_administrator"]), ("session_token" = ["instance_administrator"])),
+)]
+async fn rename_instance(
+    State(context): State<AppContext>,
+    _: InstanceAdministrator,
+    Json(request): Json<RenameInstanceRequest>,
+) -> Result<StatusCode, RenameInstanceRequestError> {
+    let name = InstanceName::parse(&request.name)?;
+    instance_name::change(&context, name).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The new Instance Name.
+#[derive(Deserialize, ToSchema)]
+#[schema(as = NewInstanceName)]
+struct RenameInstanceRequest {
+    /// 1 to 30 characters, without the spaces around it
+    name: String,
+}
+
+/// The failures of a request to change the Instance Name.
+#[derive(Debug, Serialize, ToSchema, thiserror::Error)]
+#[serde(tag = "code", rename_all = "snake_case")]
+enum RenameInstanceRequestError {
+    /// Nothing but spaces
+    #[error("the name is empty")]
+    NameEmpty,
+    #[error("the name is longer than {max} characters")]
+    NameTooLong { max: usize },
+    #[error(transparent)]
+    #[serde(skip)]
+    Internal(#[from] anyhow::Error),
+}
+
+impl From<ParseInstanceNameError> for RenameInstanceRequestError {
+    fn from(error: ParseInstanceNameError) -> Self {
+        match error {
+            ParseInstanceNameError::Empty => Self::NameEmpty,
+            ParseInstanceNameError::TooLong { max } => Self::NameTooLong { max },
+        }
+    }
+}
+
+impl IntoResponse for RenameInstanceRequestError {
+    fn into_response(self) -> Response {
+        let status = match self {
+            Self::NameEmpty | Self::NameTooLong { .. } => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::Internal(error) => return ApiError::from(error).into_response(),
+        };
+        error::response(status, &self)
+    }
 }
 
 /// Creates the Instance Administrator and signs the browser in as them.

@@ -21,13 +21,10 @@ async fn needs_setup_until_the_instance_administrator_exists(db: PgPool) {
 }
 
 #[database_test]
-async fn gives_the_instance_name_the_host_chose(db: PgPool) {
+async fn a_new_instance_is_named_watchclub(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    let response = Client::with_instance_name(&db, "Kflix")
-        .await
-        .get("/api/instance")
-        .await;
-    assert_eq!(response.body["name"], "Kflix");
+    let response = Client::new(&db).await.get("/api/instance").await;
+    assert_eq!(response.body["name"], "WatchClub");
 }
 
 #[database_test]
