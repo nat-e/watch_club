@@ -53,6 +53,8 @@ interface PlayLabels {
 /** Play the Content, or Read it for a Book. */
 export interface PlayOffer extends PlayLabels {
   kind: 'play';
+  /** Whether the Content is a Book, which Users read, for the button's icon */
+  isBook: boolean;
   /**
    * The Media the Player opens: what the User watches next. Null for a Book, which Users read
    * instead, and for a Media that isn't in the Library, so the button shows as disabled.
@@ -62,13 +64,14 @@ export interface PlayOffer extends PlayLabels {
   missingMessage: string | null;
 }
 
-/** Returns what the button that plays `nextMedia`, which the User watches next, offers. */
+/** Returns the offer of the button that plays `nextMedia`, which the User watches next. */
 export function usePlayOffer(content: PlayableContent, nextMedia: api.NextMedia | null): PlayOffer {
   const labels = usePlayLabels(content, nextMedia);
   const missingMessage = useMissingMessage(content.content_type, labels.episode);
   const isInLibrary = nextMedia?.is_in_library === true;
   return {
     kind: 'play',
+    isBook: content.content_type === 'book',
     ...labels,
     mediaId: isInLibrary ? nextMedia.id : null,
     missingMessage: nextMedia === null || isInLibrary ? null : missingMessage,
