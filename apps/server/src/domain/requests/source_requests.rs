@@ -126,8 +126,8 @@ pub(super) async fn submit_to_sources(
 }
 
 /// Saves the Download State that each Source shows of the Source Requests to follow: those that
-/// aren't Downloaded or Deleted, of incomplete Content Requests. Then brings in the files it has of their
-/// Content, all the Source's at once.
+/// aren't Downloaded or Deleted, of incomplete Content Requests. Then brings in the files it has of
+/// their Content, all the Source's at once.
 ///
 /// It asks each Source about all its Source Requests at once, one Source after the other, and asks
 /// none when there's nothing to follow. A Source that fails is logged, and the others go on: the

@@ -661,7 +661,7 @@ mod sync_content_requests_with_sources {
             .await;
         sync_with_sources(&db).await;
         // Radarr lost its download client for a moment
-        radarr.forget_library().await;
+        radarr.reset().await;
         radarr
             .answer_movie(fake_servarr::movie_without_file(MOVIE_ID))
             .await;
@@ -896,7 +896,7 @@ mod sync_content_requests_with_sources {
         for number in 3..=5 {
             fs::copy(videos::short(), folder.path().join(episode_file(number))).unwrap();
         }
-        sonarr.server.reset().await;
+        sonarr.reset().await;
         sonarr
             .answer_one_series(fake_servarr::series(
                 SERIES_ID,
@@ -1009,7 +1009,7 @@ mod content_deleted_in_its_app {
 
     /// Has the Radarr have no Movie.
     async fn delete_every_movie(radarr: &FakeServarr) {
-        radarr.forget_library().await;
+        radarr.reset().await;
         radarr.answer_movie_files(&[]).await;
         radarr.answer_queue(vec![]).await;
     }
@@ -1055,7 +1055,7 @@ mod content_deleted_in_its_app {
 
     /// Asserts that the next check no longer asks the app about the Content.
     async fn assert_no_longer_asked(db: &Pool, app: &FakeServarr) {
-        app.forget_library().await;
+        app.reset().await;
 
         sync_with_sources(db).await;
 
@@ -1111,7 +1111,7 @@ mod content_deleted_in_its_app {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "remy").await;
         let (content_id, sonarr) = download_half_of_cinder_cove(&db, &user).await;
-        sonarr.forget_library().await;
+        sonarr.reset().await;
 
         sync_with_sources(&db).await;
 
@@ -1154,7 +1154,7 @@ mod content_deleted_in_its_app {
             status(&db, &user, content_id).await,
             ContentRequestStatus::Downloading { percent: 52 }
         );
-        chaptarr.forget_library().await;
+        chaptarr.reset().await;
         chaptarr.answer_ebooks(vec![], vec![], vec![]).await;
 
         sync_with_sources(&db).await;
@@ -1242,7 +1242,7 @@ mod content_deleted_in_its_app {
         let (_, radarr) = request_adelie_from_radarr(&db, &user).await;
         delete_every_movie(&radarr).await;
         sync_with_sources(&db).await;
-        radarr.forget_library().await;
+        radarr.reset().await;
         failing.accept_new_movies(MOVIE_ID).await;
         sqlx::query!("UPDATE jobs SET run_at = now() WHERE kind = 'submit_content_request'")
             .execute(&db)

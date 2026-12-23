@@ -9,7 +9,7 @@ use tracing::Level;
 
 use super::{
     CommonServarrConfiguration, DownloadState, ITEMS_PER_CALL, LIBRARY_TIMEOUT, RequestedDownloads,
-    ServarrAppKind, ServarrImportCandidate, ServarrItemId, download_queue,
+    ServarrAppKind, ServarrImportCandidate, ServarrItemId, deletions, download_queue,
 };
 use crate::{
     api_client::ApiClient,
@@ -133,6 +133,7 @@ pub(super) async fn check_downloads(
 
     // The Movies with a file, for the file, and those Radarr shows nothing of, as it lists no file
     // for a Movie it no longer has rather than fail
+    let mut missing_movie_ids = Vec::new();
     let mut candidates = Vec::with_capacity(with_file.len());
     for &movie_id in movie_ids {
         if states.contains_key(&movie_id) {
@@ -143,7 +144,7 @@ pub(super) async fn check_downloads(
             .await
             .context("failed to read a Movie in Radarr")?;
         let Some(movie) = movie else {
-            states.insert(movie_id, DownloadState::Deleted);
+            missing_movie_ids.push(movie_id);
             continue;
         };
         if with_file.contains(&movie_id) {
@@ -151,6 +152,19 @@ pub(super) async fn check_downloads(
             candidates.extend(movie.into_candidate(configuration));
         }
     }
+
+    let deleted_movie_ids = deletions::confirm_deleted_items(
+        api,
+        ServarrAppKind::Radarr,
+        "/movie/{id}",
+        &missing_movie_ids,
+    )
+    .await?;
+    states.extend(
+        deleted_movie_ids
+            .into_iter()
+            .map(|movie_id| (movie_id, DownloadState::Deleted)),
+    );
     Ok(RequestedDownloads { states, candidates })
 }
 

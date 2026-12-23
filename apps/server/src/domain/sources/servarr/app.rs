@@ -4,13 +4,12 @@
 use std::collections::HashMap;
 
 use anyhow::{Context, bail};
-use serde::de::IgnoredAny;
 use sqlx_otel::QueryAnnotateExt;
 use tracing::Level;
 
 use super::{
-    DownloadState, ServarrAppKind, ServarrConfiguration, ServarrItemId, chaptarr,
-    client::SystemStatus, radarr, sonarr, sportarr,
+    DownloadState, ServarrAppKind, ServarrConfiguration, ServarrItemId, chaptarr, radarr, sonarr,
+    sportarr,
 };
 use crate::{
     api_client::{ApiClient, ApiCredentials, HttpClient},
@@ -194,72 +193,25 @@ impl ServarrApp {
         &self,
         item_ids: &[ServarrItemId],
     ) -> anyhow::Result<RequestedDownloads> {
-        let (item_route, downloads) = match &self.configuration {
-            ServarrConfiguration::Radarr(common) => (
-                "/movie/{id}",
-                radarr::check_downloads(&self.api, common, item_ids).await?,
-            ),
-            ServarrConfiguration::Sonarr(common) => (
-                "/series/{id}",
-                sonarr::check_downloads(&self.api, common, item_ids).await?,
-            ),
-            ServarrConfiguration::Chaptarr { common, .. } => (
-                "/book/{id}",
-                chaptarr::check_downloads(&self.api, common, item_ids).await?,
-            ),
+        let downloads = match &self.configuration {
+            ServarrConfiguration::Radarr(common) => {
+                radarr::check_downloads(&self.api, common, item_ids).await
+            }
+            ServarrConfiguration::Sonarr(common) => {
+                sonarr::check_downloads(&self.api, common, item_ids).await
+            }
+            ServarrConfiguration::Chaptarr { common, .. } => {
+                chaptarr::check_downloads(&self.api, common, item_ids).await
+            }
             ServarrConfiguration::Sportarr(_) => {
                 bail!("{} doesn't download requested Content", self.kind().name())
             }
-        };
+        }?;
 
         Ok(RequestedDownloads {
-            states: self.confirm_deletions(item_route, downloads.states).await?,
             candidates: self.files_an_import_brings_in(downloads.candidates),
+            ..downloads
         })
-    }
-
-    /// Returns the Download States without the Deleted ones of the Content the app has after all,
-    /// which it reads again at `item_route`. Fails when the app itself doesn't answer: a reverse
-    /// proxy can answer 404 to every call while the app restarts, and WatchClub never undoes a
-    /// deletion.
-    async fn confirm_deletions(
-        &self,
-        item_route: &'static str,
-        mut states: HashMap<ServarrItemId, DownloadState>,
-    ) -> anyhow::Result<HashMap<ServarrItemId, DownloadState>> {
-        let deleted_item_ids: Vec<ServarrItemId> = states
-            .iter()
-            .filter(|(_, state)| **state == DownloadState::Deleted)
-            .map(|(item_id, _)| *item_id)
-            .collect();
-        if deleted_item_ids.is_empty() {
-            return Ok(states);
-        }
-
-        let app_name = self.kind().name();
-        let answering_app: SystemStatus =
-            self.api
-                .get_required("/system/status", &[], &[])
-                .await
-                .with_context(|| format!("failed to check that {app_name} runs"))?;
-        if answering_app.app_name != app_name {
-            bail!(
-                "{} answered, rather than {app_name}",
-                answering_app.app_name
-            );
-        }
-
-        for item_id in deleted_item_ids {
-            let item: Option<IgnoredAny> = self
-                .api
-                .get(item_route, &[&item_id.to_string()], &[])
-                .await
-                .with_context(|| format!("failed to check that {app_name} deleted a Content"))?;
-            if item.is_some() {
-                states.remove(&item_id);
-            }
-        }
-        Ok(states)
     }
 
     /// Returns which app it is.

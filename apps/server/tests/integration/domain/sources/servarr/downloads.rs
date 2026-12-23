@@ -724,6 +724,28 @@ mod check_chaptarrs_downloads {
             states([(8, DownloadState::Deleted), (9, DownloadState::Deleted)])
         );
     }
+
+    #[database_test]
+    async fn fails_at_once_when_chaptarr_finds_no_files_of_books_it_has(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let chaptarr = FakeServarr::chaptarr().await;
+        let source_id = support::create_app_source(&db, &chaptarr).await;
+        chaptarr.miss_book_files_once().await;
+        chaptarr
+            .answer_ebooks(
+                vec![author(1, "Mary Shelley", 1)],
+                vec![book(BOOK_ID, 1, "Frankenstein", None)],
+                vec![],
+            )
+            .await;
+
+        let result = connect(&db, source_id)
+            .await
+            .check_downloads(&[ServarrItemId::new(BOOK_ID)])
+            .await;
+
+        assert!(result.is_err(), "{result:?}");
+    }
 }
 
 /// Cinder Cove's TMDB ID

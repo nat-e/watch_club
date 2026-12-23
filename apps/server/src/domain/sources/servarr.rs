@@ -5,12 +5,13 @@
 //!
 //! `ServarrApp` runs every call WatchClub makes to a Source's app, through the app's own module:
 //! `radarr`, `sonarr`, `sportarr` or `chaptarr`. Radarr, Sonarr and Chaptarr also download the
-//! Content that Content Requests ask for, and `download_queue` reads their downloads. `client` calls
-//! an app to set up a Source.
+//! Content that Content Requests ask for: `download_queue` reads their downloads, and `deletions`
+//! confirms which Content they no longer have. `client` calls an app to set up a Source.
 
 mod app;
 mod chaptarr;
 mod client;
+mod deletions;
 mod download_queue;
 mod radarr;
 mod sonarr;

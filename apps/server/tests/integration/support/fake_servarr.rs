@@ -84,9 +84,9 @@ impl FakeServarr {
         fake
     }
 
-    /// Has the app run without the Content and the downloads it was told to answer with, and forgets
-    /// the calls it received.
-    pub async fn forget_library(&self) {
+    /// Resets the app to how it starts: it forgets the answers it was given and the calls it
+    /// received, and only answers those that set up a Source.
+    pub async fn reset(&self) {
         self.server.reset().await;
         self.answer_setup().await;
     }
@@ -217,6 +217,16 @@ impl FakeServarr {
     pub async fn miss_movie_once(&self, movie_id: i32) {
         Mock::given(method("GET"))
             .and(path(format!("/api/v3/movie/{movie_id}")))
+            .respond_with(ResponseTemplate::new(404))
+            .up_to_n_times(1)
+            .mount(&self.server)
+            .await;
+    }
+
+    /// Answers `GET /bookfile` with a 404 once, whichever Books it asks for.
+    pub async fn miss_book_files_once(&self) {
+        Mock::given(method("GET"))
+            .and(path("/ebook/api/v1/bookfile"))
             .respond_with(ResponseTemplate::new(404))
             .up_to_n_times(1)
             .mount(&self.server)
