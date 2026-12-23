@@ -193,6 +193,9 @@ A picture stream in a **Media File**'s video, such as the film itself. Cover art
 **Default Video Track**:
 The **Video Track** a **Media File** plays: the one its file marks default, else its first.
 
+**Definition**:
+How sharp a **Media File**'s video is, from the size of the pictures of its **Default Video Track**: SD, 720p, 1080p or 4K.
+
 **Keyframe**:
 A frame of a **Media File**'s video that shows on its own, without the frames before it: where its video can be cut. WatchClub keeps when each one shows and the bytes of video it holds up to the next, exact in an MP4 and an AVI, and an estimate in an MKV, whose index counts every track together.
 
@@ -243,10 +246,13 @@ The WatchClub interface where the **Instance Administrator** looks through every
 A **User** watches a **Media** in the **Player**.
 
 **Player**:
-The WatchClub interface where a **User** watches a **Media**, one **Media File** after the other.
+The WatchClub interface where a **User** watches a **Media**, one **Media File** at a time.
+
+**Version**:
+One of the **Media Files** that **Play** can start a **Media** with, such as one in 4K and one in 1080p.
 
 **Quality**:
-A version of a **Media File**'s video that the **Player** can play: the **Original**, or the video re-encoded in H.264 at a height, such as 720p. The **Player** picks one for its device and connection, and on the web the **User** can pick one.
+A form of a **Media File**'s video that the **Player** can play: the **Original**, or the video re-encoded in H.264 at a height, such as 720p. The **Player** picks one for its device and connection, and on the web the **User** can pick one.
 
 **Original**:
 A **Media File**'s own video, as its file holds it.
@@ -264,9 +270,10 @@ The **Text Track** a **Media File** starts with, from its **User**'s **User Pref
 
 - Any **User** can **Play** any **Media** in the **Library**
 - **Play** on a **Movie** or a **Sports Event** plays its **Media**. On a **TV Show**, it plays the **TV Show Episode** the **User** watches next. When that one isn't in the **Library**, **Play** names it and stays disabled, rather than skip to a later one. **Play** shows as **Resume** when the **Media** has a position to resume from. Each **TV Show Episode** in the **Library** plays from the **TV Show**'s Episodes
-- The **Player** plays a **Media**'s **Parts** in order, each once. A **Media File** that holds several **Parts** plays instead of their separate files. Of several copies, the **Player** plays the **Media File** the **User** last played, replays included, else the one that holds the most **Parts**, then the oldest
-- When a **Media File** ends, the **Player** plays the next one, then the next **TV Show Episode** that the **Media**'s **Media Files** didn't hold, leaving out those neither released nor in the **Library**. After the last, or when that **TV Show Episode** isn't in the **Library**, it closes: it never skips a missing one
-- The web **Player**'s previous and next buttons go to the previous and next **Media File**, else to a **TV Show Episode**. Next goes to the one that the end of a file plays, and stays disabled when it isn't in the **Library**. Previous goes to the one just before it in the **Library**
+- The **Versions** of a **Media** are the **Media Files** that start with the **Part** the **User** resumes in, else with its first **Part** in the **Library**. When there are several, **Play** asks which one. It suggests the last **Media File** the **User** played of the **Content**, else the closest to it, else the best one. Every **User** sees their file names, without their folders
+- When a **Media File** ends, the **Player** plays the one that holds the next **Part**, without asking. After the last **Part**, it plays the next **TV Show Episode** that the **Media File** doesn't hold, leaving out those neither released nor in the **Library**. After the last, or when that **TV Show Episode** isn't in the **Library**, it closes: it never skips a missing one
+- Of several **Media Files** that can play next, the **Player** plays the closest to the one before it: the closest **Definition**, the higher of two as close, then HDR or not alike, then the same **Source**, then the closest bit rate, then the oldest. One that repeats none of the **Parts** just played comes first
+- The web **Player**'s previous and next buttons go to the **Media Files** before and after the one playing. Next goes to the one that its end plays, and stays disabled when that **TV Show Episode** isn't in the **Library**. Previous follows the same rules backwards, and skips the **TV Show Episodes** that aren't in the **Library**
 - The **Original** plays on the devices that decode it, when it's H.264, HEVC or AV1. The other **Qualities** are in H.264, each named after its height: 1080p, 720p and 480p, each one shorter and lighter than the **Qualities** above it, and one at the **Original**'s height, up to 1080p, when no device plays it as it is or it isn't H.264. A **Quality** is made only while someone plays it
 - On the web, the **Player** offers Auto and one **Quality** per height, highest first, using the **Original** when the browser decodes it and hiding the menu when only one **Quality** exists
 - Audio plays in stereo, from any **Audio Track**
@@ -304,14 +311,14 @@ A **User** ends the **Playback Session** that plays on their **TV**.
 ### Rules
 
 - A **User** has at most one **Playback Session**, which plays on one **Screen** at a time. Only they see it
-- **Play** makes the **Player** the **Screen** of the **User**'s **Playback Session**. It stays the same **Screen** when it moves to another **Media File** or **Media**. While a **TV** is the **Screen**, **Play** plays on the **TV** instead, and changes nothing when the **TV** already plays that **Media**
+- **Play** makes the **Player** the **Screen** of the **User**'s **Playback Session**. It stays the same **Screen** when it moves to another **Media File**. While a **TV** is the **Screen**, **Play** plays on the **TV** instead, and changes nothing when the **TV** already plays that **Media File**
 - A **Player** that is no longer the **Screen** stops, and tells the **User** that they're watching somewhere else. It never takes the **Playback Session** back by itself: the **User** has to **Play** again
 - Only the **Screen** saves the **User**'s **Watch Progress**
 - A **User** can **Cast** from the **Player** in Chrome, and in the mobile app on a phone. Until the **TV** takes over, within 30 seconds, the **Player** stays the **Screen**
 - A **Cast** keeps the position of the **Player** and, from Chrome, its audio, its subtitles and its **Quality**. From the mobile app, it starts with the **Preferred Audio Track** and the **Preferred Text Track**, in Auto
 - The **TV** plays on its own: the device that cast can close WatchClub. Signing out on that device stops the **TV**
 - A **TV** that loses its connection can come back for 2 minutes. Meanwhile, the **Remote** shows nothing, and **Play** in a **Player** takes the **Playback Session**
-- When a **Media File** ends, the **TV** plays the first one of **Up next**, as the **Player** would: another **Media File** of the same **Media**, then the next **TV Show Episodes**, up to the first one missing from the **Library**. When there's none, the **Playback Session** ends
+- When a **Media File** ends, the **TV** plays the first one of **Up next**, as the **Player** would, up to the first **TV Show Episode** missing from the **Library**. When there's none, the **Playback Session** ends
 - On a **TV**, the next **Media File** of the same **Content** keeps the language of the audio and the subtitles, or no subtitles. Another **Content**, and a **Media File** without that language, start with the **Preferred Audio Track** and the **Preferred Text Track**. The **Quality** stays for all of them, and a **Media File** without it plays in Auto
 - The **Remote** offers the **Media File**'s **Audio Tracks**, **Text Track Choices** and **Qualities**, leaving out an **Original** that **TVs** may not play
 
@@ -347,7 +354,7 @@ A **User** takes a **Content** out of their **Continue Watching** until they **P
 - A **TV Show** is **Watched** once all its released **TV Show Episodes** are, one at least, so a new one makes it in progress again. It's in progress once one **TV Show Episode** is **Watched** or started
 - Playing 90% of a **Media**, counted through all its **Media Files**, makes it **Watched** and clears its position, so it then plays from the beginning. Playing it again keeps it **Watched**, and saves a new position
 - The **Player** saves the position every 10 seconds of video, so also after a jump of as much, and when the **User** pauses, leaves the **Player** or hides the app. A **Media File** of several **TV Show Episodes** saves the position of each
-- **Resume** plays the **Media File** the **User** last played. Once it's gone, such as when a better one replaced it, it plays the one that starts with the same **Part**, at the same position
+- **Resume** starts where the **User** stopped, in the **Media File** they last played or in another **Version**, such as a better one that replaced it
 - In a **TV Show**, the **User** watches next the **TV Show Episode** they last played or marked while it has a position, else the next one after it, **Watched** or not, else the first one that isn't **Watched**, both leaving out those neither released nor in the **Library**. Of several at the same time, such as a season they marked, the last in watching order counts. Once they're all **Watched**, or before the **User** starts any, it's the first one
 - What a **User** watches next depends on their **Watch Progress**, not on what the **Library** has: a missing **TV Show Episode** is never skipped, and marking it as **Watched** moves on to the next
 - **Continue Watching** has the **Movies** and **Sports Events** that the **User** is at least 10% into, and the **TV Shows** in progress with a **TV Show Episode** **Watched** or at least 10% played. A **TV Show** they finished comes back while they're at least 10% into one of its **TV Show Episodes** again. It shows each **TV Show** once, with the **TV Show Episode** they watch next
