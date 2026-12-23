@@ -360,8 +360,7 @@ pub async fn finish_download(db: &Pool, content_id: ContentId) {
     .fetch_one(db)
     .await
     .unwrap();
-    let app = ServarrAppKind::downloader_of_requested(content_type)
-        .expect("Users can request Content of this type");
+    let app = ServarrAppKind::downloader_of(content_type);
     let common = CommonServarrConfiguration {
         url: "http://localhost:1".parse().unwrap(),
         quality_profile: QualityProfile {

@@ -18,7 +18,8 @@ export default {
       "Request the books you'd like to read. We'll look for them and add them here for everyone.",
     emptyDescription_movie:
       "Request the movies you'd like to watch. We'll look for them and add them here for everyone.",
-    emptyDescription_sportsEvent: 'The sports events we add show up here, for everyone.',
+    emptyDescription_sportsEvent:
+      "Request the sports events you'd like to watch. We'll look for them and add them here for everyone.",
     emptyDescription_tvShow:
       "Request the TV shows you'd like to watch. We'll look for them and add them here for everyone.",
     filters: 'Filters',
@@ -217,7 +218,7 @@ export default {
   myRequests: {
     browse: 'Browse',
     emptyDescription:
-      "Request the movies, TV shows and books you'd like. You can follow them here until they're ready.",
+      "Request the movies, TV shows, sports events and books you'd like. You can follow them here until they're ready.",
     emptyTitle: 'No requests yet',
     episodesReady_one: '{{ready}} of {{count}} episode ready',
     episodesReady_other: '{{ready}} of {{count}} episodes ready',
