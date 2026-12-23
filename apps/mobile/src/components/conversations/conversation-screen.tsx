@@ -1,4 +1,5 @@
 import type {Conversation} from '@watchclub/api';
+import {useUserName} from '@watchclub/core/accounts/users';
 import {
   MESSAGE_MAX_LENGTH,
   useConversation,
@@ -11,11 +12,7 @@ import {
   type ThreadReply,
   useDayLabel,
 } from '@watchclub/core/conversations/thread';
-import {
-  isGroup,
-  useRecommendedContentDetails,
-  useUserName,
-} from '@watchclub/core/conversations/words';
+import {isGroup, useRecommendedContentDetails} from '@watchclub/core/conversations/words';
 import {Stack} from 'expo-router';
 import {useHeaderHeight} from 'expo-router/react-navigation';
 import {SymbolView} from 'expo-symbols';
