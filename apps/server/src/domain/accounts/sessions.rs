@@ -4,6 +4,7 @@
 use anyhow::Context;
 use jiff::SignedDuration;
 use secrecy::SecretString;
+use serde::{Deserialize, Serialize};
 use sqlx::PgExecutor;
 use sqlx_otel::QueryAnnotateExt;
 use tracing::Level;
@@ -23,8 +24,9 @@ pub const SESSION_LIFETIME: SignedDuration = SignedDuration::from_hours(24 * 30)
 pub struct SessionToken(SecretToken);
 
 /// The ID of a session, which holds no secret: its token's hash, which the database finds it by.
-/// Stream tokens carry it, so that a player's requests find the User without their session token.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Stream and TV tokens carry it, so that a player's requests find the User without their session
+/// token.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionId([u8; SessionId::BYTES]);
 
 impl SessionId {

@@ -154,7 +154,7 @@ export type PlayerStream =
       /** The message the Player shows when it can't play the Media */
       message: string;
     }
-  /** The User plays in another Player since, so this one says so and stops */
+  /** The User plays on a TV, or in another Player since, so this one says so and stops */
   | {status: 'playingElsewhere'}
   | ReadyStream;
 

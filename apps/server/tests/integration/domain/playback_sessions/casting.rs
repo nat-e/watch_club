@@ -1,0 +1,361 @@
+//! Casting: which TV gets a User's Playback Session, and when.
+
+use std::time::Duration;
+
+use futures_util::{FutureExt as _, StreamExt as _};
+use jiff::SignedDuration;
+use sqlx::PgPool;
+use tokio_util::sync::CancellationToken;
+use watch_club::{
+    AppContext,
+    changes::Change,
+    db::Pool,
+    domain::{
+        accounts::{
+            sessions::{self, SessionToken},
+            users::{CurrentUser, UserId},
+        },
+        contents::MediaId,
+        library::media_files::MediaFileId,
+        playback::{self, PlayingTracks, StreamChoices},
+        playback_sessions::{
+            self, ConnectedTvs, OpenTvError, PlayedOn, PlayerSnapshot, PrepareCastError,
+            TvConnection, TvMessage, TvPlayback, TvTicket,
+        },
+    },
+};
+use watch_club_test_macros::database_test;
+
+use super::{create_movie, screen};
+use crate::support::{self, LAPTOP, PASSWORD, PHONE};
+
+/// A User who watches a Movie on their phone, 60 seconds in, and casts it.
+struct Cast {
+    context: AppContext,
+    user: CurrentUser,
+    session: SessionToken,
+    media_id: MediaId,
+    media_file_id: MediaFileId,
+}
+
+impl Cast {
+    async fn new(db: &Pool) -> Self {
+        let context = support::app_context(db).await;
+        support::create_user(db, "ada").await;
+        let (user, session) = sessions::sign_in(&context, "ada", PASSWORD.into())
+            .await
+            .unwrap();
+        let (media_id, media_file_id) = create_movie(db).await;
+        support::create_tracks(db, media_file_id, 1080, &["en", "fr"], &["en", "fr"]).await;
+
+        let cast = Self {
+            context,
+            user,
+            session,
+            media_id,
+            media_file_id,
+        };
+        cast.play_on(PHONE).await;
+        cast
+    }
+
+    /// Plays the Movie as the Player with this ID.
+    async fn play_on(&self, player: &str) -> PlayedOn {
+        playback_sessions::play(&self.context, &self.user, screen(player), self.media_id)
+            .await
+            .unwrap()
+    }
+
+    /// What the phone shows when it doesn't know its tracks.
+    fn snapshot(&self) -> PlayerSnapshot {
+        PlayerSnapshot {
+            media_id: self.media_id,
+            media_file_id: self.media_file_id,
+            position: Duration::from_mins(1),
+            is_paused: true,
+            tracks: None,
+            quality: None,
+        }
+    }
+
+    async fn prepare(&self, shown: PlayerSnapshot) -> Result<TvTicket, PrepareCastError> {
+        playback_sessions::prepare_cast(
+            &self.context,
+            &self.user,
+            self.session.id(),
+            screen(PHONE),
+            "Living Room".to_owned(),
+            shown,
+        )
+        .await
+    }
+
+    async fn open(&self, ticket: &TvTicket) -> Result<TvConnection, OpenTvError> {
+        TvConnection::open(self.context.clone(), ticket.clone()).await
+    }
+
+    async fn choices(&self) -> StreamChoices {
+        let preferences = &self.user.preferences;
+        playback::get_stream_choices(&self.context.db, self.media_file_id, preferences)
+            .await
+            .unwrap()
+            .unwrap()
+    }
+
+    /// Returns what the Remote shows, or None when the User isn't on a TV.
+    async fn shown_on_remote(&self) -> Option<TvPlayback> {
+        playback_sessions::get_playback_session(&self.context, &self.user)
+            .await
+            .unwrap()
+            .and_then(|session| session.tv)
+    }
+
+    /// Makes the TV's last report this old.
+    async fn age_last_report(&self, seconds: f64) {
+        sqlx::query!(
+            r#"
+            UPDATE playback_sessions
+            SET tv_reported_at = now() - make_interval(secs => $2)
+            WHERE user_id = $1
+            "#,
+            self.user.id as UserId,
+            seconds,
+        )
+        .execute(&self.context.db)
+        .await
+        .unwrap();
+    }
+}
+
+/// Returns what the TV is told to play.
+async fn next_state(tv: &mut TvConnection) -> TvPlayback {
+    match tv.next_message().await.unwrap() {
+        Some(TvMessage::State(playback)) => *playback,
+        other => panic!("the TV is told {other:?}"),
+    }
+}
+
+#[database_test]
+async fn goes_on_from_what_the_player_shows(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let cast = Cast::new(&db).await;
+    let choices = cast.choices().await;
+    let tracks = PlayingTracks {
+        audio_track_id: Some(choices.audio_tracks[1].id),
+        text_track_id: None,
+    };
+    let shown = PlayerSnapshot {
+        tracks: Some(tracks),
+        quality: Some("720p".to_owned()),
+        ..cast.snapshot()
+    };
+    let mut changes = Box::pin(cast.context.changes.subscribe(&cast.user));
+
+    let ticket = cast.prepare(shown).await.unwrap();
+
+    // Nothing changes until the TV is there
+    assert_eq!(changes.next().now_or_never(), None);
+    assert_eq!(cast.shown_on_remote().await, None);
+    playback_sessions::record_position(
+        &cast.context,
+        cast.user.id,
+        screen(PHONE),
+        cast.media_file_id,
+        Duration::from_mins(1),
+    )
+    .await
+    .unwrap();
+    while changes.next().now_or_never().is_some() {}
+
+    let mut tv = cast.open(&ticket).await.unwrap();
+    let state = next_state(&mut tv).await;
+
+    assert_eq!(
+        changes.next().now_or_never(),
+        Some(Some(Change::PlaybackSession))
+    );
+    assert_eq!(state.tv_name, "Living Room");
+    assert_eq!(state.media_file_id, cast.media_file_id);
+    assert!(state.is_paused);
+    // Paused, so it stays there
+    assert!((state.position_seconds - 60.0).abs() < f64::EPSILON);
+    assert_eq!(state.audio_track_id, tracks.audio_track_id);
+    assert_eq!(state.text_track_id, None);
+    assert_eq!(state.quality.as_deref(), Some("720p"));
+    assert_eq!(cast.shown_on_remote().await, Some(state));
+}
+
+#[database_test]
+async fn starts_on_the_preferred_tracks_when_the_player_doesnt_know_its_own(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let cast = Cast::new(&db).await;
+    let choices = cast.choices().await;
+
+    let ticket = cast.prepare(cast.snapshot()).await.unwrap();
+    let mut tv = cast.open(&ticket).await.unwrap();
+    let state = next_state(&mut tv).await;
+
+    // The file's own audio, which the User watches without subtitles
+    assert_eq!(state.audio_track_id, Some(choices.audio_tracks[0].id));
+    assert_eq!(state.text_track_id, None);
+    assert_eq!(state.quality, None);
+}
+
+#[database_test]
+async fn refuses_to_cast_what_the_player_doesnt_play(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let cast = Cast::new(&db).await;
+    let other_source =
+        support::create_filesystem_source(&db, watch_club::domain::contents::MediaType::Movie)
+            .await;
+    let unmatched = support::create_media_file(&db, other_source, "Other.mkv").await;
+
+    let not_the_medias = cast
+        .prepare(PlayerSnapshot {
+            media_file_id: unmatched,
+            ..cast.snapshot()
+        })
+        .await;
+    cast.play_on(LAPTOP).await;
+    let playing_elsewhere = cast.prepare(cast.snapshot()).await;
+
+    assert!(
+        matches!(not_the_medias, Err(PrepareCastError::NotFound)),
+        "{not_the_medias:?}"
+    );
+    assert!(
+        matches!(playing_elsewhere, Err(PrepareCastError::PlayingElsewhere)),
+        "{playing_elsewhere:?}"
+    );
+}
+
+#[database_test]
+async fn refuses_a_tv_that_comes_too_late(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let cast = Cast::new(&db).await;
+    let ticket = cast.prepare(cast.snapshot()).await.unwrap();
+    let mut old_ticket = ticket.clone();
+    old_ticket.issued_at -= SignedDuration::from_secs(31);
+
+    let too_old = cast.open(&old_ticket).await;
+    cast.play_on(LAPTOP).await;
+    let once_elsewhere = cast.open(&ticket).await;
+    cast.play_on(PHONE).await;
+    sessions::sign_out(&cast.context, &cast.session)
+        .await
+        .unwrap();
+    let once_signed_out = cast.open(&ticket).await;
+
+    for refused in [too_old, once_elsewhere, once_signed_out] {
+        assert!(matches!(refused, Err(OpenTvError::Refused)), "{refused:?}");
+    }
+    assert_eq!(cast.shown_on_remote().await, None);
+}
+
+#[database_test]
+async fn leaves_one_screen_when_a_player_plays_while_the_tv_joins(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let cast = Cast::new(&db).await;
+
+    for _ in 0..10 {
+        cast.play_on(PHONE).await;
+        let ticket = cast.prepare(cast.snapshot()).await.unwrap();
+
+        let (opened, played_on) = tokio::join!(cast.open(&ticket), cast.play_on(LAPTOP));
+
+        let is_on_tv = match opened {
+            Ok(mut tv) => {
+                let message = tv.next_message().await.unwrap();
+                let plays = matches!(message, Some(TvMessage::State(_)));
+                assert!(plays || message == Some(TvMessage::Stop), "{message:?}");
+                plays
+            }
+            Err(error) => {
+                assert!(matches!(error, OpenTvError::Refused), "{error:?}");
+                false
+            }
+        };
+        assert_eq!(is_on_tv, matches!(played_on, PlayedOn::Tv));
+    }
+}
+
+#[database_test]
+async fn lets_a_tv_come_back_within_2_minutes(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let cast = Cast::new(&db).await;
+    let mut ticket = cast.prepare(cast.snapshot()).await.unwrap();
+    let mut tv = cast.open(&ticket).await.unwrap();
+    let state = next_state(&mut tv).await;
+    // Long after the cast
+    ticket.issued_at -= SignedDuration::from_hours(3);
+
+    drop(tv);
+    let while_away = cast.shown_on_remote().await;
+    cast.age_last_report(110.0).await;
+    let mut tv = cast.open(&ticket).await.unwrap();
+    let state_once_back = next_state(&mut tv).await;
+    drop(tv);
+    cast.age_last_report(121.0).await;
+    let too_late = cast.open(&ticket).await;
+
+    assert_eq!(while_away, None);
+    assert_eq!(state_once_back, state);
+    assert!(
+        matches!(too_late, Err(OpenTvError::Refused)),
+        "{too_late:?}"
+    );
+}
+
+#[database_test]
+async fn lets_a_tv_come_back_after_the_server_restarts(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let mut cast = Cast::new(&db).await;
+    let shutdown = CancellationToken::new();
+    cast.context.connected_tvs = ConnectedTvs::new(shutdown.clone());
+    let ticket = cast.prepare(cast.snapshot()).await.unwrap();
+    let mut tv = cast.open(&ticket).await.unwrap();
+    let state = next_state(&mut tv).await;
+
+    shutdown.cancel();
+    let as_the_server_stops = tv.next_message().await.unwrap();
+    // A new server knows no TV
+    cast.context.connected_tvs = ConnectedTvs::new(CancellationToken::new());
+    let mut tv = cast.open(&ticket).await.unwrap();
+
+    assert_eq!(as_the_server_stops, None);
+    assert_eq!(next_state(&mut tv).await, state);
+}
+
+#[database_test]
+async fn keeps_the_new_connection_of_a_tv_when_its_old_one_ends_late(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let cast = Cast::new(&db).await;
+    let ticket = cast.prepare(cast.snapshot()).await.unwrap();
+    let mut old = cast.open(&ticket).await.unwrap();
+    next_state(&mut old).await;
+
+    let mut new = cast.open(&ticket).await.unwrap();
+    let told_to_the_old = old.next_message().await.unwrap();
+    drop(old);
+
+    assert_eq!(told_to_the_old, None);
+    let state = next_state(&mut new).await;
+    assert_eq!(cast.shown_on_remote().await, Some(state));
+}
+
+#[database_test]
+async fn plays_in_the_player_while_the_tv_is_away(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let cast = Cast::new(&db).await;
+    let ticket = cast.prepare(cast.snapshot()).await.unwrap();
+    let tv = cast.open(&ticket).await.unwrap();
+
+    let while_connected = cast.play_on(LAPTOP).await;
+    drop(tv);
+    let while_away = cast.play_on(LAPTOP).await;
+    let back = cast.open(&ticket).await;
+
+    assert_eq!(while_connected, PlayedOn::Tv);
+    assert!(matches!(while_away, PlayedOn::Player(_)));
+    assert!(matches!(back, Err(OpenTvError::Refused)), "{back:?}");
+}

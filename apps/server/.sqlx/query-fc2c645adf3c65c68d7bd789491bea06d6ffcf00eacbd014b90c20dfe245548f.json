@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO playback_sessions AS s (user_id, screen_id)\n        VALUES ($1, $2)\n        ON CONFLICT (user_id) DO UPDATE\n        SET screen_id = excluded.screen_id, tv_name = NULL, media_id = NULL, media_file_id = NULL,\n            audio_track_id = NULL, text_track_id = NULL, quality = NULL, position = NULL,\n            is_paused = NULL, tv_reported_at = NULL\n        WHERE s.screen_id <> excluded.screen_id\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fc2c645adf3c65c68d7bd789491bea06d6ffcf00eacbd014b90c20dfe245548f"
+}

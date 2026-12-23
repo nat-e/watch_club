@@ -42,13 +42,15 @@ pub struct AppContext {
     pub http_client: api_client::HttpClient,
     /// The changes the domains publish, which the apps' streams read
     pub changes: changes::Changes,
+    /// The TVs that play the Users' Playback Sessions, which their Remotes control
+    pub connected_tvs: domain::playback_sessions::ConnectedTvs,
 }
 
 impl AppContext {
     /// Builds the context from the host's settings, with the database and the connections to other
     /// services it shares, and the streams its caller opened.
     ///
-    /// The changes streams it hands out end when `shutdown` is cancelled, so that the server stops
+    /// The changes streams it hands out and the TVs' connections end when `shutdown` is cancelled, so that the server stops
     /// rather than wait for them.
     pub fn new(
         config: config::Config,
@@ -74,7 +76,8 @@ impl AppContext {
             encryption_key: config.encryption_key,
             streams,
             http_client,
-            changes: changes::Changes::new(shutdown),
+            changes: changes::Changes::new(shutdown.clone()),
+            connected_tvs: domain::playback_sessions::ConnectedTvs::new(shutdown),
         })
     }
 }

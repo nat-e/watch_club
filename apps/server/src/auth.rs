@@ -3,7 +3,8 @@
 //! `Authorization: Bearer` header.
 //!
 //! Players send neither with the files of a stream, so their URLs carry a stream token instead:
-//! the session's ID and the Media File's, sealed with the Instance's encryption key.
+//! the session's ID and the Media File's, sealed with the Instance's encryption key. A TV isn't
+//! signed in either: it connects with a TV token, which seals the ticket the cast gave it.
 
 use std::{convert::Infallible, future};
 
@@ -30,9 +31,10 @@ use crate::{
             users::CurrentUser,
         },
         library::media_files::MediaFileId,
+        playback_sessions::TvTicket,
     },
     error::ApiError,
-    utils::encryption::EncryptionKey,
+    utils::encryption::{EncryptionKey, SealedAs},
 };
 
 pub(crate) const SESSION_COOKIE: &str = "session";
@@ -133,7 +135,7 @@ pub(crate) fn mint_stream_token(
     let mut ids = Vec::with_capacity(SessionId::BYTES + 16);
     ids.extend_from_slice(session_id.as_bytes());
     ids.extend_from_slice(media_file_id.as_bytes());
-    URL_SAFE_NO_PAD.encode(key.encrypt_bytes(&ids))
+    URL_SAFE_NO_PAD.encode(key.seal(SealedAs::StreamToken, &ids))
 }
 
 /// A stream request, which carries its token in its query string rather than a cookie or a header:
@@ -202,12 +204,25 @@ struct StreamMediaFile {
 /// key sealed it, or nothing did.
 fn read_stream_token(key: &EncryptionKey, token: &str) -> Option<(SessionId, MediaFileId)> {
     let sealed = URL_SAFE_NO_PAD.decode(token).ok()?;
-    let ids = key.decrypt_bytes(&sealed).ok()?;
+    let ids = key.open(SealedAs::StreamToken, &sealed).ok()?;
     let (session_id, media_file_id) = ids.split_at_checked(SessionId::BYTES)?;
     Some((
         SessionId::from_bytes(session_id.try_into().ok()?),
         MediaFileId::from_bytes(media_file_id.try_into().ok()?),
     ))
+}
+
+/// Returns a TV token, which holds the ticket sealed with the encryption key.
+pub(crate) fn mint_tv_token(key: &EncryptionKey, ticket: &TvTicket) -> String {
+    let ticket = serde_json::to_vec(ticket).expect("a ticket is JSON");
+    URL_SAFE_NO_PAD.encode(key.seal(SealedAs::TvToken, &ticket))
+}
+
+/// Returns the ticket that a TV token holds, or None when another key sealed it, or nothing did.
+pub(crate) fn read_tv_token(key: &EncryptionKey, token: &str) -> Option<TvTicket> {
+    let sealed = URL_SAFE_NO_PAD.decode(token).ok()?;
+    let ticket = key.open(SealedAs::TvToken, &sealed).ok()?;
+    serde_json::from_slice(&ticket).ok()
 }
 
 /// The browser's session cookie, which keeps it signed in. Scripts can't read it, and other

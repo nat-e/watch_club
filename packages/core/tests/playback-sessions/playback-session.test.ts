@@ -16,8 +16,8 @@ import {createQueryClient} from '../../src/query-client';
 client.setConfig({baseUrl: 'https://watchclub.example.com'});
 
 // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
-const ON_THIS_PLAYER: PlaybackSession = {screen_id: 'this-player'};
-const ON_ANOTHER_PLAYER: PlaybackSession = {screen_id: 'another-player'};
+const ON_THIS_PLAYER: PlaybackSession = {screen_id: 'this-player', tv: null};
+const ON_ANOTHER_PLAYER: PlaybackSession = {screen_id: 'another-player', tv: null};
 // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
 
 let queryClient: QueryClient;

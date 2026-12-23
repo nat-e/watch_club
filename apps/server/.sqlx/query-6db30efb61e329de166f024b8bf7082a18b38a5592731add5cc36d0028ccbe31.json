@@ -1,0 +1,131 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT s.screen_id, s.tv_name, s.media_id, m.content_id AS \"content_id?\", s.media_file_id,\n            s.audio_track_id, s.text_track_id, s.quality, s.is_paused,\n            extract(\n                epoch FROM s.position\n                    + CASE WHEN s.is_paused THEN interval '0' ELSE now() - s.tv_reported_at END\n            )::float8 AS position_seconds\n        FROM playback_sessions s\n        LEFT JOIN media m ON m.id = s.media_id\n        WHERE s.user_id = $1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "screen_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "playback_sessions",
+            "name": "screen_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "tv_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "playback_sessions",
+            "name": "tv_name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "media_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "playback_sessions",
+            "name": "media_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "content_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media",
+            "name": "content_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "media_file_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "playback_sessions",
+            "name": "media_file_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "audio_track_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "playback_sessions",
+            "name": "audio_track_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "text_track_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "playback_sessions",
+            "name": "text_track_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "quality",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "playback_sessions",
+            "name": "quality"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "is_paused",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "playback_sessions",
+            "name": "is_paused"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "position_seconds",
+        "type_info": "Float8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "6db30efb61e329de166f024b8bf7082a18b38a5592731add5cc36d0028ccbe31"
+}

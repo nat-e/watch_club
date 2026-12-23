@@ -47,12 +47,17 @@ export const playMediaMutation = mutationOptions({
   // Fails at once when the device is offline, rather than play once it's back
   networkMode: 'always',
   // TanStack Query runs it before the mutation succeeds, so the Player never finds an answer from
-  // before it played, whether it's in the cache or on its way
-  onSuccess: async (_playback, {body}, _onMutateResult, {client}) => {
+  // before it played, whether it's in the cache or on its way, and the Remote opens on the TV
+  onSuccess: async ({screen}, {body}, _onMutateResult, {client}) => {
     const {queryKey} = playbackSessionQuery;
-    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-    const inThisPlayer: PlaybackSession = {screen_id: body.screen_id};
     await client.cancelQueries({queryKey});
+    if (screen === 'tv') {
+      await reloadPlaybackSession(client);
+      return;
+    }
+
+    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+    const inThisPlayer: PlaybackSession = {screen_id: body.screen_id, tv: null};
     client.setQueryData(queryKey, inThisPlayer);
     // The User may have played elsewhere since, and the changes stream already said so
     void reloadPlaybackSession(client);
@@ -69,7 +74,7 @@ export type PlayedMedia =
       /** The Player's own ID, which it reports the position with */
       screenId: string;
     }
-  /** The User played in another Player since, so this one stops */
+  /** The User plays on a TV, or played in another Player since, so this one stops */
   | {status: 'playingElsewhere'};
 
 /**
@@ -100,7 +105,7 @@ export function usePlayMedia(mediaId: string): PlayedMedia {
   if (!hasPlayed) {
     return {status: 'loading'};
   }
-  if (session?.screen_id !== screenId) {
+  if (play.data.screen === 'tv' || session?.screen_id !== screenId) {
     return {status: 'playingElsewhere'};
   }
   return {status: 'playing', playback: play.data.playback, screenId};

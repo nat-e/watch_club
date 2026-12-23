@@ -81,6 +81,8 @@ mod routes {
         mod stream;
     }
     mod playback_sessions {
+        mod cast;
+        mod control_tv;
         mod get;
         mod play;
         mod record_position;
@@ -102,6 +104,9 @@ mod routes {
     }
     mod search {
         mod get;
+    }
+    mod tv {
+        mod connect;
     }
     mod sources {
         mod create;

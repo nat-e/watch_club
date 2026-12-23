@@ -1,11 +1,15 @@
 //! Playback Sessions, through `domain::playback_sessions`: the one Screen a User's plays on, and the
 //! positions it refuses from the others.
 
+mod casting;
+mod remote;
+
 use std::time::Duration;
 
 use futures_util::{FutureExt as _, StreamExt as _};
 use sqlx::PgPool;
 use watch_club::{
+    AppContext,
     changes::Change,
     db::Pool,
     domain::{
@@ -13,7 +17,7 @@ use watch_club::{
         contents::{ContentType, MediaId, MediaType},
         library::media_files::MediaFileId,
         playback::GetPlaybackError,
-        playback_sessions::{self, RecordPositionError, ScreenId},
+        playback_sessions::{self, PlayedOn, RecordPositionError, ScreenId},
         watch_progress,
     },
 };
@@ -37,8 +41,8 @@ async fn create_movie(db: &Pool) -> (MediaId, MediaFileId) {
 }
 
 /// Returns the Screen that the User's Playback Session plays on, or None without a session.
-async fn current_screen(db: &Pool, user: &CurrentUser) -> Option<ScreenId> {
-    playback_sessions::get_playback_session(db, user.id)
+async fn current_screen(context: &AppContext, user: &CurrentUser) -> Option<ScreenId> {
+    playback_sessions::get_playback_session(context, user)
         .await
         .unwrap()
         .map(|session| session.screen_id)
@@ -76,6 +80,9 @@ async fn only_the_last_player_that_plays_saves_the_position(db: PgPool) {
     let refused = report(phone, 90).await;
 
     // It starts where the phone stopped
+    let PlayedOn::Player(on_the_laptop) = on_the_laptop else {
+        panic!("it plays on a TV");
+    };
     assert_eq!(
         on_the_laptop.start.unwrap().position,
         Duration::from_secs(60)
@@ -84,7 +91,7 @@ async fn only_the_last_player_that_plays_saves_the_position(db: PgPool) {
         matches!(refused, Err(RecordPositionError::PlayingElsewhere)),
         "{refused:?}"
     );
-    assert_eq!(current_screen(&db, &ada).await, Some(laptop));
+    assert_eq!(current_screen(&context, &ada).await, Some(laptop));
     assert_eq!(resume_second(&db, &ada, media_id).await, Some(60));
 
     report(laptop, 120).await.unwrap();
@@ -167,5 +174,5 @@ async fn stays_on_its_screen_when_another_player_opens_what_it_cant_play(db: PgP
         matches!(refused, Err(GetPlaybackError::NotInLibrary)),
         "{refused:?}"
     );
-    assert_eq!(current_screen(&db, &ada).await, Some(phone));
+    assert_eq!(current_screen(&context, &ada).await, Some(phone));
 }

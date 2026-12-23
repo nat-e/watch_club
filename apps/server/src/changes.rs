@@ -33,7 +33,7 @@ pub enum Change {
     Availability { content_id: ContentId },
     /// What the User watched of the Content changed
     WatchProgress { content_id: ContentId },
-    /// The User's Playback Session moved to another Screen
+    /// What the Remote shows of the User's Playback Session changed, or the Screen it plays on
     PlaybackSession,
 }
 

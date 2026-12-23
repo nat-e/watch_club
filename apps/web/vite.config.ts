@@ -22,8 +22,8 @@ export default defineConfig({
   server: {
     port: WEB_PORT,
     strictPort: true,
-    // Forwards API calls to the server that `pnpm dev` runs on PORT
-    proxy: {'/api': `http://127.0.0.1:${process.env.PORT}`},
+    // Forwards API calls, and the socket of TVs, to the server that `pnpm dev` runs on PORT
+    proxy: {'/api': {target: `http://127.0.0.1:${process.env.PORT}`, ws: true}},
   },
 });
 

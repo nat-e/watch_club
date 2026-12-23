@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE playback_sessions\n        SET screen_id = $3, tv_name = $4, media_id = $5, media_file_id = $6, audio_track_id = $7,\n            text_track_id = $8, quality = $9, position = make_interval(secs => $10),\n            is_paused = $11, tv_reported_at = now()\n        WHERE user_id = $1 AND screen_id = $2\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Float8",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dec59dafb624ebdf4091932bd87a8c4c5652b5ec146c49d38f7f1314ac10a039"
+}

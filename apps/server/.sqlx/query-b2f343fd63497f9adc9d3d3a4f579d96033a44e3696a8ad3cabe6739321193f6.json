@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE playback_sessions\n        SET media_id = $4, media_file_id = $5, audio_track_id = $6, text_track_id = $7,\n            position = make_interval(secs => $8), is_paused = false, tv_reported_at = now()\n        WHERE user_id = $1 AND screen_id = $2 AND ($3::uuid IS NULL OR media_file_id = $3)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b2f343fd63497f9adc9d3d3a4f579d96033a44e3696a8ad3cabe6739321193f6"
+}
