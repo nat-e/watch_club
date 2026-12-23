@@ -28,6 +28,10 @@ use crate::{
     },
 };
 
+/// How far into a Media a User gets before Continue Watching counts it: under that, they only tried
+/// it
+const MIN_PERCENT_TO_CONTINUE: u8 = 10;
+
 /// How far a User got in a Content.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -82,10 +86,12 @@ pub struct MediaWatchProgress {
     pub percent: Option<u8>,
 }
 
-/// A User's progress in a Content, with how far they are in the Media they watch next, which only
-/// Continue Watching shows.
+/// A User's progress in a Content, with what only Continue Watching needs, such as how far they are
+/// in the Media they watch next.
 struct ProgressWithNextMedia {
     progress: ContentWatchProgress,
+    /// Whether they watched one of its Media, or are at least `MIN_PERCENT_TO_CONTINUE` into one
+    has_media_to_continue_from: bool,
     /// None without a position to resume from
     next_media_percent: Option<u8>,
     /// None without a position to resume from
@@ -184,6 +190,11 @@ async fn read_progress_with_next_media(
     user_id: UserId,
     content_ids: &[ContentId],
 ) -> anyhow::Result<HashMap<ContentId, ProgressWithNextMedia>> {
+    // Continue Watching asks about none for a User who watched nothing lately
+    if content_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+
     let rows = sqlx::query!(
         r#"
         WITH content_media AS (
@@ -204,7 +215,9 @@ async fn read_progress_with_next_media(
                 bool_or(is_released) AS can_mark_watched,
                 -- A TV Show's percentage, null when nothing is released
                 100 * count(*) FILTER (WHERE is_released AND is_watched)
-                    / nullif(count(*) FILTER (WHERE is_released), 0) AS percent_of_media_watched
+                    / nullif(count(*) FILTER (WHERE is_released), 0) AS percent_of_media_watched,
+                bool_or(is_watched OR position * 100 >= duration * $4::integer)
+                    AS has_media_to_continue_from
             FROM content_media
             GROUP BY content_id
         ),
@@ -244,6 +257,7 @@ async fn read_progress_with_next_media(
         SELECT c.id, coalesce(p.is_started, false) AS "is_started!",
             coalesce(p.is_watched, false) AS "is_watched!",
             coalesce(p.can_mark_watched, false) AS "can_mark_watched!",
+            coalesce(p.has_media_to_continue_from, false) AS "has_media_to_continue_from!",
             n.id AS "next_media_id?", n.group_number AS "group_number?",
             n.number_in_group AS "number_in_group?",
             EXISTS (SELECT FROM media_in_library i WHERE i.media_id = n.id) AS "is_in_library!",
@@ -260,6 +274,7 @@ async fn read_progress_with_next_media(
         content_ids as &[ContentId],
         user_id as UserId,
         contents::today_in_utc().to_sqlx(),
+        i32::from(MIN_PERCENT_TO_CONTINUE),
     )
     .with_operation("SELECT", "watch_progress")
     .fetch_all(db)
@@ -291,6 +306,7 @@ async fn read_progress_with_next_media(
                 percent,
                 can_mark_watched: row.can_mark_watched,
             },
+            has_media_to_continue_from: row.has_media_to_continue_from,
             next_media_percent,
             next_media_seconds_left,
         };
@@ -438,8 +454,11 @@ pub async fn record(
                 -- It started, whether for the first time or again, or is now Watched
                 (old.position IS NULL) <> (new.position IS NULL)
                     OR old.is_watched IS DISTINCT FROM new.is_watched
-                    -- Or it passed 10%
-                    OR (old.position * 10 < old.duration AND new.position * 10 >= new.duration)
+                    -- Or it's now far enough to continue from
+                    OR (
+                        old.position * 100 < old.duration * $9::integer
+                        AND new.position * 100 >= new.duration * $9::integer
+                    )
                     AS is_worth_a_reload
         ),
         saved_contents AS (
@@ -467,6 +486,7 @@ pub async fn record(
         &duration_seconds as &[Option<f64>],
         &resume_part_numbers as &[Option<i32>],
         &resume_seconds as &[Option<f64>],
+        i32::from(MIN_PERCENT_TO_CONTINUE),
     )
     .with_operation("INSERT", "watch_progress")
     .fetch_all(&context.db)
