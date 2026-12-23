@@ -148,6 +148,10 @@ model {
     technology 'Google Cast'
     description 'Hands it the address of the Instance and a token'
   }
+  watchclub.mobile -> watchclub.tv 'casts to' {
+    technology 'Google Cast'
+    description 'Hands it the address of the Instance and a token'
+  }
   watchclub.tv -> watchclub.server.api 'gets what to play from, and reports to' {
     technology 'WebSocket, HLS over HTTP'
     description 'TV token on the socket, stream tokens for the video'

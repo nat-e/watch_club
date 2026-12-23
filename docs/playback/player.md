@@ -32,7 +32,7 @@ When a file ends, the Player plays the next one, then the next Episode it hasn't
 ## Controls
 
 - **On the web**: Back, the titles, play, seek (with 10-second jumps and keyboard shortcuts), the quality, audio and subtitle menus (folded into a Settings menu on narrow screens), mute, fullscreen, and casting to a TV, and previous and next, which name and open the previous or next file, else Episode. Next is disabled when that Episode isn't in the Library.
-- **In the mobile app**: the phone's or the TV's own controls, with their audio and subtitle menus.
+- **In the mobile app**: the phone's or the TV's own controls, with their audio and subtitle menus, and casting to a TV from a phone.
 
 ## Audio
 
