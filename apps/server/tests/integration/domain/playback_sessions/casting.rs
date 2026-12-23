@@ -18,7 +18,7 @@ use watch_club::{
         library::media_files::MediaFileId,
         playback::{self, PlayingTracks, StreamChoices},
         playback_sessions::{
-            self, ConnectedTvs, OpenTvError, PlayedOn, PlayerSnapshot, PrepareCastError,
+            self, ConnectedTvs, OpenTvError, PlayedOn, PlayerReportError, PlayerSnapshot,
             TvConnection, TvPlayback, TvTicket,
         },
     },
@@ -77,7 +77,7 @@ impl Cast {
         }
     }
 
-    async fn prepare(&self, shown: PlayerSnapshot) -> Result<TvTicket, PrepareCastError> {
+    async fn prepare(&self, shown: PlayerSnapshot) -> Result<TvTicket, PlayerReportError> {
         playback_sessions::prepare_cast(
             &self.context,
             &self.user,
@@ -235,11 +235,11 @@ async fn refuses_to_cast_what_the_player_doesnt_play(db: PgPool) {
     let playing_elsewhere = cast.prepare(cast.snapshot()).await;
 
     assert!(
-        matches!(not_the_medias, Err(PrepareCastError::NotFound)),
+        matches!(not_the_medias, Err(PlayerReportError::NotFound)),
         "{not_the_medias:?}"
     );
     assert!(
-        matches!(playing_elsewhere, Err(PrepareCastError::PlayingElsewhere)),
+        matches!(playing_elsewhere, Err(PlayerReportError::PlayingElsewhere)),
         "{playing_elsewhere:?}"
     );
 }

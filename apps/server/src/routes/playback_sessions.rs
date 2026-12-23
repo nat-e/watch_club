@@ -23,11 +23,11 @@ use crate::{
         library::media_files::MediaFileId,
         playback::{
             GetPlaybackError, Playback, PlaybackContent, PlaybackEpisode, PlaybackMedia,
-            PlaybackPart, PlayingTracks, StreamTarget,
+            PlaybackPart, StreamTarget,
         },
         playback_sessions::{
-            self, ControlTvError, PlaybackSession, PlayedOn, PlayerSnapshot, PrepareCastError,
-            RecordPositionError, RemoteCommand, ScreenId, UpNextItem,
+            self, ControlTvError, PlaybackSession, PlayedOn, PlayerReportError, PlayerSnapshot,
+            RemoteCommand, ScreenId, UpNextItem,
         },
     },
     error::{self, ApiError, ErrorBody},
@@ -106,8 +106,8 @@ async fn play(
     request_body = RecordPositionBody,
     responses(
         (status = NO_CONTENT, description = "The position is saved"),
-        (status = NOT_FOUND, body = ErrorBody<RecordPositionRequestError>, description = "There's no such video, or it holds no Media"),
-        (status = CONFLICT, body = ErrorBody<RecordPositionRequestError>, description = "The User's Playback Session plays on another Screen"),
+        (status = NOT_FOUND, body = ErrorBody<PlayerReportRequestError>, description = "There's no such video, or it holds no Media"),
+        (status = CONFLICT, body = ErrorBody<PlayerReportRequestError>, description = "The User's Playback Session plays on another Screen"),
     ),
     security(("session_cookie" = []), ("session_token" = [])),
 )]
@@ -115,7 +115,7 @@ async fn record_position(
     State(context): State<AppContext>,
     current_user: CurrentUser,
     Json(body): Json<RecordPositionBody>,
-) -> Result<StatusCode, RecordPositionRequestError> {
+) -> Result<StatusCode, PlayerReportRequestError> {
     playback_sessions::record_position(
         &context,
         current_user.id,
@@ -137,8 +137,8 @@ async fn record_position(
     request_body = CastBody,
     responses(
         (status = OK, body = CastResponse),
-        (status = NOT_FOUND, body = ErrorBody<CastRequestError>, description = "The Media File holds no Part of the Media, or is gone"),
-        (status = CONFLICT, body = ErrorBody<CastRequestError>, description = "The User's Playback Session plays on another Screen"),
+        (status = NOT_FOUND, body = ErrorBody<PlayerReportRequestError>, description = "The Media File holds no Part of the Media, or is gone"),
+        (status = CONFLICT, body = ErrorBody<PlayerReportRequestError>, description = "The User's Playback Session plays on another Screen"),
     ),
     security(("session_cookie" = []), ("session_token" = [])),
 )]
@@ -146,22 +146,14 @@ async fn cast(
     State(context): State<AppContext>,
     session: CurrentSession,
     Json(body): Json<CastBody>,
-) -> Result<Json<CastResponse>, CastRequestError> {
-    let shown = PlayerSnapshot {
-        media_id: body.media_id,
-        media_file_id: body.media_file_id,
-        position: body.position,
-        is_paused: body.is_paused,
-        tracks: body.tracks,
-        quality: body.quality,
-    };
+) -> Result<Json<CastResponse>, PlayerReportRequestError> {
     let ticket = playback_sessions::prepare_cast(
         &context,
         &session.user,
         session.token.id(),
         body.screen_id,
         body.tv_name,
-        shown,
+        body.shown,
     )
     .await?;
     Ok(Json(CastResponse {
@@ -238,20 +230,8 @@ struct CastBody {
     screen_id: ScreenId,
     /// As Google Cast names it, such as Living Room
     tv_name: String,
-    media_id: MediaId,
-    /// The one of the Media's that the Player plays
-    media_file_id: MediaFileId,
-    /// From the beginning of the Media File
-    #[serde(rename = "position_seconds", deserialize_with = "deserialize_seconds")]
-    #[schema(value_type = f64, minimum = 0)]
-    position: Duration,
-    is_paused: bool,
-    /// Null when the Player doesn't know them, which starts the TV on the User's preferred ones
-    #[schema(required = true)]
-    tracks: Option<PlayingTracks>,
-    /// The name of the Quality the User picked, such as `720p`, or null for Auto
-    #[schema(required = true)]
-    quality: Option<String>,
+    #[serde(flatten)]
+    shown: PlayerSnapshot,
 }
 
 /// What the app sends to the TV.
@@ -377,10 +357,10 @@ impl IntoResponse for PlayRequestError {
     }
 }
 
-/// The failures of a request to save a position.
+/// The failures of a request of a Player, to save its position or to cast.
 #[derive(Debug, Serialize, ToSchema, thiserror::Error)]
 #[serde(tag = "code", rename_all = "snake_case")]
-enum RecordPositionRequestError {
+enum PlayerReportRequestError {
     #[error("no such video in the Library")]
     NotFound,
     #[error("the User's Playback Session plays on another Screen")]
@@ -390,51 +370,17 @@ enum RecordPositionRequestError {
     Internal(anyhow::Error),
 }
 
-impl From<RecordPositionError> for RecordPositionRequestError {
-    fn from(error: RecordPositionError) -> Self {
+impl From<PlayerReportError> for PlayerReportRequestError {
+    fn from(error: PlayerReportError) -> Self {
         match error {
-            RecordPositionError::NotFound => Self::NotFound,
-            RecordPositionError::PlayingElsewhere => Self::PlayingElsewhere,
-            RecordPositionError::Internal(error) => Self::Internal(error),
+            PlayerReportError::NotFound => Self::NotFound,
+            PlayerReportError::PlayingElsewhere => Self::PlayingElsewhere,
+            PlayerReportError::Internal(error) => Self::Internal(error),
         }
     }
 }
 
-impl IntoResponse for RecordPositionRequestError {
-    fn into_response(self) -> Response {
-        let status = match self {
-            Self::NotFound => StatusCode::NOT_FOUND,
-            Self::PlayingElsewhere => StatusCode::CONFLICT,
-            Self::Internal(error) => return ApiError::from(error).into_response(),
-        };
-        error::response(status, &self)
-    }
-}
-
-/// The failures of a request to cast.
-#[derive(Debug, Serialize, ToSchema, thiserror::Error)]
-#[serde(tag = "code", rename_all = "snake_case")]
-enum CastRequestError {
-    #[error("no such video in the Library")]
-    NotFound,
-    #[error("the User's Playback Session plays on another Screen")]
-    PlayingElsewhere,
-    #[error(transparent)]
-    #[serde(skip)]
-    Internal(anyhow::Error),
-}
-
-impl From<PrepareCastError> for CastRequestError {
-    fn from(error: PrepareCastError) -> Self {
-        match error {
-            PrepareCastError::NotFound => Self::NotFound,
-            PrepareCastError::PlayingElsewhere => Self::PlayingElsewhere,
-            PrepareCastError::Internal(error) => Self::Internal(error),
-        }
-    }
-}
-
-impl IntoResponse for CastRequestError {
+impl IntoResponse for PlayerReportRequestError {
     fn into_response(self) -> Response {
         let status = match self {
             Self::NotFound => StatusCode::NOT_FOUND,

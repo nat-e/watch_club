@@ -4362,7 +4362,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorBody_CastRequestError"
+                  "$ref": "#/components/schemas/ErrorBody_PlayerReportRequestError"
                 }
               }
             }
@@ -4372,7 +4372,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorBody_CastRequestError"
+                  "$ref": "#/components/schemas/ErrorBody_PlayerReportRequestError"
                 }
               }
             }
@@ -4720,7 +4720,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorBody_RecordPositionRequestError"
+                  "$ref": "#/components/schemas/ErrorBody_PlayerReportRequestError"
                 }
               }
             }
@@ -4730,7 +4730,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorBody_RecordPositionRequestError"
+                  "$ref": "#/components/schemas/ErrorBody_PlayerReportRequestError"
                 }
               }
             }
@@ -10113,39 +10113,6 @@
         ],
         "description": "What a Content's Play or Request button offers a User, on its page or on its poster: Play once\nit's in the Library, Request while they can request it, or the Content Request Status of the\none they follow."
       },
-      "CastRequestError": {
-        "oneOf": [
-          {
-            "type": "object",
-            "required": [
-              "code"
-            ],
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "not_found"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "code"
-            ],
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "playing_elsewhere"
-                ]
-              }
-            }
-          }
-        ],
-        "description": "The failures of a request to cast."
-      },
       "Change": {
         "oneOf": [
           {
@@ -11280,56 +11247,6 @@
         ],
         "description": "The body of every error response: the error's `code` and details, and a message."
       },
-      "ErrorBody_CastRequestError": {
-        "allOf": [
-          {
-            "oneOf": [
-              {
-                "type": "object",
-                "required": [
-                  "code"
-                ],
-                "properties": {
-                  "code": {
-                    "type": "string",
-                    "enum": [
-                      "not_found"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "object",
-                "required": [
-                  "code"
-                ],
-                "properties": {
-                  "code": {
-                    "type": "string",
-                    "enum": [
-                      "playing_elsewhere"
-                    ]
-                  }
-                }
-              }
-            ],
-            "description": "The failures of a request to cast."
-          },
-          {
-            "type": "object",
-            "required": [
-              "message"
-            ],
-            "properties": {
-              "message": {
-                "type": "string",
-                "description": "The failure in English, for developers rather than users"
-              }
-            }
-          }
-        ],
-        "description": "The body of every error response: the error's `code` and details, and a message."
-      },
       "ErrorBody_ChangePasswordRequestError": {
         "allOf": [
           {
@@ -12160,6 +12077,56 @@
         ],
         "description": "The body of every error response: the error's `code` and details, and a message."
       },
+      "ErrorBody_PlayerReportRequestError": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "not_found"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "playing_elsewhere"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "The failures of a request of a Player, to save its position or to cast."
+          },
+          {
+            "type": "object",
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "The failure in English, for developers rather than users"
+              }
+            }
+          }
+        ],
+        "description": "The body of every error response: the error's `code` and details, and a message."
+      },
       "ErrorBody_PlaylistRequestError": {
         "allOf": [
           {
@@ -12401,56 +12368,6 @@
               }
             ],
             "description": "The failures of a request to recommend a Content."
-          },
-          {
-            "type": "object",
-            "required": [
-              "message"
-            ],
-            "properties": {
-              "message": {
-                "type": "string",
-                "description": "The failure in English, for developers rather than users"
-              }
-            }
-          }
-        ],
-        "description": "The body of every error response: the error's `code` and details, and a message."
-      },
-      "ErrorBody_RecordPositionRequestError": {
-        "allOf": [
-          {
-            "oneOf": [
-              {
-                "type": "object",
-                "required": [
-                  "code"
-                ],
-                "properties": {
-                  "code": {
-                    "type": "string",
-                    "enum": [
-                      "not_found"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "object",
-                "required": [
-                  "code"
-                ],
-                "properties": {
-                  "code": {
-                    "type": "string",
-                    "enum": [
-                      "playing_elsewhere"
-                    ]
-                  }
-                }
-              }
-            ],
-            "description": "The failures of a request to save a position."
           },
           {
             "type": "object",
@@ -14689,11 +14606,91 @@
         "description": "The kind of Screen the Media plays on, with what that Screen needs to play it."
       },
       "PlayerCast": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PlayerSnapshot"
+          },
+          {
+            "type": "object",
+            "required": [
+              "screen_id",
+              "tv_name"
+            ],
+            "properties": {
+              "screen_id": {
+                "$ref": "#/components/schemas/ScreenId",
+                "description": "The Player's own ID"
+              },
+              "tv_name": {
+                "type": "string",
+                "description": "As Google Cast names it, such as Living Room"
+              }
+            }
+          }
+        ],
+        "description": "What the Player shows as its User casts, and the TV they picked."
+      },
+      "PlayerPosition": {
         "type": "object",
-        "description": "What the Player shows as its User casts, and the TV they picked.",
+        "description": "How far the User is in a Media File, as the Player that plays it reports it.",
         "required": [
           "screen_id",
-          "tv_name",
+          "media_file_id",
+          "position_seconds"
+        ],
+        "properties": {
+          "media_file_id": {
+            "$ref": "#/components/schemas/MediaFileId"
+          },
+          "position_seconds": {
+            "type": "number",
+            "format": "double",
+            "description": "From the beginning of the Media File. Past its end, it counts as its end",
+            "minimum": 0
+          },
+          "screen_id": {
+            "$ref": "#/components/schemas/ScreenId",
+            "description": "The Player's own ID"
+          }
+        }
+      },
+      "PlayerReportRequestError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_found"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "playing_elsewhere"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The failures of a request of a Player, to save its position or to cast."
+      },
+      "PlayerSnapshot": {
+        "type": "object",
+        "description": "What a Player shows when its User casts, which the TV goes on from.",
+        "required": [
           "media_id",
           "media_file_id",
           "position_seconds",
@@ -14725,10 +14722,6 @@
             ],
             "description": "The name of the Quality the User picked, such as `720p`, or null for Auto"
           },
-          "screen_id": {
-            "$ref": "#/components/schemas/ScreenId",
-            "description": "The Player's own ID"
-          },
           "tracks": {
             "oneOf": [
               {
@@ -14739,34 +14732,6 @@
                 "type": "null"
               }
             ]
-          },
-          "tv_name": {
-            "type": "string",
-            "description": "As Google Cast names it, such as Living Room"
-          }
-        }
-      },
-      "PlayerPosition": {
-        "type": "object",
-        "description": "How far the User is in a Media File, as the Player that plays it reports it.",
-        "required": [
-          "screen_id",
-          "media_file_id",
-          "position_seconds"
-        ],
-        "properties": {
-          "media_file_id": {
-            "$ref": "#/components/schemas/MediaFileId"
-          },
-          "position_seconds": {
-            "type": "number",
-            "format": "double",
-            "description": "From the beginning of the Media File. Past its end, it counts as its end",
-            "minimum": 0
-          },
-          "screen_id": {
-            "$ref": "#/components/schemas/ScreenId",
-            "description": "The Player's own ID"
           }
         }
       },
@@ -15350,39 +15315,6 @@
           }
         ],
         "description": "The Content of a Conversation, with its texts in one Locale."
-      },
-      "RecordPositionRequestError": {
-        "oneOf": [
-          {
-            "type": "object",
-            "required": [
-              "code"
-            ],
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "not_found"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "code"
-            ],
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "playing_elsewhere"
-                ]
-              }
-            }
-          }
-        ],
-        "description": "The failures of a request to save a position."
       },
       "RedeemInvitationRequestError": {
         "oneOf": [

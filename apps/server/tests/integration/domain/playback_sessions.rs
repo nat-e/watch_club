@@ -18,7 +18,7 @@ use watch_club::{
         library::media_files::MediaFileId,
         playback::GetPlaybackError,
         playback_sessions::{
-            self, PlayedOn, RecordPositionError, ScreenId, TvConnection, TvPlayback, TvSignal,
+            self, PlayedOn, PlayerReportError, ScreenId, TvConnection, TvPlayback, TvSignal,
         },
         watch_progress,
     },
@@ -101,7 +101,7 @@ async fn only_the_last_player_that_plays_saves_the_position(db: PgPool) {
         Duration::from_secs(60)
     );
     assert!(
-        matches!(refused, Err(RecordPositionError::PlayingElsewhere)),
+        matches!(refused, Err(PlayerReportError::PlayingElsewhere)),
         "{refused:?}"
     );
     assert_eq!(current_screen(&context, &ada).await, Some(laptop));

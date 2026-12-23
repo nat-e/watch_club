@@ -31,7 +31,7 @@ use uuid::Uuid;
 
 use self::store::SavedSession;
 pub use self::{
-    casting::{PlayerSnapshot, PrepareCastError, TvTicket, prepare_cast},
+    casting::{PlayerSnapshot, TvTicket, prepare_cast},
     connected_tvs::{ConnectedTvs, TvSignal},
     remote::{ControlTvError, RemoteCommand, UpNextItem, control_tv, list_up_next},
     tv_connection::{OpenTvError, TvConnection, TvReport},
@@ -74,10 +74,10 @@ pub enum PlayedOn {
     Tv,
 }
 
-/// The reason a Player's position isn't saved.
+/// The reason the server refuses what a Player says it plays, whether it saves its position or casts.
 #[derive(Debug, thiserror::Error)]
-pub enum RecordPositionError {
-    /// There's no such video, or it holds no Media
+pub enum PlayerReportError {
+    /// There's no such video, or it doesn't hold what the Player says it plays
     #[error("no such video in the Library")]
     NotFound,
     /// The User's Playback Session isn't on this Screen, such as once they played in another Player
@@ -87,7 +87,7 @@ pub enum RecordPositionError {
     Internal(#[from] anyhow::Error),
 }
 
-impl From<playback::RecordPositionError> for RecordPositionError {
+impl From<playback::RecordPositionError> for PlayerReportError {
     fn from(error: playback::RecordPositionError) -> Self {
         match error {
             playback::RecordPositionError::NotFound => Self::NotFound,
@@ -140,11 +140,11 @@ pub async fn record_position(
     screen_id: ScreenId,
     media_file_id: MediaFileId,
     position: Duration,
-) -> Result<(), RecordPositionError> {
+) -> Result<(), PlayerReportError> {
     // Another Screen can take the session just after this. The position is then saved all the same,
     // as if it had come a moment earlier
     if !store::is_on_screen(&context.db, user_id, screen_id).await? {
-        return Err(RecordPositionError::PlayingElsewhere);
+        return Err(PlayerReportError::PlayingElsewhere);
     }
 
     playback::record_position(context, user_id, media_file_id, position).await?;
