@@ -1,7 +1,9 @@
-import {Button} from '@expo/ui';
+import {Button, Text as NativeText} from '@expo/ui';
 import {clip, background as composeBackground, height} from '@expo/ui/jetpack-compose/modifiers';
 import {
   buttonBorderShape,
+  controlSize,
+  frame,
   shapes,
   background as swiftUiBackground,
 } from '@expo/ui/swift-ui/modifiers';
@@ -183,7 +185,6 @@ function MainButton({label, onPress}: {label: string; onPress?: () => void}) {
     <Host matchContents={{vertical: true}} style={{width: '100%', maxWidth: 384}}>
       <Button
         variant="filled"
-        label={label}
         disabled={onPress === undefined}
         onPress={onPress ?? (() => undefined)}
         // On the page's background, in the button's pill shape, so the backdrop doesn't show
@@ -193,10 +194,14 @@ function MainButton({label, onPress}: {label: string; onPress?: () => void}) {
           height(48),
           clip({type: 'circle'}),
           composeBackground(background),
+          controlSize('large'),
           buttonBorderShape('capsule'),
           swiftUiBackground(background, shapes.capsule()),
         ]}
-      />
+      >
+        {/* iOS sizes a button after its label */}
+        <NativeText modifiers={[frame({maxWidth: Number.POSITIVE_INFINITY})]}>{label}</NativeText>
+      </Button>
     </Host>
   );
 }
