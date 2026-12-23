@@ -79,7 +79,8 @@ test('Selecting a version, then closing the pop-up, plays nothing', async ({
   await button('Play S01E02').tap();
   await version('720p').tap();
   await version('720p', {checked: true}).waitFor();
-  await screen.getByLabel('Close').first().tap();
+  // Android shows it as an unnamed button, beside its label
+  await screen.getByRole('button', 'Close').or(screen.getByLabel('Close')).first().tap();
 
   // Playing would make it Resume, and suggest what played
   await button('Play S01E02').tap();
