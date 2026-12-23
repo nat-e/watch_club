@@ -3,7 +3,7 @@
  * next, which its Play or Request button and its poster show in both apps.
  */
 import {AsyncBatcher} from '@tanstack/pacer';
-import {type QueryClient, queryOptions} from '@tanstack/react-query';
+import {type QueryClient, queryOptions, useQuery} from '@tanstack/react-query';
 import * as api from '@watchclub/api';
 import {useTranslation} from 'react-i18next';
 import {useIsOnTv} from '../playback-sessions/playback-session';
@@ -77,6 +77,17 @@ export function usePlayOffer(content: PlayableContent, nextMedia: api.NextMedia 
     mediaId: isInLibrary ? nextMedia.id : null,
     missingMessage: nextMedia === null || isInLibrary ? null : missingMessage,
   };
+}
+
+/**
+ * Returns Play once what the User watches next in the Content is in the Library, or null until then,
+ * such as for a TV Show whose first Episodes are still on the way, and for a Book, which Users can't
+ * read yet.
+ */
+export function useReadyPlayOffer(content: PlayableContent & {id: string}): PlayOffer | null {
+  const {data: playState} = useQuery(playStateQuery(content.id));
+  const playOffer = usePlayOffer(content, playState?.watch_progress.next_media ?? null);
+  return playOffer.mediaId === null ? null : playOffer;
 }
 
 /**
