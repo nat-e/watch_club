@@ -20,8 +20,8 @@ sequenceDiagram
   Server->>Database: saves its released Episodes as watched, now
   Server-)Other: a change, over the changes stream
   Server-->>Web: done
-  Web->>Server: GET the Content's play state, and its Episodes' progress
-  Other->>Server: GET the Content's play state, and its Episodes' progress
+  Web->>Server: GET the Content's play state, its Episodes' progress, and Continue Watching
+  Other->>Server: GET the Content's play state, its Episodes' progress, and Continue Watching
 ```
 
 ## Save a position
@@ -43,9 +43,10 @@ sequenceDiagram
     Server->>Database: saves the position in each Media
     Server-->>App: done
   end
-  Server-)Other: a change, when it starts, passes 10% or is watched
+  Server-)Other: a change, when it starts, passes 10%, is watched or brings a hidden Content back
+  Other->>Server: GET the Content's play state, its Episodes' progress, and Continue Watching
   User->>App: leaves the Player
-  App->>Server: GET the Content's play state, and its Episodes' progress
+  App->>Server: GET the Content's play state, its Episodes' progress, and Continue Watching
 ```
 
 ## Play what comes next

@@ -15,7 +15,7 @@ Home shows the Contents the User is in the middle of, the last watched first, an
 
 The Player saves where the User is as they watch, and Play then shows as Resume: it starts there, on any of their devices. A Media is watched once they played 90% of it, and then plays from its beginning. Watching it again keeps it watched, and saves where they stop.
 
-A bar shows how far they got on the Episodes and in Playlists.
+A bar shows how far they got on Home, on the Episodes and in Playlists.
 
 The position goes with the Media rather than its file, so it stays when a better copy replaces the one they were watching. Playing a Media on two devices at once keeps the last position saved.
 
