@@ -59,9 +59,12 @@ export function ForYouSection() {
 function ForYouCard({card}: {card: Card}) {
   const highlight = String(useCSSVariable('--color-highlight'));
   const {target} = card;
+  // Without the symbol, whose name screen readers would read
+  const spokenTexts = [card.reason, card.title, card.details].filter(text => text !== null);
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={spokenTexts.join(', ')}
       onPress={() => {
         openTarget(target);
       }}
