@@ -3,8 +3,8 @@ import {Pressable, View} from 'react-native';
 import {Path, Svg} from 'react-native-svg';
 
 /**
- * The button that casts to a TV, with Google Cast's symbol, which iOS doesn't have. Screen readers
- * still reach it while it doesn't show.
+ * The button that casts to a TV, with Google Cast's symbol, which iOS doesn't have. While it doesn't
+ * show, touches go through it, but screen readers still press it.
  */
 export function CastButton({
   isShown,
@@ -21,11 +21,14 @@ export function CastButton({
       accessibilityRole="button"
       accessibilityLabel={t($ => $.core.casting.castToTv)}
       onPress={onPress}
-      className={className}
+      // VoiceOver would otherwise press with a touch, which goes through the hidden button
+      onAccessibilityTap={onPress}
+      pointerEvents={isShown ? 'auto' : 'none'}
+      className={`active:opacity-70 ${className}`}
     >
       {/* Only what the button draws, as iOS hides a view that's fully transparent from VoiceOver */}
       <View
-        className={`size-touch-target items-center justify-center rounded-full bg-neutral-800/70 ${isShown ? '' : 'opacity-0'}`}
+        className={`size-touch-target items-center justify-center rounded-full bg-black/60 ${isShown ? '' : 'opacity-0'}`}
       >
         {/* Lucide's, as in the web app */}
         <Svg
