@@ -304,7 +304,7 @@ async fn claim_session(
     let db = &context.db;
 
     let can_come_back =
-        store::has_tv_reported_within(db, user_id, ticket.tv_screen_id, TIME_TO_COME_BACK).await?;
+        store::was_on_tv_within(db, user_id, ticket.tv_screen_id, TIME_TO_COME_BACK).await?;
     if can_come_back {
         return Ok(Some(CastStep::Rejoined));
     }

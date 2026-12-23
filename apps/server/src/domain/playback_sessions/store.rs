@@ -70,7 +70,7 @@ pub(super) async fn read_session(
                 epoch FROM s.position + CASE
                     WHEN s.is_paused THEN interval '0'
                     -- A report saved meanwhile can be a little later than this query's now()
-                    ELSE greatest(interval '0', now() - s.tv_reported_at)
+                    ELSE greatest(interval '0', now() - s.position_updated_at)
                 END
             )::float8 AS position_seconds
         FROM playback_sessions s
@@ -160,7 +160,7 @@ pub(super) async fn move_to_player(
         ON CONFLICT (user_id) DO UPDATE
         SET screen_id = excluded.screen_id, tv_name = NULL, media_id = NULL, media_file_id = NULL,
             audio_track_id = NULL, text_track_id = NULL, quality = NULL, position = NULL,
-            is_paused = NULL, tv_reported_at = NULL
+            is_paused = NULL, position_updated_at = NULL
         WHERE s.screen_id <> excluded.screen_id
         "#,
         user_id as UserId,
@@ -189,7 +189,7 @@ pub(super) async fn move_to_tv(
         UPDATE playback_sessions
         SET screen_id = $3, tv_name = $4, media_id = $5, media_file_id = $6, audio_track_id = $7,
             text_track_id = $8, quality = $9, position = make_interval(secs => $10),
-            is_paused = $11, tv_reported_at = now()
+            is_paused = $11, position_updated_at = now()
         WHERE user_id = $1 AND screen_id = $2
         "#,
         user_id as UserId,
@@ -216,9 +216,9 @@ pub(super) async fn move_to_tv(
     }
 }
 
-/// Returns whether the TV holds the User's Playback Session, and reported something in this last
+/// Returns whether the TV holds the User's Playback Session, whose position was updated in this last
 /// while.
-pub(super) async fn has_tv_reported_within(
+pub(super) async fn was_on_tv_within(
     db: &Pool,
     user_id: UserId,
     tv_screen_id: ScreenId,
@@ -230,7 +230,7 @@ pub(super) async fn has_tv_reported_within(
             SELECT
             FROM playback_sessions
             WHERE user_id = $1 AND screen_id = $2
-                AND tv_reported_at > now() - make_interval(secs => $3)
+                AND position_updated_at > now() - make_interval(secs => $3)
         ) AS "exists!"
         "#,
         user_id as UserId,
@@ -258,7 +258,7 @@ pub(super) async fn start_media_file(
         r#"
         UPDATE playback_sessions
         SET media_id = $4, media_file_id = $5, audio_track_id = $6, text_track_id = $7,
-            position = make_interval(secs => $8), is_paused = false, tv_reported_at = now()
+            position = make_interval(secs => $8), is_paused = false, position_updated_at = now()
         WHERE user_id = $1 AND screen_id = $2 AND ($3::uuid IS NULL OR media_file_id = $3)
         "#,
         user_id as UserId,
@@ -291,7 +291,7 @@ pub(super) async fn save_report(
         ReportChanges,
         r#"
         UPDATE playback_sessions
-        SET position = make_interval(secs => $4), is_paused = $5, tv_reported_at = now()
+        SET position = make_interval(secs => $4), is_paused = $5, position_updated_at = now()
         WHERE user_id = $1 AND screen_id = $2 AND media_file_id = $3
         RETURNING old.position <> new.position AS "has_moved!",
             old.is_paused <> new.is_paused AS "has_paused_or_resumed!"

@@ -114,7 +114,7 @@ impl Cast {
         sqlx::query!(
             r#"
             UPDATE playback_sessions
-            SET tv_reported_at = now() - make_interval(secs => $2)
+            SET position_updated_at = now() - make_interval(secs => $2)
             WHERE user_id = $1
             "#,
             self.user.id as UserId,

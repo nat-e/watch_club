@@ -367,11 +367,11 @@ model {
         metadata { type 'text' doc 'the Quality picked, such as original or 720p, none for Auto' }
       }
       position = column 'position' {
-        metadata { type 'interval' doc 'in the Media File, when the TV last reported it' }
+        metadata { type 'interval' doc 'in the Media File, at position_updated_at' }
       }
       is_paused = column 'is_paused' { metadata { type 'boolean' } }
-      tv_reported_at = column 'tv_reported_at' {
-        metadata { type 'timestamptz' doc 'when it last did, which says how long it can come back' }
+      position_updated_at = column 'position_updated_at' {
+        metadata { type 'timestamptz' doc 'the cast, the start of the Media File, then each report of the TV, which can come back for a while after it' }
       }
     }
 

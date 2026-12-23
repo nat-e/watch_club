@@ -11,17 +11,17 @@ ALTER TABLE playback_sessions
     -- The Quality the User picked, such as original or 720p, which the next Media Files play too when
     -- they have it. Null for Auto
     ADD COLUMN quality text,
-    -- In the Media File, when the TV last reported it
+    -- In the Media File, at `position_updated_at`
     ADD COLUMN position interval CHECK (position >= interval '0'),
     ADD COLUMN is_paused boolean,
-    -- When it last did, or when the Media File started, until it does. A TV that lost its connection
-    -- can come back for a while after it
-    ADD COLUMN tv_reported_at timestamptz,
+    -- When the User cast, when the Media File started, then each time the TV reports, paused or not. A
+    -- TV that lost its connection can come back for a while after it
+    ADD COLUMN position_updated_at timestamptz,
     ADD CONSTRAINT playback_sessions_tv_check CHECK (
-        num_nulls(tv_name, media_id, media_file_id, position, is_paused, tv_reported_at) = 0
+        num_nulls(tv_name, media_id, media_file_id, position, is_paused, position_updated_at) = 0
         OR num_nonnulls(
             tv_name, media_id, media_file_id, audio_track_id, text_track_id, quality, position,
-            is_paused, tv_reported_at
+            is_paused, position_updated_at
         ) = 0
     );
 
