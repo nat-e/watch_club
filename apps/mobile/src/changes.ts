@@ -13,8 +13,9 @@ import {useSession} from '@/session';
 installMessageEvent();
 
 /**
- * Follows the stream of changes while the app is in the foreground, and stops it when the User
- * leaves the app or signs out. Coming back opens it again, which reloads the screens.
+ * Follows the stream of changes while a User is signed in and the app is in the foreground, and stops
+ * it when they leave the app or sign out. Coming back opens it again, which reloads the screens. The
+ * root layout calls it, so that every screen shares one stream.
  */
 export function useChangesStream(): void {
   const queryClient = useQueryClient();

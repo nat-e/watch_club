@@ -12,8 +12,9 @@ export default function WatchScreen() {
       <Player
         mediaId={mediaId}
         onOpenMedia={id => {
-          // Replaces the screen: Back then leaves the Player rather than walking the Episodes
-          router.replace({pathname: '/watch/[mediaId]', params: {mediaId: id}});
+          // On the same screen, so that it's still the same Player, and Back leaves it rather than
+          // walk the Episodes
+          router.setParams({mediaId: id});
         }}
         onClose={() => {
           if (router.canGoBack()) {

@@ -9,6 +9,7 @@ import {useEffect, useMemo} from 'react';
 import {AppState} from 'react-native';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {useCSSVariable} from 'uniwind';
+import {useChangesStream} from '@/changes';
 import {Toaster} from '@/components/toaster';
 import {Localization} from '@/l10n';
 import {reportToInstance, startSentry} from '@/sentry';
@@ -58,6 +59,7 @@ function RootLayout() {
 /** The screens for where the User is: signing in, signed in, or unable to reach the Instance. */
 function Screens() {
   const {user, isInstanceUnreachable} = useSession();
+  useChangesStream();
 
   useEffect(() => {
     splashScreen.hide();
