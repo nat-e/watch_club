@@ -12,13 +12,13 @@ One call per Content would mean forty calls for a page of Browse. Instead, the q
 
 ## The changes stream
 
-Downloads move on while a User looks at a screen, and other Users request Content. Rather than ask the API again and again, each app opens `GET /api/changes` once, a stream of Server-Sent Events, and keeps it open: the web app while the User is on a signed-in page, the mobile app while it's in front of them.
+Downloads move on while a User looks at a screen, and other Users request Content. Rather than ask the API again and again, each app opens `GET /api/changes` once, a stream of Server-Sent Events, and keeps it open: the web app while the User is signed in, the mobile app while it's also in front of them. Both open it at their root, so every page hears it, the Player's included.
 
-The server sends a change for what moved: a kind and an ID, never the data itself, such as "what this Content offers changed". It sends every change to those it concerns: everyone when a download moves on, or when a Content joins or leaves the Library, and one User when they start or stop following a Content Request, mark a Content as watched or not, hide one from Continue Watching or play it again, or start, get past 10% of or finish a Media. Positions in between send none, as the Player saves one every ten seconds. A `ping` every fifteen seconds shows the stream is alive.
+The server sends a change for what moved: a kind, and an ID when there can be several, never the data itself, such as "what this Content offers changed". It sends every change to those it concerns: everyone when a download moves on, or when a Content joins or leaves the Library, and one User when they start or stop following a Content Request, mark a Content as watched or not, hide one from Continue Watching or play it again, start, get past 10% of or finish a Media, or play on another screen. Positions in between send none, as the Player saves one every ten seconds. A `ping` every fifteen seconds shows the stream is alive.
 
 ## From a change to a reload
 
-`listenToChanges`, in `packages/core/src/changes.ts`, turns each change into the queries that show it. A change about what a Content offers reloads that Content's play state, My Requests and the number of Unseen Content Requests, and one about its Watch Progress reloads its play state, its Episodes' checks and progress bars, and Continue Watching. Each domain names its own queries, so a new kind of change only touches its domain.
+`listenToChanges`, in `packages/core/src/changes.ts`, turns each change into the queries that show it. A change about what a Content offers reloads that Content's play state, My Requests and the number of Unseen Content Requests, and one about its Watch Progress reloads its play state, its Episodes' checks and progress bars, and Continue Watching. One about the User's Playback Session makes their Players read whether they still play it. Each domain names its own queries, so a new kind of change only touches its domain.
 
 Reloading marks those queries as old: TanStack Query asks the API again for the ones on screen, and leaves the rest until a screen needs them.
 

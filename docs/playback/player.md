@@ -17,7 +17,11 @@ The Player saves where the User is as they watch, and Play then shows as Resume:
 
 A bar shows how far they got on Home, on the Episodes and in Playlists.
 
-The position goes with the Media rather than its file, so it stays when a better copy replaces the one they were watching. Playing a Media on two devices at once keeps the last position saved.
+The position goes with the Media rather than its file, so it stays when a better copy replaces the one they were watching.
+
+## One screen at a time
+
+A User watches on one screen at a time. When they play something in another Player, on another device or in another tab, the first one stops and says "Playing somewhere else". To watch there again, they press Play again, and it starts where they stopped on the other.
 
 ## What plays
 

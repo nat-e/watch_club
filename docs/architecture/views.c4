@@ -21,6 +21,9 @@ views {
     group 'Watch Progress' {
       include watchclub.database.* where metadata.domain is 'watch_progress'
     }
+    group 'Playback Sessions' {
+      include watchclub.database.* where metadata.domain is 'playback_sessions'
+    }
     group 'Sources' {
       include watchclub.database.* where metadata.domain is 'sources'
     }
