@@ -57,7 +57,7 @@ function Browse() {
   const {pages, ...query} = Route.useSearch();
   const navigate = Route.useNavigate();
   const library = useLibrary(query);
-  const notWatchedButton = useRef<HTMLButtonElement>(null);
+  const focusAfterClearing = useRef<HTMLButtonElement>(null);
 
   // Counts each page loaded in the URL, without a step in the history or a scroll to the top
   useEffect(() => {
@@ -72,12 +72,12 @@ function Browse() {
 
   // From the first page, as another query has other pages
   const showQuery = (newQuery: BrowseQuery) => {
-    void navigate({search: {...newQuery, pages: 1}});
+    return navigate({search: {...newQuery, pages: 1}});
   };
-  // The focus goes to Not watched, as the buttons that clear the filters are gone
-  const showWithoutFilters = () => {
-    showQuery(clearFilters(query));
-    notWatchedButton.current?.focus();
+  // The focus moves once the filters are off, so that screen readers don't hear Not watched as on
+  const showWithoutFilters = async () => {
+    await showQuery(clearFilters(query));
+    focusAfterClearing.current?.focus();
   };
 
   return (
@@ -86,7 +86,7 @@ function Browse() {
         query={query}
         onQueryChange={showQuery}
         onClearFilters={showWithoutFilters}
-        notWatchedButton={notWatchedButton}
+        focusAfterClearing={focusAfterClearing}
       />
       <LibraryPosters
         library={library}
