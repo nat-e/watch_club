@@ -2,6 +2,7 @@ import {QueryClient} from '@tanstack/react-query';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {listenToChanges} from '../src/changes';
 import {playStateQuery} from '../src/contents/play-state';
+import {forYouQuery} from '../src/home/for-you';
 import {playbackSessionQuery} from '../src/playback-sessions/playback-session';
 import {myRequestsQuery, unseenCountQuery} from '../src/requests/requests';
 import {continueWatchingQuery, mediaWatchProgressQuery} from '../src/watch-progress/watch-progress';
@@ -126,10 +127,11 @@ function markLoaded(queryClient: QueryClient): void {
   queryClient.setQueryData(myRequestsQuery.queryKey, {ready: [], on_the_way: []});
   queryClient.setQueryData(unseenCountQuery.queryKey, {count: 0});
   queryClient.setQueryData(continueWatchingQuery.queryKey, []);
+  queryClient.setQueryData(forYouQuery.queryKey, []);
 }
 
 describe('listenToChanges', () => {
-  it('reloads what the Content offers, My Requests and the Unseen count on an availability change', async () => {
+  it('reloads what the Content offers, My Requests, the Unseen count and For You on an availability change', async () => {
     const api = fakeChangesApi();
     const queryClient = clientWithRequests();
     listen(queryClient);
@@ -148,6 +150,7 @@ describe('listenToChanges', () => {
     });
     expect(isReloading(queryClient, myRequestsQuery.queryKey)).toBe(true);
     expect(isReloading(queryClient, unseenCountQuery.queryKey)).toBe(true);
+    expect(isReloading(queryClient, forYouQuery.queryKey)).toBe(true);
     expect(isReloading(queryClient, playStateQuery('adrift').queryKey)).toBe(false);
   });
 
