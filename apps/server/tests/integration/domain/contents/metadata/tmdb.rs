@@ -560,7 +560,7 @@ async fn fetch_tv_show_asks_for_the_seasons_it_didnt_guess_20_at_a_time_in_each_
     // Season 0 holds the specials, which WatchClub leaves out
     let first_seasons = season_appends(1..=15);
     Mock::given(method("GET"))
-        .and(path("/tv/456"))
+        .and(path("/tv/9000004"))
         .and(query_param("language", "en-US"))
         .and(query_param(
             "append_to_response",
@@ -577,7 +577,7 @@ async fn fetch_tv_show_asks_for_the_seasons_it_didnt_guess_20_at_a_time_in_each_
         ("fr-FR", 21..=37),
     ] {
         Mock::given(method("GET"))
-            .and(path("/tv/456"))
+            .and(path("/tv/9000004"))
             .and(query_param("language", language))
             .and(query_param(
                 "append_to_response",
@@ -591,7 +591,7 @@ async fn fetch_tv_show_asks_for_the_seasons_it_didnt_guess_20_at_a_time_in_each_
 
     let tv_show = tmdb
         .client()
-        .fetch_tv_show(TmdbId::new(456))
+        .fetch_tv_show(TmdbId::new(9_000_004))
         .await
         .unwrap()
         .unwrap();
@@ -613,12 +613,12 @@ async fn fetch_tv_show_leaves_out_the_titles_tmdb_makes_up_for_untranslated_epis
     let mut french = appended_seasons(1..=1);
     french["season/1"]["episodes"][0]["name"] = json!("Épisode 1");
     french["season/1"]["episodes"][0]["overview"] = json!("");
-    tmdb.answer_in("/tv/456", Locale::EnUs, details).await;
-    tmdb.answer_in("/tv/456", Locale::FrFr, french).await;
+    tmdb.answer_in("/tv/9000004", Locale::EnUs, details).await;
+    tmdb.answer_in("/tv/9000004", Locale::FrFr, french).await;
 
     let tv_show = tmdb
         .client()
-        .fetch_tv_show(TmdbId::new(456))
+        .fetch_tv_show(TmdbId::new(9_000_004))
         .await
         .unwrap()
         .unwrap();
@@ -640,13 +640,13 @@ async fn fetch_tv_show_takes_tmdbs_runtime_of_0_as_unknown() {
     let tmdb = FakeTmdb::start().await;
     let mut details = tv_show(1..=1, 1..=1);
     details["season/1"]["episodes"][0]["runtime"] = json!(0);
-    tmdb.answer_in("/tv/456", Locale::EnUs, details).await;
-    tmdb.answer_in("/tv/456", Locale::FrFr, appended_seasons(1..=1))
+    tmdb.answer_in("/tv/9000004", Locale::EnUs, details).await;
+    tmdb.answer_in("/tv/9000004", Locale::FrFr, appended_seasons(1..=1))
         .await;
 
     let tv_show = tmdb
         .client()
-        .fetch_tv_show(TmdbId::new(456))
+        .fetch_tv_show(TmdbId::new(9_000_004))
         .await
         .unwrap()
         .unwrap();

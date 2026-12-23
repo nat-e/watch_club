@@ -718,7 +718,7 @@ mod tests {
             ("Super movie 480p.mp4", "Super movie"),
             ("Super movie Multi.mp4", "Super movie"),
             ("Super movie [480p].mp4", "Super movie"),
-            ("480 Super movie [tmdbid=12345].mp4", "480 Super movie"),
+            ("480 Super movie [tmdbid=9000003].mp4", "480 Super movie"),
             (
                 "Sleeping.Heron.Silent.River.4K.UltraHD.HDR.BDrip-GRP.mkv",
                 "Sleeping Heron Silent River",

@@ -436,7 +436,7 @@ mod held_contents {
             movie_id.clone(),
             ExternalContentId::parse(ContentType::TvShow, "9000003").unwrap(),
             ExternalContentId::parse(ContentType::Movie, "9000001").unwrap(),
-            ExternalContentId::parse(ContentType::Movie, "999").unwrap(),
+            ExternalContentId::parse(ContentType::Movie, "9000002").unwrap(),
         ];
 
         let held = playlists::held_contents(&db, ada.id, playlist_id, &search)
