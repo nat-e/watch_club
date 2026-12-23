@@ -276,6 +276,23 @@ The **Text Track** a **Media File** starts with, from its **User**'s **User Pref
 - The **Preferred Text Track** is the **Text Track Choice** in the **Preferred Subtitle Language**, unless the audio is in one of the **Languages Without Subtitles**. Otherwise, it's the **Forced Text Track** in the **Preferred Subtitle Language**, else the one in the audio's language, else none
 - Of several **Text Track Choices** in that language, such as French and Canadian French, the **Preferred Text Track** is the one in the region of the **User**'s **Locale**, else the one without a region, else the first
 
+## Playback Sessions
+
+### Terms
+
+**Playback Session**:
+What a **User** is watching now, and the **Screen** it plays on. It belongs to the **User**, not to a device.
+
+**Screen**:
+Where a **Playback Session** plays: a **Player**, for as long as it stays open.
+
+### Rules
+
+- A **User** has at most one **Playback Session**, which plays on one **Screen** at a time. Only they see it
+- **Play** makes the **Player** the **Screen** of the **User**'s **Playback Session**. It stays the same **Screen** when it moves to another **Media File** or **Media**
+- A **Player** that is no longer the **Screen** stops, and tells the **User** that they're watching somewhere else. It never takes the **Playback Session** back by itself: the **User** has to **Play** again
+- Only the **Screen** saves the **User**'s **Watch Progress**
+
 ## Watch Progress
 
 ### Terms
@@ -307,7 +324,7 @@ A **User** takes a **Content** out of their **Continue Watching** until they **P
 - **Mark as Watched** leaves out the **TV Show Episodes** that aren't released: those without a release date, or with one after today, in UTC. **Mark as Not Watched** clears every one
 - A **TV Show** is **Watched** once all its released **TV Show Episodes** are, one at least, so a new one makes it in progress again. It's in progress once one **TV Show Episode** is **Watched** or started
 - Playing 90% of a **Media**, counted through all its **Media Files**, makes it **Watched** and clears its position, so it then plays from the beginning. Playing it again keeps it **Watched**, and saves a new position
-- The **Player** saves the position every 10 seconds of video, so also after a jump of as much, and when the **User** pauses, leaves the **Player** or hides the app. When they play a **Media** on two devices, the last position saved counts. A **Media File** of several **TV Show Episodes** saves the position of each
+- The **Player** saves the position every 10 seconds of video, so also after a jump of as much, and when the **User** pauses, leaves the **Player** or hides the app. A **Media File** of several **TV Show Episodes** saves the position of each
 - **Resume** plays the **Media File** the **User** last played. Once it's gone, such as when a better one replaced it, it plays the one that starts with the same **Part**, at the same position
 - In a **TV Show**, the **User** watches next the **TV Show Episode** they last played or marked while it has a position, else the next one after it, **Watched** or not, else the first one that isn't **Watched**, both leaving out those neither released nor in the **Library**. Of several at the same time, such as a season they marked, the last in watching order counts. Once they're all **Watched**, or before the **User** starts any, it's the first one
 - What a **User** watches next depends on their **Watch Progress**, not on what the **Library** has: a missing **TV Show Episode** is never skipped, and marking it as **Watched** moves on to the next

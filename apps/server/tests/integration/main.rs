@@ -19,6 +19,7 @@ mod domain {
     mod conversations;
     mod library;
     mod playback;
+    mod playback_sessions;
     mod playlists;
     mod requests;
     mod sources;
@@ -77,9 +78,12 @@ mod routes {
         mod get;
     }
     mod playback {
-        mod get_playback;
-        mod record_position;
         mod stream;
+    }
+    mod playback_sessions {
+        mod get;
+        mod play;
+        mod record_position;
     }
     mod password_reset {
         mod check;

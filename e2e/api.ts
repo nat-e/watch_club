@@ -2,6 +2,7 @@
  * The test stack's API, which tests use to set up or put back what they don't test, signed in as
  * the Instance Administrator.
  */
+import {randomUUID} from 'node:crypto';
 import {WORKTREE} from './worktree.ts';
 
 /** The Instance Administrator, whom the dev seed creates. */
@@ -41,9 +42,9 @@ export async function watchOnlyEpisode(tvShowTmdbId: string, episodeNumber: numb
 }
 
 /** An Episode that the Instance Administrator stopped in the middle of. */
-interface ResumedEpisode {
-  /** Returns the second of its video they'd resume it from, or null for its beginning */
-  resumeSeconds: () => Promise<number | null>;
+interface StartedEpisode {
+  /** Returns how far they are into it, from 0 to 100, or null once they finished it */
+  watchedPercent: () => Promise<number | null>;
 }
 
 /**
@@ -54,16 +55,53 @@ export async function stopInEpisode(
   tvShowTmdbId: string,
   episodeNumber: number,
   seconds: number,
-): Promise<ResumedEpisode> {
+): Promise<StartedEpisode> {
   const token = await signInAdmin();
   const {tvShowId, episodeId} = await findEpisode(tvShowTmdbId, episodeNumber, token);
-  const playbackPath = `/api/media/${episodeId}/playback`;
 
   // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
   const notWatched = {is_watched: false, scope: {kind: 'all'}};
   await call('PUT', `/api/contents/${tvShowId}/watched`, notWatched, token);
 
-  const playback = await call('GET', playbackPath, undefined, token);
+  const {screenId, mediaFileId} = await playInNewPlayer(episodeId, token);
+  // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+  const position = {screen_id: screenId, media_file_id: mediaFileId, position_seconds: seconds};
+  // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+  await call('PUT', '/api/me/playback-session/position', position, token);
+
+  return {
+    watchedPercent: async () => {
+      const progressPath = `/api/contents/${tvShowId}/watch-progress`;
+      const progressByMedia = await call('GET', progressPath, undefined, token);
+      const progress = hasProperty(progressByMedia, episodeId) ? progressByMedia[episodeId] : null;
+      return hasProperty(progress, 'percent') && typeof progress.percent === 'number'
+        ? progress.percent
+        : null;
+    },
+  };
+}
+
+/**
+ * Plays an Episode of season 1 of the TV Show with this TMDB ID as the Instance Administrator, on
+ * another of their devices.
+ */
+export async function playElsewhere(tvShowTmdbId: string, episodeNumber: number): Promise<void> {
+  const token = await signInAdmin();
+  const {episodeId} = await findEpisode(tvShowTmdbId, episodeNumber, token);
+  await playInNewPlayer(episodeId, token);
+}
+
+/** Plays a Media as a Player that just opened, and returns its ID and the first file it plays. */
+async function playInNewPlayer(
+  mediaId: string,
+  token: string,
+): Promise<{screenId: string; mediaFileId: string}> {
+  const screenId = randomUUID();
+  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+  const mediaToPlay = {screen_id: screenId, media_id: mediaId};
+  const played = await call('PUT', '/api/me/playback-session', mediaToPlay, token);
+
+  const playback = hasProperty(played, 'playback') ? played.playback : undefined;
   const files: unknown[] =
     hasProperty(playback, 'media_files') && Array.isArray(playback.media_files)
       ? playback.media_files
@@ -72,20 +110,7 @@ export async function stopInEpisode(
   if (!hasProperty(file, 'media_file_id') || typeof file.media_file_id !== 'string') {
     throw new Error('the API answered without a file to play');
   }
-  const positionPath = `/api/media-files/${file.media_file_id}/position`;
-  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-  await call('PUT', positionPath, {position_seconds: seconds}, token);
-
-  return {
-    resumeSeconds: async () => {
-      const resumed = await call('GET', playbackPath, undefined, token);
-      return hasProperty(resumed, 'start') &&
-        hasProperty(resumed.start, 'position_seconds') &&
-        typeof resumed.start.position_seconds === 'number'
-        ? resumed.start.position_seconds
-        : null;
-    },
-  };
+  return {screenId, mediaFileId: file.media_file_id};
 }
 
 /** Finds an Episode of season 1 of the TV Show with this TMDB ID. */

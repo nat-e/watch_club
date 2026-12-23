@@ -131,3 +131,7 @@
 [macros.table-overrides.'hidden_from_continue_watching']
 'user_id' = "::watch_club::domain::accounts::users::UserId"
 'content_id' = "::watch_club::domain::contents::ContentId"
+
+[macros.table-overrides.'playback_sessions']
+'user_id' = "::watch_club::domain::accounts::users::UserId"
+'screen_id' = "::watch_club::domain::playback_sessions::ScreenId"

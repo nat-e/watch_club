@@ -349,6 +349,15 @@ model {
       content_id = column 'content_id' { metadata { type 'uuid, primary key, foreign key' } }
     }
 
+    // Playback Sessions
+    playback_sessions = table 'playback_sessions' {
+      metadata { domain 'playback_sessions' doc 'The Screen each User watches on, none until they play something' }
+      user_id = column 'user_id' { metadata { type 'uuid, primary key, foreign key' } }
+      screen_id = column 'screen_id' {
+        metadata { type 'uuid' doc 'the Player it plays in, by the ID it gave itself' }
+      }
+    }
+
     // Sources
     sources = table 'sources' {
       metadata { domain 'sources' doc 'Each Source Type fills its own columns, which the table checks' }
@@ -538,6 +547,7 @@ model {
   watchclub.database.watched_contents.content_id -> watchclub.database.contents.id
   watchclub.database.hidden_from_continue_watching.user_id -> watchclub.database.users.id
   watchclub.database.hidden_from_continue_watching.content_id -> watchclub.database.contents.id
+  watchclub.database.playback_sessions.user_id -> watchclub.database.users.id
   watchclub.database.conversations.content_id -> watchclub.database.contents.id
   watchclub.database.participants.conversation_id -> watchclub.database.conversations.id
   watchclub.database.participants.user_id -> watchclub.database.users.id

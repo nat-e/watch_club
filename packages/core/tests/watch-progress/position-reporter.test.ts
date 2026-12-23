@@ -1,6 +1,9 @@
 import {client, type PlayerPosition} from '@watchclub/api';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {createPositionReporter} from '../../src/watch-progress/position-reporter';
+import {
+  createPositionReporter,
+  type PositionReporter,
+} from '../../src/watch-progress/position-reporter';
 
 client.setConfig({baseUrl: 'https://watchclub.example.com'});
 
@@ -10,8 +13,12 @@ let received: number[];
 /** Answers a report. Tests replace it to fail, or to take their time */
 let answer: () => Promise<Response>;
 
+/** Hears that the User plays in another Player */
+const handlePlayingElsewhere = vi.fn<() => void>();
+
 beforeEach(() => {
   received = [];
+  handlePlayingElsewhere.mockClear();
   answer = async () => new Response(null, {status: 204});
   vi.stubGlobal('fetch', async (request: Request) => {
     const body: PlayerPosition = await request.json();
@@ -24,9 +31,17 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Returns the reporter of a video that starts at this second. */
+function reporterFrom(startAt: number): PositionReporter {
+  return createPositionReporter(
+    {screenId: 'screen', mediaFileId: 'file', startAt},
+    handlePlayingElsewhere,
+  );
+}
+
 describe('createPositionReporter', () => {
   it('saves nothing until the video plays from where it starts', async () => {
-    const reporter = createPositionReporter('file', 1800);
+    const reporter = reporterFrom(1800);
 
     // The video says 0 before it moves to its start, and may land just beside it
     reporter.handleTimeUpdate(0);
@@ -38,7 +53,7 @@ describe('createPositionReporter', () => {
   });
 
   it('saves every 10 seconds of video, and a jump of as much at once', async () => {
-    const reporter = createPositionReporter('file', 0);
+    const reporter = reporterFrom(0);
 
     for (const second of [4, 8, 10, 14, 19, 20, 600, 30]) {
       reporter.handleTimeUpdate(second);
@@ -52,7 +67,7 @@ describe('createPositionReporter', () => {
   });
 
   it('saves a pause once, however often the app reports it', async () => {
-    const reporter = createPositionReporter('file', 0);
+    const reporter = reporterFrom(0);
 
     reporter.handleTimeUpdate(4);
     await reporter.savePosition();
@@ -67,7 +82,7 @@ describe('createPositionReporter', () => {
       new Promise(resolve => {
         answerFirst = resolve;
       });
-    const reporter = createPositionReporter('file', 0);
+    const reporter = reporterFrom(0);
 
     reporter.handleTimeUpdate(10);
     await vi.waitUntil(() => received.length === 1);
@@ -86,7 +101,7 @@ describe('createPositionReporter', () => {
     ['the API refuses one', async () => new Response(null, {status: 500})],
     ['the network is down', () => Promise.reject(new TypeError('Failed to fetch'))],
   ])('goes on once %s', async (_reason, fail) => {
-    const reporter = createPositionReporter('file', 0);
+    const reporter = reporterFrom(0);
 
     answer = fail;
     reporter.handleTimeUpdate(10);
@@ -96,5 +111,17 @@ describe('createPositionReporter', () => {
     await reporter.savePosition();
 
     expect(received).toEqual([10, 20]);
+    expect(handlePlayingElsewhere).not.toHaveBeenCalled();
+  });
+
+  it('says when the API refuses a report as the User plays elsewhere', async () => {
+    const reporter = reporterFrom(0);
+
+    answer = async () =>
+      Response.json({code: 'playing_elsewhere', message: 'Playing elsewhere'}, {status: 409});
+    reporter.handleTimeUpdate(10);
+    await reporter.savePosition();
+
+    expect(handlePlayingElsewhere).toHaveBeenCalledOnce();
   });
 });

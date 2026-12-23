@@ -267,11 +267,9 @@ fn audio_span(header: &[u8], segment: &[u8]) -> (f64, f64) {
 
 /// Returns the stream URL of the Media's only Media File, which carries the User's stream token.
 async fn stream_url(browser: &mut Client, media_id: &str) -> String {
-    let playback = browser
-        .get(&format!("/api/media/{media_id}/playback"))
-        .await;
-    assert_eq!(playback.status, StatusCode::OK, "{playback:?}");
-    playback.body["media_files"][0]["stream_url"]
+    let played = support::play(browser, support::PHONE, media_id).await;
+    assert_eq!(played.status, StatusCode::OK, "{played:?}");
+    played.body["playback"]["media_files"][0]["stream_url"]
         .as_str()
         .unwrap()
         .to_owned()
