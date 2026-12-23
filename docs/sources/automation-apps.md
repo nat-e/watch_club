@@ -1,6 +1,6 @@
 # Automation Apps
 
-Automation Apps, often called \*arr apps, download and organize one kind of Content each: Radarr for Movies, Sonarr for TV Shows, Sportarr for Sports Events and Chaptarr for Books. WatchClub imports the files they download, and has Radarr, Sonarr and Chaptarr download the Movies, TV Shows and Books that Users request. The app says what each file holds, so the files' names don't matter.
+Automation Apps, often called \*arr apps, download and organize one kind of Content each: Radarr for Movies, Sonarr for TV Shows, Sportarr for Sports Events and Chaptarr for Books. WatchClub imports the files they download, and has them download the Content that Users request. The app says what each file holds, so the files' names don't matter.
 
 ## Set up
 
@@ -25,9 +25,9 @@ WatchClub then finds the Content at its Metadata Provider, as [Matching](matchin
 
 ## Requests
 
-A User requests a Movie, a TV Show or a Book from its page, when it isn't in the Library. Every Radarr Source adds the Movie, every Sonarr Source the TV Show, and every Chaptarr Source the Book's ebook, and searches for it, in its quality profile and root folder. The Users who want it follow it in My Requests, which shows whether the app is searching for it, downloading it or failed, until it's ready.
+A User requests a Movie, a TV Show, a Sports Event or a Book from its page, when it isn't in the Library. Every Radarr Source adds the Movie, every Sonarr Source the TV Show, every Sportarr Source the Sports Event, and every Chaptarr Source the Book's ebook, and searches for it, in its quality profile and root folder. The Users who want it follow it in My Requests, which shows whether the app is searching for it, downloading it or failed, until it's ready.
 
-Every 30 seconds, WatchClub asks Radarr, Sonarr and Chaptarr how the downloads are going. Once one has downloaded a Movie, a Book or an episode, WatchClub imports it then, without waiting for the next import.
+Every 30 seconds, WatchClub asks the apps how the downloads are going. Once one has downloaded a Movie, a Book, an episode or a Part of a Sports Event, WatchClub imports it then, without waiting for the next import.
 
 A request is ready once the app has every file it monitors for the Content, and the Content is in the Library. Content that comes in another way, such as from a folder, doesn't complete the request, and a video downloaded in a format WatchClub doesn't import never joins the Library, so its request stays open.
 
@@ -38,6 +38,14 @@ Sonarr has its own rules:
 - **Sonarr decides which episodes there are.** It numbers them like TVDB, which splits some episodes differently from TMDB, so a request waits for Sonarr's episodes rather than TMDB's.
 - **A TV Show Sonarr can't complete stays on the way**, such as when no release has some of its episodes. Its page still lets Users watch the episodes WatchClub has.
 
+Sportarr has its own rules:
+
+- **Only the requested Sports Event downloads.** Sportarr keeps each event in a league. WatchClub adds the league when Sportarr doesn't have it, in the Source's quality profile and root folder, without monitoring its other events.
+- **A league Sportarr already has keeps its root folder.** When no Source has that folder, the event downloads but never comes in, and its request stays on "Almost ready".
+- **The event downloads in the Source's quality profile**, whatever its league's. An event Sportarr already monitors keeps its own settings, as Radarr keeps a Movie it has.
+- **A UFC event downloads by Part**, unless Sportarr is set not to split events. Each Part can be watched once it's imported, and the event is ready once Sportarr has every Part it monitors but the Post Show, which it never waits for. An event whose Early Prelims never turn up stays on the way, although its Main Card can be watched.
+- **WatchClub searches for an event that has started.** Sportarr finds one to come by itself, from its indexers' feeds.
+
 Chaptarr has its own rules:
 
 - **WatchClub finds the Book in Chaptarr by its Hardcover ID**, and adds the Book's ebook when Chaptarr doesn't have it, even beside an audiobook of it. Chaptarr lists every Book of its authors, so it has Chaptarr monitor and search for a listed Book without a file.
@@ -47,7 +55,7 @@ Chaptarr has its own rules:
 
 ## Not supported yet
 
-- Requesting Sports Events
+- Requesting a whole league or season, choosing which Parts of a Sports Event to request, or requesting the missing Parts of one in the Library
 - Choosing which seasons of a TV Show to request, or requesting the missing seasons of a TV Show in the Library
 - Chaptarr's audiobooks
 - Readarr, which Chaptarr forks, and Bookshelf: Readarr is archived, so their libraries come in through Filesystem Sources

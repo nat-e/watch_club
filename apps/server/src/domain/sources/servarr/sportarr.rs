@@ -33,7 +33,7 @@ use crate::{
 /// longer than the 10 s other calls get
 const ADD_LEAGUE_TIMEOUT: Duration = Duration::from_secs(60);
 
-/// The Part of a fighting event that Sportarr never waits for, as most releases don't have it
+/// The Part of a fighting event that Sportarr never waits for, as it often never turns up
 const POST_SHOW: &str = "Post Show";
 
 /// The name Sportarr's queue can give a download of a whole event, in place of a Part's
