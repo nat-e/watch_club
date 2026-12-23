@@ -35,6 +35,14 @@
 }
 
 @layer base {
+  /* The room that the TV bar takes at the bottom of the window, 0 while it doesn't show: pages as
+     tall as the window and the toasts stay above it. As tall as the User's menu beside it */
+  :root {
+    --tv-bar-height: 0px;
+    &:has([data-tv-bar]) {
+      --tv-bar-height: calc(var(--spacing-row-lg) + 1px);
+    }
+  }
   * {
     @apply border-border outline-ring;
   }

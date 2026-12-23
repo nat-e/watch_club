@@ -1,4 +1,4 @@
-import {Link} from '@tanstack/react-router';
+import {Link, Navigate} from '@tanstack/react-router';
 import * as videojs from '@videojs/react';
 import {I18nProvider} from '@videojs/react/i18n';
 import {type HlsJsAdapter, HlsJsVideo} from '@videojs/react/media/hlsjs-video';
@@ -9,14 +9,21 @@ import {
   usePlayerPlayback,
   useStreamPlayback,
 } from '@watchclub/core/playback/player';
-import {duplicateQualityIndices} from '@watchclub/core/playback/qualities';
+import {duplicateQualityIndices, playlistName} from '@watchclub/core/playback/qualities';
+import {
+  type CastingPlayer,
+  type PlayerSnapshot,
+  useCasting,
+} from '@watchclub/core/playback-sessions/casting';
 import {cn} from 'cn';
 import Hls from 'hls.js';
 import * as icons from 'lucide-react';
 import {type ReactNode, useEffect, useId, useState} from 'react';
 import {useTranslation} from 'react-i18next';
+import {toast} from 'sonner';
 import {PLAYER_ICON_BUTTON_CLASS, PlayerTopBarActions} from '@/components/playback/menus';
 import {SeekBar} from '@/components/playback/seek-bar';
+import {CHROME_CAST_SENDER} from '@/components/playback-sessions/cast-sender';
 import {Button, buttonVariants} from '@/components/ui/button';
 import {
   Empty,
@@ -32,7 +39,7 @@ import {
  * Phoenix-style auto-hiding controls with Quality, Audio, and Subtitles menus, keyboard shortcuts,
  * and previous/next Episode or Part navigation. When an error stops playback, it reloads the stream
  * once from where it stopped, then shows the error. Once the User plays in another Player, it stops
- * and says so.
+ * and says so. It opens the Remote once they cast to a TV, or when they're already on one.
  */
 export function Player({
   mediaId,
@@ -70,6 +77,9 @@ export function Player({
         />
       ) : playback.stream.status === 'playingElsewhere' ? (
         <PlayingElsewhere />
+      ) : playback.stream.status === 'onTv' ? (
+        // Replaces the Player's page: Back would play here again
+        <Navigate to="/remote" replace />
       ) : (
         <div className="relative size-full">
           <PlayerHeader
@@ -87,8 +97,8 @@ export function Player({
 
 /**
  * The video stream and its Phoenix-style Video.js player: handles hls.js quality deduplication,
- * gestures, document hotkeys, buffering spinner, retry-once-on-error, and saving how far the User
- * is.
+ * gestures, document hotkeys, buffering spinner, retry-once-on-error, casting, and saving how far
+ * the User is.
  */
 function Stream({
   stream,
@@ -108,10 +118,25 @@ function Stream({
   onEnded: () => void;
 }) {
   const {i18n} = useTranslation();
-  const {reloadCount, startAt, errorMessage, handleTimeUpdate, savePosition, handleError} =
-    useStreamPlayback(stream);
+  const {
+    reloadCount,
+    startAt,
+    errorMessage,
+    position,
+    handleTimeUpdate,
+    savePosition,
+    handleError,
+  } = useStreamPlayback(stream);
   const [adapter, setAdapter] = useState<HlsJsAdapter | null>(null);
   const renditionUrlsById = useStreamQualities(adapter);
+  const casting = useCasting(
+    CHROME_CAST_SENDER,
+    stream,
+    castingPlayer(adapter, position),
+    message => {
+      toast.error(message);
+    },
+  );
 
   // The last moment a browser tells the page about, whether its tab closes or another one shows
   useEffect(() => {
@@ -163,15 +188,6 @@ function Stream({
               onEnded={onEnded}
             />
 
-            <videojs.Gesture type="tap" action="togglePaused" pointer="mouse" />
-            <videojs.Gesture type="tap" action="toggleControls" pointer="touch" />
-            <videojs.Hotkey keys="k" action="togglePaused" target="document" />
-            <videojs.Hotkey keys="Space" action="togglePaused" target="document" />
-            <videojs.Hotkey keys="m" action="toggleMuted" target="document" />
-            <videojs.Hotkey keys="f" action="toggleFullscreen" target="document" />
-            <videojs.Hotkey keys="ArrowLeft" action="seekStep" value={-10} target="document" />
-            <videojs.Hotkey keys="ArrowRight" action="seekStep" value={10} target="document" />
-
             <videojs.BufferingIndicator
               data-buffering-indicator=""
               className="pointer-events-none absolute inset-0 z-20 opacity-0 transition-opacity data-visible:opacity-100"
@@ -181,14 +197,33 @@ function Stream({
 
             <videojs.StatusAnnouncer className="sr-only" />
 
-            <PlayerControls
-              title={title}
-              subtitle={subtitle}
-              previous={previous}
-              next={next}
-              renditionUrlsById={renditionUrlsById}
-              onClose={onClose}
-            />
+            {casting.connecting === null ? (
+              <>
+                <videojs.Gesture type="tap" action="togglePaused" pointer="mouse" />
+                <videojs.Gesture type="tap" action="toggleControls" pointer="touch" />
+                <videojs.Hotkey keys="k" action="togglePaused" target="document" />
+                <videojs.Hotkey keys="Space" action="togglePaused" target="document" />
+                <videojs.Hotkey keys="m" action="toggleMuted" target="document" />
+                <videojs.Hotkey keys="f" action="toggleFullscreen" target="document" />
+                <videojs.Hotkey keys="ArrowLeft" action="seekStep" value={-10} target="document" />
+                <videojs.Hotkey keys="ArrowRight" action="seekStep" value={10} target="document" />
+
+                <PlayerControls
+                  title={title}
+                  subtitle={subtitle}
+                  previous={previous}
+                  next={next}
+                  renditionUrlsById={renditionUrlsById}
+                  onCast={casting.cast}
+                  onClose={onClose}
+                />
+              </>
+            ) : (
+              <CastConnecting
+                label={casting.connecting.label}
+                onCancel={casting.connecting.cancel}
+              />
+            )}
           </videojs.Container>
 
           <PlaybackErrors onError={handleError} />
@@ -196,6 +231,41 @@ function Stream({
       </I18nProvider>
     </div>
   );
+}
+
+/** Returns the video for casting to control it, and to read what it shows, from what hls.js plays. */
+function castingPlayer(adapter: HlsJsAdapter | null, position: () => number): CastingPlayer {
+  return {
+    snapshot: () => ({
+      positionSeconds: position(),
+      isPaused: adapter?.paused ?? true,
+      ...playingStreams(adapter?.engine ?? null),
+    }),
+    pause: () => {
+      adapter?.pause();
+    },
+    play: () => {
+      // The browser can refuse, and the video then stays paused
+      adapter?.play().catch(() => undefined);
+    },
+  };
+}
+
+/** Returns the tracks and the Quality that hls.js plays, or none known without it. */
+function playingStreams(engine: Hls | null): Pick<PlayerSnapshot, 'tracks' | 'quality'> {
+  if (engine === null) {
+    return {tracks: null, quality: null};
+  }
+  // hls.js gives -1 for no subtitles, and for the Auto Quality
+  return {
+    tracks: {
+      // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+      audio_track_id: playlistName(engine.audioTracks[engine.audioTrack]?.url),
+      text_track_id: playlistName(engine.subtitleTracks[engine.subtitleTrack]?.url),
+      // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+    },
+    quality: playlistName(engine.levels[engine.manualLevel]?.url[0]),
+  };
 }
 
 /**
@@ -298,6 +368,7 @@ function PlayerControls({
   previous,
   next,
   renditionUrlsById,
+  onCast,
   onClose,
 }: {
   title: string;
@@ -305,6 +376,8 @@ function PlayerControls({
   previous?: PlaybackMove;
   next?: PlaybackMove;
   renditionUrlsById: ReadonlyMap<string, string>;
+  /** Casts to a TV, or null where this browser can't */
+  onCast: (() => void) | null;
   onClose: () => void;
 }) {
   return (
@@ -316,7 +389,7 @@ function PlayerControls({
           onClose={onClose}
           className="group-data-visible/controls:pointer-events-auto"
         >
-          <PlayerTopBarActions renditionUrlsById={renditionUrlsById} />
+          <PlayerTopBarActions renditionUrlsById={renditionUrlsById} onCast={onCast} />
         </PlayerHeader>
 
         <div className="pointer-events-none flex items-center justify-center">
@@ -516,6 +589,29 @@ function PlayingElsewhere() {
           <Link to="/" replace className={buttonVariants()}>
             {t($ => $.core.player.backHome)}
           </Link>
+        </EmptyContent>
+      </Empty>
+    </div>
+  );
+}
+
+/** The cover of the paused video while the TV takes over, in place of the controls. */
+function CastConnecting({label, onCancel}: {label: string; onCancel: () => void}) {
+  const {t} = useTranslation('core');
+
+  return (
+    <div role="status" className="absolute inset-0 z-50 grid place-items-center bg-scrim px-page">
+      <Empty className="max-w-panel flex-none border-0 bg-transparent">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <icons.LoaderCircleIcon className="motion-safe:animate-spin" />
+          </EmptyMedia>
+          <EmptyTitle>{label}</EmptyTitle>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button variant="secondary" onClick={onCancel}>
+            {t($ => $.core.controls.cancel)}
+          </Button>
         </EmptyContent>
       </Empty>
     </div>

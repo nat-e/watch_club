@@ -10,6 +10,7 @@ import * as icons from 'lucide-react';
 import {type ReactNode, useEffect} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
+import {TvBar} from '@/components/playback-sessions/tv-bar';
 import {Avatar, AvatarFallback} from '@/components/ui/avatar';
 import {Badge} from '@/components/ui/badge';
 import {
@@ -38,8 +39,8 @@ import {
 
 /**
  * The frame of the pages for signed-in Users: a sidebar with the navigation and their menu, beside
- * the page. On phones, the sidebar slides in from each page's bar. Its route must send visitors to
- * sign in, with `requireSignIn`.
+ * the page, over the TV bar while they're on a TV. On phones, the sidebar slides in from each page's
+ * bar. Its route must send visitors to sign in, with `requireSignIn`.
  */
 export function AppShell({children}: {children: ReactNode}) {
   const {data: user} = useSuspenseQuery(currentUserQuery);
@@ -60,7 +61,10 @@ export function AppShell({children}: {children: ReactNode}) {
   return (
     <SidebarProvider open>
       <AppSidebar user={user} />
-      <SidebarInset>{children}</SidebarInset>
+      <SidebarInset>
+        {children}
+        <TvBar />
+      </SidebarInset>
     </SidebarProvider>
   );
 }
