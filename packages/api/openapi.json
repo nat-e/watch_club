@@ -16592,6 +16592,7 @@
             "description": "What to play: first when the TV connects, then each time it changes. The TV loads it again\nfor another `media_file_id`, or another `quality`, then from where it is. Otherwise, it only\nswitches to its tracks",
             "required": [
               "stream_url",
+              "locale",
               "playback",
               "kind"
             ],
@@ -16601,6 +16602,10 @@
                 "enum": [
                   "state"
                 ]
+              },
+              "locale": {
+                "$ref": "#/components/schemas/Locale",
+                "description": "The language its titles are in, which the TV names the Parts without a name in"
               },
               "playback": {
                 "$ref": "#/components/schemas/TvPlayback"

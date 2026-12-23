@@ -21,6 +21,7 @@ use crate::{
     changes::{Audience, Change},
     domain::{
         accounts::{
+            preferences::Locale,
             sessions::{self, SessionId},
             users::{CurrentUser, UserId},
         },
@@ -139,6 +140,11 @@ impl TvConnection {
     /// Returns the sign-in the TV acts for, which its streams need a token of.
     pub const fn session_id(&self) -> SessionId {
         self.session_id
+    }
+
+    /// Returns the language of what it tells the TV: the Locale of the User who cast.
+    pub const fn locale(&self) -> Locale {
+        self.user.preferences.locale
     }
 
     /// Waits for what to tell the TV: first what it plays, at once. Returns None when nothing more

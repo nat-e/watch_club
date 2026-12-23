@@ -94,6 +94,7 @@ async fn plays_what_it_is_told_and_reports_it(db: PgPool) {
     let mut tv = casting.connect_tv().await;
     let state = tv.next_message().await.unwrap();
     assert_eq!(state["kind"], "state");
+    assert_eq!(state["locale"], "en-US");
     assert_eq!(
         state["playback"]["media_file_id"],
         casting.media_file_ids[0]

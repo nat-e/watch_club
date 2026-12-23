@@ -24,7 +24,7 @@ use utoipa_axum::router::OpenApiRouter;
 use crate::{
     AppContext, auth,
     domain::{
-        accounts::sessions::SessionId,
+        accounts::{preferences::Locale, sessions::SessionId},
         playback_sessions::{OpenTvError, TvConnection, TvMessage, TvPlayback, TvReport, TvTicket},
     },
     observability,
@@ -127,7 +127,7 @@ async fn exchange_messages(
                 let Some(message) = message? else {
                     return Ok(());
                 };
-                TvMessageBody::new(message, encryption_key, tv.session_id())
+                TvMessageBody::new(message, encryption_key, &tv)
             }
             _ = pings.tick() => TvMessageBody::Ping,
         };
@@ -187,6 +187,8 @@ enum TvMessageBody {
     State {
         /// Its master playlist, with a token that changes in each message
         stream_url: String,
+        /// The language its titles are in, which the TV names the Parts without a name in
+        locale: Locale,
         playback: Box<TvPlayback>,
     },
     Play,
@@ -204,11 +206,12 @@ enum TvMessageBody {
 
 impl TvMessageBody {
     /// Returns the message as the TV gets it: what it plays comes with its URL, whose token is of
-    /// the sign-in that cast.
-    fn new(message: TvMessage, encryption_key: &EncryptionKey, session_id: SessionId) -> Self {
+    /// the sign-in that cast, and with the User's Locale.
+    fn new(message: TvMessage, encryption_key: &EncryptionKey, tv: &TvConnection) -> Self {
         match message {
             TvMessage::State(playback) => Self::State {
-                stream_url: tv_stream_url(&playback, encryption_key, session_id),
+                stream_url: tv_stream_url(&playback, encryption_key, tv.session_id()),
+                locale: tv.locale(),
                 playback,
             },
             TvMessage::Play => Self::Play,
