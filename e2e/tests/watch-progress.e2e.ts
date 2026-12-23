@@ -51,8 +51,8 @@ test('Resume plays an Episode from where the User stopped, and saves how far the
     platform === 'web' ? screen.getByRole('link', 'Resume S01E05') : button('Resume S01E05');
   await resume.tap();
 
-  // It would save about 10 seconds if it played from the beginning
-  await expect.poll(episode.resumeSeconds, {timeout: 60_000}).toBeGreaterThan(65);
+  // They stopped at 25%. It would save about 4% if it played from the beginning
+  await expect.poll(episode.watchedPercent, {timeout: 60_000}).toBeGreaterThan(27);
 });
 
 test('Home shows what to continue as another device plays it, until the User hides it', async ({
