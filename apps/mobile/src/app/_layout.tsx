@@ -2,7 +2,13 @@ import '../global.css';
 import * as sentry from '@sentry/react-native';
 import {focusManager, QueryClientProvider} from '@tanstack/react-query';
 import {createQueryClient} from '@watchclub/core/query-client';
-import {DarkTheme, Stack, type Theme, ThemeProvider} from 'expo-router';
+import {
+  DarkTheme,
+  type NativeStackNavigationOptions,
+  Stack,
+  type Theme,
+  ThemeProvider,
+} from 'expo-router';
 import * as splashScreen from 'expo-splash-screen';
 import {StatusBar} from 'expo-status-bar';
 import {useEffect, useMemo} from 'react';
@@ -36,6 +42,13 @@ focusManager.setEventListener(setFocused => {
     subscription.remove();
   };
 });
+
+/** The options of the screens that open as a sheet, under a header that they title. */
+const SHEET_OPTIONS: NativeStackNavigationOptions = {
+  headerShown: true,
+  title: '',
+  presentation: 'modal',
+};
 
 export default sentry.wrap(RootLayout);
 
@@ -77,6 +90,8 @@ function Screens() {
         <Stack.Protected guard={user !== null}>
           <Stack.Screen name="(signed-in)" />
           <Stack.Screen name="watch/[mediaId]" />
+          {/* Not in the Browse tab, whose sheets iOS keeps over the Player and over Home */}
+          <Stack.Screen name="episodes/[contentId]" options={SHEET_OPTIONS} />
         </Stack.Protected>
       </Stack>
     </ThemeProvider>
