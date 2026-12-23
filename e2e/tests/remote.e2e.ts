@@ -43,17 +43,20 @@ test('Play plays on the TV that the User is on, and opens the Remote', async ({
   button,
   castToTv,
   openContent,
-  platform,
+  playVersion,
   screen,
 }) => {
   await castToTv(CAST);
   await openContent({title: 'BBS: The Documentary', contentType: 'TV show', year: 2005});
 
-  const label = /S01E\d+ on TV$/;
-  const play = platform === 'web' ? screen.getByRole('link', label) : button(label);
+  const play = button(/S01E\d+ on TV$/);
   await play.tap();
+  await playVersion();
   await expect(screen.getByRole('button', /^Stop casting/)).toBeVisible();
 
-  await screen.getByLabel('Close the Remote').first().tap();
-  await expect(play).toBeVisible();
+  // A tap misses the button while the sheet still slides in on an iPhone
+  await expect(async () => {
+    await screen.getByLabel('Close the Remote').first().tap();
+    await expect(play).toBeVisible();
+  }).toPass();
 });

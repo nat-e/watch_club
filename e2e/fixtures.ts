@@ -63,6 +63,13 @@ interface AppFixtures {
    * title on mobile.
    */
   screenTitle: (title: string) => Locator;
+  /** Returns a Version in the pop-up that Play opens, by its Definition, such as `720p`. */
+  version: (definition: string, options?: {checked: boolean}) => Locator;
+  /**
+   * Plays a Version from the pop-up that Play opens: the one with this Definition, or else the one it
+   * suggests.
+   */
+  playVersion: (definition?: string) => Promise<void>;
   /** Casts an Episode to a TV from another of the User's devices. The TV leaves when the test ends. */
   castToTv: (cast: TvCast) => Promise<void>;
   /** Opens the app signed in as the Instance Administrator, on Home. */
@@ -193,6 +200,23 @@ export const test = base.extend<AppFixtures, WorkerFixtures, typeof config>({
         case 'android':
           return screen.getByText(title).first();
       }
+    });
+  },
+
+  version: async ({screen}, use) => {
+    await use((definition, options) =>
+      screen.getByRole('radio', new RegExp(`^${definition}\\b`), options),
+    );
+  },
+
+  playVersion: async ({button, screen, version}, use) => {
+    await use(async definition => {
+      await screen.getByRole('radio').first().waitFor();
+      if (definition !== undefined) {
+        await version(definition).tap();
+        await version(definition, {checked: true}).waitFor();
+      }
+      await button(/^Play( on TV)?$/).tap();
     });
   },
 

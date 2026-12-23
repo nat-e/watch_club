@@ -22,9 +22,7 @@ test('Play waits for a missing Episode, until the TV Show is marked as watched',
   await screen.getByRole('button', 'Mark as watched').tap();
   await expect(screen.getByRole('button', 'Watched')).toBeVisible();
   // After the last Episode, Play starts over
-  await expect(
-    platform === 'web' ? screen.getByRole('link', 'Play S01E01') : button('Play S01E01'),
-  ).toBeVisible();
+  await expect(button('Play S01E01')).toBeVisible();
 
   // Every Episode is, then the TV Show isn't once one of them isn't
   await screen.getByRole('button', 'Episodes').tap();
@@ -40,16 +38,14 @@ test('Resume plays an Episode from where the User stopped, and saves how far the
   signedIn: _,
   button,
   openContent,
-  platform,
-  screen,
+  playVersion,
 }) => {
   // Its video lasts 4 minutes
   const episode = await stopInEpisode(TV_SHOW_TMDB_ID, /* episodeNumber= */ 5, /* seconds= */ 60);
 
   await openContent({title: 'BBS: The Documentary', contentType: 'TV show', year: 2005});
-  const resume =
-    platform === 'web' ? screen.getByRole('link', 'Resume S01E05') : button('Resume S01E05');
-  await resume.tap();
+  await button('Resume S01E05').tap();
+  await playVersion();
 
   // They stopped at 25%. It would save about 4% if it played from the beginning
   await expect.poll(episode.watchedPercent, {timeout: 60_000}).toBeGreaterThan(27);
@@ -58,11 +54,9 @@ test('Resume plays an Episode from where the User stopped, and saves how far the
 test('Home shows what to continue as another device plays it, until the User hides it', async ({
   signedIn: _,
   button,
-  platform,
   screen,
 }) => {
-  const resume =
-    platform === 'web' ? screen.getByRole('link', 'Resume S01E05') : button('Resume S01E05');
+  const resume = button('Resume S01E05');
 
   // The API stands for the other device, and Home is already open: nothing reloads it
   await stopInEpisode(TV_SHOW_TMDB_ID, /* episodeNumber= */ 5, /* seconds= */ 60);

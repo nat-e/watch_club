@@ -63,11 +63,7 @@ export async function stopInEpisode(
   const notWatched = {is_watched: false, scope: {kind: 'all'}};
   await call('PUT', `/api/contents/${tvShowId}/watched`, notWatched, token);
 
-  const {screenId, mediaFileId} = await playInNewPlayer(episodeId, token);
-  // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
-  const position = {screen_id: screenId, media_file_id: mediaFileId, position_seconds: seconds};
-  // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
-  await call('PUT', '/api/me/playback-session/position', position, token);
+  await stopAt(await suggestedVersion(episodeId, token), seconds, token);
 
   return {
     watchedPercent: async () => {
@@ -82,13 +78,45 @@ export async function stopInEpisode(
 }
 
 /**
+ * Makes one Episode of season 1 the only one the Instance Administrator watched of the TV Show with
+ * this TMDB ID, as they played this file of it to its end.
+ */
+export async function finishEpisode(
+  tvShowTmdbId: string,
+  episodeNumber: number,
+  fileName: string,
+): Promise<void> {
+  const token = await signInAdmin();
+  const {tvShowId, episodeId} = await findEpisode(tvShowTmdbId, episodeNumber, token);
+  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+  const notWatched = {is_watched: false, scope: {kind: 'all'}};
+  await call('PUT', `/api/contents/${tvShowId}/watched`, notWatched, token);
+
+  const version = (await listVersions(episodeId, token)).find(each => each.fileName === fileName);
+  if (version === undefined) {
+    throw new Error(`Episode ${episodeNumber} has no file ${fileName}`);
+  }
+  await stopAt(version, /* seconds= */ 86_400, token);
+}
+
+/**
+ * Returns the name of the file that Play suggests to the Instance Administrator, for an Episode of
+ * season 1 of the TV Show with this TMDB ID: the one they last played, once they played one.
+ */
+export async function suggestedFile(tvShowTmdbId: string, episodeNumber: number): Promise<string> {
+  const token = await signInAdmin();
+  const {episodeId} = await findEpisode(tvShowTmdbId, episodeNumber, token);
+  return (await suggestedVersion(episodeId, token)).fileName;
+}
+
+/**
  * Plays an Episode of season 1 of the TV Show with this TMDB ID as the Instance Administrator, on
  * another of their devices.
  */
 export async function playElsewhere(tvShowTmdbId: string, episodeNumber: number): Promise<void> {
   const token = await signInAdmin();
   const {episodeId} = await findEpisode(tvShowTmdbId, episodeNumber, token);
-  await playInNewPlayer(episodeId, token);
+  await playInNewPlayer(await suggestedVersion(episodeId, token), token);
 }
 
 /**
@@ -102,14 +130,14 @@ export async function prepareCast(
 ): Promise<string> {
   const token = await signInAdmin();
   const {episodeId} = await findEpisode(tvShowTmdbId, episodeNumber, token);
-  const {screenId, mediaFileId} = await playInNewPlayer(episodeId, token);
+  const version = await suggestedVersion(episodeId, token);
+  const screenId = await playInNewPlayer(version, token);
 
   // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
   const shown = {
     screen_id: screenId,
     tv_name: tvName,
-    media_id: episodeId,
-    media_file_id: mediaFileId,
+    media_file_id: version.mediaFileId,
     position_seconds: 0,
     is_paused: false,
     tracks: null,
@@ -119,26 +147,60 @@ export async function prepareCast(
   return tokenOf(await call('POST', '/api/me/playback-session/cast', shown, token));
 }
 
-/** Plays a Media as a Player that just opened, and returns its ID and the first file it plays. */
-async function playInNewPlayer(
-  mediaId: string,
-  token: string,
-): Promise<{screenId: string; mediaFileId: string}> {
+/** A Version of a Media. */
+interface Version {
+  mediaFileId: string;
+  fileName: string;
+}
+
+/** Plays a Version up to this second, or to its end, as a Player that just opened. */
+async function stopAt(version: Version, seconds: number, token: string): Promise<void> {
+  const screenId = await playInNewPlayer(version, token);
+  const position = {
+    // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+    screen_id: screenId,
+    media_file_id: version.mediaFileId,
+    position_seconds: seconds,
+    // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+  };
+  await call('PUT', '/api/me/playback-session/position', position, token);
+}
+
+/** Plays a Media File as a Player that just opened, and returns the Player's ID. */
+async function playInNewPlayer({mediaFileId}: Version, token: string): Promise<string> {
   const screenId = randomUUID();
   // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-  const mediaToPlay = {screen_id: screenId, media_id: mediaId};
-  const played = await call('PUT', '/api/me/playback-session', mediaToPlay, token);
+  const toPlay = {screen_id: screenId, media_file_id: mediaFileId};
+  await call('PUT', '/api/me/playback-session', toPlay, token);
+  return screenId;
+}
 
-  const playback = hasProperty(played, 'playback') ? played.playback : undefined;
-  const files: unknown[] =
-    hasProperty(playback, 'media_files') && Array.isArray(playback.media_files)
-      ? playback.media_files
-      : [];
-  const file = files[0];
-  if (!hasProperty(file, 'media_file_id') || typeof file.media_file_id !== 'string') {
-    throw new Error('the API answered without a file to play');
+/** Returns the Version of the Media that Play suggests. */
+async function suggestedVersion(mediaId: string, token: string): Promise<Version> {
+  const [suggested] = await listVersions(mediaId, token);
+  if (suggested === undefined) {
+    throw new Error('the API answered without a Version');
   }
-  return {screenId, mediaFileId: file.media_file_id};
+  return suggested;
+}
+
+/** Returns the Versions of the Media, the suggested one first. */
+async function listVersions(mediaId: string, token: string): Promise<Version[]> {
+  const versions = await call('GET', `/api/media/${mediaId}/versions`, undefined, token);
+  if (!Array.isArray(versions)) {
+    throw new Error("the API answered without the Media's Versions");
+  }
+  return versions.map((version: unknown) => {
+    if (
+      !hasProperty(version, 'media_file_id') ||
+      typeof version.media_file_id !== 'string' ||
+      !hasProperty(version, 'file_name') ||
+      typeof version.file_name !== 'string'
+    ) {
+      throw new Error('the API answered without the file of a Version');
+    }
+    return {mediaFileId: version.media_file_id, fileName: version.file_name};
+  });
 }
 
 /** Finds an Episode of season 1 of the TV Show with this TMDB ID. */

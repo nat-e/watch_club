@@ -8,8 +8,10 @@ const TV_SHOW_TMDB_ID = '84836';
 test('The Remote controls the TV that the User casts to', async ({
   signedIn: _,
   browser,
+  button,
   openContent,
   openSection,
+  playVersion,
   screen,
   screenTitle,
 }) => {
@@ -24,7 +26,11 @@ test('The Remote controls the TV that the User casts to', async ({
   // The web app only casts from Chrome, which the tests' browser doesn't say it is
   await browser.addInitScript('window.chrome ??= {};');
   await browser.reload();
-  await screen.getByRole('link', 'Resume S01E05').tap();
+  await button('Resume S01E05').tap();
+  await playVersion();
+  // The TV goes on as the Player is, which is paused until its video loads
+  const isPlaying = () => browser.evaluate(() => document.querySelector('video')?.paused === false);
+  await expect.poll(isPlaying, {timeout: 30_000}).toBe(true);
 
   // The emulator opens the TV in a window, which plays WatchClub's receiver page
   await screen.getByRole('button', 'Play on a TV').tap();
