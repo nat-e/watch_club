@@ -3,7 +3,7 @@
  * can resume it, on any device. The Player tells it what its video does, and it decides what to
  * save.
  */
-import {type PlayerPosition, recordPosition} from '@watchclub/api';
+import {hasCode, type PlayerPosition, recordPosition} from '@watchclub/api';
 
 /** The seconds the video moves between two reports: at most what a crash loses. */
 const REPORT_EVERY_SECONDS = 10;
@@ -30,12 +30,14 @@ interface ReportedVideo {
   startAt: number;
 }
 
-/** Returns the reporter of the video of a Media File. */
-export function createPositionReporter({
-  screenId,
-  mediaFileId,
-  startAt,
-}: ReportedVideo): PositionReporter {
+/**
+ * Returns the reporter of the video of a Media File. It calls `onPlayingElsewhere` when the API
+ * refuses a report because the User plays in another Player.
+ */
+export function createPositionReporter(
+  {screenId, mediaFileId, startAt}: ReportedVideo,
+  onPlayingElsewhere: () => void,
+): PositionReporter {
   let position = startAt;
   let reportedPosition = startAt;
   let sending: Promise<void> | null = null;
@@ -58,12 +60,15 @@ export function createPositionReporter({
         position_seconds: position,
         // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
       };
-      // Resolves when it fails too: a failure stays silent, as the next report replaces it
-      await recordPosition({
+      // Resolves when it fails too: other failures stay silent, as the next report replaces it
+      const {error} = await recordPosition({
         body,
         // Lets the last report finish once the tab is closed
         keepalive: true,
       });
+      if (hasCode(error, 'playing_elsewhere')) {
+        onPlayingElsewhere();
+      }
     } while (hasMovedBy(MIN_MOVE_SECONDS));
     sending = null;
   }

@@ -5,7 +5,7 @@
 import type {QueryClient, QueryKey} from '@tanstack/react-query';
 import type {Change} from '@watchclub/api';
 import {EventSource, type FetchLike} from 'eventsource';
-import {queryKeysShowingPlaybackSession} from './playback/playback-session';
+import {queryKeysShowingPlaybackSession} from './playback-sessions/playback-session';
 import {queryKeysShowingAvailability} from './requests/requests';
 import {queryKeysShowingWatchProgress} from './watch-progress/watch-progress';
 

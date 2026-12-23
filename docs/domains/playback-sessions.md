@@ -4,7 +4,7 @@ Playback Sessions says what each User is watching now, on one Screen at a time. 
 
 ## Play on another device
 
-Each Player makes up its own ID when it opens, and keeps it until it closes, whichever Media it moves to. It plays once for each Media, and never by itself again: a laptop that wakes up doesn't take the session back from the phone. A Player hears over the [changes stream](../data-loading.md#the-changes-stream) that the session moved, then reads which Screen has it. Until it hears, the server refuses the positions it reports, so they can't replace those of the new Screen.
+Each Player makes up its own ID when it opens, and keeps it until it closes, whichever Media it moves to. It plays once for each Media, and never by itself again: a laptop that wakes up doesn't take the session back from the phone. A Player hears over the [changes stream](../data-loading.md#the-changes-stream) that the session moved, then reads which Screen has it. Until it stops, the server refuses the positions it reports, so they can't replace those of the new Screen. A refusal also makes it read the session, in case the stream is down.
 
 ```mermaid
 sequenceDiagram

@@ -13,8 +13,12 @@ let received: number[];
 /** Answers a report. Tests replace it to fail, or to take their time */
 let answer: () => Promise<Response>;
 
+/** Hears that the User plays in another Player */
+const handlePlayingElsewhere = vi.fn<() => void>();
+
 beforeEach(() => {
   received = [];
+  handlePlayingElsewhere.mockClear();
   answer = async () => new Response(null, {status: 204});
   vi.stubGlobal('fetch', async (request: Request) => {
     const body: PlayerPosition = await request.json();
@@ -29,7 +33,10 @@ afterEach(() => {
 
 /** Returns the reporter of a video that starts at this second. */
 function reporterFrom(startAt: number): PositionReporter {
-  return createPositionReporter({screenId: 'screen', mediaFileId: 'file', startAt});
+  return createPositionReporter(
+    {screenId: 'screen', mediaFileId: 'file', startAt},
+    handlePlayingElsewhere,
+  );
 }
 
 describe('createPositionReporter', () => {
@@ -104,5 +111,17 @@ describe('createPositionReporter', () => {
     await reporter.savePosition();
 
     expect(received).toEqual([10, 20]);
+    expect(handlePlayingElsewhere).not.toHaveBeenCalled();
+  });
+
+  it('says when the API refuses a report as the User plays elsewhere', async () => {
+    const reporter = reporterFrom(0);
+
+    answer = async () =>
+      Response.json({code: 'playing_elsewhere', message: 'Playing elsewhere'}, {status: 409});
+    reporter.handleTimeUpdate(10);
+    await reporter.savePosition();
+
+    expect(handlePlayingElsewhere).toHaveBeenCalledOnce();
   });
 });

@@ -14,9 +14,9 @@ import {
 import {useCallback, useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {episodeCode} from '../contents/media';
+import {reloadPlaybackSession, usePlayMedia} from '../playback-sessions/playback-session';
 import {createPositionReporter} from '../watch-progress/position-reporter';
 import {reloadWatchProgress} from '../watch-progress/watch-progress';
-import {usePlayMedia} from './playback-session';
 
 /**
  * Returns the URL a player streams the Media File from: the API's, as the mobile app's player
@@ -328,7 +328,11 @@ export function useStreamPlayback({
   const {t} = useTranslation('core');
   const queryClient = useQueryClient();
   // It holds the video's position, which changes too often to draw
-  const [reporter] = useState(() => createPositionReporter({screenId, mediaFileId, startAt}));
+  const [reporter] = useState(() =>
+    createPositionReporter({screenId, mediaFileId, startAt}, () => {
+      void reloadPlaybackSession(queryClient);
+    }),
+  );
   const [playing, setPlaying] = useState({reloadCount: 0, startAt, hasFailed: false});
 
   const handleError = useCallback(() => {
