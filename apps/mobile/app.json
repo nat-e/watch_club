@@ -34,6 +34,30 @@
           "fonts": ["./assets/fonts/Oxanium-SemiBold.ttf"]
         }
       ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "We use your photos to let you choose a profile picture.",
+          "cameraPermission": false,
+          "microphonePermission": false,
+          "colors": {
+            "cropToolbarColor": "#120e1b",
+            "cropToolbarIconColor": "#e8e1fc",
+            "cropToolbarActionTextColor": "#ff79c6",
+            "cropBackButtonIconColor": "#e8e1fc",
+            "cropBackgroundColor": "#120e1b"
+          },
+          "dark": {
+            "colors": {
+              "cropToolbarColor": "#120e1b",
+              "cropToolbarIconColor": "#e8e1fc",
+              "cropToolbarActionTextColor": "#ff79c6",
+              "cropBackButtonIconColor": "#e8e1fc",
+              "cropBackgroundColor": "#120e1b"
+            }
+          }
+        }
+      ],
       "@sentry/react-native/expo",
       [
         "expo-build-properties",

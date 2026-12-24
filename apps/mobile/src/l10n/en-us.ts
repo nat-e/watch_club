@@ -24,6 +24,8 @@ export default {
     tryAgain: 'Try again',
   },
   you: {
+    photosRefused:
+      "We can't open your photos. Allow WatchClub to use them in your phone's settings.",
     title: 'You',
   },
 } as const;
