@@ -1,9 +1,16 @@
 /**
  * The Users of the Instance, which only the Instance Administrator lists and deletes, and whose
- * Password Reset Links they create.
+ * Password Reset Links they create, and the name that every User sees them by.
  */
 import {mutationOptions, queryOptions} from '@tanstack/react-query';
-import {createPasswordResetLink, deleteUser, listUsersOptions, type UserId} from '@watchclub/api';
+import {
+  createPasswordResetLink,
+  deleteUser,
+  listUsersOptions,
+  type UserId,
+  type UserSummary,
+} from '@watchclub/api';
+import {useTranslation} from 'react-i18next';
 
 /** The query of every User, the first to join first. */
 export const usersQuery = queryOptions(listUsersOptions());
@@ -36,3 +43,9 @@ export const createPasswordResetLinkMutation = mutationOptions({
     return data.token;
   },
 });
+
+/** Returns the name of a User, or "Deleted user" once they're deleted. */
+export function useUserName(): (user: UserSummary | null) => string {
+  const {t} = useTranslation('core');
+  return user => user?.username ?? t($ => $.core.conversations.deletedUser);
+}

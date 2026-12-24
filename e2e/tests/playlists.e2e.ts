@@ -21,7 +21,8 @@ test("creating a Playlist from a Movie's page adds the Movie to it", async ({
   // Add to playlist is a dialog on web and a sheet on mobile. The mobile card's name goes on with a
   // hint while no Playlist holds the Movie
   const addToPlaylist = screen.getByRole('button', /^Add to playlist\b/);
-  await screen.scrollUntilVisible(addToPlaylist);
+  // To the bottom: scrolling only until it's visible could stop with it under the tab bar
+  await screen.scrollTo('bottom');
   await addToPlaylist.tap();
   await screenTitle('Add Big Buck Bunny to a playlist').waitFor();
   await fill('New playlist', playlistName);

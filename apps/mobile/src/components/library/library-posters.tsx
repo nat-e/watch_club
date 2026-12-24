@@ -12,7 +12,6 @@ import {
   useNotWatchedLabel,
 } from '@watchclub/core/library/browse';
 import {useWatchBadge, type WatchBadge} from '@watchclub/core/watch-progress/watch-progress';
-import {SymbolView} from 'expo-symbols';
 import {useTranslation} from 'react-i18next';
 import {
   ActivityIndicator,
@@ -22,11 +21,11 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import {useCSSVariable} from 'uniwind';
 import {Chip} from '@/components/chip';
 import {ChoiceChips} from '@/components/choice-chips';
 import {openContentScreen} from '@/components/contents/content-screen';
 import {Poster, PosterOverlay} from '@/components/contents/poster';
+import {WatchBadgeSymbol} from '@/components/contents/watch-badge-symbol';
 import {Message} from '@/components/message';
 import {PlayOrRequestCircle} from '@/components/requests/play-or-request-button';
 import {useAnnouncement} from '@/components/text';
@@ -171,7 +170,7 @@ function PosterTile({content, width}: {content: LibraryContent; width: number}) 
       <PosterOverlay>
         <PlayOrRequestCircle content={content} />
       </PosterOverlay>
-      {watchBadge && <WatchBadgeSymbol badge={watchBadge} />}
+      {watchBadge && <PosterWatchBadge badge={watchBadge} />}
       <Text className="text-xs text-muted-foreground" numberOfLines={1}>
         {content.title}
       </Text>
@@ -183,8 +182,7 @@ function PosterTile({content, width}: {content: LibraryContent; width: number}) 
  * A check over the poster of a Content the User watched, or a half circle on one in progress. The
  * poster reads its label, and takes its taps.
  */
-function WatchBadgeSymbol({badge}: {badge: WatchBadge}) {
-  const [success, primary] = useCSSVariable(['--color-success', '--color-primary']);
+function PosterWatchBadge({badge}: {badge: WatchBadge}) {
   return (
     <View
       pointerEvents="none"
@@ -192,15 +190,7 @@ function WatchBadgeSymbol({badge}: {badge: WatchBadge}) {
       importantForAccessibility="no-hide-descendants"
       className="absolute top-1.5 right-1.5 size-6 items-center justify-center rounded-full bg-black/80"
     >
-      <SymbolView
-        name={
-          badge.isWatched
-            ? {ios: 'checkmark', android: 'check'}
-            : {ios: 'circle.lefthalf.filled', android: 'contrast'}
-        }
-        tintColor={String(badge.isWatched ? success : primary)}
-        size={14}
-      />
+      <WatchBadgeSymbol isWatched={badge.isWatched} size={14} />
     </View>
   );
 }

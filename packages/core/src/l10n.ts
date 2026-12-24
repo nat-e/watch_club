@@ -99,6 +99,14 @@ export function formatRelativeTime(time: string, language: string, now = Date.no
   return format.format(Math.round(seconds / length), unit);
 }
 
+/**
+ * Returns how long ago a past moment was, as `formatRelativeTime` does. One ahead of the device's
+ * clock, which can be behind the server's, was now.
+ */
+export function formatTimeAgo(time: string, language: string, now = Date.now()): string {
+  return formatRelativeTime(time, language, Math.max(now, Date.parse(time)));
+}
+
 /** A language, as the apps show it: its name and a flag. */
 export interface LanguageLabel {
   /** Its name in the app's language, such as "French" or "Canadian French" */

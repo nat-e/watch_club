@@ -16,7 +16,7 @@ import {contentQuery, releaseText} from '../contents/content';
 import {episodeCode} from '../contents/episode-code';
 import {groupMedia, type MediaGroup, mediaQuery} from '../contents/media';
 import {type Search, useSearch, useTypedQuery} from '../contents/search';
-import {formatRelativeTime, type LanguageLabel, languageLabel} from '../l10n';
+import {formatTimeAgo, type LanguageLabel, languageLabel} from '../l10n';
 import {sourcesQuery} from '../sources/sources';
 import {reloadLibrary} from './browse';
 import {definitionName, eachLanguageOnce, formatSize} from './video-details';
@@ -256,7 +256,7 @@ export function mediaFileDetails(mediaFile: api.MediaFile, language: string): Me
     audioLanguages: eachLanguageOnce(audioTracks.map(track => track.language)),
     subtitleLanguages: eachLanguageOnce(subtitleTracks.map(track => track.language)),
     size: formatSize(mediaFile.size, language),
-    added: formatRelativeTime(mediaFile.added_at, language),
+    added: formatTimeAgo(mediaFile.added_at, language),
   };
 }
 

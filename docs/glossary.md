@@ -328,7 +328,7 @@ A **User** ends the **Playback Session** that plays on their **TV**.
 ### Terms
 
 **Watch Progress**:
-What a **User** watched of a **Media**: whether it's **Watched**, the position they stopped at, and the **Media File** they last played. Each **User** has their own, which nobody else sees.
+What a **User** watched of a **Media**: whether it's **Watched**, the position they stopped at, and the **Media File** they last played. Each **User** has their own. Others only see them as a **Watcher**.
 
 **Resume**:
 A **User** plays a **Media** from the position they stopped at.
@@ -348,6 +348,9 @@ The **Content** a **User** is in the middle of, the last watched first.
 **Hide from Continue Watching**:
 A **User** takes a **Content** out of their **Continue Watching** until they **Play** it again. It keeps its **Watch Progress**.
 
+**Watcher**:
+A **User** who watched a **Content**, or is watching it: they **Watched** one of its **Media**, or are at least 10% into one.
+
 ### Rules
 
 - **Mark as Watched** and **Mark as Not Watched** work on any **Content**, in the **Library** or not
@@ -361,6 +364,7 @@ A **User** takes a **Content** out of their **Continue Watching** until they **P
 - **Continue Watching** has the **Movies** and **Sports Events** that the **User** is at least 10% into, and the **TV Shows** in progress with a **TV Show Episode** **Watched** or at least 10% played. A **TV Show** they finished comes back while they're at least 10% into one of its **TV Show Episodes** again. It shows each **TV Show** once, with the **TV Show Episode** they watch next
 - A **Content** leaves **Continue Watching** 90 days after its **User** last played or marked it. It stays when what they watch next isn't in the **Library**, with **Play** disabled
 - **Hide from Continue Watching** lasts until the **Player** next saves a position in that **Content**. **Mark as Watched** and **Mark as Not Watched** don't bring it back
+- Every **User** sees the **Watchers** of every **Content** on its page, themselves included: whether each finished it, and when they last played or marked it, the last first
 
 ## Playlists
 

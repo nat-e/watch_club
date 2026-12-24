@@ -7,8 +7,8 @@ import {SymbolView} from 'expo-symbols';
 import {useTranslation} from 'react-i18next';
 import {Pressable, Text, View} from 'react-native';
 import {useCSSVariable} from 'uniwind';
+import {UserAvatars} from '@/components/accounts/user-avatar';
 import {Poster} from '@/components/contents/poster';
-import {UserAvatars} from '@/components/conversations/people';
 import {NewBadge} from '@/components/new-badge';
 
 /** The width of a Playlist's poster in a list, in points */

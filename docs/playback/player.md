@@ -19,6 +19,8 @@ The Player saves where the User is as they watch, and Play then shows as Resume:
 
 A bar shows how far they got on Home, on the Episodes and in Playlists.
 
+A Content's page shows every User who watched it, or is at least 10% into it, and whether they finished it.
+
 The position goes with the Media rather than its file, so it stays in another version, such as a better one that replaced the one they were watching.
 
 ## One screen at a time

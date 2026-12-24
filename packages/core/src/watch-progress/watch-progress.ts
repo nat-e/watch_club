@@ -1,7 +1,7 @@
 /**
  * Watch Progress: what the User watched, how far they got, marking a Content, a season or an Episode
- * as watched or not, and Continue Watching, as both apps show them. The Player saves how far they
- * got through `position-reporter.ts`.
+ * as watched or not, a Content's Watchers, and Continue Watching, as both apps show them. The Player
+ * saves how far they got through `position-reporter.ts`.
  */
 import {
   type Mutation,
@@ -15,11 +15,13 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import * as api from '@watchclub/api';
+import type {TFunction} from 'i18next';
 import {useTranslation} from 'react-i18next';
 import {currentUserQuery, useCurrentUser} from '../accounts/current-user';
 import {useFormatRuntime} from '../contents/content';
 import {isReleased, type MediaGroup, useEpisodeDetails} from '../contents/media';
 import {type PlayOffer, playStateQuery, usePlayOffer} from '../contents/play-state';
+import {formatTimeAgo} from '../l10n';
 
 /**
  * Returns the query of the User's progress in each Media of a Content they started, by Media ID,
@@ -30,17 +32,24 @@ export function mediaWatchProgressQuery(contentId: string) {
   return queryOptions(api.getWatchProgressByMediaOptions({path: {content_id: contentId}}));
 }
 
+/** Returns the query of a Content's Watchers, the last watched first. */
+export function watchersQuery(contentId: string) {
+  // biome-ignore lint/style/useNamingConvention: the API's path parameters are snake_case
+  return queryOptions(api.listWatchersOptions({path: {content_id: contentId}}));
+}
+
 /** The query of the User's Continue Watching, the last watched first. */
 export const continueWatchingQuery = queryOptions(api.listContinueWatchingOptions());
 
 /**
  * Returns the queries to reload once what the User watched of a Content changed: its play state,
- * its Episodes' progress, and Continue Watching.
+ * its Episodes' progress, its Watchers, and Continue Watching.
  */
 export function queryKeysShowingWatchProgress(contentId: string): QueryKey[] {
   return [
     playStateQuery(contentId).queryKey,
     mediaWatchProgressQuery(contentId).queryKey,
+    watchersQuery(contentId).queryKey,
     continueWatchingQuery.queryKey,
   ];
 }
@@ -134,6 +143,7 @@ export function useMarkContentWatched(
   content: WatchableContent,
   onFailed: (message: string) => void,
 ): MarkWatched {
+  const {t} = useTranslation('core');
   const {data: playState} = useQuery(playStateQuery(content.id));
   const {isWatched, toggle} = useWatchedToggle(content.id, {kind: 'all'}, onFailed, savingMarks => {
     const progress = playState?.watch_progress;
@@ -145,12 +155,11 @@ export function useMarkContentWatched(
     return lastMark?.is_watched ?? progress.status === 'watched';
   });
 
-  const watchedLabel = useWatchedLabel(content.content_type);
   const {markLabel, markAction, unmarkAction} = useMarkContentWords(content.content_type);
   return {
     isWatched,
     toggle,
-    label: isWatched ? watchedLabel : markLabel,
+    label: isWatched ? watchedLabel(content.content_type, t) : markLabel,
     actionLabel: isWatched ? unmarkAction : markAction,
   };
 }
@@ -317,9 +326,8 @@ function isInScope(episode: api.Media, scope: api.WatchedScope): boolean {
   }
 }
 
-/** Returns the label of a Content the User finished: "Watched", or "Read" for a Book. */
-function useWatchedLabel(contentType: api.ContentType): string {
-  const {t} = useTranslation('core');
+/** Returns the label of a Content that a User finished: "Watched", or "Read" for a Book. */
+function watchedLabel(contentType: api.ContentType, t: TFunction<'core'>): string {
   return contentType === 'book'
     ? t($ => $.core.watchProgress.read)
     : t($ => $.core.watchProgress.watched);
@@ -359,7 +367,7 @@ function useWatchedPercent(percent: number | null): WatchedPercent | null {
     : {percent, label: t($ => $.core.watchProgress.percentWatched, {percent})};
 }
 
-/** The badge on the poster of a Content the User watched, or is watching. */
+/** The badge of a Content that a User watched, or is watching, on its poster or on their avatar. */
 export interface WatchBadge {
   isWatched: boolean;
   /** "Watched", or "Read" for a Book, or "Watching" */
@@ -370,16 +378,91 @@ export interface WatchBadge {
 export function useWatchBadge(content: WatchableContent): WatchBadge | null {
   const {t} = useTranslation('core');
   const {data: playState} = useQuery(playStateQuery(content.id));
-  const watchedLabel = useWatchedLabel(content.content_type);
 
   switch (playState?.watch_progress.status) {
     case 'watched':
-      return {isWatched: true, label: watchedLabel};
+      return {isWatched: true, label: watchedLabel(content.content_type, t)};
     case 'in_progress':
       return {isWatched: false, label: t($ => $.core.watchProgress.watching)};
     case 'not_started':
     case undefined:
       return null;
+  }
+}
+
+/** A Watcher, as a Content's page shows them. */
+export interface WatcherCard {
+  user: api.UserSummary;
+  /** Their Username, or "You" */
+  name: string;
+  /** "Watched", "Read" or "Watching" */
+  badge: WatchBadge;
+  /** When they last watched it, such as "2 days ago" */
+  lastWatched: string;
+}
+
+/** A Content's Watchers, as its page shows them. */
+export interface WatchersOfContent {
+  /** "Who watched it", or "Who read it" for a Book */
+  heading: string;
+  /** The last watched first, or null until they load, or when that fails */
+  watchers: WatcherCard[] | null;
+  /** The text to show without any Watcher, such as "Nobody has watched it yet." */
+  emptyMessage: string;
+}
+
+/** Returns the Watchers of a Content, with their section's words. */
+export function useWatchers(content: WatchableContent): WatchersOfContent {
+  const {t, i18n} = useTranslation('core');
+  const {id: userId} = useCurrentUser();
+  const {data: watchers} = useQuery(watchersQuery(content.id));
+  return watchersOfContent(watchers ?? null, content.content_type, userId, {
+    t,
+    language: i18n.language,
+  });
+}
+
+/**
+ * Returns the Watchers of a Content of this type, or null without them, as its page shows them to the
+ * current User, whose ID is `userId`, in the language that `t` translates into.
+ */
+export function watchersOfContent(
+  watchers: readonly api.Watcher[] | null,
+  contentType: api.ContentType,
+  userId: api.UserId,
+  {t, language, now = Date.now()}: {t: TFunction<'core'>; language: string; now?: number},
+): WatchersOfContent {
+  const cards = watchers?.map<WatcherCard>(({user, is_watched, last_watched_at}) => ({
+    user,
+    name: user.id === userId ? t($ => $.core.watchProgress.you) : user.username,
+    badge: {
+      isWatched: is_watched,
+      label: is_watched ? watchedLabel(contentType, t) : t($ => $.core.watchProgress.watching),
+    },
+    lastWatched: formatTimeAgo(last_watched_at, language, now),
+  }));
+
+  return {
+    heading:
+      contentType === 'book'
+        ? t($ => $.core.watchProgress.whoReadIt)
+        : t($ => $.core.watchProgress.whoWatchedIt),
+    watchers: cards ?? null,
+    emptyMessage: nobodyWatchedItMessage(contentType, t),
+  };
+}
+
+/** Returns the message of a Content that nobody watched, which names its type in French. */
+function nobodyWatchedItMessage(contentType: api.ContentType, t: TFunction<'core'>): string {
+  switch (contentType) {
+    case 'movie':
+      return t($ => $.core.watchProgress.nobodyWatchedIt, {context: 'movie'});
+    case 'tv_show':
+      return t($ => $.core.watchProgress.nobodyWatchedIt, {context: 'tvShow'});
+    case 'sports_event':
+      return t($ => $.core.watchProgress.nobodyWatchedIt, {context: 'sportsEvent'});
+    case 'book':
+      return t($ => $.core.watchProgress.nobodyWatchedIt, {context: 'book'});
   }
 }
 

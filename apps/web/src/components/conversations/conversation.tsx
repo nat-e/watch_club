@@ -1,6 +1,7 @@
 import {Link} from '@tanstack/react-router';
 import type {Conversation} from '@watchclub/api';
 import {useCurrentUser} from '@watchclub/core/accounts/current-user';
+import {useUserName} from '@watchclub/core/accounts/users';
 import {
   MESSAGE_MAX_LENGTH,
   useConversation,
@@ -16,17 +17,17 @@ import {
   isGroup,
   useRecommendedBy,
   useRecommendedContentDetails,
-  useUserName,
 } from '@watchclub/core/conversations/words';
-import {formatRelativeTime} from '@watchclub/core/l10n';
+import {formatTimeAgo} from '@watchclub/core/l10n';
 import {cn} from 'cn';
 import {ArrowLeftIcon, SendHorizontalIcon} from 'lucide-react';
 import {Fragment, type RefObject, useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
+import {UserAvatar} from '@/components/accounts/user-avatar';
 import {contentLink} from '@/components/contents/content-page';
 import {Poster} from '@/components/contents/poster';
 import {SizedImage} from '@/components/contents/sized-image';
-import {RecommendedIt, UserAvatar} from '@/components/conversations/people';
+import {RecommendedIt} from '@/components/conversations/people';
 import {useAppForm} from '@/components/forms/form';
 import {PlayOrRequestButton} from '@/components/requests/play-or-request-button';
 import {SomethingWentWrong} from '@/components/something-went-wrong';
@@ -207,7 +208,7 @@ function Hero({
             recommender={recommendation.author}
           />
           <span className="ml-related inline-flex items-center gap-tight align-middle text-xs text-subtle-foreground">
-            {formatRelativeTime(recommendation.posted_at, i18n.language)}
+            {formatTimeAgo(recommendation.posted_at, i18n.language)}
             {thread.isRecommendationNew && (
               <Badge variant="highlight" size="sm">
                 {t($ => $.core.conversations.new)}

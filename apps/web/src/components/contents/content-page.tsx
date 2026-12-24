@@ -36,6 +36,7 @@ import {ScrollRow} from '@/components/scroll-row';
 import {Badge} from '@/components/ui/badge';
 import {Button, buttonVariants} from '@/components/ui/button';
 import {SidebarTrigger} from '@/components/ui/sidebar';
+import {WatchersSection} from '@/components/watch-progress/watchers-section';
 
 /** Returns the options of a link to the Content's page. */
 export function contentLink({content_type, external_id}: ExternalContentId) {
@@ -89,8 +90,8 @@ export function ContentPagePending() {
 
 /**
  * A Content's page: its header on its backdrop, under the bar, then the User's Conversations about
- * it, with Recommend, the User's Playlists that hold it, with Add to playlist, and its cast or
- * authors.
+ * it, with Recommend, its Watchers, the User's Playlists that hold it, with Add to playlist, and its
+ * cast or authors.
  */
 export function ContentPage({externalContentId}: {externalContentId: ExternalContentId}) {
   const {data: content} = useSuspenseQuery(contentQuery(externalContentId));
@@ -104,6 +105,7 @@ export function ContentPage({externalContentId}: {externalContentId: ExternalCon
       {/* One column, so a long line of text can't widen the page past the screen */}
       <div className="grid grid-cols-1 content-start gap-12 px-page pt-6 pb-page-y">
         <ConversationsSection content={content} />
+        <WatchersSection content={content} />
         <PlaylistsSection content={content} />
         <CreditedPeople content={content} />
       </div>

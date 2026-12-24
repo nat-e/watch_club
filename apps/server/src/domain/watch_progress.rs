@@ -1,4 +1,5 @@
-//! Watch Progress: what each User watched, where they stopped, and what they watch next.
+//! Watch Progress: what each User watched, where they stopped, what they watch next, and who watched
+//! a Content.
 //!
 //! It's saved per Media, so a Content's is worked out when it's read. A TV Show's then follows the
 //! Episodes that come out, without anything to update. What a User watches next only depends on
@@ -13,6 +14,7 @@ pub mod continue_watching;
 use std::{collections::HashMap, time::Duration};
 
 use anyhow::Context;
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use sqlx_otel::QueryAnnotateExt;
 use utoipa::ToSchema;
@@ -22,15 +24,14 @@ use crate::{
     changes::{Audience, Change},
     db::{Pool, Transaction},
     domain::{
-        accounts::users::UserId,
+        accounts::users::{UserId, UserSummary},
         contents::{ContentId, MediaId},
         library::media_files::MediaFileId,
     },
 };
 
-/// How far into a Media a User gets before Continue Watching counts it: under that, they only tried
-/// it
-const MIN_PERCENT_TO_CONTINUE: u8 = 10;
+/// How far into a Media a User gets before it counts: under that, they only tried it
+const MIN_PERCENT_TO_COUNT: u8 = 10;
 
 /// How far a User got in a Content.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
@@ -86,11 +87,22 @@ pub struct MediaWatchProgress {
     pub percent: Option<u8>,
 }
 
+/// A User who watched a Content, or is watching it, as every User sees them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub struct Watcher {
+    pub user: UserSummary,
+    /// Whether they finished it: for a TV Show, all its released Episodes
+    pub is_watched: bool,
+    /// When they last played or marked one of its Media
+    #[schema(value_type = String, format = DateTime)]
+    pub last_watched_at: Timestamp,
+}
+
 /// A User's progress in a Content, with what only Continue Watching needs, such as how far they are
 /// in the Media they watch next.
 struct ProgressWithNextMedia {
     progress: ContentWatchProgress,
-    /// Whether they watched one of its Media, or are at least `MIN_PERCENT_TO_CONTINUE` into one
+    /// Whether they watched one of its Media, or are at least `MIN_PERCENT_TO_COUNT` into one
     has_media_to_continue_from: bool,
     /// None without a position to resume from
     next_media_percent: Option<u8>,
@@ -272,7 +284,7 @@ async fn read_progress_with_next_media(
         "#,
         content_ids as &[ContentId],
         user_id as UserId,
-        i32::from(MIN_PERCENT_TO_CONTINUE),
+        i32::from(MIN_PERCENT_TO_COUNT),
     )
     .with_operation("SELECT", "watch_progress")
     .fetch_all(db)
@@ -346,6 +358,46 @@ pub async fn progress_by_media(
         Ok((row.media_id, progress))
     });
     progress_by_media.collect()
+}
+
+/// Returns the Content's Watchers, the last watched first: the Users who watched one of its Media, or
+/// are at least `MIN_PERCENT_TO_COUNT` into one. None when there's no such Content.
+#[tracing::instrument(skip_all, fields(content.id = %content_id))]
+pub async fn list_watchers(db: &Pool, content_id: ContentId) -> anyhow::Result<Vec<Watcher>> {
+    let rows = sqlx::query!(
+        r#"
+        WITH watchers AS (
+            SELECT w.user_id, max(w.last_watched_at) AS last_watched_at
+            FROM watch_progress w
+            JOIN media m ON m.id = w.media_id
+            WHERE m.content_id = $1
+                AND (w.is_watched OR w.position * 100 >= w.duration * $2::integer)
+            GROUP BY w.user_id
+        )
+        SELECT u.id, u.username, w.last_watched_at AS "last_watched_at!",
+            c.content_id IS NOT NULL AS "is_watched!"
+        FROM watchers w
+        JOIN users u ON u.id = w.user_id
+        LEFT JOIN watched_contents c ON c.user_id = u.id AND c.content_id = $1
+        ORDER BY w.last_watched_at DESC, u.username
+        "#,
+        content_id as ContentId,
+        i32::from(MIN_PERCENT_TO_COUNT),
+    )
+    .with_operation("SELECT", "watch_progress")
+    .fetch_all(db)
+    .await
+    .context("failed to list a Content's Watchers")?;
+
+    let watchers = rows.into_iter().map(|row| Watcher {
+        user: UserSummary {
+            id: row.id,
+            username: row.username,
+        },
+        is_watched: row.is_watched,
+        last_watched_at: row.last_watched_at.to_jiff(),
+    });
+    Ok(watchers.collect())
 }
 
 /// Returns where the User stopped in the last of these Media they played, among those with a
@@ -513,7 +565,7 @@ pub async fn record(
         &duration_seconds as &[Option<f64>],
         &resume_part_numbers as &[Option<i32>],
         &resume_seconds as &[Option<f64>],
-        i32::from(MIN_PERCENT_TO_CONTINUE),
+        i32::from(MIN_PERCENT_TO_COUNT),
     )
     .with_operation("INSERT", "watch_progress")
     .fetch_all(&context.db)
