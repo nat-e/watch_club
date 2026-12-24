@@ -133,6 +133,24 @@ async fn turns_a_photo_upright_and_drops_its_metadata(db: PgPool) {
 }
 
 #[database_test]
+async fn turns_a_webp_upright_and_keeps_its_color_profile(db: PgPool) {
+    let instance = Instance::new(&watch_club::db::instrument(db)).await;
+    let color_profile = images::color_profile(*b"RGB ");
+
+    let jpeg = instance
+        .picture_of(images::webp_to_turn_right(
+            &images::red_over_blue(),
+            color_profile.clone(),
+        ))
+        .await;
+
+    let picture = decode(&jpeg);
+    assert_color(&picture, (20, 128), images::BLUE);
+    assert_color(&picture, (235, 128), images::RED);
+    assert_eq!(color_profile_of(&jpeg), Some(color_profile));
+}
+
+#[database_test]
 async fn keeps_the_center_of_a_wide_image(db: PgPool) {
     let instance = Instance::new(&watch_club::db::instrument(db)).await;
 
@@ -258,6 +276,14 @@ async fn refuses_what_it_cannot_read_and_keeps_the_picture(db: PgPool) {
         (
             "an animated WebP with an oversized color profile",
             images::animated_webp_with_oversized_chunk(&small, *b"ICCP"),
+        ),
+        (
+            "an animated WebP with oversized EXIF metadata",
+            images::animated_webp_with_oversized_chunk(&small, *b"EXIF"),
+        ),
+        (
+            "a WebP with frames nested in each other",
+            images::webp_with_nested_frames(&small),
         ),
     ] {
         let result = instance.set(upload).await;

@@ -14,7 +14,7 @@ use std::{
 use anyhow::Context;
 use image::{
     ColorType, DynamicImage, ImageDecoder, ImageEncoder, ImageError, ImageFormat, ImageReader,
-    Limits, Rgb, RgbImage,
+    Limits, Rgb, RgbImage, RgbaImage,
     codecs::jpeg::JpegEncoder,
     error::{DecodingError, ImageFormatHint, UnsupportedError},
     imageops::{self, FilterType},
@@ -45,8 +45,6 @@ const MAX_DECODING_MEMORY: u64 = 256 * 1024 * 1024;
 /// The largest color profile a Profile Picture keeps, in bytes. Those of cameras and phones take a few
 /// kilobytes, and a PNG can hide a huge one, as it compresses it
 const MAX_COLOR_PROFILE_BYTES: usize = 64 * 1024;
-/// The size of the header of a WebP's chunk, in bytes: its name, then its length
-const RIFF_HEADER_BYTES: usize = 8;
 
 /// The ID of a Profile Picture, which changes with each new one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type, ToSchema)]
@@ -285,52 +283,102 @@ fn encode_profile_picture(uploaded: &[u8]) -> Result<Vec<u8>, ImageError> {
 /// Decodes a JPEG, PNG or WebP image, the first frame of an animated one, and turns it upright. Also
 /// returns its color profile, when a JPEG in RGB can keep it.
 fn decode(uploaded: &[u8]) -> Result<(DynamicImage, Option<Vec<u8>>), ImageError> {
-    let mut reader = ImageReader::new(Cursor::new(uploaded)).with_guessed_format()?;
-    match reader.format() {
-        Some(ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP) => {}
-        other => {
-            let format = other.map_or(ImageFormatHint::Unknown, ImageFormatHint::Exact);
-            return Err(ImageError::Unsupported(UnsupportedError::from(format)));
-        }
-    }
-    // The decoder paints what's missing of a truncated JPEG gray, rather than fail
-    if reader.format() == Some(ImageFormat::Jpeg) && !has_jpeg_end(uploaded) {
-        return Err(ImageError::Decoding(DecodingError::new(
-            ImageFormat::Jpeg.into(),
-            "the JPEG is truncated",
-        )));
-    }
-    // The decoder allocates the size a chunk of metadata claims, up to 4 GiB, whatever the limits below
-    if reader.format() == Some(ImageFormat::WebP) && !has_whole_webp_chunks(uploaded) {
-        return Err(ImageError::Decoding(DecodingError::new(
-            ImageFormat::WebP.into(),
-            "a chunk of the WebP is longer than the file",
-        )));
-    }
-
     let mut limits = Limits::default();
     limits.max_image_width = Some(MAX_UPLOADED_SIDE);
     limits.max_image_height = Some(MAX_UPLOADED_SIDE);
     limits.max_alloc = Some(MAX_DECODING_MEMORY);
+
+    match image::guess_format(uploaded)? {
+        // The decoder paints what's missing of a truncated JPEG gray, rather than fail
+        ImageFormat::Jpeg if !has_jpeg_end(uploaded) => Err(ImageError::Decoding(
+            DecodingError::new(ImageFormat::Jpeg.into(), "the JPEG is truncated"),
+        )),
+        format @ (ImageFormat::Jpeg | ImageFormat::Png) => {
+            decode_jpeg_or_png(uploaded, format, limits)
+        }
+        ImageFormat::WebP => decode_webp(uploaded, limits),
+        other => Err(ImageError::Unsupported(UnsupportedError::from(
+            ImageFormatHint::Exact(other),
+        ))),
+    }
+}
+
+fn decode_jpeg_or_png(
+    uploaded: &[u8],
+    format: ImageFormat,
+    limits: Limits,
+) -> Result<(DynamicImage, Option<Vec<u8>>), ImageError> {
+    let mut reader = ImageReader::with_format(Cursor::new(uploaded), format);
     reader.limits(limits);
     let mut decoder = reader.into_decoder()?;
 
     // A picture with broken metadata still shows
     let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
-    let color_profile = decoder.icc_profile().ok().flatten();
-    let is_rgb = matches!(
-        decoder.color_type(),
-        ColorType::Rgb8 | ColorType::Rgba8 | ColorType::Rgb16 | ColorType::Rgba16
-    );
-    // Decoding turns CMYK into RGB, and a grayscale image becomes an RGB JPEG: their own profiles
-    // would give it wrong colors
-    let color_profile = color_profile.filter(|profile| {
-        is_rgb && profile.get(16..20) == Some(b"RGB ") && profile.len() <= MAX_COLOR_PROFILE_BYTES
-    });
+    let color_profile = decoder
+        .icc_profile()
+        .ok()
+        .flatten()
+        .filter(|profile| can_keep_color_profile(profile, decoder.color_type()));
 
     let mut image = DynamicImage::from_decoder(decoder)?;
     image.apply_orientation(orientation);
     Ok((image, color_profile))
+}
+
+/// Decodes a WebP with the decoder that the image crate wraps, as the crate doesn't pass it any limit
+/// on the memory that metadata takes.
+fn decode_webp(
+    uploaded: &[u8],
+    mut limits: Limits,
+) -> Result<(DynamicImage, Option<Vec<u8>>), ImageError> {
+    let unreadable = |error: image_webp::DecodingError| {
+        ImageError::Decoding(DecodingError::new(ImageFormat::WebP.into(), error))
+    };
+    let mut decoder = image_webp::WebPDecoder::new(Cursor::new(uploaded)).map_err(unreadable)?;
+
+    // It allocates the length that the metadata claims, up to 4 GiB, before reading it
+    decoder.set_memory_limit(uploaded.len());
+    let orientation = decoder
+        .exif_metadata()
+        .map_err(unreadable)?
+        .and_then(|exif| Orientation::from_exif_chunk(&exif))
+        .unwrap_or(Orientation::NoTransforms);
+    let color_type = if decoder.has_alpha() {
+        ColorType::Rgba8
+    } else {
+        ColorType::Rgb8
+    };
+    let color_profile = decoder
+        .icc_profile()
+        .map_err(unreadable)?
+        .filter(|profile| can_keep_color_profile(profile, color_type));
+
+    // It ignores its own limit for the pixels
+    let (width, height) = decoder.dimensions();
+    limits.reserve_buffer(width, height, color_type)?;
+    let mut image: DynamicImage = if decoder.has_alpha() {
+        let mut pixels = RgbaImage::new(width, height);
+        decoder.read_image(&mut pixels).map_err(unreadable)?;
+        pixels.into()
+    } else {
+        let mut pixels = RgbImage::new(width, height);
+        decoder.read_image(&mut pixels).map_err(unreadable)?;
+        pixels.into()
+    };
+
+    image.apply_orientation(orientation);
+    Ok((image, color_profile))
+}
+
+/// Returns whether a JPEG in RGB can keep the color profile of an image decoded in these colors.
+/// Decoding turns CMYK into RGB, and a grayscale image becomes an RGB JPEG: their own profiles would
+/// give it wrong colors.
+fn can_keep_color_profile(profile: &[u8], decoded_colors: ColorType) -> bool {
+    let is_rgb = matches!(
+        decoded_colors,
+        ColorType::Rgb8 | ColorType::Rgba8 | ColorType::Rgb16 | ColorType::Rgba16
+    );
+    is_rgb && profile.get(16..20) == Some(b"RGB ") && profile.len() <= MAX_COLOR_PROFILE_BYTES
 }
 
 /// Returns whether the JPEG has its end marker, past the segments of its metadata, whose thumbnail has
@@ -352,45 +400,6 @@ fn has_jpeg_end(jpeg: &[u8]) -> bool {
         }
     }
     false
-}
-
-/// Returns whether the WebP file holds all of its chunks, including those of an animation's frames.
-fn has_whole_webp_chunks(webp: &[u8]) -> bool {
-    // The file is one chunk itself, whose content starts with "WEBP"
-    let Some((_, content)) = split_riff_chunk(webp) else {
-        return false;
-    };
-    // Up to the end of the file rather than of its chunk, as the decoder reads a little past that one
-    content.len() >= 4 && are_riff_chunks_whole(&webp[12..])
-}
-
-/// Returns whether each of these chunks, one after the other, ends within the bytes.
-fn are_riff_chunks_whole(chunks: &[u8]) -> bool {
-    let mut rest = chunks;
-    // The decoder ignores a last header that is cut
-    while rest.len() >= RIFF_HEADER_BYTES {
-        let Some((name, content)) = split_riff_chunk(rest) else {
-            return false;
-        };
-        // A frame of an animation: 16 bytes about it, then chunks of its own
-        if name == b"ANMF" && !content.get(16..).is_some_and(are_riff_chunks_whole) {
-            return false;
-        }
-
-        // A chunk with an odd length is followed by a padding byte
-        let length = RIFF_HEADER_BYTES + content.len().next_multiple_of(2);
-        rest = rest.get(length..).unwrap_or_default();
-    }
-    true
-}
-
-/// Returns the name and the content of the chunk that the bytes start with, or None when it's longer
-/// than them.
-fn split_riff_chunk(bytes: &[u8]) -> Option<(&[u8; 4], &[u8])> {
-    let (name, rest) = bytes.split_first_chunk::<4>()?;
-    let (length, rest) = rest.split_first_chunk::<4>()?;
-    let length = usize::try_from(u32::from_le_bytes(*length)).ok()?;
-    Some((name, rest.get(..length)?))
 }
 
 /// Returns the image on a white background, which shows through its transparent parts.

@@ -4386,6 +4386,7 @@ dependencies = [
  "hyper",
  "icu_locale",
  "image",
+ "image-webp",
  "isolang",
  "jiff",
  "jiff-sqlx",

@@ -56,6 +56,8 @@ getrandom = "0.4.3"
 icu_locale = { version = "2.4.0", features = ["unstable"] }
 # Reads the Profile Pictures that Users upload, and makes them small JPEGs
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+# The image crate's own decoder of WebP, used directly to limit the memory it takes
+image-webp = "0.2.5"
 # The ISO 639 codes and names of languages, which a track's title can name
 isolang = { version = "2.4.0", features = ["list_languages", "local_names"] }
 jiff = { version = "0.2.43", features = ["serde"] }

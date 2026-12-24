@@ -3,7 +3,8 @@
 use std::{io::Cursor, process::Command};
 
 use image::{
-    ColorType, DynamicImage, ImageEncoder, ImageFormat, Rgb, RgbImage, codecs::jpeg::JpegEncoder,
+    ColorType, DynamicImage, ImageEncoder, ImageFormat, Rgb, RgbImage,
+    codecs::{jpeg::JpegEncoder, webp::WebPEncoder},
 };
 
 use super::temporary_folder;
@@ -54,11 +55,25 @@ fn encode(image: &DynamicImage, format: ImageFormat) -> Vec<u8> {
 
 /// Returns a JPEG that asks viewers to turn it a quarter to the right, as a phone held upright does.
 pub fn jpeg_to_turn_right(image: &DynamicImage) -> Vec<u8> {
+    jpeg_with_exif(image, exif_to_turn_right())
+}
+
+/// Returns a WebP that asks viewers to turn it a quarter to the right, with this color profile.
+pub fn webp_to_turn_right(image: &DynamicImage, color_profile: Vec<u8>) -> Vec<u8> {
+    let mut file = Vec::new();
+    let mut encoder = WebPEncoder::new_lossless(&mut file);
+    encoder.set_exif_metadata(exif_to_turn_right()).unwrap();
+    encoder.set_icc_profile(color_profile).unwrap();
+    image.write_with_encoder(encoder).unwrap();
+    file
+}
+
+fn exif_to_turn_right() -> Vec<u8> {
     // A TIFF header, then one entry: the orientation, 6
     let mut exif = b"II*\0\x08\0\0\0\x01\0".to_vec();
     exif.extend(b"\x12\x01\x03\0\x01\0\0\0\x06\0\0\0");
     exif.extend(b"\0\0\0\0");
-    jpeg_with_exif(image, exif)
+    exif
 }
 
 /// Returns a JPEG with this EXIF metadata, which can hold a thumbnail.
@@ -94,20 +109,50 @@ fn jpeg_with(
 
 /// Returns a WebP whose last chunk, of metadata such as `EXIF`, claims to be 4 GiB long.
 pub fn webp_with_oversized_chunk(image: &DynamicImage, name: [u8; 4]) -> Vec<u8> {
-    let mut chunks = extended_webp_header(image, 0b0010_1000);
+    let flags = match &name {
+        b"ICCP" => 0b0010_0000,
+        b"EXIF" => 0b0000_1000,
+        b"XMP " => 0b0000_0100,
+        _ => 0,
+    };
+    let mut chunks = extended_webp_header(image, flags);
     chunks.extend(webp_pixels(image));
     chunks.extend(oversized_riff_chunk(name));
     webp_file(&chunks)
 }
 
-/// Returns an animated WebP whose only frame has a chunk of metadata that claims to be 4 GiB long.
+/// Returns an animated WebP whose chunks all end within the file, but whose frame's pixels start like
+/// a chunk that claims to be 4 GiB long. The decoder takes them for the frame's second chunk, as it
+/// doesn't skip the content of the first.
 pub fn animated_webp_with_oversized_chunk(image: &DynamicImage, name: [u8; 4]) -> Vec<u8> {
+    let pixels = riff_chunk(*b"VP8L", &oversized_riff_chunk(name));
+    let second_chunk = riff_chunk(*b"VP8 ", &[]);
+    webp_with_frame(image, &[pixels, second_chunk].concat())
+}
+
+/// Returns an animated WebP of about 2 MB, whose frame holds a frame, which holds another, and so on.
+pub fn webp_with_nested_frames(image: &DynamicImage) -> Vec<u8> {
+    const NESTED_FRAMES: u32 = 80_000;
+    // The header of a frame's chunk, then what describes the frame
+    const FRAME_BYTES: u32 = 8 + 16;
+
+    let frames: Vec<u8> = (0..NESTED_FRAMES)
+        .rev()
+        .flat_map(|inner_frames| {
+            let length = 16 + inner_frames * FRAME_BYTES;
+            [b"ANMF".as_slice(), &length.to_le_bytes(), &[0; 16]].concat()
+        })
+        .collect();
+    webp_with_frame(image, &frames)
+}
+
+/// Returns an animated WebP whose only frame, as large as the image, holds these chunks.
+fn webp_with_frame(image: &DynamicImage, frame_chunks: &[u8]) -> Vec<u8> {
     // Its place, its size, its duration and its flags
     let mut frame = vec![0; 6];
     frame.extend(webp_size(image));
     frame.extend([0; 4]);
-    frame.extend(webp_pixels(image));
-    frame.extend(oversized_riff_chunk(name));
+    frame.extend(frame_chunks);
 
     let mut chunks = extended_webp_header(image, 0b0000_0010);
     chunks.extend(riff_chunk(*b"ANIM", &[0; 6]));

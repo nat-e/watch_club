@@ -44,6 +44,8 @@ async fn says_when_it_cannot_read_the_image(db: PgPool) {
         Vec::new(),
         b"Not an image".to_vec(),
         images::webp_with_oversized_chunk(&images::plain(images::RED), *b"EXIF"),
+        images::animated_webp_with_oversized_chunk(&images::plain(images::RED), *b"ICCP"),
+        images::webp_with_nested_frames(&images::plain(images::RED)),
     ] {
         let response = browser.put_bytes(PATH, upload).await;
 
