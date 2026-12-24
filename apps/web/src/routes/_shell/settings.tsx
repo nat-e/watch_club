@@ -12,14 +12,13 @@ import {
 import {TMDB_LOGO_SVG, TMDB_URL} from '@watchclub/core/contents/tmdb';
 import {useInstanceName} from '@watchclub/core/instance';
 import {LOCALES, useLocaleNames} from '@watchclub/core/l10n';
-import type {ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
 import {useAppForm} from '@/components/forms/form';
 import {MultiSelectField} from '@/components/forms/multi-select-field';
 import {SelectField} from '@/components/forms/select-field';
 import {Page} from '@/components/layouts/page';
-import {Card, CardContent, CardDescription, CardHeader} from '@/components/ui/card';
+import {SettingsSection} from '@/components/layouts/settings-section';
 
 /** Settings, where Users choose their User Preferences and change their password. */
 export const Route = createFileRoute('/_shell/settings')({component: Settings});
@@ -244,28 +243,5 @@ function AboutSection() {
         />
       </a>
     </SettingsSection>
-  );
-}
-
-/** A card of Settings, with its title and what its preferences do. */
-function SettingsSection({
-  title,
-  description,
-  children,
-}: {
-  title: string;
-  description: string;
-  children: ReactNode;
-}) {
-  return (
-    <section>
-      <Card>
-        <CardHeader>
-          <h2 className="font-heading text-xl font-semibold tracking-tight">{title}</h2>
-          <CardDescription className="max-w-readable leading-6">{description}</CardDescription>
-        </CardHeader>
-        <CardContent>{children}</CardContent>
-      </Card>
-    </section>
   );
 }
