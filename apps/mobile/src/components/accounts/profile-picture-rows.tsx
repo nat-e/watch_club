@@ -7,13 +7,32 @@ import {
   UPLOADED_PICTURE_SIZE,
   useSaveProfilePictureError,
 } from '@watchclub/core/accounts/profile-pictures';
-import type {ReactNode} from 'react';
+import type * as expoImageManipulator from 'expo-image-manipulator';
+import type * as expoImagePicker from 'expo-image-picker';
+import {type ReactNode, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Platform} from 'react-native';
 import {toast} from 'sonner-native';
 import {useCSSVariable} from 'uniwind';
 
 const JPEG_QUALITY = 0.9;
+/**
+ * The largest side, in pixels, of a PNG to upload: the size the server makes pictures. At
+ * `UPLOADED_PICTURE_SIZE`, a PNG with 16 bits per channel could go over the server's 2 MB.
+ */
+const UPLOADED_PNG_SIZE = 256;
+
+/** A photo that the User picked and cropped. */
+interface CroppedPhoto {
+  uri: string;
+  isPng: boolean;
+}
+
+/** The failure to open the phone's photos because the User doesn't let WatchClub use them. */
+class PhotosRefusedError extends Error {}
+
+/** The failure to read or crop the photo that the User picked. */
+class UnreadablePhotoError extends Error {}
 
 /**
  * Returns the rows of a `FieldGroup.Section` that change the User's Profile Picture: one picks a
@@ -28,25 +47,36 @@ export function useProfilePictureRows(): ReactNode {
   const save = useMutation(saveProfilePictureMutation);
   const remove = useMutation(removeProfilePictureMutation);
   const destructive = useCSSVariable('--color-destructive');
-  const isBusy = save.isPending || remove.isPending;
+  // From the picker's opening to the end of the save. The ref also stops a second press that comes
+  // before the rows are drawn disabled
+  const [isChanging, setIsChanging] = useState(false);
+  const isChangingNow = useRef(false);
+  const isBusy = isChanging || save.isPending || remove.isPending;
 
   async function changePicture() {
-    let croppedPhotoUri: string | null;
+    if (isChangingNow.current) {
+      return;
+    }
+    isChangingNow.current = true;
+    setIsChanging(true);
     try {
-      croppedPhotoUri = await pickCroppedPhoto();
-    } catch {
-      toast.error(t($ => $.mobile.you.photosRefused));
-      return;
+      await pickAndSavePicture();
+    } finally {
+      isChangingNow.current = false;
+      setIsChanging(false);
     }
-    if (croppedPhotoUri === null) {
-      return;
-    }
+  }
 
+  async function pickAndSavePicture() {
     let picture: Uint8Array;
     try {
-      picture = await readAsUpload(croppedPhotoUri);
-    } catch {
-      toast.error(t($ => $.core.profilePicture.unreadable));
+      const photo = await pickCroppedPhoto();
+      if (photo === null) {
+        return;
+      }
+      picture = await readAsUpload(photo);
+    } catch (error) {
+      toast.error(pickError(error));
       return;
     }
 
@@ -57,6 +87,17 @@ export function useProfilePictureRows(): ReactNode {
       return;
     }
     toast.success(t($ => $.core.profilePicture.saved));
+  }
+
+  /** Returns the message for a photo that couldn't be picked or read. */
+  function pickError(error: unknown): string {
+    if (error instanceof PhotosRefusedError) {
+      return t($ => $.mobile.you.photosRefused);
+    }
+    if (error instanceof UnreadablePhotoError) {
+      return t($ => $.core.profilePicture.unreadable);
+    }
+    return t($ => $.core.errors.somethingWentWrong);
   }
 
   async function removePicture() {
@@ -106,50 +147,93 @@ export function useProfilePictureRows(): ReactNode {
 }
 
 /**
- * Opens the phone's photos, then its crop screen, and returns the URI of the cropped photo, or null
- * when the User cancels.
+ * Opens the phone's photos, then its crop screen, and returns the cropped photo, or null when the
+ * User cancels.
  */
-async function pickCroppedPhoto(): Promise<string | null> {
-  // Only loaded here, as the TV build doesn't have it
-  const {launchImageLibraryAsync} = await import('expo-image-picker');
-  const {assets} = await launchImageLibraryAsync({
-    mediaTypes: ['images'],
-    allowsEditing: true,
-    aspect: [1, 1],
-    shape: 'oval',
-  });
-  return assets?.[0]?.uri ?? null;
+async function pickCroppedPhoto(): Promise<CroppedPhoto | null> {
+  // Only loaded here, as the TV build doesn't have it. Not with `import()`, which fails in
+  // development under react-native-tvos
+  // biome-ignore lint/style/noCommonJs: see above
+  const imagePicker: typeof expoImagePicker = require('expo-image-picker');
+  let result: expoImagePicker.ImagePickerResult;
+  try {
+    result = await imagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      shape: 'oval',
+    });
+  } catch (error) {
+    const {status} = await imagePicker.getMediaLibraryPermissionsAsync();
+    if (status === imagePicker.PermissionStatus.DENIED) {
+      throw new PhotosRefusedError('the User refused access to their photos', {cause: error});
+    }
+    throw error;
+  }
+
+  const photo = result.assets?.[0];
+  if (photo === undefined) {
+    return null;
+  }
+  return {
+    uri: photo.uri,
+    isPng: photo.mimeType === 'image/png' || photo.uri.toLowerCase().endsWith('.png'),
+  };
 }
 
 /**
  * Returns the photo as the image to upload: its center square, no larger than the apps upload, as a
  * crop from a 50-megapixel camera would go over the server's limits.
  */
-async function readAsUpload(photoUri: string): Promise<Uint8Array> {
-  const {ImageManipulator, SaveFormat} = await import('expo-image-manipulator');
-  // Decoded first, as the picker doesn't always know the photo's size
-  const photo = await ImageManipulator.manipulate(photoUri).renderAsync();
-  const side = Math.min(photo.width, photo.height);
+async function readAsUpload(photo: CroppedPhoto): Promise<Uint8Array> {
+  // Loaded here for the same reason as the picker
+  // biome-ignore lint/style/noCommonJs: see above
+  const imageManipulator: typeof expoImageManipulator = require('expo-image-manipulator');
+  const {ImageManipulator, SaveFormat} = imageManipulator;
+  const maxSide = photo.isPng ? UPLOADED_PNG_SIZE : UPLOADED_PICTURE_SIZE;
 
-  const edits = ImageManipulator.manipulate(photo);
-  if (photo.width !== photo.height) {
-    edits.crop({
-      originX: Math.floor((photo.width - side) / 2),
-      originY: Math.floor((photo.height - side) / 2),
-      width: side,
-      height: side,
-    });
-  }
-  if (side > UPLOADED_PICTURE_SIZE) {
-    edits.resize({width: UPLOADED_PICTURE_SIZE, height: UPLOADED_PICTURE_SIZE});
-  }
-  const picture = await edits.renderAsync();
-  // The crop screen keeps a PNG a PNG, which can be transparent: the server puts it on white, while
-  // Android's JPEG would turn it black
-  const format = photoUri.endsWith('.png') ? SaveFormat.PNG : SaveFormat.JPEG;
-  const {uri} = await picture.saveAsync({format, compress: JPEG_QUALITY});
+  // Decoded photos, which take too much memory to wait for the garbage collector
+  let loading: expoImageManipulator.ImageManipulatorContext | undefined;
+  let loaded: expoImageManipulator.ImageRef | undefined;
+  let edits: expoImageManipulator.ImageManipulatorContext | undefined;
+  let picture: expoImageManipulator.ImageRef | undefined;
+  try {
+    try {
+      // Decoded first, as the picker doesn't always know the photo's size
+      loading = ImageManipulator.manipulate(photo.uri);
+      loaded = await loading.renderAsync();
+      const {width, height} = loaded;
+      const side = Math.min(width, height);
 
-  // Not `blob()`, which warns that `expo-blob` is missing
-  const response = await fetch(uri);
-  return response.bytes();
+      edits = ImageManipulator.manipulate(loaded);
+      if (width !== height) {
+        edits.crop({
+          originX: Math.floor((width - side) / 2),
+          originY: Math.floor((height - side) / 2),
+          width: side,
+          height: side,
+        });
+      }
+      if (side > maxSide) {
+        edits.resize({width: maxSide, height: maxSide});
+      }
+      picture = await edits.renderAsync();
+    } catch (error) {
+      throw new UnreadablePhotoError("the photo can't be read", {cause: error});
+    }
+
+    // The crop screen keeps a PNG a PNG, which can be transparent: the server puts it on white, while
+    // Android's JPEG would turn it black
+    const format = photo.isPng ? SaveFormat.PNG : SaveFormat.JPEG;
+    const {uri} = await picture.saveAsync({format, compress: JPEG_QUALITY});
+
+    // Not `blob()`, which warns that `expo-blob` is missing
+    const response = await fetch(uri);
+    return await response.bytes();
+  } finally {
+    loading?.release();
+    loaded?.release();
+    edits?.release();
+    picture?.release();
+  }
 }

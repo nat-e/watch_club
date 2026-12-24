@@ -1,5 +1,4 @@
 const http = require('node:http');
-const path = require('node:path');
 const {getSentryExpoConfig} = require('@sentry/react-native/metro');
 const {withUniwindConfig} = require('uniwind/metro');
 
@@ -14,25 +13,6 @@ config.server.enhanceMiddleware = metro => (request, response, next) => {
   } else {
     metro(request, response, next);
   }
-};
-
-// Lets `await import()` work in development: the device starts React Native's client for reloads,
-// while Expo's code that loads an imported module expects its own to have started. Expo swaps the
-// first for the second by React Native's path, but doesn't find it under react-native-tvos.
-// TODO: drop once Expo swaps it when react-native is an alias. https://github.com/expo/expo/issues/43627
-// is the same crash
-const EXPO_HMR_CLIENT = path.join(
-  path.dirname(require.resolve('expo/package.json')),
-  'build/async-require/hmr.js',
-);
-config.resolver.resolveRequest = (context, moduleName, platform) => {
-  const resolution = context.resolveRequest(context, moduleName, platform);
-  const isReactNativeHmrClient =
-    resolution.type === 'sourceFile' &&
-    resolution.filePath.endsWith('/react-native-tvos/Libraries/Utilities/HMRClient.js');
-  return context.dev && isReactNativeHmrClient
-    ? {type: 'sourceFile', filePath: EXPO_HMR_CLIENT}
-    : resolution;
 };
 
 module.exports = withUniwindConfig(config, {
