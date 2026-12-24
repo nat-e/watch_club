@@ -2,7 +2,7 @@
  * User Preferences: the User's choices, such as their Locale and the audio and subtitles videos
  * start with.
  */
-import {hashKey, mutationOptions, type Query} from '@tanstack/react-query';
+import {mutationOptions} from '@tanstack/react-query';
 import {
   type AudioLanguage,
   type TrackLanguage,
@@ -11,7 +11,7 @@ import {
   updatePreferences,
 } from '@watchclub/api';
 import {useTranslation} from 'react-i18next';
-import {currentUserQuery, updateCurrentUser} from './current-user';
+import {currentUserQuery, invalidateOtherQueries, updateCurrentUser} from './current-user';
 
 /** Changes to some of a User's Preferences. */
 interface PreferenceChanges {
@@ -39,12 +39,7 @@ export const savePreferencesMutation = mutationOptions({
     await updateCurrentUser(queryClient, saved);
     if (saved.preferences.locale !== current.preferences.locale) {
       // The API answers in the User's language, so the answers shown so far are in the old one
-      const currentUserHash = hashKey(currentUserQuery.queryKey);
-      const others = {predicate: (query: Query) => query.queryHash !== currentUserHash};
-      // The screens' queries are cancelled first, as one whose first answer is on its way would
-      // keep it. A page that is loading keeps its answer, rather than failing to open
-      await queryClient.cancelQueries({...others, type: 'active'});
-      void queryClient.invalidateQueries(others);
+      await invalidateOtherQueries(queryClient);
     }
     return saved;
   },

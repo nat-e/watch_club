@@ -360,6 +360,15 @@ export default {
     willLoseIt: '{{names}} will lose it too.',
     yourPlaylists: 'Your playlists',
   },
+  profilePicture: {
+    change: 'Change profile picture',
+    remove: 'Remove profile picture',
+    removed: 'Your profile picture is removed',
+    saved: 'Your profile picture is saved',
+    tooLarge: 'This picture is too large. Choose a smaller one.',
+    unreadable: "We can't open this file. Choose a JPEG, PNG or WebP image.",
+    upload: 'Upload profile picture',
+  },
   recommend: {
     chooseRecipient: 'Choose at least one person',
     description: "Tell them why they'll love it. You'll talk about it together in your Inbox.",

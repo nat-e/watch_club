@@ -375,6 +375,15 @@ export default {
     willLoseIt: 'Elle disparaîtra aussi pour {{names}}.',
     yourPlaylists: 'Tes playlists',
   },
+  profilePicture: {
+    change: 'Changer de photo de profil',
+    remove: 'Supprimer la photo de profil',
+    removed: 'Ta photo de profil est supprimée',
+    saved: 'Ta photo de profil est enregistrée',
+    tooLarge: 'Cette image est trop lourde. Choisis-en une plus légère.',
+    unreadable: "On n'arrive pas à ouvrir ce fichier. Choisis une image JPEG, PNG ou WebP.",
+    upload: 'Importer une photo de profil',
+  },
   recommend: {
     chooseRecipient: 'Choisis au moins une personne',
     description:

@@ -2,9 +2,11 @@ import type {ConversationSummary, Message, UserSummary} from '@watchclub/api';
 import {describe, expect, it} from 'vitest';
 import {correspondentOf, isGroup, recipientsOf} from '../../src/conversations/words';
 
-const ADA: UserSummary = {id: 'ada', username: 'ada'};
-const LEA: UserSummary = {id: 'lea', username: 'lea'};
-const REMY: UserSummary = {id: 'remy', username: 'remy'};
+// biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+const ADA: UserSummary = {id: 'ada', username: 'ada', profile_picture_id: null};
+const LEA: UserSummary = {id: 'lea', username: 'lea', profile_picture_id: null};
+const REMY: UserSummary = {id: 'remy', username: 'remy', profile_picture_id: null};
+// biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
 
 /** Returns a Conversation between the Participants, that the recommender started. */
 function conversation(
