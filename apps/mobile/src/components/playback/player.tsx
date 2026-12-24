@@ -7,8 +7,8 @@ import {
 import {type CastingPlayer, useCasting} from '@watchclub/core/playback-sessions/casting';
 import {useEventListener} from 'expo';
 import {Redirect, router} from 'expo-router';
-import {useVideoPlayer, type VideoPlayer, VideoView} from 'expo-video';
-import {useEffect, useRef, useState} from 'react';
+import {useVideoPlayer, type VideoPlayer, type VideoPlayerStatus, VideoView} from 'expo-video';
+import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {ActivityIndicator, AppState, Text, View} from 'react-native';
 import {toast} from 'sonner-native';
@@ -115,15 +115,32 @@ function Stream({stream, onEnded}: {stream: ReadyStream; onEnded: () => void}) {
   const player = useVideoPlayer(stream.url, video => {
     // Says where the video is every second, which it only does when asked for an interval
     video.timeUpdateEventInterval = 1;
-    video.currentTime = startAt;
-    video.play();
+  });
+
+  // Each load starts once the video is ready: on Android, a jump while the video decoder starts can
+  // leave a black screen that never plays. It takes the status, as the iPhone's player can send
+  // `statusChange` just before its own `status` changes
+  const startedReload = useRef<number | null>(null);
+  const startWhenReady = useEffectEvent((status: VideoPlayerStatus) => {
+    if (status !== 'readyToPlay' || startedReload.current === reloadCount) {
+      return;
+    }
+    startedReload.current = reloadCount;
+    player.currentTime = startAt;
+    player.play();
   });
 
   useEventListener(player, 'statusChange', ({status}) => {
     if (status === 'error') {
       handleError();
     }
+    startWhenReady(status);
   });
+
+  // The video can be ready before the Player listens to it
+  useEffect(() => {
+    startWhenReady(player.status);
+  }, [player]);
 
   // Android's player starts on the stream's default Audio Track but not on its default subtitles,
   // so the Player picks them itself, once per load of this stream (`Stream` remounts per stream, so
@@ -139,7 +156,10 @@ function Stream({stream, onEnded}: {stream: ReadyStream; onEnded: () => void}) {
   });
 
   useEventListener(player, 'timeUpdate', ({currentTime}) => {
-    handleTimeUpdate(currentTime);
+    // Until a load starts, the video isn't where the User stopped, which this would lose
+    if (startedReload.current === reloadCount) {
+      handleTimeUpdate(currentTime);
+    }
   });
 
   useEventListener(player, 'playingChange', ({isPlaying}) => {
@@ -167,11 +187,10 @@ function Stream({stream, onEnded}: {stream: ReadyStream; onEnded: () => void}) {
     if (reloadCount === 0) {
       return;
     }
-    player.replaceAsync(stream.url).then(() => {
-      player.currentTime = startAt;
-      player.play();
-    }, handleError);
-  }, [player, stream.url, reloadCount, startAt, handleError]);
+    // Android's player still wants to play after an error, and would play from 0 until the jump
+    player.pause();
+    player.replaceAsync(stream.url).catch(handleError);
+  }, [player, stream.url, reloadCount, handleError]);
 
   const casting = useCasting(
     NATIVE_CAST_SENDER,
