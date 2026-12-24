@@ -155,4 +155,13 @@ test('Play plays the version picked on the TV, and opens the Remote', async ({
   await expect(screen.getByRole('button', /^Stop casting/)).toBeVisible();
   await expect(screen.getByText('SysOps and Users').first()).toBeVisible();
   await expect.poll(lastPlayedOfSecondEpisode).toBe(HD_FILE);
+
+  // On mobile, back to the Episodes it was picked from. On web, the Remote is a page
+  if (platform !== 'web') {
+    // A tap misses the button while the sheet still slides in on an iPhone
+    await expect(async () => {
+      await screen.getByLabel('Close the Remote').first().tap();
+      await expect(screen.getByRole('button', /S01E02/)).toBeVisible();
+    }).toPass();
+  }
 });

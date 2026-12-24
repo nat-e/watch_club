@@ -10,16 +10,13 @@ import {Redirect, router} from 'expo-router';
 import {useVideoPlayer, type VideoPlayer, VideoView} from 'expo-video';
 import {useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {ActivityIndicator, AppState, Platform, Text, View} from 'react-native';
+import {ActivityIndicator, AppState, Text, View} from 'react-native';
 import {toast} from 'sonner-native';
 import {Host} from '@/components/host';
 import {StatusScreen} from '@/components/layouts/status-screen';
 import {CastButton} from '@/components/playback-sessions/cast-button';
 import {NATIVE_CAST_SENDER} from '@/components/playback-sessions/cast-sender';
 import {useAnnouncement} from '@/components/text';
-
-/** The time iOS takes at most to slide a sheet out, which it doesn't tell the end of */
-const SHEET_CLOSING_MS = 700;
 
 /** The time the Cast button stays after a touch, about as long as the phone's own controls */
 const CONTROLS_TIMEOUT_MS = 4000;
@@ -47,7 +44,6 @@ export function Player({
     openMediaFile: onOpenMediaFile,
     close: onClose,
   });
-  const isSheetGone = useIsSheetGone();
 
   if (playback.status === 'ready') {
     return (
@@ -64,7 +60,7 @@ export function Player({
     return <PlayingElsewhere />;
   }
 
-  if (playback.status === 'onTv' && isSheetGone) {
+  if (playback.status === 'onTv') {
     // Replaces the Player's screen: Back would play here again
     return <Redirect href="/remote" />;
   }
@@ -78,24 +74,6 @@ export function Player({
       )}
     </View>
   );
-}
-
-/**
- * Returns whether the sheet of the Versions, which the Player replaces, is gone from over it. iOS
- * breaks the header of a sheet that opens meanwhile, such as the Remote, which then can't close.
- */
-function useIsSheetGone(): boolean {
-  const [isGone, setIsGone] = useState(Platform.OS !== 'ios');
-
-  useEffect(() => {
-    const timeout = setTimeout(() => {
-      setIsGone(true);
-    }, SHEET_CLOSING_MS);
-    return () => {
-      clearTimeout(timeout);
-    };
-  }, []);
-  return isGone;
 }
 
 /** The screen in place of the video once the User plays in another Player, with a way back home. */
