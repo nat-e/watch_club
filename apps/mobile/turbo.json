@@ -27,6 +27,17 @@
       "dependsOn": ["^generate:client"],
       "passThroughEnv": ["PC_SOCKET_PATH", "PC_LOG_FILE"],
       "cache": false
+    },
+    "build:android": {
+      "description": "Builds the Android app that the end-to-end tests install, unless a worktree already built this native code",
+      "dependsOn": ["^generate:client"],
+      "passThroughEnv": ["ANDROID_HOME", "ANDROID_SDK_ROOT", "JAVA_HOME"],
+      "cache": false
+    },
+    "build:ios": {
+      "description": "Builds the iOS app that the end-to-end tests install, unless a worktree already built this native code",
+      "dependsOn": ["^generate:client"],
+      "cache": false
     }
   }
 }
