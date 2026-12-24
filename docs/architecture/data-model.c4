@@ -52,6 +52,14 @@ model {
       expires_at = column 'expires_at' { metadata { type 'timestamptz' } }
     }
 
+    instance_settings = table 'instance_settings' {
+      metadata { domain 'accounts' doc 'One row, for the whole Instance' }
+      is_singleton = column 'is_singleton' {
+        metadata { type 'boolean, primary key' doc 'always true, so there is one row at most' }
+      }
+      name = column 'name' { metadata { type 'text' doc 'Instance Name' } }
+    }
+
     // Contents
     contents = table 'contents' {
       metadata { domain 'contents' doc 'A Content is unique by its Content Type, Metadata Provider and External ID' }
@@ -502,7 +510,7 @@ model {
       download_state = column 'download_state' {
         metadata {
           type 'download_state'
-          doc 'downloading, downloaded or needs_attention, null until the app shows one'
+          doc 'downloading, downloaded, needs_attention or deleted, null until the app shows one'
         }
       }
       downloaded_percent = column 'downloaded_percent' {

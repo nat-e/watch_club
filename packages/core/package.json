@@ -20,6 +20,7 @@
     "./conversations/conversations": "./src/conversations/conversations.ts",
     "./conversations/thread": "./src/conversations/thread.ts",
     "./conversations/words": "./src/conversations/words.ts",
+    "./home/for-you": "./src/home/for-you.ts",
     "./instance": "./src/instance.ts",
     "./keep-connected": "./src/keep-connected.ts",
     "./l10n": "./src/l10n.ts",

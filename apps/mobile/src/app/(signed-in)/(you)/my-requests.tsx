@@ -1,5 +1,6 @@
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 import type {ReadyRequest, RequestedContent, RequestOnTheWay} from '@watchclub/api';
+import {useReadyPlayOffer} from '@watchclub/core/contents/play-state';
 import {
   markRequestsSeen,
   stopNotificationsMutation,
@@ -13,11 +14,15 @@ import {ActivityIndicator, Pressable, ScrollView, Text, View} from 'react-native
 import {toast} from 'sonner-native';
 import {useCSSVariable} from 'uniwind';
 import {openContentScreen} from '@/components/contents/content-screen';
-import {Poster} from '@/components/contents/poster';
+import {Poster, PosterOverlay} from '@/components/contents/poster';
 import {StatusScreen} from '@/components/layouts/status-screen';
 import {NewBadge} from '@/components/new-badge';
+import {OfferCircle, PlayOrRequestCircle} from '@/components/requests/play-or-request-button';
 import {RequestStatus} from '@/components/requests/request-status';
 import {ScrollRow} from '@/components/scroll-row';
+
+/** The width of the posters of On the way, in points, which leaves room for Play over them */
+const ON_THE_WAY_POSTER_WIDTH = 64;
 
 /**
  * My Requests, where Users follow the Content they requested: those ready to watch, then those on
@@ -78,8 +83,9 @@ export default function MyRequests() {
 }
 
 /**
- * The Completed Content Requests the User follows, as posters in a row that scrolls sideways. Those
- * completed since they last opened My Requests lead, with a New badge.
+ * The Completed Content Requests the User follows, as posters in a row that scrolls sideways, with
+ * their Play or Request button, as in Browse. Those completed since they last opened My Requests
+ * lead, with a New badge.
  */
 function ReadyToWatch({requests}: {requests: ReadyRequest[]}) {
   const {t} = useTranslation('core');
@@ -90,31 +96,35 @@ function ReadyToWatch({requests}: {requests: ReadyRequest[]}) {
       </Text>
       <ScrollRow contentContainerClassName="gap-4 px-4">
         {requests.map(({content, is_unseen: isNew}) => (
-          <Pressable
-            key={content.id}
-            accessibilityRole="button"
-            accessibilityLabel={
-              isNew
-                ? t($ => $.core.myRequests.newRequestLabel, {title: content.title})
-                : content.title
-            }
-            onPress={() => {
-              openContentScreen(content);
-            }}
-            className="w-28 gap-2 rounded-lg focus:bg-accent"
-          >
-            <View className={isNew ? 'rounded-xl border-2 border-highlight' : undefined}>
-              <Poster image={content.poster} width={isNew ? 108 : 112} />
-              {isNew && (
-                <NewBadge className="absolute top-related right-related">
-                  {t($ => $.core.myRequests.new)}
-                </NewBadge>
-              )}
-            </View>
-            <Text className="text-sm font-medium text-foreground" numberOfLines={2}>
-              {content.title}
-            </Text>
-          </Pressable>
+          <View key={content.id} className="w-28">
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                isNew
+                  ? t($ => $.core.myRequests.newRequestLabel, {title: content.title})
+                  : content.title
+              }
+              onPress={() => {
+                openContentScreen(content);
+              }}
+              className="gap-2 rounded-lg focus:bg-accent"
+            >
+              <View className={isNew ? 'rounded-xl border-2 border-highlight' : undefined}>
+                <Poster image={content.poster} width={isNew ? 108 : 112} />
+                {isNew && (
+                  <NewBadge className="absolute top-related right-related">
+                    {t($ => $.core.myRequests.new)}
+                  </NewBadge>
+                )}
+              </View>
+              <Text className="text-sm font-medium text-foreground" numberOfLines={2}>
+                {content.title}
+              </Text>
+            </Pressable>
+            <PosterOverlay>
+              <PlayOrRequestCircle content={content} />
+            </PosterOverlay>
+          </View>
         ))}
       </ScrollRow>
     </View>
@@ -142,7 +152,7 @@ function OnTheWay({requests}: {requests: RequestOnTheWay[]}) {
             }}
             className="flex-1 flex-row items-center gap-4 py-2 pl-4 active:bg-pressed focus:bg-accent"
           >
-            <Poster image={request.content.poster} width={48} />
+            <Poster image={request.content.poster} width={ON_THE_WAY_POSTER_WIDTH} />
             <View className="flex-1 gap-1.5">
               <View className="flex-row items-center gap-2">
                 <Text className="shrink text-base font-semibold text-foreground" numberOfLines={2}>
@@ -153,9 +163,30 @@ function OnTheWay({requests}: {requests: RequestOnTheWay[]}) {
               <RequestStatus request={request} />
             </View>
           </Pressable>
+          <PlayOverPoster content={request.content} />
           <StopGettingNotifiedButton content={request.content} />
         </View>
       ))}
+    </View>
+  );
+}
+
+/**
+ * Play, over the poster at the start of a row of On the way, once what the User watches next is in
+ * the Library.
+ */
+function PlayOverPoster({content}: {content: RequestedContent}) {
+  const playOffer = useReadyPlayOffer(content);
+  if (playOffer === null) {
+    return null;
+  }
+  return (
+    <View
+      pointerEvents="box-none"
+      className="absolute inset-y-0 left-4 items-center justify-center"
+      style={{width: ON_THE_WAY_POSTER_WIDTH}}
+    >
+      <OfferCircle offer={playOffer} />
     </View>
   );
 }

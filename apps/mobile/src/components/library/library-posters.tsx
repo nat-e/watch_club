@@ -26,7 +26,7 @@ import {useCSSVariable} from 'uniwind';
 import {Chip} from '@/components/chip';
 import {ChoiceChips} from '@/components/choice-chips';
 import {openContentScreen} from '@/components/contents/content-screen';
-import {Poster} from '@/components/contents/poster';
+import {Poster, PosterOverlay} from '@/components/contents/poster';
 import {Message} from '@/components/message';
 import {PlayOrRequestCircle} from '@/components/requests/play-or-request-button';
 import {useAnnouncement} from '@/components/text';
@@ -168,14 +168,9 @@ function PosterTile({content, width}: {content: LibraryContent; width: number}) 
       >
         <Poster image={content.poster} width={width} />
       </Pressable>
-      {/* Over the middle of the poster, which taps beside the circle, or on one that has nothing
-          to do, still open */}
-      <View
-        pointerEvents="box-none"
-        className="absolute inset-x-0 top-0 aspect-2/3 items-center justify-center"
-      >
+      <PosterOverlay>
         <PlayOrRequestCircle content={content} />
-      </View>
+      </PosterOverlay>
       {watchBadge && <WatchBadgeSymbol badge={watchBadge} />}
       <Text className="text-xs text-muted-foreground" numberOfLines={1}>
         {content.title}

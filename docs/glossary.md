@@ -20,7 +20,7 @@ A **User**’s unique public name in WatchClub.
 One installation of WatchClub, for a group of **Users**.
 
 **Instance Name**:
-The name **Users** see for the **Instance**.
+The name **Users** see for the **Instance**, which the **Instance Administrator** chooses.
 
 **Instance Administrator**:
 The single **User** who administers the **Instance**.
@@ -68,6 +68,7 @@ The audio languages a **User** watches without subtitles.
 - An **Invitation** can be redeemed for 7 days after its creation, until it reaches its **Max Uses**
 - Only new people **Redeem Invitations**: a signed-in **User** never does
 - Deleting an **Invitation** keeps the **Users** it created
+- Only the **Instance Administrator** changes the **Instance Name**, which has up to 30 characters and is WatchClub until then
 - The **Instance Administrator** can delete any other **User**, and can't be deleted
 - Only the **Instance Administrator** creates **Password Reset Links**, for any **User**
 - A **Password Reset Link** works once, for 3 days, and a new one replaces the **User**'s last one
@@ -396,7 +397,7 @@ A **Playlist** shared with a **User** since they last left their Playlists.
 - A **User** with View access sees the **Playlist**; with Edit access, they can also **Add to Playlist** and **Remove from Playlist**, whoever added the **Content**
 - Only the owner can **Share Playlist**, rename the **Playlist** or delete it
 - Everyone with **Playlist Access** sees who else has it, and who added each **Content**
-- A **Playlist** shows its **Playlist Items** the last added first
+- A **Playlist** shows its **Playlist Items** the last added first, each with Play, Request, or the **Content Request Status** of the **Content Request** the **User** follows
 - A **Playlist** holds a **Content** at most once: adding it again changes nothing
 - A **Playlist** holds whole **Content** of any **Content Type**, in the **Library** or not: a whole **TV Show**, never a **TV Show Episode**
 - **Add to Playlist** saves the **Content** from its **Metadata Provider** first when nobody opened it yet
@@ -470,7 +471,7 @@ A **Request Subscriber** stops being one, so the **Content Request** leaves thei
 WatchClub's record of asking one **Source** to download the **Content** of a **Content Request**, with the last **Download State** the **Source** showed.
 
 **Download State**:
-What a **Source** shows of a **Source Request**'s download: Downloading, with how much is done, Downloaded, once it has every file it monitors for the **Content**, or Needs Attention, when a download is stuck and none goes on. None until it shows one. A **TV Show** is Downloaded once the **Source** has every aired episode it monitors but its specials, and how much is done counts those episodes. A **Sports Event** is Downloaded once the **Source** has it whole, or every **Part** it monitors but the Post Show, and how much is done counts those **Parts**.
+What a **Source** shows of a **Source Request**'s download: Downloading, with how much is done, Downloaded, once it has every file it monitors for the **Content**, Needs Attention, when a download is stuck and none goes on, or Deleted, once it no longer has the **Content**. None until it shows one. A **TV Show** is Downloaded once the **Source** has every aired episode it monitors but its specials, and how much is done counts those episodes. A **Sports Event** is Downloaded once the **Source** has it whole, or every **Part** it monitors but the Post Show, and how much is done counts those **Parts**.
 
 **Completed Content Request**:
 A **Content Request** that a **Source** downloaded, whose **Content** then had **Media Files**.
@@ -493,10 +494,11 @@ The WatchClub interface where a **User** follows the **Content Requests** they'r
 - Only **Request Subscribers** see a **Content Request**'s **Content Request Status**: other **Users** see its **Content** like any other **Content** that isn't in the **Library**
 - Nobody can cancel or delete a **Content Request**
 - **Request Content** asks every Radarr **Source** to download the **Movie** in its quality profile and root folder, or to keep the one it has, every Sonarr **Source** to download the **TV Show**, every season but the specials, and those to come, or to keep the one it has, every Sportarr **Source** to download the **Sports Event** in its quality profile, adding its league in its root folder unless Sportarr has the league, or to keep the one it has or monitors, and every Chaptarr **Source** to download the **Book**'s ebook, adding its author in its quality profile, root folder and metadata profile unless Chaptarr has the author. Each **Source** that accepts gets a **Source Request**, and those that fail are asked again for about a day. A **Source** added after that gets none for the existing **Content Requests**
-- Every 30 seconds, WatchClub saves the **Download State** that each **Source** shows of its **Source Requests** that aren't Downloaded, of incomplete **Content Requests**. A **Source** that shows nothing, such as when it briefly loses its download client, changes nothing. Each check brings in the files the **Source** has of the **Content**: a **Movie**'s or a **Book**'s once Downloaded, a **TV Show**'s episodes and a **Sports Event**'s **Parts** at each check until it's Downloaded. The next **Media Import** tries again when that fails
+- Every 30 seconds, WatchClub saves the **Download State** that each **Source** shows of its **Source Requests** that aren't Downloaded or Deleted, of incomplete **Content Requests**. A **Source** that shows nothing, such as when it briefly loses its download client, changes nothing. Once a **Source Request** is Deleted, WatchClub never asks that **Source** for the **Content** again, even if somebody adds it back there. Each check brings in the files the **Source** has of the **Content**: a **Movie**'s or a **Book**'s once Downloaded, a **TV Show**'s episodes and a **Sports Event**'s **Parts** at each check until it's Downloaded. The next **Media Import** tries again when that fails
 - A **Content Request** is Completed once a **Source** shows it Downloaded and its **Content** has **Media Files**, and stays Completed. **Content** that comes in another way doesn't complete it
 - A **Content Request** is **Unseen** for a **Request Subscriber** from when they follow it until they open **My Requests**, and again once it's completed, until they open it again. The link to **My Requests** counts the **Unseen** ones. Its other changes of **Content Request Status** don't make it **Unseen**
-- A **Completed Content Request**'s **Content Request Status** is Completed. Another's comes from its **Source Request** that got furthest: Importing when it's Downloaded, Downloading, or Failed when it Needs Attention. Without one, it's Not Released before the **Content**'s release date, else Searching for the first 5 minutes of the request, and Not Found after
+- **My Requests** offers Play on the ready ones, and on a **Movie**, a **TV Show** or a **Sports Event** on the way once the **Media** the **User** watches next is in the **Library**
+- A **Completed Content Request**'s **Content Request Status** is Completed. Another's comes from its **Source Request** that got furthest: Importing when it's Downloaded, Downloading, or Failed when it Needs Attention. Without one, or when each is Deleted, it's Not Released before the **Content**'s release date, else Searching for the first 5 minutes of the request, and Not Found after
 - Deleting a **User** keeps their **Content Requests**, and ends their place among the **Request Subscribers**
 - Deleting a **Source** deletes its **Source Requests**
 
@@ -505,8 +507,12 @@ The WatchClub interface where a **User** follows the **Content Requests** they'r
 ### Terms
 
 **Home**:
-The WatchClub interface that opens after signing in, where a **User** sees what's up next for them.
+The WatchClub interface that opens after signing in, where a **User** sees what's up next for them, and what's **For You**.
+
+**For You**:
+What was addressed to one **User** lately: the **Content** other **Users** recommended to them, their **Completed Content Requests**, and the **Playlists** shared with them.
 
 ### Rules
 
-- **Home** shows the latest of **Continue Watching** in its spotlight, and the rest in its Up next row
+- **Home** shows the latest of **Continue Watching** in its spotlight, and the rest in its Up next row, then **For You**
+- **For You** has its 5 latest items, the newest first, whether or not the **User** has seen them: by when each was recommended, whatever the replies since, was completed or was shared. A **Completed Content Request** shows to its **Request Subscribers**, while its **Content** is in the **Library**

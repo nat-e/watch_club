@@ -13,7 +13,7 @@ use tracing::Level;
 
 use super::{
     CommonServarrConfiguration, DownloadState, LIBRARY_TIMEOUT, RequestedDownloads, ServarrAppKind,
-    ServarrImportCandidate, ServarrItemId,
+    ServarrImportCandidate, ServarrItemId, deletions,
     download_queue::{self, AwaitedFile, QueuedDownload},
 };
 use crate::{
@@ -125,7 +125,7 @@ pub(super) async fn find_or_add_series(
 
 /// Returns what Sonarr shows of the series with these Sonarr IDs, from the episodes a request waits
 /// for, as `download_state` says, with the files of their episodes when the series is the Source's.
-/// Leaves out the series Sonarr no longer has.
+/// Those Sonarr no longer has are Deleted.
 ///
 /// It takes two calls per series, for the series and its episodes, and one for the download queue.
 pub(super) async fn check_downloads(
@@ -134,19 +134,27 @@ pub(super) async fn check_downloads(
     series_ids: &[ServarrItemId],
 ) -> anyhow::Result<RequestedDownloads> {
     let now = Timestamp::now();
+    let mut missing_series_ids = Vec::new();
     let mut all_series = Vec::with_capacity(series_ids.len());
     for series_id in series_ids {
         let series: Option<SonarrSeries> = api
             .get("/series/{id}", &[&series_id.to_string()], &[])
             .await
             .context("failed to read a series in Sonarr")?;
-        // Sonarr no longer has it: it shows nothing of it
         let Some(series) = series else {
+            missing_series_ids.push(*series_id);
             continue;
         };
         let episodes = list_episodes(api, series.id).await?;
         all_series.push((series, episodes));
     }
+    let deleted_series_ids = deletions::confirm_deleted_items(
+        api,
+        ServarrAppKind::Sonarr,
+        "/series/{id}",
+        &missing_series_ids,
+    )
+    .await?;
 
     // Only the episodes without a file can be downloading
     let missing_episode_ids: Vec<i32> = all_series
@@ -159,6 +167,11 @@ pub(super) async fn check_downloads(
         download_queue::check_downloads(api, ServarrAppKind::Sonarr, &missing_episode_ids).await?;
 
     let mut requested = RequestedDownloads::default();
+    requested.states.extend(
+        deleted_series_ids
+            .into_iter()
+            .map(|series_id| (series_id, DownloadState::Deleted)),
+    );
     for (series, episodes) in all_series {
         if let Some(state) = download_state(&episodes, &downloads, now) {
             requested.states.insert(series.id, state);

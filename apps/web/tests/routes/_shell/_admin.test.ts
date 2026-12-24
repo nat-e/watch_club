@@ -68,9 +68,11 @@ describe('the administration pages', () => {
 
   it('send Users other than the Instance Administrator home', async () => {
     await expect(open('/admin/users', ALICE)).resolves.toBe('/');
+    await expect(open('/admin/settings', ALICE)).resolves.toBe('/');
   });
 
   it('open for the Instance Administrator', async () => {
     await expect(open('/admin/users', ADMIN)).resolves.toBe('/admin/users');
+    await expect(open('/admin/settings', ADMIN)).resolves.toBe('/admin/settings');
   });
 });

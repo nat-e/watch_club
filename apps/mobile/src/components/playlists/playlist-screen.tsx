@@ -34,6 +34,7 @@ import {WatchedPercentBar} from '@/components/contents/watched-percent-bar';
 import {UserAvatar, UserAvatars} from '@/components/conversations/people';
 import {StatusScreen} from '@/components/layouts/status-screen';
 import {Message} from '@/components/message';
+import {PlayOrRequestCircle} from '@/components/requests/play-or-request-button';
 
 /** The name of the screen readers' action that removes a Content from the Playlist */
 const REMOVE_ACTION = 'remove';
@@ -235,8 +236,9 @@ function Detail({children}: {children: ReactNode}) {
 
 /**
  * A Content in the Playlist: its poster, with how far the User got, title, year and type, and who
- * added it once the Playlist is shared. It opens the Content's screen. The Users who can edit the
- * Playlist swipe it to remove it, which hides it at once, and says so in a toast.
+ * added it once the Playlist is shared. It opens the Content's screen, and ends with the Content's
+ * Play or Request button. The Users who can edit the Playlist swipe it to remove it, which hides it
+ * at once, and says so in a toast.
  */
 function PlaylistItemRow({
   item,
@@ -277,39 +279,42 @@ function PlaylistItemRow({
   }
 
   const row = (
-    <Pressable
-      accessibilityRole="button"
-      // Screen readers remove it through the row's actions, as they can't swipe it
-      accessibilityActions={canRemove ? [{name: REMOVE_ACTION, label: removeLabel}] : undefined}
-      onAccessibilityAction={event => {
-        if (event.nativeEvent.actionName === REMOVE_ACTION) {
-          removeContent();
-        }
-      }}
-      onPress={() => {
-        openContentScreen(content);
-      }}
-      className="flex-row items-center gap-4 bg-background px-4 py-2 active:bg-pressed focus:bg-accent"
-    >
-      <View className="overflow-hidden rounded-lg">
-        <Poster image={content.poster} width={56} />
-        {watched && <WatchedPercentBar watched={watched} />}
-      </View>
-      <View className="flex-1 gap-1">
-        <Text className="text-base font-semibold text-foreground" numberOfLines={2}>
-          {content.title}
-        </Text>
-        <Text className="text-sm text-muted-foreground">{formatContentDetails(content)}</Text>
-        {playlist.shared_with.length > 0 && (
-          <View className="flex-row items-center gap-1.5">
-            <UserAvatar user={item.added_by} size="sm" />
-            <Text numberOfLines={1} className="shrink text-xs text-subtle-foreground">
-              {addedBy(item)}
-            </Text>
-          </View>
-        )}
-      </View>
-    </Pressable>
+    <View className="flex-row items-center bg-background pr-4">
+      <Pressable
+        accessibilityRole="button"
+        // Screen readers remove it through the row's actions, as they can't swipe it
+        accessibilityActions={canRemove ? [{name: REMOVE_ACTION, label: removeLabel}] : undefined}
+        onAccessibilityAction={event => {
+          if (event.nativeEvent.actionName === REMOVE_ACTION) {
+            removeContent();
+          }
+        }}
+        onPress={() => {
+          openContentScreen(content);
+        }}
+        className="flex-1 flex-row items-center gap-4 px-4 py-2 active:bg-pressed focus:bg-accent"
+      >
+        <View className="overflow-hidden rounded-lg">
+          <Poster image={content.poster} width={56} />
+          {watched && <WatchedPercentBar watched={watched} />}
+        </View>
+        <View className="flex-1 gap-1">
+          <Text className="text-base font-semibold text-foreground" numberOfLines={2}>
+            {content.title}
+          </Text>
+          <Text className="text-sm text-muted-foreground">{formatContentDetails(content)}</Text>
+          {playlist.shared_with.length > 0 && (
+            <View className="flex-row items-center gap-1.5">
+              <UserAvatar user={item.added_by} size="sm" />
+              <Text numberOfLines={1} className="shrink text-xs text-subtle-foreground">
+                {addedBy(item)}
+              </Text>
+            </View>
+          )}
+        </View>
+      </Pressable>
+      <PlayOrRequestCircle content={content} />
+    </View>
   );
   if (!canRemove) {
     return row;

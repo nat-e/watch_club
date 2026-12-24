@@ -1,8 +1,14 @@
 import type {QueryClient} from '@tanstack/react-query';
-import {client, type PlayState} from '@watchclub/api';
+import {type ContentType, client, type NextMedia, type PlayState} from '@watchclub/api';
 import openApiDocument from '@watchclub/api/openapi.json' with {type: 'json'};
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {MAX_CONTENTS_PER_CALL, playStateQuery} from '../../src/contents/play-state';
+import {
+  buildPlayOffer,
+  MAX_CONTENTS_PER_CALL,
+  type PlayableContent,
+  playStateQuery,
+} from '../../src/contents/play-state';
+import {createI18n} from '../../src/l10n';
 import {createQueryClient} from '../../src/query-client';
 
 client.setConfig({baseUrl: 'https://watchclub.example.com'});
@@ -115,5 +121,67 @@ describe('playStateQuery', () => {
     ]);
 
     expect(calls.contentIds).toEqual([['comet'], ['adrift']]);
+  });
+});
+
+describe('buildPlayOffer', () => {
+  const t = createI18n('en-US', 'test', {'en-US': {}, 'fr-FR': {}}).getFixedT('en-US', 'core');
+
+  /** Returns the Content Comet, of this type. */
+  function comet(contentType: ContentType): PlayableContent {
+    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+    return {id: 'comet', title: 'Comet', content_type: contentType};
+  }
+
+  /** Returns the fourth Episode of season 1, which the User watches next. */
+  function nextEpisode({isInLibrary}: {isInLibrary: boolean}): NextMedia {
+    return {
+      // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+      id: 'episode-4',
+      group_number: 1,
+      number_in_group: 4,
+      is_in_library: isInLibrary,
+      can_resume: false,
+      // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+    };
+  }
+
+  it("plays a TV Show once the User's next Episode is in the Library", () => {
+    const offer = buildPlayOffer(
+      comet('tv_show'),
+      nextEpisode({isInLibrary: true}),
+      /* isOnTv= */ false,
+      t,
+    );
+
+    expect(offer).toMatchObject({
+      mediaId: 'episode-4',
+      label: 'Play S01E04',
+      missingMessage: null,
+    });
+  });
+
+  it('has nothing to play while only other Episodes are in the Library, and says so', () => {
+    const offer = buildPlayOffer(
+      comet('tv_show'),
+      nextEpisode({isInLibrary: false}),
+      /* isOnTv= */ false,
+      t,
+    );
+
+    expect(offer.mediaId).toBeNull();
+    expect(offer.missingMessage).toContain('S01E04');
+  });
+
+  it("has nothing to play for a Book, which Users can't read yet", () => {
+    const offer = buildPlayOffer(comet('book'), /* nextMedia= */ null, /* isOnTv= */ false, t);
+
+    expect(offer).toMatchObject({mediaId: null, isBook: true, label: 'Read', missingMessage: null});
+  });
+
+  it('has nothing to play until the play state loads', () => {
+    const offer = buildPlayOffer(comet('movie'), /* nextMedia= */ null, /* isOnTv= */ false, t);
+
+    expect(offer).toMatchObject({mediaId: null, missingMessage: null});
   });
 });

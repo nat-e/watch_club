@@ -145,6 +145,7 @@ export default {
     previewOfYours: 'You: {{text}}',
     quote: '“{{text}}”',
     recommendedBy: 'Recommended by {{name}}',
+    recommendedByDeletedUser: 'Recommended by a deleted user',
     recommendedByYou: 'Recommended by you',
     recommendedIt: 'Recommended it',
     recommendedItTo:
@@ -199,10 +200,18 @@ export default {
   },
   home: {
     continueWatching: 'Continue watching',
+    forYou: 'For you',
+    forYouEmpty:
+      "What friends recommend or share with you shows up here, and your requests once they're ready.",
     hidden: '{{title}} is hidden until you play it again.',
     hide: 'Hide',
     hideContent: 'Hide {{title}}',
     notStarted: 'Not started',
+    requestReady_book: 'Your book is ready',
+    requestReady_movie: 'Your movie is ready',
+    requestReady_sportsEvent: 'Your sports event is ready',
+    requestReady_tvShow: 'Your TV show is ready',
+    sharedBy: 'Shared by {{name}}',
     timeLeft: '{{time}} left',
     title: 'Home',
     upNext: 'Up next',

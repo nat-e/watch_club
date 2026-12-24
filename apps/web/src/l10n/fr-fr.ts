@@ -8,6 +8,18 @@ export default {
   copyLink: {
     failed: "On n'a pas pu copier le lien. Sélectionne-le ci-dessous pour le copier toi-même.",
   },
+  instanceSettings: {
+    description: 'Configure la façon dont ton instance se présente.',
+    general: 'Général',
+    generalDescription:
+      "Le nom affiché dans toute l'application, dans l'onglet du navigateur et dans les invitations.",
+    name: "Nom de l'instance",
+    nameEmpty: 'Donne un nom à ton instance',
+    nameTooLong: "Le nom de l'instance ne peut pas dépasser {{max}} caractères",
+    save: 'Enregistrer',
+    saved: "Paramètres de l'instance mis à jour.",
+    title: "Paramètres de l'instance",
+  },
   invitations: {
     actions: "Actions de l'invitation",
     active: 'Invitations actives',

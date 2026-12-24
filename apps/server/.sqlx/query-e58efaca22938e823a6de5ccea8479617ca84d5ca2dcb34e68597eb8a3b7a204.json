@@ -1,0 +1,107 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH last_shared AS (\n            SELECT playlist_id, inserted_at AS shared_at\n            FROM playlist_accesses\n            WHERE user_id = $1\n            ORDER BY inserted_at DESC, playlist_id\n            LIMIT $3\n        )\n        SELECT p.id, p.name, owner.id AS owner_id, owner.username AS owner_username, s.shared_at,\n            counts.list AS \"content_counts!: Json<Vec<ContentTypeCount>>\",\n            latest.poster AS \"poster?: Json<Image>\"\n        FROM last_shared s\n        JOIN playlists p ON p.id = s.playlist_id\n        JOIN users owner ON owner.id = p.owner_id\n        CROSS JOIN LATERAL (\n            SELECT coalesce(\n                json_agg(json_build_object('content_type', content_type, 'count', count)\n                    ORDER BY content_type),\n                '[]'\n            ) AS list\n            FROM (\n                SELECT c.content_type, count(*) AS count\n                FROM playlist_items i\n                JOIN contents c ON c.id = i.content_id\n                WHERE i.playlist_id = p.id\n                GROUP BY c.content_type\n            ) by_type\n        ) counts\n        LEFT JOIN LATERAL (\n            SELECT l.poster\n            FROM playlist_items i\n            JOIN content_localizations l ON l.content_id = i.content_id AND l.locale = $2\n            WHERE i.playlist_id = p.id\n            ORDER BY i.id DESC\n            LIMIT 1\n        ) latest ON true\n        ORDER BY s.shared_at DESC, p.id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "playlists",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "playlists",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "owner_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "owner_username",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "shared_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "playlist_accesses",
+            "name": "inserted_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "content_counts!: Json<Vec<ContentTypeCount>>",
+        "type_info": "Json",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "poster?: Json<Image>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "content_localizations",
+            "name": "poster"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "locale",
+            "kind": {
+              "Enum": [
+                "en-US",
+                "fr-FR"
+              ]
+            }
+          }
+        },
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false,
+      false,
+      null,
+      true
+    ]
+  },
+  "hash": "e58efaca22938e823a6de5ccea8479617ca84d5ca2dcb34e68597eb8a3b7a204"
+}

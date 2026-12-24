@@ -261,6 +261,10 @@ function UserMenu({user}: {user: CurrentUser}) {
                 <icons.FlagIcon />
                 {t($ => $.web.problemReports.title)}
               </DropdownMenuItem>
+              <DropdownMenuItem render={<Link to="/admin/settings" />}>
+                <icons.Settings2Icon />
+                {t($ => $.web.instanceSettings.title)}
+              </DropdownMenuItem>
             </DropdownMenuGroup>
           </>
         )}

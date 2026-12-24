@@ -41,6 +41,7 @@ import {LoadMore} from '@/components/load-more';
 import {AddContentDialog} from '@/components/playlists/add-content-dialog';
 import {RenamePlaylistDialog} from '@/components/playlists/playlist-name-dialogs';
 import {ShareDialog} from '@/components/playlists/share-dialog';
+import {PlayOrRequestButton} from '@/components/requests/play-or-request-button';
 import {SomethingWentWrong} from '@/components/something-went-wrong';
 import {Button} from '@/components/ui/button';
 import {
@@ -432,8 +433,8 @@ function PlaylistContents({
 
 /**
  * A Content in the Playlist, as in the Phoenix app: its poster, with how far the User got, and its
- * title, which open its page, its year and type, and a menu to remove it for the Users who can.
- * Once the Playlist is shared, who added it, under the title.
+ * title, which open its page, its year and type, its Play or Request button, and a menu to remove it
+ * for the Users who can. Once the Playlist is shared, who added it, under the title.
  */
 function PlaylistItemRow({
   playlist,
@@ -472,6 +473,7 @@ function PlaylistItemRow({
               {formatContentDetails(content)}
             </span>
           </div>
+          <PlayOrRequestButton content={content} size="icon" />
           {canEdit && <PlaylistItemMenu playlist={playlist} item={item} />}
         </div>
         {isShared && (

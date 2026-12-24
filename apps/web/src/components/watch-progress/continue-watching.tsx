@@ -46,7 +46,12 @@ export function ContinueWatchingSections({continueWatching}: {continueWatching: 
   }
 
   return (
-    <div ref={container} tabIndex={-1} className="flex min-w-0 flex-col gap-6 outline-none">
+    <div
+      ref={container}
+      tabIndex={-1}
+      // Keeps the focus once it's empty, out of the page's flow so that it leaves no gap there
+      className="flex min-w-0 flex-col gap-6 outline-none empty:absolute"
+    >
       {latest && (
         <Spotlight
           item={latest}
