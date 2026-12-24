@@ -45,7 +45,7 @@ export type PlayerPlayback =
   | ReadyPlayback;
 
 /** A Media File the Player can play, with its titles and its moves. */
-export interface ReadyPlayback {
+interface ReadyPlayback {
   status: 'ready';
   stream: ReadyStream;
   /** Such as "Corner Booth" */
