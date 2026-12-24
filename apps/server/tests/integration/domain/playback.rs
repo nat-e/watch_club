@@ -1,5 +1,6 @@
-//! Resuming, through `domain::playback`: the position it saves as a Media plays, where it then
-//! starts, and what `domain::watch_progress` makes of it. Every video plays for 2 hours.
+//! What plays, through `domain::playback`: the Versions of a Media, what comes before and after a
+//! Media File, the position it saves as one plays, where it then starts, and what
+//! `domain::watch_progress` makes of it. Every video plays for 2 hours.
 
 use std::time::Duration;
 
@@ -13,7 +14,12 @@ use watch_club::{
         accounts::{preferences::Locale, users::CurrentUser},
         contents::{ContentId, ContentType, MediaId, MediaType},
         library::media_files::MediaFileId,
-        playback::{self, Playback, PlaybackStart},
+        playback::{
+            self, GetPlaybackError, LastPlaying, NeighboringFile, Playback, PlayingTracks,
+            RecordPositionError,
+        },
+        playback_sessions,
+        sources::SourceId,
         watch_progress::{
             self, ContentWatchProgress, MediaWatchProgress, WatchStatus, WatchedScope,
         },
@@ -42,6 +48,7 @@ async fn create_in_library(
     for number in 1..=part_count {
         let path = format!("Example - pt{number}.mkv");
         let media_file_id = support::create_media_file(db, source_id, &path).await;
+        support::create_tracks(db, media_file_id, 1080, &["en"], &[]).await;
         support::hold_part(db, media_file_id, media_id, number).await;
         media_file_ids.push(media_file_id);
     }
@@ -67,6 +74,7 @@ async fn create_tv_show(db: &Pool, episode_count: i32) -> (ContentId, Vec<MediaI
 async fn add_video(db: &Pool, media_type: MediaType, media_ids: &[MediaId]) -> MediaFileId {
     let source_id = support::create_filesystem_source(db, media_type).await;
     let media_file_id = support::create_media_file(db, source_id, "copy.mkv").await;
+    support::create_tracks(db, media_file_id, 1080, &["en"], &[]).await;
     for &media_id in media_ids {
         support::hold_part(db, media_file_id, media_id, 1).await;
     }
@@ -85,11 +93,57 @@ async fn play(
         .unwrap();
 }
 
-/// Returns what the Player plays when the User opens the Media.
-async fn open(db: &Pool, user: &CurrentUser, media_id: MediaId) -> Playback {
-    playback::get_playback(db, user.id, media_id, Locale::EnUs)
+/// Returns what the Player plays when the User opens the Media File.
+async fn open(db: &Pool, user: &CurrentUser, media_file_id: MediaFileId) -> Playback {
+    playback::get_playback(db, user.id, media_file_id, Locale::EnUs)
         .await
         .unwrap()
+}
+
+/// Returns where the Media File starts when the User opens it.
+async fn start_of(db: &Pool, user: &CurrentUser, media_file_id: MediaFileId) -> Duration {
+    open(db, user, media_file_id).await.playing.start
+}
+
+/// Returns the Media File, unless it's a missing Episode.
+fn file_of(neighbor: Option<NeighboringFile>) -> Option<MediaFileId> {
+    neighbor.and_then(|neighbor| neighbor.media_file_id)
+}
+
+/// Returns the Media Files that Play offers for the Media, the one to suggest first.
+async fn versions(db: &Pool, user: &CurrentUser, media_id: MediaId) -> Vec<MediaFileId> {
+    playback::list_versions(db, user.id, media_id)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|version| version.media_file_id)
+        .collect()
+}
+
+/// Adds a video of this height that holds these Parts, each with its Media.
+async fn add_video_of_height(
+    db: &Pool,
+    source_id: SourceId,
+    height: i32,
+    parts: &[(MediaId, i32)],
+) -> MediaFileId {
+    let path = format!("{height}p of {parts:?}.mkv");
+    let media_file_id = support::create_media_file(db, source_id, &path).await;
+    support::create_tracks(db, media_file_id, height, &["en"], &[]).await;
+    for &(media_id, number) in parts {
+        support::hold_part(db, media_file_id, media_id, number).await;
+    }
+    media_file_id
+}
+
+async fn delete_media_file(db: &Pool, media_file_id: MediaFileId) {
+    sqlx::query!(
+        "DELETE FROM media_files WHERE id = $1",
+        media_file_id as MediaFileId
+    )
+    .execute(db)
+    .await
+    .unwrap();
 }
 
 /// Returns the User's progress in the Content.
@@ -115,7 +169,7 @@ async fn resumes_a_movie_where_its_user_stopped_and_nobody_else(db: PgPool) {
     let context = support::app_context(&db).await;
     let ada = support::create_user(&db, "ada").await;
     let grace = support::create_user(&db, "grace").await;
-    let (movie, media_id, media_file_id) = create_movie(&db).await;
+    let (movie, _, media_file_id) = create_movie(&db).await;
 
     play(&context, &ada, media_file_id, minutes(30)).await;
 
@@ -123,18 +177,12 @@ async fn resumes_a_movie_where_its_user_stopped_and_nobody_else(db: PgPool) {
     assert_eq!(for_ada.status, WatchStatus::InProgress);
     assert_eq!(for_ada.percent, Some(25));
     assert!(for_ada.next_media.unwrap().can_resume);
-    assert_eq!(
-        open(&db, &ada, media_id).await.media_to_play.start,
-        Some(PlaybackStart {
-            media_file_id,
-            position: minutes(30),
-        })
-    );
+    assert_eq!(start_of(&db, &ada, media_file_id).await, minutes(30));
     assert_eq!(
         progress(&db, &grace, movie).await.status,
         WatchStatus::NotStarted
     );
-    assert_eq!(open(&db, &grace, media_id).await.media_to_play.start, None);
+    assert_eq!(start_of(&db, &grace, media_file_id).await, Duration::ZERO);
 }
 
 #[database_test]
@@ -142,14 +190,14 @@ async fn watches_a_movie_from_90_percent_then_keeps_it_watched_when_replayed(db:
     let db = watch_club::db::instrument(db);
     let context = support::app_context(&db).await;
     let ada = support::create_user(&db, "ada").await;
-    let (movie, media_id, media_file_id) = create_movie(&db).await;
+    let (movie, _, media_file_id) = create_movie(&db).await;
     let just_before = minutes(107) + Duration::from_millis(59_999);
 
     play(&context, &ada, media_file_id, just_before).await;
     let before = progress(&db, &ada, movie).await;
     play(&context, &ada, media_file_id, minutes(108)).await;
     let finished = progress(&db, &ada, movie).await;
-    let finished_start = open(&db, &ada, media_id).await.media_to_play.start;
+    let finished_start = start_of(&db, &ada, media_file_id).await;
     play(&context, &ada, media_file_id, minutes(5)).await;
     let replayed = progress(&db, &ada, movie).await;
     mark(&context, &ada, movie, true).await;
@@ -164,7 +212,7 @@ async fn watches_a_movie_from_90_percent_then_keeps_it_watched_when_replayed(db:
         (WatchStatus::Watched, None)
     );
     assert!(!finished.next_media.unwrap().can_resume);
-    assert_eq!(finished_start, None);
+    assert_eq!(finished_start, Duration::ZERO);
     assert_eq!(
         (replayed.status, replayed.percent),
         (WatchStatus::Watched, Some(4))
@@ -187,19 +235,18 @@ async fn resumes_a_sports_event_in_its_second_file(db: PgPool) {
 
     // The end of the first file is where the second one starts, not 90% of the Sports Event
     play(&context, &ada, media_files[0], minutes(120)).await;
-    let after_the_first = open(&db, &ada, media_id).await.media_to_play.start;
+    let after_the_first = versions(&db, &ada, media_id).await;
+    let percent_after_the_first = progress(&db, &ada, event).await.percent;
     play(&context, &ada, media_files[1], minutes(60)).await;
-    let in_the_second = open(&db, &ada, media_id).await;
+    let in_the_second = open(&db, &ada, media_files[1]).await;
 
-    let start = |position| {
-        Some(PlaybackStart {
-            media_file_id: media_files[1],
-            position,
-        })
-    };
-    assert_eq!(after_the_first, start(Duration::ZERO));
-    assert_eq!(in_the_second.media_to_play.start, start(minutes(60)));
-    assert_eq!(in_the_second.media_to_play.media_files.len(), 2);
+    assert_eq!(after_the_first, media_files[1..]);
+    assert_eq!(percent_after_the_first, Some(50));
+    assert_eq!(versions(&db, &ada, media_id).await, media_files[1..]);
+    assert_eq!(in_the_second.playing.start, minutes(60));
+    // The whole Sports Event is in two files, so its title names the Part
+    assert_eq!(in_the_second.playing.parts[0].number, 2);
+    assert_eq!(start_of(&db, &ada, media_files[0]).await, Duration::ZERO);
     assert_eq!(progress(&db, &ada, event).await.percent, Some(75));
 }
 
@@ -274,24 +321,177 @@ async fn resumes_the_episode_last_played_whichever_was_marked_before(db: PgPool)
 }
 
 #[database_test]
-async fn keeps_playing_the_copy_last_played_even_once_watched(db: PgPool) {
+async fn suggests_the_copy_last_played_even_once_watched(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let context = support::app_context(&db).await;
     let ada = support::create_user(&db, "ada").await;
     let (movie, media_id, oldest) = create_movie(&db).await;
     let other_copy = add_video(&db, MediaType::Movie, &[media_id]).await;
-    let file_playing =
-        async || open(&db, &ada, media_id).await.media_to_play.media_files[0].media_file_id;
+    let mut changes = Box::pin(context.changes.subscribe(&ada));
 
-    assert_eq!(file_playing().await, oldest);
+    let suggested = async || versions(&db, &ada, media_id).await[0];
+    assert_eq!(suggested().await, oldest);
+    // Asking plays nothing
+    assert_eq!(changes.next().now_or_never(), None);
+    let session = playback_sessions::get_playback_session(&context, &ada).await;
+    assert_eq!(session.unwrap(), None);
+
     play(&context, &ada, other_copy, minutes(30)).await;
-    assert_eq!(file_playing().await, other_copy);
+    assert_eq!(suggested().await, other_copy);
     play(&context, &ada, other_copy, minutes(120)).await;
-    assert_eq!(file_playing().await, other_copy);
+    assert_eq!(suggested().await, other_copy);
     mark(&context, &ada, movie, true).await;
-    assert_eq!(file_playing().await, other_copy);
+    assert_eq!(suggested().await, other_copy);
     mark(&context, &ada, movie, false).await;
-    assert_eq!(file_playing().await, oldest);
+    assert_eq!(suggested().await, oldest);
+}
+
+#[database_test]
+async fn suggests_the_best_version_once_the_last_file_played_is_deleted(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let context = support::app_context(&db).await;
+    let ada = support::create_user(&db, "ada").await;
+    let movie = support::create_content(&db, ContentType::Movie, "9000101", "Example", None).await;
+    let media_id = support::media_ids(&db, movie).await[0];
+    let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
+    let part = [(media_id, 1)];
+    let in_sd = add_video_of_height(&db, source_id, 480, &part).await;
+    let in_4k = add_video_of_height(&db, source_id, 2160, &part).await;
+    let in_720p = add_video_of_height(&db, source_id, 720, &part).await;
+    play(&context, &ada, in_720p, minutes(30)).await;
+    let suggested_first = versions(&db, &ada, media_id).await;
+
+    delete_media_file(&db, in_720p).await;
+
+    assert_eq!(suggested_first, [in_720p, in_4k, in_sd]);
+    assert_eq!(versions(&db, &ada, media_id).await, [in_4k, in_sd]);
+}
+
+#[database_test]
+async fn saves_no_position_in_a_file_that_holds_no_media(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let context = support::app_context(&db).await;
+    let ada = support::create_user(&db, "ada").await;
+    let unmatched = add_video(&db, MediaType::Movie, &[]).await;
+
+    let recorded = playback::record_position(&context, ada.id, unmatched, minutes(30)).await;
+
+    assert!(
+        matches!(recorded, Err(RecordPositionError::NotFound)),
+        "{recorded:?}"
+    );
+}
+
+#[database_test]
+async fn offers_a_whole_media_beside_its_first_part_but_not_to_resume_in_the_second(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let context = support::app_context(&db).await;
+    let ada = support::create_user(&db, "ada").await;
+    let grace = support::create_user(&db, "grace").await;
+    let event = support::create_content(
+        &db,
+        ContentType::SportsEvent,
+        "9000103",
+        "Example Cup",
+        None,
+    )
+    .await;
+    let media_id = support::media_ids(&db, event).await[0];
+    let source_id = support::create_filesystem_source(&db, MediaType::SportsEvent).await;
+    let whole = add_video_of_height(&db, source_id, 1080, &[(media_id, 1), (media_id, 2)]).await;
+    let first = add_video_of_height(&db, source_id, 720, &[(media_id, 1)]).await;
+    let second = add_video_of_height(&db, source_id, 720, &[(media_id, 2)]).await;
+
+    assert_eq!(versions(&db, &ada, media_id).await, [whole, first]);
+    let playing_first = open(&db, &ada, first).await;
+    assert_eq!(file_of(playing_first.next), Some(second));
+    assert_eq!(file_of(open(&db, &ada, second).await.previous), Some(first));
+    assert_eq!(open(&db, &ada, whole).await.playing.parts, []);
+
+    play(&context, &ada, second, minutes(60)).await;
+    // The first Part's length counts
+    assert_eq!(progress(&db, &ada, event).await.percent, Some(75));
+    assert_eq!(versions(&db, &ada, media_id).await, [second]);
+
+    // Another file of the same Part resumes at the same position
+    play(&context, &grace, first, minutes(60)).await;
+    assert_eq!(progress(&db, &grace, event).await.percent, Some(25));
+    assert_eq!(start_of(&db, &grace, whole).await, minutes(60));
+    assert_eq!(start_of(&db, &grace, second).await, Duration::ZERO);
+}
+
+#[database_test]
+async fn follows_the_definition_through_the_episodes(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let context = support::app_context(&db).await;
+    let ada = support::create_user(&db, "ada").await;
+    let (_, episodes) = create_tv_show(&db, 5).await;
+    let source_id = support::create_filesystem_source(&db, MediaType::TvShowEpisode).await;
+    let mut in_sd = Vec::new();
+    let mut in_720p = Vec::new();
+    // The third Episode is only in SD
+    for (index, &episode) in episodes[..4].iter().enumerate() {
+        in_sd.push(add_video_of_height(&db, source_id, 480, &[(episode, 1)]).await);
+        if index != 2 {
+            in_720p.push(add_video_of_height(&db, source_id, 720, &[(episode, 1)]).await);
+        }
+    }
+    let in_4k_and_720p = [
+        add_video_of_height(&db, source_id, 2160, &[(episodes[4], 1)]).await,
+        add_video_of_height(&db, source_id, 720, &[(episodes[4], 1)]).await,
+    ];
+
+    assert_eq!(
+        files_after(&db, &ada, in_720p[0], 10).await,
+        [in_720p[1], in_sd[2], in_sd[3], in_4k_and_720p[1]]
+    );
+
+    // An Episode never started follows the last one played
+    assert_eq!(
+        versions(&db, &ada, episodes[1]).await,
+        [in_720p[1], in_sd[1]]
+    );
+    play(&context, &ada, in_sd[0], minutes(119)).await;
+    assert_eq!(
+        versions(&db, &ada, episodes[1]).await,
+        [in_sd[1], in_720p[1]]
+    );
+    assert_eq!(
+        versions(&db, &ada, episodes[4]).await,
+        [in_4k_and_720p[1], in_4k_and_720p[0]]
+    );
+}
+
+#[database_test]
+async fn goes_around_a_file_of_two_episodes_and_starts_where_either_stopped(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let context = support::app_context(&db).await;
+    let ada = support::create_user(&db, "ada").await;
+    let (_, episodes) = create_tv_show(&db, 4).await;
+    let first = add_video(&db, MediaType::TvShowEpisode, &episodes[..1]).await;
+    let second_and_third = add_video(&db, MediaType::TvShowEpisode, &episodes[1..3]).await;
+    let fourth = add_video(&db, MediaType::TvShowEpisode, &episodes[3..]).await;
+
+    let playing = open(&db, &ada, second_and_third).await;
+    let held: Vec<MediaId> = playing.playing.media.iter().map(|media| media.id).collect();
+    assert_eq!(held, episodes[1..3]);
+    assert_eq!(file_of(playing.previous), Some(first));
+    assert_eq!(file_of(playing.next), Some(fourth));
+    for media_id in &episodes[1..3] {
+        assert_eq!(versions(&db, &ada, *media_id).await, [second_and_third]);
+    }
+
+    play(&context, &ada, second_and_third, minutes(60)).await;
+    assert_eq!(start_of(&db, &ada, second_and_third).await, minutes(60));
+    // Only the third Episode still has a position
+    let scope = WatchedScope::Media {
+        media_id: episodes[1],
+    };
+    let tv_show = playing.playing.content.id;
+    watch_progress::mark(&context, ada.id, tv_show, scope, true)
+        .await
+        .unwrap();
+    assert_eq!(start_of(&db, &ada, second_and_third).await, minutes(60));
 }
 
 #[database_test]
@@ -302,21 +502,14 @@ async fn keeps_the_position_when_another_copy_replaces_the_file(db: PgPool) {
     let (_, media_id, replaced) = create_movie(&db).await;
     play(&context, &ada, replaced, minutes(30)).await;
 
-    sqlx::query!(
-        "DELETE FROM media_files WHERE id = $1",
-        replaced as MediaFileId
-    )
-    .execute(&db)
-    .await
-    .unwrap();
+    delete_media_file(&db, replaced).await;
     let new_copy = add_video(&db, MediaType::Movie, &[media_id]).await;
 
-    assert_eq!(
-        open(&db, &ada, media_id).await.media_to_play.start,
-        Some(PlaybackStart {
-            media_file_id: new_copy,
-            position: minutes(30),
-        })
+    assert_eq!(start_of(&db, &ada, new_copy).await, minutes(30));
+    let gone = playback::get_playback(&db, ada.id, replaced, Locale::EnUs).await;
+    assert!(
+        matches!(gone, Err(GetPlaybackError::NotInLibrary)),
+        "{gone:?}"
     );
 }
 
@@ -325,16 +518,40 @@ async fn stops_before_a_released_episode_that_is_missing(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let ada = support::create_user(&db, "ada").await;
     let (_, episodes) = create_tv_show(&db, 3).await;
-    support::add_media_to_library(&db, episodes[0]).await;
-    support::add_media_to_library(&db, episodes[2]).await;
+    let first = add_video(&db, MediaType::TvShowEpisode, &episodes[..1]).await;
+    let third = add_video(&db, MediaType::TvShowEpisode, &episodes[2..]).await;
 
-    let first = open(&db, &ada, episodes[0]).await;
-    let third = open(&db, &ada, episodes[2]).await;
+    let next = open(&db, &ada, first).await.next.unwrap();
 
-    let next = first.next_episode.unwrap();
-    assert_eq!((next.id, next.is_in_library), (episodes[1], false));
+    assert_eq!((next.media[0].id, next.media_file_id), (episodes[1], None));
     // Previous only goes to what plays
-    assert_eq!(third.previous_episode.unwrap().id, episodes[0]);
+    assert_eq!(file_of(open(&db, &ada, third).await.previous), Some(first));
+}
+
+#[database_test]
+async fn skips_an_episode_neither_released_nor_here_and_ends_with_the_specials(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let ada = support::create_user(&db, "ada").await;
+    let tv_show =
+        support::create_content(&db, ContentType::TvShow, "9000102", "Example Show", None).await;
+    let episodes = support::add_episodes(
+        &db,
+        tv_show,
+        &[
+            (0, 1, "Special"),
+            (1, 1, "One"),
+            (1, 2, "Two"),
+            (1, 3, "Three"),
+        ],
+    )
+    .await;
+    let special = add_video(&db, MediaType::TvShowEpisode, &episodes[..1]).await;
+    let first = add_video(&db, MediaType::TvShowEpisode, &episodes[1..2]).await;
+    let third = add_video(&db, MediaType::TvShowEpisode, &episodes[3..]).await;
+
+    assert_eq!(files_after(&db, &ada, first, 10).await, [third, special]);
+    assert_eq!(open(&db, &ada, special).await.next, None);
+    assert_eq!(open(&db, &ada, first).await.previous, None);
 }
 
 #[database_test]
@@ -365,20 +582,32 @@ async fn tells_the_users_apps_when_a_media_starts_passes_10_percent_or_is_watche
     assert_eq!(graces_changes.next().now_or_never(), None);
 }
 
-/// Returns the Media Files that follow this one of the Media, with their Media.
+/// Returns the Media Files that a TV plays after this one, and checks that Next goes to the same ones
+/// in the Player.
 async fn files_after(
     db: &Pool,
     user: &CurrentUser,
-    media_id: MediaId,
     media_file_id: MediaFileId,
     limit: usize,
-) -> Vec<(MediaId, MediaFileId)> {
-    playback::list_next_media_files(db, user.id, media_id, media_file_id, Locale::EnUs, limit)
-        .await
-        .unwrap()
-        .into_iter()
-        .map(|next| (next.media.id, next.media_file_id))
-        .collect()
+) -> Vec<MediaFileId> {
+    let on_tv: Vec<MediaFileId> =
+        playback::list_next_media_files(db, user.id, media_file_id, Locale::EnUs, limit)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|next| next.media_file_id)
+            .collect();
+
+    let mut in_player = Vec::new();
+    let mut playing = media_file_id;
+    while in_player.len() < limit
+        && let Some(next) = file_of(open(db, user, playing).await.next)
+    {
+        in_player.push(next);
+        playing = next;
+    }
+    assert_eq!(on_tv, in_player);
+    on_tv
 }
 
 #[database_test]
@@ -392,31 +621,24 @@ async fn lists_the_episodes_that_follow_up_to_a_missing_one(db: PgPool) {
     let fourth = add_video(&db, MediaType::TvShowEpisode, &episodes[3..4]).await;
     add_video(&db, MediaType::TvShowEpisode, &episodes[5..]).await;
 
-    let after_the_first = files_after(&db, &ada, episodes[0], first, 10).await;
+    let after_the_first = files_after(&db, &ada, first, 10).await;
 
-    assert_eq!(
-        after_the_first,
-        [(episodes[1], second_and_third), (episodes[3], fourth)]
-    );
-    assert_eq!(
-        files_after(&db, &ada, episodes[0], first, 1).await,
-        after_the_first[..1]
-    );
-    assert_eq!(files_after(&db, &ada, episodes[3], fourth, 10).await, []);
+    assert_eq!(after_the_first, [second_and_third, fourth]);
+    assert_eq!(files_after(&db, &ada, first, 1).await, [second_and_third]);
+    assert_eq!(files_after(&db, &ada, fourth, 10).await, []);
 }
 
 #[database_test]
-async fn lists_the_other_files_of_a_media_after_the_copy_that_plays(db: PgPool) {
+async fn lists_the_other_parts_after_the_copy_that_plays(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let context = support::app_context(&db).await;
     let ada = support::create_user(&db, "ada").await;
     let (_, media_id, media_files) =
         create_in_library(&db, ContentType::SportsEvent, MediaType::SportsEvent, 2).await;
-    // A newer copy of the first file, which wouldn't play by itself
     let playing = add_video(&db, MediaType::SportsEvent, &[media_id]).await;
     play(&context, &ada, media_files[1], minutes(30)).await;
 
-    let next = playback::list_next_media_files(&db, ada.id, media_id, playing, Locale::EnUs, 10)
+    let next = playback::list_next_media_files(&db, ada.id, playing, Locale::EnUs, 10)
         .await
         .unwrap();
 
@@ -425,6 +647,46 @@ async fn lists_the_other_files_of_a_media_after_the_copy_that_plays(db: PgPool) 
     // It's one of two, and the User stopped in it
     assert_eq!(next[0].parts.len(), 1);
     assert_eq!(next[0].start, minutes(30));
-    let unrelated = add_video(&db, MediaType::SportsEvent, &[]).await;
-    assert_eq!(files_after(&db, &ada, media_id, unrelated, 10).await, []);
+    let unmatched = add_video(&db, MediaType::SportsEvent, &[]).await;
+    assert_eq!(
+        playback::list_next_media_files(&db, ada.id, unmatched, Locale::EnUs, 10)
+            .await
+            .unwrap(),
+        []
+    );
+}
+
+#[database_test]
+async fn doesnt_keep_the_language_between_two_unmatched_files(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let ada = support::create_user(&db, "ada").await;
+    let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
+    let mut unmatched = Vec::new();
+    for path in ["one.mkv", "two.mkv"] {
+        let media_file_id = support::create_media_file(&db, source_id, path).await;
+        support::create_tracks(&db, media_file_id, 1080, &["en", "fr"], &[]).await;
+        let choices = playback::get_stream_choices(&db, media_file_id, &ada.preferences)
+            .await
+            .unwrap()
+            .unwrap();
+        unmatched.push((media_file_id, choices));
+    }
+    let last_in_french = LastPlaying {
+        media_file_id: unmatched[0].0,
+        tracks: PlayingTracks {
+            audio_track_id: Some(unmatched[0].1.audio_tracks[1].id),
+            text_track_id: None,
+        },
+    };
+
+    let (media_file_id, choices) = &unmatched[1];
+    let tracks = playback::choose_tracks(&db, *media_file_id, &ada.preferences, last_in_french)
+        .await
+        .unwrap();
+
+    assert_eq!(tracks, Some(choices.preferred_tracks));
+    assert_ne!(
+        choices.preferred_tracks.audio_track_id,
+        Some(choices.audio_tracks[1].id)
+    );
 }

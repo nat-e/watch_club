@@ -238,7 +238,6 @@ impl TvConnection {
         let next_media_files = playback::list_next_media_files(
             db,
             user.id,
-            tv.playing.media_id,
             ended_media_file_id,
             user.preferences.locale,
             1,

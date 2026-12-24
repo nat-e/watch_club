@@ -15,7 +15,7 @@ use crate::{
     AppContext,
     domain::{
         accounts::users::CurrentUser,
-        contents::{Image, MediaId},
+        contents::Image,
         library::{media_files::MediaFileId, tracks::TrackId},
         playback::{self, PlaybackMedia, PlaybackPart},
     },
@@ -40,8 +40,6 @@ pub enum RemoteCommand {
     },
     /// Plays an item of Up next
     PlayMediaFile {
-        media_id: MediaId,
-        /// One that holds the Media
         media_file_id: MediaFileId,
     },
     PickAudio {
@@ -63,12 +61,12 @@ pub enum RemoteCommand {
 /// A Media File that plays next on the TV, with its texts in the User's Locale.
 #[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
 pub struct UpNextItem {
-    pub media: PlaybackMedia,
     pub media_file_id: MediaFileId,
-    /// The Parts to name in its title, in watching order: none when it's the only Media File that
-    /// its Media plays from
+    /// The Media it holds, in watching order: two for a file of two Episodes
+    pub media: Vec<PlaybackMedia>,
+    /// The Parts to name in its title, in watching order: none when it holds the whole of its Media
     pub parts: Vec<PlaybackPart>,
-    /// The Media's picture, else its Content's backdrop
+    /// The picture of its first Media, else its Content's backdrop
     #[schema(required = true)]
     pub image: Option<Image>,
     pub duration_seconds: f64,
@@ -80,7 +78,7 @@ pub enum ControlTvError {
     /// The User isn't on a TV, it lost its connection, or it moved on to something else meanwhile
     #[error("the User's Playback Session doesn't play on a TV")]
     NotOnTv,
-    /// The Media File doesn't hold the Media, or what plays has no such track or Quality
+    /// There's no such Media File, or the one playing has no such track or Quality
     #[error("the TV can't play this")]
     NotAvailable,
     #[error(transparent)]
@@ -112,15 +110,11 @@ pub async fn control_tv(
             return send_to_tv(context, user, TvSignal::Seek { position });
         }
 
-        RemoteCommand::PlayMediaFile {
-            media_id,
-            media_file_id,
-        } => {
+        RemoteCommand::PlayMediaFile { media_file_id } => {
             let locale = user.preferences.locale;
-            let media_file =
-                playback::get_media_file_to_play(db, user.id, media_id, media_file_id, locale)
-                    .await?
-                    .ok_or(ControlTvError::NotAvailable)?;
+            let media_file = playback::get_media_file_to_play(db, user.id, media_file_id, locale)
+                .await?
+                .ok_or(ControlTvError::NotAvailable)?;
             tv_playback::start(db, user, &tv, None, &media_file).await?
         }
         RemoteCommand::PickAudio { track_id } => {
@@ -182,7 +176,6 @@ pub async fn list_up_next(
     let next_media_files = playback::list_next_media_files(
         &context.db,
         user.id,
-        tv.playing.media_id,
         tv.playing.media_file_id,
         user.preferences.locale,
         MAX_UP_NEXT_ITEMS,
@@ -191,8 +184,8 @@ pub async fn list_up_next(
     Ok(next_media_files
         .into_iter()
         .map(|next| UpNextItem {
-            media: next.media,
             media_file_id: next.media_file_id,
+            media: next.media,
             parts: next.parts,
             image: next.image,
             duration_seconds: next.duration.as_secs_f64(),

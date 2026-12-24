@@ -14,7 +14,6 @@ use watch_club::{
             sessions::{self, SessionToken},
             users::{CurrentUser, UserId},
         },
-        contents::MediaId,
         library::media_files::MediaFileId,
         playback::{self, PlayingTracks, StreamChoices},
         playback_sessions::{
@@ -25,7 +24,7 @@ use watch_club::{
 };
 use watch_club_test_macros::database_test;
 
-use super::{create_movie, next_playback, next_state, screen};
+use super::{create_movie, current_screen, next_playback, next_state, screen};
 use crate::support::{self, LAPTOP, PASSWORD, PHONE};
 
 /// A User who watches a Movie on their phone, 60 seconds in, and casts it.
@@ -33,7 +32,6 @@ struct Cast {
     context: AppContext,
     user: CurrentUser,
     session: SessionToken,
-    media_id: MediaId,
     media_file_id: MediaFileId,
 }
 
@@ -44,14 +42,13 @@ impl Cast {
         let (user, session) = sessions::sign_in(&context, "ada", PASSWORD.into())
             .await
             .unwrap();
-        let (media_id, media_file_id) = create_movie(db).await;
+        let (_, media_file_id) = create_movie(db).await;
         support::create_tracks(db, media_file_id, 1080, &["en", "fr"], &["en", "fr"]).await;
 
         let cast = Self {
             context,
             user,
             session,
-            media_id,
             media_file_id,
         };
         cast.play_on(PHONE).await;
@@ -60,15 +57,19 @@ impl Cast {
 
     /// Plays the Movie as the Player with this ID.
     async fn play_on(&self, player: &str) -> PlayedOn {
-        playback_sessions::play(&self.context, &self.user, screen(player), self.media_id)
-            .await
-            .unwrap()
+        playback_sessions::play(
+            &self.context,
+            &self.user,
+            screen(player),
+            self.media_file_id,
+        )
+        .await
+        .unwrap()
     }
 
     /// What the phone shows when it doesn't know its tracks.
     fn snapshot(&self) -> PlayerSnapshot {
         PlayerSnapshot {
-            media_id: self.media_id,
             media_file_id: self.media_file_id,
             position: Duration::from_mins(1),
             is_paused: true,
@@ -225,7 +226,7 @@ async fn refuses_to_cast_what_the_player_doesnt_play(db: PgPool) {
             .await;
     let unmatched = support::create_media_file(&db, other_source, "Other.mkv").await;
 
-    let not_the_medias = cast
+    let of_no_media = cast
         .prepare(PlayerSnapshot {
             media_file_id: unmatched,
             ..cast.snapshot()
@@ -235,8 +236,8 @@ async fn refuses_to_cast_what_the_player_doesnt_play(db: PgPool) {
     let playing_elsewhere = cast.prepare(cast.snapshot()).await;
 
     assert!(
-        matches!(not_the_medias, Err(PlayerReportError::NotFound)),
-        "{not_the_medias:?}"
+        matches!(of_no_media, Err(PlayerReportError::NotFound)),
+        "{of_no_media:?}"
     );
     assert!(
         matches!(playing_elsewhere, Err(PlayerReportError::PlayingElsewhere)),
@@ -325,7 +326,7 @@ async fn leaves_one_screen_when_a_player_plays_while_the_tv_joins(db: PgPool) {
                 false
             }
         };
-        assert_eq!(is_on_tv, matches!(played_on, PlayedOn::Tv));
+        assert_eq!(is_on_tv, played_on.screen_id != screen(LAPTOP));
     }
 }
 
@@ -394,13 +395,14 @@ async fn plays_in_the_player_while_the_tv_is_away(db: PgPool) {
     let cast = Cast::new(&db).await;
     let ticket = cast.prepare(cast.snapshot()).await.unwrap();
     let tv = cast.open(&ticket).await.unwrap();
+    let tv_screen_id = current_screen(&cast.context, &cast.user).await.unwrap();
 
     let while_connected = cast.play_on(LAPTOP).await;
     drop(tv);
     let while_away = cast.play_on(LAPTOP).await;
     let back = cast.open(&ticket).await;
 
-    assert_eq!(while_connected, PlayedOn::Tv);
-    assert!(matches!(while_away, PlayedOn::Player(_)));
+    assert_eq!(while_connected.screen_id, tv_screen_id);
+    assert_eq!(while_away.screen_id, screen(LAPTOP));
     assert!(matches!(back, Err(OpenTvError::Refused)), "{back:?}");
 }

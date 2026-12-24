@@ -35,28 +35,31 @@ import {
 } from '@/components/ui/empty';
 
 /**
- * The Player, where a User watches a Media from where they stopped: full-viewport HLS video,
+ * The Player, where a User watches a Media File from where they stopped: full-viewport HLS video,
  * Phoenix-style auto-hiding controls with Quality, Audio, and Subtitles menus, keyboard shortcuts,
  * and previous/next Episode or Part navigation. When an error stops playback, it reloads the stream
  * once from where it stopped, then shows the error. Once the User plays in another Player, it stops
  * and says so. It opens the Remote once they cast to a TV, or when they're already on one.
  */
 export function Player({
-  mediaId,
-  onOpenMedia,
+  mediaFileId,
+  onOpenMediaFile,
   onClose,
 }: {
-  mediaId: string;
-  /** Opens another Media in the Player, such as the next TV Show Episode */
-  onOpenMedia: (mediaId: string) => void;
-  /** Leaves the Player, such as when the Media ends */
+  mediaFileId: string;
+  /** Opens another Media File in the Player, such as the next TV Show Episode's */
+  onOpenMediaFile: (mediaFileId: string) => void;
+  /** Leaves the Player, such as when nothing follows the video */
   onClose: () => void;
 }) {
-  const playback = usePlayerPlayback(mediaId, {openMedia: onOpenMedia, close: onClose});
+  const playback = usePlayerPlayback(mediaFileId, {
+    openMediaFile: onOpenMediaFile,
+    close: onClose,
+  });
 
   return (
     <main className="relative h-dvh w-full overflow-hidden bg-black text-white">
-      {playback.stream.status === 'ready' ? (
+      {playback.status === 'ready' ? (
         // A new player for each stream, which starts it on its own tracks
         <Stream
           key={playback.stream.url}
@@ -68,26 +71,16 @@ export function Player({
           onClose={onClose}
           onEnded={playback.handleMediaFileEnded}
         />
-      ) : playback.stream.status === 'failed' ? (
-        <PlayerError
-          title={playback.title}
-          subtitle={playback.subtitle}
-          message={playback.stream.message}
-          onClose={onClose}
-        />
-      ) : playback.stream.status === 'playingElsewhere' ? (
+      ) : playback.status === 'failed' ? (
+        <PlayerError message={playback.message} onClose={onClose} />
+      ) : playback.status === 'playingElsewhere' ? (
         <PlayingElsewhere />
-      ) : playback.stream.status === 'onTv' ? (
+      ) : playback.status === 'onTv' ? (
         // Replaces the Player's page: Back would play here again
         <Navigate to="/remote" replace />
       ) : (
         <div className="relative size-full">
-          <PlayerHeader
-            title={playback.title}
-            subtitle={playback.subtitle}
-            onClose={onClose}
-            className="absolute inset-x-0 top-0 z-30"
-          />
+          <PlayerHeader onClose={onClose} className="absolute inset-x-0 top-0 z-30" />
           <PlayerLoader className="absolute inset-0" />
         </div>
       )}
@@ -466,8 +459,8 @@ function PlayerControls({
 }
 
 /**
- * The button that moves to the previous or next Media File or TV Show Episode. It's disabled while
- * that Episode isn't in the Library, which its tooltip says.
+ * The button that moves to the previous or next Media File. It's disabled for a TV Show Episode that
+ * isn't in the Library, which its tooltip says.
  */
 function MoveButton({
   move,
@@ -510,16 +503,19 @@ function MoveButton({
   );
 }
 
-/** The Player's top bar: Back button, title and optional subtitle, and optional right-hand actions. */
+/**
+ * The Player's top bar: Back button, titles once the Player has them, and optional right-hand
+ * actions.
+ */
 function PlayerHeader({
   title,
-  subtitle,
+  subtitle = null,
   onClose,
   className,
   children,
 }: {
-  title: string;
-  subtitle: string | null;
+  title?: string;
+  subtitle?: string | null;
   onClose: () => void;
   className?: string;
   children?: ReactNode;
@@ -542,7 +538,9 @@ function PlayerHeader({
       </button>
 
       <div className="min-w-0 flex-1">
-        <h1 className="truncate font-semibold text-base sm:text-xl">{title}</h1>
+        {title !== undefined && (
+          <h1 className="truncate font-semibold text-base sm:text-xl">{title}</h1>
+        )}
         {subtitle !== null ? <p className="truncate text-sm text-white/70">{subtitle}</p> : null}
       </div>
 
@@ -558,8 +556,8 @@ function PlayerError({
   message,
   onClose,
 }: {
-  title: string;
-  subtitle: string | null;
+  title?: string;
+  subtitle?: string | null;
   message: string;
   onClose: () => void;
 }) {

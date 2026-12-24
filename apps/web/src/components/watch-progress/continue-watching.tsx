@@ -6,13 +6,14 @@ import {
   useContinueWatchingCard,
 } from '@watchclub/core/watch-progress/watch-progress';
 import {cn} from 'cn';
-import {EyeOffIcon, PlayIcon} from 'lucide-react';
+import {EyeOffIcon, LoaderCircleIcon, PlayIcon} from 'lucide-react';
 import {useId, useRef} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
 import {contentLink} from '@/components/contents/content-page';
 import {SizedImage} from '@/components/contents/sized-image';
 import {WatchedPercentBar} from '@/components/contents/watched-percent-bar';
+import {PlayButton} from '@/components/playback/play-button';
 import {OfferButton} from '@/components/requests/play-or-request-button';
 import {ScrollRow} from '@/components/scroll-row';
 import {Button} from '@/components/ui/button';
@@ -236,30 +237,35 @@ function PlayPicture({
   /** The ID of the card's details */
   detailsId: string;
 }) {
-  const picture = (
-    <>
+  /** Returns the picture as a button, which `onPress` enables. */
+  const picture = (onPress?: () => void, isLoading = false) => (
+    <button
+      type="button"
+      aria-label={play.labelWithTitle}
+      aria-describedby={detailsId}
+      aria-busy={isLoading}
+      disabled={onPress === undefined}
+      onClick={onPress}
+      className="group/play relative block w-full overflow-hidden rounded-card aria-busy:cursor-progress"
+    >
       <ContentPicture content={content} />
       <span
         aria-hidden="true"
         className="absolute inset-0 m-auto grid size-control-lg place-items-center rounded-full bg-black/60 text-white transition-colors group-disabled/play:text-white/40 group-not-disabled/play:group-hover/play:bg-primary group-not-disabled/play:group-hover/play:text-primary-foreground"
       >
-        <PlayIcon className="size-icon-lg" />
+        {isLoading ? (
+          <LoaderCircleIcon className="size-icon-lg motion-safe:animate-spin" />
+        ) : (
+          <PlayIcon className="size-icon-lg" />
+        )}
       </span>
-    </>
-  );
-  const props = {
-    'aria-label': play.labelWithTitle,
-    'aria-describedby': detailsId,
-    className: 'group/play relative block w-full overflow-hidden rounded-card',
-  };
-  return play.mediaId === null ? (
-    <button type="button" disabled {...props}>
-      {picture}
     </button>
+  );
+
+  return play.mediaId === null ? (
+    picture()
   ) : (
-    <Link to="/watch/$id" params={{id: play.mediaId}} {...props}>
-      {picture}
-    </Link>
+    <PlayButton mediaId={play.mediaId} render={({press, isLoading}) => picture(press, isLoading)} />
   );
 }
 

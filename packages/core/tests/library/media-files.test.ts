@@ -45,6 +45,7 @@ function mediaFile(path: string): MediaFile {
     format: 'matroska,webm',
     duration_seconds: 7200,
     bit_rate: 4_666_666,
+    definition: '1080p',
     added_at: new Date().toISOString(),
     content: null,
     parts: [],
@@ -282,20 +283,6 @@ describe('mediaFileDetails', () => {
     expect(details.audioLanguages.map(language => language.name)).toEqual(['Canadian French']);
     expect(details.subtitleLanguages.map(language => language.name)).toEqual(['English', 'German']);
     expect(details.subtitleTracks[0]).toMatchObject({isSdh: true, isForced: false});
-  });
-
-  it('names the definition of a video by the size of its pictures', () => {
-    const resolution = (width: number, height: number) =>
-      mediaFileDetails(
-        // biome-ignore lint/style/useNamingConvention: the API uses snake_case field names
-        {...mediaFile('The Kid.mkv'), video_tracks: [videoTrack(width, height)]},
-        'en-US',
-      ).resolution;
-
-    expect(resolution(720, 576)).toBe('SD');
-    expect(resolution(1280, 720)).toBe('720p');
-    expect(resolution(1440, 1080)).toBe('1080p');
-    expect(resolution(3840, 1600)).toBe('4K');
   });
 });
 

@@ -83,6 +83,7 @@ mod routes {
         mod get;
     }
     mod playback {
+        mod list_versions;
         mod stream;
     }
     mod playback_sessions {

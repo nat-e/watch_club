@@ -650,6 +650,7 @@ mod tests {
             },
             audio_tracks: vec![track(1, Some(original_language))],
             text_tracks,
+            content_id: None,
             original_language: Some(original_language.to_owned()),
         }
     }

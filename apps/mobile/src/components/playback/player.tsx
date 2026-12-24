@@ -22,27 +22,30 @@ import {useAnnouncement} from '@/components/text';
 const CONTROLS_TIMEOUT_MS = 4000;
 
 /**
- * The Player, where a User watches a Media from where they stopped: the video with the phone's or
+ * The Player, where a User watches a Media File from where they stopped: the video with the phone's or
  * the TV's own controls, which hold its audio and subtitle menus. When an error stops it, it
  * reloads the stream once from where it stopped, then shows the error. Once the User plays in
  * another Player, it stops and says so. It opens the Remote once they cast to a TV, or when they're
  * already on one.
  */
 export function Player({
-  mediaId,
-  onOpenMedia,
+  mediaFileId,
+  onOpenMediaFile,
   onClose,
 }: {
-  mediaId: string;
-  /** Opens another Media in the Player, such as the next TV Show Episode */
-  onOpenMedia: (mediaId: string) => void;
-  /** Leaves the Player, such as when the Media ends */
+  mediaFileId: string;
+  /** Opens another Media File in the Player, such as the next TV Show Episode's */
+  onOpenMediaFile: (mediaFileId: string) => void;
+  /** Leaves the Player, such as when nothing follows the video */
   onClose: () => void;
 }) {
   const {t} = useTranslation('core');
-  const playback = usePlayerPlayback(mediaId, {openMedia: onOpenMedia, close: onClose});
+  const playback = usePlayerPlayback(mediaFileId, {
+    openMediaFile: onOpenMediaFile,
+    close: onClose,
+  });
 
-  if (playback.stream.status === 'ready') {
+  if (playback.status === 'ready') {
     return (
       // A new player for each stream, which starts it on its own tracks
       <Stream
@@ -53,19 +56,19 @@ export function Player({
     );
   }
 
-  if (playback.stream.status === 'playingElsewhere') {
+  if (playback.status === 'playingElsewhere') {
     return <PlayingElsewhere />;
   }
 
-  if (playback.stream.status === 'onTv') {
+  if (playback.status === 'onTv') {
     // Replaces the Player's screen: Back would play here again
     return <Redirect href="/remote" />;
   }
 
   return (
     <View className="flex-1 items-center justify-center bg-black px-group">
-      {playback.stream.status === 'failed' ? (
-        <Text className="text-center text-sm text-white/70">{playback.stream.message}</Text>
+      {playback.status === 'failed' ? (
+        <Text className="text-center text-sm text-white/70">{playback.message}</Text>
       ) : (
         <ActivityIndicator color="white" accessibilityLabel={t($ => $.core.contents.loading)} />
       )}

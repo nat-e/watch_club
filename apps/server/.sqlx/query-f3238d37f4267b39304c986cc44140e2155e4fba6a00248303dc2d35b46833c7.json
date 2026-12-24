@@ -1,0 +1,114 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT f.id AS \"id: MediaFileId\", f.source_id, f.path, f.size, f.bit_rate AS \"bit_rate!\",\n            v.width, v.height, v.hdr_format IS NOT NULL AS \"is_hdr!\",\n            ARRAY(\n                SELECT a.language\n                FROM audio_tracks a\n                WHERE a.media_file_id = f.id AND a.language IS NOT NULL\n                    AND NOT a.is_commentary AND NOT a.is_audio_description\n                GROUP BY a.language\n                ORDER BY min(a.stream_index)\n            ) AS \"audio_languages!\"\n        FROM media_files f\n        -- The Default Video Track, as `tracks::default_video_track` picks it\n        CROSS JOIN LATERAL (\n            SELECT width, height, hdr_format\n            FROM video_tracks\n            WHERE media_file_id = f.id\n            ORDER BY is_default DESC, stream_index\n            LIMIT 1\n        ) v\n        WHERE f.id = ANY($1) AND f.duration IS NOT NULL\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: MediaFileId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "source_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "source_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "size",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "size"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "bit_rate!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "bit_rate"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "width",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "video_tracks",
+            "name": "width"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "height",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "video_tracks",
+            "name": "height"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "is_hdr!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "audio_languages!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "f3238d37f4267b39304c986cc44140e2155e4fba6a00248303dc2d35b46833c7"
+}

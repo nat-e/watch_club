@@ -53,11 +53,10 @@ async fn returns_a_page_of_media_files_in_the_administrators_locale(db: PgPool) 
             RETURNING id
         ),
         video AS (
-            INSERT INTO video_tracks (
-                media_file_id, stream_index, codec, profile, level, width, height, frame_rate,
-                bit_rate, bit_depth, hdr_format, is_default
-            )
-            VALUES ($1, 0, 'hevc', 'Main 10', 153, 3840, 1600, 23.976, 40000000, 10, NULL, true)
+            UPDATE video_tracks
+            SET codec = 'hevc', profile = 'Main 10', level = 153, width = 3840, height = 1600,
+                frame_rate = 23.976, bit_rate = 40000000, bit_depth = 10
+            WHERE media_file_id = $1
         ),
         audio AS (
             INSERT INTO audio_tracks (
@@ -98,6 +97,7 @@ async fn returns_a_page_of_media_files_in_the_administrators_locale(db: PgPool) 
                 "format": "matroska,webm",
                 "duration_seconds": 7200.0,
                 "bit_rate": 4_444_444,
+                "definition": "4k",
                 "added_at": added_at,
                 "content": {
                     "id": adelie_id,

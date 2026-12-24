@@ -5,14 +5,15 @@
 //! Until it does, `record_position` refuses what it reports, so that it can't move the User's Watch
 //! Progress.
 //!
-//! A Player decides what it plays by itself. For a TV, the server does: `prepare_cast` gives the
+//! Both play one Media File at a time. A Player moves to the next one by itself. For a TV, the server
+//! does: `prepare_cast` gives the
 //! ticket that a `TvConnection` opens with, and takes the session over. The connection then tells
 //! the TV what to play, and follows what it reports. `control_tv` is the Remote's side.
 //!
 //! The table says what plays, and `ConnectedTvs`, in memory, which TVs are there to play it. A User
 //! is on a TV when one holds their session and is connected.
 //!
-//! `playback` knows what a Media plays, what follows it, and what a position in it means: this
+//! `playback` knows what a Media File holds, what follows it, and what a position in it means: this
 //! domain only says which Screen plays it.
 
 mod casting;
@@ -42,7 +43,6 @@ use crate::{
     changes::{Audience, Change},
     domain::{
         accounts::users::{CurrentUser, UserId},
-        contents::MediaId,
         library::media_files::MediaFileId,
         playback::{self, GetPlaybackError, Playback},
     },
@@ -65,19 +65,17 @@ pub struct PlaybackSession {
     pub tv: Option<TvPlayback>,
 }
 
-/// The Screen that a Media plays on, once a Player asked to play it.
+/// What plays, and where: in the Player that asked, or on the TV the User is on.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum PlayedOn {
-    /// The Player that asked, with what it plays
-    Player(Box<Playback>),
-    /// The TV the User is on
-    Tv,
+pub struct PlayedOn {
+    pub screen_id: ScreenId,
+    pub playback: Playback,
 }
 
 /// The reason the server refuses what a Player says it plays, whether it saves its position or casts.
 #[derive(Debug, thiserror::Error)]
 pub enum PlayerReportError {
-    /// There's no such video, or it doesn't hold what the Player says it plays
+    /// There's no such video, or it holds no Media
     #[error("no such video in the Library")]
     NotFound,
     /// The User's Playback Session isn't on this Screen, such as once they played in another Player
@@ -96,30 +94,34 @@ impl From<playback::RecordPositionError> for PlayerReportError {
     }
 }
 
-/// Plays the Media on the TV the User is on, else in their Player with this ID, and returns which.
+/// Plays the Media File on the TV the User is on, else in their Player with this ID, and returns
+/// which.
 ///
 /// That Player becomes the Screen of their Playback Session, so the one that was stops. Playing
 /// again on the same Screen takes nothing from anyone, and playing what the TV already plays changes
 /// nothing.
-#[tracing::instrument(skip_all, fields(media.id = %media_id))]
+#[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
 pub async fn play(
     context: &AppContext,
     user: &CurrentUser,
     screen_id: ScreenId,
-    media_id: MediaId,
+    media_file_id: MediaFileId,
 ) -> Result<PlayedOn, GetPlaybackError> {
-    // First, so that a Media that can't play stops nothing
-    let playback =
-        playback::get_playback(&context.db, user.id, media_id, user.preferences.locale).await?;
+    // First, so that a Media File that can't play stops nothing
+    let locale = user.preferences.locale;
+    let playback = playback::get_playback(&context.db, user.id, media_file_id, locale).await?;
 
     if let Some(tv) = tv_playback::read_connected_tv(context, user.id).await? {
-        if tv.playing.media_id == media_id {
-            return Ok(PlayedOn::Tv);
+        let on_tv = PlayedOn {
+            screen_id: tv.screen_id,
+            playback: playback.clone(),
+        };
+        if tv.playing.media_file_id == media_file_id {
+            return Ok(on_tv);
         }
-        let media_file = playback.media_to_play.first_to_play();
-        if tv_playback::start(&context.db, user, &tv, None, &media_file).await? {
+        if tv_playback::start(&context.db, user, &tv, None, &playback.playing).await? {
             announce_change(context, user.id);
-            return Ok(PlayedOn::Tv);
+            return Ok(on_tv);
         }
         // The TV lost the session meanwhile, so this Player takes it
     }
@@ -128,7 +130,10 @@ pub async fn play(
     if store::move_to_player(&context.db, user.id, screen_id).await? {
         announce_change(context, user.id);
     }
-    Ok(PlayedOn::Player(Box::new(playback)))
+    Ok(PlayedOn {
+        screen_id,
+        playback,
+    })
 }
 
 /// Saves where the User is in the Media File that this Player plays, in their Watch Progress, as

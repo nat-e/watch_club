@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH playing AS (\n            SELECT m.content_id, max(o.watching_order) AS last\n            FROM media m\n            JOIN media_in_watching_order o ON o.media_id = m.id\n            WHERE m.id = ANY($1) AND m.media_type = 'tv_show_episode'\n            GROUP BY m.content_id\n        ),\n        later AS (\n            SELECT o.media_id, o.watching_order, r.is_released\n            FROM playing\n            JOIN media_in_watching_order o ON o.content_id = playing.content_id\n            JOIN media_releases r ON r.media_id = o.media_id\n            WHERE o.watching_order > playing.last\n        ),\n        -- Read apart: Postgres would look an Episode up among the whole Library's otherwise\n        unreleased_in_library AS (\n            SELECT later.media_id\n            FROM later\n            JOIN media_in_library i ON i.media_id = later.media_id\n            WHERE NOT later.is_released\n        )\n        SELECT media_id AS \"media_id!: MediaId\"\n        FROM later\n        WHERE is_released OR media_id IN (SELECT media_id FROM unreleased_in_library)\n        ORDER BY watching_order\n        LIMIT 1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "media_id!: MediaId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media_in_watching_order",
+            "name": "media_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "1631bf26bf7f890a09c3d556efb3e3801da1bbed7fab2a64d56709ac76b1197d"
+}

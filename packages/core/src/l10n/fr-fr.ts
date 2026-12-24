@@ -272,6 +272,7 @@ export default {
     auto: 'Auto',
     autoWithHeight: 'Auto ({{height}}p)',
     backHome: "Retour à l'accueil",
+    chooseVersion: 'Choisis une version',
     notFound: "On n'a pas trouvé cette vidéo.",
     original: 'Original',
     originalWithHeight: 'Original ({{height}}p)',

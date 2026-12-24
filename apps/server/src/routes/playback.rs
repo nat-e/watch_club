@@ -1,4 +1,5 @@
-//! Playback: the HLS files that the Player's video player streams.
+//! Playback: the Versions that Play can start a Media with, and the HLS files that the Player's video
+//! player streams.
 
 use axum::{
     body::Body,
@@ -7,9 +8,9 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tower_http::cors::{Any, CorsLayer};
-use utoipa::IntoParams;
+use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
@@ -17,16 +18,26 @@ use crate::{
     auth::{self, StreamRequest},
     db::Pool,
     domain::{
-        accounts::sessions::SessionId,
+        accounts::{sessions::SessionId, users::CurrentUser},
+        contents::MediaId,
         library::media_files::MediaFileId,
-        playback::{self, StreamError, StreamFile, StreamTarget, Streams},
+        playback::{
+            self, GetPlaybackError, StreamError, StreamFile, StreamTarget, Streams, Version,
+        },
     },
-    error::ApiError,
-    routes::{Path, Query},
+    error::{self, ApiError, ErrorBody},
+    routes::{Json, Path, Query},
     utils::encryption::EncryptionKey,
 };
 
 pub(super) fn routes() -> OpenApiRouter<AppContext> {
+    OpenApiRouter::new()
+        .routes(routes!(list_versions))
+        .merge(stream_routes())
+}
+
+/// Returns the routes of the streams, which any origin can read.
+fn stream_routes() -> OpenApiRouter<AppContext> {
     OpenApiRouter::new()
         .routes(routes!(get_master_playlist))
         // The files under a stream, whose paths hold slashes, which the OpenAPI document can't
@@ -38,6 +49,57 @@ pub(super) fn routes() -> OpenApiRouter<AppContext> {
         // A TV reads them from the page of WatchClub's receiver, which is on another origin. The
         // token in each URL protects them, and no cookie does
         .layer(CorsLayer::new().allow_origin(Any))
+}
+
+/// Returns the Versions of the Media, one at least: the Media Files that Play can start it with, the
+/// one to suggest to the signed-in User first. With several, the app asks which one to play.
+#[utoipa::path(
+    get,
+    path = "/media/{media_id}/versions",
+    params(("media_id" = MediaId, Path, description = "The Media's ID")),
+    responses(
+        (status = OK, body = Vec<Version>),
+        (status = NOT_FOUND, body = ErrorBody<PlayRequestError>, description = "The Media isn't in the Library, or no video holds it, as for a Book"),
+    ),
+    security(("session_cookie" = []), ("session_token" = [])),
+)]
+async fn list_versions(
+    State(db): State<Pool>,
+    current_user: CurrentUser,
+    Path(media_id): Path<MediaId>,
+) -> Result<Json<Vec<Version>>, PlayRequestError> {
+    let versions = playback::list_versions(&db, current_user.id, media_id).await?;
+    Ok(Json(versions))
+}
+
+/// The failures of a request about what plays: a Media's Versions, or playing a Media File.
+#[derive(Debug, Serialize, ToSchema, thiserror::Error)]
+#[serde(tag = "code", rename_all = "snake_case")]
+pub(super) enum PlayRequestError {
+    #[error("no such video in the Library")]
+    NotInLibrary,
+    #[error(transparent)]
+    #[serde(skip)]
+    Internal(#[from] anyhow::Error),
+}
+
+impl From<GetPlaybackError> for PlayRequestError {
+    fn from(error: GetPlaybackError) -> Self {
+        match error {
+            GetPlaybackError::NotInLibrary => Self::NotInLibrary,
+            GetPlaybackError::Internal(error) => Self::Internal(error),
+        }
+    }
+}
+
+impl IntoResponse for PlayRequestError {
+    fn into_response(self) -> Response {
+        let status = match self {
+            Self::NotInLibrary => StatusCode::NOT_FOUND,
+            Self::Internal(error) => return ApiError::from(error).into_response(),
+        };
+        error::response(status, &self)
+    }
 }
 
 /// Returns the URL that this target streams the Media File from: its master playlist, with a stream

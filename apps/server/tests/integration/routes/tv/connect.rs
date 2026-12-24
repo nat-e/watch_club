@@ -40,15 +40,14 @@ impl Casting {
 
         let mut browser = Client::with_context(context.clone());
         browser.sign_in(&ada).await;
-        let played = support::play(&mut browser, support::PHONE, episodes[0]).await;
-        let stream_url = played.body["playback"]["media_files"][0]["stream_url"]
+        let played = support::play(&mut browser, support::PHONE, &media_file_ids[0]).await;
+        let stream_url = played.body["playback"]["stream_url"]
             .as_str()
             .unwrap()
             .to_owned();
         let shown = json!({
             "screen_id": support::PHONE,
             "tv_name": "Living Room",
-            "media_id": episodes[0],
             "media_file_id": media_file_ids[0],
             "position_seconds": 60.0,
             "is_paused": true,

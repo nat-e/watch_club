@@ -9,6 +9,8 @@ Users watch Movies, TV Show Episodes and Sports Events in the Player, on the web
 
 A Movie, a TV Show or a Sports Event also plays from its poster in Browse and from a recommendation in the Inbox, which open the same Media as its page.
 
+When the Library has several versions of what plays, such as one in 4K and one in 1080p, Play asks which one, with the definition, the size, the audio languages and the name of each file. The one the User last played of that Movie, TV Show or Sports Event is already selected, else the closest to it, else the best one.
+
 Home shows the Contents the User is in the middle of, the last watched first, and plays each from where they stopped, or the Episode that comes next. Hiding one takes it off Home until they play it again.
 
 ## Resume
@@ -19,7 +21,7 @@ A bar shows how far they got on Home, on the Episodes and in Playlists.
 
 A Content's page shows every User who watched it, or is at least 10% into it, and whether they finished it.
 
-The position goes with the Media rather than its file, so it stays when a better copy replaces the one they were watching.
+The position goes with the Media rather than its file, so it stays in another version, such as a better one that replaced the one they were watching.
 
 ## One screen at a time
 
@@ -27,13 +29,13 @@ A User watches on one screen at a time, a Player or [a TV](casting.md). When the
 
 ## What plays
 
-The Player plays a Media's Parts in order, such as a UFC event's Prelims, then its Main Card. When one file holds several Parts or Episodes, it plays that file. Of several copies, it plays the one the User last played, else the one that holds the most Parts, then the oldest.
+The Player plays one file at a time. When it ends, the Player plays the next Part, such as a UFC event's Main Card after its Prelims, then the next Episode that the file didn't hold: after a file of Episodes 1 and 2 comes Episode 3. After the last, or when that Episode isn't in the Library, it closes.
 
-When a file ends, the Player plays the next one, then the next Episode it hasn't played: after a file of Episodes 1 and 2 comes Episode 3. After the last, or when that Episode isn't in the Library, it closes.
+What plays next is in the closest version to the file before it, without asking: the closest definition, then HDR or not, then the same Source, then the closest bit rate. So a TV Show stays in 1080p, or goes on in what the next Episode has.
 
 ## Controls
 
-- **On the web**: Back, the titles, play, seek (with 10-second jumps and keyboard shortcuts), the quality, audio and subtitle menus (folded into a Settings menu on narrow screens), mute, fullscreen, and casting to a TV, and previous and next, which name and open the previous or next file, else Episode. Next is disabled when that Episode isn't in the Library.
+- **On the web**: Back, the titles, play, seek (with 10-second jumps and keyboard shortcuts), the quality, audio and subtitle menus (folded into a Settings menu on narrow screens), mute, fullscreen, and casting to a TV, and previous and next, which name and open the previous or next Part or Episode. Next is disabled when that Episode isn't in the Library.
 - **In the mobile app**: the phone's or the TV's own controls, with their audio and subtitle menus, and casting to a TV from a phone.
 
 ## Audio

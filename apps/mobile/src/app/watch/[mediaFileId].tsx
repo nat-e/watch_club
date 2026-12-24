@@ -5,17 +5,17 @@ import {goBackOrHome} from '@/navigation';
 
 /** The Player's screen, which opens over any tab and fills the screen. */
 export default function WatchScreen() {
-  const {mediaId} = useLocalSearchParams<{mediaId: string}>();
+  const {mediaFileId} = useLocalSearchParams<{mediaFileId: string}>();
 
   return (
     <>
       <StatusBar hidden />
       <Player
-        mediaId={mediaId}
-        onOpenMedia={id => {
+        mediaFileId={mediaFileId}
+        onOpenMediaFile={id => {
           // On the same screen, so that it's still the same Player, and Back leaves it rather than
           // walk the Episodes
-          router.setParams({mediaId: id});
+          router.setParams({mediaFileId: id});
         }}
         onClose={goBackOrHome}
       />

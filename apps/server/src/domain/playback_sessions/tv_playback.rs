@@ -26,12 +26,12 @@ pub struct TvPlayback {
     /// As Google Cast names it, such as Living Room
     pub tv_name: String,
     pub content: PlaybackContent,
-    pub media: PlaybackMedia,
+    /// The Media it holds, in watching order: two for a file of two Episodes
+    pub media: Vec<PlaybackMedia>,
     pub media_file_id: MediaFileId,
-    /// The Parts to name in its title, in watching order: none when it's the only Media File that
-    /// its Media plays from
+    /// The Parts to name in its title, in watching order: none when it holds the whole of its Media
     pub parts: Vec<PlaybackPart>,
-    /// The Media's picture, else its Content's backdrop
+    /// The picture of its first Media, else its Content's backdrop
     #[schema(required = true)]
     pub image: Option<Image>,
     pub duration_seconds: f64,
@@ -70,7 +70,7 @@ pub(super) async fn read_connected_tv(
     })
 }
 
-/// Returns what the TV plays, or None when its Media File is gone, or no longer holds its Media.
+/// Returns what the TV plays, or None when its Media File is gone, or no longer holds a Media.
 pub(super) async fn describe(
     db: &Pool,
     user: &CurrentUser,
@@ -80,7 +80,6 @@ pub(super) async fn describe(
     let media_file = playback::get_media_file_to_play(
         db,
         user.id,
-        playing.media_id,
         playing.media_file_id,
         user.preferences.locale,
     )
@@ -123,18 +122,13 @@ pub(super) async fn start(
     ended_media_file_id: Option<MediaFileId>,
     media_file: &MediaFileToPlay,
 ) -> anyhow::Result<bool> {
-    let last_of_content = (media_file.content.id == tv.content_id).then_some(LastPlaying {
+    let last = LastPlaying {
         media_file_id: tv.playing.media_file_id,
         tracks: tv.playing.tracks,
-    });
-    let tracks = playback::choose_tracks(
-        db,
-        media_file.media_file_id,
-        &user.preferences,
-        last_of_content,
-    )
-    .await?
-    .context("the Media File to play on a TV is gone")?;
+    };
+    let tracks = playback::choose_tracks(db, media_file.media_file_id, &user.preferences, last)
+        .await?
+        .context("the Media File to play on a TV is gone")?;
 
     store::start_media_file(db, user.id, tv, ended_media_file_id, media_file, tracks).await
 }

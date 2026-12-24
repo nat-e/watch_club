@@ -26,7 +26,7 @@ sequenceDiagram
 
 ## Save a position
 
-The Player's app reports where the User is in a Media File every 10 seconds of video, so also after a jump of as much, and when they pause, leave or hide the app. Only the Screen of their [Playback Session](playback-sessions.md) can. When it's a TV, the TV reports it over its own connection, and the server saves it the same way. [Playback](playback.md) knows which Media the file holds and which files play before it, so it turns that into a position in each Media, and Watch Progress saves it. From 90%, the Media is watched and its position clears. The User's other devices only hear when it starts, passes 10%, is watched or brings a hidden Content back. Leaving the Player reloads the Content's progress once the last report is saved.
+The Player's app reports where the User is in a Media File every 10 seconds of video, so also after a jump of as much, and when they pause, leave or hide the app. Only the Screen of their [Playback Session](playback-sessions.md) can. When it's a TV, the TV reports it over its own connection, and the server saves it the same way. [Playback](playback.md) knows which Media the file holds and which files play before and after it, so it turns that into a position in each Media, and Watch Progress saves it. From 90%, the Media is watched and its position clears. The User's other devices only hear when it starts, passes 10%, is watched or brings a hidden Content back. Leaving the Player reloads the Content's progress once the last report is saved.
 
 ```mermaid
 sequenceDiagram
@@ -67,7 +67,7 @@ sequenceDiagram
   Server->>Database: reads what the User watched of each, and finds the last Media they played or marked, or the one after it
   Server-->>App: in the Library, in progress, and S01E04 next, which they stopped in the middle of
   User->>App: presses Resume S01E04
-  App->>Server: PUT /api/me/playback-session
+  App->>Server: GET /api/media/{media_id}/versions
 ```
 
 ## Continue Watching

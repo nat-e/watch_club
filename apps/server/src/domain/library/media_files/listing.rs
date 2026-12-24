@@ -19,7 +19,7 @@ use crate::{
     domain::{
         accounts::preferences::Locale,
         contents::{ContentId, ExternalContentId, Image, MediaId, MediaType},
-        library::tracks::{AudioTrack, TextTrack, VideoTrack},
+        library::tracks::{self, AudioTrack, Definition, TextTrack, VideoTrack},
         sources::SourceId,
     },
 };
@@ -104,6 +104,9 @@ pub struct MediaFile {
     /// Its video's, in bits per second, or null for an ebook
     #[schema(required = true)]
     pub bit_rate: Option<i64>,
+    /// Its Default Video Track's, or null for an ebook
+    #[schema(required = true)]
+    pub definition: Option<Definition>,
     /// When an import first brought it in
     #[schema(value_type = String, format = DateTime)]
     pub added_at: Timestamp,
@@ -313,7 +316,7 @@ async fn read_page(
     }
     let file_ids: Vec<MediaFileId> = rows.iter().map(|row| row.id).collect();
     let mut parts = read_parts(transaction, &file_ids, locale).await?;
-    let mut tracks = read_tracks(transaction, &file_ids).await?;
+    let mut tracks_by_file = read_tracks(transaction, &file_ids).await?;
 
     rows.into_iter()
         .map(|row| {
@@ -330,7 +333,7 @@ async fn read_page(
                 }),
                 _ => None,
             };
-            let file_tracks = tracks.remove(&row.id).unwrap_or_default();
+            let file_tracks = tracks_by_file.remove(&row.id).unwrap_or_default();
             Ok(MediaFile {
                 id: row.id,
                 source_id: row.source_id,
@@ -340,6 +343,8 @@ async fn read_page(
                 format: row.format,
                 duration_seconds: row.duration_seconds,
                 bit_rate: row.bit_rate,
+                definition: tracks::default_video_track(&file_tracks.video)
+                    .map(|track| Definition::of_size(track.width, track.height)),
                 added_at: row.added_at.to_jiff(),
                 content,
                 parts: parts.remove(&row.id).unwrap_or_default(),

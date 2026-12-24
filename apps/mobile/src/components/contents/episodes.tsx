@@ -5,7 +5,6 @@ import {
   useMarkEpisodeWatched,
   useMarkSeasonWatched,
 } from '@watchclub/core/watch-progress/watch-progress';
-import {router} from 'expo-router';
 import {SymbolView} from 'expo-symbols';
 import {useTranslation} from 'react-i18next';
 import {ActivityIndicator, FlatList, Pressable, Text, View} from 'react-native';
@@ -16,6 +15,7 @@ import {SizedImage} from '@/components/contents/sized-image';
 import {WatchedPercentBar} from '@/components/contents/watched-percent-bar';
 import {WatchedSymbol} from '@/components/contents/watched-symbol';
 import {StatusScreen} from '@/components/layouts/status-screen';
+import {PlayButton} from '@/components/playback/play-button';
 
 /** A TV Show's Episodes, of the season the User picks, the first one at first. */
 export function Episodes({tvShowId}: {tvShowId: string}) {
@@ -161,47 +161,63 @@ function EpisodeRow({tvShowId, episode}: {tvShowId: string; episode: Media}) {
   const details = useEpisodeDetails(episode);
   const watched = useEpisodeWatchedPercent(tvShowId, episode.id);
   const notes = [details.runtime, details.releaseNote].filter(note => note !== null);
-  return (
-    <View className="flex-row items-start pr-1">
-      {/* One stop for a TV's remote and for screen readers, which read it whole */}
-      <Pressable
-        accessible
-        focusable
-        accessibilityRole={details.canPlay ? 'button' : undefined}
-        disabled={!details.canPlay}
-        onPress={() => {
-          router.push({pathname: '/watch/[mediaId]', params: {mediaId: episode.id}});
-        }}
-        className="flex-1 flex-row items-start gap-4 py-2 pl-4 active:bg-pressed focus:bg-accent"
+
+  /** Returns what the row says of the Episode, as a button once `onPress` plays it. */
+  const summary = (onPress?: () => void, isLoading = false) => (
+    // One stop for a TV's remote and for screen readers, which read it whole
+    <Pressable
+      accessible
+      focusable
+      accessibilityRole={onPress === undefined ? undefined : 'button'}
+      accessibilityState={{busy: isLoading}}
+      disabled={onPress === undefined}
+      onPress={onPress}
+      className="flex-1 flex-row items-start gap-4 py-2 pl-4 active:bg-pressed focus:bg-accent"
+    >
+      <View
+        className={`aspect-video w-28 overflow-hidden rounded-md bg-accent ${
+          details.isOut ? '' : 'opacity-60'
+        }`}
       >
-        <View
-          className={`aspect-video w-28 overflow-hidden rounded-md bg-accent ${
-            details.isOut ? '' : 'opacity-60'
-          }`}
-        >
-          {episode.image && <SizedImage image={episode.image} style={{flex: 1}} />}
-          {details.canPlay && (
-            <View className="absolute inset-0 items-center justify-center">
+        {episode.image && <SizedImage image={episode.image} style={{flex: 1}} />}
+        {onPress !== undefined && (
+          <View className="absolute inset-0 items-center justify-center">
+            {isLoading ? (
+              <ActivityIndicator color="white" />
+            ) : (
               <SymbolView
                 name={{ios: 'play.circle.fill', android: 'play_circle'}}
                 tintColor="white"
                 size={32}
               />
-            </View>
-          )}
-          {watched && <WatchedPercentBar watched={watched} />}
-        </View>
-        <View className="flex-1 gap-1">
-          <Text className="text-base text-foreground">
-            <Text className="font-semibold">{details.code}</Text>
-            {/* i18next-instrument-ignore: a separator, the same in every language */}
-            {episode.title && ` · ${episode.title}`}
-          </Text>
-          {notes.length > 0 && (
-            <Text className="text-xs text-muted-foreground">{notes.join('  ')}</Text>
-          )}
-        </View>
-      </Pressable>
+            )}
+          </View>
+        )}
+        {watched && <WatchedPercentBar watched={watched} />}
+      </View>
+      <View className="flex-1 gap-1">
+        <Text className="text-base text-foreground">
+          <Text className="font-semibold">{details.code}</Text>
+          {/* i18next-instrument-ignore: a separator, the same in every language */}
+          {episode.title && ` · ${episode.title}`}
+        </Text>
+        {notes.length > 0 && (
+          <Text className="text-xs text-muted-foreground">{notes.join('  ')}</Text>
+        )}
+      </View>
+    </Pressable>
+  );
+
+  return (
+    <View className="flex-row items-start pr-1">
+      {details.canPlay ? (
+        <PlayButton
+          mediaId={episode.id}
+          render={({press, isLoading}) => summary(press, isLoading)}
+        />
+      ) : (
+        summary()
+      )}
       {/* Its place stays, so the rows' texts line up */}
       {details.isOut ? (
         <EpisodeCheck tvShowId={tvShowId} episode={episode} />

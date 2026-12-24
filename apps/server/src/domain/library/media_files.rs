@@ -21,6 +21,7 @@
 mod disk;
 mod listing;
 mod store;
+mod summaries;
 
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -45,6 +46,7 @@ pub use self::{
         MatchByHandError, RemoveMediaFileError, SavedAudioTrack, SavedTextTrack, SavedVideo,
         SavedVideoTrack, delete_media_file, get_video, match_by_hand,
     },
+    summaries::{VideoSummary, list_video_summaries},
 };
 use super::tracks;
 use crate::{

@@ -59,7 +59,7 @@ export interface PlayOffer extends PlayLabels {
   /** Whether the Content is a Book, which Users read, for the button's icon */
   isBook: boolean;
   /**
-   * The Media the Player opens: what the User watches next. Null for a Book, which Users read
+   * The Media that a press plays: what the User watches next. Null for a Book, which Users read
    * instead, and for a Media that isn't in the Library, so the button shows as disabled.
    */
   mediaId: string | null;
