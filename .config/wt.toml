@@ -41,5 +41,5 @@ url = "{% if branch == 'rust' %}http://localhost:4101{% else %}{% set name = wor
 
 [aliases]
 # Starts the dev processes unless they run, then shows them. Quitting the view leaves them running
-dev = "pnpm dev && process-compose attach"
+dev = "pnpm dev:start && process-compose attach"
 open = "{{ primary_worktree_path }}/scripts/worktree/open.sh {{ worktree_path }}"

@@ -36,7 +36,7 @@ A view's description says, in a few sentences and in the glossary's terms, what 
 ### Checks and viewer
 
 - `pnpm fix` formats the model and writes its layouts. `scripts/architecture.sh --check` validates it.
-- `process-compose process start c4` starts LikeC4's viewer, at `http://localhost:$C4_PORT`. It lays out the views when it starts: run `process-compose process restart c4` after changing the model. When `pnpm fix` fails, the viewer stops, and `process-compose project is-ready --wait` never returns.
+- `pnpm dev on c4` starts LikeC4's viewer, at `http://localhost:$C4_PORT`. It lays out the views when it starts: run `process-compose process restart c4` after changing the model.
 - `customization.tsx` uses an API LikeC4 marks as experimental: check it after each LikeC4 upgrade.
 
 ## The domain pages

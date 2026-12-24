@@ -10,10 +10,10 @@
 
 - You work in one worktree: the current directory. Do not access other worktrees files or processes unless explicitely asked.
 - Each worktree has its own ports, URL and database, in `.env`: `PORT`, `WEB_PORT`, `APP_URL` and `DATABASE_URL`. Sign in at `APP_URL` as `admin`, with the password `passw0rd`
-- process-compose runs the worktree's dev processes, which `process-compose.yaml` describes: the server, the web app, Expo's dev server, and LikeC4's viewer when started.
-- `pnpm dev` starts them unless they run. Then `process-compose project is-ready --wait` waits until they're ready: never wait with `sleep`
+- process-compose runs the worktree's dev processes, which `process-compose.yaml` describes: the server, the web app, and those started on demand, such as Expo's dev server and LikeC4's viewer.
+- `pnpm dev` starts the server and the web app unless they run, and waits until they're ready. Turn on what your work needs, such as `pnpm dev on expo` for the mobile app, and off when done, with `pnpm dev off expo`. Never wait with `sleep`, or with `process-compose project is-ready --wait`, which hangs once a process was stopped
 - The server restarts and the web app reloads by themselves when code changes: don't restart them
-- `process-compose process logs server -n 200` reads a process's logs, `process-compose process restart server` restarts it, and `process-compose process start expo` starts Expo's dev server
+- `process-compose process logs server -n 200` reads a process's logs, and `process-compose process restart server` restarts it
 - After changing `.env` or `process-compose.yaml`, run `process-compose down && pnpm dev`
 - The mobile app runs in a development build, which only has the native code it was built with. When a change adds or upgrades a package with native code, which has an `android` or `ios` folder, or changes the plugins in `app.json`, rebuild it with `turbo run android --filter=mobile` and tell the user. Say it in the pull request too: every developer must rebuild after merging it
 - Check a change in the apps themselves with the `e2e` MCP server: it opens a live session on the web app, the iOS Simulator or the Android Emulator, on the worktree's end-to-end test stack, without a test file. Close the session before `pnpm test:e2e`: they share the devices and the test database. See the end-to-end tests in `docs/dev.md`

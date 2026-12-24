@@ -17,10 +17,12 @@ In each worktree, `pnpm dev` runs its own server and web app, on ports of their 
 
 ### Dev processes
 
-[process-compose](https://f1bonacc1.github.io/process-compose/) runs each worktree's dev processes, which `process-compose.yaml` describes: it starts the shared Postgres unless it runs, generates the API client, and runs the server, the web app and Expo's dev server for the mobile app. The server and the web app restart or reload on changes.
+[process-compose](https://f1bonacc1.github.io/process-compose/) runs each worktree's dev processes, which `process-compose.yaml` describes: it starts the shared Postgres unless it runs, generates the API client, and runs the server and the web app, which restart or reload on changes. Expo's dev server for the mobile app, `expo`, and the [architecture diagrams](architecture)' viewer, `c4`, are off by default.
 
-- `pnpm dev` starts them in the background, unless they run. `wt dev` also shows them, as `process-compose attach` does: quitting the view leaves them running
-- `process-compose` controls them, and only reaches the current worktree's: `process-compose process restart server`, `process-compose process logs server`, `process-compose process restart expo`…
+- `pnpm dev` starts the server and the web app in the background, unless they run, and waits until they're ready
+- `pnpm dev on expo` starts Expo too, and `pnpm dev off expo` stops it. Both take any component: `server`, `web`, `expo`, `c4`…
+- `wt dev` shows them, after starting them unless they run: `s` starts the selected one, and `x` stops it. Quitting the view leaves them running
+- `process-compose` controls them, and only reaches the current worktree's: `process-compose process restart server`, `process-compose process logs server`…
 - `process-compose down` stops them, and so does removing the worktree. After changing `.env` or `process-compose.yaml`, run `process-compose down && pnpm dev`
 
 ### Database
@@ -45,7 +47,7 @@ Casting from the mobile app itself needs a real Chromecast, as Google's SDKs for
 
 ### Mobile app
 
-The mobile app runs in a development build made with `expo-dev-client`, not in Expo Go: Expo Go ships its own, older native libraries, so the app would behave differently. One build serves every worktree: it lists their dev servers, and you can switch between them. To build it for Android, install Android Studio, and set `JAVA_HOME` to its Java (`/Applications/Android Studio.app/Contents/jbr/Contents/Home` on macOS) and `ANDROID_HOME` to its SDK (`~/Library/Android/sdk`). Then connect a phone or start an emulator, and run `turbo run android --filter=mobile`: it starts Expo's dev server in process-compose first. Rebuild it only when native code changes, such as `modules/google-cast`, which casts to TVs.
+The mobile app runs in a development build made with `expo-dev-client`, not in Expo Go: Expo Go ships its own, older native libraries, so the app would behave differently. One build serves every worktree: it lists their dev servers, and you can switch between them. To build it for Android, install Android Studio, and set `JAVA_HOME` to its Java (`/Applications/Android Studio.app/Contents/jbr/Contents/Home` on macOS) and `ANDROID_HOME` to its SDK (`~/Library/Android/sdk`). Then connect a phone or start an emulator, and run `turbo run android --filter=mobile`: it starts the server and Expo's dev server first. To use a build that's already installed, run `pnpm dev on expo`. Rebuild it only when native code changes, such as `modules/google-cast`, which casts to TVs.
 
 ## Dev catalog
 

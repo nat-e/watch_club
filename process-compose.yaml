@@ -1,6 +1,7 @@
-# This worktree's dev processes, which `pnpm dev` starts in the background. `process-compose` controls
-# them and `process-compose attach` shows them: both reach this worktree's through PC_SOCKET_PATH, set
-# in mise.toml. See docs/dev.md.
+# This worktree's dev processes, which `pnpm dev` turns on and off in the background.
+# `process-compose` controls them and `process-compose attach` shows them: both reach this worktree's
+# through PC_SOCKET_PATH, set in mise.toml. See docs/dev.md.
+# A new component also goes in scripts/dev.mjs, with its URL.
 version: "0.5"
 
 processes:
@@ -51,11 +52,12 @@ processes:
       period_seconds: 1
       failure_threshold: 60
 
-  # Expo's dev server, for the mobile app. Not interactive, as `process-compose attach` can't show
-  # interactive processes
+  # Expo's dev server, for the mobile app. Started on demand, with `pnpm dev on expo`, as it takes
+  # about 1 GB of memory. Not interactive, as `process-compose attach` can't show interactive processes
   expo:
     working_dir: apps/mobile
     command: pnpm exec expo start
+    disabled: true
     depends_on:
       generate:
         condition: process_completed_successfully
@@ -103,6 +105,9 @@ processes:
     environment:
       - "PORT=${E2E_PORT}"
       - "WEB_PORT=${E2E_WEB_PORT}"
+    depends_on:
+      generate:
+        condition: process_completed_successfully
     readiness_probe:
       http_get:
         host: localhost
@@ -119,6 +124,9 @@ processes:
     environment:
       - "PORT=${E2E_PORT}"
       - "RCT_METRO_PORT=${E2E_METRO_PORT}"
+    depends_on:
+      generate:
+        condition: process_completed_successfully
     readiness_probe:
       http_get:
         host: localhost
@@ -127,8 +135,7 @@ processes:
       period_seconds: 1
       failure_threshold: 60
 
-  # LikeC4's viewer of the diagrams of docs/architecture. Started on demand, with
-  # `process-compose process start c4`
+  # LikeC4's viewer of the diagrams of docs/architecture. Started on demand, with `pnpm dev on c4`
   c4:
     command: pnpm c4 --port ${C4_PORT}
     disabled: true
