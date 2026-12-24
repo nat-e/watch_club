@@ -19,7 +19,7 @@ async fn returns_the_signed_in_user(db: PgPool) {
         response.body,
         json!({
             "id": user.id,
-            "username": "ada",
+            "username": "ada", "profile_picture_id": null,
             "preferences": {
                 "locale": "en-US",
                 "audio_language": "original",

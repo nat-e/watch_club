@@ -98,6 +98,15 @@ impl Client {
         self.send(Method::PUT, uri, Some(body)).await
     }
 
+    /// Sends these bytes as they are, such as an image.
+    pub async fn put_bytes(&mut self, uri: &str, bytes: Vec<u8>) -> Response {
+        let mut request = self.build_request(Method::PUT, uri, None);
+        let content_type = HeaderValue::from_static("application/octet-stream");
+        request.headers_mut().insert(CONTENT_TYPE, content_type);
+        *request.body_mut() = Body::from(bytes);
+        self.send_request(request).await
+    }
+
     pub async fn patch(&mut self, uri: &str, body: Value) -> Response {
         self.send(Method::PATCH, uri, Some(body)).await
     }
@@ -137,12 +146,12 @@ impl Client {
     }
 
     async fn send(&mut self, method: Method, uri: &str, body: Option<Value>) -> Response {
-        let response = self
-            .router
-            .clone()
-            .oneshot(self.build_request(method, uri, body))
+        self.send_request(self.build_request(method, uri, body))
             .await
-            .unwrap();
+    }
+
+    async fn send_request(&mut self, request: Request<Body>) -> Response {
+        let response = self.router.clone().oneshot(request).await.unwrap();
 
         for header in response.headers().get_all(SET_COOKIE) {
             let cookie = Cookie::parse(header.to_str().unwrap()).unwrap();

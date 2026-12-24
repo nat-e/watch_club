@@ -21,6 +21,7 @@
 
 [macros.table-overrides.'users']
 'id' = "::watch_club::domain::accounts::users::UserId"
+'profile_picture_id' = "::watch_club::domain::accounts::profile_pictures::ProfilePictureId"
 'audio_language' = "::watch_club::domain::accounts::preferences::AudioLanguage"
 'subtitle_language' = "::watch_club::domain::accounts::preferences::TrackLanguage"
 'languages_without_subtitles' = "Vec<::watch_club::domain::accounts::preferences::TrackLanguage>"

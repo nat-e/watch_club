@@ -20,6 +20,7 @@ use uuid::Uuid;
 
 use super::{
     preferences::{AudioLanguage, Locale, TrackLanguage, UserPreferences},
+    profile_pictures::{self, ProfilePictureId},
     sessions::SessionToken,
     token::SecretToken,
 };
@@ -48,6 +49,7 @@ impl fmt::Display for UserId {
 pub struct CurrentUser {
     pub id: UserId,
     pub username: String,
+    pub profile_picture_id: Option<ProfilePictureId>,
     pub is_instance_administrator: bool,
     pub preferences: UserPreferences,
 }
@@ -57,6 +59,9 @@ pub struct CurrentUser {
 pub struct User {
     pub id: UserId,
     pub username: String,
+    /// The ID of their Profile Picture, or none without one
+    #[schema(required = true)]
+    pub profile_picture_id: Option<ProfilePictureId>,
     pub is_instance_administrator: bool,
     /// When they created their account
     #[schema(value_type = String, format = DateTime)]
@@ -68,12 +73,18 @@ pub struct User {
 pub struct UserSummary {
     pub id: UserId,
     pub username: String,
+    /// The ID of their Profile Picture, or none without one
+    // Queries that build a UserSummary in JSON fail when they leave it out, rather than hide pictures
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[schema(required = true)]
+    pub profile_picture_id: Option<ProfilePictureId>,
 }
 
 /// A User as `users` stores them, which queries select into to return the current User.
 pub(super) struct UserRow {
     pub(super) id: UserId,
     pub(super) username: String,
+    pub(super) profile_picture_id: Option<ProfilePictureId>,
     pub(super) locale: Locale,
     pub(super) audio_language: AudioLanguage,
     pub(super) subtitle_language: Option<TrackLanguage>,
@@ -86,6 +97,7 @@ impl From<UserRow> for CurrentUser {
         Self {
             id: row.id,
             username: row.username,
+            profile_picture_id: row.profile_picture_id,
             is_instance_administrator: row.is_instance_administrator,
             preferences: UserPreferences {
                 locale: row.locale,
@@ -207,7 +219,7 @@ pub(super) async fn insert(
             languages_without_subtitles, is_instance_administrator
         )
         VALUES ($1, $2, $3, $4, $5, $6, $7)
-        RETURNING id, username, locale, audio_language, subtitle_language,
+        RETURNING id, username, profile_picture_id, locale, audio_language, subtitle_language,
             languages_without_subtitles, is_instance_administrator
         "#,
         username.0,
@@ -230,7 +242,7 @@ pub(super) async fn insert(
 pub async fn list(db: &Pool) -> anyhow::Result<Vec<User>> {
     let rows = sqlx::query!(
         r#"
-        SELECT id, username, is_instance_administrator, inserted_at
+        SELECT id, username, profile_picture_id, is_instance_administrator, inserted_at
         FROM users
         ORDER BY inserted_at, id
         "#
@@ -244,6 +256,7 @@ pub async fn list(db: &Pool) -> anyhow::Result<Vec<User>> {
         .map(|row| User {
             id: row.id,
             username: row.username,
+            profile_picture_id: row.profile_picture_id,
             is_instance_administrator: row.is_instance_administrator,
             member_since: row.inserted_at.to_jiff(),
         })
@@ -262,7 +275,7 @@ pub enum DeleteUserError {
     Internal(#[from] anyhow::Error),
 }
 
-/// Deletes the User, which signs them out on every device.
+/// Deletes the User and their Profile Picture, which signs them out on every device.
 #[tracing::instrument(skip_all, fields(user.id = %user_id))]
 pub async fn delete(context: &AppContext, user_id: UserId) -> Result<(), DeleteUserError> {
     let db = &context.db;
@@ -275,9 +288,13 @@ pub async fn delete(context: &AppContext, user_id: UserId) -> Result<(), DeleteU
         deleted AS (
             DELETE FROM users
             WHERE id IN (SELECT id FROM target WHERE NOT is_instance_administrator)
+            RETURNING profile_picture_id
         )
-        SELECT username AS "username!", is_instance_administrator AS "is_instance_administrator!"
+        SELECT target.username AS "username!",
+            target.is_instance_administrator AS "is_instance_administrator!",
+            deleted.profile_picture_id AS "profile_picture_id?: ProfilePictureId"
         FROM target
+        LEFT JOIN deleted ON true
         "#,
         user_id as UserId,
     )
@@ -292,6 +309,10 @@ pub async fn delete(context: &AppContext, user_id: UserId) -> Result<(), DeleteU
     if target.is_instance_administrator {
         return Err(DeleteUserError::IsInstanceAdministrator);
     }
+    if let Some(picture_id) = target.profile_picture_id {
+        profile_pictures::delete_file(&context.profile_picture_files, picture_id).await;
+    }
+
     tracing::event!(
         name: "accounts.user.deleted",
         Level::INFO,
@@ -310,7 +331,7 @@ pub(super) async fn check_credentials(
 ) -> anyhow::Result<Option<CurrentUser>> {
     let Some(row) = sqlx::query!(
         r#"
-        SELECT id, username, locale, audio_language, subtitle_language,
+        SELECT id, username, profile_picture_id, locale, audio_language, subtitle_language,
             languages_without_subtitles, is_instance_administrator, password_hash
         FROM users
         WHERE username = $1
@@ -335,6 +356,7 @@ pub(super) async fn check_credentials(
     Ok(Some(CurrentUser::from(UserRow {
         id: row.id,
         username: row.username,
+        profile_picture_id: row.profile_picture_id,
         locale: row.locale,
         audio_language: row.audio_language,
         subtitle_language: row.subtitle_language,

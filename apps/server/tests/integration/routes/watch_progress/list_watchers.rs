@@ -37,7 +37,7 @@ async fn returns_only_who_watched_it_whether_they_finished_it_and_when(db: PgPoo
     assert_eq!(
         response.body,
         json!([{
-            "user": { "id": grace.id, "username": "grace" },
+            "user": { "id": grace.id, "username": "grace", "profile_picture_id": null },
             "is_watched": false,
             "last_watched_at": last_watched_at,
         }])

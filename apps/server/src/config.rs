@@ -28,6 +28,9 @@ pub struct Config {
     /// The folder the segments of the streams being played go in, from `CACHE_DIR`: `watch_club`
     /// in the system's temporary folder when it's unset
     pub cache_dir: PathBuf,
+    /// The folder of the files WatchClub keeps for good, from `DATA_DIR`: `data` in the working
+    /// directory when it's unset. Each feature owns one of its subfolders
+    pub data_dir: PathBuf,
     /// The settings of the server's logs, telemetry and error reports
     pub observability: ObservabilityConfig,
 }
@@ -101,6 +104,7 @@ impl Config {
             hardcover_api_token: required_var("HARDCOVER_API_TOKEN")?.into(),
             encryption_key: encryption_key()?,
             cache_dir: cache_dir(),
+            data_dir: data_dir(),
             observability: ObservabilityConfig::from_env()?,
         })
     }
@@ -176,6 +180,12 @@ fn encryption_key() -> anyhow::Result<EncryptionKey> {
 /// `watch_club` in the system's temporary folder. The Docker image sets it to `/cache`, a volume.
 fn cache_dir() -> PathBuf {
     optional_var("CACHE_DIR").map_or_else(|| env::temp_dir().join("watch_club"), PathBuf::from)
+}
+
+/// Returns the folder of the files WatchClub keeps for good, from `DATA_DIR`, or `data` in the working
+/// directory. The Docker image sets it to `/data`, a volume.
+fn data_dir() -> PathBuf {
+    optional_var("DATA_DIR").map_or_else(|| PathBuf::from("data"), PathBuf::from)
 }
 
 /// Returns whether `OTEL_{signal}_EXPORTER` turns the signal on.

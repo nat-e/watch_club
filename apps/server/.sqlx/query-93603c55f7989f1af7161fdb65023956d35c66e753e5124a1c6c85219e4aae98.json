@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT p.conversation_id, l.title, l.poster, recommendation.author_id AS \"author_id?: UserId\",\n            u.username AS \"author_username?\", recommendation.text AS \"text?\",\n            recommendation.inserted_at AS \"recommended_at!\"\n        FROM participants p\n        JOIN conversations cv ON cv.id = p.conversation_id\n        JOIN content_localizations l ON l.content_id = cv.content_id AND l.locale = $2\n        CROSS JOIN LATERAL (\n            SELECT id, author_id, text, inserted_at\n            FROM messages\n            WHERE conversation_id = p.conversation_id\n            ORDER BY id\n            LIMIT 1\n        ) recommendation\n        LEFT JOIN users u ON u.id = recommendation.author_id\n        WHERE p.user_id = $1 AND recommendation.author_id IS DISTINCT FROM p.user_id\n        ORDER BY recommendation.inserted_at DESC, recommendation.id DESC\n        LIMIT $3\n        ",
+  "query": "\n        SELECT p.conversation_id, l.title, l.poster, recommendation.author_id AS \"author_id?: UserId\",\n            u.username AS \"author_username?\", u.profile_picture_id AS \"author_picture_id?\",\n            recommendation.text AS \"text?\",\n            recommendation.inserted_at AS \"recommended_at!\"\n        FROM participants p\n        JOIN conversations cv ON cv.id = p.conversation_id\n        JOIN content_localizations l ON l.content_id = cv.content_id AND l.locale = $2\n        CROSS JOIN LATERAL (\n            SELECT id, author_id, text, inserted_at\n            FROM messages\n            WHERE conversation_id = p.conversation_id\n            ORDER BY id\n            LIMIT 1\n        ) recommendation\n        LEFT JOIN users u ON u.id = recommendation.author_id\n        WHERE p.user_id = $1 AND recommendation.author_id IS DISTINCT FROM p.user_id\n        ORDER BY recommendation.inserted_at DESC, recommendation.id DESC\n        LIMIT $3\n        ",
   "describe": {
     "columns": [
       {
@@ -60,6 +60,17 @@
       },
       {
         "ordinal": 5,
+        "name": "author_picture_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "profile_picture_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
         "name": "text?",
         "type_info": "Text",
         "origin": {
@@ -70,7 +81,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "recommended_at!",
         "type_info": "Timestamptz",
         "origin": {
@@ -105,8 +116,9 @@
       true,
       false,
       true,
+      true,
       false
     ]
   },
-  "hash": "657f0d7f4bc0dc3dd4dc53ee0e7ae719ffdeec70cee7cedba0a482504f0e69af"
+  "hash": "93603c55f7989f1af7161fdb65023956d35c66e753e5124a1c6c85219e4aae98"
 }

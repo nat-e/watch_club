@@ -60,7 +60,7 @@ async fn adds_lists_and_removes_contents(db: PgPool) {
     );
     assert_eq!(
         items[0]["added_by"],
-        json!({ "id": ada.id, "username": "ada" })
+        json!({ "id": ada.id, "username": "ada", "profile_picture_id": null })
     );
     assert_eq!(listed.body["next_after"], json!(null));
     assert_eq!(holding.status, StatusCode::OK, "{holding:?}");

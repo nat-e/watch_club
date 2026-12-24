@@ -71,6 +71,8 @@ SET client_min_messages = warning;
 DROP DATABASE IF EXISTS :"database" WITH (FORCE);
 CREATE DATABASE :"database" TEMPLATE :"template";
 SQL
+# The pictures of the last run's Users
+rm -rf tmp/data-e2e/profile_pictures
 # The schedules' next runs, which the template keeps, have passed, and would import the catalog again
 # during the tests: the server schedules them again from now when it starts
 sql --dbname "$database" <<<"DELETE FROM job_schedules"

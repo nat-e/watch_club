@@ -77,6 +77,10 @@ ENV PATH="/opt/mise/ffmpeg-bin:${PATH}"
 ENV CACHE_DIR=/cache
 RUN mkdir /cache && chown nobody /cache
 VOLUME /cache
+# The files WatchClub keeps for good, such as Profile Pictures
+ENV DATA_DIR=/data
+RUN mkdir /data && chown nobody /data
+VOLUME /data
 USER nobody
 ENV PORT=4000
 EXPOSE 4000

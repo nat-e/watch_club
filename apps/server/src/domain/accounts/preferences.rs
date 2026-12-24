@@ -144,7 +144,7 @@ pub async fn save(
             subtitle_language = $4,
             languages_without_subtitles = $5
         WHERE id = $1
-        RETURNING id, username, locale, audio_language, subtitle_language,
+        RETURNING id, username, profile_picture_id, locale, audio_language, subtitle_language,
             languages_without_subtitles, is_instance_administrator
         "#,
         user_id as UserId,

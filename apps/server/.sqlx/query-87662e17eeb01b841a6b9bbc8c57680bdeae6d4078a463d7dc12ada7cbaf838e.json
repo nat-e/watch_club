@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT p.conversation_id, c.id AS content_id, c.content_type, c.main_external_id, l.title,\n            l.poster, c.backdrop, c.release_date, media.runtime_seconds,\n            media.group_count AS \"media_group_count!\",\n            people.list AS \"participants!: Json<Vec<UserSummary>>\",\n            recommendation.id AS \"recommendation_id!: MessageId\",\n            recommendation.author_id AS \"recommendation_author_id?: UserId\",\n            recommendation_author.username AS \"recommendation_author_username?\",\n            recommendation.text AS \"recommendation_text?\",\n            recommendation.inserted_at AS \"recommendation_posted_at!\",\n            latest.id AS \"latest_id!: MessageId\",\n            latest.author_id AS \"latest_author_id?: UserId\",\n            latest_author.username AS \"latest_author_username?\",\n            latest.text AS \"latest_text?\",\n            latest.inserted_at AS \"latest_posted_at!\",\n            unread.count AS \"unread_message_count!\"\n        FROM participants p\n        JOIN conversations cv ON cv.id = p.conversation_id\n        JOIN contents c ON c.id = cv.content_id\n        JOIN content_localizations l ON l.content_id = c.id AND l.locale = $2\n        CROSS JOIN LATERAL (\n            SELECT count(DISTINCT group_number)::integer AS group_count,\n                -- A runtime only makes sense for the Content as a whole when it has one Media\n                CASE WHEN count(*) = 1 THEN max(runtime_seconds) END AS runtime_seconds\n            FROM media\n            WHERE content_id = c.id\n        ) media\n        CROSS JOIN LATERAL (\n            SELECT json_agg(json_build_object('id', u.id, 'username', u.username)\n                ORDER BY u.username) AS list\n            FROM participants everyone\n            JOIN users u ON u.id = everyone.user_id\n            WHERE everyone.conversation_id = p.conversation_id\n        ) people\n        CROSS JOIN LATERAL (\n            SELECT id, author_id, text, inserted_at\n            FROM messages\n            WHERE conversation_id = p.conversation_id\n            ORDER BY id\n            LIMIT 1\n        ) recommendation\n        LEFT JOIN users recommendation_author ON recommendation_author.id = recommendation.author_id\n        CROSS JOIN LATERAL (\n            SELECT id, author_id, text, inserted_at\n            FROM messages\n            WHERE conversation_id = p.conversation_id\n            ORDER BY id DESC\n            LIMIT 1\n        ) latest\n        LEFT JOIN users latest_author ON latest_author.id = latest.author_id\n        CROSS JOIN LATERAL (\n            SELECT count(*) AS count\n            FROM messages m\n            WHERE m.conversation_id = p.conversation_id\n                -- The nil UUID, before every Message, rather than an OR, so the index ranges on\n                -- the ID\n                AND m.id > coalesce(p.last_read_message_id, '00000000-0000-0000-0000-000000000000')\n                AND m.author_id IS DISTINCT FROM p.user_id\n        ) unread\n        WHERE p.user_id = $1\n        ORDER BY latest.id DESC\n        ",
+  "query": "\n        SELECT p.conversation_id, c.id AS content_id, c.content_type, c.main_external_id, l.title,\n            l.poster, c.backdrop, c.release_date, media.runtime_seconds,\n            media.group_count AS \"media_group_count!\",\n            people.list AS \"participants!: Json<Vec<UserSummary>>\",\n            recommendation.id AS \"recommendation_id!: MessageId\",\n            recommendation.author_id AS \"recommendation_author_id?: UserId\",\n            recommendation_author.username AS \"recommendation_author_username?\",\n            recommendation_author.profile_picture_id AS \"recommendation_author_picture_id?\",\n            recommendation.text AS \"recommendation_text?\",\n            recommendation.inserted_at AS \"recommendation_posted_at!\",\n            latest.id AS \"latest_id!: MessageId\",\n            latest.author_id AS \"latest_author_id?: UserId\",\n            latest_author.username AS \"latest_author_username?\",\n            latest_author.profile_picture_id AS \"latest_author_picture_id?\",\n            latest.text AS \"latest_text?\",\n            latest.inserted_at AS \"latest_posted_at!\",\n            unread.count AS \"unread_message_count!\"\n        FROM participants p\n        JOIN conversations cv ON cv.id = p.conversation_id\n        JOIN contents c ON c.id = cv.content_id\n        JOIN content_localizations l ON l.content_id = c.id AND l.locale = $2\n        CROSS JOIN LATERAL (\n            SELECT count(DISTINCT group_number)::integer AS group_count,\n                -- A runtime only makes sense for the Content as a whole when it has one Media\n                CASE WHEN count(*) = 1 THEN max(runtime_seconds) END AS runtime_seconds\n            FROM media\n            WHERE content_id = c.id\n        ) media\n        CROSS JOIN LATERAL (\n            SELECT json_agg(json_build_object(\n                'id', u.id, 'username', u.username, 'profile_picture_id', u.profile_picture_id\n            ) ORDER BY u.username) AS list\n            FROM participants everyone\n            JOIN users u ON u.id = everyone.user_id\n            WHERE everyone.conversation_id = p.conversation_id\n        ) people\n        CROSS JOIN LATERAL (\n            SELECT id, author_id, text, inserted_at\n            FROM messages\n            WHERE conversation_id = p.conversation_id\n            ORDER BY id\n            LIMIT 1\n        ) recommendation\n        LEFT JOIN users recommendation_author ON recommendation_author.id = recommendation.author_id\n        CROSS JOIN LATERAL (\n            SELECT id, author_id, text, inserted_at\n            FROM messages\n            WHERE conversation_id = p.conversation_id\n            ORDER BY id DESC\n            LIMIT 1\n        ) latest\n        LEFT JOIN users latest_author ON latest_author.id = latest.author_id\n        CROSS JOIN LATERAL (\n            SELECT count(*) AS count\n            FROM messages m\n            WHERE m.conversation_id = p.conversation_id\n                -- The nil UUID, before every Message, rather than an OR, so the index ranges on\n                -- the ID\n                AND m.id > coalesce(p.last_read_message_id, '00000000-0000-0000-0000-000000000000')\n                AND m.author_id IS DISTINCT FROM p.user_id\n        ) unread\n        WHERE p.user_id = $1\n        ORDER BY latest.id DESC\n        ",
   "describe": {
     "columns": [
       {
@@ -156,6 +156,17 @@
       },
       {
         "ordinal": 14,
+        "name": "recommendation_author_picture_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "profile_picture_id"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
         "name": "recommendation_text?",
         "type_info": "Text",
         "origin": {
@@ -166,7 +177,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "recommendation_posted_at!",
         "type_info": "Timestamptz",
         "origin": {
@@ -177,7 +188,7 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 17,
         "name": "latest_id!: MessageId",
         "type_info": "Uuid",
         "origin": {
@@ -188,7 +199,7 @@
         }
       },
       {
-        "ordinal": 17,
+        "ordinal": 18,
         "name": "latest_author_id?: UserId",
         "type_info": "Uuid",
         "origin": {
@@ -199,7 +210,7 @@
         }
       },
       {
-        "ordinal": 18,
+        "ordinal": 19,
         "name": "latest_author_username?",
         "type_info": "Text",
         "origin": {
@@ -210,7 +221,18 @@
         }
       },
       {
-        "ordinal": 19,
+        "ordinal": 20,
+        "name": "latest_author_picture_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "profile_picture_id"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
         "name": "latest_text?",
         "type_info": "Text",
         "origin": {
@@ -221,7 +243,7 @@
         }
       },
       {
-        "ordinal": 20,
+        "ordinal": 22,
         "name": "latest_posted_at!",
         "type_info": "Timestamptz",
         "origin": {
@@ -232,7 +254,7 @@
         }
       },
       {
-        "ordinal": 21,
+        "ordinal": 23,
         "name": "unread_message_count!",
         "type_info": "Int8",
         "origin": "Expression"
@@ -270,14 +292,16 @@
       true,
       false,
       true,
+      true,
       false,
       false,
       true,
       false,
+      true,
       true,
       false,
       null
     ]
   },
-  "hash": "27cabee96667a118c7c84badf12b8f65413e3fd1cdb7ef5bd44e062fee8dd3a1"
+  "hash": "87662e17eeb01b841a6b9bbc8c57680bdeae6d4078a463d7dc12ada7cbaf838e"
 }

@@ -20,6 +20,6 @@ async fn lists_every_other_user_by_username_without_their_role(db: PgPool) {
     assert_eq!(response.status, StatusCode::OK, "{response:?}");
     assert_eq!(
         response.body,
-        json!([{ "id": admin.id, "username": "admin" }])
+        json!([{ "id": admin.id, "username": "admin", "profile_picture_id": null }])
     );
 }

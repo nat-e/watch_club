@@ -25,6 +25,7 @@ use crate::{
     domain::{
         accounts::{
             preferences::Locale,
+            profile_pictures::ProfilePictureId,
             users::{UserId, UserSummary},
         },
         contents::{ContentId, ContentType, ExternalContentId, Image},
@@ -288,7 +289,12 @@ pub async fn recommend_content(
 pub async fn list_recipients(db: &Pool, sender_id: UserId) -> anyhow::Result<Vec<UserSummary>> {
     let recipients = sqlx::query_as!(
         UserSummary,
-        "SELECT id, username FROM users WHERE id <> $1 ORDER BY username",
+        r#"
+        SELECT id, username, profile_picture_id
+        FROM users
+        WHERE id <> $1
+        ORDER BY username
+        "#,
         sender_id as UserId,
     )
     .with_operation("SELECT", "users")
@@ -316,11 +322,13 @@ pub async fn list_for_user(
             recommendation.id AS "recommendation_id!: MessageId",
             recommendation.author_id AS "recommendation_author_id?: UserId",
             recommendation_author.username AS "recommendation_author_username?",
+            recommendation_author.profile_picture_id AS "recommendation_author_picture_id?",
             recommendation.text AS "recommendation_text?",
             recommendation.inserted_at AS "recommendation_posted_at!",
             latest.id AS "latest_id!: MessageId",
             latest.author_id AS "latest_author_id?: UserId",
             latest_author.username AS "latest_author_username?",
+            latest_author.profile_picture_id AS "latest_author_picture_id?",
             latest.text AS "latest_text?",
             latest.inserted_at AS "latest_posted_at!",
             unread.count AS "unread_message_count!"
@@ -336,8 +344,9 @@ pub async fn list_for_user(
             WHERE content_id = c.id
         ) media
         CROSS JOIN LATERAL (
-            SELECT json_agg(json_build_object('id', u.id, 'username', u.username)
-                ORDER BY u.username) AS list
+            SELECT json_agg(json_build_object(
+                'id', u.id, 'username', u.username, 'profile_picture_id', u.profile_picture_id
+            ) ORDER BY u.username) AS list
             FROM participants everyone
             JOIN users u ON u.id = everyone.user_id
             WHERE everyone.conversation_id = p.conversation_id
@@ -401,13 +410,18 @@ pub async fn list_for_user(
                     author: author(
                         row.recommendation_author_id,
                         row.recommendation_author_username,
+                        row.recommendation_author_picture_id,
                     ),
                     text: row.recommendation_text,
                     posted_at: row.recommendation_posted_at.to_jiff(),
                 },
                 last_message: Message {
                     id: row.latest_id,
-                    author: author(row.latest_author_id, row.latest_author_username),
+                    author: author(
+                        row.latest_author_id,
+                        row.latest_author_username,
+                        row.latest_author_picture_id,
+                    ),
                     text: row.latest_text,
                     posted_at: row.latest_posted_at.to_jiff(),
                 },
@@ -430,7 +444,8 @@ pub async fn latest_received_recommendations(
     let rows = sqlx::query!(
         r#"
         SELECT p.conversation_id, l.title, l.poster, recommendation.author_id AS "author_id?: UserId",
-            u.username AS "author_username?", recommendation.text AS "text?",
+            u.username AS "author_username?", u.profile_picture_id AS "author_picture_id?",
+            recommendation.text AS "text?",
             recommendation.inserted_at AS "recommended_at!"
         FROM participants p
         JOIN conversations cv ON cv.id = p.conversation_id
@@ -462,7 +477,7 @@ pub async fn latest_received_recommendations(
             conversation_id: row.conversation_id,
             title: row.title,
             poster: row.poster.map(|Json(poster)| poster),
-            recommended_by: author(row.author_id, row.author_username),
+            recommended_by: author(row.author_id, row.author_username, row.author_picture_id),
             text: row.text,
             recommended_at: row.recommended_at.to_jiff(),
         })
@@ -524,8 +539,9 @@ pub async fn get(
             WHERE content_id = c.id
         ) media
         CROSS JOIN LATERAL (
-            SELECT json_agg(json_build_object('id', u.id, 'username', u.username)
-                ORDER BY u.username) AS list
+            SELECT json_agg(json_build_object(
+                'id', u.id, 'username', u.username, 'profile_picture_id', u.profile_picture_id
+            ) ORDER BY u.username) AS list
             FROM participants everyone
             JOIN users u ON u.id = everyone.user_id
             WHERE everyone.conversation_id = p.conversation_id
@@ -544,7 +560,8 @@ pub async fn get(
 
     let messages = sqlx::query!(
         r#"
-        SELECT m.id, m.author_id, u.username AS "author_username?", m.text, m.inserted_at
+        SELECT m.id, m.author_id, u.username AS "author_username?",
+            u.profile_picture_id AS "author_picture_id?", m.text, m.inserted_at
         FROM messages m
         LEFT JOIN users u ON u.id = m.author_id
         WHERE m.conversation_id = $1
@@ -559,7 +576,11 @@ pub async fn get(
     .into_iter()
     .map(|message| Message {
         id: message.id,
-        author: author(message.author_id, message.author_username),
+        author: author(
+            message.author_id,
+            message.author_username,
+            message.author_picture_id,
+        ),
         text: message.text,
         posted_at: message.inserted_at.to_jiff(),
     })
@@ -610,7 +631,8 @@ pub async fn post_message(
             WHERE p.conversation_id = $1 AND p.user_id = $2
                 AND (p.last_read_message_id IS NULL OR p.last_read_message_id < message.id)
         )
-        SELECT message.id AS "id!: MessageId", message.inserted_at AS "posted_at!", u.username
+        SELECT message.id AS "id!: MessageId", message.inserted_at AS "posted_at!", u.username,
+            u.profile_picture_id
         FROM message
         JOIN users u ON u.id = $2
         "#,
@@ -629,6 +651,7 @@ pub async fn post_message(
         author: Some(UserSummary {
             id: author_id,
             username: row.username,
+            profile_picture_id: row.profile_picture_id,
         }),
         text: Some(text.0),
         posted_at: row.posted_at.to_jiff(),
@@ -683,10 +706,15 @@ fn external_content_id(
 }
 
 /// Returns a Message's author from its columns, or None once the User is deleted.
-fn author(id: Option<UserId>, username: Option<String>) -> Option<UserSummary> {
+fn author(
+    id: Option<UserId>,
+    username: Option<String>,
+    profile_picture_id: Option<ProfilePictureId>,
+) -> Option<UserSummary> {
     Some(UserSummary {
         id: id?,
         username: username?,
+        profile_picture_id,
     })
 }
 

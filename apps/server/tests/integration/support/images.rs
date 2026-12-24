@@ -1,0 +1,118 @@
+//! Images that Users upload as their Profile Pictures, drawn by the tests.
+
+use std::{io::Cursor, process::Command};
+
+use image::{
+    ColorType, DynamicImage, ImageEncoder, ImageFormat, Rgb, RgbImage, codecs::jpeg::JpegEncoder,
+};
+
+use super::temporary_folder;
+
+pub const RED: [u8; 3] = [220, 30, 30];
+pub const GREEN: [u8; 3] = [30, 180, 30];
+pub const BLUE: [u8; 3] = [30, 30, 220];
+
+/// Returns a square of this color, larger than a Profile Picture.
+pub fn plain(color: [u8; 3]) -> DynamicImage {
+    RgbImage::from_pixel(400, 400, Rgb(color)).into()
+}
+
+/// Returns an image three times as wide as it's high: a red square, a green one, then a blue one.
+pub fn three_squares() -> DynamicImage {
+    RgbImage::from_fn(900, 300, |x, _| {
+        Rgb(match x {
+            0..300 => RED,
+            300..600 => GREEN,
+            _ => BLUE,
+        })
+    })
+    .into()
+}
+
+/// Returns a square whose top half is red, and bottom half blue.
+pub fn red_over_blue() -> DynamicImage {
+    RgbImage::from_fn(400, 400, |_, y| Rgb(if y < 200 { RED } else { BLUE })).into()
+}
+
+pub fn png(image: &DynamicImage) -> Vec<u8> {
+    encode(image, ImageFormat::Png)
+}
+
+pub fn jpeg(image: &DynamicImage) -> Vec<u8> {
+    encode(image, ImageFormat::Jpeg)
+}
+
+pub fn webp(image: &DynamicImage) -> Vec<u8> {
+    encode(image, ImageFormat::WebP)
+}
+
+fn encode(image: &DynamicImage, format: ImageFormat) -> Vec<u8> {
+    let mut file = Cursor::new(Vec::new());
+    image.write_to(&mut file, format).unwrap();
+    file.into_inner()
+}
+
+/// Returns a JPEG that asks viewers to turn it a quarter to the right, as a phone held upright does.
+pub fn jpeg_to_turn_right(image: &DynamicImage) -> Vec<u8> {
+    // A TIFF header, then one entry: the orientation, 6
+    let mut exif = b"II*\0\x08\0\0\0\x01\0".to_vec();
+    exif.extend(b"\x12\x01\x03\0\x01\0\0\0\x06\0\0\0");
+    exif.extend(b"\0\0\0\0");
+    jpeg_with_exif(image, exif)
+}
+
+/// Returns a JPEG with this EXIF metadata, which can hold a thumbnail.
+pub fn jpeg_with_exif(image: &DynamicImage, exif: Vec<u8>) -> Vec<u8> {
+    jpeg_with(image, |encoder| encoder.set_exif_metadata(exif).unwrap())
+}
+
+/// Returns a JPEG with this color profile.
+pub fn jpeg_with_color_profile(image: &DynamicImage, color_profile: Vec<u8>) -> Vec<u8> {
+    jpeg_with(image, |encoder| {
+        encoder.set_icc_profile(color_profile).unwrap();
+    })
+}
+
+fn jpeg_with(
+    image: &DynamicImage,
+    add_metadata: impl FnOnce(&mut JpegEncoder<&mut Vec<u8>>),
+) -> Vec<u8> {
+    let mut file = Vec::new();
+    let mut encoder = JpegEncoder::new(&mut file);
+    add_metadata(&mut encoder);
+    let color_type: ColorType = image.color();
+    encoder
+        .write_image(
+            image.as_bytes(),
+            image.width(),
+            image.height(),
+            color_type.into(),
+        )
+        .unwrap();
+    file
+}
+
+/// Returns the header of a color profile for this color space, such as `RGB `, which is all that
+/// WatchClub reads of one.
+pub fn color_profile(color_space: [u8; 4]) -> Vec<u8> {
+    let mut profile = vec![0; 128];
+    profile[16..20].copy_from_slice(&color_space);
+    profile
+}
+
+/// Returns an animated WebP: a red frame, then a blue one. The image crate can't write one, so ffmpeg
+/// does.
+pub fn animated_webp() -> Vec<u8> {
+    let path = temporary_folder().with_extension("webp");
+    let frames = "color=red:s=64x64:r=2:d=0.5[a];color=blue:s=64x64:r=2:d=0.5[b];[a][b]concat";
+    let status = Command::new("ffmpeg")
+        .args(["-v", "error", "-f", "lavfi", "-i", frames])
+        .args(["-c:v", "libwebp_anim", "-lossless", "1"])
+        .arg(&path)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let webp = std::fs::read(path).unwrap();
+    assert!(webp.windows(4).any(|chunk| chunk == b"ANMF"));
+    webp
+}

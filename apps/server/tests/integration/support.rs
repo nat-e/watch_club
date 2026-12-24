@@ -8,12 +8,12 @@ pub mod fake_servarr;
 pub mod fake_sportarr;
 pub mod fake_tmdb;
 mod fake_tv;
+pub mod images;
 pub mod videos;
 
 use std::{
-    path::Path,
-    process::{self, Command},
-    sync::atomic::{AtomicU64, Ordering},
+    path::{Path, PathBuf},
+    process::Command,
 };
 
 use secrecy::ExposeSecret;
@@ -30,6 +30,7 @@ use watch_club::{
         accounts::{
             invitations::InvitationId,
             preferences::{AudioLanguage, Locale, TrackLanguage, UserPreferences},
+            profile_pictures::{self, ProfilePictureFiles, ProfilePictureId},
             users::{self, CurrentUser, UserId},
         },
         contents::{
@@ -72,9 +73,12 @@ pub const LAPTOP: &str = "7c3e5a90-2b4d-4f61-8a09-9e8d7c6b5a4f";
 pub const UNREACHABLE_DATABASE_URL: &str = "postgres://localhost:1/watch_club";
 
 /// Runs the server's binary with only these environment variables, as tests can't change their
-/// own process's variables without `unsafe`, and returns what it printed when it failed to start.
+/// own process's variables without `unsafe`, and returns what it printed when it failed to start. It
+/// runs in a folder of its own, where it can make its default data folder.
 pub fn server_startup_error(vars: &[(&str, &str)]) -> String {
+    let working_directory = tempfile::tempdir().unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_watch_club"))
+        .current_dir(&working_directory)
         .env_clear()
         .envs(vars.iter().copied())
         .output()
@@ -132,6 +136,7 @@ pub async fn app_context_with(db: &Pool, metadata_providers: MetadataProviders) 
         },
         metadata_providers,
         encryption_key: encryption_key(),
+        profile_picture_files: ProfilePictureFiles::in_data_folder(&temporary_folder()),
         streams: streams(db),
         http_client: http_client(),
         changes: Changes::new(CancellationToken::new()),
@@ -139,15 +144,16 @@ pub async fn app_context_with(db: &Pool, metadata_providers: MetadataProviders) 
     }
 }
 
+/// Returns the path of a folder of the caller's own, which nothing made yet. Removing the worktree
+/// deletes it.
+pub fn temporary_folder() -> PathBuf {
+    Path::new(env!("CARGO_TARGET_TMPDIR")).join(uuid::Uuid::new_v4().to_string())
+}
+
 /// Returns the streams of a test, in a cache folder of its own, which is only made when the test
-/// plays something. Removing the worktree deletes it.
+/// plays something.
 fn streams(db: &Pool) -> Streams {
-    static TESTS: AtomicU64 = AtomicU64::new(0);
-    let test = TESTS.fetch_add(1, Ordering::Relaxed);
-    let folder = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join("cache")
-        .join(format!("{}-{test}", process::id()));
-    Streams::in_cache_folder(db.clone(), &folder)
+    Streams::in_cache_folder(db.clone(), &temporary_folder())
 }
 
 /// Returns the Metadata Providers of an instance whose calls to them fail, as nothing answers them.
@@ -202,9 +208,19 @@ async fn insert_user(db: &Pool, username: &str, is_instance_administrator: bool)
     CurrentUser {
         id,
         username: username.to_owned(),
+        profile_picture_id: None,
         is_instance_administrator,
         preferences,
     }
+}
+
+/// Gives the User a Profile Picture, and returns its ID.
+pub async fn give_profile_picture(context: &AppContext, user_id: UserId) -> ProfilePictureId {
+    profile_pictures::set(context, user_id, images::png(&images::plain(images::RED)))
+        .await
+        .unwrap()
+        .profile_picture_id
+        .unwrap()
 }
 
 /// Ends the User's sessions as if their lifetime had run out.

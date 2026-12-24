@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        UPDATE users\n        SET locale = $2,\n            audio_language = $3,\n            subtitle_language = $4,\n            languages_without_subtitles = $5\n        WHERE id = $1\n        RETURNING id, username, locale, audio_language, subtitle_language,\n            languages_without_subtitles, is_instance_administrator\n        ",
+  "query": "\n        UPDATE users\n        SET locale = $2,\n            audio_language = $3,\n            subtitle_language = $4,\n            languages_without_subtitles = $5\n        WHERE id = $1\n        RETURNING id, username, profile_picture_id, locale, audio_language, subtitle_language,\n            languages_without_subtitles, is_instance_administrator\n        ",
   "describe": {
     "columns": [
       {
@@ -27,6 +27,17 @@
       },
       {
         "ordinal": 2,
+        "name": "profile_picture_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "profile_picture_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
         "name": "locale",
         "type_info": {
           "Custom": {
@@ -47,7 +58,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "audio_language",
         "type_info": "Text",
         "origin": {
@@ -58,7 +69,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "subtitle_language",
         "type_info": "Text",
         "origin": {
@@ -69,7 +80,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "languages_without_subtitles",
         "type_info": "TextArray",
         "origin": {
@@ -80,7 +91,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "is_instance_administrator",
         "type_info": "Bool",
         "origin": {
@@ -113,6 +124,7 @@
     "nullable": [
       false,
       false,
+      true,
       false,
       false,
       true,
@@ -120,5 +132,5 @@
       false
     ]
   },
-  "hash": "d3ff2a60499d3c278e3634bd4cf350e4d0851da7f4a4d581ed64c03dfdd24a84"
+  "hash": "e9053d48d3e150064e738690227c208da09dbee021724153964c8cc9b561fa71"
 }

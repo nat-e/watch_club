@@ -17,6 +17,7 @@ mod play_state;
 mod playback;
 mod playback_sessions;
 mod playlists;
+mod profile_pictures;
 mod requests;
 mod search;
 mod sources;
@@ -32,6 +33,7 @@ use axum::{
 };
 use serde::Serialize;
 use tower_http::catch_panic::CatchPanicLayer;
+use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 
 use crate::{
@@ -60,6 +62,7 @@ pub(crate) fn routes() -> OpenApiRouter<AppContext> {
         .merge(playback::routes())
         .merge(playback_sessions::routes())
         .merge(playlists::routes())
+        .merge(profile_pictures::routes())
         .merge(requests::routes())
         .merge(sources::routes())
         .merge(tv::routes())
@@ -106,6 +109,18 @@ fn answer_method_not_allowed(endpoints: OpenApiRouter<AppContext>) -> OpenApiRou
 #[derive(FromRequest)]
 #[from_request(via(axum::Json), rejection(ApiError))]
 struct Json<T>(T);
+
+/// Like axum's `Bytes`, but a body that can't be read, such as one that's too large, fails with the
+/// API's error.
+#[derive(FromRequest)]
+#[from_request(rejection(ApiError))]
+struct Bytes(axum::body::Bytes);
+
+/// The bytes of a file.
+// Only describes a body in the OpenAPI document, where a `Vec<u8>` would be a list of numbers
+#[derive(ToSchema)]
+#[schema(value_type = String, format = Binary)]
+struct Binary(#[expect(dead_code, reason = "only describes a body")] Vec<u8>);
 
 /// Like axum's `Path`, but a path that isn't what the endpoint takes fails with the API's 400.
 #[derive(FromRequestParts)]

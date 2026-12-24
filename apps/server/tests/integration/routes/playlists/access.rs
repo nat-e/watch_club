@@ -41,7 +41,7 @@ async fn shares_a_playlist_which_is_shared_unseen_until_the_user_leaves_their_pl
     assert_eq!(before.status, StatusCode::OK, "{before:?}");
     assert_eq!(
         before.body,
-        json!([{ "user": { "id": remy.id, "username": "remy" }, "access": null }])
+        json!([{ "user": { "id": remy.id, "username": "remy", "profile_picture_id": null }, "access": null }])
     );
     assert_eq!(shared.status, StatusCode::NO_CONTENT, "{shared:?}");
     assert_eq!(after.body[0]["access"], "view");
@@ -51,7 +51,7 @@ async fn shares_a_playlist_which_is_shared_unseen_until_the_user_leaves_their_pl
     assert_eq!(remys.body["shared"][0]["is_shared_unseen"], true);
     assert_eq!(
         remys.body["shared"][0]["shared_with"],
-        json!([{ "user": { "id": remy.id, "username": "remy" }, "access": "view" }])
+        json!([{ "user": { "id": remy.id, "username": "remy", "profile_picture_id": null }, "access": "view" }])
     );
     assert_eq!(seen.status, StatusCode::NO_CONTENT, "{seen:?}");
     assert_eq!(after_seen.body, json!({ "count": 0 }));
