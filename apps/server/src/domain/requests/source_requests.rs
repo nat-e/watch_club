@@ -4,10 +4,10 @@
 //!
 //! A Source Request keeps the app's ID of the Content, and the Download State its Source last
 //! showed. A Source that shows nothing of a download, such as a Radarr that briefly loses its
-//! download client, changes nothing, as it can't tell a lost download apart from a hiccup. The
-//! files a Source has of the Content come in at each check, rather than with the Source's next
-//! Media Import: a Movie's or a Book's once Downloaded, and a TV Show's episodes or a Sports
-//! Event's Parts until it's Downloaded.
+//! download client, changes nothing, as it can't tell a lost download apart from a hiccup. A Source
+//! that no longer has the Content is never asked about it again. The files a Source has of the
+//! Content come in at each check, rather than with the Source's next Media Import: a Movie's or a
+//! Book's once Downloaded, and a TV Show's episodes or a Sports Event's Parts until it's Downloaded.
 
 use std::collections::HashMap;
 
@@ -37,6 +37,7 @@ pub enum DownloadStateKind {
     Downloading,
     Downloaded,
     NeedsAttention,
+    Deleted,
 }
 
 /// Asks each Source of the app that downloads the Content's type, and has no Source Request for it,
@@ -163,8 +164,8 @@ async fn describe_content_to_download(
 }
 
 /// Saves the Download State that each Source shows of the Source Requests to follow: those that
-/// aren't Downloaded, of incomplete Content Requests. Then brings in the files it has of their
-/// Content, all the Source's at once.
+/// aren't Downloaded or Deleted, of incomplete Content Requests. Then brings in the files it has of
+/// their Content, all the Source's at once.
 ///
 /// It asks each Source about all its Source Requests at once, one Source after the other, and asks
 /// none when there's nothing to follow. A Source that fails is logged, and the others go on: the
@@ -179,7 +180,9 @@ pub(super) async fn follow_downloads(context: &AppContext) -> anyhow::Result<()>
         SELECT s.content_id, s.source_id, s.item_id, s.download_state, s.downloaded_percent
         FROM source_requests s
         JOIN content_requests r ON r.content_id = s.content_id
-        WHERE r.completed_at IS NULL AND s.download_state IS DISTINCT FROM 'downloaded'
+        WHERE r.completed_at IS NULL
+            AND s.download_state IS DISTINCT FROM 'downloaded'
+            AND s.download_state IS DISTINCT FROM 'deleted'
         ORDER BY s.source_id
         "#
     )
@@ -231,6 +234,16 @@ pub(super) async fn follow_downloads(context: &AppContext) -> anyhow::Result<()>
             if Some(shown) != saved {
                 save(db, source_request.content_id, source_id, shown).await?;
                 moved_on_content_ids.push(source_request.content_id);
+                if shown == DownloadState::Deleted {
+                    tracing::event!(
+                        name: "requests.content_deleted_in_app",
+                        Level::INFO,
+                        source.id = %source_id,
+                        content.id = %source_request.content_id,
+                        servarr.item_id = %source_request.item_id,
+                        "a Source no longer has a requested Content, so WatchClub stops asking about it",
+                    );
+                }
             }
         }
 
@@ -332,6 +345,7 @@ async fn save(
         }
         DownloadState::Downloaded => (DownloadStateKind::Downloaded, None),
         DownloadState::NeedsAttention => (DownloadStateKind::NeedsAttention, None),
+        DownloadState::Deleted => (DownloadStateKind::Deleted, None),
     };
     sqlx::query!(
         r#"
@@ -361,6 +375,7 @@ fn saved_download_state(
         None => return Ok(None),
         Some(DownloadStateKind::Downloaded) => DownloadState::Downloaded,
         Some(DownloadStateKind::NeedsAttention) => DownloadState::NeedsAttention,
+        Some(DownloadStateKind::Deleted) => DownloadState::Deleted,
         Some(DownloadStateKind::Downloading) => {
             let percent = downloaded_percent
                 .and_then(|percent| u8::try_from(percent).ok())
@@ -371,12 +386,13 @@ fn saved_download_state(
     Ok(Some(download))
 }
 
-/// Returns how far a download got, to compare two: Needs Attention, then Downloading, by how much
-/// is done, then Downloaded.
+/// Returns how far a download got, to compare two: Deleted, then Needs Attention, then Downloading,
+/// by how much is done, then Downloaded.
 const fn how_far(download: DownloadState) -> (u8, u8) {
     match download {
-        DownloadState::NeedsAttention => (0, 0),
-        DownloadState::Downloading { percent } => (1, percent),
-        DownloadState::Downloaded => (2, 0),
+        DownloadState::Deleted => (0, 0),
+        DownloadState::NeedsAttention => (1, 0),
+        DownloadState::Downloading { percent } => (2, percent),
+        DownloadState::Downloaded => (3, 0),
     }
 }

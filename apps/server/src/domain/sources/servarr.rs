@@ -5,12 +5,14 @@
 //!
 //! `ServarrApp` runs every call WatchClub makes to a Source's app, through the app's own module:
 //! `radarr`, `sonarr`, `sportarr` or `chaptarr`. The apps also download the Content that Content
-//! Requests ask for, a `ContentToDownload`, and `download_queue` has what they share of their
-//! downloads. `client` calls an app to set up a Source.
+//! Requests ask for, a `ContentToDownload`: `download_queue` has what they share of their downloads,
+//! and `deletions` confirms which Content they no longer have. `client` calls an app to set up a
+//! Source.
 
 mod app;
 mod chaptarr;
 mod client;
+mod deletions;
 mod download_queue;
 mod radarr;
 mod sonarr;
@@ -338,6 +340,8 @@ pub enum DownloadState {
     /// A download is stuck, and none goes on, such as when it failed or the download client can't
     /// be reached: the Instance Administrator has to look into it
     NeedsAttention,
+    /// The app no longer has the Content, such as once the Instance Administrator deleted it there
+    Deleted,
 }
 
 /// The reason WatchClub can't use a Source's app: which of its URL and API key the Instance

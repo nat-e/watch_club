@@ -190,6 +190,7 @@ impl ServarrApp {
     /// Returns what the app shows of the downloads of the Content with these IDs, leaving out those
     /// it shows nothing of, with the files it has of them, as `list_import_candidates` lists them,
     /// and has it refresh their progress while one downloads, when it's slow to do it by itself.
+    /// Content is only Deleted once the app said twice that it doesn't have it.
     #[tracing::instrument(skip_all, fields(source.id = %self.source_id, servarr.app = self.kind().name()))]
     pub async fn check_downloads(
         &self,

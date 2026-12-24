@@ -3,8 +3,9 @@
  * next, which its Play or Request button and its poster show in both apps.
  */
 import {AsyncBatcher} from '@tanstack/pacer';
-import {type QueryClient, queryOptions} from '@tanstack/react-query';
+import {type QueryClient, queryOptions, useQuery} from '@tanstack/react-query';
 import * as api from '@watchclub/api';
+import type {TFunction} from 'i18next';
 import {useTranslation} from 'react-i18next';
 import {useIsOnTv} from '../playback-sessions/playback-session';
 import {episodeCode} from './episode-code';
@@ -32,7 +33,8 @@ export function playStateQuery(contentId: string) {
 }
 
 /** A Content that a Play button names. */
-interface PlayableContent {
+export interface PlayableContent {
+  id: string;
   title: string;
   // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
   content_type: api.ContentType;
@@ -67,15 +69,40 @@ export interface PlayOffer extends PlayLabels {
 
 /** Returns the offer of the button that plays `nextMedia`, which the User watches next. */
 export function usePlayOffer(content: PlayableContent, nextMedia: api.NextMedia | null): PlayOffer {
-  const labels = usePlayLabels(content, nextMedia);
-  const missingMessage = useMissingMessage(content.content_type, labels.episode);
+  const {t} = useTranslation('core');
+  const isOnTv = useIsOnTv();
+  return buildPlayOffer(content, nextMedia, isOnTv, t);
+}
+
+/**
+ * Returns Play once what the User watches next in the Content is in the Library, or null until then,
+ * such as for a TV Show whose first Episodes are still on the way, and for a Book, which Users can't
+ * read yet.
+ */
+export function useReadyPlayOffer(content: PlayableContent): PlayOffer | null {
+  const {data: playState} = useQuery(playStateQuery(content.id));
+  const playOffer = usePlayOffer(content, playState?.watch_progress.next_media ?? null);
+  return playOffer.mediaId === null ? null : playOffer;
+}
+
+/** Returns the offer of the button that plays `nextMedia`, on the User's TV when they're on one. */
+export function buildPlayOffer(
+  content: PlayableContent,
+  nextMedia: api.NextMedia | null,
+  isOnTv: boolean,
+  t: TFunction<'core'>,
+): PlayOffer {
+  const labels = playLabels(content, nextMedia, isOnTv, t);
   const isInLibrary = nextMedia?.is_in_library === true;
   return {
     kind: 'play',
     isBook: content.content_type === 'book',
     ...labels,
     mediaId: isInLibrary ? nextMedia.id : null,
-    missingMessage: nextMedia === null || isInLibrary ? null : missingMessage,
+    missingMessage:
+      nextMedia === null || isInLibrary
+        ? null
+        : missingMessage(content.content_type, labels.episode, t),
   };
 }
 
@@ -83,8 +110,11 @@ export function usePlayOffer(content: PlayableContent, nextMedia: api.NextMedia 
  * Returns the message that says the Library misses an Episode, such as "S01E04", or without one, a
  * Movie or a Sports Event, whose file was removed.
  */
-function useMissingMessage(contentType: api.ContentType, episode: string | null): string {
-  const {t} = useTranslation('core');
+function missingMessage(
+  contentType: api.ContentType,
+  episode: string | null,
+  t: TFunction<'core'>,
+): string {
   if (episode !== null) {
     return t($ => $.core.contents.episodeMissing, {episode});
   }
@@ -94,12 +124,13 @@ function useMissingMessage(contentType: api.ContentType, episode: string | null)
 }
 
 /** Returns the names of the button that plays `nextMedia`, which the User watches next. */
-function usePlayLabels(
+function playLabels(
   {title, content_type}: PlayableContent,
   nextMedia: api.NextMedia | null,
+  isOnTv: boolean,
+  t: TFunction<'core'>,
 ): PlayLabels {
-  const {t} = useTranslation('core');
-  const context = useIsOnTv() ? 'onTv' : undefined;
+  const context = isOnTv ? 'onTv' : undefined;
   if (content_type === 'book') {
     return {
       episode: null,

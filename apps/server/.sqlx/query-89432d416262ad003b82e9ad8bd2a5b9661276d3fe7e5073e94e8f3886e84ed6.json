@@ -14,7 +14,8 @@
               "Enum": [
                 "downloading",
                 "downloaded",
-                "needs_attention"
+                "needs_attention",
+                "deleted"
               ]
             }
           }

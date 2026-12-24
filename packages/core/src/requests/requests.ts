@@ -128,7 +128,8 @@ export interface RequestMessage {
 
 /**
  * Returns what a Content's Play or Request button offers the User and what it does, as its page,
- * its Conversations and Browse's posters all show it. Each app only draws it.
+ * its Conversations, Playlists and the posters of Browse and My Requests all show it. Each app only
+ * draws it.
  */
 export function usePlayOrRequest(content: RequestableContent): PlayOrRequest {
   const {t} = useTranslation('core');

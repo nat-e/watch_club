@@ -37,6 +37,7 @@ pub struct FakeServarr {
     pub server: MockServer,
     /// The app it fakes, which tells the type of its Sources
     app: ServarrAppKind,
+    version: String,
     /// The only API key it takes
     api_key: &'static str,
 }
@@ -72,8 +73,33 @@ impl FakeServarr {
 
     /// Starts the app at this version, which takes only this API key.
     async fn start(app: ServarrAppKind, version: &str, api_key: &'static str) -> Self {
+        let fake = Self {
+            server: MockServer::start().await,
+            app,
+            version: version.to_owned(),
+            api_key,
+        };
+        fake.answer_setup().await;
+        fake
+    }
+
+    /// Resets the app to how it starts: it forgets the answers it was given and the calls it
+    /// received, and only answers those that set up a Source.
+    pub async fn reset(&self) {
+        self.server.reset().await;
+        self.answer_setup().await;
+    }
+
+    /// Answers the calls that setting up a Source makes, and 401 to another API key.
+    async fn answer_setup(&self) {
+        let Self {
+            server,
+            app,
+            version,
+            api_key,
+        } = self;
+        let (app, api_key) = (*app, *api_key);
         let api_path = api_path(app);
-        let server = MockServer::start().await;
         let mut answers = vec![
             (
                 "system/status",
@@ -102,7 +128,7 @@ impl FakeServarr {
                 .and(path(format!("{api_path}/{route}")))
                 .and(header("x-api-key", api_key))
                 .respond_with(ResponseTemplate::new(200).set_body_json(body))
-                .mount(&server)
+                .mount(server)
                 .await;
         }
         let has_another_key = move |request: &Request| {
@@ -113,13 +139,8 @@ impl FakeServarr {
         };
         Mock::given(has_another_key)
             .respond_with(ResponseTemplate::new(401))
-            .mount(&server)
+            .mount(server)
             .await;
-        Self {
-            server,
-            app,
-            api_key,
-        }
     }
 
     pub fn url(&self) -> String {
@@ -187,6 +208,16 @@ impl FakeServarr {
             .and(path(format!("/api/v3/movie/{}", movie["id"])))
             .and(header("x-api-key", self.api_key))
             .respond_with(ResponseTemplate::new(200).set_body_json(movie))
+            .mount(&self.server)
+            .await;
+    }
+
+    /// Answers `GET /movie/{id}` with a 404 once, for the Movie of this Radarr ID.
+    pub async fn miss_movie_once(&self, movie_id: i32) {
+        Mock::given(method("GET"))
+            .and(path(format!("/api/v3/movie/{movie_id}")))
+            .respond_with(ResponseTemplate::new(404))
+            .up_to_n_times(1)
             .mount(&self.server)
             .await;
     }
@@ -454,7 +485,9 @@ impl FakeServarr {
 
     /// Answers `GET /author`, `GET /book` and `GET /bookfile` as Chaptarr does with these authors,
     /// Books and files, such as `author`'s, `book`'s and `book_file`'s: the Books and files by the
-    /// IDs asked for, and the files of the author asked for.
+    /// IDs asked for, and the files of the author asked for. A call that names a Book it doesn't
+    /// have fails as a whole, with a 500 for Books and a 404 for files. Also answers
+    /// `GET /book/{id}`.
     pub async fn answer_ebooks(&self, authors: Vec<Value>, books: Vec<Value>, files: Vec<Value>) {
         Mock::given(method("GET"))
             .and(path("/ebook/api/v1/author"))
@@ -462,6 +495,15 @@ impl FakeServarr {
             .respond_with(ResponseTemplate::new(200).set_body_json(authors))
             .mount(&self.server)
             .await;
+        let book_ids: Vec<String> = books.iter().map(|book| book["id"].to_string()).collect();
+        for book in &books {
+            Mock::given(method("GET"))
+                .and(path(format!("/ebook/api/v1/book/{}", book["id"])))
+                .and(header("x-api-key", self.api_key))
+                .respond_with(ResponseTemplate::new(200).set_body_json(book))
+                .mount(&self.server)
+                .await;
+        }
         Mock::given(method("GET"))
             .and(path("/ebook/api/v1/book"))
             .and(header("x-api-key", self.api_key))
@@ -471,6 +513,9 @@ impl FakeServarr {
                     .iter()
                     .filter(|book| asked.contains(&book["id"].to_string()))
                     .collect();
+                if found.len() < asked.len() {
+                    return ResponseTemplate::new(500);
+                }
                 ResponseTemplate::new(200).set_body_json(found)
             })
             .mount(&self.server)
@@ -481,6 +526,9 @@ impl FakeServarr {
             .respond_with(move |request: &Request| {
                 let authors = query_values(request, "authorId");
                 let books = query_values(request, "bookId");
+                if books.iter().any(|book_id| !book_ids.contains(book_id)) {
+                    return ResponseTemplate::new(404);
+                }
                 let found: Vec<&Value> = files
                     .iter()
                     .filter(|file| {
@@ -490,6 +538,16 @@ impl FakeServarr {
                     .collect();
                 ResponseTemplate::new(200).set_body_json(found)
             })
+            .mount(&self.server)
+            .await;
+    }
+
+    /// Answers `GET /bookfile` with a 404 once, whichever Books it asks for.
+    pub async fn miss_book_files_once(&self) {
+        Mock::given(method("GET"))
+            .and(path("/ebook/api/v1/bookfile"))
+            .respond_with(ResponseTemplate::new(404))
+            .up_to_n_times(1)
             .mount(&self.server)
             .await;
     }
@@ -643,6 +701,11 @@ pub fn movie(id: i32, tmdb_id: u32, title: &str, year: i16, file: &str) -> Value
         "rootFolderPath": ROOT_FOLDER,
         "movieFile": {"path": format!("{ROOT_FOLDER}/{file}")},
     })
+}
+
+/// Returns a Movie of a Radarr library with this Radarr ID, which has no file.
+pub fn movie_without_file(id: i32) -> Value {
+    json!({ "id": id, "hasFile": false })
 }
 
 /// Returns an entry of Radarr's download queue, which downloads the Movie of this Radarr ID, in

@@ -215,6 +215,15 @@ mod check_radarrs_downloads {
         let source_id = support::create_app_source(&db, &radarr).await;
         radarr.answer_movie_files(&[MOVIE_ID]).await;
         radarr
+            .answer_movie(fake_servarr::movie(
+                MOVIE_ID,
+                TMDB_ID,
+                "Adélie",
+                2003,
+                "Adélie.mkv",
+            ))
+            .await;
+        radarr
             .answer_queue(vec![
                 queue_entry(OTHER_MOVIE_ID, "downloading", 480),
                 // Another Movie's download, which nobody asked about
@@ -251,6 +260,11 @@ mod check_radarrs_downloads {
         let source_id = support::create_app_source(&db, &radarr).await;
         let movie_ids: Vec<i32> = (1..=150).collect();
         radarr.answer_movie_files(&movie_ids).await;
+        for &movie_id in &movie_ids {
+            radarr
+                .answer_movie(fake_servarr::movie(movie_id, TMDB_ID, "", 2003, "file.mkv"))
+                .await;
+        }
 
         let downloads = read_download_states(&db, source_id, &movie_ids).await;
 
@@ -370,11 +384,51 @@ mod check_radarrs_downloads {
         let db = watch_club::db::instrument(db);
         let radarr = FakeServarr::radarr().await;
         let source_id = support::create_app_source(&db, &radarr).await;
+        radarr
+            .answer_movie(fake_servarr::movie_without_file(MOVIE_ID))
+            .await;
         radarr.answer_movie_files(&[]).await;
         radarr
             .answer_queue(vec![json!({
                 "status": "downloading", "size": 1000, "sizeleft": 0,
             })])
+            .await;
+
+        let downloads = read_download_states(&db, source_id, &[MOVIE_ID]).await;
+
+        assert_eq!(downloads, states([]));
+    }
+
+    #[database_test]
+    async fn is_deleted_once_radarr_has_no_such_movie_even_when_it_listed_its_file(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let radarr = FakeServarr::radarr().await;
+        let source_id = support::create_app_source(&db, &radarr).await;
+        radarr.answer_movie_files(&[MOVIE_ID]).await;
+        radarr.answer_queue(vec![]).await;
+
+        let downloads = check_downloads(&db, source_id, &[MOVIE_ID, OTHER_MOVIE_ID]).await;
+
+        assert_eq!(
+            downloads.states,
+            states([
+                (MOVIE_ID, DownloadState::Deleted),
+                (OTHER_MOVIE_ID, DownloadState::Deleted),
+            ])
+        );
+        assert_eq!(paths(&downloads), Vec::<&str>::new());
+    }
+
+    #[database_test]
+    async fn shows_nothing_of_a_movie_radarr_has_after_it_first_answered_404(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let radarr = FakeServarr::radarr().await;
+        let source_id = support::create_app_source(&db, &radarr).await;
+        radarr.answer_movie_files(&[]).await;
+        radarr.answer_queue(vec![]).await;
+        radarr.miss_movie_once(MOVIE_ID).await;
+        radarr
+            .answer_movie(fake_servarr::movie_without_file(MOVIE_ID))
             .await;
 
         let downloads = read_download_states(&db, source_id, &[MOVIE_ID]).await;
@@ -575,7 +629,12 @@ mod check_chaptarrs_downloads {
         chaptarr
             .answer_ebooks(
                 vec![author(1, "Mary Shelley", 1)],
-                vec![book(BOOK_ID, 1, "Frankenstein", None)],
+                vec![
+                    book(BOOK_ID, 1, "Frankenstein", None),
+                    book(8, 1, "Mathilda", None),
+                    book(9, 1, "Valperga", None),
+                    book(10, 1, "The Last Man", None),
+                ],
                 vec![book_file(
                     BOOK_ID,
                     1,
@@ -617,6 +676,75 @@ mod check_chaptarrs_downloads {
                 .await,
             [json!({ "name": "RefreshMonitoredDownloads" })]
         );
+    }
+
+    #[database_test]
+    async fn finds_the_deleted_books_and_still_checks_the_others(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let chaptarr = FakeServarr::chaptarr().await;
+        let source_id = support::create_app_source(&db, &chaptarr).await;
+        chaptarr
+            .answer_ebooks(
+                vec![author(1, "Mary Shelley", 1)],
+                vec![
+                    book(BOOK_ID, 1, "Frankenstein", None),
+                    book(8, 1, "Mathilda", None),
+                ],
+                vec![book_file(BOOK_ID, 1, "Mary Shelley/Frankenstein.epub")],
+            )
+            .await;
+        chaptarr
+            .answer_queue(vec![book_queue_entry(8, "downloading", 600)])
+            .await;
+
+        let downloads = check_downloads(&db, source_id, &[BOOK_ID, 8, 9]).await;
+
+        assert_eq!(
+            downloads.states,
+            states([
+                (BOOK_ID, DownloadState::Downloaded),
+                (8, DownloadState::Downloading { percent: 40 }),
+                (9, DownloadState::Deleted),
+            ])
+        );
+        assert_eq!(paths(&downloads), ["Mary Shelley/Frankenstein.epub"]);
+    }
+
+    #[database_test]
+    async fn finds_every_book_deleted(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let chaptarr = FakeServarr::chaptarr().await;
+        let source_id = support::create_app_source(&db, &chaptarr).await;
+        chaptarr.answer_ebooks(vec![], vec![], vec![]).await;
+
+        let downloads = read_download_states(&db, source_id, &[8, 9]).await;
+
+        assert_eq!(
+            downloads,
+            states([(8, DownloadState::Deleted), (9, DownloadState::Deleted)])
+        );
+    }
+
+    #[database_test]
+    async fn fails_at_once_when_chaptarr_finds_no_files_of_books_it_has(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let chaptarr = FakeServarr::chaptarr().await;
+        let source_id = support::create_app_source(&db, &chaptarr).await;
+        chaptarr.miss_book_files_once().await;
+        chaptarr
+            .answer_ebooks(
+                vec![author(1, "Mary Shelley", 1)],
+                vec![book(BOOK_ID, 1, "Frankenstein", None)],
+                vec![],
+            )
+            .await;
+
+        let result = connect(&db, source_id)
+            .await
+            .check_downloads(&[ServarrItemId::new(BOOK_ID)])
+            .await;
+
+        assert!(result.is_err(), "{result:?}");
     }
 }
 
@@ -818,14 +946,14 @@ mod check_sonarrs_downloads {
     }
 
     #[database_test]
-    async fn shows_nothing_of_a_series_sonarr_no_longer_has(db: PgPool) {
+    async fn is_deleted_once_sonarr_no_longer_has_the_series(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let sonarr = FakeServarr::sonarr().await;
         let source_id = support::create_app_source(&db, &sonarr).await;
 
-        let downloads = check_downloads(&db, source_id, &[SERIES_ID]).await;
+        let downloads = read_download_states(&db, source_id, &[SERIES_ID]).await;
 
-        assert_eq!(downloads, RequestedDownloads::default());
+        assert_eq!(downloads, states([(SERIES_ID, DownloadState::Deleted)]));
     }
 }
 
@@ -951,7 +1079,7 @@ mod request_sports_event {
         let refused = request_icf_109(&db, source_id).await;
 
         assert!(refused.is_err(), "{refused:?}");
-        sportarr.server.reset().await;
+        sportarr.reset().await;
         sportarr
             .answer_leagues(vec![league(LEAGUE_ID, "lg-900002", "Combat")])
             .await;
@@ -1307,13 +1435,13 @@ mod check_sportarrs_downloads {
     }
 
     #[database_test]
-    async fn shows_nothing_of_an_event_sportarr_no_longer_has(db: PgPool) {
+    async fn is_deleted_once_sportarr_no_longer_has_the_event(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let sportarr = FakeServarr::sportarr().await;
         let source_id = support::create_app_source(&db, &sportarr).await;
 
-        let downloads = check_downloads(&db, source_id, &[EVENT_ID]).await;
+        let downloads = read_download_states(&db, source_id, &[EVENT_ID]).await;
 
-        assert_eq!(downloads, RequestedDownloads::default());
+        assert_eq!(downloads, states([(EVENT_ID, DownloadState::Deleted)]));
     }
 }

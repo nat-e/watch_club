@@ -35,7 +35,7 @@ sequenceDiagram
 
 ## Follow a Content Request
 
-Every 30 seconds, a job brings the Content Requests up to date. It asks each Source about all its requested Content at once, and saves what it shows of their downloads. Then it brings in the files the app has of that Content, all of the Source's together: a Movie's or a Book's once downloaded, and a TV Show's episodes or a Sports Event's Parts at each check until Sonarr has every aired episode it monitors, or Sportarr every Part it monitors but the Post Show, as the import skips the files it has already. Last, it completes the Content Requests that a Source downloaded, whose Content has Media Files: Content that came in another way, such as from a folder, doesn't complete them. When a file fails to come in, the next check tries again, or the next [Media Import](sources.md#run-a-media-import) of its Source once the download is done. Each step that changes what a Content offers publishes a change, which the apps' changes stream carries: they reload that Content, My Requests and the count of the Unseen ones rather than ask again and again. My Requests shows how many of a TV Show's aired episodes are ready, and asks the User to tell the Instance Administrator when a download is stuck. The mobile app works the same way.
+Every 30 seconds, a job brings the Content Requests up to date. It asks each Source about all its requested Content at once, and saves what it shows of their downloads. When an app no longer has a Content, the job asks it once more, after checking that the app itself answers, as a reverse proxy can answer 404 to everything while the app restarts. It then saves that the Source Request is Deleted, and stops following it: the Content Request then reads as if that Source had no download. Then it brings in the files the app has of that Content, all of the Source's together: a Movie's or a Book's once downloaded, and a TV Show's episodes or a Sports Event's Parts at each check until Sonarr has every aired episode it monitors, or Sportarr every Part it monitors but the Post Show, as the import skips the files it has already. Last, it completes the Content Requests that a Source downloaded, whose Content has Media Files: Content that came in another way, such as from a folder, doesn't complete them. When a file fails to come in, the next check tries again, or the next [Media Import](sources.md#run-a-media-import) of its Source once the download is done. Each step that changes what a Content offers publishes a change, which the apps' changes stream carries: they reload that Content, My Requests and the count of the Unseen ones rather than ask again and again. My Requests shows how many of a TV Show's aired episodes are ready, and asks the User to tell the Instance Administrator when a download is stuck. The mobile app works the same way.
 
 ```mermaid
 sequenceDiagram
@@ -47,9 +47,12 @@ sequenceDiagram
   participant Filesystem
 
   loop every 30 seconds, a job
-    Server->>Database: lists the Source Requests that aren't Downloaded, of incomplete Content Requests, by Source
+    Server->>Database: lists the Source Requests that aren't Downloaded or Deleted, of incomplete Content Requests, by Source
     loop each Source that has some, one after the other
       Server->>Apps: lists the files of their Content, or a TV Show's episodes, then its downloads when some have no file, and asks Radarr, Sonarr and Chaptarr to refresh them while downloading
+      opt the app says it no longer has some Content
+        Server->>Apps: reads GET /system/status, then that Content again
+      end
       Server->>Database: saves the Download States that changed
       opt the app has files of their Content
         Server->>Filesystem: reads the new and changed videos with ffprobe, then their Keyframes from their index
