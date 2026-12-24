@@ -47,12 +47,14 @@ jobs:
           # The checks don't need the dev tools, and sqlx-cli builds from source. The server's tests
           # make videos with ffmpeg and read them with ffprobe
           install_args: rust node pnpm npm:turbo uv ruff conda:ffmpeg
+          # Pull requests reuse the caches of rust rather than each saving their own, which would evict
+          # them
+          cache_save: ${{ github.ref == 'refs/heads/rust' }}
 
       - name: Cache the Rust build
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: apps/server
-          # Pull requests reuse the cache of rust rather than each saving their own
           save-if: ${{ github.ref == 'refs/heads/rust' }}
 
       - run: pnpm install --frozen-lockfile
@@ -97,7 +99,7 @@ jobs:
           load: true
           tags: ${{ env.IMAGE }}
           cache-from: type=gha,scope=smoke-test
-          cache-to: type=gha,scope=smoke-test,mode=max
+          cache-to: ${{ github.ref == 'refs/heads/rust' && 'type=gha,scope=smoke-test,mode=max' || '' }}
 
       # The server runs the migrations on start
       - name: Start the image
