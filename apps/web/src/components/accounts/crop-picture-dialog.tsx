@@ -1,6 +1,6 @@
 import {UPLOADED_PICTURE_SIZE} from '@watchclub/core/accounts/profile-pictures';
 import {ZoomInIcon, ZoomOutIcon} from 'lucide-react';
-import {type ComponentProps, useRef, useState} from 'react';
+import {type ComponentProps, useEffect, useRef, useState} from 'react';
 import Cropper, {type Area} from 'react-easy-crop';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
@@ -17,20 +17,19 @@ import {
 import {FieldError} from '@/components/ui/field';
 
 const MAX_ZOOM = 4;
-/** How much each press of a zoom button multiplies or divides the zoom */
+/** The factor by which each press of a zoom button multiplies or divides the zoom */
 const ZOOM_BUTTON_FACTOR = 1.25;
-/** How far each press of an arrow key moves the picture, in pixels */
+/** The distance, in pixels, that each press of an arrow key moves the picture */
 const ARROW_KEY_STEP = 10;
 const JPEG_QUALITY = 0.9;
 
 /**
  * The dialog that crops the picture a User picked in a circle: they move it and zoom it, then
- * `onSave` gets the circle's square as a JPEG. It stays open while it's saved, for the caller to
- * close.
+ * `onSave` gets the circle's square as a JPEG. It stays open and locked while it's saved, for the
+ * caller to close.
  */
 export function CropPictureDialog({
   picture,
-  isSaving,
   error,
   onSave,
   onClose,
@@ -38,17 +37,25 @@ export function CropPictureDialog({
 }: {
   /** The picture, already decoded */
   picture: HTMLImageElement;
-  isSaving: boolean;
   /** The reason the last save failed, if it did */
   error?: string;
-  onSave: (crop: Blob) => void;
+  /** Saves the crop, and returns once it's saved or `error` says why it isn't */
+  onSave: (crop: Blob) => Promise<void>;
   onClose: () => void;
   finalFocus: ComponentProps<typeof DialogContent>['finalFocus'];
 }) {
   const {t} = useTranslation(['web', 'core']);
   const [position, setPosition] = useState({x: 0, y: 0});
   const [zoom, setZoom] = useState(1);
+  const [isSaving, setIsSaving] = useState(false);
   const cropArea = useRef<Area>(null);
+  const isOpen = useRef(false);
+  useEffect(() => {
+    isOpen.current = true;
+    return () => {
+      isOpen.current = false;
+    };
+  }, []);
 
   function zoomTo(newZoom: number) {
     setZoom(Math.min(Math.max(newZoom, 1), MAX_ZOOM));
@@ -58,21 +65,25 @@ export function CropPictureDialog({
     if (cropArea.current === null) {
       return;
     }
-    let crop: Blob;
+    setIsSaving(true);
     try {
-      crop = await cropToJpeg(picture, cropArea.current);
+      const crop = await cropToJpeg(picture, cropArea.current);
+      // Closing the dialog before the save starts cancels it
+      if (isOpen.current) {
+        await onSave(crop);
+      }
     } catch {
       toast.error(t($ => $.core.errors.somethingWentWrong));
-      return;
+    } finally {
+      setIsSaving(false);
     }
-    onSave(crop);
   }
 
   return (
     <Dialog
       open
-      onOpenChange={isOpen => {
-        if (!isOpen) {
+      onOpenChange={shouldOpen => {
+        if (!shouldOpen) {
           onClose();
         }
       }}
@@ -137,7 +148,9 @@ export function CropPictureDialog({
                 setZoom(event.target.valueAsNumber);
               }}
               aria-label={t($ => $.web.profilePicture.zoom)}
-              aria-valuetext={`${Math.round(zoom * 100)}%`}
+              aria-valuetext={t($ => $.web.profilePicture.zoomPercent, {
+                percent: Math.round(zoom * 100),
+              })}
               className="min-w-0 flex-1 accent-primary"
             />
             <Button

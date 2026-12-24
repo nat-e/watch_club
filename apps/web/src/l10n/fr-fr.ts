@@ -162,6 +162,7 @@ export default {
     zoom: 'Zoom',
     zoomIn: 'Zoomer',
     zoomOut: 'Dézoomer',
+    zoomPercent: '{{percent}} %',
   },
   resetPassword: {
     askForNewLink:

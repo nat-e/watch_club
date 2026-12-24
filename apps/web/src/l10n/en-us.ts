@@ -158,6 +158,7 @@ export default {
     zoom: 'Zoom',
     zoomIn: 'Zoom in',
     zoomOut: 'Zoom out',
+    zoomPercent: '{{percent}}%',
   },
   resetPassword: {
     askForNewLink: 'Reset links expire after 3 days. Ask the administrator for a new one.',

@@ -36,16 +36,18 @@ export function ProfilePictureSection() {
   const [pickedPicture, setPickedPicture] = useState<HTMLImageElement | null>(null);
   // The picture in the dialog, for a save that ends once it's closed or shows another one
   const shownPicture = useRef<HTMLImageElement>(null);
-  useEffect(() => {
-    if (pickedPicture === null) {
-      return;
-    }
-    shownPicture.current = pickedPicture;
-    return () => {
-      shownPicture.current = null;
-      URL.revokeObjectURL(pickedPicture.src);
-    };
-  }, [pickedPicture]);
+  // The last file picked, until Settings closes
+  const lastFile = useRef<File>(null);
+  useEffect(
+    () => () => {
+      lastFile.current = null;
+      if (shownPicture.current !== null) {
+        URL.revokeObjectURL(shownPicture.current.src);
+        shownPicture.current = null;
+      }
+    },
+    [],
+  );
 
   const fileInput = useRef<HTMLInputElement>(null);
   const cameraButton = useRef<HTMLButtonElement>(null);
@@ -66,21 +68,41 @@ export function ProfilePictureSection() {
     fileInput.current?.click();
   }
 
-  /** Opens the crop dialog, once sure that the browser can show the file. */
-  async function openFile(file: File) {
-    const picture = new Image();
-    picture.src = URL.createObjectURL(file);
-    try {
-      await picture.decode();
-    } catch {
-      URL.revokeObjectURL(picture.src);
-      toast.error(t($ => $.core.profilePicture.unreadable));
-      return;
+  /** Opens the crop dialog on this picture, or closes it, and frees the picture it showed. */
+  function showInDialog(picture: HTMLImageElement | null) {
+    if (shownPicture.current !== null) {
+      URL.revokeObjectURL(shownPicture.current.src);
     }
-    save.reset();
+    shownPicture.current = picture;
     setPickedPicture(picture);
   }
 
+  /** Opens the crop dialog, once sure that the browser can show the file. */
+  async function openFile(file: File) {
+    lastFile.current = file;
+    const picture = new Image();
+    picture.src = URL.createObjectURL(file);
+    let isReadable = true;
+    try {
+      await picture.decode();
+    } catch {
+      isReadable = false;
+    }
+
+    // Settings closed, or the User picked another file, while this one loaded
+    const isOutdated = lastFile.current !== file;
+    if (isOutdated || !isReadable) {
+      URL.revokeObjectURL(picture.src);
+      if (!isOutdated) {
+        toast.error(t($ => $.core.profilePicture.unreadable));
+      }
+      return;
+    }
+    save.reset();
+    showInDialog(picture);
+  }
+
+  /** Saves the crop of the picture, and says so. Never throws: the dialog or a toast shows the error. */
   async function savePicture(picture: HTMLImageElement, crop: Blob) {
     try {
       await save.mutateAsync({userId: user.id, picture: crop});
@@ -92,7 +114,9 @@ export function ProfilePictureSection() {
       return;
     }
     toast.success(t($ => $.core.profilePicture.saved));
-    setPickedPicture(current => (current === picture ? null : current));
+    if (shownPicture.current === picture) {
+      showInDialog(null);
+    }
   }
 
   async function removePicture() {
@@ -157,14 +181,12 @@ export function ProfilePictureSection() {
       </div>
       {pickedPicture !== null && (
         <CropPictureDialog
+          key={pickedPicture.src}
           picture={pickedPicture}
-          isSaving={save.isPending}
           error={save.isError ? saveError(save.error) : undefined}
-          onSave={crop => {
-            void savePicture(pickedPicture, crop);
-          }}
+          onSave={crop => savePicture(pickedPicture, crop)}
           onClose={() => {
-            setPickedPicture(null);
+            showInDialog(null);
           }}
           finalFocus={cameraButton}
         />

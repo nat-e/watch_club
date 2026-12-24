@@ -21,7 +21,7 @@ export function profilePicturePath(profilePictureId: string): string {
   return `/api/profile-pictures/${encodeURIComponent(profilePictureId)}`;
 }
 
-/** One at a time, so that the last change the User asked for is the one that stays. */
+// One at a time, so that the last change the User asked for is the one that stays
 const PICTURE_CHANGES = {id: 'profilePicture'};
 
 /** A picture to save as a User's. */
@@ -32,7 +32,7 @@ interface PictureToSave {
   picture: Blob | Uint8Array;
 }
 
-/** Saves the picture as the current User's. Fails once another User signed in. */
+/** The mutation that saves the picture as the current User's. Fails once another User signed in. */
 export const saveProfilePictureMutation = mutationOptions({
   mutationFn: ({userId, picture}: PictureToSave, {client: queryClient}) =>
     changePicture(queryClient, userId, async () => {
@@ -48,7 +48,7 @@ export const saveProfilePictureMutation = mutationOptions({
   scope: PICTURE_CHANGES,
 });
 
-/** Removes the current User's picture. Fails once another User signed in. */
+/** The mutation that removes the current User's picture. Fails once another User signed in. */
 export const removeProfilePictureMutation = mutationOptions({
   mutationFn: ({userId}: {userId: UserId}, {client: queryClient}) =>
     changePicture(queryClient, userId, async () => {
