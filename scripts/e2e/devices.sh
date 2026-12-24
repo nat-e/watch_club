@@ -1,22 +1,30 @@
 #!/usr/bin/env bash
-# Starts, stops or deletes a worktree's iOS Simulator or Android Emulator, which its end-to-end tests
-# run on, named after it, such as `watchclub-main`. They run without a window. `start` creates the
-# device unless it exists, boots it unless it runs, and installs the build. The tests start and stop
-# them, see e2e/devices.ts.
-# Usage: devices.sh start <name> ios|android <.app or .apk>
-#        devices.sh stop <name> ios|android
-#        devices.sh delete <name>
+# Starts and deletes the iOS Simulator and Android Emulator that a worktree's end-to-end tests run on,
+# named after it, such as `watchclub-main`. `start` creates a new device, boots it without a window and
+# installs the development build of the native code. `delete` also takes a device that a killed run
+# left, and deletes both without a platform. The tests start and delete them, see e2e/devices.ts.
+# Run it from the worktree: its teardown runs the primary worktree's copy of this script.
+# Usage: devices.sh start <name> ios|android
+#        devices.sh delete <name> [ios|android]
 set -euo pipefail
 
 action=${1:-}
 name=${2:-}
 platform=${3:-}
-build=${4:-}
 
 usage() {
-  echo "Usage: $0 start <name> ios|android <build>, $0 stop <name> ios|android, or $0 delete <name>" >&2
+  echo "Usage: $0 start <name> ios|android, or $0 delete <name> [ios|android]" >&2
   exit 1
 }
+
+if [[ -z $action || -z $name ]]; then
+  usage
+fi
+# The name goes into file paths and patterns, and must never be a personal device's
+if [[ ! $name =~ ^watchclub-[A-Za-z0-9_-]+$ ]]; then
+  echo "The device's name must start with watchclub-, followed by letters, digits, _ or -" >&2
+  exit 1
+fi
 
 # avdmanager and the emulator look for Emulators in different folders when XDG_CONFIG_HOME is set
 export ANDROID_AVD_HOME=${ANDROID_AVD_HOME:-$HOME/.android/avd}
@@ -24,17 +32,14 @@ android_sdk=${ANDROID_HOME:-$HOME/Library/Android/sdk}
 avdmanager=$android_sdk/cmdline-tools/latest/bin/avdmanager
 adb=$android_sdk/platform-tools/adb
 
-# Prints the UDID of the Simulator, or nothing when there's none. With `available`, only prints it
-# when its iOS runtime is still installed
-simulator_udid() {
-  xcrun simctl list devices --json | node --input-type=module -e "
-    import {text} from 'node:stream/consumers';
-    const {devices} = JSON.parse(await text(process.stdin));
-    const simulator = Object.values(devices)
-      .flat()
-      .find(device => device.name === process.argv[1] && (process.argv[2] !== 'available' || device.isAvailable));
-    console.log(simulator?.udid ?? '');
-  " "$name" "${1:-}"
+# The worktree it runs from, rather than the script's own
+worktree=$(git rev-parse --show-toplevel)
+# The script's own repository, whose tools are installed even when the worktree's aren't
+script_repository=$(cd "$(dirname "$0")/../.." && pwd)
+
+# Prints the path of the platform's development build, or fails with the command that makes it
+find_build() {
+  node "$worktree/apps/mobile/scripts/development-build.mjs" path "$1"
 }
 
 # Prints the serial of the running Emulator, such as `emulator-5554`, or nothing when it doesn't run
@@ -48,6 +53,7 @@ emulator_serial() {
   done
 }
 
+# Creates the Simulator, and prints its UDID
 create_simulator() {
   # The newest iOS runtime, and the newest iPhone it runs, which it lists first
   local runtime device_type
@@ -62,7 +68,7 @@ create_simulator() {
     echo "Xcode has no iOS Simulator runtime: install one in its settings, under Components" >&2
     exit 1
   fi
-  xcrun simctl create "$name" "$device_type" "$runtime" >/dev/null
+  xcrun simctl create "$name" "$device_type" "$runtime"
 }
 
 create_emulator() {
@@ -102,19 +108,11 @@ create_emulator() {
 }
 
 start_simulator() {
-  local udid
-  udid=$(simulator_udid available)
-  if [[ -z $udid ]]; then
-    # A Simulator whose iOS runtime was removed can't boot: it's created again on the newest one
-    local stale
-    stale=$(simulator_udid)
-    if [[ -n $stale ]]; then
-      xcrun simctl delete "$stale"
-    fi
-    create_simulator
-    udid=$(simulator_udid)
-  fi
-  # Boots it unless it runs, without opening the Simulator app
+  local build udid
+  build=$(find_build ios)
+  delete_simulator
+  udid=$(create_simulator)
+  # Boots it without opening the Simulator app
   xcrun simctl bootstatus "$udid" -b >/dev/null
   xcrun simctl install "$udid" "$build"
 
@@ -127,84 +125,76 @@ start_simulator() {
 }
 
 start_emulator() {
-  if [[ ! -e $ANDROID_AVD_HOME/$name.ini ]]; then
-    create_emulator
-  fi
-  local serial
-  serial=$(emulator_serial)
+  local build serial
+  build=$(find_build android)
+  delete_emulator
+  create_emulator
+
+  # Detached from this script, which ends once Android has booted. Without a snapshot, it doesn't save
+  # its memory on the disk
+  nohup "$android_sdk/emulator/emulator" -avd "$name" -no-window -no-audio -no-boot-anim -no-snapshot \
+    </dev/null >"${TMPDIR:-/tmp}/$name-emulator.log" 2>&1 &
+  for _ in {1..120}; do
+    serial=$(emulator_serial)
+    [[ -n $serial ]] && break
+    sleep 1
+  done
   if [[ -z $serial ]]; then
-    # Detached from this script, which ends once Android has booted
-    nohup "$android_sdk/emulator/emulator" -avd "$name" -no-window -no-audio -no-boot-anim \
-      </dev/null >"${TMPDIR:-/tmp}/$name-emulator.log" 2>&1 &
-    for _ in {1..120}; do
-      serial=$(emulator_serial)
-      [[ -n $serial ]] && break
-      sleep 1
-    done
-    if [[ -z $serial ]]; then
-      echo "The Android Emulator $name didn't start: see ${TMPDIR:-/tmp}/$name-emulator.log" >&2
-      exit 1
-    fi
+    echo "The Android Emulator $name didn't start: see ${TMPDIR:-/tmp}/$name-emulator.log" >&2
+    exit 1
   fi
   for _ in {1..180}; do
     [[ $("$adb" -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]] && break
     sleep 1
   done
   # Without the time limit of e2e's own install, which an Emulator that just booted can exceed
-  "$adb" -s "$serial" install -r "$build" >/dev/null
+  "$adb" -s "$serial" install "$build" >/dev/null
 }
 
-stop_simulator() {
+# Stops the agent-device process that drives the platform's device, if a run started one, with all that
+# it runs, and deletes its state. e2e/devices.ts gives the same folder to the tests
+stop_agent_device() {
+  local state=$worktree/tmp/agent-device/$1
+  if [[ -d $state ]]; then
+    pnpm --silent --dir "$script_repository/e2e" exec \
+      agent-device daemon stop --clean --state-dir "$state" >/dev/null
+    rm -rf "$state"
+  fi
+}
+
+# Deletes every Simulator with the name, as a killed run can leave one beside the next run's
+delete_simulator() {
   local udid
-  udid=$(simulator_udid)
-  if [[ -n $udid ]]; then
-    xcrun simctl shutdown "$udid" 2>/dev/null || true
-  fi
+  stop_agent_device ios
+  for udid in $(xcrun simctl list devices | sed -nE "s/^ *$name \(([0-9A-F-]{36})\).*/\1/p"); do
+    xcrun simctl delete "$udid"
+  done
 }
 
-stop_emulator() {
-  local serial
-  serial=$(emulator_serial)
-  if [[ -n $serial ]]; then
-    "$adb" -s "$serial" emu kill >/dev/null
-    # The emulator takes a few seconds to stop
-    for _ in {1..30}; do
-      "$adb" devices | grep -q "^$serial[[:space:]]" || break
-      sleep 1
-    done
-  fi
-}
-
-# Deletes both devices, skipping the platforms whose tools aren't installed
-delete_devices() {
-  if xcrun simctl help >/dev/null 2>&1; then
-    stop_simulator
-    local udid
-    udid=$(simulator_udid)
-    if [[ -n $udid ]]; then
-      xcrun simctl delete "$udid"
-    fi
-  fi
-  if [[ -x $adb ]]; then
-    stop_emulator
-  fi
+delete_emulator() {
+  stop_agent_device android
+  # Found by its process, as adb doesn't know an Emulator that's still booting
+  local process="$android_sdk/emulator/.* -avd $name( |$)"
+  # Killed at once: its files are deleted next, so it has nothing to save, and it may hang
+  pkill -9 -f "$process" || true
+  # Its files can only go once it has ended
+  while pgrep -f "$process" >/dev/null; do
+    sleep 0.2
+  done
   rm -rf "$ANDROID_AVD_HOME/$name.avd" "$ANDROID_AVD_HOME/$name.ini"
 }
 
-if [[ -z $name ]]; then
-  usage
-fi
 case $action/$platform in
-  start/ios)
-    [[ -n $build ]] || usage
-    start_simulator
+  start/ios) start_simulator ;;
+  start/android) start_emulator ;;
+  delete/ios) delete_simulator ;;
+  delete/android) delete_emulator ;;
+  delete/)
+    delete_emulator
+    # Only on a Mac with Xcode
+    if xcrun simctl help >/dev/null 2>&1; then
+      delete_simulator
+    fi
     ;;
-  start/android)
-    [[ -n $build ]] || usage
-    start_emulator
-    ;;
-  stop/ios) stop_simulator ;;
-  stop/android) stop_emulator ;;
-  delete/) delete_devices ;;
   *) usage ;;
 esac

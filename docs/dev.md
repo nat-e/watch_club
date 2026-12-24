@@ -63,10 +63,14 @@ Chaptarr's snapshot was made by hand. To make it again, start an empty Chaptarr 
 
 `e2e/` holds the end-to-end tests, written with [e2e](https://e2e.com/docs). Each test runs on the web app, an iOS Simulator and an Android Emulator.
 
-`pnpm test:e2e` runs them all. Pass e2e's options to run fewer: `pnpm test:e2e --target web`, or one test by its line, `pnpm test:e2e tests/sign-in.e2e.ts:5`. Run them one at a time in a worktree: a second run would reset the test database, and shut the devices down, under the first.
+`pnpm test:e2e` runs them all. Pass e2e's options to run fewer: `pnpm test:e2e --target web`, or one test by its line, `pnpm test:e2e tests/sign-in.e2e.ts:5`. Run them one at a time in a worktree: a second run would reset the test database, and delete the devices, under the first.
 
 Each run starts this worktree's test stack in process-compose: a second server, web app and Expo dev server, on `E2E_PORT`, `E2E_WEB_PORT` and `E2E_METRO_PORT`, which keep running like the dev processes. They use a test database of their own, which each run copies from a template that the seed filled with the [dev catalog](#dev-catalog), so the catalog must be set up first. The first run, and the first after the seed or the migrations change, fill the template, which takes about a minute. Your dev database never changes.
 
-The mobile tests run in the development build, on this worktree's own Simulator and Emulator, named after it in `E2E_DEVICE`, without a window. Build it first with `turbo run ios --filter=mobile` and `turbo run android --filter=mobile`: the tests install this worktree's build, or else the primary worktree's. The devices shut down after each run. Removing the worktree stops the test stack, and deletes the devices and the test database.
+The mobile tests run on a new Simulator and a new Emulator, without a window, which last as long as the run: they're named after the worktree in `E2E_DEVICE`, and deleted at the end. Worktrees can run their tests at the same time.
+
+They install a development build that all the worktrees share, in the primary worktree's `tmp/mobile-builds`. When the native code changed since the last one, the run stops and asks for a new build: `turbo run build:ios --filter=mobile` or `turbo run build:android --filter=mobile`, which take a few minutes. Delete old builds from the folder when they take too much space.
+
+Removing the worktree stops the test stack, and deletes the test database.
 
 A failed test leaves a trace, a screenshot and a video under `e2e/.e2e/results/`.

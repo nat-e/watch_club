@@ -8,7 +8,9 @@ dist/
 /.process-compose*
 # Worktrees, see .config/wt.toml
 /.wt/
-# The dev catalog's clips, see scripts/catalog.sh
+# The dev catalog's clips, see scripts/catalog.sh, the server's caches, see process-compose.yaml, the
+# mobile app's builds for the tests, see apps/mobile/scripts/development-build.mjs, and the state of
+# the tests' devices, see e2e/devices.ts
 /tmp/
 # What the end-to-end tests write: their results, traces, screenshots and videos
 /e2e/.e2e/
