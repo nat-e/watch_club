@@ -112,7 +112,8 @@ function Stream({stream, onEnded}: {stream: ReadyStream; onEnded: () => void}) {
     handleError,
   } = useStreamPlayback(stream);
 
-  const player = useVideoPlayer(stream.url, video => {
+  // Starts empty: the effect below loads the stream, once the listeners can hear that it's ready
+  const player = useVideoPlayer(null, video => {
     // Says where the video is every second, which it only does when asked for an interval
     video.timeUpdateEventInterval = 1;
   });
@@ -170,13 +171,18 @@ function Stream({stream, onEnded}: {stream: ReadyStream; onEnded: () => void}) {
     };
   }, [savePosition]);
 
-  useEventListener(player, 'playToEnd', onEnded);
-
-  // An error gets one reload of the stream, which then starts from where it stopped
-  useEffect(() => {
-    if (reloadCount === 0) {
-      return;
+  useEventListener(player, 'playToEnd', () => {
+    // Android's player also says that it ended while it's empty, before the first load
+    if (startedReload.current === reloadCount) {
+      onEnded();
     }
+  });
+
+  // Loads the stream, then once more after an error. It pauses first, as Android's player would
+  // otherwise play a reload from 0 before the jump
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reloadCount goes up to load it again
+  useEffect(() => {
+    player.pause();
     player.replaceAsync(stream.url).catch(handleError);
   }, [player, stream.url, reloadCount, handleError]);
 
