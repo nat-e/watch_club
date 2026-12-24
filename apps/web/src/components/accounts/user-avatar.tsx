@@ -1,12 +1,14 @@
 import type {UserSummary} from '@watchclub/api';
+import {profilePicturePath} from '@watchclub/core/accounts/profile-pictures';
 import {useUserName} from '@watchclub/core/accounts/users';
 import {cn} from 'cn';
 import {UserRoundIcon} from 'lucide-react';
-import {Avatar, AvatarFallback} from '@/components/ui/avatar';
+import {Avatar, AvatarFallback, AvatarImage} from '@/components/ui/avatar';
 
 /**
- * A User's avatar: their initial in white on their own color, or a blank one once they're deleted.
- * Their name shows on hover. Screen readers skip it: the text beside it names them.
+ * A User's avatar: their Profile Picture, or their initial in white on their own color without one
+ * and until it loads. It's blank once they're deleted. Their name shows on hover. Screen readers skip
+ * it: the text beside it names them.
  */
 export function UserAvatar({
   user,
@@ -15,7 +17,7 @@ export function UserAvatar({
 }: {
   /** The User, or null once they're deleted */
   user: UserSummary | null;
-  size?: 'default' | 'sm' | 'lg';
+  size?: 'default' | 'sm' | 'lg' | 'xl';
   className?: string;
 }) {
   const userName = useUserName();
@@ -27,10 +29,15 @@ export function UserAvatar({
           <UserRoundIcon className="size-[60%] text-subtle-foreground" />
         </AvatarFallback>
       ) : (
-        <AvatarFallback userId={user.id}>
-          {/* Usernames are lowercase ASCII, so their first character is a letter or digit */}
-          {user.username.slice(0, 1).toUpperCase()}
-        </AvatarFallback>
+        <>
+          {user.profile_picture_id !== null && (
+            <AvatarImage src={profilePicturePath(user.profile_picture_id)} alt="" />
+          )}
+          <AvatarFallback userId={user.id}>
+            {/* Usernames are lowercase ASCII, so their first character is a letter or digit */}
+            {user.username.slice(0, 1).toUpperCase()}
+          </AvatarFallback>
+        </>
       )}
     </Avatar>
   );

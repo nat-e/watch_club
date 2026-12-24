@@ -10,8 +10,8 @@ import * as icons from 'lucide-react';
 import {type ReactNode, useEffect} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
+import {UserAvatar} from '@/components/accounts/user-avatar';
 import {TvBar} from '@/components/playback-sessions/tv-bar';
-import {Avatar, AvatarFallback} from '@/components/ui/avatar';
 import {Badge} from '@/components/ui/badge';
 import {
   DropdownMenu,
@@ -216,15 +216,11 @@ function UserMenu({user}: {user: CurrentUser}) {
       toast.error(t($ => $.web.shell.signOutFailed));
     },
   });
-  // Usernames are lowercase ASCII, so their first character is a letter or digit
-  const initial = user.username.slice(0, 1).toUpperCase();
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<SidebarMenuButton size="lg" />}>
-        <Avatar>
-          <AvatarFallback userId={user.id}>{initial}</AvatarFallback>
-        </Avatar>
+        <UserAvatar user={user} />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate font-medium">{user.username}</span>
           {user.is_instance_administrator && (
