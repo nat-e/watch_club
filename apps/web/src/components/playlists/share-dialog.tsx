@@ -5,7 +5,7 @@ import {usePlaylistName, useShareOptions, useShareSummary} from '@watchclub/core
 import {LockIcon, UsersIcon} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
-import {UserAvatar} from '@/components/conversations/people';
+import {UserAvatar} from '@/components/accounts/user-avatar';
 import {useAppForm} from '@/components/forms/form';
 import {SomethingWentWrong} from '@/components/something-went-wrong';
 import {Button} from '@/components/ui/button';

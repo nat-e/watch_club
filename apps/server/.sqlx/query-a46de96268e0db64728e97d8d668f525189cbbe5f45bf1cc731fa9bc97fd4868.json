@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE watch_progress SET last_watched_at = $3 WHERE user_id = $1 AND media_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a46de96268e0db64728e97d8d668f525189cbbe5f45bf1cc731fa9bc97fd4868"
+}

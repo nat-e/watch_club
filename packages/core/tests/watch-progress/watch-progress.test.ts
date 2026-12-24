@@ -12,9 +12,11 @@ import {
   type MediaWatchProgress,
   type WatchedMark,
   type WatchedScope,
+  type Watcher,
 } from '@watchclub/api';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {forgetCurrentUser, setCurrentUser} from '../../src/accounts/current-user';
+import {createI18n} from '../../src/l10n';
 import {createQueryClient} from '../../src/query-client';
 import {
   areEpisodesWatched,
@@ -22,6 +24,8 @@ import {
   hideMutation,
   markWatchedMutation,
   mediaWatchProgressQuery,
+  watchersOfContent,
+  watchersQuery,
 } from '../../src/watch-progress/watch-progress';
 
 client.setConfig({baseUrl: 'https://watchclub.example.com'});
@@ -129,12 +133,14 @@ describe('markWatchedMutation', () => {
     });
   }
 
-  it('saves the marks of a Content one at a time, then reloads its progress', async () => {
+  it('saves the marks of a Content one at a time, then reloads its progress and its Watchers', async () => {
     const received = receiveMarks();
     const queryClient = createQueryClient();
     await setCurrentUser(queryClient, ALICE);
     const progressKey = mediaWatchProgressQuery('cinder-cove').queryKey;
+    const watchersKey = watchersQuery('cinder-cove').queryKey;
     queryClient.setQueryData(progressKey, {});
+    queryClient.setQueryData(watchersKey, []);
 
     const marks = Promise.all([mark(queryClient, true), mark(queryClient, false)]);
     await vi.waitUntil(() => received.answers.length === 1);
@@ -148,6 +154,7 @@ describe('markWatchedMutation', () => {
     // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
     expect(received.bodies[1]).toEqual({is_watched: false, scope: ALL});
     expect(queryClient.getQueryState(progressKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(watchersKey)?.isInvalidated).toBe(true);
   });
 
   it('fails at once when the device is offline', async () => {
@@ -175,6 +182,83 @@ describe('markWatchedMutation', () => {
     await first;
     await expect(second).rejects.toThrow('signed out');
     expect(received.bodies).toHaveLength(1);
+  });
+});
+
+describe('watchersOfContent', () => {
+  const now = Date.parse('2026-12-23T12:00:00Z');
+  const aliceWatched: Watcher = {
+    // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+    user: {id: ALICE.id, username: ALICE.username},
+    is_watched: true,
+    last_watched_at: '2026-12-21T12:00:00Z',
+    // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+  };
+  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+  const aliceWatching: Watcher = {...aliceWatched, is_watched: false};
+
+  /** Returns how to word the section in the language. */
+  function words(language: 'en-US' | 'fr-FR') {
+    const i18n = createI18n(language, 'test', {'en-US': {}, 'fr-FR': {}});
+    return {t: i18n.getFixedT(language, 'core'), language, now};
+  }
+
+  it('names the User "You", and the others by their Username', () => {
+    const name = (userId: string, language: 'en-US' | 'fr-FR') =>
+      watchersOfContent([aliceWatched], 'movie', userId, words(language)).watchers?.[0]?.name;
+
+    expect(name(ALICE.id, 'en-US')).toBe('You');
+    expect(name(ALICE.id, 'fr-FR')).toBe('Toi');
+    expect(name(BOB.id, 'en-US')).toBe('alice');
+  });
+
+  it('says who watched it, whether they finished it, and when', () => {
+    const {user} = aliceWatched;
+
+    expect(
+      watchersOfContent([aliceWatched, aliceWatching], 'tv_show', BOB.id, words('en-US')),
+    ).toEqual({
+      heading: 'Who watched it',
+      watchers: [
+        {
+          user,
+          name: 'alice',
+          badge: {isWatched: true, label: 'Watched'},
+          lastWatched: '2 days ago',
+        },
+        {
+          user,
+          name: 'alice',
+          badge: {isWatched: false, label: 'Watching'},
+          lastWatched: '2 days ago',
+        },
+      ],
+      emptyMessage: 'Nobody has watched it yet.',
+    });
+  });
+
+  it('is about reading for a Book', () => {
+    const section = watchersOfContent([aliceWatched], 'book', BOB.id, words('en-US'));
+
+    expect(section.heading).toBe('Who read it');
+    expect(section.watchers?.[0]?.badge.label).toBe('Read');
+    expect(section.emptyMessage).toBe('Nobody has read it yet.');
+  });
+
+  it.each([
+    ['movie', "Personne n'a encore regardé ce film."],
+    ['tv_show', "Personne n'a encore regardé cette série."],
+    ['sports_event', "Personne n'a encore regardé ce contenu."],
+    ['book', "Personne n'a encore lu ce livre."],
+  ] as const)('names a %s in French when nobody watched it', (contentType, emptyMessage) => {
+    const section = watchersOfContent([], contentType, BOB.id, words('fr-FR'));
+
+    expect(section.emptyMessage).toBe(emptyMessage);
+  });
+
+  it('has no Watchers until they load, unlike a Content that nobody watched', () => {
+    expect(watchersOfContent(null, 'movie', BOB.id, words('en-US')).watchers).toBeNull();
+    expect(watchersOfContent([], 'movie', BOB.id, words('en-US')).watchers).toEqual([]);
   });
 });
 

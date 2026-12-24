@@ -1,9 +1,13 @@
+import {randomUUID} from 'node:crypto';
 import {expect} from 'e2e';
-import {stopInEpisode, watchOnlyEpisode} from '../api.ts';
+import {markMovieNotWatched, stopInEpisode, watchMovieAsNewUser, watchOnlyEpisode} from '../api.ts';
 import {test} from '../fixtures.ts';
 
 /** The TMDB ID of BBS: The Documentary, whose Episode 7 the dev catalog lacks */
 const TV_SHOW_TMDB_ID = '84836';
+
+/** The TMDB ID of Big Buck Bunny */
+const BIG_BUCK_BUNNY_TMDB_ID = '10378';
 
 test('Play waits for a missing Episode, until the TV Show is marked as watched', async ({
   signedIn: _,
@@ -73,4 +77,36 @@ test('Home shows what to continue as another device plays it, until the User hid
 
   await stopInEpisode(TV_SHOW_TMDB_ID, /* episodeNumber= */ 5, /* seconds= */ 70);
   await expect(resume).toBeVisible();
+});
+
+test('the page of a Movie lists who watched it, and the User once they mark it as watched', async ({
+  signedIn: _,
+  openContent,
+  platform,
+  screen,
+}) => {
+  // The targets of a run, and the retries, share the test database: each creates its own second User
+  const username = `lea_${randomUUID().slice(0, 8)}`;
+  await markMovieNotWatched(BIG_BUCK_BUNNY_TMDB_ID);
+  await watchMovieAsNewUser(BIG_BUCK_BUNNY_TMDB_ID, username);
+  // A tile says "lea_1a2b3c4d", "Watched" and "5 seconds ago", after its avatar's initial on web
+  const whoWatchedIt = (name: string) => {
+    const tile = new RegExp(`${name}\\W*Watched\\W*(now|\\d+ \\w+ ago)`);
+    return platform === 'web'
+      ? screen.getByRole('listitem').filter({hasText: tile})
+      : screen.getByLabel(tile);
+  };
+
+  await openContent({title: 'Big Buck Bunny', contentType: 'Movie', year: 2008});
+  await screen.scrollUntilVisible(whoWatchedIt(username));
+  await expect(whoWatchedIt('You')).not.toBeVisible();
+
+  const markAsWatched = screen.getByRole('button', 'Mark as watched');
+  // Up to the top first: scrolling back to the button could stop with it under the navigation bar
+  await screen.scrollTo('top');
+  await screen.scrollUntilVisible(markAsWatched);
+  await markAsWatched.tap();
+  await screen.scrollUntilVisible(whoWatchedIt('You'));
+
+  await expect(whoWatchedIt(username)).toBeVisible();
 });

@@ -32,10 +32,10 @@ import {
 import {type ReactNode, useId, useState} from 'react';
 import {Trans, useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
+import {UserAvatar, UserAvatars} from '@/components/accounts/user-avatar';
 import {contentLink} from '@/components/contents/content-page';
 import {Poster} from '@/components/contents/poster';
 import {WatchedPercentBar} from '@/components/contents/watched-percent-bar';
-import {UserAvatar, UserAvatars} from '@/components/conversations/people';
 import {DeleteDialog} from '@/components/delete-dialog';
 import {LoadMore} from '@/components/load-more';
 import {AddContentDialog} from '@/components/playlists/add-content-dialog';

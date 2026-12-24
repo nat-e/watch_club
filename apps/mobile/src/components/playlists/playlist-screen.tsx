@@ -28,10 +28,10 @@ import {ActivityIndicator, Alert, FlatList, Platform, Pressable, Text, View} fro
 import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import {toast} from 'sonner-native';
 import {useCSSVariable} from 'uniwind';
+import {UserAvatar, UserAvatars} from '@/components/accounts/user-avatar';
 import {openContentScreen} from '@/components/contents/content-screen';
 import {Poster} from '@/components/contents/poster';
 import {WatchedPercentBar} from '@/components/contents/watched-percent-bar';
-import {UserAvatar, UserAvatars} from '@/components/conversations/people';
 import {StatusScreen} from '@/components/layouts/status-screen';
 import {Message} from '@/components/message';
 import {PlayOrRequestCircle} from '@/components/requests/play-or-request-button';

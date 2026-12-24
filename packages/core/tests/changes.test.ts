@@ -5,7 +5,11 @@ import {playStateQuery} from '../src/contents/play-state';
 import {forYouQuery} from '../src/home/for-you';
 import {playbackSessionQuery} from '../src/playback-sessions/playback-session';
 import {myRequestsQuery, unseenCountQuery} from '../src/requests/requests';
-import {continueWatchingQuery, mediaWatchProgressQuery} from '../src/watch-progress/watch-progress';
+import {
+  continueWatchingQuery,
+  mediaWatchProgressQuery,
+  watchersQuery,
+} from '../src/watch-progress/watch-progress';
 
 const INSTANCE_URL = 'https://watchclub.example.com';
 
@@ -122,6 +126,7 @@ function markLoaded(queryClient: QueryClient): void {
       // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
     });
     queryClient.setQueryData(mediaWatchProgressQuery(contentId).queryKey, {});
+    queryClient.setQueryData(watchersQuery(contentId).queryKey, []);
   }
   // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
   queryClient.setQueryData(myRequestsQuery.queryKey, {ready: [], on_the_way: []});
@@ -154,7 +159,7 @@ describe('listenToChanges', () => {
     expect(isReloading(queryClient, playStateQuery('adrift').queryKey)).toBe(false);
   });
 
-  it("reloads the Content's play state, its Media's progress and Continue Watching on a watch progress change", async () => {
+  it("reloads the Content's play state, its Media's progress, its Watchers and Continue Watching on a watch progress change", async () => {
     const api = fakeChangesApi();
     const queryClient = clientWithRequests();
     listen(queryClient);
@@ -170,6 +175,8 @@ describe('listenToChanges', () => {
       expect(isReloading(queryClient, playStateQuery('comet').queryKey)).toBe(true);
     });
     expect(isReloading(queryClient, mediaWatchProgressQuery('comet').queryKey)).toBe(true);
+    expect(isReloading(queryClient, watchersQuery('comet').queryKey)).toBe(true);
+    expect(isReloading(queryClient, watchersQuery('adrift').queryKey)).toBe(false);
     expect(isReloading(queryClient, continueWatchingQuery.queryKey)).toBe(true);
     expect(isReloading(queryClient, playStateQuery('adrift').queryKey)).toBe(false);
     expect(isReloading(queryClient, myRequestsQuery.queryKey)).toBe(false);

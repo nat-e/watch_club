@@ -1,5 +1,5 @@
 //! Watch Progress: what the signed-in User watched of a Content's Media, marking it as watched or
-//! not, and their Continue Watching, with how the API sends them.
+//! not, a Content's Watchers, and the User's Continue Watching, with how the API sends them.
 
 use std::collections::HashMap;
 
@@ -19,7 +19,7 @@ use crate::{
         accounts::users::CurrentUser,
         contents::{ContentId, MediaId},
         watch_progress::{
-            self, MarkError, MediaWatchProgress, WatchedScope,
+            self, MarkError, MediaWatchProgress, WatchedScope, Watcher,
             continue_watching::{self, ContinueWatchingItem, HideError},
         },
     },
@@ -31,6 +31,7 @@ pub(super) fn routes() -> OpenApiRouter<AppContext> {
     OpenApiRouter::new()
         .routes(routes!(get_watch_progress_by_media))
         .routes(routes!(mark_watched))
+        .routes(routes!(list_watchers))
         .routes(routes!(list_continue_watching))
         .routes(routes!(hide_from_continue_watching))
 }
@@ -84,6 +85,24 @@ async fn mark_watched(
     )
     .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Returns the Content's Watchers, the last watched first: the Users who watched it or are watching
+/// it, the signed-in User included. A Content that isn't saved has none.
+#[utoipa::path(
+    get,
+    path = "/contents/{content_id}/watchers",
+    params(("content_id" = ContentId, Path, description = "The Content's ID in WatchClub")),
+    responses((status = OK, body = Vec<Watcher>, description = "The Content's Watchers")),
+    security(("session_cookie" = []), ("session_token" = [])),
+)]
+async fn list_watchers(
+    State(db): State<Pool>,
+    _: CurrentUser,
+    Path(content_id): Path<ContentId>,
+) -> Result<Json<Vec<Watcher>>, ApiError> {
+    let watchers = watch_progress::list_watchers(&db, content_id).await?;
+    Ok(Json(watchers))
 }
 
 /// Returns the signed-in User's Continue Watching, the last watched first: the Contents they're in

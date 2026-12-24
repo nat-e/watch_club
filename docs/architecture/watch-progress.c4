@@ -1,8 +1,9 @@
-// Watch Progress: what each User watched, where they stopped, and what they watch next.
+// Watch Progress: what each User watched, where they stopped, what they watch next, and who watched
+// a Content.
 model {
   extend watchclub.server.domains {
     watchProgress = component 'Watch Progress' {
-      description 'What each User watched, where they stopped, and the Media they watch next'
+      description 'What each User watched, where they stopped, the Media they watch next, and who watched a Content'
       link ../../apps/server/src/domain/watch_progress.rs 'Server code'
       link ../../packages/core/src/watch-progress 'Apps code'
     }
