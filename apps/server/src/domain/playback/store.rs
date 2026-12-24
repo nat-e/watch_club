@@ -282,19 +282,24 @@ pub(super) async fn read_next_episode(
             WHERE m.id = ANY($1) AND m.media_type = 'tv_show_episode'
             GROUP BY m.content_id
         ),
-        -- Read apart: Postgres would look an Episode up among the whole Library's otherwise
-        in_library AS (
-            SELECT i.media_id
+        later AS (
+            SELECT o.media_id, o.watching_order, r.is_released
             FROM playing
-            JOIN media_in_library i ON i.content_id = playing.content_id
+            JOIN media_in_watching_order o ON o.content_id = playing.content_id
+            JOIN media_releases r ON r.media_id = o.media_id
+            WHERE o.watching_order > playing.last
+        ),
+        -- Read apart: Postgres would look an Episode up among the whole Library's otherwise
+        unreleased_in_library AS (
+            SELECT later.media_id
+            FROM later
+            JOIN media_in_library i ON i.media_id = later.media_id
+            WHERE NOT later.is_released
         )
-        SELECT o.media_id AS "media_id!: MediaId"
-        FROM playing
-        JOIN media_in_watching_order o ON o.content_id = playing.content_id
-        JOIN media_releases r ON r.media_id = o.media_id
-        WHERE o.watching_order > playing.last
-            AND (r.is_released OR o.media_id IN (SELECT media_id FROM in_library))
-        ORDER BY o.watching_order
+        SELECT media_id AS "media_id!: MediaId"
+        FROM later
+        WHERE is_released OR media_id IN (SELECT media_id FROM unreleased_in_library)
+        ORDER BY watching_order
         LIMIT 1
         "#,
         media_ids as &[MediaId],
