@@ -45,15 +45,24 @@ RUN pnpm --filter @watchclub/api generate:client && pnpm --filter web build
 # The server, which embeds the web app
 FROM rust:${RUST_VERSION}-slim-${DEBIAN_VERSION} AS server
 WORKDIR /app/apps/server
+# The dependencies first, with an empty server, so code changes don't compile them again
+COPY apps/server/Cargo.toml apps/server/Cargo.lock ./
+COPY apps/server/test-macros test-macros
+# The default features are only for development, see Cargo.toml. Cargo compares dates, and could take
+# the empty server for the real one if it stayed
+RUN mkdir src \
+    && touch src/lib.rs \
+    && echo 'fn main() {}' > src/main.rs \
+    && cargo build --release --locked --no-default-features --bin watch_club \
+    && cargo clean --release --locked --package watch_club
 COPY apps/server ./
 COPY --from=web /app/apps/web/dist /app/apps/web/dist
 # The SQLx macros check queries against .sqlx, as no database runs here
 ENV SQLX_OFFLINE=true
-# The default features are only for development, see Cargo.toml
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/app/apps/server/target,sharing=locked \
-    cargo build --release --locked --no-default-features --bin watch_club \
-    && cp target/release/watch_club /usr/local/bin/
+# The layer above keeps the compiled dependencies: without target, this one only holds the binary
+RUN cargo build --release --locked --no-default-features --bin watch_club \
+    && cp target/release/watch_club /usr/local/bin/ \
+    && rm -rf target
 
 FROM debian:${DEBIAN_VERSION}-slim
 # tini reaps the processes the server starts, such as ffprobe
