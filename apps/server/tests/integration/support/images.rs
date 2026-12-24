@@ -92,6 +92,67 @@ fn jpeg_with(
     file
 }
 
+/// Returns a WebP whose last chunk, of metadata such as `EXIF`, claims to be 4 GiB long.
+pub fn webp_with_oversized_chunk(image: &DynamicImage, name: [u8; 4]) -> Vec<u8> {
+    let mut chunks = extended_webp_header(image, 0b0010_1000);
+    chunks.extend(webp_pixels(image));
+    chunks.extend(oversized_riff_chunk(name));
+    webp_file(&chunks)
+}
+
+/// Returns an animated WebP whose only frame has a chunk of metadata that claims to be 4 GiB long.
+pub fn animated_webp_with_oversized_chunk(image: &DynamicImage, name: [u8; 4]) -> Vec<u8> {
+    // Its place, its size, its duration and its flags
+    let mut frame = vec![0; 6];
+    frame.extend(webp_size(image));
+    frame.extend([0; 4]);
+    frame.extend(webp_pixels(image));
+    frame.extend(oversized_riff_chunk(name));
+
+    let mut chunks = extended_webp_header(image, 0b0000_0010);
+    chunks.extend(riff_chunk(*b"ANIM", &[0; 6]));
+    chunks.extend(riff_chunk(*b"ANMF", &frame));
+    webp_file(&chunks)
+}
+
+fn webp_file(chunks: &[u8]) -> Vec<u8> {
+    riff_chunk(*b"RIFF", &[b"WEBP", chunks].concat())
+}
+
+/// Returns the chunk that starts a WebP with metadata or an animation, which its flags announce.
+fn extended_webp_header(image: &DynamicImage, flags: u8) -> Vec<u8> {
+    let mut header = vec![flags, 0, 0, 0];
+    header.extend(webp_size(image));
+    riff_chunk(*b"VP8X", &header)
+}
+
+/// Returns the image's width and height as a WebP stores them: each less one, in three bytes.
+fn webp_size(image: &DynamicImage) -> Vec<u8> {
+    [image.width(), image.height()]
+        .iter()
+        .flat_map(|side| (side - 1).to_le_bytes()[..3].to_vec())
+        .collect()
+}
+
+/// Returns the chunk of the image's pixels, the only one of a plain WebP, after its 12-byte header.
+fn webp_pixels(image: &DynamicImage) -> Vec<u8> {
+    webp(image).split_off(12)
+}
+
+fn oversized_riff_chunk(name: [u8; 4]) -> Vec<u8> {
+    [name, u32::MAX.to_le_bytes()].concat()
+}
+
+fn riff_chunk(name: [u8; 4], content: &[u8]) -> Vec<u8> {
+    let length = u32::try_from(content.len()).unwrap();
+    let mut chunk = [name, length.to_le_bytes()].concat();
+    chunk.extend(content);
+    if !content.len().is_multiple_of(2) {
+        chunk.push(0);
+    }
+    chunk
+}
+
 /// Returns the header of a color profile for this color space, such as `RGB `, which is all that
 /// WatchClub reads of one.
 pub fn color_profile(color_space: [u8; 4]) -> Vec<u8> {

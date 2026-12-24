@@ -45,9 +45,11 @@ const MAX_DECODING_MEMORY: u64 = 256 * 1024 * 1024;
 /// The largest color profile a Profile Picture keeps, in bytes. Those of cameras and phones take a few
 /// kilobytes, and a PNG can hide a huge one, as it compresses it
 const MAX_COLOR_PROFILE_BYTES: usize = 64 * 1024;
+/// The size of the header of a WebP's chunk, in bytes: its name, then its length
+const RIFF_HEADER_BYTES: usize = 8;
 
 /// The ID of a Profile Picture, which changes with each new one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type, ToSchema)]
 #[sqlx(transparent)]
 pub struct ProfilePictureId(Uuid);
 
@@ -254,13 +256,18 @@ async fn replace_picture_id(
 fn encode_profile_picture(uploaded: &[u8]) -> Result<Vec<u8>, ImageError> {
     let (image, color_profile) = decode(uploaded)?;
 
-    let side = image.width().min(image.height());
-    let square = image.crop_imm(
-        (image.width() - side) / 2,
-        (image.height() - side) / 2,
-        side,
-        side,
-    );
+    // Cropping copies the image
+    let square = if image.width() == image.height() {
+        image
+    } else {
+        let side = image.width().min(image.height());
+        image.crop_imm(
+            (image.width() - side) / 2,
+            (image.height() - side) / 2,
+            side,
+            side,
+        )
+    };
     // Before resizing, which would blend the hidden color of transparent pixels into the edges
     let opaque = flatten_on_white(square);
     let picture = imageops::resize(&opaque, PICTURE_SIZE, PICTURE_SIZE, FilterType::Lanczos3);
@@ -271,7 +278,7 @@ fn encode_profile_picture(uploaded: &[u8]) -> Result<Vec<u8>, ImageError> {
         // Without it, the picture still shows, with duller colors
         let _ = encoder.set_icc_profile(color_profile);
     }
-    encoder.write_image(&picture, PICTURE_SIZE, PICTURE_SIZE, ColorType::Rgb8.into())?;
+    encoder.encode_image(&picture)?;
     Ok(jpeg)
 }
 
@@ -291,6 +298,13 @@ fn decode(uploaded: &[u8]) -> Result<(DynamicImage, Option<Vec<u8>>), ImageError
         return Err(ImageError::Decoding(DecodingError::new(
             ImageFormat::Jpeg.into(),
             "the JPEG is truncated",
+        )));
+    }
+    // The decoder allocates the size a chunk of metadata claims, up to 4 GiB, whatever the limits below
+    if reader.format() == Some(ImageFormat::WebP) && !has_whole_webp_chunks(uploaded) {
+        return Err(ImageError::Decoding(DecodingError::new(
+            ImageFormat::WebP.into(),
+            "a chunk of the WebP is longer than the file",
         )));
     }
 
@@ -338,6 +352,45 @@ fn has_jpeg_end(jpeg: &[u8]) -> bool {
         }
     }
     false
+}
+
+/// Returns whether the WebP file holds all of its chunks, including those of an animation's frames.
+fn has_whole_webp_chunks(webp: &[u8]) -> bool {
+    // The file is one chunk itself, whose content starts with "WEBP"
+    let Some((_, content)) = split_riff_chunk(webp) else {
+        return false;
+    };
+    // Up to the end of the file rather than of its chunk, as the decoder reads a little past that one
+    content.len() >= 4 && are_riff_chunks_whole(&webp[12..])
+}
+
+/// Returns whether each of these chunks, one after the other, ends within the bytes.
+fn are_riff_chunks_whole(chunks: &[u8]) -> bool {
+    let mut rest = chunks;
+    // The decoder ignores a last header that is cut
+    while rest.len() >= RIFF_HEADER_BYTES {
+        let Some((name, content)) = split_riff_chunk(rest) else {
+            return false;
+        };
+        // A frame of an animation: 16 bytes about it, then chunks of its own
+        if name == b"ANMF" && !content.get(16..).is_some_and(are_riff_chunks_whole) {
+            return false;
+        }
+
+        // A chunk with an odd length is followed by a padding byte
+        let length = RIFF_HEADER_BYTES + content.len().next_multiple_of(2);
+        rest = rest.get(length..).unwrap_or_default();
+    }
+    true
+}
+
+/// Returns the name and the content of the chunk that the bytes start with, or None when it's longer
+/// than them.
+fn split_riff_chunk(bytes: &[u8]) -> Option<(&[u8; 4], &[u8])> {
+    let (name, rest) = bytes.split_first_chunk::<4>()?;
+    let (length, rest) = rest.split_first_chunk::<4>()?;
+    let length = usize::try_from(u32::from_le_bytes(*length)).ok()?;
+    Some((name, rest.get(..length)?))
 }
 
 /// Returns the image on a white background, which shows through its transparent parts.

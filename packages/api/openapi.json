@@ -8853,7 +8853,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorBody_GetProfilePictureError"
+                  "$ref": "#/components/schemas/ErrorBody_GetProfilePictureRequestError"
                 }
               }
             }
@@ -12783,7 +12783,7 @@
         ],
         "description": "The body of every error response: the error's `code` and details, and a message."
       },
-      "ErrorBody_GetProfilePictureError": {
+      "ErrorBody_GetProfilePictureRequestError": {
         "allOf": [
           {
             "oneOf": [
@@ -14194,7 +14194,7 @@
         ],
         "description": "The failures of a request for the play state of some Contents."
       },
-      "GetProfilePictureError": {
+      "GetProfilePictureRequestError": {
         "oneOf": [
           {
             "type": "object",

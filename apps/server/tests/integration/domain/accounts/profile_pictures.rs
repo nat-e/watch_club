@@ -2,6 +2,7 @@ use std::{fs, path::PathBuf};
 
 use image::{DynamicImage, ImageDecoder, ImageReader, LumaA, Rgb, RgbImage, Rgba, RgbaImage};
 use sqlx::PgPool;
+use tracing::instrument::WithSubscriber;
 use watch_club::{
     AppContext,
     db::Pool,
@@ -226,6 +227,8 @@ async fn refuses_what_it_cannot_read_and_keeps_the_picture(db: PgPool) {
     let jpeg = images::jpeg(&images::three_squares());
     let jpeg_with_thumbnail = images::jpeg_with_exif(&images::three_squares(), jpeg.clone());
     let png = images::png(&images::three_squares());
+    let webp = images::webp(&images::three_squares());
+    let small = images::plain(images::GREEN);
     let too_wide = RgbImage::new(4097, 1).into();
     let too_high = RgbImage::new(1, 4097).into();
 
@@ -243,6 +246,19 @@ async fn refuses_what_it_cannot_read_and_keeps_the_picture(db: PgPool) {
         ("a wide PNG", images::png(&too_wide)),
         ("a high JPEG", images::jpeg(&too_high)),
         ("a wide WebP", images::webp(&too_wide)),
+        ("the start of a WebP", webp[..webp.len() / 2].to_vec()),
+        (
+            "a WebP with an oversized color profile",
+            images::webp_with_oversized_chunk(&small, *b"ICCP"),
+        ),
+        (
+            "a WebP with oversized EXIF metadata",
+            images::webp_with_oversized_chunk(&small, *b"EXIF"),
+        ),
+        (
+            "an animated WebP with an oversized color profile",
+            images::animated_webp_with_oversized_chunk(&small, *b"ICCP"),
+        ),
     ] {
         let result = instance.set(upload).await;
 
@@ -322,17 +338,21 @@ async fn goes_on_without_a_warning_when_the_file_is_gone(db: PgPool) {
         .with_max_level(tracing::Level::WARN)
         .with_writer(warnings.reopen().map(std::sync::Mutex::new).unwrap())
         .finish();
-    let _logging = tracing::subscriber::set_default(subscriber);
 
-    fs::remove_dir_all(&instance.data_folder).unwrap();
-    let picture_id = instance.set(image).await.unwrap();
-    assert_eq!(instance.files(), [format!("{picture_id}.jpg")]);
+    async {
+        fs::remove_dir_all(&instance.data_folder).unwrap();
+        let picture_id = instance.set(image).await.unwrap();
+        assert_eq!(instance.files(), [format!("{picture_id}.jpg")]);
 
-    fs::remove_dir_all(&instance.data_folder).unwrap();
-    let user = profile_pictures::remove(&instance.context, instance.user.id)
-        .await
-        .unwrap();
-    assert_eq!(user.profile_picture_id, None);
+        fs::remove_dir_all(&instance.data_folder).unwrap();
+        let user = profile_pictures::remove(&instance.context, instance.user.id)
+            .await
+            .unwrap();
+        assert_eq!(user.profile_picture_id, None);
+    }
+    .with_subscriber(subscriber)
+    .await;
+
     assert_eq!(fs::read_to_string(warnings.path()).unwrap(), "");
 }
 

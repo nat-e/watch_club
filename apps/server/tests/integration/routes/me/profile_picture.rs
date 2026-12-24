@@ -40,7 +40,11 @@ async fn says_when_it_cannot_read_the_image(db: PgPool) {
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
-    for upload in [Vec::new(), b"Not an image".to_vec()] {
+    for upload in [
+        Vec::new(),
+        b"Not an image".to_vec(),
+        images::webp_with_oversized_chunk(&images::plain(images::RED), *b"EXIF"),
+    ] {
         let response = browser.put_bytes(PATH, upload).await;
 
         assert_eq!(response.status, StatusCode::UNPROCESSABLE_ENTITY);
