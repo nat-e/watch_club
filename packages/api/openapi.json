@@ -2344,6 +2344,87 @@
         ]
       }
     },
+    "/api/for-you": {
+      "get": {
+        "summary": "Returns the signed-in User's For You, the newest first, seen or not: the 5 latest among the\nrecommendations others made to them, the Completed Content Requests they follow whose Content is\nin the Library, and the Playlists shared with them, with their texts in the User's Locale.",
+        "operationId": "list_for_you",
+        "responses": {
+          "200": {
+            "description": "The User's For You",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ForYouItem"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
     "/api/health": {
       "get": {
         "summary": "Checks that the server reaches its database within 3 s.",
@@ -10431,6 +10512,23 @@
         ],
         "description": "A Chaptarr Source, with its Source Configuration: an Automation App Source's, and its metadata\nprofile."
       },
+      "CompletedRequest": {
+        "type": "object",
+        "description": "A Completed Content Request that a User follows, with when it completed.",
+        "required": [
+          "content",
+          "completed_at"
+        ],
+        "properties": {
+          "completed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "content": {
+            "$ref": "#/components/schemas/RequestedContent"
+          }
+        }
+      },
       "ConnectionError": {
         "oneOf": [
           {
@@ -13259,6 +13357,80 @@
         ],
         "description": "The reasons WatchClub can't read a folder."
       },
+      "ForYouItem": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReceivedRecommendation",
+                "description": "A Content that somebody else recommended to them"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "recommendation"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "A Content that somebody else recommended to them"
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CompletedRequest",
+                "description": "A Completed Content Request they follow"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "completed_request"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "A Completed Content Request they follow"
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SharedPlaylist",
+                "description": "A Playlist shared with them"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "shared_playlist"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "A Playlist shared with them"
+          }
+        ],
+        "description": "Something addressed to a User."
+      },
       "Genre": {
         "type": "string",
         "description": "A kind of story a Movie or a TV Show tells.",
@@ -15404,6 +15576,60 @@
           }
         }
       },
+      "ReceivedRecommendation": {
+        "type": "object",
+        "description": "A recommendation that somebody else made to a User.",
+        "required": [
+          "conversation_id",
+          "title",
+          "poster",
+          "recommended_by",
+          "text",
+          "recommended_at"
+        ],
+        "properties": {
+          "conversation_id": {
+            "$ref": "#/components/schemas/ConversationId"
+          },
+          "poster": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Image",
+                "description": "The Content's"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recommended_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recommended_by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UserSummary",
+                "description": "None once the User is deleted"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "None for a recommendation without text"
+          },
+          "title": {
+            "type": "string",
+            "description": "The Content's"
+          }
+        }
+      },
       "RecommendContentRequestError": {
         "oneOf": [
           {
@@ -16021,7 +16247,7 @@
             }
           }
         ],
-        "description": "The Content of a Content Request, as My Requests shows it, with its texts in one Locale."
+        "description": "The Content of a Content Request, as My Requests and For You show it, with its texts in one\nLocale."
       },
       "ResetPasswordRequestError": {
         "oneOf": [
@@ -16443,6 +16669,56 @@
           }
         ],
         "description": "The failures of a request to share a Playlist."
+      },
+      "SharedPlaylist": {
+        "type": "object",
+        "description": "A Playlist that somebody else shared with a User, with its poster in one Locale.",
+        "required": [
+          "id",
+          "name",
+          "owner",
+          "poster",
+          "content_counts",
+          "shared_at"
+        ],
+        "properties": {
+          "content_counts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContentTypeCount"
+            },
+            "description": "The number of its Contents of each Content Type it holds, in the Content Types' order"
+          },
+          "id": {
+            "$ref": "#/components/schemas/PlaylistId"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "None for To Watch, which the apps name in the User's language"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/UserSummary"
+          },
+          "poster": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Image",
+                "description": "The poster of its last added Content, or None while it's empty or that Content has none"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shared_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was shared with the User"
+          }
+        }
       },
       "SharedUnseenCount": {
         "type": "object",

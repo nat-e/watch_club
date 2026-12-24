@@ -12,7 +12,7 @@ import type {ShareChoice, UserShareChoice} from './playlists';
  * Returns a Playlist's name: its own, or To Watch in the app's language, which the server leaves to
  * the apps. Every place that shows a Playlist's name goes through it.
  */
-export function usePlaylistName(): (playlist: api.Playlist) => string {
+export function usePlaylistName(): (playlist: {name: string | null}) => string {
   const {t} = useTranslation('core');
   return playlist => playlist.name ?? t($ => $.core.playlists.toWatch);
 }

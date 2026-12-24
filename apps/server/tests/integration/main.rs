@@ -62,6 +62,9 @@ mod routes {
         mod recommend;
     }
     mod errors;
+    mod for_you {
+        mod list;
+    }
     mod library {
         mod browse;
         mod filter_choices;

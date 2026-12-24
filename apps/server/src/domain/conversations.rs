@@ -148,6 +148,25 @@ pub struct Conversation {
     pub read_up_to: Option<MessageId>,
 }
 
+/// A recommendation that somebody else made to a User.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub struct ReceivedRecommendation {
+    pub conversation_id: ConversationId,
+    /// The Content's
+    pub title: String,
+    /// The Content's
+    #[schema(required = true)]
+    pub poster: Option<Image>,
+    /// None once the User is deleted
+    #[schema(required = true)]
+    pub recommended_by: Option<UserSummary>,
+    /// None for a recommendation without text
+    #[schema(required = true)]
+    pub text: Option<String>,
+    #[schema(value_type = String, format = DateTime)]
+    pub recommended_at: Timestamp,
+}
+
 /// The reason a recommendation failed.
 #[derive(Debug, thiserror::Error)]
 pub enum RecommendContentError {
@@ -396,6 +415,59 @@ pub async fn list_for_user(
             })
         })
         .collect()
+}
+
+/// Returns the latest recommendations that other Users made to the User, the newest first, whatever
+/// the replies since, with their Content's title and poster in the Locale. Those of deleted Users
+/// stay.
+#[tracing::instrument(skip_all)]
+pub async fn latest_received_recommendations(
+    db: &Pool,
+    user_id: UserId,
+    locale: Locale,
+    limit: u32,
+) -> anyhow::Result<Vec<ReceivedRecommendation>> {
+    let rows = sqlx::query!(
+        r#"
+        SELECT p.conversation_id, l.title, l.poster, recommendation.author_id AS "author_id?: UserId",
+            u.username AS "author_username?", recommendation.text AS "text?",
+            recommendation.inserted_at AS "recommended_at!"
+        FROM participants p
+        JOIN conversations cv ON cv.id = p.conversation_id
+        JOIN content_localizations l ON l.content_id = cv.content_id AND l.locale = $2
+        CROSS JOIN LATERAL (
+            SELECT id, author_id, text, inserted_at
+            FROM messages
+            WHERE conversation_id = p.conversation_id
+            ORDER BY id
+            LIMIT 1
+        ) recommendation
+        LEFT JOIN users u ON u.id = recommendation.author_id
+        WHERE p.user_id = $1 AND recommendation.author_id IS DISTINCT FROM p.user_id
+        ORDER BY recommendation.inserted_at DESC, recommendation.id DESC
+        LIMIT $3
+        "#,
+        user_id as UserId,
+        locale as Locale,
+        i64::from(limit),
+    )
+    .with_operation("SELECT", "participants")
+    .fetch_all(db)
+    .await
+    .context("failed to list the latest recommendations to a User")?;
+
+    let recommendations = rows
+        .into_iter()
+        .map(|row| ReceivedRecommendation {
+            conversation_id: row.conversation_id,
+            title: row.title,
+            poster: row.poster.map(|Json(poster)| poster),
+            recommended_by: author(row.author_id, row.author_username),
+            text: row.text,
+            recommended_at: row.recommended_at.to_jiff(),
+        })
+        .collect();
+    Ok(recommendations)
 }
 
 /// Returns the number of the User's Conversations with Messages they haven't read.

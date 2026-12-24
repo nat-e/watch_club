@@ -216,15 +216,21 @@ export function useRecommendSummary(): (recipients: readonly api.UserSummary[]) 
   };
 }
 
-/** Returns who recommended a Content, as a Conversation's bar says it: "Recommended by remy". */
+/**
+ * Returns who recommended a Content, as a Conversation's bar says it: "Recommended by remy", by
+ * you, or by a deleted User.
+ */
 export function useRecommendedBy(): (
   recommender: api.UserSummary | null,
   currentUserId: string,
 ) => string {
   const {t} = useTranslation('core');
-  const userName = useUserName();
-  return (recommender, currentUserId) =>
-    recommender?.id === currentUserId
+  return (recommender, currentUserId) => {
+    if (recommender === null) {
+      return t($ => $.core.conversations.recommendedByDeletedUser);
+    }
+    return recommender.id === currentUserId
       ? t($ => $.core.conversations.recommendedByYou)
-      : t($ => $.core.conversations.recommendedBy, {name: userName(recommender)});
+      : t($ => $.core.conversations.recommendedBy, {name: recommender.username});
+  };
 }

@@ -98,6 +98,14 @@ pub struct ReadyRequest {
     pub is_unseen: bool,
 }
 
+/// A Completed Content Request that a User follows, with when it completed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub struct CompletedRequest {
+    pub content: RequestedContent,
+    #[schema(value_type = String, format = DateTime)]
+    pub completed_at: Timestamp,
+}
+
 /// A Content Request that a User follows, which isn't Completed yet.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 pub struct RequestOnTheWay {
@@ -118,7 +126,8 @@ pub struct EpisodeCounts {
     pub ready: u32,
 }
 
-/// The Content of a Content Request, as My Requests shows it, with its texts in one Locale.
+/// The Content of a Content Request, as My Requests and For You show it, with its texts in one
+/// Locale.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 pub struct RequestedContent {
     pub id: ContentId,
@@ -397,6 +406,56 @@ pub async fn list_for_user(
         }
     }
     Ok(my_requests)
+}
+
+/// Returns the Content Requests the User follows that completed last, the newest first, with their
+/// Content's title and poster in the Locale. Those whose Content left the Library don't count.
+#[tracing::instrument(skip_all)]
+pub async fn latest_completed_requests(
+    db: &Pool,
+    user_id: UserId,
+    locale: Locale,
+    limit: u32,
+) -> anyhow::Result<Vec<CompletedRequest>> {
+    let rows = sqlx::query!(
+        r#"
+        SELECT c.id, c.content_type, c.main_external_id, l.title, l.poster,
+            r.completed_at AS "completed_at!"
+        FROM request_subscribers s
+        JOIN content_requests r ON r.content_id = s.content_id
+        JOIN contents c ON c.id = s.content_id
+        JOIN content_localizations l ON l.content_id = s.content_id AND l.locale = $2
+        WHERE s.user_id = $1
+            AND r.completed_at IS NOT NULL
+            AND EXISTS (SELECT FROM media_in_library i WHERE i.content_id = s.content_id)
+        ORDER BY r.completed_at DESC, s.content_id
+        LIMIT $3
+        "#,
+        user_id as UserId,
+        locale as Locale,
+        i64::from(limit),
+    )
+    .with_operation("SELECT", "request_subscribers")
+    .fetch_all(db)
+    .await
+    .context("failed to list a User's latest Completed Content Requests")?;
+
+    rows.into_iter()
+        .map(|row| {
+            Ok(CompletedRequest {
+                content: RequestedContent {
+                    id: row.id,
+                    external_content_id: ExternalContentId::from_saved(
+                        row.content_type,
+                        &row.main_external_id,
+                    )?,
+                    title: row.title,
+                    poster: row.poster.map(|poster| poster.0),
+                },
+                completed_at: row.completed_at.to_jiff(),
+            })
+        })
+        .collect()
 }
 
 /// Returns a number of episodes that the database counted, or 0 when it counted none.

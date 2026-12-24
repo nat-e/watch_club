@@ -5,6 +5,7 @@
 import type {QueryClient, QueryKey} from '@tanstack/react-query';
 import type {Change} from '@watchclub/api';
 import {EventSource, type FetchLike} from 'eventsource';
+import {forYouQuery} from './home/for-you';
 import {keepConnected} from './keep-connected';
 import {playbackSessionQuery} from './playback-sessions/playback-session';
 import {queryKeysShowingAvailability} from './requests/requests';
@@ -59,7 +60,7 @@ function reloadQueriesShowingChange(queryClient: QueryClient, changeJson: string
 function queryKeysShowingChange(change: Change): QueryKey[] {
   switch (change.kind) {
     case 'availability':
-      return queryKeysShowingAvailability(change.content_id);
+      return [...queryKeysShowingAvailability(change.content_id), forYouQuery.queryKey];
     case 'watch_progress':
       return queryKeysShowingWatchProgress(change.content_id);
     case 'playback_session':

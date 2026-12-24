@@ -147,6 +147,7 @@ export default {
     previewOfYours: 'Toi : {{text}}',
     quote: '« {{text}} »',
     recommendedBy: 'Recommandation de {{name}}',
+    recommendedByDeletedUser: "Recommandation d'un utilisateur supprimé",
     recommendedByYou: 'Ta recommandation',
     recommendedIt: 'Recommandation',
     recommendedItTo:
@@ -202,10 +203,18 @@ export default {
   },
   home: {
     continueWatching: 'Continuer à regarder',
+    forYou: 'Pour toi',
+    forYouEmpty:
+      'Ce que tes amis te recommandent ou partagent avec toi apparaîtra ici, ainsi que tes demandes une fois prêtes.',
     hidden: "{{title}} n'apparaîtra plus ici jusqu'à ta prochaine lecture.",
     hide: 'Masquer',
     hideContent: 'Masquer {{title}}',
     notStarted: 'Pas commencé',
+    requestReady_book: 'Ton livre est prêt',
+    requestReady_movie: 'Ton film est prêt',
+    requestReady_sportsEvent: 'Ton contenu est prêt',
+    requestReady_tvShow: 'Ta série est prête',
+    sharedBy: 'Partagée par {{name}}',
     timeLeft: 'Il reste {{time}}',
     title: 'Accueil',
     upNext: 'À suivre',
