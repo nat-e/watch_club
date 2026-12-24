@@ -18,7 +18,7 @@ export default defineConfig({
     {name: 'web', engine: web(), app: {url: WORKTREE.webUrl}},
     {
       name: 'ios',
-      engine: mobile({platform: 'ios', device: worktreeDevice('ios')}),
+      engine: mobile(worktreeDevice('ios')),
       app: {
         bundleId: BUNDLE_ID,
         // The development build opens the test stack's Expo dev server, without the dev menu's
@@ -37,7 +37,7 @@ export default defineConfig({
     },
     {
       name: 'android',
-      engine: mobile({platform: 'android', device: worktreeDevice('android')}),
+      engine: mobile(worktreeDevice('android')),
       // Grants the development build's access to the local network, which reaches the Expo dev
       // server, without asking
       app: {bundleId: BUNDLE_ID, permissions: 'all'},

@@ -78,27 +78,8 @@ interface AppFixtures {
   signedOut: undefined;
 }
 
-/** The fixtures of a worker, which drives one device. */
-interface WorkerFixtures {
-  /**
-   * Ends agent-device's session on the device when the worker ends: a session that outlives its
-   * device, which the worktree's removal deletes, would stop the next one of the same name.
-   */
-  closeDeviceSession: undefined;
-}
-
 /** e2e's `test`, with the fixtures that open WatchClub and reach its controls on every target. */
-export const test = base.extend<AppFixtures, WorkerFixtures, typeof config>({
-  closeDeviceSession: [
-    async ({device, platform}, use) => {
-      await use(undefined);
-      if (platform === 'ios' || platform === 'android') {
-        await device.closeApp();
-      }
-    },
-    {scope: 'worker', auto: true},
-  ],
-
+export const test = base.extend<AppFixtures, object, typeof config>({
   openApp: async ({app, device, platform}, use) => {
     await use(async () => {
       switch (platform) {
