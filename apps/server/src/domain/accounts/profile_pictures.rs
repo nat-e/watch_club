@@ -303,6 +303,7 @@ fn decode(uploaded: &[u8]) -> Result<(DynamicImage, Option<Vec<u8>>), ImageError
     }
 }
 
+/// Decodes a JPEG or a PNG within the limits, whatever is wrong with its metadata.
 fn decode_jpeg_or_png(
     uploaded: &[u8],
     format: ImageFormat,
@@ -327,6 +328,10 @@ fn decode_jpeg_or_png(
 
 /// Decodes a WebP with the decoder that the image crate wraps, as the crate doesn't pass it any limit
 /// on the memory that metadata takes.
+///
+// TODO: drop this function and the `image-webp` dependency, and decode a WebP with `ImageReader` like
+// a JPEG or a PNG, once the image crate passes its `Limits` to `WebPDecoder::set_memory_limit`:
+// https://github.com/image-rs/image/pull/3135
 fn decode_webp(
     uploaded: &[u8],
     mut limits: Limits,
