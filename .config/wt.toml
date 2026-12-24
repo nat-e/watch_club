@@ -1,7 +1,9 @@
 # Gives each worktree its own database, in the Postgres of docker-compose.dev.yml that they share,
 # and its own ports.
 # Scripts run from the primary worktree so that they don't depend on the branch.
-# A worktree's server port is its branch's hash_port + 20000, clear of the Phoenix worktrees' ports, and
+# A worktree's ports, URL, database and test devices all come from its folder, which stays the same
+# when it switches branches, so that removing the worktree cleans them up.
+# Its server port is the folder's hash_port + 20000, clear of the Phoenix worktrees' ports, and
 # the web app's, Expo's and LikeC4's dev servers are on the next three ports, then the end-to-end
 # tests' server, web app and Expo dev server.
 # A worktree's database name keeps the end of sanitize_db, with its hash, short enough for the names
@@ -18,21 +20,24 @@ copy = "wt step copy-ignored"
 prototypes = "{{ primary_worktree_path }}/scripts/worktree/prototypes.sh snapshot"
 
 [[pre-start]]
-setup = "{{ primary_worktree_path }}/scripts/worktree/setup.sh {{ branch | sanitize | replace('.', '-') }} {{ (branch | hash_port) + 20000 }} watch_club_{{ (branch | sanitize_db)[-30:] }}"
+setup = "{{ primary_worktree_path }}/scripts/worktree/setup.sh {{ worktree_name | replace('.', '-') }} {{ (worktree_name | hash_port) + 20000 }} watch_club_{{ (worktree_name | sanitize_db)[-30:] }}"
 
 # Steps run in order: the prototypes are saved before the teardown starts.
 [[pre-remove]]
 prototypes = "{{ primary_worktree_path }}/scripts/worktree/prototypes.sh save {{ primary_worktree_path }}"
 
 [[pre-remove]]
-teardown = "{{ primary_worktree_path }}/scripts/worktree/teardown.sh {{ branch | sanitize | replace('.', '-') }} {{ (branch | hash_port) + 20000 }} watch_club_{{ (branch | sanitize_db)[-30:] }}"
+teardown = "{{ primary_worktree_path }}/scripts/worktree/teardown.sh {{ worktree_name | replace('.', '-') }} {{ (worktree_name | hash_port) + 20000 }} watch_club_{{ (worktree_name | sanitize_db)[-30:] }}"
 
 # Pulls the merged commit first, so that update_primary.sh runs as merged
 [post-merge]
 update = "git pull --ff-only && {{ primary_worktree_path }}/scripts/worktree/update_primary.sh"
 
+# Finds the folder from the branch, as Worktrunk doesn't give worktree_name to this template. Keep it
+# short: Worktrunk makes the URL column as wide as the template's text, so a longer one hides the
+# column on more terminals.
 [list]
-url = "{% if branch == 'rust' %}http://localhost:4101{% else %}http://{{ branch | sanitize | replace('.', '-') }}.localhost:{{ (branch | hash_port) + 20001 }}{% endif %}"
+url = "{% if branch == 'rust' %}http://localhost:4101{% else %}{% set name = worktree_path_of_branch(branch) | split('/') | last %}http://{{ name | replace('.', '-') }}.localhost:{{ (name | hash_port) + 20001 }}{% endif %}"
 
 [aliases]
 # Starts the dev processes unless they run, then shows them. Quitting the view leaves them running
