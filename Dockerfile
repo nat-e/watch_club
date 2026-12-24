@@ -47,6 +47,7 @@ FROM rust:${RUST_VERSION}-slim-${DEBIAN_VERSION} AS server
 WORKDIR /app/apps/server
 # The dependencies first, with an empty server, so code changes don't compile them again
 COPY apps/server/Cargo.toml apps/server/Cargo.lock ./
+# Cargo reads every member of the workspace, even the tests' macros, which it doesn't compile
 COPY apps/server/test-macros test-macros
 # The default features are only for development, see Cargo.toml. Cargo compares dates, and could take
 # the empty server for the real one if it stayed
@@ -59,7 +60,7 @@ COPY apps/server ./
 COPY --from=web /app/apps/web/dist /app/apps/web/dist
 # The SQLx macros check queries against .sqlx, as no database runs here
 ENV SQLX_OFFLINE=true
-# The layer above keeps the compiled dependencies: without target, this one only holds the binary
+# Without target, whose dependencies an earlier layer keeps, CI only caches the binary in this one
 RUN cargo build --release --locked --no-default-features --bin watch_club \
     && cp target/release/watch_club /usr/local/bin/ \
     && rm -rf target
