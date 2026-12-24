@@ -9,14 +9,10 @@ import {createFingerprintAsync} from 'expo/fingerprint';
 
 const APP_ROOT = path.resolve(import.meta.dirname, '..');
 
-/** Folders that Gradle and Xcode write in the app's native modules and dependencies, about 5 GB */
-const MODULE_BUILD_FOLDERS = [
-  'modules/*/android/build',
-  '../../node_modules/.pnpm/*/node_modules/{*,@*/*}/android/{build,.cxx}',
-  '../../node_modules/.pnpm/*/node_modules/*/apple/{.DerivedData,Products}',
-];
-
-/** How to build the app for each platform, for this Mac's processor, in its native project */
+/**
+ * The command that builds the app for each platform, for this Mac's processor, in its native project,
+ * and the folders that it writes in the app's native modules and dependencies, which take up to 5 GB
+ */
 const PLATFORMS = {
   ios: {
     label: 'iOS',
@@ -32,6 +28,9 @@ const PLATFORMS = {
       '-quiet',
     ],
     output: 'build/Build/Products/Debug-iphonesimulator/WatchClub.app',
+    moduleBuildFolders: [
+      '../../node_modules/.pnpm/*/node_modules/{*,@*/*}/apple/{.DerivedData,Products}',
+    ],
   },
   android: {
     label: 'Android',
@@ -42,6 +41,10 @@ const PLATFORMS = {
       `-PreactNativeArchitectures=${process.arch === 'arm64' ? 'arm64-v8a' : 'x86_64'}`,
     ],
     output: 'app/build/outputs/apk/debug/app-debug.apk',
+    moduleBuildFolders: [
+      'modules/*/android/build',
+      '../../node_modules/.pnpm/*/node_modules/{*,@*/*}/android/{build,.cxx}',
+    ],
   },
 };
 
@@ -50,19 +53,21 @@ const [action, platform] = process.argv.slice(2);
 if (!['path', 'build'].includes(action) || !Object.hasOwn(PLATFORMS, platform)) {
   exitWithError('Usage: development-build.mjs path|build ios|android');
 }
-const buildPath = await developmentBuildPath();
+
+const buildPath = await developmentBuildPath(platform);
 if (!existsSync(buildPath)) {
   if (action === 'path') {
     exitWithError(
       `No ${PLATFORMS[platform].label} build of this native code yet: run turbo run build:${platform} --filter=mobile`,
     );
   }
-  buildApp();
+  buildApp(platform, buildPath);
 }
+
 console.log(buildPath);
 
-/** Returns where the build of the current native code is, or goes once it's made. */
-async function developmentBuildPath() {
+/** Returns where the platform's build of the current native code is, or goes once it's made. */
+async function developmentBuildPath(platform) {
   const gitFolder = execFileSync(
     'git',
     ['rev-parse', '--path-format=absolute', '--git-common-dir'],
@@ -76,9 +81,12 @@ async function developmentBuildPath() {
   );
 }
 
-/** Builds the app in a new native project, then deletes the project and all that the build wrote. */
-function buildApp() {
-  const {command, output} = PLATFORMS[platform];
+/**
+ * Builds the app at the path, in a new native project, then deletes the project and all that the build
+ * wrote.
+ */
+function buildApp(platform, buildPath) {
+  const {command, output, moduleBuildFolders} = PLATFORMS[platform];
   const nativeProject = path.join(APP_ROOT, platform);
 
   // Stops Expo from asking questions
@@ -92,7 +100,7 @@ function buildApp() {
     mkdirSync(path.dirname(buildPath), {recursive: true});
     renameSync(path.join(nativeProject, output), buildPath);
   } finally {
-    for (const folder of [platform, ...globSync(MODULE_BUILD_FOLDERS, {cwd: APP_ROOT})]) {
+    for (const folder of [platform, ...globSync(moduleBuildFolders, {cwd: APP_ROOT})]) {
       rmSync(path.join(APP_ROOT, folder), {recursive: true, force: true});
     }
   }

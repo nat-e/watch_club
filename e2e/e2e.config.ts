@@ -5,7 +5,7 @@
 import {mobile} from '@e2e-dev/mobile';
 import {web} from '@e2e-dev/web';
 import {defineConfig} from 'e2e';
-import {worktreeDevice} from './devices.ts';
+import {worktreeMobileOptions} from './devices.ts';
 import {TEST_STACK} from './stack.ts';
 import {WORKTREE} from './worktree.ts';
 
@@ -18,7 +18,7 @@ export default defineConfig({
     {name: 'web', engine: web(), app: {url: WORKTREE.webUrl}},
     {
       name: 'ios',
-      engine: mobile(worktreeDevice('ios')),
+      engine: mobile(worktreeMobileOptions('ios')),
       app: {
         bundleId: BUNDLE_ID,
         // The development build opens the test stack's Expo dev server, without the dev menu's
@@ -37,7 +37,7 @@ export default defineConfig({
     },
     {
       name: 'android',
-      engine: mobile(worktreeDevice('android')),
+      engine: mobile(worktreeMobileOptions('android')),
       // Grants the development build's access to the local network, which reaches the Expo dev
       // server, without asking
       app: {bundleId: BUNDLE_ID, permissions: 'all'},

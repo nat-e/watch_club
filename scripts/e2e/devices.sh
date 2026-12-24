@@ -11,6 +11,14 @@ action=${1:-}
 name=${2:-}
 platform=${3:-}
 
+usage() {
+  echo "Usage: $0 start <name> ios|android, or $0 delete <name> [ios|android]" >&2
+  exit 1
+}
+
+if [[ -z $action || -z $name ]]; then
+  usage
+fi
 # The name goes into file paths and patterns, and must never be a personal device's
 if [[ ! $name =~ ^watchclub-[A-Za-z0-9_-]+$ ]]; then
   echo "The device's name must start with watchclub-, followed by letters, digits, _ or -" >&2
@@ -168,8 +176,5 @@ case $action/$platform in
       delete_simulator
     fi
     ;;
-  *)
-    echo "Usage: $0 start <name> ios|android, or $0 delete <name> [ios|android]" >&2
-    exit 1
-    ;;
+  *) usage ;;
 esac
