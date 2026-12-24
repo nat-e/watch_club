@@ -115,20 +115,27 @@ function Stream({stream, onEnded}: {stream: ReadyStream; onEnded: () => void}) {
   const player = useVideoPlayer(stream.url, video => {
     // Says where the video is every second, which it only does when asked for an interval
     video.timeUpdateEventInterval = 1;
-    video.currentTime = startAt;
-    video.play();
   });
 
+  // Each load of this stream starts once, when it's ready: on Android, a jump while the video
+  // decoder starts can leave a black screen that never plays. `Stream` remounts per stream, so
+  // `reloadCount` identifies each load
+  const startedReload = useRef<number | null>(null);
   useEventListener(player, 'statusChange', ({status}) => {
     if (status === 'error') {
       handleError();
     }
+
+    if (status === 'readyToPlay' && startedReload.current !== reloadCount) {
+      startedReload.current = reloadCount;
+      player.currentTime = startAt;
+      player.play();
+    }
   });
 
   // Android's player starts on the stream's default Audio Track but not on its default subtitles,
-  // so the Player picks them itself, once per load of this stream (`Stream` remounts per stream, so
-  // `reloadCount` identifies each load): what the User picks then stays, while a reload starts on
-  // the default again
+  // so the Player picks them itself, once per load: what the User picks then stays, while a reload
+  // starts on the default again
   const pickedSubtitlesForReload = useRef<number | null>(null);
   useEventListener(player, 'availableSubtitleTracksChange', ({availableSubtitleTracks}) => {
     if (pickedSubtitlesForReload.current === reloadCount) {
@@ -139,7 +146,10 @@ function Stream({stream, onEnded}: {stream: ReadyStream; onEnded: () => void}) {
   });
 
   useEventListener(player, 'timeUpdate', ({currentTime}) => {
-    handleTimeUpdate(currentTime);
+    // Until a load starts, the video isn't where the User stopped, which this would lose
+    if (startedReload.current === reloadCount) {
+      handleTimeUpdate(currentTime);
+    }
   });
 
   useEventListener(player, 'playingChange', ({isPlaying}) => {
@@ -162,16 +172,13 @@ function Stream({stream, onEnded}: {stream: ReadyStream; onEnded: () => void}) {
 
   useEventListener(player, 'playToEnd', onEnded);
 
-  // A reload plays the stream again from where it stopped, which an error gets one of
+  // An error gets one reload of the stream, which then starts from where it stopped
   useEffect(() => {
     if (reloadCount === 0) {
       return;
     }
-    player.replaceAsync(stream.url).then(() => {
-      player.currentTime = startAt;
-      player.play();
-    }, handleError);
-  }, [player, stream.url, reloadCount, startAt, handleError]);
+    player.replaceAsync(stream.url).catch(handleError);
+  }, [player, stream.url, reloadCount, handleError]);
 
   const casting = useCasting(
     NATIVE_CAST_SENDER,
