@@ -3,6 +3,7 @@
 # named after it, such as `watchclub-main`. `start` creates a new device, boots it without a window and
 # installs the development build of the native code. `delete` also takes a device that a killed run
 # left, and deletes both without a platform. The tests start and delete them, see e2e/devices.ts.
+# Run it from the worktree: its teardown runs the primary worktree's copy of this script.
 # Usage: devices.sh start <name> ios|android
 #        devices.sh delete <name> [ios|android]
 set -euo pipefail
@@ -30,6 +31,9 @@ export ANDROID_AVD_HOME=${ANDROID_AVD_HOME:-$HOME/.android/avd}
 android_sdk=${ANDROID_HOME:-$HOME/Library/Android/sdk}
 avdmanager=$android_sdk/cmdline-tools/latest/bin/avdmanager
 adb=$android_sdk/platform-tools/adb
+
+# The worktree it runs from, rather than the script's own
+worktree=$(git rev-parse --show-toplevel)
 
 # Prints the path of the platform's development build, or fails with the command that makes it
 find_build() {
@@ -145,15 +149,27 @@ start_emulator() {
   "$adb" -s "$serial" install "$build" >/dev/null
 }
 
+# Stops the agent-device process that drives the platform's device, if a run started one, with all that
+# it runs, and deletes its state. e2e/devices.ts gives the same folder to the tests
+stop_agent_device() {
+  local state=$worktree/tmp/agent-device/$1
+  if [[ -d $state ]]; then
+    "$worktree/e2e/node_modules/.bin/agent-device" daemon stop --clean --state-dir "$state" >/dev/null
+    rm -rf "$state"
+  fi
+}
+
 # Deletes every Simulator with the name, as a killed run can leave one beside the next run's
 delete_simulator() {
   local udid
+  stop_agent_device ios
   for udid in $(xcrun simctl list devices | sed -nE "s/^ *$name \(([0-9A-F-]{36})\).*/\1/p"); do
     xcrun simctl delete "$udid"
   done
 }
 
 delete_emulator() {
+  stop_agent_device android
   # Found by its process, as adb doesn't know an Emulator that's still booting
   local process="$android_sdk/emulator/.* -avd $name( |$)"
   pkill -f "$process" || true
