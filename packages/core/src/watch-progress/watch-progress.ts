@@ -407,9 +407,11 @@ export interface WatchersOfContent {
   heading: string;
   /** The last watched first, or null until they load, or when that fails */
   watchers: WatcherCard[] | null;
+  /** The text to show without any Watcher, such as "Nobody has watched it yet." */
+  emptyMessage: string;
 }
 
-/** Returns the Watchers of a Content, with their section's heading. */
+/** Returns the Watchers of a Content, with their section's words. */
 export function useWatchers(content: WatchableContent): WatchersOfContent {
   const {t, i18n} = useTranslation('core');
   const {id: userId} = useCurrentUser();
@@ -446,7 +448,22 @@ export function watchersOfContent(
         ? t($ => $.core.watchProgress.whoReadIt)
         : t($ => $.core.watchProgress.whoWatchedIt),
     watchers: cards ?? null,
+    emptyMessage: nobodyWatchedItMessage(contentType, t),
   };
+}
+
+/** Returns the message of a Content that nobody watched, which names its type in French. */
+function nobodyWatchedItMessage(contentType: api.ContentType, t: TFunction<'core'>): string {
+  switch (contentType) {
+    case 'movie':
+      return t($ => $.core.watchProgress.nobodyWatchedIt, {context: 'movie'});
+    case 'tv_show':
+      return t($ => $.core.watchProgress.nobodyWatchedIt, {context: 'tvShow'});
+    case 'sports_event':
+      return t($ => $.core.watchProgress.nobodyWatchedIt, {context: 'sportsEvent'});
+    case 'book':
+      return t($ => $.core.watchProgress.nobodyWatchedIt, {context: 'book'});
+  }
 }
 
 /** Returns the key of the mutations that hide a Content for the User, to find those still saving. */

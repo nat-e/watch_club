@@ -233,6 +233,7 @@ describe('watchersOfContent', () => {
           lastWatched: '2 days ago',
         },
       ],
+      emptyMessage: 'Nobody has watched it yet.',
     });
   });
 
@@ -241,6 +242,18 @@ describe('watchersOfContent', () => {
 
     expect(section.heading).toBe('Who read it');
     expect(section.watchers?.[0]?.badge.label).toBe('Read');
+    expect(section.emptyMessage).toBe('Nobody has read it yet.');
+  });
+
+  it.each([
+    ['movie', "Personne n'a encore regardé ce film."],
+    ['tv_show', "Personne n'a encore regardé cette série."],
+    ['sports_event', "Personne n'a encore regardé ce contenu."],
+    ['book', "Personne n'a encore lu ce livre."],
+  ] as const)('names a %s in French when nobody watched it', (contentType, emptyMessage) => {
+    const section = watchersOfContent([], contentType, BOB.id, words('fr-FR'));
+
+    expect(section.emptyMessage).toBe(emptyMessage);
   });
 
   it('has no Watchers until they load, unlike a Content that nobody watched', () => {

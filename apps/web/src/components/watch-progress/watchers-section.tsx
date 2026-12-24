@@ -1,7 +1,6 @@
 import type {Content} from '@watchclub/api';
 import {useWatchers, type WatcherCard} from '@watchclub/core/watch-progress/watch-progress';
 import {useId} from 'react';
-import {useTranslation} from 'react-i18next';
 import {UserAvatar} from '@/components/accounts/user-avatar';
 import {WatchBadgeIcon} from '@/components/contents/watch-badge-icon';
 import {ScrollRow} from '@/components/scroll-row';
@@ -11,9 +10,8 @@ import {ScrollRow} from '@/components/scroll-row';
  * scrolls sideways. Nothing until they load, or when that fails.
  */
 export function WatchersSection({content}: {content: Content}) {
-  const {t} = useTranslation('core');
   const headingId = useId();
-  const {heading, watchers} = useWatchers(content);
+  const {heading, watchers, emptyMessage} = useWatchers(content);
   if (watchers === null) {
     return null;
   }
@@ -24,7 +22,7 @@ export function WatchersSection({content}: {content: Content}) {
         {heading}
       </h2>
       {watchers.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t($ => $.core.watchProgress.nobodyYet)}</p>
+        <p className="text-sm text-muted-foreground">{emptyMessage}</p>
       ) : (
         <ScrollRow list>
           {watchers.map(watcher => (

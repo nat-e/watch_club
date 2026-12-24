@@ -1,6 +1,5 @@
 import type {Content} from '@watchclub/api';
 import {useWatchers, type WatcherCard} from '@watchclub/core/watch-progress/watch-progress';
-import {useTranslation} from 'react-i18next';
 import {Text, View} from 'react-native';
 import {UserAvatar} from '@/components/accounts/user-avatar';
 import {WatchBadgeSymbol} from '@/components/contents/watch-badge-symbol';
@@ -11,8 +10,7 @@ import {ScrollRow} from '@/components/scroll-row';
  * Nothing until they load, or when that fails.
  */
 export function WatchersSection({content}: {content: Content}) {
-  const {t} = useTranslation('core');
-  const {heading, watchers} = useWatchers(content);
+  const {heading, watchers, emptyMessage} = useWatchers(content);
   if (watchers === null) {
     return null;
   }
@@ -23,9 +21,7 @@ export function WatchersSection({content}: {content: Content}) {
         {heading}
       </Text>
       {watchers.length === 0 ? (
-        <Text className="px-4 text-sm text-muted-foreground">
-          {t($ => $.core.watchProgress.nobodyYet)}
-        </Text>
+        <Text className="px-4 text-sm text-muted-foreground">{emptyMessage}</Text>
       ) : (
         <ScrollRow contentContainerClassName="gap-4 px-4">
           {watchers.map(watcher => (
