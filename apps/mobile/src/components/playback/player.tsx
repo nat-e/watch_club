@@ -7,8 +7,8 @@ import {
 import {type CastingPlayer, useCasting} from '@watchclub/core/playback-sessions/casting';
 import {useEventListener} from 'expo';
 import {Redirect, router} from 'expo-router';
-import {useVideoPlayer, type VideoPlayer, VideoView} from 'expo-video';
-import {useEffect, useRef, useState} from 'react';
+import {useVideoPlayer, type VideoPlayer, type VideoPlayerStatus, VideoView} from 'expo-video';
+import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {ActivityIndicator, AppState, Text, View} from 'react-native';
 import {toast} from 'sonner-native';
@@ -112,31 +112,40 @@ function Stream({stream, onEnded}: {stream: ReadyStream; onEnded: () => void}) {
     handleError,
   } = useStreamPlayback(stream);
 
-  // Starts empty: the effect below loads the stream, once the listeners can hear that it's ready
-  const player = useVideoPlayer(null, video => {
+  const player = useVideoPlayer(stream.url, video => {
     // Says where the video is every second, which it only does when asked for an interval
     video.timeUpdateEventInterval = 1;
   });
 
-  // Each load of this stream starts once, when it's ready: on Android, a jump while the video
-  // decoder starts can leave a black screen that never plays. `Stream` remounts per stream, so
-  // `reloadCount` identifies each load
+  // Each load starts once the video is ready: on Android, a jump while the video decoder starts can
+  // leave a black screen that never plays. It takes the status, as the iPhone's player can send
+  // `statusChange` just before its own `status` changes
   const startedReload = useRef<number | null>(null);
+  const startWhenReady = useEffectEvent((status: VideoPlayerStatus) => {
+    if (status !== 'readyToPlay' || startedReload.current === reloadCount) {
+      return;
+    }
+    startedReload.current = reloadCount;
+    player.currentTime = startAt;
+    player.play();
+  });
+
   useEventListener(player, 'statusChange', ({status}) => {
     if (status === 'error') {
       handleError();
     }
-
-    if (status === 'readyToPlay' && startedReload.current !== reloadCount) {
-      startedReload.current = reloadCount;
-      player.currentTime = startAt;
-      player.play();
-    }
+    startWhenReady(status);
   });
 
+  // The video can be ready before the Player listens to it
+  useEffect(() => {
+    startWhenReady(player.status);
+  }, [player]);
+
   // Android's player starts on the stream's default Audio Track but not on its default subtitles,
-  // so the Player picks them itself, once per load: what the User picks then stays, while a reload
-  // starts on the default again
+  // so the Player picks them itself, once per load of this stream (`Stream` remounts per stream, so
+  // `reloadCount` identifies each load): what the User picks then stays, while a reload starts on
+  // the default again
   const pickedSubtitlesForReload = useRef<number | null>(null);
   useEventListener(player, 'availableSubtitleTracksChange', ({availableSubtitleTracks}) => {
     if (pickedSubtitlesForReload.current === reloadCount) {
@@ -171,17 +180,14 @@ function Stream({stream, onEnded}: {stream: ReadyStream; onEnded: () => void}) {
     };
   }, [savePosition]);
 
-  useEventListener(player, 'playToEnd', () => {
-    // Android's player also says that it ended while it's empty, before the first load
-    if (startedReload.current === reloadCount) {
-      onEnded();
-    }
-  });
+  useEventListener(player, 'playToEnd', onEnded);
 
-  // Loads the stream, then once more after an error. It pauses first, as Android's player would
-  // otherwise play a reload from 0 before the jump
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reloadCount goes up to load it again
+  // A reload plays the stream again from where it stopped, which an error gets one of
   useEffect(() => {
+    if (reloadCount === 0) {
+      return;
+    }
+    // Android's player still wants to play after an error, and would play from 0 until the jump
     player.pause();
     player.replaceAsync(stream.url).catch(handleError);
   }, [player, stream.url, reloadCount, handleError]);
