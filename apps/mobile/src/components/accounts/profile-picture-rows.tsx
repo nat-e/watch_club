@@ -29,10 +29,14 @@ interface CroppedPhoto {
 }
 
 /** The failure to open the phone's photos because the User doesn't let WatchClub use them. */
-class PhotosRefusedError extends Error {}
+class PhotosRefusedError extends Error {
+  override readonly name = 'PhotosRefusedError';
+}
 
 /** The failure to read or crop the photo that the User picked. */
-class UnreadablePhotoError extends Error {}
+class UnreadablePhotoError extends Error {
+  override readonly name = 'UnreadablePhotoError';
+}
 
 /**
  * Returns the rows of a `FieldGroup.Section` that change the User's Profile Picture: one picks a
@@ -47,22 +51,22 @@ export function useProfilePictureRows(): ReactNode {
   const save = useMutation(saveProfilePictureMutation);
   const remove = useMutation(removeProfilePictureMutation);
   const destructive = useCSSVariable('--color-destructive');
-  // From the picker's opening to the end of the save. The ref also stops a second press that comes
-  // before the rows are drawn disabled
+  // From the picker's opening to the end of the save
   const [isChanging, setIsChanging] = useState(false);
-  const isChangingNow = useRef(false);
+  // Stops a second press, on either row, that comes before they're drawn disabled
+  const isBusyNow = useRef(false);
   const isBusy = isChanging || save.isPending || remove.isPending;
 
   async function changePicture() {
-    if (isChangingNow.current) {
+    if (isBusyNow.current) {
       return;
     }
-    isChangingNow.current = true;
+    isBusyNow.current = true;
     setIsChanging(true);
     try {
       await pickAndSavePicture();
     } finally {
-      isChangingNow.current = false;
+      isBusyNow.current = false;
       setIsChanging(false);
     }
   }
@@ -101,11 +105,17 @@ export function useProfilePictureRows(): ReactNode {
   }
 
   async function removePicture() {
+    if (isBusyNow.current) {
+      return;
+    }
+    isBusyNow.current = true;
     try {
       await remove.mutateAsync({userId: user.id});
     } catch {
       toast.error(t($ => $.core.errors.somethingWentWrong));
       return;
+    } finally {
+      isBusyNow.current = false;
     }
     toast.success(t($ => $.core.profilePicture.removed));
   }
@@ -153,6 +163,8 @@ export function useProfilePictureRows(): ReactNode {
 async function pickCroppedPhoto(): Promise<CroppedPhoto | null> {
   // Only loaded here, as the TV build doesn't have it. Not with `import()`, which fails in
   // development under react-native-tvos
+  // TODO: load both modules with `import()`, without the `biome-ignore`, once Expo releases a fix for
+  // https://github.com/expo/expo/issues/43627, such as https://github.com/expo/expo/pull/50785
   // biome-ignore lint/style/noCommonJs: see above
   const imagePicker: typeof expoImagePicker = require('expo-image-picker');
   let result: expoImagePicker.ImagePickerResult;
