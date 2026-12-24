@@ -34,10 +34,12 @@ adb=$android_sdk/platform-tools/adb
 
 # The worktree it runs from, rather than the script's own
 worktree=$(git rev-parse --show-toplevel)
+# The script's own repository, whose tools are installed even when the worktree's aren't
+script_repository=$(cd "$(dirname "$0")/../.." && pwd)
 
 # Prints the path of the platform's development build, or fails with the command that makes it
 find_build() {
-  node "$(dirname "$0")/../../apps/mobile/scripts/development-build.mjs" path "$1"
+  node "$worktree/apps/mobile/scripts/development-build.mjs" path "$1"
 }
 
 # Prints the serial of the running Emulator, such as `emulator-5554`, or nothing when it doesn't run
@@ -154,7 +156,8 @@ start_emulator() {
 stop_agent_device() {
   local state=$worktree/tmp/agent-device/$1
   if [[ -d $state ]]; then
-    "$worktree/e2e/node_modules/.bin/agent-device" daemon stop --clean --state-dir "$state" >/dev/null
+    pnpm --silent --dir "$script_repository/e2e" exec \
+      agent-device daemon stop --clean --state-dir "$state" >/dev/null
     rm -rf "$state"
   fi
 }
@@ -172,8 +175,9 @@ delete_emulator() {
   stop_agent_device android
   # Found by its process, as adb doesn't know an Emulator that's still booting
   local process="$android_sdk/emulator/.* -avd $name( |$)"
-  pkill -f "$process" || true
-  # It writes its files until it ends
+  # Killed at once: its files are deleted next, so it has nothing to save, and it may hang
+  pkill -9 -f "$process" || true
+  # Its files can only go once it has ended
   while pgrep -f "$process" >/dev/null; do
     sleep 0.2
   done
