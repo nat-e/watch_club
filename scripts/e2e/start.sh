@@ -44,7 +44,7 @@ DROP DATABASE IF EXISTS :"database" WITH (FORCE);
 CREATE DATABASE :"database";
 SQL
   # Built against the dev database, like the dev server, then run on the tests' database
-  (cd apps/server && cargo build --quiet --features dev-seed --bin seed)
+  (cd apps/server && cargo build --quiet --bin seed)
   DATABASE_URL=$E2E_DATABASE_URL apps/server/target/debug/seed
 
   # The server runs the imports that the seed queues, and the jobs they queue in turn
