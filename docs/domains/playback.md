@@ -1,6 +1,6 @@
 # Playback
 
-Playback says which Media Files a Media can start with, what a Player or a TV plays before and after each one, and streams them in HLS: it makes their playlists from the tracks and Keyframes the [Library](library.md) saved, and ffmpeg makes their segments from the files while someone watches. The [glossary](../glossary.md#playback) has its terms and rules, and [the Player](../playback/player.md) and [Streaming](../playback/streaming.md) describe both for Users and hosts.
+Playback says which Media Files a Media can start with, what a Player or a TV plays before and after each one, and streams them in HLS: it makes their playlists from the tracks and Keyframes the [Library](library.md) saved, and ffmpeg makes their segments from the files while someone watches. ffmpeg also makes the Thumbnails that the seek bars show, ahead of playing. The [glossary](../glossary.md#playback) has its terms and rules, and [the Player](../playback/player.md) and [Streaming](../playback/streaming.md) describe both for Users and hosts.
 
 ## Play a Movie
 
@@ -90,19 +90,19 @@ Every 5 minutes, a job looks for the videos without Thumbnails, and makes them o
 
 ```mermaid
 sequenceDiagram
-  participant Jobs
   participant Server
   participant Database
   participant ffmpeg
   participant Data as Data folder
 
-  Jobs->>Server: makes the missing Thumbnails
-  Server->>Database: lists every video, with the size and time of its file
-  Server->>Data: deletes the folders of no current video, and lists the others
-  loop each video without a folder
-    Server->>ffmpeg: reads the Keyframes of the Default Video Track
-    ffmpeg->>Data: writes sheets of 100 Thumbnails aside
-    Server->>Data: moves them into the video's folder once they're all made
+  loop every 5 minutes, a job
+    Server->>Database: lists every video, with the size and time of its file
+    Server->>Data: deletes the folders of no current video, and lists the others
+    loop each video without a folder
+      Server->>ffmpeg: starts it on the video, to read the Keyframes of its Default Video Track
+      ffmpeg->>Data: writes sheets of 100 Thumbnails aside
+      Server->>Data: moves them into the video's folder once they're all made
+    end
   end
 ```
 

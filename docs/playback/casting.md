@@ -45,4 +45,5 @@ When a TV fails, [its errors are in the server's logs](../observability.md).
 
 - Casting from Safari, Firefox and any browser on an iPhone, where Google Cast doesn't run
 - Casting from the mobile app on a TV
-- AirPlay, and the TV's volume
+- The TV's volume
+- AirPlay in the web Player and with the Remote: only [the Player on an iPhone](player.md#controls) offers it
