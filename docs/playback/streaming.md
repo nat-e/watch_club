@@ -33,6 +33,14 @@ docker run --volume watch_club_cache:/cache …
 
 You can empty the folder while the server is stopped: WatchClub makes what it needs again.
 
+## Thumbnails
+
+WatchClub makes the Thumbnails of the seek bars ahead, for every video in the Library, and keeps them for good. Expect 5 to 15 MB per film.
+
+Making them reads each file once, one at a time and at the lowest priority: about 3.5 minutes for a 2-hour 4K film on a recent computer, longer on a NAS. So the first ones of a large Library can take days.
+
+They go in the `thumbnails` folder of `DATA_DIR`, which the Docker image keeps in `/data`: mount a volume there, or WatchClub makes them all again each time you update it. You don't need to back up that folder.
+
 ## Not supported yet
 
 - Picture subtitles, such as PGS and VobSub, which come from Blu-rays and DVDs

@@ -14,7 +14,7 @@ The first time, an iPhone asks for access to the local network, where it finds T
 
 While something plays on their TV, a bar shows it at the bottom of every page, in the web and the mobile apps, on all the User's devices. It opens the Remote, which has:
 
-- Play and pause, 10-second jumps, and the seek bar
+- Play and pause, 10-second jumps, and the seek bar. While the User drags it, the picture shows the scene there
 - **Up next**: the files that play after this one, as in the Player. The User can jump to any of them
 - **Settings**: the audio, the subtitles and the quality
 - **Stop casting**

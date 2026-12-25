@@ -64,7 +64,7 @@ views {
       }
     include
       watchclub -> filesystem with {
-        title 'reads the Sources\' folders and their Media Files, keeps Profile Pictures, and caches the video it streams'
+        title 'reads the Sources\' folders and their Media Files, keeps Profile Pictures and Thumbnails, and caches the video it streams'
         technology 'file system'
       }
   }
@@ -91,7 +91,7 @@ views {
       }
     include
       watchclub.server -> filesystem with {
-        title 'reads the Sources\' folders and their Media Files, keeps Profile Pictures, and caches the video it streams'
+        title 'reads the Sources\' folders and their Media Files, keeps Profile Pictures and Thumbnails, and caches the video it streams'
         technology 'file system'
       }
   }

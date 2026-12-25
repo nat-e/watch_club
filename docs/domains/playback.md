@@ -83,3 +83,27 @@ sequenceDiagram
   App->>Server: GET …/300.m4s, after a seek
   Server->>ffmpeg: starts a run at 299
 ```
+
+## Make the Thumbnails of every video
+
+Every 5 minutes, a job looks for the videos without Thumbnails, and makes them one video at a time, the newest first. No table keeps track of them: a video has its Thumbnails when the data folder holds its folder, whose name says which version of the file they're from. So a new video, a changed file and a lost folder are the same case, and the job deletes the folders of no current video. An empty folder marks a video that ffmpeg couldn't read, which waits a day. A run stops starting videos after 25 minutes, and the next one goes on.
+
+```mermaid
+sequenceDiagram
+  participant Jobs
+  participant Server
+  participant Database
+  participant ffmpeg
+  participant Data as Data folder
+
+  Jobs->>Server: makes the missing Thumbnails
+  Server->>Database: lists every video, with the size and time of its file
+  Server->>Data: deletes the folders of no current video, and lists the others
+  loop each video without a folder
+    Server->>ffmpeg: reads the Keyframes of the Default Video Track
+    ffmpeg->>Data: writes sheets of 100 Thumbnails aside
+    Server->>Data: moves them into the video's folder once they're all made
+  end
+```
+
+The Player and the Remote ask for a video's Thumbnails once, when it starts: `GET /api/media-files/{id}/thumbnails` gives the URLs of its sheets, which carry a stream token, or null until they're made.

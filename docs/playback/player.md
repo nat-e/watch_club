@@ -36,7 +36,10 @@ What plays next is in the closest version to the file before it, without asking:
 ## Controls
 
 - **On the web**: Back, the titles, play, seek (with 10-second jumps and keyboard shortcuts), the quality, audio and subtitle menus (folded into a Settings menu on narrow screens), mute, fullscreen, and casting to a TV, and previous and next, which name and open the previous or next Part or Episode. Next is disabled when that Episode isn't in the Library.
-- **In the mobile app**: the phone's or the TV's own controls, with their audio and subtitle menus, and casting to a TV from a phone.
+- **On a phone**: the same, but the quality, mute and fullscreen, with the audio and the subtitles in one sheet, and AirPlay on an iPhone. A tap shows or hides them, and they hide after 4 seconds while the video plays.
+- **On a TV's own app**: the system's controls, with its audio and subtitle menus.
+
+Pointing at the seek bar, or dragging along it, shows a small picture of the scene there. The apps on TVs don't have them. WatchClub makes these Thumbnails ahead, one every 5 seconds: a new video gets them within minutes, once those before it are done. Until then, the seek bar only shows the time.
 
 ## Audio
 
