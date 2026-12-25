@@ -318,9 +318,11 @@ fn h264_level(width: i32, height: i32, frame_rate: Option<f64>) -> i32 {
 mod tests {
     use std::{path::PathBuf, time::Duration};
 
+    use jiff::Timestamp;
+
     use super::*;
     use crate::domain::library::{
-        media_files::SavedVideoTrack,
+        media_files::{MediaFileId, SavedVideoTrack, VideoVersion},
         tracks::{Keyframe, TrackId},
     };
 
@@ -337,6 +339,11 @@ mod tests {
     fn video_at(codec: &str, profile: Option<&str>, height: i32, bit_rate: i64) -> SavedVideo {
         let bytes = u64::try_from(bit_rate * 6 / 8).unwrap();
         SavedVideo {
+            version: VideoVersion {
+                media_file_id: MediaFileId::from_bytes([0; 16]),
+                size: 1_000_000,
+                modified_at: Timestamp::UNIX_EPOCH,
+            },
             path: PathBuf::from("/movies/film.mkv"),
             duration: Duration::from_secs(60),
             bit_rate,

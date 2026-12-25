@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT f.source_id, f.path,\n            extract(epoch FROM f.duration)::double precision AS \"duration!\",\n            f.bit_rate AS \"bit_rate!\", f.keyframe_times AS \"keyframe_times!\",\n            f.keyframe_bytes AS \"keyframe_bytes!\", content.id AS \"content_id?: ContentId\",\n            content.original_language\n        FROM media_files f\n        -- The Content of its first Part, as a file holds Parts of one Content\n        LEFT JOIN LATERAL (\n            SELECT c.id, c.original_language\n            FROM media_file_parts fp\n            JOIN media_parts p ON p.id = fp.media_part_id\n            JOIN media m ON m.id = p.media_id\n            JOIN contents c ON c.id = m.content_id\n            WHERE fp.media_file_id = f.id\n            ORDER BY p.number, p.id\n            LIMIT 1\n        ) content ON true\n        WHERE f.id = $1 AND f.duration IS NOT NULL\n        ",
+  "query": "\n        SELECT f.source_id, f.path, f.size, f.modified_at,\n            extract(epoch FROM f.duration)::double precision AS \"duration!\",\n            f.bit_rate AS \"bit_rate!\", f.keyframe_times AS \"keyframe_times!\",\n            f.keyframe_bytes AS \"keyframe_bytes!\", content.id AS \"content_id?: ContentId\",\n            content.original_language\n        FROM media_files f\n        -- The Content of its first Part, as a file holds Parts of one Content\n        LEFT JOIN LATERAL (\n            SELECT c.id, c.original_language\n            FROM media_file_parts fp\n            JOIN media_parts p ON p.id = fp.media_part_id\n            JOIN media m ON m.id = p.media_id\n            JOIN contents c ON c.id = m.content_id\n            WHERE fp.media_file_id = f.id\n            ORDER BY p.number, p.id\n            LIMIT 1\n        ) content ON true\n        WHERE f.id = $1 AND f.duration IS NOT NULL\n        ",
   "describe": {
     "columns": [
       {
@@ -27,12 +27,34 @@
       },
       {
         "ordinal": 2,
+        "name": "size",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "size"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "modified_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "modified_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
         "name": "duration!",
         "type_info": "Float8",
         "origin": "Expression"
       },
       {
-        "ordinal": 3,
+        "ordinal": 5,
         "name": "bit_rate!",
         "type_info": "Int8",
         "origin": {
@@ -43,7 +65,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 6,
         "name": "keyframe_times!",
         "type_info": "Float8Array",
         "origin": {
@@ -54,7 +76,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 7,
         "name": "keyframe_bytes!",
         "type_info": "Int8Array",
         "origin": {
@@ -65,7 +87,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 8,
         "name": "content_id?: ContentId",
         "type_info": "Uuid",
         "origin": {
@@ -76,7 +98,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 9,
         "name": "original_language",
         "type_info": "Text",
         "origin": {
@@ -95,6 +117,8 @@
     "nullable": [
       false,
       false,
+      false,
+      false,
       null,
       true,
       true,
@@ -103,5 +127,5 @@
       true
     ]
   },
-  "hash": "6f748a54f27b8dcad87b8b85d72b9f58ec8b2c27c649dcc347659aabe83912c5"
+  "hash": "1b611eb1e66817d948c68842b731ebb4298088062497de0ffa2905719f5c9916"
 }
