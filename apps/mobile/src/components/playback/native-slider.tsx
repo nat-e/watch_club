@@ -1,19 +1,28 @@
 import {Slider} from '@expo/ui/swift-ui';
+import {disabled} from '@expo/ui/swift-ui/modifiers';
 import {useRef} from 'react';
 import {Host} from '@/components/host';
 
-/** The slider of the TV's position in the video, which `SeekBar` describes to screen readers. */
-export interface SeekSliderProps {
+/** The platform's slider of a position in a video, which `SeekSlider` describes to screen readers. */
+export interface NativeSliderProps {
   positionSeconds: number;
+  /** 0 while the video loads, when the slider doesn't move */
   durationSeconds: number;
+  /** The color of what's left of the video, for the background the slider is on */
+  trackColor: string;
   /** Follows the User's finger */
   onDrag: (positionSeconds: number) => void;
   /** Ends the drag once the User lifts their finger */
   onDragEnd: () => void;
 }
 
-/** SwiftUI's slider. Android has its own file. */
-export function SeekSlider({positionSeconds, durationSeconds, onDrag, onDragEnd}: SeekSliderProps) {
+/** SwiftUI's slider, which has its own track color. Android has its own file. */
+export function NativeSlider({
+  positionSeconds,
+  durationSeconds,
+  onDrag,
+  onDragEnd,
+}: NativeSliderProps) {
   // SwiftUI can send the last value after the end of the drag, which would start another one
   const isDragging = useRef(false);
 
@@ -22,7 +31,9 @@ export function SeekSlider({positionSeconds, durationSeconds, onDrag, onDragEnd}
       <Slider
         value={positionSeconds}
         min={0}
-        max={durationSeconds}
+        // SwiftUI stops the app on an empty range
+        max={Math.max(durationSeconds, 1)}
+        modifiers={[disabled(durationSeconds === 0)]}
         onValueChange={seconds => {
           if (isDragging.current) {
             onDrag(seconds);
