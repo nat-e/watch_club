@@ -1,5 +1,6 @@
 import {Button} from '@expo/ui';
 import {
+  type PlaybackMove,
   type ReadyStream,
   usePlayerPlayback,
   useStreamPlayback,
@@ -10,21 +11,18 @@ import {Redirect, router} from 'expo-router';
 import {useVideoPlayer, type VideoPlayer, type VideoPlayerStatus, VideoView} from 'expo-video';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {ActivityIndicator, AppState, Text, View} from 'react-native';
+import {ActivityIndicator, AppState, Platform, Text, View} from 'react-native';
 import {toast} from 'sonner-native';
 import {Host} from '@/components/host';
 import {StatusScreen} from '@/components/layouts/status-screen';
-import {CastButton} from '@/components/playback-sessions/cast-button';
+import {PlayerControls, PlayerCover} from '@/components/playback/player-controls';
 import {NATIVE_CAST_SENDER} from '@/components/playback-sessions/cast-sender';
 import {useAnnouncement} from '@/components/text';
 
-/** The time the Cast button stays after a touch, about as long as the phone's own controls */
-const CONTROLS_TIMEOUT_MS = 4000;
-
 /**
- * The Player, where a User watches a Media File from where they stopped: the video with the phone's or
- * the TV's own controls, which hold its audio and subtitle menus. When an error stops it, it
- * reloads the stream once from where it stopped, then shows the error. Once the User plays in
+ * The Player, where a User watches a Media File from where they stopped: the video under our
+ * own controls on a phone, and the system's on a TV. When an error stops it, it reloads the stream
+ * once from where it stopped, then shows the error. Once the User plays in
  * another Player, it stops and says so. It opens the Remote once they cast to a TV, or when they're
  * already on one.
  */
@@ -51,6 +49,11 @@ export function Player({
       <Stream
         key={playback.stream.url}
         stream={playback.stream}
+        title={playback.title}
+        subtitle={playback.subtitle}
+        previous={playback.previous}
+        next={playback.next}
+        onClose={onClose}
         onEnded={playback.handleMediaFileEnded}
       />
     );
@@ -66,13 +69,13 @@ export function Player({
   }
 
   return (
-    <View className="flex-1 items-center justify-center bg-black px-group">
+    <PlayerCover onClose={onClose}>
       {playback.status === 'failed' ? (
         <Text className="text-center text-sm text-white/70">{playback.message}</Text>
       ) : (
         <ActivityIndicator color="white" accessibilityLabel={t($ => $.core.contents.loading)} />
       )}
-    </View>
+    </PlayerCover>
   );
 }
 
@@ -101,7 +104,23 @@ function PlayingElsewhere() {
  * The video itself, which expo-video plays from the Media File's master playlist, and which saves
  * how far the User is, and casts to a TV.
  */
-function Stream({stream, onEnded}: {stream: ReadyStream; onEnded: () => void}) {
+function Stream({
+  stream,
+  title,
+  subtitle,
+  previous,
+  next,
+  onClose,
+  onEnded,
+}: {
+  stream: ReadyStream;
+  title: string;
+  subtitle: string | null;
+  previous?: PlaybackMove;
+  next?: PlaybackMove;
+  onClose: () => void;
+  onEnded: () => void;
+}) {
   const {
     reloadCount,
     startAt,
@@ -111,6 +130,8 @@ function Stream({stream, onEnded}: {stream: ReadyStream; onEnded: () => void}) {
     savePosition,
     handleError,
   } = useStreamPlayback(stream);
+  // The position the controls show, every second
+  const [positionSeconds, setPositionSeconds] = useState(startAt);
 
   const player = useVideoPlayer(stream.url, video => {
     // Says where the video is every second, which it only does when asked for an interval
@@ -159,6 +180,7 @@ function Stream({stream, onEnded}: {stream: ReadyStream; onEnded: () => void}) {
     // Until a load starts, the video isn't where the User stopped, which this would lose
     if (startedReload.current === reloadCount) {
       handleTimeUpdate(currentTime);
+      setPositionSeconds(currentTime);
     }
   });
 
@@ -200,32 +222,55 @@ function Stream({stream, onEnded}: {stream: ReadyStream; onEnded: () => void}) {
       toast.error(message);
     },
   );
-  const {isRecentlyTouched, handleTouch} = useRecentTouch();
+
+  if (errorMessage !== null && !Platform.isTV) {
+    return (
+      <PlayerCover title={title} subtitle={subtitle} onClose={onClose}>
+        <Text accessibilityRole="alert" className="text-center text-sm text-white/70">
+          {errorMessage}
+        </Text>
+      </PlayerCover>
+    );
+  }
 
   return (
-    <View className="flex-1 bg-black" onTouchStart={handleTouch}>
+    <View className="flex-1 bg-black">
       <VideoView
         player={player}
         style={{flex: 1}}
-        nativeControls={casting.connecting === null}
+        // Those of a TV work with its remote, but the phone's can't show Thumbnails
+        nativeControls={Platform.isTV}
         allowsPictureInPicture={false}
         contentFit="contain"
       />
-      {errorMessage !== null ? (
+      {errorMessage !== null && (
         <Text className="absolute inset-x-0 bottom-24 px-group text-center text-sm text-white">
           {errorMessage}
         </Text>
-      ) : null}
+      )}
       {casting.connecting !== null ? (
         <CastConnecting label={casting.connecting.label} onCancel={casting.connecting.cancel} />
-      ) : casting.cast !== null ? (
-        // Under the iPhone's own controls of the corner, where Android has none
-        <CastButton
-          isShown={isRecentlyTouched}
-          onPress={casting.cast}
-          className="absolute top-14 right-2"
-        />
-      ) : null}
+      ) : (
+        !Platform.isTV && (
+          <PlayerControls
+            player={player}
+            mediaFileId={stream.mediaFileId}
+            title={title}
+            subtitle={subtitle}
+            previous={previous}
+            next={next}
+            positionSeconds={positionSeconds}
+            onSeek={seconds => {
+              player.currentTime = seconds;
+              // At once, as the video only says so once it plays from there
+              handleTimeUpdate(seconds);
+              setPositionSeconds(seconds);
+            }}
+            onCast={casting.cast}
+            onClose={onClose}
+          />
+        )
+      )}
     </View>
   );
 }
@@ -244,33 +289,6 @@ function CastConnecting({label, onCancel}: {label: string; onCancel: () => void}
       </Host>
     </View>
   );
-}
-
-/**
- * Returns whether the User touched the Player, or opened it, a moment ago, and the handler of its
- * touches. The Cast button shows then, as expo-video doesn't tell when the phone's controls do.
- */
-function useRecentTouch(): {isRecentlyTouched: boolean; handleTouch: () => void} {
-  const [touchedAt, setTouchedAt] = useState<number | null>(() => Date.now());
-
-  useEffect(() => {
-    if (touchedAt === null) {
-      return;
-    }
-    const timeout = setTimeout(() => {
-      setTouchedAt(null);
-    }, CONTROLS_TIMEOUT_MS);
-    return () => {
-      clearTimeout(timeout);
-    };
-  }, [touchedAt]);
-
-  return {
-    isRecentlyTouched: touchedAt !== null,
-    handleTouch: () => {
-      setTouchedAt(Date.now());
-    },
-  };
 }
 
 /** Returns the video for casting to control it, and to read what it shows. */
