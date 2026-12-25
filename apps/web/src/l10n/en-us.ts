@@ -139,9 +139,6 @@ export default {
     usernameTooLong: 'Username cannot be longer than {{max}} characters',
     usernameTooShort: 'Username must be at least {{min}} characters',
   },
-  player: {
-    playTarget: 'Play {{name}}',
-  },
   playlists: {
     backToPlaylists: 'Back to Playlists',
     save: 'Save',

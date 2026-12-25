@@ -29,6 +29,7 @@
     "./library/media-files": "./src/library/media-files.ts",
     "./playback/player": "./src/playback/player.ts",
     "./playback/qualities": "./src/playback/qualities.ts",
+    "./playback/thumbnails": "./src/playback/thumbnails.ts",
     "./playback/titles": "./src/playback/titles.ts",
     "./playback/versions": "./src/playback/versions.ts",
     "./playback-sessions/cast-app": "./src/playback-sessions/cast-app.ts",

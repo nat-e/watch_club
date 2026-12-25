@@ -3,7 +3,7 @@
  * draw it and leave the rules here.
  */
 import {useQueryClient} from '@tanstack/react-query';
-import {client, type NeighboringFile, type Playback} from '@watchclub/api';
+import type {NeighboringFile, Playback} from '@watchclub/api';
 import {useCallback, useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {episodesCode} from '../contents/episode-code';
@@ -11,16 +11,8 @@ import {reloadPlaybackSession, usePlayMediaFile} from '../playback-sessions/play
 import {createPositionReporter} from '../watch-progress/position-reporter';
 import {reloadWatchProgress} from '../watch-progress/watch-progress';
 import {playFailureMessage} from './play-failure';
+import {absoluteStreamUrl} from './stream-url';
 import {mediaSubtitle, partNames} from './titles';
-
-/**
- * Returns the URL a player streams the Media File from: the API's, as the mobile app's player
- * only takes whole URLs, where the web app's reads the server's own path.
- */
-function absoluteStreamUrl(path: string): string {
-  const instanceUrl = client.getConfig().baseUrl;
-  return instanceUrl === undefined ? path : new URL(path, instanceUrl).toString();
-}
 
 /** The moves the Player leaves to the app, which knows its screens. */
 export interface PlayerNavigation {

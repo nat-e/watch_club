@@ -21,7 +21,7 @@ export function PlayOrPauseButton({remote, isLarge}: {remote: Remote; isLarge: b
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={isPaused ? t($ => $.core.remote.play) : t($ => $.core.remote.pause)}
+      accessibilityLabel={isPaused ? t($ => $.core.player.play) : t($ => $.core.player.pause)}
       onPress={playOrPause}
       className={`items-center justify-center rounded-full border border-transparent focus:border-ring ${
         isLarge
@@ -53,8 +53,8 @@ export function SkipButton({remote, direction}: {remote: Remote; direction: 'bac
       accessibilityRole="button"
       accessibilityLabel={
         isBack
-          ? t($ => $.core.remote.backSeconds, {seconds: SKIP_SECONDS})
-          : t($ => $.core.remote.forwardSeconds, {seconds: SKIP_SECONDS})
+          ? t($ => $.core.player.backSeconds, {seconds: SKIP_SECONDS})
+          : t($ => $.core.player.forwardSeconds, {seconds: SKIP_SECONDS})
       }
       onPress={() => {
         remote.skip(isBack ? -SKIP_SECONDS : SKIP_SECONDS);
@@ -99,7 +99,7 @@ export function SeekBar({remote}: {remote: Remote}) {
       <View
         accessible
         accessibilityRole="adjustable"
-        accessibilityLabel={t($ => $.core.remote.seek)}
+        accessibilityLabel={t($ => $.core.player.seek)}
         accessibilityValue={{text: clock}}
         accessibilityActions={[{name: 'decrement'}, {name: 'increment'}]}
         onAccessibilityAction={({nativeEvent}) => {

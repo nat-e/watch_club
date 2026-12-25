@@ -202,6 +202,7 @@ function Stream({
                 <videojs.Hotkey keys="ArrowRight" action="seekStep" value={10} target="document" />
 
                 <PlayerControls
+                  mediaFileId={stream.mediaFileId}
                   title={title}
                   subtitle={subtitle}
                   previous={previous}
@@ -364,6 +365,7 @@ function useStreamQualities(adapter: HlsJsAdapter | null): ReadonlyMap<string, s
 
 /** The Phoenix-style auto-hiding controls overlay: top header, center transport row, and footer. */
 function PlayerControls({
+  mediaFileId,
   title,
   subtitle,
   previous,
@@ -372,6 +374,7 @@ function PlayerControls({
   onCast,
   onClose,
 }: {
+  mediaFileId: string;
   title: string;
   subtitle: string | null;
   previous?: PlaybackMove;
@@ -427,7 +430,7 @@ function PlayerControls({
           data-interactive=""
           className="flex h-24 flex-col gap-related px-group group-data-visible/controls:pointer-events-auto"
         >
-          <SeekBar />
+          <SeekBar mediaFileId={mediaFileId} />
 
           <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-related">
             {previous !== undefined ? (
@@ -471,7 +474,7 @@ function MoveButton({
   icon: ReactNode;
   className: string;
 }) {
-  const {t} = useTranslation('web');
+  const {t} = useTranslation('core');
   const messageId = useId();
   const {name, play, missingEpisodeMessage} = move;
 
@@ -487,7 +490,7 @@ function MoveButton({
         onClick={() => {
           play?.();
         }}
-        aria-label={t($ => $.web.player.playTarget, {name})}
+        aria-label={t($ => $.core.player.playTarget, {name})}
         aria-describedby={missingEpisodeMessage === null ? undefined : messageId}
         className="min-w-0 max-w-full"
       >
