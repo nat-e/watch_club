@@ -18,7 +18,7 @@ ARG OTP_VERSION=29.1.2
 # renovate: datasource=docker depName=debian versioning=regex:^trixie-(?<patch>\d{8})-slim$
 ARG DEBIAN_VERSION=trixie-20261020-slim
 # renovate: datasource=docker depName=jdxcode/mise
-ARG MISE_VERSION=2026.11.7
+ARG MISE_VERSION=2026.12.11
 
 ARG BUILDER_IMAGE="docker.io/hexpm/elixir:${ELIXIR_VERSION}-erlang-${OTP_VERSION}-debian-${DEBIAN_VERSION}"
 ARG RUNNER_IMAGE="docker.io/debian:${DEBIAN_VERSION}"

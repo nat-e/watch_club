@@ -6,6 +6,6 @@
 		"sortablejs": "^1.15.7"
 	},
 	"devDependencies": {
-		"@mattiasbuelens/chromecast-emulator": "^0.2.0"
+		"@mattiasbuelens/chromecast-emulator": "^0.3.0"
 	}
 }
