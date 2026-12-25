@@ -126,7 +126,7 @@ async fn mixes_the_three_kinds_the_newest_first_whatever_the_replies(db: PgPool)
                 "kind": "shared_playlist",
                 "id": playlist_id,
                 "name": "Weekend",
-                "owner": { "id": remy.id, "username": "remy" },
+                "owner": { "id": remy.id, "username": "remy", "profile_picture_id": null },
                 "poster": poster,
                 "content_counts": [{ "content_type": "movie", "count": 1 }],
             },
@@ -145,7 +145,7 @@ async fn mixes_the_three_kinds_the_newest_first_whatever_the_replies(db: PgPool)
                 "conversation_id": conversation_id,
                 "title": "Adélie",
                 "poster": poster,
-                "recommended_by": { "id": remy.id, "username": "remy" },
+                "recommended_by": { "id": remy.id, "username": "remy", "profile_picture_id": null },
                 "text": "Watch it!",
             },
         ])

@@ -1,7 +1,13 @@
 /**
  * The current User, who's signed in, as both apps read and change it.
  */
-import {hashKey, type QueryClient, queryOptions, useSuspenseQuery} from '@tanstack/react-query';
+import {
+  hashKey,
+  type Query,
+  type QueryClient,
+  queryOptions,
+  useSuspenseQuery,
+} from '@tanstack/react-query';
 import {type CurrentUser, getCurrentUser, getCurrentUserQueryKey, hasCode} from '@watchclub/api';
 
 /**
@@ -55,6 +61,19 @@ export async function updateCurrentUser(
   queryClient.setQueryData(currentUserQuery.queryKey, current =>
     current?.id === user.id ? user : current,
   );
+}
+
+/**
+ * Marks every answer but the current User as old, so that the screens ask the API again. For a change
+ * to the User that shows in many answers, such as their Locale.
+ */
+export async function invalidateOtherQueries(queryClient: QueryClient): Promise<void> {
+  const currentUserHash = hashKey(currentUserQuery.queryKey);
+  const others = {predicate: (query: Query) => query.queryHash !== currentUserHash};
+  // The screens' queries are cancelled first, as one whose first answer is on its way would keep it.
+  // A page that is loading keeps its answer, rather than failing to open
+  await queryClient.cancelQueries({...others, type: 'active'});
+  void queryClient.invalidateQueries(others);
 }
 
 /** Makes nobody the current User, and forgets everything the API told the last one. */

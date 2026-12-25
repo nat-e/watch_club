@@ -10,15 +10,15 @@ function Avatar({
   size = "default",
   ...props
 }: AvatarPrimitive.Root.Props & {
-  size?: "default" | "sm" | "lg"
+  size?: "default" | "sm" | "lg" | "xl"
 }) {
   return (
     <AvatarPrimitive.Root
       data-slot="avatar"
       data-size={size}
       className={cn(
-        // The Phoenix app's sizes: sm, md, which is the default, and lg
-        "group/avatar relative flex size-7 shrink-0 overflow-hidden rounded-full font-semibold select-none data-[size=lg]:size-10 data-[size=sm]:size-5",
+        // The Phoenix app's sizes: sm, md, which is the default, lg and xl
+        "group/avatar relative flex size-7 shrink-0 overflow-hidden rounded-full font-semibold select-none data-[size=lg]:size-10 data-[size=sm]:size-5 data-[size=xl]:size-20",
         className
       )}
       {...props}
@@ -39,7 +39,7 @@ function AvatarImage({ className, ...props }: AvatarPrimitive.Image.Props) {
   )
 }
 
-/** The initial of a User without a picture, on their color, which their ID picks. */
+/** The initial of a User whose picture doesn't show, on their color, which their ID picks. */
 function AvatarFallback({
   className,
   userId,
@@ -49,7 +49,7 @@ function AvatarFallback({
     <AvatarPrimitive.Fallback
       data-slot="avatar-fallback"
       className={cn(
-        "flex size-full items-center justify-center rounded-full text-base leading-none text-white group-data-[size=lg]/avatar:text-lg group-data-[size=sm]/avatar:text-sm",
+        "flex size-full items-center justify-center rounded-full text-base leading-none text-white group-data-[size=lg]/avatar:text-lg group-data-[size=sm]/avatar:text-sm group-data-[size=xl]/avatar:text-3xl",
         avatarColor(userId),
         className
       )}

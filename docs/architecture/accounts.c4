@@ -2,9 +2,13 @@
 model {
   extend watchclub.server.domains {
     accounts = component 'Accounts' {
-      description 'Users, sessions and Invitations'
+      description 'Users, their Profile Pictures, sessions and Invitations'
       link ../../apps/server/src/domain/accounts.rs 'Server code'
       link ../../packages/core/src/accounts 'Apps code'
     }
+  }
+
+  watchclub.server.domains.accounts -> filesystem 'keeps Profile Pictures in the data folder' {
+    technology 'file system'
   }
 }

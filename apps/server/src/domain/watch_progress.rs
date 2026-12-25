@@ -374,7 +374,7 @@ pub async fn list_watchers(db: &Pool, content_id: ContentId) -> anyhow::Result<V
                 AND (w.is_watched OR w.position * 100 >= w.duration * $2::integer)
             GROUP BY w.user_id
         )
-        SELECT u.id, u.username, w.last_watched_at AS "last_watched_at!",
+        SELECT u.id, u.username, u.profile_picture_id, w.last_watched_at AS "last_watched_at!",
             c.content_id IS NOT NULL AS "is_watched!"
         FROM watchers w
         JOIN users u ON u.id = w.user_id
@@ -393,6 +393,7 @@ pub async fn list_watchers(db: &Pool, content_id: ContentId) -> anyhow::Result<V
         user: UserSummary {
             id: row.id,
             username: row.username,
+            profile_picture_id: row.profile_picture_id,
         },
         is_watched: row.is_watched,
         last_watched_at: row.last_watched_at.to_jiff(),

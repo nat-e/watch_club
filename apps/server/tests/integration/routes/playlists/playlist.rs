@@ -35,7 +35,7 @@ async fn creates_lists_renames_and_deletes_a_playlist(db: PgPool) {
                 "id": id,
                 "name": "Weekend",
                 "is_to_watch": false,
-                "owner": { "id": ada.id, "username": "ada" },
+                "owner": { "id": ada.id, "username": "ada", "profile_picture_id": null },
                 "shared_with": [],
                 "poster": null,
                 "content_counts": [],

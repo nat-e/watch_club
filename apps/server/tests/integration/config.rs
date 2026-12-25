@@ -1,6 +1,8 @@
 //! Tests the settings by starting the server's binary with chosen environment variables, as tests
 //! can't change their own process's variables without `unsafe`.
 
+use std::fs;
+
 use crate::support::{UNREACHABLE_DATABASE_URL, server_startup_error};
 
 #[test]
@@ -35,7 +37,7 @@ const REQUIRED: [(&str, &str); 4] = [
 ];
 
 /// Returns what the server printed when it failed to start with the required settings and these.
-fn startup_error_with(vars: &[(&'static str, &'static str)]) -> String {
+fn startup_error_with(vars: &[(&str, &str)]) -> String {
     server_startup_error(&[&REQUIRED[..], vars].concat())
 }
 
@@ -136,6 +138,34 @@ fn fails_when_a_sentry_dsn_is_invalid() {
 
     assert!(
         errors.contains("SENTRY_WEB_DSN isn't a Sentry DSN"),
+        "{errors}"
+    );
+}
+
+#[test]
+fn keeps_profile_pictures_in_the_data_folder() {
+    let data_folder = tempfile::tempdir().unwrap();
+    let data_folder = data_folder.path().join("data");
+
+    let errors = startup_error_with(&[("DATA_DIR", data_folder.to_str().unwrap())]);
+
+    assert!(
+        errors.contains("failed to connect to the database"),
+        "{errors}"
+    );
+    assert!(data_folder.join("profile_pictures").is_dir());
+}
+
+#[test]
+fn fails_when_it_cannot_write_in_the_data_folder() {
+    let folder = tempfile::tempdir().unwrap();
+    let not_a_folder = folder.path().join("data");
+    fs::write(&not_a_folder, []).unwrap();
+
+    let errors = startup_error_with(&[("DATA_DIR", not_a_folder.to_str().unwrap())]);
+
+    assert!(
+        errors.contains("failed to open the data folder"),
         "{errors}"
     );
 }

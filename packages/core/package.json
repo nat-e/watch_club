@@ -8,6 +8,7 @@
     "./accounts/current-user": "./src/accounts/current-user.ts",
     "./accounts/invitations": "./src/accounts/invitations.ts",
     "./accounts/passwords": "./src/accounts/passwords.ts",
+    "./accounts/profile-pictures": "./src/accounts/profile-pictures.ts",
     "./accounts/sign-in": "./src/accounts/sign-in.ts",
     "./accounts/users": "./src/accounts/users.ts",
     "./changes": "./src/changes.ts",

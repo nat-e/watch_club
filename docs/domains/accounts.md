@@ -1,6 +1,6 @@
 # Accounts
 
-Accounts handles the Users: how the Instance Administrator sets up the Instance, how new people join with an Invitation, and how Users sign in and keep their password and User Preferences. The [glossary](../glossary.md#accounts) has its terms and rules.
+Accounts handles the Users: how the Instance Administrator sets up the Instance, how new people join with an Invitation, and how Users sign in and keep their password, Profile Picture and User Preferences. The [glossary](../glossary.md#accounts) has its terms and rules.
 
 ## Set up WatchClub
 
@@ -90,6 +90,29 @@ sequenceDiagram
   Server->>Database: checks the current password
   Server->>Database: saves the new password, signs the User out on their other devices, and cancels their Password Reset Link
   Server-->>Web: changed, or the current password is wrong, or the new one breaks the rules
+```
+
+## Change a Profile Picture
+
+A User picks a picture and crops it to a square, in Settings on the web app or in You on the mobile app. The server makes it a small JPEG in the data folder. Each picture has a new ID, so the apps can keep it for good: the ID comes with the User wherever they show.
+
+```mermaid
+sequenceDiagram
+  actor User
+  participant App as Web or mobile app
+  participant Server
+  participant Data as Data folder
+  participant Database
+
+  User->>App: picks a picture, and crops it
+  App->>Server: PUT /api/me/profile-picture
+  Server->>Data: writes the picture as a small JPEG, unless it can't read it
+  Server->>Database: saves the picture's ID, in place of the last one
+  Server->>Data: deletes the last picture
+  Server-->>App: the User, with the picture's ID
+  App->>Server: GET /api/profile-pictures/{profile_picture_id}
+  Server->>Data: reads the picture
+  Server-->>App: the picture, which the app keeps
 ```
 
 ## Reset a forgotten password

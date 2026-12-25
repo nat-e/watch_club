@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT u.id, u.username, a.access AS \"access?\"\n        FROM users u\n        LEFT JOIN playlist_accesses a ON a.playlist_id = $1 AND a.user_id = u.id\n        WHERE u.id <> $2\n        ORDER BY a.access IS NULL, u.username\n        ",
+  "query": "\n        SELECT u.id, u.username, u.profile_picture_id, a.access AS \"access?\"\n        FROM users u\n        LEFT JOIN playlist_accesses a ON a.playlist_id = $1 AND a.user_id = u.id\n        WHERE u.id <> $2\n        ORDER BY a.access IS NULL, u.username\n        ",
   "describe": {
     "columns": [
       {
@@ -27,6 +27,17 @@
       },
       {
         "ordinal": 2,
+        "name": "profile_picture_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "profile_picture_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
         "name": "access?",
         "type_info": {
           "Custom": {
@@ -56,8 +67,9 @@
     "nullable": [
       false,
       false,
+      true,
       false
     ]
   },
-  "hash": "5c08d8af41b542333d6a2506a7d16a2ca3748af9fa9c570530b5fd5a1629c835"
+  "hash": "43a2f9f577e56c23e6f3e3acb4f06aedcd12672274f439d421572fe9af049b6e"
 }

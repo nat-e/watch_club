@@ -319,7 +319,7 @@ pub async fn list_for_user(
         )
         SELECT v.id AS "id!: PlaylistId", v.name, v.is_to_watch AS "is_to_watch!",
             v.is_shared_unseen AS "is_shared_unseen!", owner.id AS owner_id,
-            owner.username AS owner_username,
+            owner.username AS owner_username, owner.profile_picture_id AS owner_picture_id,
             shares.list AS "shared_with!: Json<Vec<PlaylistShare>>",
             counts.list AS "content_counts!: Json<Vec<ContentTypeCount>>",
             latest.poster AS "poster?: Json<Image>"
@@ -328,7 +328,9 @@ pub async fn list_for_user(
         CROSS JOIN LATERAL (
             SELECT coalesce(
                 json_agg(json_build_object(
-                    'user', json_build_object('id', u.id, 'username', u.username),
+                    'user', json_build_object(
+                        'id', u.id, 'username', u.username, 'profile_picture_id', u.profile_picture_id
+                    ),
                     'access', a.access
                 ) ORDER BY u.username),
                 '[]'
@@ -383,6 +385,7 @@ pub async fn list_for_user(
             owner: UserSummary {
                 id: row.owner_id,
                 username: row.owner_username,
+                profile_picture_id: row.owner_picture_id,
             },
             shared_with: row.shared_with.0,
             poster: row.poster.map(|Json(poster)| poster),
@@ -417,7 +420,8 @@ pub async fn latest_shared_playlists(
             ORDER BY inserted_at DESC, playlist_id
             LIMIT $3
         )
-        SELECT p.id, p.name, owner.id AS owner_id, owner.username AS owner_username, s.shared_at,
+        SELECT p.id, p.name, owner.id AS owner_id, owner.username AS owner_username,
+            owner.profile_picture_id AS owner_picture_id, s.shared_at,
             counts.list AS "content_counts!: Json<Vec<ContentTypeCount>>",
             latest.poster AS "poster?: Json<Image>"
         FROM last_shared s
@@ -464,6 +468,7 @@ pub async fn latest_shared_playlists(
             owner: UserSummary {
                 id: row.owner_id,
                 username: row.owner_username,
+                profile_picture_id: row.owner_picture_id,
             },
             poster: row.poster.map(|Json(poster)| poster),
             content_counts: row.content_counts.0,
@@ -581,7 +586,7 @@ pub async fn list_items(
         r#"
         SELECT i.id, i.inserted_at, c.id AS content_id, c.content_type, c.main_external_id,
             l.title, l.poster, c.release_date, i.added_by_id,
-            u.username AS "added_by_username?"
+            u.username AS "added_by_username?", u.profile_picture_id AS "added_by_picture_id?"
         FROM playlist_items i
         JOIN contents c ON c.id = i.content_id
         JOIN content_localizations l ON l.content_id = c.id AND l.locale = $3
@@ -620,7 +625,11 @@ pub async fn list_items(
                 added_by: row
                     .added_by_id
                     .zip(row.added_by_username)
-                    .map(|(id, username)| UserSummary { id, username }),
+                    .map(|(id, username)| UserSummary {
+                        id,
+                        username,
+                        profile_picture_id: row.added_by_picture_id,
+                    }),
                 added_at: row.inserted_at.to_jiff(),
             })
         })
@@ -803,7 +812,7 @@ pub async fn list_access(
 
     let rows = sqlx::query!(
         r#"
-        SELECT u.id, u.username, a.access AS "access?"
+        SELECT u.id, u.username, u.profile_picture_id, a.access AS "access?"
         FROM users u
         LEFT JOIN playlist_accesses a ON a.playlist_id = $1 AND a.user_id = u.id
         WHERE u.id <> $2
@@ -823,6 +832,7 @@ pub async fn list_access(
             user: UserSummary {
                 id: row.id,
                 username: row.username,
+                profile_picture_id: row.profile_picture_id,
             },
             access: row.access,
         })

@@ -14,8 +14,12 @@ use tokio::{
 use tokio_util::sync::CancellationToken;
 use tracing::Level;
 use watch_club::{
-    AppContext, api_client::HttpClient, config::Config, db, domain::playback::Streams, jobs,
-    observability,
+    AppContext,
+    api_client::HttpClient,
+    config::Config,
+    db,
+    domain::{accounts::profile_pictures::ProfilePictureFiles, playback::Streams},
+    jobs, observability,
 };
 
 fn main() -> anyhow::Result<()> {
@@ -29,6 +33,10 @@ fn main() -> anyhow::Result<()> {
 
 /// Serves the app and runs its jobs until Ctrl-C or `docker stop`.
 async fn serve(config: Config) -> anyhow::Result<()> {
+    ProfilePictureFiles::in_data_folder(&config.data_dir)
+        .prepare()
+        .await
+        .context("failed to open the data folder")?;
     let db = db::connect(config.database_url.expose_secret())
         .await
         .context("failed to connect to the database")?;

@@ -11,8 +11,8 @@ import {EllipsisVerticalIcon, KeyRoundIcon, ShieldIcon, Trash2Icon} from 'lucide
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
+import {UserAvatar} from '@/components/accounts/user-avatar';
 import {DeleteDialog} from '@/components/delete-dialog';
-import {Avatar, AvatarFallback} from '@/components/ui/avatar';
 import {Badge} from '@/components/ui/badge';
 import {Button} from '@/components/ui/button';
 import {
@@ -65,8 +65,6 @@ function UserRow({user}: {user: User}) {
   const [isDeleting, setIsDeleting] = useState(false);
   const createPasswordResetLink = useMutation(createPasswordResetLinkMutation);
   const deleteUser = useMutation(deleteUserMutation);
-  // Usernames are lowercase ASCII, so their first character is a letter or digit
-  const initial = user.username.slice(0, 1).toUpperCase();
 
   async function copyPasswordResetLink() {
     // Copied once the API creates it, without waiting for it first: see `useCopyLink`
@@ -90,9 +88,7 @@ function UserRow({user}: {user: User}) {
     <TableRow>
       <TableCell className="max-w-0">
         <div className="flex items-center gap-3">
-          <Avatar>
-            <AvatarFallback userId={user.id}>{initial}</AvatarFallback>
-          </Avatar>
+          <UserAvatar user={user} />
           <div className="flex min-w-0 flex-col gap-1">
             <span className="truncate font-semibold">{user.username}</span>
             {user.is_instance_administrator && (

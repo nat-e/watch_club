@@ -2,8 +2,18 @@ import type {Conversation, Message, UserSummary} from '@watchclub/api';
 import {describe, expect, it} from 'vitest';
 import {formatClockOrDay, layOutThread} from '../../src/conversations/thread';
 
-const ADA: UserSummary = {id: '01a1f51d-0000-7000-8000-00000000000a', username: 'ada'};
-const REMY: UserSummary = {id: '01a1f51d-0000-7000-8000-00000000000b', username: 'remy'};
+// biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+const ADA: UserSummary = {
+  id: '01a1f51d-0000-7000-8000-00000000000a',
+  username: 'ada',
+  profile_picture_id: null,
+};
+const REMY: UserSummary = {
+  id: '01a1f51d-0000-7000-8000-00000000000b',
+  username: 'remy',
+  profile_picture_id: null,
+};
+// biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
 
 /** Returns a Message by the author, posted at the moment, such as `2026-12-08T10:00:00Z`. */
 function message(

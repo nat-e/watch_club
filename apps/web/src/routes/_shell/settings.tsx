@@ -14,19 +14,21 @@ import {useInstanceName} from '@watchclub/core/instance';
 import {LOCALES, useLocaleNames} from '@watchclub/core/l10n';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
+import {ProfilePictureSection} from '@/components/accounts/profile-picture-section';
 import {useAppForm} from '@/components/forms/form';
 import {MultiSelectField} from '@/components/forms/multi-select-field';
 import {SelectField} from '@/components/forms/select-field';
 import {Page} from '@/components/layouts/page';
 import {SettingsSection} from '@/components/layouts/settings-section';
 
-/** Settings, where Users choose their User Preferences and change their password. */
+/** Settings, where Users change their Profile Picture, User Preferences and password. */
 export const Route = createFileRoute('/_shell/settings')({component: Settings});
 
 function Settings() {
   const {t} = useTranslation('core');
   return (
     <Page title={t($ => $.core.settings.title)}>
+      <ProfilePictureSection />
       <p className="max-w-readable leading-7 text-muted-foreground">
         {t($ => $.core.settings.description)}
       </p>

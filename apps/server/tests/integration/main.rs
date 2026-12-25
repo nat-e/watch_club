@@ -13,6 +13,7 @@ mod domain {
         mod instance_name;
         mod invitations;
         mod preferences;
+        mod profile_pictures;
         mod sessions;
         mod users;
     }
@@ -72,6 +73,7 @@ mod routes {
     mod me {
         mod change_password;
         mod get;
+        mod profile_picture;
         mod update_preferences;
     }
     mod media_files {
@@ -101,6 +103,10 @@ mod routes {
         mod access;
         mod items;
         mod playlist;
+    }
+    mod profile_pictures {
+        mod get;
+        mod shown_with_users;
     }
     mod requests {
         mod list;

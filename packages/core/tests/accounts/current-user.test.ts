@@ -12,6 +12,7 @@ import {createQueryClient} from '../../src/query-client';
 // biome-ignore-start lint/style/useNamingConvention: the API uses snake_case field names
 const ALICE: CurrentUser = {
   id: '0190c0de-0000-7000-8000-000000000001',
+  profile_picture_id: null,
   is_instance_administrator: false,
   preferences: {
     locale: 'en-US',

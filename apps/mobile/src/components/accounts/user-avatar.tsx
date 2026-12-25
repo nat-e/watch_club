@@ -1,8 +1,11 @@
 import type {UserSummary} from '@watchclub/api';
 import {avatarColor} from '@watchclub/core/accounts/avatars';
+import {profilePicturePath} from '@watchclub/core/accounts/profile-pictures';
+import {Image} from 'expo-image';
 import {SymbolView} from 'expo-symbols';
-import {Text, View} from 'react-native';
+import {StyleSheet, Text, View} from 'react-native';
 import {useCSSVariable} from 'uniwind';
+import {useSession} from '@/session';
 
 /** The classes of an avatar and of its initial, and the size of a deleted User's symbol, by size. */
 const SIZES = {
@@ -12,8 +15,9 @@ const SIZES = {
 };
 
 /**
- * A User's avatar: their initial in white on their own color, or a blank one once they're deleted.
- * Screen readers skip it: the text beside it names them.
+ * A User's avatar: their Profile Picture, or their initial in white on their own color without one
+ * and until it loads. It's blank once they're deleted. Screen readers skip it: the text beside it
+ * names them.
  */
 export function UserAvatar({
   user,
@@ -37,12 +41,44 @@ export function UserAvatar({
           size={SIZES[size].symbol}
         />
       ) : (
-        <Text className={`font-semibold text-white ${SIZES[size].initial}`}>
-          {/* Usernames are lowercase ASCII, so their first character is a letter or digit */}
-          {user.username.slice(0, 1).toUpperCase()}
-        </Text>
+        <>
+          <Text className={`font-semibold text-white ${SIZES[size].initial}`}>
+            {/* Usernames are lowercase ASCII, so their first character is a letter or digit */}
+            {user.username.slice(0, 1).toUpperCase()}
+          </Text>
+          {user.profile_picture_id !== null && (
+            <ProfilePicture profilePictureId={user.profile_picture_id} />
+          )}
+        </>
       )}
     </View>
+  );
+}
+
+/**
+ * A Profile Picture, which fills the avatar it's in. It's downloaded with the User's session, and
+ * the device then keeps it: a new picture has a new ID.
+ */
+function ProfilePicture({profilePictureId}: {profilePictureId: string}) {
+  const {instanceUrl, token} = useSession().session;
+  // They go away while the User signs out, before the screens do
+  if (instanceUrl === null || token === null) {
+    return null;
+  }
+  const url = `${instanceUrl}${profilePicturePath(profilePictureId)}`;
+  return (
+    <Image
+      source={{
+        uri: url,
+        // biome-ignore lint/style/useNamingConvention: the HTTP header's name
+        headers: {Authorization: `Bearer ${token}`},
+        cacheKey: url,
+      }}
+      // Clears the last picture at once when a list draws another User in this view
+      recyclingKey={url}
+      contentFit="cover"
+      style={StyleSheet.absoluteFill}
+    />
   );
 }
 

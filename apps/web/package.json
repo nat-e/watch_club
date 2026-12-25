@@ -30,6 +30,7 @@
     "lucide-react": "^1.70.0",
     "react": "catalog:",
     "react-dom": "catalog:",
+    "react-easy-crop": "^6.2.5",
     "react-i18next": "catalog:",
     "shadcn": "^4.23.0",
     "sonner": "^2.0.8",

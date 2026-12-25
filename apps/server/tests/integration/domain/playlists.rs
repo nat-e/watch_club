@@ -92,6 +92,7 @@ fn summary(user: &CurrentUser) -> UserSummary {
     UserSummary {
         id: user.id,
         username: user.username.clone(),
+        profile_picture_id: user.profile_picture_id,
     }
 }
 

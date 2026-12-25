@@ -9,6 +9,9 @@ model {
       metadata { domain 'accounts' }
       id = column 'id' { metadata { type 'uuid, primary key' } }
       username = column 'username' { metadata { type 'text, unique' } }
+      profile_picture_id = column 'profile_picture_id' {
+        metadata { type 'uuid' doc 'names the file of their Profile Picture, none when null' }
+      }
       password_hash = column 'password_hash' {
         metadata { type 'text' doc 'Argon2id, with its settings and salt' }
       }

@@ -341,8 +341,9 @@ function serverComponents() {
     DOMAINS.map((name, i) => [`watchclub.server.domains.${name}`, box(column(i), domainsRow)]),
   );
   const domain = name => domainsById[`watchclub.server.domains.${name}`];
-  const [contents, library, playback, serverSources] = [
+  const [contents, accounts, library, playback, serverSources] = [
     'contents',
+    'accounts',
     'library',
     'playback',
     'sources',
@@ -473,6 +474,17 @@ function serverComponents() {
           [filesystem.x, filesystemMiddle + 40],
         ],
         'right',
+      ),
+      // Down past the database's left side, then below it, into the Filesystem from below
+      'watchclub.server.domains.accounts->filesystem': route(
+        [
+          [center(accounts), bottom(accounts)],
+          [center(accounts), bottom(database) + 80],
+          [center(filesystem), bottom(database) + 80],
+          [center(filesystem), bottom(filesystem)],
+        ],
+        'below',
+        {segment: 1},
       ),
     },
   };

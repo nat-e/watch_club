@@ -25,6 +25,8 @@ export default {
     tryAgain: 'Réessayer',
   },
   you: {
+    photosRefused:
+      "On n'arrive pas à ouvrir tes photos. Autorise WatchClub à y accéder dans les réglages de ton téléphone.",
     title: 'Moi',
   },
 } as const;

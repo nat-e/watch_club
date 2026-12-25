@@ -20,11 +20,14 @@ docker run --detach --publish 4000:4000 \
   --env DATABASE_URL=postgres://user:password@host:5432/watch_club \
   --env TMDB_API_TOKEN=your-token \
   --env HARDCOVER_API_TOKEN=your-token \
+  --volume watch_club_data:/data \
   --volume watch_club_cache:/cache \
   ghcr.io/nat-e/watch_club:rust
 ```
 
-The volume holds the pieces of video the Player streams, which WatchClub keeps for 30 minutes: give it a few gigabytes, more for 4K, as [docs/playback/streaming.md](docs/playback/streaming.md) explains.
+`/data` holds the pictures that users add to their profile: back it up together with the database.
+
+`/cache` holds the pieces of video the Player streams, which WatchClub keeps for 30 minutes: give it a few gigabytes, more for 4K, as [docs/playback/streaming.md](docs/playback/streaming.md) explains.
 
 Database migrations run on start.
 

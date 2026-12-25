@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT id, username, locale, audio_language, subtitle_language,\n            languages_without_subtitles, is_instance_administrator, password_hash\n        FROM users\n        WHERE username = $1\n        ",
+  "query": "\n        SELECT u.id, u.username, u.profile_picture_id, u.locale, u.audio_language,\n            u.subtitle_language, u.languages_without_subtitles, u.is_instance_administrator\n        FROM sessions s\n        JOIN users u ON u.id = s.user_id\n        WHERE s.token_hash = $1 AND s.expires_at > now()\n        ",
   "describe": {
     "columns": [
       {
@@ -27,6 +27,17 @@
       },
       {
         "ordinal": 2,
+        "name": "profile_picture_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "profile_picture_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
         "name": "locale",
         "type_info": {
           "Custom": {
@@ -47,7 +58,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "audio_language",
         "type_info": "Text",
         "origin": {
@@ -58,7 +69,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "subtitle_language",
         "type_info": "Text",
         "origin": {
@@ -69,7 +80,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "languages_without_subtitles",
         "type_info": "TextArray",
         "origin": {
@@ -80,7 +91,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "is_instance_administrator",
         "type_info": "Bool",
         "origin": {
@@ -89,34 +100,23 @@
             "name": "is_instance_administrator"
           }
         }
-      },
-      {
-        "ordinal": 7,
-        "name": "password_hash",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "users",
-            "name": "password_hash"
-          }
-        }
       }
     ],
     "parameters": {
       "Left": [
-        "Text"
+        "Bytea"
       ]
     },
     "nullable": [
       false,
       false,
+      true,
       false,
       false,
       true,
       false,
-      false,
       false
     ]
   },
-  "hash": "518f1b21f42c2e243fd7501a078baf5a41e08bcb8aaa63128255e25614de3e04"
+  "hash": "3f574391aebdb62d8e1fe2e02b6a798cbac04ac09be6bc288c595f9e8dabd4b7"
 }

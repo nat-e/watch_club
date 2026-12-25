@@ -16,6 +16,9 @@ A person with a WatchClub account.
 **Username**:
 A **User**’s unique public name in WatchClub.
 
+**Profile Picture**:
+The picture a **User** chose to show in their avatar, in place of their initial.
+
 **Instance**:
 One installation of WatchClub, for a group of **Users**.
 
@@ -58,6 +61,7 @@ The audio languages a **User** watches without subtitles.
 ### Rules
 
 - A **User** has exactly one **Username**
+- A **User** has at most one **Profile Picture**, which only they add, change or remove, and which every **User** sees. Deleting a **User** deletes their **Profile Picture**
 - **User Preferences** belong to one **User** and are managed only by that **User**
 - **User Preferences** include the **User**’s preferred **Locale**
 - **User Preferences** include the **User**’s **Preferred Audio Language**, **Preferred Subtitle Language** and **Languages Without Subtitles**

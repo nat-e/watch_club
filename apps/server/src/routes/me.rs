@@ -1,5 +1,5 @@
-//! The signed-in User, their User Preferences, with how the API sends and takes them, and their
-//! password.
+//! The signed-in User, their User Preferences, with how the API sends and takes them, their password
+//! and their Profile Picture.
 
 use std::collections::BTreeSet;
 
@@ -18,10 +18,11 @@ use crate::{
     auth::CurrentSession,
     domain::accounts::{
         preferences::{self, AudioLanguage, Locale, TrackLanguage, UserPreferences},
+        profile_pictures::{self, ProfilePictureId, SetProfilePictureError},
         users::{self, ChangePasswordError, CurrentUser, Password, UserId},
     },
     error::{self, ApiError, ErrorBody},
-    routes::{Json, users::ApiPasswordError},
+    routes::{Binary, Bytes, Json, users::ApiPasswordError},
 };
 
 pub(super) fn routes() -> OpenApiRouter<AppContext> {
@@ -29,6 +30,7 @@ pub(super) fn routes() -> OpenApiRouter<AppContext> {
         .routes(routes!(get_current_user))
         .routes(routes!(update_preferences))
         .routes(routes!(change_password))
+        .routes(routes!(set_profile_picture, remove_profile_picture))
 }
 
 /// Returns the signed-in User.
@@ -133,12 +135,82 @@ impl IntoResponse for ChangePasswordRequestError {
     }
 }
 
+/// Makes the image the signed-in User's Profile Picture, in place of the last one, and returns the User
+/// with it.
+#[utoipa::path(
+    put,
+    path = "/me/profile-picture",
+    request_body(content = inline(Binary), content_type = "application/octet-stream", description = "A JPEG, PNG or WebP image, of up to 2 MB and 4096 pixels wide or high"),
+    responses(
+        (status = OK, body = CurrentUserResponse),
+        (status = UNPROCESSABLE_ENTITY, body = ErrorBody<SetProfilePictureRequestError>, description = "The body isn't an image the server can read"),
+    ),
+    security(("session_cookie" = []), ("session_token" = [])),
+)]
+async fn set_profile_picture(
+    State(context): State<AppContext>,
+    current_user: CurrentUser,
+    Bytes(image): Bytes,
+) -> Result<Json<CurrentUserResponse>, SetProfilePictureRequestError> {
+    let current_user = profile_pictures::set(&context, current_user.id, Vec::from(image)).await?;
+    Ok(Json(current_user.into()))
+}
+
+/// The failures of a request to save the signed-in User's Profile Picture.
+#[derive(Debug, Serialize, ToSchema, thiserror::Error)]
+#[serde(tag = "code", rename_all = "snake_case")]
+enum SetProfilePictureRequestError {
+    /// Not a JPEG, PNG or WebP image, or one that is too large or broken
+    #[error("the image can't be read")]
+    UnreadableImage,
+    #[error(transparent)]
+    #[serde(skip)]
+    Internal(#[from] anyhow::Error),
+}
+
+impl From<SetProfilePictureError> for SetProfilePictureRequestError {
+    fn from(error: SetProfilePictureError) -> Self {
+        match error {
+            SetProfilePictureError::UnreadableImage => Self::UnreadableImage,
+            SetProfilePictureError::Internal(error) => Self::Internal(error),
+        }
+    }
+}
+
+impl IntoResponse for SetProfilePictureRequestError {
+    fn into_response(self) -> Response {
+        let status = match self {
+            Self::UnreadableImage => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::Internal(error) => return ApiError::from(error).into_response(),
+        };
+        error::response(status, &self)
+    }
+}
+
+/// Removes the signed-in User's Profile Picture, if any, and returns the User without it.
+#[utoipa::path(
+    delete,
+    path = "/me/profile-picture",
+    responses((status = OK, body = CurrentUserResponse)),
+    security(("session_cookie" = []), ("session_token" = [])),
+)]
+async fn remove_profile_picture(
+    State(context): State<AppContext>,
+    current_user: CurrentUser,
+) -> Result<Json<CurrentUserResponse>, ApiError> {
+    let current_user = profile_pictures::remove(&context, current_user.id).await?;
+    Ok(Json(current_user.into()))
+}
+
 /// The signed-in User, including what only this User can see: their User Preferences.
 #[derive(Serialize, ToSchema)]
 #[schema(as = CurrentUser)]
 pub(super) struct CurrentUserResponse {
     id: UserId,
     username: String,
+    /// The ID of their Profile Picture, or none without one
+    #[schema(required = true)]
+    profile_picture_id: Option<ProfilePictureId>,
     is_instance_administrator: bool,
     preferences: UserPreferencesBody,
 }
@@ -148,6 +220,7 @@ impl From<CurrentUser> for CurrentUserResponse {
         Self {
             id: current_user.id,
             username: current_user.username,
+            profile_picture_id: current_user.profile_picture_id,
             is_instance_administrator: current_user.is_instance_administrator,
             preferences: current_user.preferences.into(),
         }

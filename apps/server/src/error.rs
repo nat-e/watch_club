@@ -8,7 +8,7 @@ use axum::{
     Json,
     extract::{
         Request,
-        rejection::{JsonRejection, PathRejection},
+        rejection::{BytesRejection, JsonRejection, PathRejection},
     },
     http::{HeaderValue, StatusCode, header::WWW_AUTHENTICATE},
     middleware::Next,
@@ -99,6 +99,17 @@ impl From<JsonRejection> for ApiError {
         match rejection.status() {
             StatusCode::PAYLOAD_TOO_LARGE => Self::PayloadTooLarge(message),
             StatusCode::UNSUPPORTED_MEDIA_TYPE => Self::UnsupportedMediaType(message),
+            _ => Self::InvalidRequest(message),
+        }
+    }
+}
+
+/// Keeps axum's 413 for a body that's too large.
+impl From<BytesRejection> for ApiError {
+    fn from(rejection: BytesRejection) -> Self {
+        let message = rejection.body_text();
+        match rejection.status() {
+            StatusCode::PAYLOAD_TOO_LARGE => Self::PayloadTooLarge(message),
             _ => Self::InvalidRequest(message),
         }
     }

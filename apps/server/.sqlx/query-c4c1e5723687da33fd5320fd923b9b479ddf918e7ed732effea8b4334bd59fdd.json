@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, username FROM users WHERE id <> $1 ORDER BY username",
+  "query": "\n        SELECT id, username, profile_picture_id\n        FROM users\n        WHERE id <> $1\n        ORDER BY username\n        ",
   "describe": {
     "columns": [
       {
@@ -24,6 +24,17 @@
             "name": "username"
           }
         }
+      },
+      {
+        "ordinal": 2,
+        "name": "profile_picture_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "profile_picture_id"
+          }
+        }
       }
     ],
     "parameters": {
@@ -33,8 +44,9 @@
     },
     "nullable": [
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "e65cb917abd9d30420c6d2e2a9b157871b9ec5293734cd7bf6ea1a193f947c6c"
+  "hash": "c4c1e5723687da33fd5320fd923b9b479ddf918e7ed732effea8b4334bd59fdd"
 }

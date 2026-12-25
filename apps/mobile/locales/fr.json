@@ -1,5 +1,6 @@
 {
   "ios": {
-    "NSLocalNetworkUsageDescription": "On utilise ton réseau local pour lire des vidéos sur ta TV, ou pour joindre WatchClub sur le même réseau."
+    "NSLocalNetworkUsageDescription": "On utilise ton réseau local pour lire des vidéos sur ta TV, ou pour joindre WatchClub sur le même réseau.",
+    "NSPhotoLibraryUsageDescription": "On utilise tes photos pour que tu puisses choisir une photo de profil."
   }
 }

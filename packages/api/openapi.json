@@ -5465,6 +5465,233 @@
         ]
       }
     },
+    "/api/me/profile-picture": {
+      "put": {
+        "summary": "Makes the image the signed-in User's Profile Picture, in place of the last one, and returns the User\nwith it.",
+        "operationId": "set_profile_picture",
+        "requestBody": {
+          "description": "A JPEG, PNG or WebP image, of up to 2 MB and 4096 pixels wide or high",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary",
+                "description": "The bytes of a file."
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentUser"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "payload_too_large"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The body isn't an image the server can read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_SetProfilePictureRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      },
+      "delete": {
+        "summary": "Removes the signed-in User's Profile Picture, if any, and returns the User without it.",
+        "operationId": "remove_profile_picture",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentUser"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
     "/api/me/requests": {
       "get": {
         "summary": "Returns My Requests: the Content Requests the signed-in User follows, with their Content's title\nand poster in the User's Locale.",
@@ -8501,6 +8728,132 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody_PlaylistRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
+    "/api/profile-pictures/{profile_picture_id}": {
+      "get": {
+        "summary": "Returns a Profile Picture, to any signed-in User. Its content never changes.",
+        "operationId": "get_profile_picture",
+        "parameters": [
+          {
+            "name": "profile_picture_id",
+            "in": "path",
+            "description": "The Profile Picture's ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProfilePictureId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary",
+                  "description": "The bytes of a file."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There's no such Profile Picture",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_GetProfilePictureRequestError"
                 }
               }
             }
@@ -11596,6 +11949,7 @@
         "required": [
           "id",
           "username",
+          "profile_picture_id",
           "is_instance_administrator",
           "preferences"
         ],
@@ -11608,6 +11962,17 @@
           },
           "preferences": {
             "$ref": "#/components/schemas/UserPreferences"
+          },
+          "profile_picture_id": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProfilePictureId",
+                "description": "The ID of their Profile Picture, or none without one"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "username": {
             "type": "string"
@@ -12402,6 +12767,42 @@
               }
             ],
             "description": "The failures of a request for the play state of some Contents."
+          },
+          {
+            "type": "object",
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "The failure in English, for developers rather than users"
+              }
+            }
+          }
+        ],
+        "description": "The body of every error response: the error's `code` and details, and a message."
+      },
+      "ErrorBody_GetProfilePictureRequestError": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "not_found"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "The failures of a request for a Profile Picture."
           },
           {
             "type": "object",
@@ -13290,6 +13691,43 @@
         ],
         "description": "The body of every error response: the error's `code` and details, and a message."
       },
+      "ErrorBody_SetProfilePictureRequestError": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "Not a JPEG, PNG or WebP image, or one that is too large or broken",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "unreadable_image"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "The failures of a request to save the signed-in User's Profile Picture."
+          },
+          {
+            "type": "object",
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "The failure in English, for developers rather than users"
+              }
+            }
+          }
+        ],
+        "description": "The body of every error response: the error's `code` and details, and a message."
+      },
       "ErrorBody_SharePlaylistRequestError": {
         "allOf": [
           {
@@ -13755,6 +14193,25 @@
           }
         ],
         "description": "The failures of a request for the play state of some Contents."
+      },
+      "GetProfilePictureRequestError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_found"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The failures of a request for a Profile Picture."
       },
       "HdrFormat": {
         "type": "string",
@@ -15684,6 +16141,11 @@
         ],
         "description": "The failures of a request to post a Message."
       },
+      "ProfilePictureId": {
+        "type": "string",
+        "format": "uuid",
+        "description": "The ID of a Profile Picture, which changes with each new one."
+      },
       "QualityChoice": {
         "type": "object",
         "description": "A Quality that the User can pick.",
@@ -16806,6 +17268,26 @@
           }
         }
       },
+      "SetProfilePictureRequestError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Not a JPEG, PNG or WebP image, or one that is too large or broken",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "unreadable_image"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The failures of a request to save the signed-in User's Profile Picture."
+      },
       "Share": {
         "type": "object",
         "description": "A User to share a Playlist with, and their Playlist Access.",
@@ -17822,6 +18304,7 @@
         "required": [
           "id",
           "username",
+          "profile_picture_id",
           "is_instance_administrator",
           "member_since"
         ],
@@ -17836,6 +18319,17 @@
             "type": "string",
             "format": "date-time",
             "description": "When they created their account"
+          },
+          "profile_picture_id": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProfilePictureId",
+                "description": "The ID of their Profile Picture, or none without one"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "username": {
             "type": "string"
@@ -17915,11 +18409,23 @@
         "description": "A User as other Users see them, such as the author of a Message.",
         "required": [
           "id",
-          "username"
+          "username",
+          "profile_picture_id"
         ],
         "properties": {
           "id": {
             "$ref": "#/components/schemas/UserId"
+          },
+          "profile_picture_id": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProfilePictureId",
+                "description": "The ID of their Profile Picture, or none without one"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "username": {
             "type": "string"

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        WITH last_shared AS (\n            SELECT playlist_id, inserted_at AS shared_at\n            FROM playlist_accesses\n            WHERE user_id = $1\n            ORDER BY inserted_at DESC, playlist_id\n            LIMIT $3\n        )\n        SELECT p.id, p.name, owner.id AS owner_id, owner.username AS owner_username, s.shared_at,\n            counts.list AS \"content_counts!: Json<Vec<ContentTypeCount>>\",\n            latest.poster AS \"poster?: Json<Image>\"\n        FROM last_shared s\n        JOIN playlists p ON p.id = s.playlist_id\n        JOIN users owner ON owner.id = p.owner_id\n        CROSS JOIN LATERAL (\n            SELECT coalesce(\n                json_agg(json_build_object('content_type', content_type, 'count', count)\n                    ORDER BY content_type),\n                '[]'\n            ) AS list\n            FROM (\n                SELECT c.content_type, count(*) AS count\n                FROM playlist_items i\n                JOIN contents c ON c.id = i.content_id\n                WHERE i.playlist_id = p.id\n                GROUP BY c.content_type\n            ) by_type\n        ) counts\n        LEFT JOIN LATERAL (\n            SELECT l.poster\n            FROM playlist_items i\n            JOIN content_localizations l ON l.content_id = i.content_id AND l.locale = $2\n            WHERE i.playlist_id = p.id\n            ORDER BY i.id DESC\n            LIMIT 1\n        ) latest ON true\n        ORDER BY s.shared_at DESC, p.id\n        ",
+  "query": "\n        WITH last_shared AS (\n            SELECT playlist_id, inserted_at AS shared_at\n            FROM playlist_accesses\n            WHERE user_id = $1\n            ORDER BY inserted_at DESC, playlist_id\n            LIMIT $3\n        )\n        SELECT p.id, p.name, owner.id AS owner_id, owner.username AS owner_username,\n            owner.profile_picture_id AS owner_picture_id, s.shared_at,\n            counts.list AS \"content_counts!: Json<Vec<ContentTypeCount>>\",\n            latest.poster AS \"poster?: Json<Image>\"\n        FROM last_shared s\n        JOIN playlists p ON p.id = s.playlist_id\n        JOIN users owner ON owner.id = p.owner_id\n        CROSS JOIN LATERAL (\n            SELECT coalesce(\n                json_agg(json_build_object('content_type', content_type, 'count', count)\n                    ORDER BY content_type),\n                '[]'\n            ) AS list\n            FROM (\n                SELECT c.content_type, count(*) AS count\n                FROM playlist_items i\n                JOIN contents c ON c.id = i.content_id\n                WHERE i.playlist_id = p.id\n                GROUP BY c.content_type\n            ) by_type\n        ) counts\n        LEFT JOIN LATERAL (\n            SELECT l.poster\n            FROM playlist_items i\n            JOIN content_localizations l ON l.content_id = i.content_id AND l.locale = $2\n            WHERE i.playlist_id = p.id\n            ORDER BY i.id DESC\n            LIMIT 1\n        ) latest ON true\n        ORDER BY s.shared_at DESC, p.id\n        ",
   "describe": {
     "columns": [
       {
@@ -49,6 +49,17 @@
       },
       {
         "ordinal": 4,
+        "name": "owner_picture_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "profile_picture_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
         "name": "shared_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -59,13 +70,13 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "content_counts!: Json<Vec<ContentTypeCount>>",
         "type_info": "Json",
         "origin": "Expression"
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "poster?: Json<Image>",
         "type_info": "Jsonb",
         "origin": {
@@ -98,10 +109,11 @@
       true,
       false,
       false,
+      true,
       false,
       null,
       true
     ]
   },
-  "hash": "e58efaca22938e823a6de5ccea8479617ca84d5ca2dcb34e68597eb8a3b7a204"
+  "hash": "81938b95a98bd3054842297cf48694f3ba651077b7df479fed08bf7ff546253e"
 }

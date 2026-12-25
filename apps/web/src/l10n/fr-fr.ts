@@ -153,6 +153,17 @@ export default {
   problemReports: {
     title: 'Signalements',
   },
+  profilePicture: {
+    cropDescription: "Fais glisser l'image pour la centrer.",
+    cropTitle: 'Recadre ta photo de profil',
+    moveWithArrows: 'Ta nouvelle photo de profil. Déplace-la avec les flèches du clavier.',
+    save: 'Enregistrer la photo de profil',
+    saving: 'Enregistrement…',
+    zoom: 'Zoom',
+    zoomIn: 'Zoomer',
+    zoomOut: 'Dézoomer',
+    zoomPercent: '{{percent}} %',
+  },
   resetPassword: {
     askForNewLink:
       "Les liens de réinitialisation expirent au bout de 3 jours. Demande un nouveau lien à l'administrateur.",

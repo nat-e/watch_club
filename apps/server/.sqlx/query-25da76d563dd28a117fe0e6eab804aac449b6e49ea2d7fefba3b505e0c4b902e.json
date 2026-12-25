@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT i.id, i.inserted_at, c.id AS content_id, c.content_type, c.main_external_id,\n            l.title, l.poster, c.release_date, i.added_by_id,\n            u.username AS \"added_by_username?\"\n        FROM playlist_items i\n        JOIN contents c ON c.id = i.content_id\n        JOIN content_localizations l ON l.content_id = c.id AND l.locale = $3\n        LEFT JOIN users u ON u.id = i.added_by_id\n        WHERE i.playlist_id = $1 AND ($2::uuid IS NULL OR i.id < $2)\n        ORDER BY i.id DESC\n        LIMIT $4\n        ",
+  "query": "\n        SELECT i.id, i.inserted_at, c.id AS content_id, c.content_type, c.main_external_id,\n            l.title, l.poster, c.release_date, i.added_by_id,\n            u.username AS \"added_by_username?\", u.profile_picture_id AS \"added_by_picture_id?\"\n        FROM playlist_items i\n        JOIN contents c ON c.id = i.content_id\n        JOIN content_localizations l ON l.content_id = c.id AND l.locale = $3\n        LEFT JOIN users u ON u.id = i.added_by_id\n        WHERE i.playlist_id = $1 AND ($2::uuid IS NULL OR i.id < $2)\n        ORDER BY i.id DESC\n        LIMIT $4\n        ",
   "describe": {
     "columns": [
       {
@@ -124,6 +124,17 @@
             "name": "username"
           }
         }
+      },
+      {
+        "ordinal": 10,
+        "name": "added_by_picture_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "profile_picture_id"
+          }
+        }
       }
     ],
     "parameters": {
@@ -154,8 +165,9 @@
       true,
       true,
       true,
-      false
+      false,
+      true
     ]
   },
-  "hash": "d331eb3404727670ac0fe396f25287024a7c6082d258c752e17643aa149ffd37"
+  "hash": "25da76d563dd28a117fe0e6eab804aac449b6e49ea2d7fefba3b505e0c4b902e"
 }

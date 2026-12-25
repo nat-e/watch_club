@@ -35,6 +35,7 @@ const ALL: WatchedScope = {kind: 'all'};
 const WATCHED: MediaWatchProgress = {is_watched: true, percent: null};
 const ALICE: CurrentUser = {
   id: '0190c0de-0000-7000-8000-000000000001',
+  profile_picture_id: null,
   is_instance_administrator: false,
   preferences: {
     locale: 'en-US',
@@ -189,7 +190,7 @@ describe('watchersOfContent', () => {
   const now = Date.parse('2026-12-23T12:00:00Z');
   const aliceWatched: Watcher = {
     // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
-    user: {id: ALICE.id, username: ALICE.username},
+    user: {id: ALICE.id, username: ALICE.username, profile_picture_id: null},
     is_watched: true,
     last_watched_at: '2026-12-21T12:00:00Z',
     // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case

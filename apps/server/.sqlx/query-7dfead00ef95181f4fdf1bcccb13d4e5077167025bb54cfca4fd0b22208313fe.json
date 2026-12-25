@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT u.id, u.username, u.locale, u.audio_language, u.subtitle_language,\n            u.languages_without_subtitles, u.is_instance_administrator\n        FROM sessions s\n        JOIN users u ON u.id = s.user_id\n        WHERE s.token_hash = $1 AND s.expires_at > now()\n        ",
+  "query": "\n        INSERT INTO users (\n            username, password_hash, locale, audio_language, subtitle_language,\n            languages_without_subtitles, is_instance_administrator\n        )\n        VALUES ($1, $2, $3, $4, $5, $6, $7)\n        RETURNING id, username, profile_picture_id, locale, audio_language, subtitle_language,\n            languages_without_subtitles, is_instance_administrator\n        ",
   "describe": {
     "columns": [
       {
@@ -27,6 +27,17 @@
       },
       {
         "ordinal": 2,
+        "name": "profile_picture_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "profile_picture_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
         "name": "locale",
         "type_info": {
           "Custom": {
@@ -47,7 +58,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "audio_language",
         "type_info": "Text",
         "origin": {
@@ -58,7 +69,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "subtitle_language",
         "type_info": "Text",
         "origin": {
@@ -69,7 +80,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "languages_without_subtitles",
         "type_info": "TextArray",
         "origin": {
@@ -80,7 +91,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "is_instance_administrator",
         "type_info": "Bool",
         "origin": {
@@ -93,12 +104,29 @@
     ],
     "parameters": {
       "Left": [
-        "Bytea"
+        "Text",
+        "Text",
+        {
+          "Custom": {
+            "name": "locale",
+            "kind": {
+              "Enum": [
+                "en-US",
+                "fr-FR"
+              ]
+            }
+          }
+        },
+        "Text",
+        "Text",
+        "TextArray",
+        "Bool"
       ]
     },
     "nullable": [
       false,
       false,
+      true,
       false,
       false,
       true,
@@ -106,5 +134,5 @@
       false
     ]
   },
-  "hash": "70c1a52a3d523bc6d570422f838c5a2e0b9a74a644528260e8c94fdf92e92c96"
+  "hash": "7dfead00ef95181f4fdf1bcccb13d4e5077167025bb54cfca4fd0b22208313fe"
 }

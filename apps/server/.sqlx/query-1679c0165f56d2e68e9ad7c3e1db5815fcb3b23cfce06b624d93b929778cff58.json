@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT m.id, m.author_id, u.username AS \"author_username?\", m.text, m.inserted_at\n        FROM messages m\n        LEFT JOIN users u ON u.id = m.author_id\n        WHERE m.conversation_id = $1\n        ORDER BY m.id\n        ",
+  "query": "\n        SELECT m.id, m.author_id, u.username AS \"author_username?\",\n            u.profile_picture_id AS \"author_picture_id?\", m.text, m.inserted_at\n        FROM messages m\n        LEFT JOIN users u ON u.id = m.author_id\n        WHERE m.conversation_id = $1\n        ORDER BY m.id\n        ",
   "describe": {
     "columns": [
       {
@@ -38,6 +38,17 @@
       },
       {
         "ordinal": 3,
+        "name": "author_picture_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "profile_picture_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
         "name": "text",
         "type_info": "Text",
         "origin": {
@@ -48,7 +59,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "inserted_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -69,8 +80,9 @@
       true,
       false,
       true,
+      true,
       false
     ]
   },
-  "hash": "0720b24d7b72945491986b6013633976300ae697d11ffbf8b9f73a5531d031dc"
+  "hash": "1679c0165f56d2e68e9ad7c3e1db5815fcb3b23cfce06b624d93b929778cff58"
 }

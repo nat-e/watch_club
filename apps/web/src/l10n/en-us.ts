@@ -149,6 +149,17 @@ export default {
   problemReports: {
     title: 'Problem reports',
   },
+  profilePicture: {
+    cropDescription: 'Drag the picture to center it.',
+    cropTitle: 'Crop your profile picture',
+    moveWithArrows: 'Your new profile picture. Move it with the arrow keys.',
+    save: 'Save profile picture',
+    saving: 'Saving…',
+    zoom: 'Zoom',
+    zoomIn: 'Zoom in',
+    zoomOut: 'Zoom out',
+    zoomPercent: '{{percent}}%',
+  },
   resetPassword: {
     askForNewLink: 'Reset links expire after 3 days. Ask the administrator for a new one.',
     backToSignIn: 'Back to sign in',
