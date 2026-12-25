@@ -38,6 +38,9 @@ pub struct AppContext {
     /// The streams of the Media Files being played, which the Player's requests read. The server
     /// opens them in its cache folder with its shutdown token, so their runs end when it stops
     pub streams: domain::playback::Streams,
+    /// The Thumbnails of the Library's videos, which a job makes in the data folder and the seek
+    /// bars show
+    pub thumbnails: domain::playback::Thumbnails,
     /// The connections that the calls to Sources' apps share
     pub http_client: api_client::HttpClient,
     /// The changes the domains publish, which the apps' streams read
@@ -50,8 +53,8 @@ impl AppContext {
     /// Builds the context from the host's settings, with the database and the connections to other
     /// services it shares, and the streams its caller opened.
     ///
-    /// The changes streams it hands out end when `shutdown` is cancelled, so that the server stops
-    /// rather than wait for them.
+    /// The changes streams it hands out and the runs that make Thumbnails end when `shutdown` is
+    /// cancelled, so that the server stops rather than wait for them.
     pub fn new(
         config: config::Config,
         db: db::Pool,
@@ -78,6 +81,10 @@ impl AppContext {
                     &config.data_dir,
                 ),
             streams,
+            thumbnails: domain::playback::Thumbnails::in_data_folder(
+                &config.data_dir,
+                shutdown.clone(),
+            ),
             http_client,
             changes: changes::Changes::new(shutdown),
             connected_tvs: domain::playback_sessions::ConnectedTvs::default(),
