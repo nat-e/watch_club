@@ -6823,6 +6823,247 @@
         }
       }
     },
+    "/api/media-files/{media_file_id}/stream/thumbnails/{sheet}": {
+      "get": {
+        "summary": "Returns a sheet of the Media File's Thumbnails.",
+        "operationId": "get_thumbnail_sheet",
+        "parameters": [
+          {
+            "name": "media_file_id",
+            "in": "path",
+            "description": "The Media File's ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MediaFileId"
+            }
+          },
+          {
+            "name": "sheet",
+            "in": "path",
+            "description": "The sheet's number, from 0",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "description": "The stream token of the Thumbnails' `sheet_urls`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token isn't this Media File's, or its session ended"
+          },
+          "404": {
+            "description": "There's no such video, or it has no such sheet"
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/media-files/{media_file_id}/thumbnails": {
+      "get": {
+        "summary": "Returns the Media File's Thumbnails, the small pictures that seek bars show, or null until\nthey're made. Ask once per video played: other URLs would load the same sheets again.",
+        "operationId": "get_thumbnails",
+        "parameters": [
+          {
+            "name": "media_file_id",
+            "in": "path",
+            "description": "The Media File's ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MediaFileId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Thumbnails"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There's no such video",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_PlayRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
     "/api/media/{media_id}/versions": {
       "get": {
         "summary": "Returns the Versions of the Media, one at least: the Media Files that Play can start it with, the\none to suggest to the signed-in User first. With several, the app asks which one to play.",
@@ -12996,7 +13237,7 @@
                 }
               }
             ],
-            "description": "The failures of a request about what plays: a Media's Versions, or playing a Media File."
+            "description": "The failures of a request about what plays: a Media's Versions, playing a Media File, or its\nThumbnails."
           },
           {
             "type": "object",
@@ -15486,7 +15727,7 @@
             }
           }
         ],
-        "description": "The failures of a request about what plays: a Media's Versions, or playing a Media File."
+        "description": "The failures of a request about what plays: a Media's Versions, playing a Media File, or its\nThumbnails."
       },
       "PlayState": {
         "type": "object",
@@ -17734,6 +17975,56 @@
               "null"
             ],
             "description": "As the video names it, or what its Subtitle File's name adds to its video's, in lowercase,\nsuch as `fr.forced`"
+          }
+        }
+      },
+      "Thumbnails": {
+        "type": "object",
+        "description": "The Thumbnails of a Media File: sheets of them, one every `interval_seconds` of its video, in\nreading order. The last ones can be past the video's end.",
+        "required": [
+          "sheet_urls",
+          "interval_seconds",
+          "columns",
+          "rows",
+          "width",
+          "height"
+        ],
+        "properties": {
+          "columns": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The Thumbnails in a row of a sheet",
+            "minimum": 0
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Of one Thumbnail, in pixels",
+            "minimum": 0
+          },
+          "interval_seconds": {
+            "type": "number",
+            "format": "double",
+            "description": "The stretch of the video each Thumbnail stands for"
+          },
+          "rows": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The rows of a sheet",
+            "minimum": 0
+          },
+          "sheet_urls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "With a stream token, as `stream_url` has"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Of one Thumbnail, in pixels",
+            "minimum": 0
           }
         }
       },

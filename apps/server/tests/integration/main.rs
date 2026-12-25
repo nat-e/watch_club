@@ -87,6 +87,7 @@ mod routes {
     mod playback {
         mod list_versions;
         mod stream;
+        mod thumbnails;
     }
     mod playback_sessions {
         mod cast;
