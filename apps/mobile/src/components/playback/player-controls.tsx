@@ -4,7 +4,7 @@ import {type Thumbnail, thumbnailAt, useThumbnails} from '@watchclub/core/playba
 import {formatPosition, SKIP_SECONDS} from '@watchclub/core/playback-sessions/remote';
 import {useEvent} from 'expo';
 import {SymbolView, type SymbolViewProps} from 'expo-symbols';
-import {VideoAirPlayButton, type VideoPlayer} from 'expo-video';
+import {VideoAirPlayButton, type VideoPlayer, type VideoPlayerStatus} from 'expo-video';
 import {type ReactNode, useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {
@@ -28,6 +28,9 @@ const CONTROLS_TIMEOUT_MS = 4000;
 
 /** The time the controls take to appear and to go */
 const FADE_MS = 150;
+
+/** The time a video loads for, such as after a jump, before a spinner replaces the buttons */
+const SPINNER_DELAY_MS = 500;
 
 /** What's left of the video on the seek bar, over the video */
 const TRACK_COLOR = 'rgba(255, 255, 255, 0.3)';
@@ -72,7 +75,7 @@ export function PlayerControls({
   const [isTrackSheetOpen, setIsTrackSheetOpen] = useState(false);
   const [isAirPlayListOpen, setIsAirPlayListOpen] = useState(false);
 
-  const isLoading = status !== 'readyToPlay';
+  const isLoading = useIsLoading(status);
   const isDragging = draggedTo !== null;
   const {isShown, toggle, keepShown} = useAutoHide(
     isPlaying && !isDragging && !isTrackSheetOpen && !isAirPlayListOpen,
@@ -506,6 +509,30 @@ function useAutoHide(canHide: boolean): {
       setTouchedAt(Date.now());
     },
   };
+}
+
+/**
+ * Returns whether the video loads for long enough to say so. A short wait after a jump leaves the
+ * buttons there, for the User to jump again.
+ */
+function useIsLoading(status: VideoPlayerStatus): boolean {
+  const isReady = status === 'readyToPlay';
+  const [isLoading, setIsLoading] = useState(!isReady);
+
+  useEffect(() => {
+    if (isReady) {
+      setIsLoading(false);
+      return;
+    }
+    const timeout = setTimeout(() => {
+      setIsLoading(true);
+    }, SPINNER_DELAY_MS);
+    return () => {
+      clearTimeout(timeout);
+    };
+  }, [isReady]);
+
+  return isLoading;
 }
 
 /** Returns whether VoiceOver or TalkBack is on. */
