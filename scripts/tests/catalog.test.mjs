@@ -1,4 +1,3 @@
-// biome-ignore-all lint/style/useNamingConvention: the names of environment variables
 import assert from 'node:assert/strict';
 import {existsSync, mkdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
@@ -30,8 +29,10 @@ afterEach(() => {
 
 describe('pnpm catalog, when something else runs the apps', () => {
   it('restores the clips once, without Docker', () => {
+    // biome-ignore lint/style/useNamingConvention: the name of an environment variable
     const first = sandbox.run('scripts/catalog.sh', [], {DEV_SERVICES: 'external'});
     writeFileSync(path.join(media, 'added.mkv'), '');
+    // biome-ignore lint/style/useNamingConvention: the name of an environment variable
     const second = sandbox.run('scripts/catalog.sh', [], {SOFA_WORKSPACE: '1'});
 
     assert.equal(first.status, 0, first.stderr);
@@ -41,11 +42,13 @@ describe('pnpm catalog, when something else runs the apps', () => {
   });
 
   it('resets the clips in the same folder, which containers mount', () => {
+    // biome-ignore lint/style/useNamingConvention: the name of an environment variable
     sandbox.run('scripts/catalog.sh', [], {DEV_SERVICES: 'external'});
     const folderId = statSync(media).ino;
     writeFileSync(path.join(media, 'added.mkv'), '');
 
     const {status, stderr} = sandbox.run('scripts/catalog.sh', ['--reset'], {
+      // biome-ignore lint/style/useNamingConvention: the name of an environment variable
       DEV_SERVICES: 'external',
     });
 

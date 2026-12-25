@@ -3,7 +3,7 @@
 
 use std::{fs, path::Path, process::Command};
 
-use sqlx::PgPool;
+use sqlx::{ConnectOptions, PgPool};
 use tempfile::TempDir;
 use watch_club_test_macros::database_test;
 
@@ -19,6 +19,8 @@ const UNREACHABLE_URL: &str = "http://127.0.0.1:1";
 fn repository_with_catalog() -> TempDir {
     let repository = tempfile::tempdir().unwrap();
     let status = Command::new("git")
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
         .args(["init", "--quiet"])
         .current_dir(&repository)
         .status()
@@ -33,13 +35,12 @@ fn repository_with_catalog() -> TempDir {
 /// Runs the seed in the repository on the test's database, with the dev catalog's Radarr at the URL
 /// and its other apps unreachable, and returns what it printed.
 async fn run_seed(db: &PgPool, repository: &Path, radarr_url: &str) -> String {
-    let database = db.connect_options().get_database().unwrap().to_owned();
-    let worktree_url = std::env::var("DATABASE_URL").unwrap();
-    let (server_url, _) = worktree_url.rsplit_once('/').unwrap();
-
     let output = tokio::process::Command::new(env!("CARGO_BIN_EXE_seed"))
+        // The host's variables, such as those Git sets for hooks, would change what the seed does
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
         .current_dir(repository)
-        .env("DATABASE_URL", format!("{server_url}/{database}"))
+        .env("DATABASE_URL", db.connect_options().to_url_lossy().as_str())
         .env("PORT", "4000")
         .env("TMDB_API_TOKEN", "tmdb-token")
         .env("HARDCOVER_API_TOKEN", "hardcover-token")

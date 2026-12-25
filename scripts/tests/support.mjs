@@ -1,13 +1,5 @@
 import {spawnSync} from 'node:child_process';
-import {
-  chmodSync,
-  cpSync,
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import * as fs from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 
@@ -20,21 +12,21 @@ const SCRIPTS_FOLDER = path.resolve(import.meta.dirname, '..');
  */
 export class ScriptSandbox {
   /** The repository's folder */
-  folder = realpathSync(mkdtempSync(path.join(tmpdir(), 'watch-club-scripts-')));
+  folder = fs.realpathSync(fs.mkdtempSync(path.join(tmpdir(), 'watch-club-scripts-')));
   /** The folder of the fake commands, out of Git's sight */
   commandsFolder = path.join(this.folder, '.git/fake-commands');
 
   constructor() {
     spawnSync('git', ['init', '--quiet'], {cwd: this.folder});
-    cpSync(SCRIPTS_FOLDER, path.join(this.folder, 'scripts'), {recursive: true});
-    mkdirSync(this.commandsFolder);
+    fs.cpSync(SCRIPTS_FOLDER, path.join(this.folder, 'scripts'), {recursive: true});
+    fs.mkdirSync(this.commandsFolder);
   }
 
   /** Fakes a command with a shell script. */
   fakeCommand(name, script) {
     const file = path.join(this.commandsFolder, name);
-    writeFileSync(file, `#!/bin/sh\n${script}\n`);
-    chmodSync(file, 0o755);
+    fs.writeFileSync(file, `#!/bin/sh\n${script}\n`);
+    fs.chmodSync(file, 0o755);
   }
 
   /** Runs a command in the repository, with only these variables, and returns its status and output. */
@@ -48,6 +40,6 @@ export class ScriptSandbox {
   }
 
   remove() {
-    rmSync(this.folder, {recursive: true});
+    fs.rmSync(this.folder, {recursive: true});
   }
 }

@@ -1,4 +1,3 @@
-// biome-ignore-all lint/style/useNamingConvention: the names of environment variables
 import assert from 'node:assert/strict';
 import {existsSync, readFileSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
@@ -37,18 +36,32 @@ describe('the setup of a workspace', () => {
   it("keeps a developer's own settings", () => {
     writeFileSync(settingsFile, 'TMDB_API_TOKEN=token\n');
 
+    // biome-ignore lint/style/useNamingConvention: the name of an environment variable
     const {status} = setUp({DEV_SERVICES: 'external'});
 
     assert.equal(status, 1);
     assert.equal(readFileSync(settingsFile, 'utf8'), 'TMDB_API_TOKEN=token\n');
   });
 
+  it("keeps a developer's own settings that run the services outside Docker", () => {
+    const ownSettings = 'DEV_SERVICES=external\nTMDB_API_TOKEN=token\n';
+    writeFileSync(settingsFile, ownSettings);
+
+    // biome-ignore lint/style/useNamingConvention: the name of an environment variable
+    const {status} = setUp({DEV_SERVICES: 'external'});
+
+    assert.equal(status, 1);
+    assert.equal(readFileSync(settingsFile, 'utf8'), ownSettings);
+  });
+
   it("writes the settings without the environment's secrets", () => {
     const {status, stderr} = setUp({
+      // biome-ignore-start lint/style/useNamingConvention: the names of environment variables
       SOFA_WORKSPACE: '1',
       TMDB_API_TOKEN: 'token',
       HARDCOVER_API_TOKEN: 'token',
       ENCRYPTION_KEY: 'key',
+      // biome-ignore-end lint/style/useNamingConvention: the names of environment variables
     });
 
     assert.equal(status, 0, stderr);
@@ -61,11 +74,14 @@ describe('the setup of a workspace', () => {
   });
 
   it("follows the preview's URL when it runs again", () => {
+    // biome-ignore lint/style/useNamingConvention: the name of an environment variable
     setUp({SOFA_WORKSPACE: '1'});
 
     const {status, stderr} = setUp({
+      // biome-ignore-start lint/style/useNamingConvention: the names of environment variables
       SOFA_WORKSPACE: '1',
       SOFA_PREVIEW_URL_WEB: 'https://web-testtoken.preview.example',
+      // biome-ignore-end lint/style/useNamingConvention: the names of environment variables
     });
 
     assert.equal(status, 0, stderr);
@@ -75,10 +91,12 @@ describe('the setup of a workspace', () => {
 
   it('deletes the socket of a process-compose that is gone, and keeps a live one', () => {
     writeFileSync(socketFile, '');
+    // biome-ignore lint/style/useNamingConvention: the name of an environment variable
     setUp({SOFA_WORKSPACE: '1'});
     assert.ok(existsSync(socketFile));
 
     sandbox.fakeCommand('mise', 'case "$*" in *"project state"*) exit 1 ;; esac');
+    // biome-ignore lint/style/useNamingConvention: the name of an environment variable
     setUp({SOFA_WORKSPACE: '1'});
     assert.ok(!existsSync(socketFile));
   });

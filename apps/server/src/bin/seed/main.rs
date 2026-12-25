@@ -113,12 +113,12 @@ async fn seed_catalog_sources(context: &AppContext) -> anyhow::Result<()> {
         }
 
         // Tests the connection first, as the form does, which also skips the apps that don't run
-        let url = source.url();
+        let url = source.url()?;
         let api_key = SecretString::from(source.api_key);
         let choices = match servarr::test_connection(
             &context.http_client,
             source.app,
-            &url,
+            url.as_str(),
             &api_key,
         )
         .await
@@ -156,9 +156,7 @@ async fn seed_catalog_sources(context: &AppContext) -> anyhow::Result<()> {
             }
         };
         let common = CommonServarrConfiguration {
-            url: url
-                .parse()
-                .with_context(|| format!("the dev catalog's {name} has an invalid URL"))?,
+            url,
             quality_profile,
             root_folder_path: source.root_folder_path.to_owned(),
             local_root_folder_path: Some(local_root_folder),

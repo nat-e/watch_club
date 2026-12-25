@@ -8,13 +8,14 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../.."
 source scripts/dev/services.sh
+primary=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
 
 # The setting that `.env.example` shows, which the setup of new worktrees sets
 : "${E2E_DATABASE_URL:?Add E2E_DATABASE_URL to .env, as .env.example shows}"
 
-if ! command -v psql >/dev/null; then
-  echo "The end-to-end tests need psql, Postgres's client: install it, such as with" \
-    "\`brew install libpq && brew link --force libpq\` or \`apt install postgresql-client\`" >&2
+if is_external_services && ! command -v psql >/dev/null; then
+  echo "The end-to-end tests need psql, Postgres's client, when Postgres runs outside Docker: install" \
+    "it, such as with \`apt install postgresql-client\`" >&2
   exit 1
 fi
 
@@ -27,16 +28,22 @@ template=$database-template
 
 # Runs SQL in a database of the tests' Postgres, with the tests' database name as `:"database"` and
 # the template's as `:"template"`
-# Usage: sql [<database, postgres by default> [<psql option>...]]
+# Usage: sql <database> [<psql option>...]
 sql() {
-  local connected_database=postgres
-  if (($# > 0)); then
-    connected_database=$1
-    shift
+  local connected_database=$1
+  shift
+  local psql_options=(
+    --no-psqlrc --quiet --no-align --tuples-only -v ON_ERROR_STOP=1
+    -v database="$database" -v template="$template" "$@"
+  )
+
+  if is_external_services; then
+    psql "${psql_options[@]}" "$server_url/$connected_database$url_options"
+  else
+    # The container has psql, so a Mac doesn't need it
+    docker compose --file "$primary/docker-compose.dev.yml" exec -T db \
+      psql -U postgres --dbname "$connected_database" "${psql_options[@]}"
   fi
-  psql --no-psqlrc --quiet --no-align --tuples-only -v ON_ERROR_STOP=1 \
-    -v database="$database" -v template="$template" "$@" \
-    "$server_url/$connected_database$url_options"
 }
 
 # macOS has shasum, and Linux always has sha1sum. Both print the same
@@ -53,11 +60,11 @@ pnpm --silent dev off e2e-server >/dev/null
 # The template's comment keeps a hash of the seed and the migrations that filled it, with their names:
 # a migration edited or renamed since would stop the server on a copy
 seed_hash=$(sha1 apps/server/src/bin/seed/*.rs apps/server/migrations/*.sql | sha1 | cut -c1-40)
-template_hash=$(sql <<<"SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = :'template'")
+template_hash=$(sql postgres <<<"SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = :'template'")
 
 if [[ $template_hash != "$seed_hash" ]]; then
   echo "Filling the end-to-end tests' template database with the seed and the dev catalog's import"
-  sql <<'SQL'
+  sql postgres <<'SQL'
 SET client_min_messages = warning;
 DROP DATABASE IF EXISTS :"template";
 DROP DATABASE IF EXISTS :"database" WITH (FORCE);
@@ -87,7 +94,7 @@ SQL
 fi
 
 # The template has no connections, so the copy takes a second
-sql <<'SQL'
+sql postgres <<'SQL'
 SET client_min_messages = warning;
 DROP DATABASE IF EXISTS :"database" WITH (FORCE);
 CREATE DATABASE :"database" TEMPLATE :"template";

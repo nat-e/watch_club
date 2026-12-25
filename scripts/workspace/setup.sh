@@ -14,8 +14,10 @@ if ! is_external_services; then
     "with your own services, set DEV_SERVICES=external" >&2
   exit 1
 fi
-# Such as a developer's own, with their API tokens
-if [[ -e .env ]] && ! grep -q '^DEV_SERVICES=external$' .env; then
+
+# The start of the .env this script writes. Any other is a developer's own, such as with API tokens
+generated_marker="# Written by scripts/workspace/setup.sh"
+if [[ -e .env && $(head -n 1 .env) != "$generated_marker"* ]]; then
   echo "Move .env away first: this script didn't write it, and would replace it" >&2
   exit 1
 fi
@@ -23,7 +25,7 @@ fi
 # mise gives the values of .env priority over the environment's, so the secrets that Sofa sets, such
 # as TMDB_API_TOKEN, must stay out of it, even empty
 cat >.env.workspace <<EOF
-# Written by scripts/workspace/setup.sh, which replaces it each time it runs. See .env.example
+$generated_marker, which replaces it each time it runs. See .env.example
 DEV_SERVICES=external
 DATABASE_URL=postgres://postgres:postgres@localhost:5432/watch_club
 PORT=4100

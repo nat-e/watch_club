@@ -34,7 +34,7 @@ async function answersHost({allowedHosts}: ServerOptions, host: string): Promise
   try {
     await server.listen();
     const url = server.resolvedUrls?.local[0] ?? '';
-    const status = await new Promise((resolve, reject) => {
+    const status = await new Promise<number | undefined>((resolve, reject) => {
       get(url, {headers: {host}}, response => {
         response.resume();
         resolve(response.statusCode);
@@ -79,5 +79,11 @@ describe('the dev server', () => {
     vi.stubEnv('SOFA_PREVIEW_URL_WEB', 'web-testtoken.preview.example');
 
     await expect(loadServerOptions()).rejects.toThrow('Invalid URL');
+  });
+
+  it("fails when the preview's URL has no scheme", async () => {
+    vi.stubEnv('SOFA_PREVIEW_URL_WEB', 'web.example:443');
+
+    await expect(loadServerOptions()).rejects.toThrow('SOFA_PREVIEW_URL_WEB must be an HTTP URL');
   });
 });

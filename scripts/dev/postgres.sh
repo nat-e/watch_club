@@ -21,10 +21,13 @@ accepts_connections() {
   if command -v pg_isready >/dev/null; then
     pg_isready --quiet --timeout 1 --dbname "$DATABASE_URL"
   else
-    node -e '
+    node --input-type=module -e '
+      import {createConnection} from "node:net";
+
       const {hostname, port} = new URL(process.env.DATABASE_URL);
-      require("node:net")
-        .createConnection({host: hostname, port: Number(port || 5432), timeout: 1000})
+      // URLs put IPv6 addresses in brackets, which connections do not take
+      const host = hostname.replace(/^\[|\]$/g, "");
+      createConnection({host, port: Number(port || 5432), timeout: 1000})
         .on("connect", () => process.exit(0))
         .on("error", () => process.exit(1))
         .on("timeout", () => process.exit(1));

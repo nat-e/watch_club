@@ -1,14 +1,14 @@
-// biome-ignore-all lint/style/useNamingConvention: the names of environment variables, and of process-compose's fields
 import assert from 'node:assert/strict';
 import {writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {afterEach, beforeEach, describe, it} from 'node:test';
 import {ScriptSandbox} from './support.mjs';
 
-/** What the fake process-compose lists: every component runs */
+/** The components that the fake process-compose lists, which all run */
 const PROCESSES = ['server', 'web', 'expo', 'c4'].map(name => ({
   name,
   status: 'Running',
+  // biome-ignore lint/style/useNamingConvention: the name of process-compose's field
   is_ready: 'Ready',
 }));
 
@@ -49,8 +49,10 @@ describe('pnpm dev', () => {
 
   it("prints the URLs of a workspace's previews instead", () => {
     const urls = printedUrls({
+      // biome-ignore-start lint/style/useNamingConvention: the names of environment variables
       SOFA_PREVIEW_URL_WEB: 'https://web-testtoken.preview.example',
       SOFA_PREVIEW_URL_EXPO: 'https://expo-testtoken.preview.example',
+      // biome-ignore-end lint/style/useNamingConvention: the names of environment variables
     });
 
     assert.equal(urls.web, 'https://web-testtoken.preview.example');

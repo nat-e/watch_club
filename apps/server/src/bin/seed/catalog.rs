@@ -2,7 +2,9 @@
 //! the Radarr, Sonarr, Sportarr and Chaptarr that `pnpm catalog` runs. Its Contents come in through
 //! their imports.
 
+use anyhow::Context;
 use watch_club::{
+    api_client::ApiUrl,
     config,
     domain::{contents::MediaType, sources::servarr::ServarrAppKind},
 };
@@ -54,9 +56,17 @@ pub struct CatalogSource {
 }
 
 impl CatalogSource {
-    /// Returns the URL the app runs at.
-    pub fn url(&self) -> String {
-        config::optional_var(self.url_env).unwrap_or_else(|| self.default_url.to_owned())
+    /// Returns the URL the app runs at. Fails when the environment's isn't one.
+    pub fn url(&self) -> anyhow::Result<ApiUrl> {
+        match config::optional_var(self.url_env) {
+            Some(url) => url
+                .parse()
+                .with_context(|| format!("{} is invalid", self.url_env)),
+            None => Ok(self
+                .default_url
+                .parse()
+                .expect("the dev catalog's default URLs are valid")),
+        }
     }
 }
 

@@ -93,10 +93,7 @@ pub(super) async fn enqueue_due(db: &Pool) -> anyhow::Result<()> {
         let Some((_, job)) = schedules.remove(row.name.as_str()) else {
             continue;
         };
-        // A schedule's name is its job's kind
-        if !super::is_kind_unfinished(&mut transaction, &row.name).await? {
-            job.insert(&mut transaction).await?;
-        }
+        job.insert_unless_unfinished(&mut transaction).await?;
         let next_run = next_run_after(&row.cron, row.now.to_jiff())?;
         sqlx::query!(
             "UPDATE job_schedules SET next_run_at = $2 WHERE name = $1",
