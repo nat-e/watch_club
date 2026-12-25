@@ -20,11 +20,13 @@ use anyhow::{Context, bail};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use sqlx::PgExecutor;
+use sqlx_otel::QueryAnnotateExt;
 use uuid::Uuid;
 
 pub use self::runner::{run, run_due_jobs_until_idle};
 use crate::{
     AppContext,
+    db::{Pool, Transaction},
     domain::{
         accounts::jobs::DeleteExpiredSessions,
         contents::jobs::RefreshContent,
@@ -256,6 +258,41 @@ struct ClaimedJob {
 pub async fn enqueue<J: Job>(db: impl PgExecutor<'_>, job: J) -> anyhow::Result<JobId> {
     let new_job = NewJob::of(&job).context("failed to serialize a job")?;
     new_job.insert(db).await
+}
+
+/// Queues the job as `enqueue` does, unless a job of its kind waits, for its first attempt or a
+/// retry, or runs. Returns the ID of the job it queued. Two calls at once can both queue theirs.
+pub async fn enqueue_unless_unfinished<J: Job>(db: &Pool, job: J) -> anyhow::Result<Option<JobId>> {
+    let mut transaction = db.begin().await.context("failed to start a transaction")?;
+    if is_kind_unfinished(&mut transaction, J::KIND).await? {
+        return Ok(None);
+    }
+
+    let id = enqueue(&mut transaction, job).await?;
+    transaction
+        .commit()
+        .await
+        .with_context(|| format!("failed to queue a {} job", J::KIND))?;
+    Ok(Some(id))
+}
+
+/// Returns whether a job of this kind waits, for its first attempt or a retry, or runs.
+async fn is_kind_unfinished(transaction: &mut Transaction, kind: &str) -> anyhow::Result<bool> {
+    // Each state in its own condition, so that the query reads the partial indexes of available and
+    // running jobs, not the finished ones
+    sqlx::query_scalar!(
+        r#"
+        SELECT EXISTS (
+            SELECT FROM jobs
+            WHERE kind = $1 AND (state = 'available' OR state = 'executing')
+        ) AS "exists!"
+        "#,
+        kind,
+    )
+    .with_operation("SELECT", "jobs")
+    .fetch_one(transaction)
+    .await
+    .with_context(|| format!("failed to find whether a {kind} job waits or runs"))
 }
 
 /// Cancels the job if it's waiting in its queue, for its first attempt or a retry, and returns

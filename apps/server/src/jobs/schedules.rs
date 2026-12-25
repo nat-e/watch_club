@@ -93,22 +93,8 @@ pub(super) async fn enqueue_due(db: &Pool) -> anyhow::Result<()> {
         let Some((_, job)) = schedules.remove(row.name.as_str()) else {
             continue;
         };
-        // A schedule's name is its job's kind. Each state in its own condition, so that the
-        // query reads the partial indexes of available and running jobs, not the finished ones
-        let is_kind_unfinished = sqlx::query_scalar!(
-            r#"
-            SELECT EXISTS (
-                SELECT FROM jobs
-                WHERE kind = $1 AND (state = 'available' OR state = 'executing')
-            ) AS "exists!"
-            "#,
-            row.name,
-        )
-        .with_operation("SELECT", "jobs")
-        .fetch_one(&mut transaction)
-        .await
-        .context("failed to find whether a job of a scheduled kind waits or runs")?;
-        if !is_kind_unfinished {
+        // A schedule's name is its job's kind
+        if !super::is_kind_unfinished(&mut transaction, &row.name).await? {
             job.insert(&mut transaction).await?;
         }
         let next_run = next_run_after(&row.cron, row.now.to_jiff())?;

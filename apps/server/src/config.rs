@@ -220,6 +220,6 @@ fn required_var(name: &str) -> anyhow::Result<String> {
 }
 
 /// Returns the value of the environment variable `name`, or None when it's unset or empty.
-fn optional_var(name: &str) -> Option<String> {
+pub fn optional_var(name: &str) -> Option<String> {
     env::var(name).ok().filter(|value| !value.is_empty())
 }
