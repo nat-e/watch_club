@@ -67,6 +67,9 @@ const READ_TIMEOUT: Duration = Duration::from_mins(30);
 /// How long a video that ffmpeg couldn't read waits before the server tries it again
 const RETRY_AFTER: Duration = Duration::from_hours(24);
 
+/// The folder that ffmpeg writes a video's sheets in, until they're all made
+const MAKING_FOLDER: &str = "making";
+
 /// What the name of a sheet ends with
 const SHEET_SUFFIX: &str = ".webp";
 
@@ -120,7 +123,7 @@ impl Thumbnails {
     pub async fn make_missing(&self, db: &Pool) -> anyhow::Result<()> {
         let started_at = Instant::now();
         let versions = media_files::list_video_versions(db).await?;
-        let versions_to_make = self.delete_stale_folders(versions).await?;
+        let versions_to_make = self.delete_stale_and_list_missing(versions).await?;
 
         let mut made_count = 0_usize;
         let mut not_opened: Vec<io::Error> = Vec::new();
@@ -202,11 +205,11 @@ impl Thumbnails {
         media_file_id: MediaFileId,
         sheet: usize,
     ) -> Result<StreamFile, StreamError> {
-        let video = media_files::get_video(db, media_file_id)
+        let version = media_files::get_video_version(db, media_file_id)
             .await?
             .ok_or(StreamError::NotFound)?;
         let path = self
-            .folder_of(&video.version)
+            .folder_of(&version)
             .join(format!("{sheet}{SHEET_SUFFIX}"));
         let bytes = read_if_present(&path).await?.ok_or(StreamError::NotFound)?;
 
@@ -228,8 +231,8 @@ impl Thumbnails {
             return Ok(Outcome::FileNotOpened(error));
         }
 
-        let making_folder = self.folder.join("making");
-        delete_folder(&making_folder).await?;
+        // Not there yet: the run started by deleting it, and each video moves or deletes its own
+        let making_folder = self.folder.join(MAKING_FOLDER);
         create_folder(&making_folder).await?;
         let mut outcome = self.write_sheets(video, &making_folder).await?;
 
@@ -295,9 +298,10 @@ impl Thumbnails {
         Ok(Outcome::Unreadable(format!("ffmpeg {status}: {errors}")))
     }
 
-    /// Deletes the folders of older formats, those of no version in the list, and the marks older
-    /// than a day. Returns the versions left without a folder, in the same order.
-    async fn delete_stale_folders(
+    /// Deletes what a killed run was making, the folders of older formats, those of no version in the
+    /// list, and the marks older than a day. Returns the versions left without a folder, whose
+    /// Thumbnails are to make, in the same order.
+    async fn delete_stale_and_list_missing(
         &self,
         versions: Vec<VideoVersion>,
     ) -> anyhow::Result<Vec<VideoVersion>> {
@@ -305,34 +309,31 @@ impl Thumbnails {
         let format_folder = self.format_folder();
         // Reading and deleting many folders is disk work, which would hold up the runtime
         tokio::task::spawn_blocking(move || {
+            let delete = |path: &Path| {
+                fs::remove_dir_all(path)
+                    .with_context(|| format!("failed to delete {}", path.display()))
+            };
+
             for name in subfolder_names(&folder)? {
-                if is_older_format(&name) {
-                    fs::remove_dir_all(folder.join(&name))
-                        .with_context(|| format!("failed to delete the Thumbnails in {name}"))?;
+                if name == MAKING_FOLDER || is_older_format(&name) {
+                    delete(&folder.join(name))?;
                 }
             }
 
-            let mut existing_names: HashSet<String> =
-                subfolder_names(&format_folder)?.into_iter().collect();
             let current_names: HashSet<String> = versions.iter().map(folder_name).collect();
-            let mut stale_names = Vec::new();
-            for name in &existing_names {
-                let path = format_folder.join(name);
-                if is_video_folder(name)
-                    && (!current_names.contains(name) || is_expired_mark(&path)?)
-                {
-                    fs::remove_dir_all(&path)
-                        .with_context(|| format!("failed to delete the Thumbnails in {name}"))?;
-                    stale_names.push(name.clone());
+            let mut kept_names = HashSet::new();
+            for name in subfolder_names(&format_folder)? {
+                let path = format_folder.join(&name);
+                if current_names.contains(&name) && !is_expired_mark(&path)? {
+                    kept_names.insert(name);
+                } else if is_video_folder(&name) {
+                    delete(&path)?;
                 }
-            }
-            for name in &stale_names {
-                existing_names.remove(name);
             }
 
             Ok(versions
                 .into_iter()
-                .filter(|version| !existing_names.contains(&folder_name(version)))
+                .filter(|version| !kept_names.contains(&folder_name(version)))
                 .collect())
         })
         .await
@@ -377,9 +378,12 @@ fn is_older_format(name: &str) -> bool {
 /// Returns whether the folder marks a video that ffmpeg couldn't read over a day ago.
 fn is_expired_mark(folder: &Path) -> anyhow::Result<bool> {
     let read = || -> io::Result<bool> {
-        let is_mark = fs::read_dir(folder)?.next().is_none();
+        let has_sheets = fs::read_dir(folder)?.next().transpose()?.is_some();
+        if has_sheets {
+            return Ok(false);
+        }
         let marked_at = fs::metadata(folder)?.modified()?;
-        Ok(is_mark && marked_at.elapsed().is_ok_and(|age| age > RETRY_AFTER))
+        Ok(marked_at.elapsed().is_ok_and(|age| age > RETRY_AFTER))
     };
     read().with_context(|| format!("failed to read {}", folder.display()))
 }

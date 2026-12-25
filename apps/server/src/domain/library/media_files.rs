@@ -44,8 +44,8 @@ pub use self::{
     },
     store::{
         MatchByHandError, RemoveMediaFileError, SavedAudioTrack, SavedTextTrack, SavedVideo,
-        SavedVideoTrack, VideoVersion, delete_media_file, get_video, list_video_versions,
-        match_by_hand,
+        SavedVideoTrack, VideoVersion, delete_media_file, get_video, get_video_version,
+        list_video_versions, match_by_hand,
     },
     summaries::{VideoSummary, list_video_summaries},
 };

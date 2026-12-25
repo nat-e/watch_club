@@ -6862,7 +6862,9 @@
             "content": {
               "image/webp": {
                 "schema": {
-                  "$ref": "#/components/schemas/ThumbnailSheet"
+                  "type": "string",
+                  "format": "binary",
+                  "description": "The bytes of a file."
                 }
               }
             }
@@ -17972,11 +17974,6 @@
             "description": "As the video names it, or what its Subtitle File's name adds to its video's, in lowercase,\nsuch as `fr.forced`"
           }
         }
-      },
-      "ThumbnailSheet": {
-        "type": "string",
-        "format": "binary",
-        "description": "A sheet of Thumbnails, a WebP picture, as the OpenAPI document describes it."
       },
       "Thumbnails": {
         "type": "object",

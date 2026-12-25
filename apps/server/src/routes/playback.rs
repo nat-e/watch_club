@@ -26,7 +26,7 @@ use crate::{
         },
     },
     error::{self, ApiError, ErrorBody},
-    routes::{Json, Path, Query},
+    routes::{Binary, Json, Path, Query},
     utils::encryption::EncryptionKey,
 };
 
@@ -293,7 +293,7 @@ struct ThumbnailsResponse {
         ("token" = String, Query, description = "The stream token of the Thumbnails' `sheet_urls`"),
     ),
     responses(
-        (status = OK, body = ThumbnailSheet, content_type = "image/webp"),
+        (status = OK, body = inline(Binary), content_type = "image/webp"),
         (status = UNAUTHORIZED, description = "The token isn't this Media File's, or its session ended"),
         (status = NOT_FOUND, description = "There's no such video, or it has no such sheet"),
     ),
@@ -312,12 +312,6 @@ async fn get_thumbnail_sheet(
     let cache_control = [(header::CACHE_CONTROL, "private, max-age=86400")];
     Ok((cache_control, StreamResponse(sheet)))
 }
-
-/// A sheet of Thumbnails, a WebP picture, as the OpenAPI document describes it.
-#[derive(ToSchema)]
-#[schema(value_type = String, format = Binary)]
-#[expect(dead_code, reason = "it only describes `StreamResponse`'s bytes")]
-struct ThumbnailSheet(Vec<u8>);
 
 /// The sheet of Thumbnails a request asks for, under the Media File's stream.
 #[derive(Deserialize)]

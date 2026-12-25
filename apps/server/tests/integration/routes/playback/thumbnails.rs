@@ -251,15 +251,16 @@ async fn makes_lost_folders_again_and_deletes_only_its_own(db: PgPool) {
     assert_eq!(lost, Value::Null);
     assert_eq!(sheet_count(&instance.thumbnails(id).await), 1);
 
-    // What an older WatchClub made, and what isn't WatchClub's
+    // What a killed run and an older WatchClub left, and what isn't WatchClub's
     let thumbnails = instance.data.path().join("thumbnails");
+    let half_made = thumbnails.join("making/half-made");
     let older_format = thumbnails.join("v0/anything");
     let others = [
         instance.data.path().join("v0/kept"),
         thumbnails.join("kept"),
         thumbnails.join("v1/@eaDir"),
     ];
-    for folder in others.iter().chain([&older_format]) {
+    for folder in others.iter().chain([&half_made, &older_format]) {
         fs::create_dir_all(folder).unwrap();
     }
     let elsewhere = TempDir::new().unwrap();
@@ -278,6 +279,7 @@ async fn makes_lost_folders_again_and_deletes_only_its_own(db: PgPool) {
         .filter(|path| *path != link)
         .collect();
     assert_eq!(left, [others[2].clone()]);
+    assert!(!half_made.exists());
     assert!(!older_format.exists());
     for kept in others.iter().chain([&elsewhere.path().join("0.webp")]) {
         assert!(kept.exists(), "{}", kept.display());

@@ -1319,6 +1319,34 @@ pub async fn list_video_versions(db: &Pool) -> anyhow::Result<Vec<VideoVersion>>
         .collect())
 }
 
+/// Returns the version of the Media File's video, or None when there's no such Media File, or when
+/// it's an ebook.
+#[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
+pub async fn get_video_version(
+    db: &Pool,
+    media_file_id: MediaFileId,
+) -> anyhow::Result<Option<VideoVersion>> {
+    let row = sqlx::query!(
+        r#"
+        SELECT size, modified_at
+        FROM media_files
+        -- An ebook has no duration
+        WHERE id = $1 AND duration IS NOT NULL
+        "#,
+        media_file_id as MediaFileId,
+    )
+    .with_operation("SELECT", "media_files")
+    .fetch_optional(db)
+    .await
+    .context("failed to read the version of the Media File's video")?;
+
+    Ok(row.map(|row| VideoVersion {
+        media_file_id,
+        size: row.size,
+        modified_at: row.modified_at.to_jiff(),
+    }))
+}
+
 /// Returns the Media File's saved video, with its path on disk, Keyframes and tracks, or None when
 /// there's no such Media File, when it's an ebook or when it has no Video Track.
 #[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
