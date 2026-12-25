@@ -1,7 +1,8 @@
 /** The controls of what the TV plays, which the Remote and the TV bar lay out. */
 import type {Image} from '@watchclub/api';
+import {formatPosition, SKIP_SECONDS} from '@watchclub/core/playback/player';
 import type {Thumbnail} from '@watchclub/core/playback/thumbnails';
-import {formatPosition, type Remote, SKIP_SECONDS} from '@watchclub/core/playback-sessions/remote';
+import type {Remote} from '@watchclub/core/playback-sessions/remote';
 import {SymbolView} from 'expo-symbols';
 import {useTranslation} from 'react-i18next';
 import {Pressable, Text, View} from 'react-native';
@@ -116,26 +117,25 @@ export function SeekBar({
   );
 }
 
-/** The size of a `VideoPicture` that shows a scene, the Remote's, in points */
-const SCENE_WIDTH = 112;
-const SCENE_HEIGHT = 63;
-
 /** The wide picture of what plays, or a scene of it, on a grey background until it loads. */
 export function VideoPicture({
   image,
   scene,
+  width,
   className = '',
 }: {
   image: Image | null;
-  /** Shows in place of the picture, whole. Only for a picture as wide as the Remote's */
+  /** The Thumbnail that shows in place of the picture, whole */
   scene?: Thumbnail;
+  /** In points */
+  width: number;
   className?: string;
 }) {
   return (
-    <View className={`aspect-video overflow-hidden bg-accent ${className}`}>
+    <View className={`aspect-video overflow-hidden bg-accent ${className}`} style={{width}}>
       {scene ? (
         <View className="flex-1 items-center justify-center bg-black">
-          <ThumbnailImage thumbnail={scene} maxWidth={SCENE_WIDTH} maxHeight={SCENE_HEIGHT} />
+          <ThumbnailImage thumbnail={scene} maxWidth={width} maxHeight={(width * 9) / 16} />
         </View>
       ) : (
         image && <SizedImage image={image} style={{flex: 1}} />

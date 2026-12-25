@@ -1,4 +1,5 @@
 import {Slider, TimeSlider} from '@videojs/react';
+import {SKIP_SECONDS} from '@watchclub/core/playback/player';
 import {useThumbnails} from '@watchclub/core/playback/thumbnails';
 
 /**
@@ -13,7 +14,7 @@ export function SeekBar({mediaFileId}: {mediaFileId: string}) {
   // while the fill and thumb follow the pointer continuously.
   return (
     <TimeSlider.Root
-      step={10}
+      step={SKIP_SECONDS}
       changeThrottle={2147483647}
       className="group/timeline relative flex h-10 w-full cursor-pointer touch-none items-center outline-none"
     >

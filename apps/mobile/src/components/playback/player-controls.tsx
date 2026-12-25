@@ -1,11 +1,10 @@
 /** The phone's own controls of the Player, over the video, in the web Player's layout. */
-import type {PlaybackMove} from '@watchclub/core/playback/player';
+import {formatPosition, type PlaybackMove, SKIP_SECONDS} from '@watchclub/core/playback/player';
 import {type Thumbnail, thumbnailAt, useThumbnails} from '@watchclub/core/playback/thumbnails';
-import {formatPosition, SKIP_SECONDS} from '@watchclub/core/playback-sessions/remote';
 import {useEvent} from 'expo';
 import {SymbolView, type SymbolViewProps} from 'expo-symbols';
 import {VideoAirPlayButton, type VideoPlayer, type VideoPlayerStatus} from 'expo-video';
-import {type ReactNode, useEffect, useState} from 'react';
+import {type ReactNode, useCallback, useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {
   AccessibilityInfo,
@@ -17,7 +16,7 @@ import {
   View,
 } from 'react-native';
 import Animated from 'react-native-reanimated';
-import {type EdgeInsets, useSafeAreaInsets} from 'react-native-safe-area-context';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {SeekSlider} from '@/components/playback/seek-slider';
 import {ThumbnailImage} from '@/components/playback/thumbnail';
 import {TrackSheet} from '@/components/playback/track-sheet';
@@ -32,11 +31,8 @@ const FADE_MS = 150;
 /** The time a video loads for, such as after a jump, before a spinner replaces the buttons */
 const SPINNER_DELAY_MS = 500;
 
-/** What's left of the video on the seek bar, over the video */
+/** The color of what's left of the video on the seek bar, over the video */
 const TRACK_COLOR = 'rgba(255, 255, 255, 0.3)';
-
-/** The shades behind the controls, at the top and the bottom of the video */
-const SHADES = 'linear-gradient(to top, rgba(0,0,0,0.8), rgba(0,0,0,0.4), rgba(0,0,0,0.8))';
 
 /**
  * The controls, which a tap on the video shows or hides. They hide by themselves once the User lets the
@@ -67,25 +63,29 @@ export function PlayerControls({
   onCast: (() => void) | null;
   onClose: () => void;
 }) {
-  const {t} = useTranslation('core');
+  const {t} = useTranslation(['core', 'mobile']);
   const padding = useControlsPadding();
   const {isPlaying} = useEvent(player, 'playingChange', {isPlaying: player.playing});
   const {status} = useEvent(player, 'statusChange', {status: player.status});
-  const [draggedTo, setDraggedTo] = useState<number | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
   const [isTrackSheetOpen, setIsTrackSheetOpen] = useState(false);
   const [isAirPlayListOpen, setIsAirPlayListOpen] = useState(false);
 
   const isLoading = useIsLoading(status);
-  const isDragging = draggedTo !== null;
-  const {isShown, toggle, keepShown} = useAutoHide(
-    isPlaying && !isDragging && !isTrackSheetOpen && !isAirPlayListOpen,
-  );
   const isScreenReaderOn = useIsScreenReaderOn();
+  const {isShown, toggle, keepShown} = useAutoHide(
+    isPlaying && !isDragging && !isTrackSheetOpen && !isAirPlayListOpen && !isScreenReaderOn,
+  );
+  // A screen reader can turn on while they're hidden
   const areControlsShown = isShown || isScreenReaderOn;
 
   // Not known before the video loads
   const durationSeconds = Number.isFinite(player.duration) ? player.duration : 0;
   const skip = (seconds: number) => {
+    // The position would become 0, and the User would lose where they stopped
+    if (durationSeconds === 0) {
+      return;
+    }
     onSeek(Math.min(Math.max(positionSeconds + seconds, 0), durationSeconds));
   };
   // Hidden rather than gone, as the seek bar would move
@@ -99,7 +99,9 @@ export function PlayerControls({
         accessible={!isScreenReaderOn}
         accessibilityRole="button"
         accessibilityLabel={
-          areControlsShown ? t($ => $.core.player.hideControls) : t($ => $.core.player.showControls)
+          areControlsShown
+            ? t($ => $.mobile.player.hideControls)
+            : t($ => $.mobile.player.showControls)
         }
         onPress={toggle}
         className="absolute inset-0"
@@ -114,7 +116,11 @@ export function PlayerControls({
           transitionDuration: FADE_MS,
         }}
       >
-        <View pointerEvents="none" className="absolute inset-0" style={{backgroundImage: SHADES}} />
+        {/* The shades behind the controls, at the top and the bottom of the video */}
+        <View
+          pointerEvents="none"
+          className="absolute inset-0 bg-linear-to-t from-black/80 via-black/40 to-black/80"
+        />
 
         <View
           pointerEvents={restPointerEvents}
@@ -166,7 +172,7 @@ export function PlayerControls({
           <View pointerEvents={restPointerEvents} style={restStyle}>
             <PlayerHeader title={title} subtitle={subtitle} onClose={onClose}>
               <IconButton
-                label={t($ => $.core.player.audioAndSubtitles)}
+                label={t($ => $.mobile.player.audioAndSubtitles)}
                 symbol={{ios: 'captions.bubble', android: 'subtitles'}}
                 onPress={() => {
                   setIsTrackSheetOpen(true);
@@ -194,8 +200,7 @@ export function PlayerControls({
               mediaFileId={mediaFileId}
               positionSeconds={positionSeconds}
               durationSeconds={durationSeconds}
-              draggedTo={draggedTo}
-              onDrag={setDraggedTo}
+              onDraggingChange={setIsDragging}
               onSeek={onSeek}
               onSkip={skip}
             />
@@ -316,21 +321,20 @@ function SeekBar({
   mediaFileId,
   positionSeconds,
   durationSeconds,
-  draggedTo,
-  onDrag,
+  onDraggingChange,
   onSeek,
   onSkip,
 }: {
   mediaFileId: string;
   positionSeconds: number;
   durationSeconds: number;
-  /** The position the User drags to, or null while they don't */
-  draggedTo: number | null;
-  onDrag: (seconds: number | null) => void;
+  /** Takes whether the User drags the bar */
+  onDraggingChange: (isDragging: boolean) => void;
   onSeek: (seconds: number) => void;
   onSkip: (seconds: number) => void;
 }) {
   const thumbnails = useThumbnails(mediaFileId);
+  const [draggedTo, setDraggedTo] = useState<number | null>(null);
   const [barWidth, setBarWidth] = useState(0);
 
   return (
@@ -353,7 +357,10 @@ function SeekBar({
         positionSeconds={draggedTo ?? positionSeconds}
         durationSeconds={durationSeconds}
         trackColor={TRACK_COLOR}
-        onDrag={onDrag}
+        onDrag={seconds => {
+          setDraggedTo(seconds);
+          onDraggingChange(seconds !== null);
+        }}
         onSeek={onSeek}
         onSkip={onSkip}
       />
@@ -466,7 +473,7 @@ function useControlsPadding(): {
   paddingLeft: number;
   paddingRight: number;
 } {
-  const {top, bottom, left, right}: EdgeInsets = useSafeAreaInsets();
+  const {top, bottom, left, right} = useSafeAreaInsets();
   return {
     paddingTop: Math.max(top, 12),
     paddingBottom: Math.max(bottom, 12),
@@ -485,29 +492,32 @@ function useAutoHide(canHide: boolean): {
   keepShown: () => void;
 } {
   const [isShown, setIsShown] = useState(true);
-  const [touchedAt, setTouchedAt] = useState(() => Date.now());
+  const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const willHide = isShown && canHide;
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: each touch starts the time again
-  useEffect(() => {
-    if (!isShown || !canHide) {
-      return;
+  // Starts the time again, which ends once the controls can't hide
+  const keepShown = useCallback(() => {
+    clearTimeout(hideTimer.current);
+    if (willHide) {
+      hideTimer.current = setTimeout(() => {
+        setIsShown(false);
+      }, CONTROLS_TIMEOUT_MS);
     }
-    const timeout = setTimeout(() => {
-      setIsShown(false);
-    }, CONTROLS_TIMEOUT_MS);
+  }, [willHide]);
+
+  useEffect(() => {
+    keepShown();
     return () => {
-      clearTimeout(timeout);
+      clearTimeout(hideTimer.current);
     };
-  }, [isShown, canHide, touchedAt]);
+  }, [keepShown]);
 
   return {
     isShown,
     toggle: () => {
       setIsShown(!isShown);
     },
-    keepShown: () => {
-      setTouchedAt(Date.now());
-    },
+    keepShown,
   };
 }
 
@@ -524,15 +534,19 @@ function useIsLoading(status: VideoPlayerStatus): boolean {
       setIsLoading(false);
       return;
     }
+    if (isLoading) {
+      return;
+    }
     const timeout = setTimeout(() => {
       setIsLoading(true);
     }, SPINNER_DELAY_MS);
     return () => {
       clearTimeout(timeout);
     };
-  }, [isReady]);
+  }, [isReady, isLoading]);
 
-  return isLoading;
+  // At once when it's ready, before the state follows
+  return !isReady && isLoading;
 }
 
 /** Returns whether VoiceOver or TalkBack is on. */

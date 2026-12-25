@@ -1,6 +1,6 @@
 import type {NeighboringFile, Playback, PlaybackMedia, PlaybackPart} from '@watchclub/api';
 import {describe, expect, it} from 'vitest';
-import {neighboringFileName} from '../../src/playback/player';
+import {formatPosition, neighboringFileName} from '../../src/playback/player';
 
 /** Returns an Episode of season 6, whose number identifies it. */
 function episode(number: number): PlaybackMedia {
@@ -76,5 +76,16 @@ describe('neighboringFileName', () => {
     expect(neighboringFileName(neighbor([movie]), playing([movie]), numberedPart)).toBe(
       'Corner Booth',
     );
+  });
+});
+
+describe('formatPosition', () => {
+  it.each([
+    [0, '0:00'],
+    [59.9, '0:59'],
+    [754, '12:34'],
+    [3723, '1:02:03'],
+  ])('writes %d seconds as %s', (seconds, clock) => {
+    expect(formatPosition(seconds)).toBe(clock);
   });
 });

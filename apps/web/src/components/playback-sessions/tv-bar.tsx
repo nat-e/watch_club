@@ -1,5 +1,5 @@
 import {Link, useMatchRoute} from '@tanstack/react-router';
-import {useRemote} from '@watchclub/core/playback-sessions/remote';
+import {type Remote, useRemote} from '@watchclub/core/playback-sessions/remote';
 import {CastIcon} from 'lucide-react';
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -13,25 +13,21 @@ import {RemotePicture, SeekBar, TransportButtons} from '@/components/playback-se
 export function TvBar() {
   const matchRoute = useMatchRoute();
   const isOnRemote = matchRoute({to: '/remote'}) !== false;
-  return isOnRemote ? null : <NowPlayingBar />;
+  const remote = useRemote(message => {
+    toast.error(message);
+  });
+  return isOnRemote || !remote ? null : <NowPlayingBar remote={remote} />;
 }
 
 /**
- * The TV bar itself, unless the User isn't on a TV. It has a progress line and Play or Pause, then
+ * The TV bar itself, while there's a Remote to show. It has a progress line and Play or Pause, then
  * all the main controls once it's wide.
  *
  * The page and the toasts stay above it with `--tv-bar-height`, which `index.css` sets.
  */
-function NowPlayingBar() {
+function NowPlayingBar({remote}: {remote: Remote}) {
   const {t} = useTranslation('core');
-  const remote = useRemote(message => {
-    toast.error(message);
-  });
   const [draggedTo, setDraggedTo] = useState<number | null>(null);
-  if (!remote) {
-    return null;
-  }
-
   const {tvName, isPaused, titles, positionSeconds, durationSeconds} = remote;
   return (
     <section

@@ -138,6 +138,9 @@ function Stream({
     video.timeUpdateEventInterval = 1;
   });
 
+  // The second the Player moved the video to, until it's there: it can first say where it still is
+  const movingTo = useRef<number | null>(null);
+
   // Each load starts once the video is ready: on Android, a jump while the video decoder starts can
   // leave a black screen that never plays. It takes the status, as the iPhone's player can send
   // `statusChange` just before its own `status` changes
@@ -147,14 +150,13 @@ function Stream({
       return;
     }
     startedReload.current = reloadCount;
+    movingTo.current = startAt;
     player.currentTime = startAt;
     player.play();
   });
 
-  // The second the User moved the video to, until it's there: it can first say where it still is
-  const movingTo = useRef<number | null>(null);
-
   useEventListener(player, 'statusChange', ({status}) => {
+    // Before a load starts below, which moves the video again
     if (status === 'readyToPlay') {
       movingTo.current = null;
     }
@@ -263,6 +265,8 @@ function Stream({
       ) : (
         !Platform.isTV && (
           <PlayerControls
+            // Each load starts them afresh: Android never ends the drag of a slider that an error stops
+            key={reloadCount}
             player={player}
             mediaFileId={stream.mediaFileId}
             title={title}

@@ -1,8 +1,9 @@
 /** The controls of what the TV plays, which the Remote and the TV bar lay out. */
 import {Slider} from '@base-ui/react/slider';
 import type {Image} from '@watchclub/api';
+import {formatPosition, SKIP_SECONDS} from '@watchclub/core/playback/player';
 import {type Thumbnail, thumbnailAt} from '@watchclub/core/playback/thumbnails';
-import {formatPosition, type Remote, SKIP_SECONDS} from '@watchclub/core/playback-sessions/remote';
+import type {Remote} from '@watchclub/core/playback-sessions/remote';
 import {cn} from 'cn';
 import {PauseIcon, PlayIcon, RotateCcwIcon, RotateCwIcon} from 'lucide-react';
 import {useTranslation} from 'react-i18next';

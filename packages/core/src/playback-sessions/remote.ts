@@ -30,9 +30,6 @@ import {type Thumbnail, useThumbnails} from '../playback/thumbnails';
 import {mediaSubtitle} from '../playback/titles';
 import {playbackSessionQuery, reloadPlaybackSession, tvPlaybackQuery} from './playback-session';
 
-/** The seconds that a press on Back or Forward moves the TV by. */
-export const SKIP_SECONDS = 10;
-
 /** The Remote and the TV bar's view of what the TV plays, and its controls. */
 export interface Remote {
   /** As Google Cast names it, such as Living Room */
@@ -348,15 +345,4 @@ export function useUpNext(onFailed: (message: string) => void): UpNextVideo[] {
       },
     };
   });
-}
-
-/** Returns a position in a video as its clock shows it, such as "1:02:03" or "2:03". */
-export function formatPosition(positionSeconds: number): string {
-  const totalSeconds = Math.max(Math.floor(positionSeconds), 0);
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = String(totalSeconds % 60).padStart(2, '0');
-  return hours === 0
-    ? `${minutes}:${seconds}`
-    : `${hours}:${String(minutes).padStart(2, '0')}:${seconds}`;
 }

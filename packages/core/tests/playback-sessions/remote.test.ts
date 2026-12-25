@@ -4,7 +4,6 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {createI18n} from '../../src/l10n';
 import {playbackSessionQuery, tvPlaybackQuery} from '../../src/playback-sessions/playback-session';
 import {
-  formatPosition,
   playingTitles,
   positionNow,
   qualityChoices,
@@ -162,16 +161,5 @@ describe('qualityChoices', () => {
 
     expect(options).toEqual([{id: 'original', label: 'Original (480p)'}]);
     expect(selectedId).toBe('original');
-  });
-});
-
-describe('formatPosition', () => {
-  it.each([
-    [0, '0:00'],
-    [59.9, '0:59'],
-    [754, '12:34'],
-    [3723, '1:02:03'],
-  ])('writes %d seconds as %s', (seconds, clock) => {
-    expect(formatPosition(seconds)).toBe(clock);
   });
 });

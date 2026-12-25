@@ -98,7 +98,7 @@ function NowPlaying({remote, onStopped}: {remote: Remote; onStopped: () => void}
   return (
     <View className="gap-group px-4">
       <View className="flex-row items-center gap-group">
-        <VideoPicture image={image} scene={scene} className="w-28 rounded-control" />
+        <VideoPicture image={image} scene={scene} width={112} className="rounded-control" />
         <View className="flex-1 gap-tight">
           <Text
             accessibilityRole="header"
@@ -198,7 +198,7 @@ function UpNextRow({video}: {video: UpNextVideo}) {
       onPress={play}
       className="flex-row items-center gap-group px-4 py-2 active:bg-pressed focus:bg-accent"
     >
-      <VideoPicture image={image} className="w-28 rounded-control" />
+      <VideoPicture image={image} width={112} className="rounded-control" />
       <View className="flex-1 gap-tight">
         <Text numberOfLines={1} className="text-sm font-semibold text-foreground">
           {title}

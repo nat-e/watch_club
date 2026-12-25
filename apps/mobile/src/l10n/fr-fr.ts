@@ -3,6 +3,11 @@ export default {
     cancel: 'Annuler',
     done: 'Terminé',
   },
+  player: {
+    audioAndSubtitles: 'Audio et sous-titres',
+    hideControls: 'Masquer les commandes',
+    showControls: 'Afficher les commandes',
+  },
   playlists: {
     remove: 'Retirer',
   },

@@ -1,4 +1,4 @@
-import {formatPosition, SKIP_SECONDS} from '@watchclub/core/playback-sessions/remote';
+import {formatPosition, SKIP_SECONDS} from '@watchclub/core/playback/player';
 import {useRef} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Platform, View} from 'react-native';

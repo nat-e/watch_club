@@ -36,8 +36,8 @@ export function TvBar() {
         }}
         className="flex-1 flex-row items-center gap-related rounded-control py-1.5 active:opacity-70 focus:bg-accent"
       >
-        <View className="w-16 overflow-hidden rounded-sm">
-          <VideoPicture image={image} />
+        <View className="overflow-hidden rounded-sm">
+          <VideoPicture image={image} width={64} />
           <PositionLine
             positionSeconds={remote.positionSeconds}
             durationSeconds={remote.durationSeconds}

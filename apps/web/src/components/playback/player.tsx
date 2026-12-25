@@ -6,6 +6,7 @@ import {VideoPlayer} from '@videojs/react/video';
 import {
   type PlaybackMove,
   type ReadyStream,
+  SKIP_SECONDS,
   usePlayerPlayback,
   useStreamPlayback,
 } from '@watchclub/core/playback/player';
@@ -198,8 +199,18 @@ function Stream({
                 <videojs.Hotkey keys="Space" action="togglePaused" target="document" />
                 <videojs.Hotkey keys="m" action="toggleMuted" target="document" />
                 <videojs.Hotkey keys="f" action="toggleFullscreen" target="document" />
-                <videojs.Hotkey keys="ArrowLeft" action="seekStep" value={-10} target="document" />
-                <videojs.Hotkey keys="ArrowRight" action="seekStep" value={10} target="document" />
+                <videojs.Hotkey
+                  keys="ArrowLeft"
+                  action="seekStep"
+                  value={-SKIP_SECONDS}
+                  target="document"
+                />
+                <videojs.Hotkey
+                  keys="ArrowRight"
+                  action="seekStep"
+                  value={SKIP_SECONDS}
+                  target="document"
+                />
 
                 <PlayerControls
                   mediaFileId={stream.mediaFileId}
@@ -402,11 +413,11 @@ function PlayerControls({
             className="flex items-center justify-center gap-related opacity-90 transition-opacity group-has-[[data-buffering-indicator][data-visible]]/player:pointer-events-none! group-has-[[data-buffering-indicator][data-visible]]/player:opacity-0 group-data-visible/controls:pointer-events-auto"
           >
             <videojs.SeekButton
-              seconds={-10}
+              seconds={-SKIP_SECONDS}
               className={cn(PLAYER_ICON_BUTTON_CLASS, 'relative size-20! sm:size-24!')}
             >
               <icons.RotateCcwIcon className="size-12! sm:size-16!" />
-              <span className="absolute mt-1 font-semibold text-xs">10</span>
+              <span className="absolute mt-1 font-semibold text-xs">{SKIP_SECONDS}</span>
             </videojs.SeekButton>
 
             <videojs.PlayButton
@@ -417,11 +428,11 @@ function PlayerControls({
             </videojs.PlayButton>
 
             <videojs.SeekButton
-              seconds={10}
+              seconds={SKIP_SECONDS}
               className={cn(PLAYER_ICON_BUTTON_CLASS, 'relative size-20! sm:size-24!')}
             >
               <icons.RotateCwIcon className="size-12! sm:size-16!" />
-              <span className="absolute mt-1 font-semibold text-xs">10</span>
+              <span className="absolute mt-1 font-semibold text-xs">{SKIP_SECONDS}</span>
             </videojs.SeekButton>
           </div>
         </div>
