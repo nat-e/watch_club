@@ -151,7 +151,13 @@ function Stream({
     player.play();
   });
 
+  // The second the User moved the video to, until it's there: it can first say where it still is
+  const movingTo = useRef<number | null>(null);
+
   useEventListener(player, 'statusChange', ({status}) => {
+    if (status === 'readyToPlay') {
+      movingTo.current = null;
+    }
     if (status === 'error') {
       handleError();
     }
@@ -177,8 +183,10 @@ function Stream({
   });
 
   useEventListener(player, 'timeUpdate', ({currentTime}) => {
+    const isMoving = movingTo.current !== null && Math.abs(currentTime - movingTo.current) > 2;
     // Until a load starts, the video isn't where the User stopped, which this would lose
-    if (startedReload.current === reloadCount) {
+    if (startedReload.current === reloadCount && !isMoving) {
+      movingTo.current = null;
       handleTimeUpdate(currentTime);
       setPositionSeconds(currentTime);
     }
@@ -241,6 +249,8 @@ function Stream({
         // Those of a TV work with its remote, but the phone's can't show Thumbnails
         nativeControls={Platform.isTV}
         allowsPictureInPicture={false}
+        // Our controls cover what iOS would find in a paused video, such as text to copy
+        allowsVideoFrameAnalysis={false}
         contentFit="contain"
       />
       {errorMessage !== null && (
@@ -261,6 +271,7 @@ function Stream({
             next={next}
             positionSeconds={positionSeconds}
             onSeek={seconds => {
+              movingTo.current = seconds;
               player.currentTime = seconds;
               // At once, as the video only says so once it plays from there
               handleTimeUpdate(seconds);
