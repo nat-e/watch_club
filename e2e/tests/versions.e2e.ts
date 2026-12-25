@@ -114,7 +114,7 @@ test('Next and a reload stay in the version picked without asking', async ({
   screen,
 }) => {
   if (browser === undefined) {
-    test.skip("The mobile app's Player has no Next button nor address");
+    test.skip("The mobile app's Player has no address to reload");
     return;
   }
   await finishFirstEpisode();

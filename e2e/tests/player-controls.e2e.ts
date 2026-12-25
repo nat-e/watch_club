@@ -5,7 +5,7 @@ import {test} from '../fixtures.ts';
 /** The TMDB ID of BBS: The Documentary, whose Episodes the dev catalog has */
 const TV_SHOW_TMDB_ID = '84836';
 
-test('The video goes on from where the User drags the seek bar', async ({
+test("The phone's Player goes on from where the User drags the seek bar", async ({
   signedIn: _,
   button,
   openContent,
@@ -13,6 +13,11 @@ test('The video goes on from where the User drags the seek bar', async ({
   playVersion,
   screen,
 }) => {
+  if (platform === 'web') {
+    test.skip("The web Player's seek bar is Video.js's");
+    return;
+  }
+
   // Halfway through its 4 minutes, so in the middle of the seek bar
   const episode = await stopInEpisode(TV_SHOW_TMDB_ID, /* episodeNumber= */ 5, /* seconds= */ 120);
   await openContent({title: 'BBS: The Documentary', contentType: 'TV show', year: 2005});
@@ -27,7 +32,7 @@ test('The video goes on from where the User drags the seek bar', async ({
   const seekBar =
     platform === 'ios' ? screen.getByLabel('Seek') : screen.getByRole('slider', /^Seek/);
   // From the bar's middle to under this button, on its right
-  await seekBar.first().dragTo(screen.getByRole('button', /forward 10 seconds$/i));
+  await seekBar.first().dragTo(screen.getByRole('button', 'Forward 10 seconds'));
   await play.tap();
 
   // Too soon for a video that only played on from 50%
