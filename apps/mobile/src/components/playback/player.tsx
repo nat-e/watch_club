@@ -265,7 +265,7 @@ function Stream({
       ) : (
         !Platform.isTV && (
           <PlayerControls
-            // Each load starts them afresh: Android never ends the drag of a slider that an error stops
+            // Afresh for each load, which a drag of the last one mustn't move
             key={reloadCount}
             player={player}
             mediaFileId={stream.mediaFileId}

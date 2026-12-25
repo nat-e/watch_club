@@ -25,14 +25,17 @@ export function NativeSlider({
 }: NativeSliderProps) {
   // SwiftUI can send the last value after the end of the drag, which would start another one
   const isDragging = useRef(false);
+  // SwiftUI stops the app on an empty range
+  const max = Math.max(durationSeconds, 1);
 
   return (
     <Host matchContents={{vertical: true}} style={{width: '100%'}}>
       <Slider
-        value={positionSeconds}
+        // While the video loads, the position is past the end. The slider would stop there, and stay
+        // there once it knows the end, until the position changes
+        value={Math.min(positionSeconds, max)}
         min={0}
-        // SwiftUI stops the app on an empty range
-        max={Math.max(durationSeconds, 1)}
+        max={max}
         modifiers={[disabled(durationSeconds === 0)]}
         onValueChange={seconds => {
           if (isDragging.current) {
