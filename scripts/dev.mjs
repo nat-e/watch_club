@@ -9,11 +9,11 @@ import {parseEnv} from 'node:util';
 // Read from the file, as Turborepo doesn't pass them all to the mobile build, which runs this script
 const settings = parseEnv(readFileSync('.env', 'utf8'));
 
-/** The components' URLs, by name */
+/** The components' URLs, by name: in a Sofa workspace, those of its previews */
 const COMPONENT_URLS = {
   server: `http://localhost:${settings.PORT}`,
-  web: settings.APP_URL,
-  expo: `http://localhost:${settings.RCT_METRO_PORT}`,
+  web: process.env.SOFA_PREVIEW_URL_WEB || settings.APP_URL,
+  expo: process.env.SOFA_PREVIEW_URL_EXPO || `http://localhost:${settings.RCT_METRO_PORT}`,
   c4: `http://localhost:${settings.C4_PORT}`,
   'e2e-server': `http://localhost:${settings.E2E_PORT}`,
   'e2e-web': `http://localhost:${settings.E2E_WEB_PORT}`,

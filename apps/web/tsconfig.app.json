@@ -8,5 +8,5 @@
     }
   },
   "include": ["src", "tests"],
-  "exclude": ["src/tv", "tests/tv"]
+  "exclude": ["src/tv", "tests/tv", "tests/vite-config.test.ts"]
 }

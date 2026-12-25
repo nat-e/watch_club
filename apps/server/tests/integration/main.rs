@@ -1,6 +1,6 @@
 //! The server's tests, in one crate so they compile and link once: the domain and the helpers
 //! through their public functions, the API through requests to the app's router, and the settings
-//! through the server's binary.
+//! and the seed through their binaries.
 
 #![expect(clippy::unwrap_used, reason = "a failed unwrap fails the test")]
 
@@ -141,6 +141,7 @@ mod routes {
         mod mark;
     }
 }
+mod seed;
 mod support;
 mod utils {
     mod encryption;

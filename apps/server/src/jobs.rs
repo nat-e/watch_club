@@ -239,6 +239,35 @@ impl NewJob {
         .with_context(|| format!("failed to queue a {} job", self.kind))?;
         Ok(id)
     }
+
+    /// Inserts the job, unless a job of its kind waits, for its first attempt or a retry, or runs.
+    /// Returns the ID of the job it inserted.
+    async fn insert_unless_unfinished(
+        self,
+        db: impl PgExecutor<'_>,
+    ) -> anyhow::Result<Option<JobId>> {
+        // Each state in its own condition, so that the query reads the partial indexes of available
+        // and running jobs, not the finished ones
+        sqlx::query_scalar!(
+            r#"
+            INSERT INTO jobs (queue, kind, args, priority, max_attempts)
+            SELECT $1, $2, $3, $4, $5
+            WHERE NOT EXISTS (
+                SELECT FROM jobs
+                WHERE kind = $2 AND (state = 'available' OR state = 'executing')
+            )
+            RETURNING id
+            "#,
+            self.queue as Queue,
+            self.kind,
+            self.args,
+            self.priority,
+            self.max_attempts,
+        )
+        .fetch_optional(db)
+        .await
+        .with_context(|| format!("failed to queue a {} job", self.kind))
+    }
 }
 
 /// A job the runner claimed, which is `executing` from then on.
@@ -256,6 +285,16 @@ struct ClaimedJob {
 pub async fn enqueue<J: Job>(db: impl PgExecutor<'_>, job: J) -> anyhow::Result<JobId> {
     let new_job = NewJob::of(&job).context("failed to serialize a job")?;
     new_job.insert(db).await
+}
+
+/// Queues the job as `enqueue` does, unless a job of its kind waits, for its first attempt or a
+/// retry, or runs. Returns the ID of the job it queued. Two calls at once can both queue theirs.
+pub async fn enqueue_unless_unfinished<J: Job>(
+    db: impl PgExecutor<'_>,
+    job: J,
+) -> anyhow::Result<Option<JobId>> {
+    let new_job = NewJob::of(&job).context("failed to serialize a job")?;
+    new_job.insert_unless_unfinished(db).await
 }
 
 /// Cancels the job if it's waiting in its queue, for its first attempt or a retry, and returns

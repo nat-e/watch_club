@@ -9,6 +9,12 @@ if (Number.isNaN(WEB_PORT)) {
   throw new Error(`WEB_PORT must be a number, not ${process.env.WEB_PORT}`);
 }
 
+// In a Sofa workspace, the browser reaches the dev server through a preview, at this URL when it has
+// one
+const PREVIEW_URL = process.env.SOFA_PREVIEW_URL_WEB;
+const IS_REMOTE_PREVIEW = Boolean(process.env.SOFA_WORKSPACE) || Boolean(PREVIEW_URL);
+const PREVIEW_HOSTS = PREVIEW_URL ? [parsePreviewHost(PREVIEW_URL)] : [];
+
 export default defineConfig({
   // The router plugin must come before the React plugin
   plugins: [
@@ -25,10 +31,25 @@ export default defineConfig({
   server: {
     port: WEB_PORT,
     strictPort: true,
+    // The preview's proxy connects from outside the workspace, so not to localhost
+    host: IS_REMOTE_PREVIEW ? true : undefined,
+    // Vite always allows localhost too. Any other host could be a site that points its name here, to
+    // read what the dev server serves
+    allowedHosts: PREVIEW_HOSTS,
     // Forwards API calls, and the socket of TVs, to the server that `pnpm dev` runs on PORT
     proxy: {'/api': {target: `http://127.0.0.1:${process.env.PORT}`, ws: true}},
   },
 });
+
+/** Returns the host of the preview's URL. Throws when it isn't an HTTP URL. */
+function parsePreviewHost(url: string): string {
+  const previewUrl = new URL(url);
+  // `web.example:443` parses too, as a URL with the scheme `web.example` and no host
+  if (previewUrl.protocol !== 'http:' && previewUrl.protocol !== 'https:') {
+    throw new Error(`SOFA_PREVIEW_URL_WEB must be an HTTP URL, not ${url}`);
+  }
+  return previewUrl.hostname;
+}
 
 /**
  * Rebuilds `src/index.css`, which sources the prototypes, when a prototype's file is created or

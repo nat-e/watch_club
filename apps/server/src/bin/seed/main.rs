@@ -82,10 +82,13 @@ async fn seed_instance_administrator(context: &AppContext) -> anyhow::Result<()>
 
 /// Queues the job that imports the new and changed files of every Source, which brings the dev
 /// catalog's Movies, TV Shows, Sports Events and Books in as Media Files. The server's job runner runs it,
-/// and queues it again every 15 minutes.
+/// and queues it again every 15 minutes. Queues nothing while one waits or runs, such as the last
+/// seed's.
 async fn queue_catalog_imports(db: &Pool) -> anyhow::Result<()> {
-    jobs::enqueue(db, QueueMediaImports {}).await?;
-    println!("Queued an import of every Source, which the server runs");
+    match jobs::enqueue_unless_unfinished(db, QueueMediaImports {}).await? {
+        Some(_) => println!("Queued an import of every Source, which the server runs"),
+        None => println!("An import of every Source already waits or runs"),
+    }
     Ok(())
 }
 
@@ -110,11 +113,12 @@ async fn seed_catalog_sources(context: &AppContext) -> anyhow::Result<()> {
         }
 
         // Tests the connection first, as the form does, which also skips the apps that don't run
+        let url = source.url()?;
         let api_key = SecretString::from(source.api_key);
         let choices = match servarr::test_connection(
             &context.http_client,
             source.app,
-            source.url,
+            url.as_str(),
             &api_key,
         )
         .await
@@ -152,10 +156,7 @@ async fn seed_catalog_sources(context: &AppContext) -> anyhow::Result<()> {
             }
         };
         let common = CommonServarrConfiguration {
-            url: source
-                .url
-                .parse()
-                .with_context(|| format!("the dev catalog's {name} has an invalid URL"))?,
+            url,
             quality_profile,
             root_folder_path: source.root_folder_path.to_owned(),
             local_root_folder_path: Some(local_root_folder),

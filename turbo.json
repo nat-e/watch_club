@@ -13,6 +13,9 @@
     "LOG_LEVEL",
     "LOG_FORMAT",
     "RUSTUP_TOOLCHAIN",
+    "DEV_SERVICES",
+    "SOFA_WORKSPACE",
+    "SOFA_PREVIEW_URL_*",
     "OTEL_*",
     "SENTRY_*"
   ],
