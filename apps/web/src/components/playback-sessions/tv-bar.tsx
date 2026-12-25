@@ -1,9 +1,10 @@
 import {Link, useMatchRoute} from '@tanstack/react-router';
 import {useRemote} from '@watchclub/core/playback-sessions/remote';
 import {CastIcon} from 'lucide-react';
+import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
-import {SeekBar, TransportButtons, VideoPicture} from '@/components/playback-sessions/tv-controls';
+import {RemotePicture, SeekBar, TransportButtons} from '@/components/playback-sessions/tv-controls';
 
 /**
  * The bar docked at the bottom of every page while the User is on a TV, but the Remote, which it
@@ -26,11 +27,12 @@ function NowPlayingBar() {
   const remote = useRemote(message => {
     toast.error(message);
   });
+  const [draggedTo, setDraggedTo] = useState<number | null>(null);
   if (!remote) {
     return null;
   }
 
-  const {tvName, isPaused, titles, image, positionSeconds, durationSeconds} = remote;
+  const {tvName, isPaused, titles, positionSeconds, durationSeconds} = remote;
   return (
     <section
       data-tv-bar=""
@@ -43,7 +45,12 @@ function NowPlayingBar() {
           to="/remote"
           className="flex min-w-0 flex-1 items-center gap-related rounded-control after:absolute after:inset-0"
         >
-          <VideoPicture image={image} width={72} className="w-18 rounded-sm" />
+          <RemotePicture
+            remote={remote}
+            draggedTo={draggedTo}
+            width={72}
+            className="w-18 rounded-sm"
+          />
           <span className="flex min-w-0 flex-col">
             <span className="truncate text-sm font-semibold">{titles.oneLine}</span>
             <span className="flex min-w-0 items-center gap-tight text-xs text-muted-foreground">
@@ -65,7 +72,13 @@ function NowPlayingBar() {
           <div className="flex items-center justify-center gap-related">
             <TransportButtons remote={remote} size="default" skipClassName="@max-3xl:hidden" />
           </div>
-          <SeekBar remote={remote} layout="inline" className="@max-3xl:hidden" />
+          <SeekBar
+            remote={remote}
+            draggedTo={draggedTo}
+            onDrag={setDraggedTo}
+            layout="inline"
+            className="@max-3xl:hidden"
+          />
         </div>
       </div>
     </section>
