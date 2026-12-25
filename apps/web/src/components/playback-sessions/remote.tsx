@@ -13,7 +13,12 @@ import {CastIcon, ChevronDownIcon, CircleStopIcon} from 'lucide-react';
 import {type ReactNode, useId, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
-import {SeekBar, TransportButtons, VideoPicture} from '@/components/playback-sessions/tv-controls';
+import {
+  RemotePicture,
+  SeekBar,
+  TransportButtons,
+  VideoPicture,
+} from '@/components/playback-sessions/tv-controls';
 import {Button, buttonVariants} from '@/components/ui/button';
 import {
   Empty,
@@ -112,7 +117,8 @@ function NothingPlaying() {
 /** The picture and titles of what the TV plays, its main controls and Stop casting. */
 function NowPlaying({remote, onStopped}: {remote: Remote; onStopped: () => void}) {
   const {t} = useTranslation('core');
-  const {tvName, titles, image, stopCasting} = remote;
+  const {tvName, titles, stopCasting} = remote;
+  const [draggedTo, setDraggedTo] = useState<number | null>(null);
 
   return (
     <section
@@ -120,8 +126,9 @@ function NowPlaying({remote, onStopped}: {remote: Remote; onStopped: () => void}
       className="flex flex-col gap-group @3xl:sticky @3xl:top-row-lg @3xl:w-sm @3xl:shrink-0"
     >
       <div className="flex items-center gap-group @3xl:flex-col @3xl:items-stretch">
-        <VideoPicture
-          image={image}
+        <RemotePicture
+          remote={remote}
+          draggedTo={draggedTo}
           width={384}
           className="w-28 rounded-control @3xl:w-full @3xl:rounded-card @3xl:shadow-card"
         />
@@ -134,7 +141,7 @@ function NowPlaying({remote, onStopped}: {remote: Remote; onStopped: () => void}
           )}
         </div>
       </div>
-      <SeekBar remote={remote} layout="stacked" />
+      <SeekBar remote={remote} draggedTo={draggedTo} onDrag={setDraggedTo} layout="stacked" />
       <div className="flex items-center justify-center gap-cluster">
         <TransportButtons remote={remote} size="large" />
       </div>

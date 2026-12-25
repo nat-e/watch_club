@@ -26,11 +26,9 @@ import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useFormatRuntime} from '../contents/content';
 import {episodeCode, episodesCode} from '../contents/episode-code';
+import {type Thumbnail, useThumbnails} from '../playback/thumbnails';
 import {mediaSubtitle} from '../playback/titles';
 import {playbackSessionQuery, reloadPlaybackSession, tvPlaybackQuery} from './playback-session';
-
-/** The seconds that a press on Back or Forward moves the TV by. */
-export const SKIP_SECONDS = 10;
 
 /** The Remote and the TV bar's view of what the TV plays, and its controls. */
 export interface Remote {
@@ -40,6 +38,8 @@ export interface Remote {
   titles: PlayingTitles;
   /** The Media's picture, else its Content's */
   image: Image | null;
+  /** The video's, which show while the User drags the seek bar: none until the server made them */
+  thumbnails: Thumbnail[];
   /** The TV's position in the video now: it moves on by itself between the TV's reports */
   positionSeconds: number;
   durationSeconds: number;
@@ -129,6 +129,7 @@ export function useRemote(onFailed: (message: string) => void): Remote | null | 
   const queryClient = useQueryClient();
   const {data: tv, dataUpdatedAt: positionAt, isPending} = useQuery(tvPlaybackQuery);
   const send = useSendToTv(onFailed);
+  const thumbnails = useThumbnails(tv?.media_file_id);
   const now = useNow(tv?.is_paused === false);
 
   if (!tv) {
@@ -146,6 +147,7 @@ export function useRemote(onFailed: (message: string) => void): Remote | null | 
     isPaused: tv.is_paused,
     titles: playingTitles(tv.content.title, tv, number => t($ => $.core.player.part, {number})),
     image: tv.image,
+    thumbnails,
     positionSeconds: positionNow(tv, positionAt, now),
     durationSeconds: tv.duration_seconds,
     audio: tv.audio_tracks.length === 0 ? null : audioChoices(tv, send),
@@ -343,15 +345,4 @@ export function useUpNext(onFailed: (message: string) => void): UpNextVideo[] {
       },
     };
   });
-}
-
-/** Returns a position in a video as its clock shows it, such as "1:02:03" or "2:03". */
-export function formatPosition(positionSeconds: number): string {
-  const totalSeconds = Math.max(Math.floor(positionSeconds), 0);
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = String(totalSeconds % 60).padStart(2, '0');
-  return hours === 0
-    ? `${minutes}:${seconds}`
-    : `${hours}:${String(minutes).padStart(2, '0')}:${seconds}`;
 }

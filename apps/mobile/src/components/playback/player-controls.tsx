@@ -1,0 +1,565 @@
+/** The phone's own controls of the Player, over the video, in the web Player's layout. */
+import {formatPosition, type PlaybackMove, SKIP_SECONDS} from '@watchclub/core/playback/player';
+import {type Thumbnail, thumbnailAt, useThumbnails} from '@watchclub/core/playback/thumbnails';
+import {useEvent} from 'expo';
+import {SymbolView, type SymbolViewProps} from 'expo-symbols';
+import {VideoAirPlayButton, type VideoPlayer, type VideoPlayerStatus} from 'expo-video';
+import {type ReactNode, useCallback, useEffect, useRef, useState} from 'react';
+import {useTranslation} from 'react-i18next';
+import {
+  AccessibilityInfo,
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import Animated from 'react-native-reanimated';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {SeekSlider} from '@/components/playback/seek-slider';
+import {ThumbnailImage} from '@/components/playback/thumbnail';
+import {TrackSheet} from '@/components/playback/track-sheet';
+import {CastButton} from '@/components/playback-sessions/cast-button';
+
+/** The time the controls stay after a touch */
+const CONTROLS_TIMEOUT_MS = 4000;
+
+/** The time the controls take to appear and to go */
+const FADE_MS = 150;
+
+/** The time a video loads for, such as after a jump, before a spinner replaces the buttons */
+const SPINNER_DELAY_MS = 500;
+
+/** The color of what's left of the video on the seek bar, over the video */
+const TRACK_COLOR = 'rgba(255, 255, 255, 0.3)';
+
+/**
+ * The controls, which a tap on the video shows or hides. They hide by themselves once the User lets the
+ * video play, and only the seek bar stays while they look for a scene.
+ */
+export function PlayerControls({
+  player,
+  mediaFileId,
+  title,
+  subtitle,
+  previous,
+  next,
+  positionSeconds,
+  onSeek,
+  onCast,
+  onClose,
+}: {
+  player: VideoPlayer;
+  mediaFileId: string;
+  title: string;
+  subtitle: string | null;
+  previous?: PlaybackMove;
+  next?: PlaybackMove;
+  positionSeconds: number;
+  /** Moves the video to a second of it */
+  onSeek: (seconds: number) => void;
+  /** Casts to a TV, or null where the phone can't */
+  onCast: (() => void) | null;
+  onClose: () => void;
+}) {
+  const {t} = useTranslation(['core', 'mobile']);
+  const padding = useControlsPadding();
+  const {isPlaying} = useEvent(player, 'playingChange', {isPlaying: player.playing});
+  const {status} = useEvent(player, 'statusChange', {status: player.status});
+  const [isDragging, setIsDragging] = useState(false);
+  const [isTrackSheetOpen, setIsTrackSheetOpen] = useState(false);
+  const [isAirPlayListOpen, setIsAirPlayListOpen] = useState(false);
+
+  const isLoading = useIsLoading(status);
+  const isScreenReaderOn = useIsScreenReaderOn();
+  const {isShown, toggle, keepShown} = useAutoHide(
+    isPlaying && !isDragging && !isTrackSheetOpen && !isAirPlayListOpen && !isScreenReaderOn,
+  );
+  // A screen reader can turn on while they're hidden
+  const areControlsShown = isShown || isScreenReaderOn;
+
+  // Not known before the video loads
+  const durationSeconds = Number.isFinite(player.duration) ? player.duration : 0;
+  const skip = (seconds: number) => {
+    // The position would become 0, and the User would lose where they stopped
+    if (durationSeconds === 0) {
+      return;
+    }
+    onSeek(Math.min(Math.max(positionSeconds + seconds, 0), durationSeconds));
+  };
+  // Hidden rather than gone, as the seek bar would move
+  const restStyle = {opacity: isDragging ? 0 : 1};
+  const restPointerEvents = isDragging ? 'none' : 'box-none';
+
+  return (
+    <View className="absolute inset-0" onTouchStart={keepShown}>
+      <Pressable
+        // Nothing to show or hide with a screen reader, which the controls stay for
+        accessible={!isScreenReaderOn}
+        accessibilityRole="button"
+        accessibilityLabel={
+          areControlsShown
+            ? t($ => $.mobile.player.hideControls)
+            : t($ => $.mobile.player.showControls)
+        }
+        onPress={toggle}
+        className="absolute inset-0"
+      />
+
+      <Animated.View
+        pointerEvents={areControlsShown ? 'box-none' : 'none'}
+        className="absolute inset-0"
+        style={{
+          opacity: areControlsShown ? 1 : 0,
+          transitionProperty: 'opacity',
+          transitionDuration: FADE_MS,
+        }}
+      >
+        {/* The shades behind the controls, at the top and the bottom of the video */}
+        <View
+          pointerEvents="none"
+          className="absolute inset-0 bg-linear-to-t from-black/80 via-black/40 to-black/80"
+        />
+
+        <View
+          pointerEvents={restPointerEvents}
+          className="absolute inset-0 flex-row items-center justify-center gap-8"
+          style={restStyle}
+        >
+          {!isLoading && (
+            <>
+              <IconButton
+                label={t($ => $.core.player.backSeconds, {seconds: SKIP_SECONDS})}
+                symbol={{ios: 'gobackward.10', android: 'replay_10'}}
+                symbolSize={40}
+                className="size-16"
+                onPress={() => {
+                  skip(-SKIP_SECONDS);
+                }}
+              />
+              <IconButton
+                label={isPlaying ? t($ => $.core.player.pause) : t($ => $.core.player.play)}
+                symbol={
+                  isPlaying
+                    ? {ios: 'pause.fill', android: 'pause'}
+                    : {ios: 'play.fill', android: 'play_arrow'}
+                }
+                symbolSize={56}
+                className="size-20"
+                onPress={() => {
+                  if (isPlaying) {
+                    player.pause();
+                  } else {
+                    player.play();
+                  }
+                }}
+              />
+              <IconButton
+                label={t($ => $.core.player.forwardSeconds, {seconds: SKIP_SECONDS})}
+                symbol={{ios: 'goforward.10', android: 'forward_10'}}
+                symbolSize={40}
+                className="size-16"
+                onPress={() => {
+                  skip(SKIP_SECONDS);
+                }}
+              />
+            </>
+          )}
+        </View>
+
+        <View pointerEvents="box-none" className="flex-1 justify-between" style={padding}>
+          <View pointerEvents={restPointerEvents} style={restStyle}>
+            <PlayerHeader title={title} subtitle={subtitle} onClose={onClose}>
+              <IconButton
+                label={t($ => $.mobile.player.audioAndSubtitles)}
+                symbol={{ios: 'captions.bubble', android: 'subtitles'}}
+                onPress={() => {
+                  setIsTrackSheetOpen(true);
+                }}
+              />
+              {Platform.OS === 'ios' && (
+                <VideoAirPlayButton
+                  tint="white"
+                  activeTint="white"
+                  style={{width: 44, height: 44}}
+                  onBeginPresentingRoutes={() => {
+                    setIsAirPlayListOpen(true);
+                  }}
+                  onEndPresentingRoutes={() => {
+                    setIsAirPlayListOpen(false);
+                  }}
+                />
+              )}
+              {onCast !== null && <CastButton onPress={onCast} />}
+            </PlayerHeader>
+          </View>
+
+          <View pointerEvents="box-none">
+            <SeekBar
+              mediaFileId={mediaFileId}
+              positionSeconds={positionSeconds}
+              durationSeconds={durationSeconds}
+              onDraggingChange={setIsDragging}
+              onSeek={onSeek}
+              onSkip={skip}
+            />
+            <View
+              pointerEvents={restPointerEvents}
+              className="flex-row items-center"
+              style={restStyle}
+            >
+              <View className="flex-1 items-start">
+                {previous !== undefined && <MoveButton move={previous} direction="previous" />}
+              </View>
+              <Text className="px-2 text-sm text-white/90 tabular-nums">
+                {/* i18next-instrument-ignore: a separator, the same in every language */}
+                {`${formatPosition(positionSeconds)} / ${formatPosition(durationSeconds)}`}
+              </Text>
+              <View className="flex-1 items-end">
+                {next !== undefined && <MoveButton move={next} direction="next" />}
+              </View>
+            </View>
+          </View>
+        </View>
+      </Animated.View>
+
+      {isLoading && (
+        <View pointerEvents="none" className="absolute inset-0 items-center justify-center">
+          <ActivityIndicator
+            color="white"
+            size="large"
+            accessibilityLabel={t($ => $.core.contents.loading)}
+          />
+        </View>
+      )}
+
+      {isTrackSheetOpen && (
+        <TrackSheet
+          player={player}
+          onClose={() => {
+            setIsTrackSheetOpen(false);
+          }}
+        />
+      )}
+    </View>
+  );
+}
+
+/**
+ * The Player before its video plays, or when it can't: its content in the middle, under Back and the
+ * titles, once it has them.
+ */
+export function PlayerCover({
+  title,
+  subtitle,
+  onClose,
+  children,
+}: {
+  title?: string;
+  subtitle?: string | null;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const padding = useControlsPadding();
+  return (
+    <View className="flex-1 items-center justify-center bg-black px-group">
+      {children}
+      {/* A TV's remote has its own Back */}
+      {!Platform.isTV && (
+        <View pointerEvents="box-none" className="absolute inset-x-0 top-0" style={padding}>
+          <PlayerHeader title={title} subtitle={subtitle} onClose={onClose} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** The top of the Player: Back, the titles once it has them, and the buttons on their right. */
+function PlayerHeader({
+  title,
+  subtitle = null,
+  onClose,
+  children,
+}: {
+  title?: string;
+  subtitle?: string | null;
+  onClose: () => void;
+  children?: ReactNode;
+}) {
+  const {t} = useTranslation('core');
+  return (
+    <View pointerEvents="box-none" className="flex-row items-center gap-tight">
+      <IconButton
+        label={t($ => $.core.controls.back)}
+        symbol={{ios: 'chevron.backward', android: 'arrow_back'}}
+        onPress={onClose}
+      />
+      <View pointerEvents="none" className="flex-1">
+        {title !== undefined && (
+          <Text
+            accessibilityRole="header"
+            numberOfLines={1}
+            className="font-semibold text-base text-white"
+          >
+            {title}
+          </Text>
+        )}
+        {subtitle !== null && (
+          <Text numberOfLines={1} className="text-sm text-white/70">
+            {subtitle}
+          </Text>
+        )}
+      </View>
+      {children}
+    </View>
+  );
+}
+
+/** The seek bar, with the scene and its time above the User's finger while they drag. */
+function SeekBar({
+  mediaFileId,
+  positionSeconds,
+  durationSeconds,
+  onDraggingChange,
+  onSeek,
+  onSkip,
+}: {
+  mediaFileId: string;
+  positionSeconds: number;
+  durationSeconds: number;
+  /** Takes whether the User drags the bar */
+  onDraggingChange: (isDragging: boolean) => void;
+  onSeek: (seconds: number) => void;
+  onSkip: (seconds: number) => void;
+}) {
+  const thumbnails = useThumbnails(mediaFileId);
+  const [draggedTo, setDraggedTo] = useState<number | null>(null);
+  const [barWidth, setBarWidth] = useState(0);
+
+  return (
+    <View
+      // Its ends stay clear of the screen's edges, where a drag means Back
+      className="mx-5"
+      onLayout={({nativeEvent}) => {
+        setBarWidth(nativeEvent.layout.width);
+      }}
+    >
+      {draggedTo !== null && (
+        <SeekPreview
+          thumbnail={thumbnailAt(thumbnails, draggedTo)}
+          seconds={draggedTo}
+          fingerX={(draggedTo / durationSeconds) * barWidth}
+          barWidth={barWidth}
+        />
+      )}
+      <SeekSlider
+        positionSeconds={draggedTo ?? positionSeconds}
+        durationSeconds={durationSeconds}
+        trackColor={TRACK_COLOR}
+        onDrag={seconds => {
+          setDraggedTo(seconds);
+          onDraggingChange(seconds !== null);
+        }}
+        onSeek={onSeek}
+        onSkip={onSkip}
+      />
+    </View>
+  );
+}
+
+/**
+ * The Thumbnail over its time, centered on the User's finger but inside the bar's ends. Only the time
+ * until the server made the Thumbnails.
+ */
+function SeekPreview({
+  thumbnail,
+  seconds,
+  fingerX,
+  barWidth,
+}: {
+  thumbnail?: Thumbnail;
+  seconds: number;
+  /** In points from the bar's left end */
+  fingerX: number;
+  barWidth: number;
+}) {
+  const {width, height} = useWindowDimensions();
+  const boxWidth = width > height ? 192 : 160;
+  const left = Math.min(Math.max(fingerX - boxWidth / 2, 0), barWidth - boxWidth);
+
+  return (
+    <View
+      pointerEvents="none"
+      className="absolute bottom-full items-center gap-tight pb-1"
+      style={{width: boxWidth, left}}
+    >
+      {thumbnail && (
+        <View className="overflow-hidden rounded-control border border-white/20">
+          <ThumbnailImage thumbnail={thumbnail} maxWidth={boxWidth - 2} maxHeight={boxWidth - 2} />
+        </View>
+      )}
+      <Text className="overflow-hidden rounded-md bg-black/80 px-2 py-1 text-white text-xs tabular-nums">
+        {formatPosition(seconds)}
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * The button that moves to the previous or next Media File, with its name. It's disabled for a TV Show
+ * Episode that isn't in the Library, which screen readers say.
+ */
+function MoveButton({move, direction}: {move: PlaybackMove; direction: 'previous' | 'next'}) {
+  const {t} = useTranslation('core');
+  const {name, play, missingEpisodeMessage} = move;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t($ => $.core.player.playTarget, {name})}
+      accessibilityHint={missingEpisodeMessage ?? undefined}
+      disabled={play === null}
+      onPress={() => {
+        play?.();
+      }}
+      className="h-12 max-w-full flex-row items-center gap-1.5 rounded-full px-2 active:bg-white/20 disabled:opacity-40"
+    >
+      <SymbolView
+        name={
+          direction === 'previous'
+            ? {ios: 'backward.end.fill', android: 'skip_previous'}
+            : {ios: 'forward.end.fill', android: 'skip_next'}
+        }
+        tintColor="white"
+        size={20}
+      />
+      <Text numberOfLines={1} className="shrink font-medium text-sm text-white">
+        {name}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** A button of the Player that only shows a symbol. */
+function IconButton({
+  label,
+  symbol,
+  symbolSize = 24,
+  onPress,
+  className = 'size-touch-target',
+}: {
+  label: string;
+  symbol: SymbolViewProps['name'];
+  symbolSize?: number;
+  onPress: () => void;
+  className?: string;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      className={`items-center justify-center rounded-full active:bg-white/20 ${className}`}
+    >
+      <SymbolView name={symbol} tintColor="white" size={symbolSize} />
+    </Pressable>
+  );
+}
+
+/** Returns the space that keeps the controls out of the notch, the round corners and the home bar. */
+function useControlsPadding(): {
+  paddingTop: number;
+  paddingBottom: number;
+  paddingLeft: number;
+  paddingRight: number;
+} {
+  const {top, bottom, left, right} = useSafeAreaInsets();
+  return {
+    paddingTop: Math.max(top, 12),
+    paddingBottom: Math.max(bottom, 12),
+    paddingLeft: Math.max(left, 12),
+    paddingRight: Math.max(right, 12),
+  };
+}
+
+/**
+ * Returns whether the controls show, what shows or hides them, and what keeps them a while longer, as
+ * a touch does. They show at first, and hide by themselves 4 seconds later while they `canHide`.
+ */
+function useAutoHide(canHide: boolean): {
+  isShown: boolean;
+  toggle: () => void;
+  keepShown: () => void;
+} {
+  const [isShown, setIsShown] = useState(true);
+  const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const willHide = isShown && canHide;
+
+  // Starts the time again, which ends once the controls can't hide
+  const keepShown = useCallback(() => {
+    clearTimeout(hideTimer.current);
+    if (willHide) {
+      hideTimer.current = setTimeout(() => {
+        setIsShown(false);
+      }, CONTROLS_TIMEOUT_MS);
+    }
+  }, [willHide]);
+
+  useEffect(() => {
+    keepShown();
+    return () => {
+      clearTimeout(hideTimer.current);
+    };
+  }, [keepShown]);
+
+  return {
+    isShown,
+    toggle: () => {
+      setIsShown(!isShown);
+    },
+    keepShown,
+  };
+}
+
+/**
+ * Returns whether the video loads for long enough to say so. A short wait after a jump leaves the
+ * buttons there, for the User to jump again.
+ */
+function useIsLoading(status: VideoPlayerStatus): boolean {
+  const isReady = status === 'readyToPlay';
+  const [isLoading, setIsLoading] = useState(!isReady);
+
+  useEffect(() => {
+    if (isReady) {
+      setIsLoading(false);
+      return;
+    }
+    if (isLoading) {
+      return;
+    }
+    const timeout = setTimeout(() => {
+      setIsLoading(true);
+    }, SPINNER_DELAY_MS);
+    return () => {
+      clearTimeout(timeout);
+    };
+  }, [isReady, isLoading]);
+
+  // At once when it's ready, before the state follows
+  return !isReady && isLoading;
+}
+
+/** Returns whether VoiceOver or TalkBack is on. */
+function useIsScreenReaderOn(): boolean {
+  const [isOn, setIsOn] = useState(false);
+
+  useEffect(() => {
+    void AccessibilityInfo.isScreenReaderEnabled().then(setIsOn);
+    const subscription = AccessibilityInfo.addEventListener('screenReaderChanged', setIsOn);
+    return () => {
+      subscription.remove();
+    };
+  }, []);
+
+  return isOn;
+}

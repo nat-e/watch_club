@@ -12,6 +12,7 @@ use std::{
 };
 
 use anyhow::Context;
+use jiff::Timestamp;
 use jiff_sqlx::ToSqlx;
 use sqlx::postgres::types::PgInterval;
 use sqlx_otel::QueryAnnotateExt;
@@ -32,10 +33,19 @@ use crate::{
     },
 };
 
+/// A video as the last import read it: another size or modification time is another version.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VideoVersion {
+    pub media_file_id: MediaFileId,
+    pub size: i64,
+    pub modified_at: Timestamp,
+}
+
 /// A Media File's video as the Library saved it: where it sits on disk, how long it plays, its
 /// Keyframes and tracks, and its Content's original language.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SavedVideo {
+    pub version: VideoVersion,
     /// Where it is on disk: its Source's folder and its path
     pub path: PathBuf,
     pub duration: Duration,
@@ -1283,6 +1293,60 @@ async fn insert_text_tracks(
     Ok(())
 }
 
+/// Returns the version of every video in the Library, the last imported first.
+pub async fn list_video_versions(db: &Pool) -> anyhow::Result<Vec<VideoVersion>> {
+    let rows = sqlx::query!(
+        r#"
+        SELECT id AS "id: MediaFileId", size, modified_at
+        FROM media_files
+        -- An ebook has no duration
+        WHERE duration IS NOT NULL
+        ORDER BY id DESC
+        "#,
+    )
+    .with_operation("SELECT", "media_files")
+    .fetch_all(db)
+    .await
+    .context("failed to list the Library's videos")?;
+
+    Ok(rows
+        .into_iter()
+        .map(|row| VideoVersion {
+            media_file_id: row.id,
+            size: row.size,
+            modified_at: row.modified_at.to_jiff(),
+        })
+        .collect())
+}
+
+/// Returns the version of the Media File's video, or None when there's no such Media File, or when
+/// it's an ebook.
+#[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
+pub async fn get_video_version(
+    db: &Pool,
+    media_file_id: MediaFileId,
+) -> anyhow::Result<Option<VideoVersion>> {
+    let row = sqlx::query!(
+        r#"
+        SELECT size, modified_at
+        FROM media_files
+        -- An ebook has no duration
+        WHERE id = $1 AND duration IS NOT NULL
+        "#,
+        media_file_id as MediaFileId,
+    )
+    .with_operation("SELECT", "media_files")
+    .fetch_optional(db)
+    .await
+    .context("failed to read the version of the Media File's video")?;
+
+    Ok(row.map(|row| VideoVersion {
+        media_file_id,
+        size: row.size,
+        modified_at: row.modified_at.to_jiff(),
+    }))
+}
+
 /// Returns the Media File's saved video, with its path on disk, Keyframes and tracks, or None when
 /// there's no such Media File, when it's an ebook or when it has no Video Track.
 #[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
@@ -1299,7 +1363,7 @@ pub async fn get_video(
 
     let file = sqlx::query!(
         r#"
-        SELECT f.source_id, f.path,
+        SELECT f.source_id, f.path, f.size, f.modified_at,
             extract(epoch FROM f.duration)::double precision AS "duration!",
             f.bit_rate AS "bit_rate!", f.keyframe_times AS "keyframe_times!",
             f.keyframe_bytes AS "keyframe_bytes!", content.id AS "content_id?: ContentId",
@@ -1359,6 +1423,11 @@ pub async fn get_video(
         .collect::<anyhow::Result<Vec<_>>>()?;
 
     Ok(Some(SavedVideo {
+        version: VideoVersion {
+            media_file_id,
+            size: file.size,
+            modified_at: file.modified_at.to_jiff(),
+        },
         path: video_path,
         duration: Duration::try_from_secs_f64(file.duration)
             .context("a Media File's duration doesn't fit a Duration")?,

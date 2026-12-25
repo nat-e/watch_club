@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT size, modified_at\n        FROM media_files\n        -- An ebook has no duration\n        WHERE id = $1 AND duration IS NOT NULL\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "size",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "size"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "modified_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "modified_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "2584ba5870752cde83b99666655878d658da1a1f78de67fbbadf62f05d3c2a0c"
+}

@@ -543,13 +543,14 @@ fn locale_id(locale: Locale) -> LanguageIdentifier {
 mod tests {
     use std::{collections::BTreeSet, path::PathBuf, time::Duration};
 
+    use jiff::Timestamp;
     use uuid::Uuid;
 
     use super::*;
     use crate::domain::{
         accounts::preferences::AudioLanguage,
         library::{
-            media_files::SavedVideoTrack,
+            media_files::{MediaFileId, SavedVideoTrack, VideoVersion},
             tracks::{Keyframe, TrackId, VideoTrack},
         },
     };
@@ -625,6 +626,11 @@ mod tests {
     /// its one Audio Track is in.
     fn video(text_tracks: Vec<SavedTextTrack>, original_language: &str) -> SavedVideo {
         SavedVideo {
+            version: VideoVersion {
+                media_file_id: MediaFileId::from_bytes([0; 16]),
+                size: 1_000_000,
+                modified_at: Timestamp::UNIX_EPOCH,
+            },
             path: PathBuf::from("/movies/film.mkv"),
             duration: Duration::from_secs(120),
             bit_rate: 1_000_000,

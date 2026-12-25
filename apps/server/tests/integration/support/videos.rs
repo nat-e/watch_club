@@ -56,6 +56,24 @@ static FRAGMENTED_MP4: LazyLock<PathBuf> = LazyLock::new(|| {
     )
 });
 
+/// The same video in H.264, long enough for two sheets of Thumbnails, with a Keyframe every 5
+/// seconds
+static TWO_SHEETS_MKV: LazyLock<PathBuf> =
+    LazyLock::new(|| make_with("two-sheets.mkv", 510, &[], &["-c:v", "libx264", "-g", "50"]));
+
+/// The same video in HDR10
+static HDR_MKV: LazyLock<PathBuf> = LazyLock::new(|| {
+    let hdr10 = [
+        ["-c:v", "libx265"],
+        ["-pix_fmt", "yuv420p10le"],
+        ["-color_primaries", "bt2020"],
+        ["-color_trc", "smpte2084"],
+        ["-colorspace", "bt2020nc"],
+        ["-x265-params", "log-level=error"],
+    ];
+    make_with("hdr.mkv", 10, &[], hdr10.as_flattened())
+});
+
 /// The metadata and flags of the subtitle streams of `with_subtitles`, as ffmpeg's arguments
 const SUBTITLE_STREAMS: &[&[&str]] = &[
     &[
@@ -133,6 +151,17 @@ pub fn two_runs_ac3_mkv() -> &'static Path {
 /// file cut out of a recording with `-copyts` does, with a Keyframe a second.
 pub fn starts_late_mkv() -> &'static Path {
     &STARTS_LATE_MKV
+}
+
+/// Returns the path of the same video in H.264, 510 seconds long, with a Keyframe every 5 seconds:
+/// 102 Thumbnails, which need two sheets.
+pub fn two_sheets_mkv() -> &'static Path {
+    &TWO_SHEETS_MKV
+}
+
+/// Returns the path of the same video in HDR10, 10 seconds long.
+pub fn hdr_mkv() -> &'static Path {
+    &HDR_MKV
 }
 
 /// Returns an SRT subtitle file's text, with this number of lines, one a second.

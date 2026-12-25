@@ -1,13 +1,15 @@
 /** The controls of what the TV plays, which the Remote and the TV bar lay out. */
 import type {Image} from '@watchclub/api';
-import {formatPosition, type Remote, SKIP_SECONDS} from '@watchclub/core/playback-sessions/remote';
+import {formatPosition, SKIP_SECONDS} from '@watchclub/core/playback/player';
+import type {Thumbnail} from '@watchclub/core/playback/thumbnails';
+import type {Remote} from '@watchclub/core/playback-sessions/remote';
 import {SymbolView} from 'expo-symbols';
-import {useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {Platform, Pressable, Text, View} from 'react-native';
+import {Pressable, Text, View} from 'react-native';
 import {useCSSVariable} from 'uniwind';
 import {SizedImage} from '@/components/contents/sized-image';
-import {SeekSlider} from '@/components/playback-sessions/seek-slider';
+import {SeekSlider} from '@/components/playback/seek-slider';
+import {ThumbnailImage} from '@/components/playback/thumbnail';
 
 /** Play or Pause: filled on the Remote, and only its symbol on the TV bar. */
 export function PlayOrPauseButton({remote, isLarge}: {remote: Remote; isLarge: boolean}) {
@@ -21,7 +23,7 @@ export function PlayOrPauseButton({remote, isLarge}: {remote: Remote; isLarge: b
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={isPaused ? t($ => $.core.remote.play) : t($ => $.core.remote.pause)}
+      accessibilityLabel={isPaused ? t($ => $.core.player.play) : t($ => $.core.player.pause)}
       onPress={playOrPause}
       className={`items-center justify-center rounded-full border border-transparent focus:border-ring ${
         isLarge
@@ -53,8 +55,8 @@ export function SkipButton({remote, direction}: {remote: Remote; direction: 'bac
       accessibilityRole="button"
       accessibilityLabel={
         isBack
-          ? t($ => $.core.remote.backSeconds, {seconds: SKIP_SECONDS})
-          : t($ => $.core.remote.forwardSeconds, {seconds: SKIP_SECONDS})
+          ? t($ => $.core.player.backSeconds, {seconds: SKIP_SECONDS})
+          : t($ => $.core.player.forwardSeconds, {seconds: SKIP_SECONDS})
       }
       onPress={() => {
         remote.skip(isBack ? -SKIP_SECONDS : SKIP_SECONDS);
@@ -75,57 +77,37 @@ export function SkipButton({remote, direction}: {remote: Remote; direction: 'bac
 }
 
 /**
- * The seek bar, over the time played and the time left. A drag only moves the TV once it ends. On a
- * TV's own build, whose remote has nothing to drag with, it only shows the position. Screen readers
- * move the TV by as much as Back and Forward.
+ * The seek bar, over the time played and the time left. A drag only moves the TV once it ends: its
+ * parent keeps where it is meanwhile, for the picture to show the scene there.
  */
-export function SeekBar({remote}: {remote: Remote}) {
-  const {t} = useTranslation('core');
+export function SeekBar({
+  remote,
+  draggedTo,
+  onDrag,
+}: {
+  remote: Remote;
+  /** The position the User drags to, in seconds, or null while they don't */
+  draggedTo: number | null;
+  onDrag: (seconds: number | null) => void;
+}) {
+  const border = String(useCSSVariable('--color-border'));
   const {positionSeconds, durationSeconds, seek, skip} = remote;
-  const [draggedTo, setDraggedTo] = useState<number | null>(null);
-  // The drag can end before its last position is drawn
-  const lastDraggedTo = useRef<number | null>(null);
   const shownSeconds = draggedTo ?? positionSeconds;
-  const clock = formatPosition(shownSeconds);
-
-  const dragTo = (seconds: number | null) => {
-    lastDraggedTo.current = seconds;
-    setDraggedTo(seconds);
-  };
 
   return (
     <View>
-      {/* The sliders would read a percentage, and SwiftUI's doesn't say when VoiceOver moved it */}
-      <View
-        accessible
-        accessibilityRole="adjustable"
-        accessibilityLabel={t($ => $.core.remote.seek)}
-        accessibilityValue={{text: clock}}
-        accessibilityActions={[{name: 'decrement'}, {name: 'increment'}]}
-        onAccessibilityAction={({nativeEvent}) => {
-          skip(nativeEvent.actionName === 'increment' ? SKIP_SECONDS : -SKIP_SECONDS);
-        }}
-      >
-        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          {Platform.isTV ? (
-            <PositionLine remote={remote} />
-          ) : (
-            <SeekSlider
-              positionSeconds={shownSeconds}
-              durationSeconds={durationSeconds}
-              onDrag={dragTo}
-              onDragEnd={() => {
-                if (lastDraggedTo.current !== null) {
-                  seek(lastDraggedTo.current);
-                  dragTo(null);
-                }
-              }}
-            />
-          )}
-        </View>
-      </View>
+      <SeekSlider
+        positionSeconds={shownSeconds}
+        durationSeconds={durationSeconds}
+        trackColor={border}
+        onDrag={onDrag}
+        onSeek={seek}
+        onSkip={skip}
+      />
       <View className="flex-row justify-between">
-        <Text className="text-xs text-muted-foreground tabular-nums">{clock}</Text>
+        <Text className="text-xs text-muted-foreground tabular-nums">
+          {formatPosition(shownSeconds)}
+        </Text>
         {/* i18next-instrument-ignore: a sign, the same in every language */}
         <Text className="text-xs text-muted-foreground tabular-nums">
           {`-${formatPosition(durationSeconds - shownSeconds)}`}
@@ -135,24 +117,29 @@ export function SeekBar({remote}: {remote: Remote}) {
   );
 }
 
-/** A thin line of how far the TV is in the video. */
-export function PositionLine({remote, className = ''}: {remote: Remote; className?: string}) {
-  const {positionSeconds, durationSeconds} = remote;
+/** The wide picture of what plays, or a scene of it, on a grey background until it loads. */
+export function VideoPicture({
+  image,
+  scene,
+  width,
+  className = '',
+}: {
+  image: Image | null;
+  /** The Thumbnail that shows in place of the picture, whole */
+  scene?: Thumbnail;
+  /** In points */
+  width: number;
+  className?: string;
+}) {
   return (
-    <View className={`h-1 bg-border ${className}`}>
-      <View
-        className="h-full bg-primary"
-        style={{width: `${(positionSeconds / durationSeconds) * 100}%`}}
-      />
-    </View>
-  );
-}
-
-/** The wide picture of what plays, on a grey background until it loads, or without one. */
-export function VideoPicture({image, className = ''}: {image: Image | null; className?: string}) {
-  return (
-    <View className={`aspect-video overflow-hidden bg-accent ${className}`}>
-      {image && <SizedImage image={image} style={{flex: 1}} />}
+    <View className={`aspect-video overflow-hidden bg-accent ${className}`} style={{width}}>
+      {scene ? (
+        <View className="flex-1 items-center justify-center bg-black">
+          <ThumbnailImage thumbnail={scene} maxWidth={width} maxHeight={(width * 9) / 16} />
+        </View>
+      ) : (
+        image && <SizedImage image={image} style={{flex: 1}} />
+      )}
     </View>
   );
 }

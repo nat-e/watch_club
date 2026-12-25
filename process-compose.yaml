@@ -20,7 +20,7 @@ processes:
       # This worktree's cache of the segments it makes for the Player, which `process-compose down`
       # leaves behind: the next start keeps them, minus what its runs left half-written
       - "CACHE_DIR=../../tmp/cache"
-      # This worktree's Profile Pictures
+      # This worktree's Profile Pictures and Thumbnails
       - "DATA_DIR=../../tmp/data"
     depends_on:
       database:

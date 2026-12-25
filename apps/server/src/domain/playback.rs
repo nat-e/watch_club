@@ -10,9 +10,13 @@
 //! Tracks and Text Track Choices they can play, named in their Locale, and `Streams` gives every
 //! viewer the playlists, headers and segments they share. ffmpeg makes the segments from the file
 //! the first time a player asks for them, about 2 minutes at a time, into the cache folder.
+//!
+//! `Thumbnails` are the small pictures of a video that the seek bars show, which a job makes ahead of
+//! playing.
 
 mod audio;
 mod bit_rates;
+pub mod jobs;
 mod media_file_to_play;
 mod observability;
 mod playlists;
@@ -24,6 +28,7 @@ mod stream;
 mod stream_choices;
 mod stream_path;
 mod streams;
+mod thumbnails;
 mod tracks;
 mod versions;
 
@@ -42,6 +47,7 @@ pub use self::{
         LastPlaying, QualityChoice, StreamChoices, TrackChoice, choose_tracks, get_stream_choices,
     },
     streams::Streams,
+    thumbnails::{ThumbnailLayout, Thumbnails},
     tracks::PlayingTracks,
 };
 use self::{

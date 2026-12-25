@@ -5,11 +5,8 @@ import {useTranslation} from 'react-i18next';
 import {Pressable, Text, View} from 'react-native';
 import {toast} from 'sonner-native';
 import {useCSSVariable} from 'uniwind';
-import {
-  PlayOrPauseButton,
-  PositionLine,
-  VideoPicture,
-} from '@/components/playback-sessions/tv-controls';
+import {PositionLine} from '@/components/playback/position-line';
+import {PlayOrPauseButton, VideoPicture} from '@/components/playback-sessions/tv-controls';
 
 /**
  * The TV bar: what the TV plays, with Play or Pause, over every tab while the User is on a TV. It
@@ -39,9 +36,13 @@ export function TvBar() {
         }}
         className="flex-1 flex-row items-center gap-related rounded-control py-1.5 active:opacity-70 focus:bg-accent"
       >
-        <View className="w-16 overflow-hidden rounded-sm">
-          <VideoPicture image={image} />
-          <PositionLine remote={remote} className="absolute inset-x-0 bottom-0" />
+        <View className="overflow-hidden rounded-sm">
+          <VideoPicture image={image} width={64} />
+          <PositionLine
+            positionSeconds={remote.positionSeconds}
+            durationSeconds={remote.durationSeconds}
+            className="absolute inset-x-0 bottom-0"
+          />
         </View>
         <View className="flex-1">
           <Text numberOfLines={1} className="text-sm font-semibold text-foreground">

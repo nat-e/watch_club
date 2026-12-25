@@ -1,4 +1,5 @@
 import {useQuery} from '@tanstack/react-query';
+import {thumbnailAt} from '@watchclub/core/playback/thumbnails';
 import {tvPlaybackQuery} from '@watchclub/core/playback-sessions/playback-session';
 import {
   type Remote,
@@ -90,11 +91,14 @@ function showError(message: string) {
 
 /** The picture and titles of what the TV plays, its main controls and Stop casting. */
 function NowPlaying({remote, onStopped}: {remote: Remote; onStopped: () => void}) {
-  const {titles, image} = remote;
+  const {titles, image, thumbnails} = remote;
+  const [draggedTo, setDraggedTo] = useState<number | null>(null);
+  // The scene there, once the server made its Thumbnail
+  const scene = draggedTo === null ? undefined : thumbnailAt(thumbnails, draggedTo);
   return (
     <View className="gap-group px-4">
       <View className="flex-row items-center gap-group">
-        <VideoPicture image={image} className="w-28 rounded-control" />
+        <VideoPicture image={image} scene={scene} width={112} className="rounded-control" />
         <View className="flex-1 gap-tight">
           <Text
             accessibilityRole="header"
@@ -110,7 +114,7 @@ function NowPlaying({remote, onStopped}: {remote: Remote; onStopped: () => void}
           )}
         </View>
       </View>
-      <SeekBar remote={remote} />
+      <SeekBar remote={remote} draggedTo={draggedTo} onDrag={setDraggedTo} />
       <View className="flex-row items-center justify-center gap-cluster">
         <SkipButton remote={remote} direction="back" />
         <PlayOrPauseButton remote={remote} isLarge />
@@ -194,7 +198,7 @@ function UpNextRow({video}: {video: UpNextVideo}) {
       onPress={play}
       className="flex-row items-center gap-group px-4 py-2 active:bg-pressed focus:bg-accent"
     >
-      <VideoPicture image={image} className="w-28 rounded-control" />
+      <VideoPicture image={image} width={112} className="rounded-control" />
       <View className="flex-1 gap-tight">
         <Text numberOfLines={1} className="text-sm font-semibold text-foreground">
           {title}

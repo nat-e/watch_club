@@ -742,7 +742,7 @@ async fn move_file(from: &Path, to: &Path) -> anyhow::Result<()> {
 }
 
 /// Reads a cached file, or returns None when it isn't on disk yet.
-async fn read_if_present(path: &Path) -> anyhow::Result<Option<Vec<u8>>> {
+pub(super) async fn read_if_present(path: &Path) -> anyhow::Result<Option<Vec<u8>>> {
     match tokio::fs::read(path).await {
         Ok(bytes) => Ok(Some(bytes)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -759,7 +759,7 @@ fn run_folder_name() -> String {
 }
 
 /// Returns the last lines ffmpeg wrote about an error.
-async fn last_error_lines(errors: tokio::process::ChildStderr) -> String {
+pub(super) async fn last_error_lines(errors: tokio::process::ChildStderr) -> String {
     let mut lines = BufReader::new(errors).lines();
     let mut last: VecDeque<String> = VecDeque::with_capacity(ERROR_LINES + 1);
     while let Ok(Some(line)) = lines.next_line().await {

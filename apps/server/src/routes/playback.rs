@@ -1,5 +1,5 @@
-//! Playback: the Versions that Play can start a Media with, and the HLS files that the Player's video
-//! player streams.
+//! Playback: the Versions that Play can start a Media with, the HLS files that the Player's video
+//! player streams, and the Thumbnails of the seek bars.
 
 use axum::{
     body::Body,
@@ -15,7 +15,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
     AppContext,
-    auth::{self, StreamRequest},
+    auth::{self, CurrentSession, StreamRequest},
     db::Pool,
     domain::{
         accounts::{sessions::SessionId, users::CurrentUser},
@@ -26,13 +26,14 @@ use crate::{
         },
     },
     error::{self, ApiError, ErrorBody},
-    routes::{Json, Path, Query},
+    routes::{Binary, Json, Path, Query},
     utils::encryption::EncryptionKey,
 };
 
 pub(super) fn routes() -> OpenApiRouter<AppContext> {
     OpenApiRouter::new()
         .routes(routes!(list_versions))
+        .routes(routes!(get_thumbnails))
         .merge(stream_routes())
 }
 
@@ -46,6 +47,7 @@ fn stream_routes() -> OpenApiRouter<AppContext> {
             "/media-files/{media_file_id}/stream/{*file}",
             get(get_stream_file),
         )
+        .routes(routes!(get_thumbnail_sheet))
         // A TV reads them from the page of WatchClub's receiver, which is on another origin. The
         // token in each URL protects them, and no cookie does
         .layer(CorsLayer::new().allow_origin(Any))
@@ -72,7 +74,8 @@ async fn list_versions(
     Ok(Json(versions))
 }
 
-/// The failures of a request about what plays: a Media's Versions, or playing a Media File.
+/// The failures of a request about what plays: a Media's Versions, playing a Media File, or its
+/// Thumbnails.
 #[derive(Debug, Serialize, ToSchema, thiserror::Error)]
 #[serde(tag = "code", rename_all = "snake_case")]
 pub(super) enum PlayRequestError {
@@ -88,6 +91,15 @@ impl From<GetPlaybackError> for PlayRequestError {
         match error {
             GetPlaybackError::NotInLibrary => Self::NotInLibrary,
             GetPlaybackError::Internal(error) => Self::Internal(error),
+        }
+    }
+}
+
+impl From<StreamError> for PlayRequestError {
+    fn from(error: StreamError) -> Self {
+        match error {
+            StreamError::NotFound => Self::NotInLibrary,
+            StreamError::Internal(error) => Self::Internal(error),
         }
     }
 }
@@ -120,6 +132,22 @@ pub(super) fn stream_url(
             quality_name: Some(quality_name),
         } => format!("{url}&for_tv=true&quality={quality_name}"),
     }
+}
+
+/// Returns the URLs of the Media File's sheets of Thumbnails, in order, with a stream token that
+/// works while the session lasts.
+fn thumbnail_sheet_urls(
+    encryption_key: &EncryptionKey,
+    session_id: SessionId,
+    media_file_id: MediaFileId,
+    sheet_count: usize,
+) -> Vec<String> {
+    let token = auth::mint_stream_token(encryption_key, session_id, media_file_id);
+    (0..sheet_count)
+        .map(|sheet| {
+            format!("/api/media-files/{media_file_id}/stream/thumbnails/{sheet}?token={token}")
+        })
+        .collect()
 }
 
 /// Returns the User's master playlist of the Media File: the Qualities, Audio Tracks and Text
@@ -198,6 +226,97 @@ async fn get_stream_file(
 #[derive(Deserialize)]
 struct StreamFilePath {
     file: String,
+}
+
+/// Returns the Media File's Thumbnails, the small pictures that seek bars show, or null until
+/// they're made. Ask once per video played: other URLs would load the same sheets again.
+#[utoipa::path(
+    get,
+    path = "/media-files/{media_file_id}/thumbnails",
+    params(("media_file_id" = MediaFileId, Path, description = "The Media File's ID")),
+    responses(
+        (status = OK, body = Option<ThumbnailsResponse>),
+        (status = NOT_FOUND, body = ErrorBody<PlayRequestError>, description = "There's no such video"),
+    ),
+    security(("session_cookie" = []), ("session_token" = [])),
+)]
+async fn get_thumbnails(
+    State(context): State<AppContext>,
+    session: CurrentSession,
+    Path(media_file_id): Path<MediaFileId>,
+) -> Result<Json<Option<ThumbnailsResponse>>, PlayRequestError> {
+    let layout = context
+        .thumbnails
+        .get_layout(&context.db, media_file_id)
+        .await?;
+    Ok(Json(layout.map(|layout| ThumbnailsResponse {
+        sheet_urls: thumbnail_sheet_urls(
+            &context.encryption_key,
+            session.token.id(),
+            media_file_id,
+            layout.sheet_count,
+        ),
+        interval_seconds: layout.interval.as_secs_f64(),
+        columns: layout.columns,
+        rows: layout.rows,
+        width: layout.width,
+        height: layout.height,
+    })))
+}
+
+/// The Thumbnails of a Media File: sheets of them, one every `interval_seconds` of its video, in
+/// reading order. The last ones can be past the video's end.
+#[derive(Serialize, ToSchema)]
+#[schema(as = Thumbnails)]
+struct ThumbnailsResponse {
+    /// With a stream token, as `stream_url` has
+    sheet_urls: Vec<String>,
+    /// The stretch of the video each Thumbnail stands for
+    interval_seconds: f64,
+    /// The Thumbnails in a row of a sheet
+    columns: u32,
+    /// The rows of a sheet
+    rows: u32,
+    /// Of one Thumbnail, in pixels
+    width: u32,
+    /// Of one Thumbnail, in pixels
+    height: u32,
+}
+
+/// Returns a sheet of the Media File's Thumbnails.
+#[utoipa::path(
+    get,
+    path = "/media-files/{media_file_id}/stream/thumbnails/{sheet}",
+    params(
+        ("media_file_id" = MediaFileId, Path, description = "The Media File's ID"),
+        ("sheet" = usize, Path, description = "The sheet's number, from 0"),
+        ("token" = String, Query, description = "The stream token of the Thumbnails' `sheet_urls`"),
+    ),
+    responses(
+        (status = OK, body = inline(Binary), content_type = "image/webp"),
+        (status = UNAUTHORIZED, description = "The token isn't this Media File's, or its session ended"),
+        (status = NOT_FOUND, description = "There's no such video, or it has no such sheet"),
+    ),
+)]
+async fn get_thumbnail_sheet(
+    State(context): State<AppContext>,
+    stream: StreamRequest,
+    Path(path): Path<ThumbnailSheetPath>,
+) -> Result<impl IntoResponse, StreamFileError> {
+    let sheet = context
+        .thumbnails
+        .get_sheet(&context.db, stream.media_file_id, path.sheet)
+        .await?;
+    // A browser that plays the video again within a day loads it once. No shared cache keeps it, as
+    // its URL is the User's
+    let cache_control = [(header::CACHE_CONTROL, "private, max-age=86400")];
+    Ok((cache_control, StreamResponse(sheet)))
+}
+
+/// The sheet of Thumbnails a request asks for, under the Media File's stream.
+#[derive(Deserialize)]
+struct ThumbnailSheetPath {
+    sheet: usize,
 }
 
 /// A file of a stream, with its type, which players read as they go.

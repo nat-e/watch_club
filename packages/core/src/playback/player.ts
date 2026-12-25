@@ -3,7 +3,7 @@
  * draw it and leave the rules here.
  */
 import {useQueryClient} from '@tanstack/react-query';
-import {client, type NeighboringFile, type Playback} from '@watchclub/api';
+import type {NeighboringFile, Playback} from '@watchclub/api';
 import {useCallback, useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {episodesCode} from '../contents/episode-code';
@@ -11,16 +11,11 @@ import {reloadPlaybackSession, usePlayMediaFile} from '../playback-sessions/play
 import {createPositionReporter} from '../watch-progress/position-reporter';
 import {reloadWatchProgress} from '../watch-progress/watch-progress';
 import {playFailureMessage} from './play-failure';
+import {absoluteStreamUrl} from './stream-url';
 import {mediaSubtitle, partNames} from './titles';
 
-/**
- * Returns the URL a player streams the Media File from: the API's, as the mobile app's player
- * only takes whole URLs, where the web app's reads the server's own path.
- */
-function absoluteStreamUrl(path: string): string {
-  const instanceUrl = client.getConfig().baseUrl;
-  return instanceUrl === undefined ? path : new URL(path, instanceUrl).toString();
-}
+/** The seconds that Back and Forward move the video by, in the Player and on the Remote. */
+export const SKIP_SECONDS = 10;
 
 /** The moves the Player leaves to the app, which knows its screens. */
 export interface PlayerNavigation {
@@ -233,4 +228,15 @@ export function useStreamPlayback({
     savePosition: reporter.savePosition,
     handleError,
   };
+}
+
+/** Returns a position in a video as its clock shows it, such as "1:02:03" or "2:03". */
+export function formatPosition(positionSeconds: number): string {
+  const totalSeconds = Math.max(Math.floor(positionSeconds), 0);
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = String(totalSeconds % 60).padStart(2, '0');
+  return hours === 0
+    ? `${minutes}:${seconds}`
+    : `${hours}:${String(minutes).padStart(2, '0')}:${seconds}`;
 }

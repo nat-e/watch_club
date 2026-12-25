@@ -262,6 +262,9 @@ A form of a **Media File**'s video that the **Player** can play: the **Original*
 **Original**:
 A **Media File**'s own video, as its file holds it.
 
+**Thumbnail**:
+A small picture of a moment of a **Media File**'s video, which the seek bars show where the **User** points or drags. WatchClub makes one every 5 seconds, from the nearest **Keyframe**, ahead of playing.
+
 **Text Track Choice**:
 A **Text Track** a **User** can pick in the **Player**. The **Player** offers one per language and region among the **Track Languages** and the **Content**'s original language, and the **Forced Text Track** of each.
 
@@ -278,7 +281,7 @@ The **Text Track** a **Media File** starts with, from its **User**'s **User Pref
 - The **Versions** of a **Media** are the **Media Files** that start with the **Part** the **User** resumes in, else with its first **Part** in the **Library**. When there are several, **Play** asks which one. It suggests the last **Media File** the **User** played of the **Content**, else the closest to it, else the best one. Every **User** sees their file names, without their folders
 - When a **Media File** ends, the **Player** plays the one that holds the next **Part**, without asking. After the last **Part**, it plays the next **TV Show Episode** that the **Media File** doesn't hold, leaving out those neither released nor in the **Library**. After the last, or when that **TV Show Episode** isn't in the **Library**, it closes: it never skips a missing one
 - Of several **Media Files** that can play next, the **Player** plays the closest to the one before it: the closest **Definition**, the higher of two as close, then HDR or not alike, then the same **Source**, then the closest bit rate, then the oldest. One that repeats none of the **Parts** just played comes first
-- The web **Player**'s previous and next buttons go to the **Media Files** before and after the one playing. Next goes to the one that its end plays, and stays disabled when that **TV Show Episode** isn't in the **Library**. Previous goes to the one that holds the **Part** before, else to what **Play** starts the previous **TV Show Episode** with, and skips those that aren't in the **Library**
+- On the web and on phones, the **Player**'s previous and next buttons go to the **Media Files** before and after the one playing. Next goes to the one that its end plays, and stays disabled when that **TV Show Episode** isn't in the **Library**. Previous goes to the one that holds the **Part** before, else to what **Play** starts the previous **TV Show Episode** with, and skips those that aren't in the **Library**
 - The **Original** plays on the devices that decode it, when it's H.264, HEVC or AV1. The other **Qualities** are in H.264, each named after its height: 1080p, 720p and 480p, each one shorter and lighter than the **Qualities** above it, and one at the **Original**'s height, up to 1080p, when no device plays it as it is or it isn't H.264. A **Quality** is made only while someone plays it
 - On the web, the **Player** offers Auto and one **Quality** per height, highest first, using the **Original** when the browser decodes it and hiding the menu when only one **Quality** exists
 - Audio plays in stereo, from any **Audio Track**

@@ -1,6 +1,6 @@
 # Playback
 
-Playback says which Media Files a Media can start with, what a Player or a TV plays before and after each one, and streams them in HLS: it makes their playlists from the tracks and Keyframes the [Library](library.md) saved, and ffmpeg makes their segments from the files while someone watches. The [glossary](../glossary.md#playback) has its terms and rules, and [the Player](../playback/player.md) and [Streaming](../playback/streaming.md) describe both for Users and hosts.
+Playback says which Media Files a Media can start with, what a Player or a TV plays before and after each one, and streams them in HLS: it makes their playlists from the tracks and Keyframes the [Library](library.md) saved, and ffmpeg makes their segments from the files while someone watches. ffmpeg also makes the Thumbnails that the seek bars show, ahead of playing. The [glossary](../glossary.md#playback) has its terms and rules, and [the Player](../playback/player.md) and [Streaming](../playback/streaming.md) describe both for Users and hosts.
 
 ## Play a Movie
 
@@ -83,3 +83,27 @@ sequenceDiagram
   App->>Server: GET …/300.m4s, after a seek
   Server->>ffmpeg: starts a run at 299
 ```
+
+## Make the Thumbnails of every video
+
+Every 5 minutes, a job looks for the videos without Thumbnails, and makes them one video at a time, the newest first. No table keeps track of them: a video has its Thumbnails when the data folder holds its folder, whose name says which version of the file they're from. So a new video, a changed file and a lost folder are the same case, and the job deletes the folders of no current video. An empty folder marks a video that ffmpeg couldn't read, which waits a day. A run stops starting videos after 25 minutes, and the next one goes on.
+
+```mermaid
+sequenceDiagram
+  participant Server
+  participant Database
+  participant ffmpeg
+  participant Data as Data folder
+
+  loop every 5 minutes, a job
+    Server->>Database: lists every video, with the size and time of its file
+    Server->>Data: deletes the folders of no current video, and lists the others
+    loop each video without a folder
+      Server->>ffmpeg: starts it on the video, to read the Keyframes of its Default Video Track
+      ffmpeg->>Data: writes sheets of 100 Thumbnails aside
+      Server->>Data: moves them into the video's folder once they're all made
+    end
+  end
+```
+
+The Player and the Remote ask for a video's Thumbnails once, when it starts: `GET /api/media-files/{id}/thumbnails` gives the URLs of its sheets, which carry a stream token, or null until they're made.

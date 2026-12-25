@@ -28,6 +28,7 @@ use crate::{
     domain::{
         accounts::jobs::DeleteExpiredSessions,
         contents::jobs::RefreshContent,
+        playback::jobs::MakeThumbnails,
         requests::jobs::{RefreshContentRequests, SubmitContentRequest},
         sources::jobs::{ImportMediaFiles, QueueMediaImports},
     },
@@ -130,6 +131,7 @@ enum AnyJob {
     QueueMediaImports(QueueMediaImports),
     SubmitContentRequest(SubmitContentRequest),
     RefreshContentRequests(RefreshContentRequests),
+    MakeThumbnails(MakeThumbnails),
 }
 
 impl AnyJob {
@@ -146,6 +148,7 @@ impl AnyJob {
             RefreshContentRequests::KIND => {
                 Self::RefreshContentRequests(serde_json::from_value(args)?)
             }
+            MakeThumbnails::KIND => Self::MakeThumbnails(serde_json::from_value(args)?),
             _ => bail!("unknown kind of job: {kind}"),
         })
     }
@@ -158,6 +161,7 @@ impl AnyJob {
             Self::QueueMediaImports(_) => QueueMediaImports::TIMEOUT,
             Self::SubmitContentRequest(_) => SubmitContentRequest::TIMEOUT,
             Self::RefreshContentRequests(_) => RefreshContentRequests::TIMEOUT,
+            Self::MakeThumbnails(_) => MakeThumbnails::TIMEOUT,
         }
     }
 
@@ -171,6 +175,7 @@ impl AnyJob {
             Self::QueueMediaImports(job) => Box::pin(job.run(context)).await,
             Self::SubmitContentRequest(job) => Box::pin(job.run(context)).await,
             Self::RefreshContentRequests(job) => Box::pin(job.run(context)).await,
+            Self::MakeThumbnails(job) => Box::pin(job.run(context)).await,
         }
     }
 }
@@ -182,6 +187,7 @@ fn schedules() -> serde_json::Result<BTreeMap<&'static str, (&'static str, NewJo
         scheduled::<DeleteExpiredSessions>(),
         scheduled::<QueueMediaImports>(),
         scheduled::<RefreshContentRequests>(),
+        scheduled::<MakeThumbnails>(),
     ]
     .into_iter()
     .flatten()

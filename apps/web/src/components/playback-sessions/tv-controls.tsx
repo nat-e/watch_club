@@ -1,12 +1,14 @@
 /** The controls of what the TV plays, which the Remote and the TV bar lay out. */
 import {Slider} from '@base-ui/react/slider';
 import type {Image} from '@watchclub/api';
-import {formatPosition, type Remote, SKIP_SECONDS} from '@watchclub/core/playback-sessions/remote';
+import {formatPosition, SKIP_SECONDS} from '@watchclub/core/playback/player';
+import {type Thumbnail, thumbnailAt} from '@watchclub/core/playback/thumbnails';
+import type {Remote} from '@watchclub/core/playback-sessions/remote';
 import {cn} from 'cn';
 import {PauseIcon, PlayIcon, RotateCcwIcon, RotateCwIcon} from 'lucide-react';
-import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {SizedImage} from '@/components/contents/sized-image';
+import {ThumbnailPicture} from '@/components/playback/thumbnail';
 import {Button} from '@/components/ui/button';
 
 /**
@@ -25,7 +27,7 @@ export function TransportButtons({
 }) {
   const {t} = useTranslation('core');
   const {isPaused, playOrPause} = remote;
-  const label = isPaused ? t($ => $.core.remote.play) : t($ => $.core.remote.pause);
+  const label = isPaused ? t($ => $.core.player.play) : t($ => $.core.player.pause);
   const isLarge = size === 'large';
 
   return (
@@ -60,8 +62,8 @@ function SkipButton({
   const {t} = useTranslation('core');
   const isBack = direction === 'back';
   const label = isBack
-    ? t($ => $.core.remote.backSeconds, {seconds: SKIP_SECONDS})
-    : t($ => $.core.remote.forwardSeconds, {seconds: SKIP_SECONDS});
+    ? t($ => $.core.player.backSeconds, {seconds: SKIP_SECONDS})
+    : t($ => $.core.player.forwardSeconds, {seconds: SKIP_SECONDS});
 
   return (
     <Button
@@ -86,20 +88,25 @@ function SkipButton({
 
 /**
  * The seek bar, with the time played and the time left: under it when `stacked`, as the Remote has
- * it, and at its ends when `inline`. A drag only moves the TV once it ends.
+ * it, and at its ends when `inline`. A drag only moves the TV once it ends: its parent keeps where it
+ * is meanwhile, for the picture to show the scene there.
  */
 export function SeekBar({
   remote,
+  draggedTo,
+  onDrag,
   layout,
   className,
 }: {
   remote: Remote;
+  /** The position the User drags to, in seconds, or null while they don't */
+  draggedTo: number | null;
+  onDrag: (seconds: number | null) => void;
   layout: 'stacked' | 'inline';
   className?: string;
 }) {
   const {t} = useTranslation('core');
   const {positionSeconds, durationSeconds, seek} = remote;
-  const [draggedTo, setDraggedTo] = useState<number | null>(null);
   const shownSeconds = draggedTo ?? positionSeconds;
   const elapsed = formatPosition(shownSeconds);
   const isInline = layout === 'inline';
@@ -109,10 +116,10 @@ export function SeekBar({
       value={shownSeconds}
       max={durationSeconds}
       onValueChange={seconds => {
-        setDraggedTo(seconds);
+        onDrag(seconds);
       }}
       onValueCommitted={seconds => {
-        setDraggedTo(null);
+        onDrag(null);
         seek(seconds);
       }}
       className={cn(
@@ -131,7 +138,7 @@ export function SeekBar({
         <Slider.Track className="h-1 w-full rounded-full bg-border">
           <Slider.Indicator className="rounded-full bg-primary" />
           <Slider.Thumb
-            getAriaLabel={() => t($ => $.core.remote.seek)}
+            getAriaLabel={() => t($ => $.core.player.seek)}
             getAriaValueText={() => elapsed}
             className="size-3.5 rounded-full bg-foreground shadow-overlay has-focus-visible:ring-2 has-focus-visible:ring-ring"
           />
@@ -143,20 +150,46 @@ export function SeekBar({
   );
 }
 
-/** The wide picture of what plays, on a grey background until it loads, or without one. */
+/**
+ * The picture of what the TV plays, or the scene at the position the User drags to, once the server
+ * made its Thumbnail.
+ */
+export function RemotePicture({
+  remote,
+  draggedTo,
+  width,
+  className,
+}: {
+  remote: Remote;
+  draggedTo: number | null;
+  /** The widest it shows, in pixels */
+  width: number;
+  className?: string;
+}) {
+  const scene = draggedTo === null ? undefined : thumbnailAt(remote.thumbnails, draggedTo);
+  return <VideoPicture image={remote.image} scene={scene} width={width} className={className} />;
+}
+
+/** The wide picture of what plays, or a scene of it, on a grey background until it loads, or without one. */
 export function VideoPicture({
   image,
+  scene,
   width,
   className,
 }: {
   image: Image | null;
+  scene?: Thumbnail;
   /** The widest it shows, in pixels */
   width: number;
   className?: string;
 }) {
   return (
     <span className={cn('block aspect-video shrink-0 overflow-hidden bg-accent', className)}>
-      {image && <SizedImage image={image} width={width} className="size-full object-cover" />}
+      {scene ? (
+        <ThumbnailPicture thumbnail={scene} />
+      ) : (
+        image && <SizedImage image={image} width={width} className="size-full object-cover" />
+      )}
     </span>
   );
 }
