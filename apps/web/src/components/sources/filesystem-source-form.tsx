@@ -122,7 +122,7 @@ export function FilesystemSourceForm({
             <DialogClose render={<Button variant="secondary" />}>
               {t($ => $.core.controls.cancel)}
             </DialogClose>
-            <form.SubmitButton>
+            <form.SubmitButton requiresChange={source !== undefined}>
               {source === undefined
                 ? t($ => $.web.sources.filesystemForm.create)
                 : t($ => $.web.sources.filesystemForm.save)}

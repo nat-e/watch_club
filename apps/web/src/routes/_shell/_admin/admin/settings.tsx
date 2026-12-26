@@ -91,7 +91,7 @@ function GeneralSection() {
             )}
           </form.Field>
           <form.FormError />
-          <form.SubmitButton className="w-full sm:w-auto">
+          <form.SubmitButton className="w-full sm:w-auto" requiresChange>
             {t($ => $.web.instanceSettings.save)}
           </form.SubmitButton>
         </form.Form>

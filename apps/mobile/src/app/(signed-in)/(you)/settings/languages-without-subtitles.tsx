@@ -18,7 +18,12 @@ export default function LanguagesWithoutSubtitles() {
   const options = useTrackLanguageOptions();
   const user = useCurrentUser();
   const save = useMutation(savePreferencesMutation);
-  const [languages, setLanguages] = useState(user.preferences.languages_without_subtitles);
+  const savedLanguages = user.preferences.languages_without_subtitles;
+  const [languages, setLanguages] = useState(savedLanguages);
+  // In any order, as picking a language again puts it last
+  const hasChanges =
+    languages.length !== savedLanguages.length ||
+    languages.some(language => !savedLanguages.includes(language));
 
   return (
     <EditScreen
@@ -30,7 +35,7 @@ export default function LanguagesWithoutSubtitles() {
         });
         toast.success(t($ => $.core.settings.audioAndSubtitlesSaved));
       }}
-      isSaving={save.isPending}
+      canSave={hasChanges && !save.isPending}
     >
       <FieldGroup.Section>
         {checkRows({

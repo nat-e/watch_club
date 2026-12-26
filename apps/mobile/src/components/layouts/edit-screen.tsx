@@ -7,8 +7,8 @@ import {ListScreen} from '@/components/layouts/list-screen';
 export interface EditScreenProps {
   /** Saves the draft, and rejects when that fails, which the caller shows */
   save: () => Promise<unknown>;
-  /** Whether a save is running, which disables saving again */
-  isSaving: boolean;
+  /** Whether the draft can be saved now, such as not while a save is running */
+  canSave: boolean;
   /** The label of the button that saves, when it does more than save, such as Recommend */
   saveLabel?: string;
   /** The `FieldGroup.Section`s that edit the draft */
@@ -20,7 +20,7 @@ export interface EditScreenProps {
  * Done. Done saves the draft and closes the sheet; Cancel, or swiping the sheet down, drops it. Its
  * route opens it with `presentation: 'modal'`.
  */
-export function EditScreen({save, isSaving, saveLabel, children}: EditScreenProps) {
+export function EditScreen({save, canSave, saveLabel, children}: EditScreenProps) {
   const {t} = useTranslation('mobile');
   const navigation = useNavigation();
   // Unless the User already left, such as by swiping the sheet down while it saved
@@ -40,7 +40,7 @@ export function EditScreen({save, isSaving, saveLabel, children}: EditScreenProp
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button
           variant="done"
-          disabled={isSaving}
+          disabled={!canSave}
           onPress={() => {
             save().then(close, () => {
               // The caller shows the failure, and the sheet stays open
