@@ -214,6 +214,9 @@ export default {
   home: {
     activity: 'Aktywność',
     continueWatching: 'Oglądaj dalej',
+    emptyLibrary: 'W klubie {{name}} jeszcze nic nie ma',
+    emptyLibraryDescription:
+      'Poproś o filmy, seriale, wydarzenia sportowe i książki, które cię interesują. Poszukamy ich i dodamy je tutaj dla wszystkich.',
     finishedEpisodes_one: '{{title}} ({{count}} odcinek)',
     finishedEpisodes_few: '{{title}} ({{count}} odcinki)',
     finishedEpisodes_many: '{{title}} ({{count}} odcinków)',
@@ -228,6 +231,9 @@ export default {
     moreContents_few: 'jeszcze {{count}}',
     moreContents_many: 'jeszcze {{count}}',
     moreContents_other: 'jeszcze {{count}}',
+    newBooks: 'Nowe książki',
+    newInLibrary: 'Nowości w klubie {{name}}',
+    newSportsEvents: 'Nowe wydarzenia sportowe',
     notStarted: 'Nie rozpoczęto',
     requestReady_book: 'Twoja książka jest gotowa',
     requestReady_movie: 'Twój film jest gotowy',

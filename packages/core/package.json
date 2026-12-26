@@ -29,6 +29,7 @@
     "./library/browse": "./src/library/browse.ts",
     "./library/downloads": "./src/library/downloads.ts",
     "./library/media-files": "./src/library/media-files.ts",
+    "./library/new-in-library": "./src/library/new-in-library.ts",
     "./library/video-details": "./src/library/video-details.ts",
     "./playback/markers": "./src/playback/markers.ts",
     "./playback/next-countdown": "./src/playback/next-countdown.ts",
