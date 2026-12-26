@@ -46,6 +46,13 @@ sql() {
   fi
 }
 
+# Waits until the server ran every job in its queue, and those they queued in turn
+wait_for_jobs() {
+  while [[ $(sql "$database" <<<"SELECT count(*) FROM jobs WHERE state IN ('available', 'executing')") != 0 ]]; do
+    sleep 2
+  done
+}
+
 # macOS has shasum, and Linux always has sha1sum. Both print the same
 sha1() {
   if command -v shasum >/dev/null; then shasum "$@"; else sha1sum "$@"; fi
@@ -57,9 +64,11 @@ pnpm --silent dev on server
 pnpm --silent catalog
 pnpm --silent dev off e2e-server >/dev/null
 
-# The template's comment keeps a hash of the seed and the migrations that filled it, with their names:
-# a migration edited or renamed since would stop the server on a copy
-seed_hash=$(sha1 apps/server/src/bin/seed/*.rs apps/server/migrations/*.sql | sha1 | cut -c1-40)
+# The template's comment keeps a hash of the seed, the migrations and the rules of the Markers that
+# filled it, with their names: a migration edited or renamed since would stop the server on a copy
+markers=apps/server/src/domain/playback/markers
+seed_hash=$(sha1 apps/server/src/bin/seed/*.rs apps/server/migrations/*.sql "$markers.rs" "$markers"/*.rs |
+  sha1 | cut -c1-40)
 template_hash=$(sql postgres <<<"SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = :'template'")
 
 if [[ $template_hash != "$seed_hash" ]]; then
@@ -74,15 +83,18 @@ SQL
   (cd apps/server && cargo build --quiet --bin seed)
   DATABASE_URL=$E2E_DATABASE_URL apps/server/target/debug/seed
 
-  # The server runs the imports that the seed queues, and the jobs they queue in turn
+  # The server runs the imports that the seed queues, then finds the Markers of what they brought in
   pnpm --silent dev on e2e-server
-  while [[ $(sql "$database" <<<"SELECT count(*) FROM jobs WHERE state IN ('available', 'executing')") != 0 ]]; do
-    sleep 2
-  done
+  wait_for_jobs
+  sql "$database" <<'SQL'
+INSERT INTO jobs (queue, kind, args, priority, max_attempts)
+VALUES ('media', 'find_markers', '{}', 0, 1);
+SQL
+  wait_for_jobs
   pnpm --silent dev off e2e-server >/dev/null
   failed_jobs=$(sql "$database" <<<"SELECT string_agg(DISTINCT kind, ', ') FROM jobs WHERE state = 'failed'")
   if [[ -n $failed_jobs ]]; then
-    echo "The import of the dev catalog failed, in the jobs $failed_jobs: see" \
+    echo "Filling the template database failed, in the jobs $failed_jobs: see" \
       "process-compose process logs e2e-server" >&2
     exit 1
   fi
