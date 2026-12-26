@@ -4,8 +4,6 @@
 //! Saving writes each table with one statement, whatever the number of TV Show Episodes, and
 //! leaves the rows that didn't change alone.
 
-use std::num::NonZeroU32;
-
 use anyhow::Context;
 use jiff::Timestamp;
 use jiff_sqlx::ToSqlx;
@@ -14,15 +12,12 @@ use sqlx_otel::QueryAnnotateExt;
 
 use super::{
     Content, ContentId, ContentType, Credit, ExternalContentId, Media, MediaId, MediaType,
-    SearchResult, SearchResults, SearchScope, metadata::ContentMetadata,
+    metadata::ContentMetadata,
 };
 use crate::{
     db::{Pool, Transaction},
     domain::accounts::preferences::Locale,
 };
-
-/// The most results a page of a search in the Library holds
-const SEARCH_PAGE_SIZE: usize = 20;
 
 /// A saved Content, with its texts in one Locale.
 pub(super) struct SavedContent {
@@ -225,122 +220,6 @@ pub async fn list_media(
             is_in_library: row.is_in_library,
         })
         .collect())
-}
-
-/// Returns a page of the Library's Content of the scope whose titles match the query, the closest
-/// first, with their texts in the Locale. A query without words matches nothing.
-///
-/// Each word of the query must start a word of one same title, in any order, whatever the case and
-/// accents: the original title, or the one in any Locale. The closest title is the shortest.
-#[tracing::instrument(skip_all, fields(search.scope = ?scope, search.page = page))]
-pub async fn search_in_library(
-    db: &Pool,
-    query: &str,
-    scope: SearchScope,
-    page: NonZeroU32,
-    locale: Locale,
-) -> anyhow::Result<SearchResults> {
-    let page_size = i64::try_from(SEARCH_PAGE_SIZE).expect("a page's size fits in an i64");
-    let offset = i64::from(page.get() - 1) * page_size;
-    // One more than a page, which tells whether there's a next page
-    let limit = page_size + 1;
-
-    // The query and the titles are normalized by the same expression, so that they compare: words in
-    // lowercase, without accents, with a space in place of what separates them. Its collation knows
-    // the letters of every alphabet, unlike the database's own when its locale is C.
-    //
-    // The patterns need no escaping, as only letters and digits are left in a word. A query without
-    // words has null patterns, which match nothing
-    let rows = sqlx::query!(
-        r#"
-        WITH query AS (
-            SELECT array_agg('% ' || word || '%') AS patterns
-            FROM string_to_table(
-                regexp_replace(
-                    lower(unaccent($1) COLLATE "und-x-icu"), '[^[:alnum:]]+', ' ', 'g'
-                ),
-                ' '
-            ) AS word
-            WHERE word <> ''
-        ),
-        library_title AS (
-            SELECT c.id AS content_id,
-                regexp_replace(
-                    lower(unaccent(t.title) COLLATE "und-x-icu"), '[^[:alnum:]]+', ' ', 'g'
-                ) AS title
-            FROM contents c
-            CROSS JOIN LATERAL (
-                SELECT c.original_title AS title
-                UNION
-                SELECT l.title FROM content_localizations l WHERE l.content_id = c.id
-            ) t
-            WHERE c.content_type = ANY($2)
-                AND EXISTS (
-                    SELECT FROM media_in_library i WHERE i.content_id = c.id
-                )
-        ),
-        -- Cut to the page here, so that only its Contents are read below
-        found AS (
-            SELECT t.content_id, min(length(t.title)) AS title_length
-            FROM library_title t
-            CROSS JOIN query q
-            WHERE ' ' || t.title LIKE ALL (q.patterns)
-            GROUP BY t.content_id
-            ORDER BY title_length, t.content_id
-            LIMIT $4 OFFSET $5
-        )
-        SELECT c.content_type, c.main_external_id, l.title, c.release_date, l.poster,
-            -- As at sportarr.net, whose search has no overviews
-            CASE WHEN c.content_type <> 'sports_event' THEN l.overview END AS overview,
-            ARRAY(
-                SELECT credit.name
-                FROM content_credits credit
-                WHERE credit.content_id = c.id
-                    AND credit.kind IN ('author', 'illustrator', 'league')
-                GROUP BY credit.name
-                ORDER BY min(credit.position)
-            ) AS "creators!"
-        FROM found
-        JOIN contents c ON c.id = found.content_id
-        JOIN content_localizations l ON l.content_id = c.id AND l.locale = $3
-        ORDER BY found.title_length, c.id
-        "#,
-        query,
-        scope.content_types() as &[ContentType],
-        locale as Locale,
-        limit,
-        offset,
-    )
-    .with_operation("SELECT", "contents")
-    .fetch_all(db)
-    .await
-    .context("failed to search the Library")?;
-
-    let has_next_page = rows.len() > SEARCH_PAGE_SIZE;
-    let results = rows
-        .into_iter()
-        .take(SEARCH_PAGE_SIZE)
-        .map(|row| {
-            Ok(SearchResult {
-                external_content_id: ExternalContentId::from_saved(
-                    row.content_type,
-                    &row.main_external_id,
-                )?,
-                title: row.title,
-                date: row.release_date.map(jiff_sqlx::Date::to_jiff),
-                overview: row.overview,
-                poster: row.poster.map(|Json(poster)| poster),
-                creators: row.creators,
-            })
-        })
-        .collect::<anyhow::Result<Vec<_>>>()?;
-
-    let next_page = if has_next_page {
-        page.checked_add(1)
-    } else {
-        None
-    };
-    Ok(SearchResults { results, next_page })
 }
 
 /// Returns the External ID of the Content with this ID, or None when there's no such Content.
