@@ -2,7 +2,7 @@
 //! players can switch Quality and audio at any segment. Subtitles are cut into 2-minute segments
 //! of their own, which Apple allows: text needs no Keyframe.
 
-use std::time::Duration;
+use std::{ops::Range, time::Duration};
 
 use crate::domain::library::tracks::Keyframe;
 
@@ -88,6 +88,17 @@ impl Segments {
     /// Returns when the segment ends: when the next one starts, or when the video does.
     pub(super) fn end(&self, number: usize) -> f64 {
         self.starts.get(number + 1).copied().unwrap_or(self.end)
+    }
+
+    /// Returns when the lines of a Text Track's segment start: while the segment plays, or before
+    /// the video's first frame for the first segment, as no other one can hold them.
+    pub(super) fn line_starts(&self, number: usize) -> Range<f64> {
+        let start = if number == 0 {
+            0.0
+        } else {
+            self.start(number).unwrap_or_default()
+        };
+        start..self.end(number)
     }
 
     /// Returns how long the segment plays, in seconds.
@@ -221,6 +232,14 @@ mod tests {
 
         assert_eq!(segments.count(), 1);
         assert_eq!(segments.duration(0), 90.0);
+    }
+
+    #[test]
+    fn puts_the_lines_before_the_first_frame_in_the_first_subtitle_segment() {
+        let segments = Segments::of_subtitles(&segments(&[0.25], 300.0));
+
+        assert_eq!(segments.line_starts(0), 0.0..120.25);
+        assert_eq!(segments.line_starts(1), 120.25..240.25);
     }
 
     #[test]

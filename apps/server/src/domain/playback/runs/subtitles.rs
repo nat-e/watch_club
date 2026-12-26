@@ -1,13 +1,14 @@
 //! Converts one 2-minute stretch of a Text Track into a WebVTT segment, from the video or its
 //! Subtitle File, keeping the cues' own times.
 //!
-//! Text keeps no state from one segment to the next, so each conversion reads only its own stretch
-//! until ffmpeg exits. A stretch without cues gives a segment holding none.
+//! A cue belongs to the one segment it starts in, whole, even when it ends after that segment:
+//! players show it until its end. HLS also allows the cue in every segment it crosses, but
+//! Android's player then shows it twice.
 //!
-//! A cue that crosses a cut is cut there too, so each segment holds the part it plays. HLS also
-//! allows the whole cue in both segments, but Android's player then shows it twice.
+//! Accepted limit: after a seek just past a cut, a cue that began before it may not show, as the
+//! player may not load the segment that holds it.
 
-use std::{ffi::OsString, fmt::Write, path::Path, process::Stdio};
+use std::{ffi::OsString, fmt::Write, ops::Range, path::Path, process::Stdio};
 
 use anyhow::Context;
 use tokio::process::Command;
@@ -17,10 +18,6 @@ use crate::domain::{accounts::preferences::TrackLanguage, playback::tracks};
 /// How many units of its 90 kHz clock a second holds, which a WebVTT segment's timestamp map
 /// counts the video's times in
 const TIMESTAMP_CLOCK_RATE: f64 = 90_000.0;
-
-/// How long before its stretch ffmpeg starts reading, in seconds, to find the cues that still show
-/// when the stretch starts
-const CUE_LOOK_BEHIND: f64 = 10.0;
 
 /// The name ffmpeg writes the converted cues under, before the server adds their timestamp map
 const CONVERTED_CUES: &str = "converted.vtt";
@@ -40,6 +37,14 @@ pub(super) struct SubtitleStretch<'a> {
     pub(super) time_offset: f64,
 }
 
+impl SubtitleStretch<'_> {
+    /// Returns when the stretch's cues start, in whole milliseconds as WebVTT writes them, so that
+    /// each cue around a cut is in one segment only.
+    fn cue_starts(&self) -> Range<u64> {
+        whole_milliseconds(self.start)..whole_milliseconds(self.end)
+    }
+}
+
 /// Converts the stretch of the Text Track into the text of a WebVTT segment, with the timestamp
 /// map a player needs.
 ///
@@ -55,7 +60,11 @@ pub(super) async fn convert(
     let cues = tokio::fs::read_to_string(&converted)
         .await
         .context("failed to read the subtitles ffmpeg converted")?;
-    Ok(webvtt_segment(&cues, stretch))
+    Ok(webvtt_segment(
+        &cues,
+        &stretch.cue_starts(),
+        stretch.time_offset,
+    ))
 }
 
 /// Converts the stretch, reading its text in its language's `fallback_charset` when it isn't valid
@@ -110,8 +119,10 @@ async fn convert_read_as(
     Ok(())
 }
 
-/// Returns ffmpeg's arguments: it reads the segment's 2 minutes of the Text Track, from the video
-/// or its Subtitle File, and writes them as WebVTT, without what shows outside of them.
+/// Returns ffmpeg's arguments: it seeks to the stretch's start in the video or the Subtitle File,
+/// and writes the Text Track's cues as WebVTT until the stretch's end.
+///
+/// ffmpeg can also write some cues that start before the stretch, as it seeks to a Keyframe.
 ///
 /// `-to` stops it at the segment's end, counted in the file's own times, which `-copyts` keeps: an
 /// output `-t` counts from zero, so it would leave every segment after the first without cues.
@@ -120,6 +131,7 @@ fn conversion_arguments(
     output: &Path,
     charset: Option<&str>,
 ) -> Vec<OsString> {
+    let cue_starts = stretch.cue_starts();
     let mut conversion = Vec::new();
     // The encoding of the text goes with the input it's read from
     if let Some(charset) = charset {
@@ -138,72 +150,89 @@ fn conversion_arguments(
         .map(OsString::from),
     );
     conversion.push("-ss".into());
-    let read_from = (stretch.start - CUE_LOOK_BEHIND).max(0.0);
-    conversion.push(milliseconds(read_from).into());
+    conversion.push(format!("{}ms", cue_starts.start).into());
     conversion.push("-i".into());
     conversion.push(stretch.file.as_os_str().to_os_string());
     conversion.push("-map".into());
     conversion.push(format!("0:{}", stretch.stream_index).into());
     conversion.push("-to".into());
-    conversion.push(milliseconds(stretch.end).into());
-    conversion.push("-bsf:s".into());
-    conversion.push(cue_trim_filter(stretch).into());
+    conversion.push(format!("{}ms", cue_starts.end).into());
     // Styles and positions are dropped: subtitles show as plain text
     conversion.extend(["-c:s", "webvtt", "-f", "webvtt"].map(OsString::from));
     conversion.push(output.as_os_str().to_os_string());
     conversion
 }
 
-/// Returns the ffmpeg filter that drops the cues that end before the stretch starts, and trims
-/// those that cross its start or its end.
-fn cue_trim_filter(stretch: &SubtitleStretch<'_>) -> String {
-    let start = milliseconds(stretch.start);
-    let end = milliseconds(stretch.end);
-    format!(
-        "noise=drop='lte((pts+duration)*tb\\,{start})',\
-         setts=ts='max(PTS\\,{start}/TB)'\
-         :duration='min(PTS+DURATION\\,{end}/TB)-max(PTS\\,{start}/TB)'",
-    )
-}
-
-/// Returns the time in seconds, rounded to a millisecond as WebVTT writes it, so that the two
-/// parts of a cue cut there meet.
-fn milliseconds(time: f64) -> String {
-    format!("{time:.3}")
-}
-
-/// Returns the WebVTT segment a player reads: the cues ffmpeg converted, under the header and the
-/// timestamp map that ties their times to the video's, which Apple requires.
+/// Returns the WebVTT segment a player reads: the converted cues that start within `cue_starts`, in
+/// milliseconds, under the timestamp map that ties their times to the video's, which Apple requires.
 ///
-/// The cues keep the file's own times, which the video's segments sit `time_offset` ahead of, so
-/// the map holds that offset. ffmpeg writes its own `WEBVTT` line first, which this one replaces.
+/// The cues keep the file's own times, which the video's segments sit `time_offset` seconds ahead
+/// of, so the map holds that offset.
 ///
-/// Each cue has an identifier of its own in the Text Track. hls.js tells by it the cues it already
-/// shows when it loads a segment again: without one, it compares their times, which change a
-/// little with the Quality, and shows them twice.
-fn webvtt_segment(converted: &str, stretch: &SubtitleStretch<'_>) -> String {
+/// Each cue is identified by its start and its place among those that start then, which are the
+/// same in every Quality. hls.js tells by it the cues it already shows when it loads a segment
+/// again: without one, it compares their times, which change a little with the Quality, and shows
+/// them twice.
+fn webvtt_segment(converted: &str, cue_starts: &Range<u64>, time_offset: f64) -> String {
     let mut segment = format!(
         "WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:{:.0},LOCAL:00:00:00.000\n",
-        stretch.time_offset * TIMESTAMP_CLOCK_RATE,
+        time_offset * TIMESTAMP_CLOCK_RATE,
     );
 
-    // Players ignore a block without times, which an empty line inside a cue's text leaves
-    let cues = converted
+    // The segment has its own header, with the timestamp map
+    let blocks = converted
+        .strip_prefix("WEBVTT\n")
+        .unwrap_or(converted)
         .split("\n\n")
-        .map(|block| block.trim_matches('\n'))
-        .filter(|block| {
-            block
-                .lines()
-                .next()
-                .is_some_and(|line| line.contains(" --> "))
-        });
-    let segment_start = milliseconds(stretch.start);
-    for (number, cue) in cues.enumerate() {
-        write!(segment, "\n{segment_start}-{number}\n{cue}\n")
-            .expect("writing to a String never fails");
+        .map(|block| block.trim_matches('\n'));
+
+    // ffmpeg writes the cues in the order they start, so those that start together are neighbors
+    let mut previous_start = None;
+    let mut place = 0;
+    for block in blocks {
+        // An empty line inside a cue's text leaves a block without times, which players ignore
+        let Some(start) = cue_start(block) else {
+            continue;
+        };
+        if !cue_starts.contains(&start) {
+            continue;
+        }
+
+        place = if previous_start == Some(start) {
+            place + 1
+        } else {
+            0
+        };
+        previous_start = Some(start);
+        write!(segment, "\n{start}-{place}\n{block}\n").expect("writing to a String never fails");
     }
 
     segment
+}
+
+/// Returns when a cue ffmpeg wrote starts, in milliseconds, from its first line, such as
+/// `01:02:03.450 --> 01:02:05.000`, or None when the block isn't a cue.
+fn cue_start(block: &str) -> Option<u64> {
+    let (start, _end) = block.lines().next()?.split_once(" --> ")?;
+    let (clock, milliseconds) = start.split_once('.')?;
+
+    // ffmpeg leaves the hours out in the first one
+    let mut seconds = 0;
+    for part in clock.split(':') {
+        seconds = seconds * 60 + part.parse::<u64>().ok()?;
+    }
+
+    Some(seconds * 1000 + milliseconds.parse::<u64>().ok()?)
+}
+
+/// Returns the time, given in seconds, in whole milliseconds.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a time in a video is never negative, and far below the most a u64 holds"
+)]
+fn whole_milliseconds(seconds: f64) -> u64 {
+    (seconds * 1000.0).round() as u64
 }
 
 #[cfg(test)]
@@ -229,19 +258,21 @@ mod tests {
             .collect()
     }
 
-    /// Returns the value written after the flag, such as `240.000000` for `-to`.
+    /// Returns the value written after the flag, such as `240000ms` for `-to`.
     fn value_of(arguments: &[String], flag: &str) -> Option<String> {
         let written = arguments.iter().position(|argument| argument == flag)?;
         arguments.get(written + 1).cloned()
     }
 
-    /// A line in the middle of the first 2 minutes, one that ends just before the cut, one across
-    /// it with a short one shown over it, then one in the third segment.
-    const LINES_AROUND_A_CUT: &str = "\
-        1\n00:01:00,000 --> 00:01:02,000\nFar from the cut\n\n\
-        2\n00:01:57,000 --> 00:02:04,480\nAcross the cut\n\n\
-        3\n00:01:58,500 --> 00:01:59,480\nBefore the cut\n\n\
-        4\n00:04:30,000 --> 00:04:31,000\nLate\n";
+    /// A line across the first cut, one just before it, two that start together at the cut, one
+    /// across the second cut, then one in the third segment.
+    const LINES_AROUND_CUTS: &str = "\
+        1\n00:01:40,000 --> 00:02:04,480\nAcross the cut\n\n\
+        2\n00:01:58,500 --> 00:01:59,480\nBefore the cut\n\n\
+        3\n00:02:00,000 --> 00:02:01,000\nAt the cut\n\n\
+        4\n00:02:00,000 --> 00:02:03,000\nAlso at the cut\n\n\
+        5\n00:03:59,000 --> 00:04:03,000\nAcross the second cut\n\n\
+        6\n00:04:30,000 --> 00:04:31,000\nLate\n";
 
     /// Runs ffmpeg with these arguments, separated by spaces, inside the folder.
     fn run_ffmpeg(folder: &Path, arguments: &str) {
@@ -258,8 +289,8 @@ mod tests {
         );
     }
 
-    /// Returns the times and the text of the cues that a player reads from the stretch of the Text
-    /// Track, line by line, without their identifiers.
+    /// Returns the cues that a player reads from the stretch of the Text Track, line by line, without
+    /// their identifiers.
     async fn converted_lines(file: &Path, stream_index: i32, start: f64, end: f64) -> Vec<String> {
         let folder = tempfile::tempdir().unwrap();
         let stretch = SubtitleStretch {
@@ -279,9 +310,9 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn shows_each_line_once_around_a_cut() {
+    async fn puts_each_line_in_the_segment_it_starts_in() {
         let folder = tempfile::tempdir().unwrap();
-        std::fs::write(folder.path().join("lines.srt"), LINES_AROUND_A_CUT).unwrap();
+        std::fs::write(folder.path().join("lines.srt"), LINES_AROUND_CUTS).unwrap();
         run_ffmpeg(folder.path(), "-i lines.srt lines.ass");
         run_ffmpeg(folder.path(), "-i lines.srt lines.vtt");
         // Its Keyframes, 7 seconds apart, don't fall on the cut, so ffmpeg reads from before it
@@ -312,32 +343,34 @@ mod tests {
             let second = converted_lines(&file, stream_index, 120.0, 240.0).await;
             let third = converted_lines(&file, stream_index, 240.0, 300.0).await;
 
-            // The line across the cut is in both segments, each with the part it plays
             let expected_first = [
-                "01:00.000 --> 01:02.000",
-                "Far from the cut",
-                "01:57.000 --> 02:00.000",
+                "01:40.000 --> 02:04.480",
                 "Across the cut",
                 "01:58.500 --> 01:59.480",
                 "Before the cut",
             ];
+            let expected_second = [
+                "02:00.000 --> 02:01.000",
+                "At the cut",
+                "02:00.000 --> 02:03.000",
+                "Also at the cut",
+                "03:59.000 --> 04:03.000",
+                "Across the second cut",
+            ];
             assert_eq!(first, expected_first, "{name}");
-            assert_eq!(
-                second,
-                ["02:00.000 --> 02:04.480", "Across the cut"],
-                "{name}"
-            );
+            assert_eq!(second, expected_second, "{name}");
             assert_eq!(third, ["04:30.000 --> 04:31.000", "Late"], "{name}");
         }
     }
 
     #[tokio::test]
-    async fn shows_each_line_of_an_mp4_once_around_a_cut() {
+    async fn puts_each_line_of_an_mp4_in_the_segment_it_starts_in() {
         let folder = tempfile::tempdir().unwrap();
         // An MP4 holds one line at a time, so none shows over another
         let lines = "1\n00:01:54,000 --> 00:01:56,480\nBefore the cut\n\n\
-                     2\n00:01:57,000 --> 00:02:04,480\nAcross the cut\n\n\
-                     3\n00:03:58,000 --> 00:03:59,000\nBefore the second cut\n";
+                     2\n00:01:57,000 --> 00:01:59,500\nAlso before the cut\n\n\
+                     3\n00:02:00,000 --> 00:02:01,000\nAt the cut\n\n\
+                     4\n00:03:58,000 --> 00:04:03,000\nAcross the second cut\n";
         std::fs::write(folder.path().join("lines.srt"), lines).unwrap();
         run_ffmpeg(
             folder.path(),
@@ -350,32 +383,17 @@ mod tests {
         let third = converted_lines(&file, 1, 240.0, 300.0).await;
 
         let expected_second = [
-            "02:00.000 --> 02:04.480",
-            "Across the cut",
-            "03:58.000 --> 03:59.000",
-            "Before the second cut",
+            "02:00.000 --> 02:01.000",
+            "At the cut",
+            "03:58.000 --> 04:03.000",
+            "Across the second cut",
         ];
         assert_eq!(second, expected_second);
         assert_eq!(third, Vec::<String>::new());
     }
 
-    #[tokio::test]
-    async fn joins_both_parts_of_a_line_cut_between_two_milliseconds() {
-        let folder = tempfile::tempdir().unwrap();
-        let file = folder.path().join("lines.srt");
-        std::fs::write(&file, "1\n00:01:58,000 --> 00:02:03,000\nAcross the cut\n").unwrap();
-        // The cut of a 24 fps video whose first frame comes a frame after its start
-        let cut = 120.0 + 1.0 / 24.0;
-
-        let first = converted_lines(&file, 0, 0.0, cut).await;
-        let second = converted_lines(&file, 0, cut, 240.0).await;
-
-        assert_eq!(first, ["01:58.000 --> 02:00.042", "Across the cut"]);
-        assert_eq!(second, ["02:00.042 --> 02:03.000", "Across the cut"]);
-    }
-
     #[test]
-    fn reads_only_the_segments_own_stretch_of_the_text_track() {
+    fn reads_the_text_track_from_the_stretchs_start_to_its_end() {
         let stretch = stretch(120.0, 240.0);
 
         let arguments = written(&conversion_arguments(
@@ -384,9 +402,8 @@ mod tests {
             None,
         ));
 
-        // The second of three 2-minute segments, read from a little before its start to its end
-        assert_eq!(value_of(&arguments, "-ss").as_deref(), Some("110.000"));
-        assert_eq!(value_of(&arguments, "-to").as_deref(), Some("240.000"));
+        assert_eq!(value_of(&arguments, "-ss").as_deref(), Some("120000ms"));
+        assert_eq!(value_of(&arguments, "-to").as_deref(), Some("240000ms"));
         assert!(!arguments.contains(&"-t".to_owned()), "{arguments:?}");
     }
 
@@ -422,33 +439,64 @@ mod tests {
     fn writes_the_cues_under_the_timestamp_map() {
         let converted = "WEBVTT\n\n00:02.250 --> 00:05.500\nThis blade has a dark past.\n";
 
-        let segment = webvtt_segment(converted, &stretch(0.0, 120.0));
+        let segment = webvtt_segment(converted, &(0..120_000), 10.0);
 
         assert_eq!(
             segment,
             "WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:00.000\n\n\
-             0.000-0\n00:02.250 --> 00:05.500\nThis blade has a dark past.\n",
+             2250-0\n00:02.250 --> 00:05.500\nThis blade has a dark past.\n",
         );
     }
 
     #[test]
-    fn gives_each_cue_an_identifier_of_its_own_in_the_text_track() {
+    fn keeps_the_cues_that_start_in_the_stretch() {
+        let is_kept = |times: &str| {
+            let converted = format!("WEBVTT\n\n{times}\nA line\n");
+            webvtt_segment(&converted, &(120_042..240_042), 10.0).contains(times)
+        };
+
+        // One that ends before the stretch, one across its start, and one that starts just before
+        assert!(!is_kept("01:58.000 --> 01:59.000"));
+        assert!(!is_kept("01:40.000 --> 02:10.000"));
+        assert!(!is_kept("02:00.041 --> 02:01.000"));
+        // One exactly at its start, and one across its end
+        assert!(is_kept("02:00.042 --> 02:01.000"));
+        assert!(is_kept("04:00.041 --> 04:10.000"));
+        // One exactly at its end
+        assert!(!is_kept("04:00.042 --> 04:01.000"));
+    }
+
+    #[test]
+    fn identifies_each_cue_the_same_way_wherever_the_text_track_is_cut() {
         let converted = "WEBVTT\n\n02:02.000 --> 02:03.000\nYes.\n\n\
-                         02:02.000 --> 02:03.000\nYes.\n";
+                         02:02.000 --> 02:03.000\nYes.\n\n\
+                         01:02:03.450 --> 01:02:04.000\nNo.\n";
 
-        let segment = webvtt_segment(converted, &stretch(120.0, 240.0));
+        for cue_starts in [120_000..4_000_000, 121_958..3_800_000] {
+            let segment = webvtt_segment(converted, &cue_starts, 10.0);
 
-        assert_eq!(
-            segment,
-            "WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:00.000\n\n\
-             120.000-0\n02:02.000 --> 02:03.000\nYes.\n\n\
-             120.000-1\n02:02.000 --> 02:03.000\nYes.\n",
-        );
+            assert_eq!(
+                segment,
+                "WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:00.000\n\n\
+                 122000-0\n02:02.000 --> 02:03.000\nYes.\n\n\
+                 122000-1\n02:02.000 --> 02:03.000\nYes.\n\n\
+                 3723450-0\n01:02:03.450 --> 01:02:04.000\nNo.\n",
+            );
+        }
+    }
+
+    #[test]
+    fn leaves_out_the_text_after_an_empty_line() {
+        let converted = "WEBVTT\n\n00:02.250 --> 00:05.500\nFirst.\n\nHere --> there.\n";
+
+        let segment = webvtt_segment(converted, &(0..120_000), 10.0);
+
+        assert!(segment.ends_with("\nFirst.\n"), "{segment}");
     }
 
     #[test]
     fn writes_a_segment_without_cues_for_a_stretch_without_any() {
-        let segment = webvtt_segment("WEBVTT\n", &stretch(0.0, 120.0));
+        let segment = webvtt_segment("WEBVTT\n", &(0..120_000), 10.0);
 
         assert_eq!(
             segment,

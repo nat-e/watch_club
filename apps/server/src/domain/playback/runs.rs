@@ -587,12 +587,13 @@ async fn make_subtitle_segment(
     folder: &Path,
     progress: &watch::Sender<RunProgress>,
 ) -> anyhow::Result<()> {
+    let line_starts = plan.target.segments.line_starts(plan.segment);
     let stretch = subtitles::SubtitleStretch {
         file: &plan.target.file,
         stream_index: plan.target.stream_index,
         language,
-        start: plan.target.segments.start(plan.segment).unwrap_or_default(),
-        end: plan.target.segments.end(plan.segment),
+        start: line_starts.start,
+        end: line_starts.end,
         time_offset: STREAM_TIME_OFFSET,
     };
     let webvtt = subtitles::convert(&stretch, folder).await?;

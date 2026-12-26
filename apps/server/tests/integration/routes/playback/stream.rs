@@ -638,7 +638,7 @@ async fn cuts_a_text_track_into_two_minute_segments(db: PgPool) {
         segments.push(segment.body.as_str().unwrap().to_owned());
     }
 
-    // Each segment holds the cues of its own 2 minutes, not those of the rest of the track
+    // Each segment holds the cues that start in its own 2 minutes, not those of the rest of the track
     assert!(segments[0].contains("First line"), "{}", segments[0]);
     assert!(!segments[0].contains("Late line"), "{}", segments[0]);
     assert!(!segments[1].contains("Late line"), "{}", segments[1]);
