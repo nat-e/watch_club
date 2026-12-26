@@ -39,6 +39,8 @@ What plays next is in the closest version to the file before it, without asking:
 - **On a phone**: the same, but the quality, mute and fullscreen, with the audio and the subtitles in one sheet, and AirPlay on an iPhone. A tap shows or hides them, and they hide after 4 seconds while the video plays.
 - **On a TV's own app**: the system's controls, with its audio and subtitle menus.
 
+A flag button, in the Settings menu on narrow screens of the web, reports a problem to the Instance Administrator: the User picks what's wrong, such as the audio or the picture quality, and adds details if they want. The report has the time in the video, and the audio, the subtitles and the quality that played. The video pauses meanwhile. The Instance Administrator reads the reports in Problem reports, in the web app, plays the video at that time, and archives those they handled.
+
 Pointing at the seek bar, or dragging along it, shows a small picture of the scene there. The apps on TVs don't have them. WatchClub makes these Thumbnails ahead, one every 5 seconds: a new video gets them within minutes, once those before it are done. Until then, the seek bar only shows the time.
 
 On the web and on a phone, a button skips the intro or the recap of a Movie or an Episode while it plays, whether the controls show or not. WatchClub finds them ahead, from the names of the file's chapters, else, for an intro, from the audio that the Episodes of a season share. So an Episode alone in its season only has the intro its chapters name.
@@ -55,11 +57,12 @@ Every Audio Track plays in stereo.
 
 ## Errors
 
-When an error stops the video, the Player reloads it once from where it stopped, or where it was to start, and shows the error if it stops again.
+When an error stops the video, the Player reloads it once from where it stopped, or where it was to start, and shows the error if it stops again, with a button to report the problem.
 
 ## Not supported yet
 
 - Choosing a quality in the mobile app
 - Skipping intros and recaps on a TV
+- Reporting a problem in a TV's own app
 - Keeping the User's audio and subtitles for the next Episode, and counting down to it
 - Downloads and watch parties
