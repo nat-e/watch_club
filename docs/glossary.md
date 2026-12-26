@@ -588,12 +588,13 @@ The **Instance Administrator** sets a handled **Problem Report** aside, without 
 ### Terms
 
 **Home**:
-The WatchClub interface that opens after signing in, where a **User** sees what's up next for them, what's **For You**, and what the others are up to.
+The WatchClub interface that opens after signing in, where a **User** sees what's up next for them, what's **For You**, what's new in the **Library**, and what the others are up to.
 
 **For You**:
 What was addressed to one **User** lately: the **Content** other **Users** recommended to them, their **Completed Content Requests**, and the **Playlists** shared with them.
 
 ### Rules
 
-- **Home** shows the latest of **Continue Watching** in its spotlight, and the rest in its Up next row, then **For You**, who is **Watching Now**, themselves left out, and the **Activity Feed**
+- **Home** shows the latest of **Continue Watching** in its spotlight, and the rest in its Up next row, then **For You**, the latest **Content** to join the **Library**, who is **Watching Now**, themselves left out, and the **Activity Feed**
+- The latest **Content** to join the **Library** shows the last added first: **Movies** and **TV Shows** together, then **Sports Events**, then **Books**, 12 of each at most. When the **Library** is empty, **Home** says so
 - **For You** has its 5 latest items, the newest first, whether or not the **User** has seen them: by when each was recommended, whatever the replies since, was completed or was shared. A **Completed Content Request** shows to its **Request Subscribers**, while its **Content** is in the **Library**
