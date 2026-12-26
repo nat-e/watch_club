@@ -19,8 +19,8 @@ import {
   listFilterChoicesOptions,
   listFilterChoicesQueryKey,
 } from '@watchclub/api';
-import {useCallback} from 'react';
 import {useTranslation} from 'react-i18next';
+import {useLoadNextPage} from '../load-next-page';
 
 /** The Content Types Browse shows, one at a time, in the order of its chips */
 export const LIBRARY_CONTENT_TYPES: readonly ContentType[] = [
@@ -223,7 +223,10 @@ export interface Library {
    * watch it to load the next one
    */
   loadedPages: number;
-  /** Loads the next page, unless one is loading. The same function on every render */
+  /**
+   * Loads the next page, unless one is loading. It waits for a reload of the list to end first.
+   * The same function on every render
+   */
   loadMore: () => void;
   /** Loads the first page again, after it failed */
   retry: () => void;
@@ -231,12 +234,9 @@ export interface Library {
 
 /** Returns the Library's Content that matches the query, which loads more as the User scrolls. */
 export function useLibrary(query: BrowseQuery): Library {
-  const library = useInfiniteQuery(libraryQuery(query));
-  const {fetchNextPage} = library;
-  // Leaves a page that's loading as it is, rather than loading it again
-  const loadMore = useCallback(() => {
-    void fetchNextPage({cancelRefetch: false});
-  }, [fetchNextPage]);
+  const options = libraryQuery(query);
+  const library = useInfiniteQuery(options);
+  const loadMore = useLoadNextPage(options.queryKey, library.fetchNextPage);
   return {
     status: library.data ? 'done' : library.isError ? 'failed' : 'loading',
     contents: library.data?.contents ?? [],

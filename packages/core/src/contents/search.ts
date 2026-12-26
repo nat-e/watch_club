@@ -4,9 +4,10 @@
  */
 import {infiniteQueryOptions, useInfiniteQuery} from '@tanstack/react-query';
 import {type SearchResult, type SearchScope, searchInfiniteOptions} from '@watchclub/api';
-import {useCallback, useEffect, useState} from 'react';
+import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useInstanceName} from '../instance';
+import {useLoadNextPage} from '../load-next-page';
 
 /** The pause in typing after which a search starts, in milliseconds */
 const TYPING_PAUSE = 300;
@@ -83,7 +84,10 @@ export interface Search {
    * Screens that load pages while the end of the list is in view watch it to load the next one
    */
   loadedPages: number;
-  /** Loads the next page, unless one is loading. The same function on every render */
+  /**
+   * Loads the next page, unless one is loading. It waits for a reload of the list to end first.
+   * The same function on every render
+   */
   loadMore: () => void;
   /** Loads the first page again, after it failed */
   retry: () => void;
@@ -91,12 +95,9 @@ export interface Search {
 
 /** Returns the search for `query` with the filters, such as the ones of the search page's URL. */
 export function useSearch(query: string, filters: SearchFilters): Search {
-  const search = useInfiniteQuery(searchQuery(query, filters));
-  const {fetchNextPage} = search;
-  // Leaves a page that's loading as it is, rather than loading it again
-  const loadMore = useCallback(() => {
-    void fetchNextPage({cancelRefetch: false});
-  }, [fetchNextPage]);
+  const options = searchQuery(query, filters);
+  const search = useInfiniteQuery(options);
+  const loadMore = useLoadNextPage(options.queryKey, search.fetchNextPage);
   const status: SearchStatus =
     query.trim() === '' ? 'idle' : search.data ? 'done' : search.isError ? 'failed' : 'loading';
   return {

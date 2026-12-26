@@ -8,6 +8,7 @@ import {useTranslation} from 'react-i18next';
 import {useCurrentUser} from '../accounts/current-user';
 import {episodesCode} from '../contents/episode-code';
 import {formatList, formatTimeAgo} from '../l10n';
+import {useLoadNextPage} from '../load-next-page';
 
 /** The most Contents an entry names */
 const MAX_NAMED_CONTENTS = 4;
@@ -64,7 +65,7 @@ export interface ActivityFeed {
   isLoadingMore: boolean;
   /** Whether the next page failed to load, until `loadMore` tries again */
   loadMoreFailed: boolean;
-  /** Loads the next page, unless one is loading */
+  /** Loads the next page, unless one is loading. It waits for a reload of the feed to end first */
   loadMore: () => void;
   /** Loads the first page again, after it failed */
   retry: () => void;
@@ -75,14 +76,7 @@ export function useActivityFeed(): ActivityFeed {
   const {t, i18n} = useTranslation('core');
   const {id: userId} = useCurrentUser();
   const feed = useInfiniteQuery(activityFeedQuery);
-
-  async function loadMore() {
-    // A change may be reloading the pages, which would otherwise swallow the press
-    if (feed.isRefetching) {
-      await feed.refetch({cancelRefetch: false});
-    }
-    await feed.fetchNextPage({cancelRefetch: false});
-  }
+  const loadMore = useLoadNextPage(activityFeedQuery.queryKey, feed.fetchNextPage);
 
   const status = feed.data ? 'done' : feed.isError ? 'failed' : 'loading';
   const entries = (feed.data ?? []).map(entry =>
@@ -95,9 +89,7 @@ export function useActivityFeed(): ActivityFeed {
     hasMore: feed.hasNextPage,
     isLoadingMore: feed.isFetchingNextPage,
     loadMoreFailed: feed.isFetchNextPageError,
-    loadMore: () => {
-      void loadMore();
-    },
+    loadMore,
     retry: () => {
       void feed.refetch();
     },
