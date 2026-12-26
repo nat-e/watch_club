@@ -76,3 +76,27 @@ test('Download saves the only file of an Episode or a Movie without asking', asy
   });
   expect(movie.suggestedFilename).toMatch(/^A Trip to Mars.*\.mkv$/);
 });
+
+test('Download on a Book asks which file, by its format', async ({
+  signedIn: _,
+  browser,
+  openSection,
+  screen,
+}) => {
+  await openSection('Browse');
+  await screen.getByRole('radio', 'Books').tap();
+
+  // The dev catalog has an EPUB and an AZW3 of it
+  await screen.getByRole('button', 'Download Pride and Prejudice').first().tap();
+  await expect(screen.getByRole('link', /^EPUB/)).toBeVisible();
+  await expect(screen.getByRole('link', /^AZW3/)).toBeVisible();
+
+  // The mobile app leaves downloads to the phone's browser
+  if (browser !== undefined) {
+    const download = await browser.waitForDownload(async () => {
+      await screen.getByRole('link', /^EPUB/).tap();
+    });
+    expect(download.suggestedFilename).toMatch(/Pride and Prejudice\.epub$/);
+    expect((await stat(download.absolutePath)).size).toBeGreaterThan(0);
+  }
+});
