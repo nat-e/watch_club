@@ -10,14 +10,13 @@ use std::{
     time::Duration,
 };
 
-use anyhow::Context;
 use sqlx::{
     AssertSqlSafe, Connection, Executor, PgConnection, PgPool,
     postgres::{PgConnectOptions, PgPoolOptions},
 };
 use tokio::time;
 
-/// A test's database, with the migrations.
+/// A test's database.
 pub struct TestDatabase {
     server: PgConnectOptions,
     name: String,
@@ -25,7 +24,19 @@ pub struct TestDatabase {
 }
 
 impl TestDatabase {
+    /// Creates a database with the migrations.
     pub async fn create() -> Self {
+        let database = Self::create_unmigrated().await;
+        if let Err(error) = sqlx::migrate!().run(&database.pool).await {
+            let name = database.name.clone();
+            database.drop().await;
+            panic!("failed to run the migrations of the test database {name}: {error:#}");
+        }
+        database
+    }
+
+    /// Creates an empty database, for the tests of a migration, which run the ones before it first.
+    pub async fn create_unmigrated() -> Self {
         static CREATED: AtomicU32 = AtomicU32::new(0);
 
         let url = std::env::var("DATABASE_URL").expect("DATABASE_URL is set");
@@ -47,11 +58,11 @@ impl TestDatabase {
         execute(&server, format!(r#"CREATE DATABASE "{name}""#))
             .await
             .unwrap_or_else(|error| panic!("failed to create the test database {name}: {error}"));
-        match migrated_pool(worktree.database(&name)).await {
+        match connect(worktree.database(&name)).await {
             Ok(pool) => Self { server, name, pool },
             Err(error) => {
                 drop_database(&server, &name).await;
-                panic!("failed to set up the test database {name}: {error:#}");
+                panic!("failed to connect to the test database {name}: {error}");
             }
         }
     }
@@ -68,18 +79,12 @@ impl TestDatabase {
     }
 }
 
-async fn migrated_pool(database: PgConnectOptions) -> anyhow::Result<PgPool> {
-    let pool = PgPoolOptions::new()
+async fn connect(database: PgConnectOptions) -> Result<PgPool, sqlx::Error> {
+    PgPoolOptions::new()
         // Leaves connections to the other tests and worktrees
         .max_connections(5)
         .connect_with(database)
         .await
-        .context("failed to connect")?;
-    sqlx::migrate!()
-        .run(&pool)
-        .await
-        .context("failed to run the migrations")?;
-    Ok(pool)
 }
 
 /// Does `TestDatabase::drop`'s work, also for a database whose setup failed.
