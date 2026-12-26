@@ -26,6 +26,7 @@
     "./keep-connected": "./src/keep-connected.ts",
     "./l10n": "./src/l10n.ts",
     "./library/browse": "./src/library/browse.ts",
+    "./library/downloads": "./src/library/downloads.ts",
     "./library/media-files": "./src/library/media-files.ts",
     "./library/video-details": "./src/library/video-details.ts",
     "./playback/player": "./src/playback/player.ts",

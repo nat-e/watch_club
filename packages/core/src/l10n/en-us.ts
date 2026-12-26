@@ -160,6 +160,12 @@ export default {
     you: 'you',
     youRecommendedItTo: 'You recommended it to <recipients>{{recipients}}</recipients>',
   },
+  downloads: {
+    chooseFile: 'Choose a file',
+    download: 'Download',
+    downloadEpisode: 'Download episode {{number}}',
+    failed: "We couldn't start the download. Try again in a moment.",
+  },
   episodes: {
     notOutYet: 'Not out yet',
     outOn: 'Out on {{date}}',
