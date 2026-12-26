@@ -66,7 +66,7 @@ export function SearchField() {
   }
   const [open, setOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const barRef = useRef<HTMLDivElement>(null);
+  const fieldRef = useRef<HTMLDivElement>(null);
   const query = useTypedQuery(text);
   const search = useSearch(query, filters);
   const hint = useSearchHint(filters);
@@ -109,7 +109,7 @@ export function SearchField() {
           }}
         >
           <InputGroup
-            ref={barRef}
+            ref={fieldRef}
             className="max-md:rounded-full max-md:border-transparent max-md:bg-muted"
           >
             <InputGroupAddon>
@@ -145,8 +145,8 @@ export function SearchField() {
       </search>
       <Autocomplete.Portal>
         <Autocomplete.Positioner
-          // The whole bar, as the input alone starts after the icon
-          anchor={barRef}
+          // The whole field, as the input alone starts after the icon
+          anchor={fieldRef}
           side="bottom"
           align="end"
           sideOffset={8}
