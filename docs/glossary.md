@@ -58,13 +58,16 @@ The **Track Language** a **User** wants subtitles in, or none.
 **Languages Without Subtitles**:
 The audio languages a **User** watches without subtitles.
 
+**Prefer SDH**:
+A **User**'s choice to get the **SDH Text Track** of each language that has one.
+
 ### Rules
 
 - A **User** has exactly one **Username**
 - A **User** has at most one **Profile Picture**, which only they add, change or remove, and which every **User** sees. Deleting a **User** deletes their **Profile Picture**
 - **User Preferences** belong to one **User** and are managed only by that **User**
 - **User Preferences** include the **User**’s preferred **Locale**
-- **User Preferences** include the **User**’s **Preferred Audio Language**, **Preferred Subtitle Language** and **Languages Without Subtitles**
+- **User Preferences** include the **User**’s **Preferred Audio Language**, **Preferred Subtitle Language**, **Languages Without Subtitles** and **Prefer SDH**
 - A new **User** gets subtitles in the language of their **Locale**, except when the audio is already in it
 - Every **User** can see every other **User**
 - An **Invitation** is the only way a new person joins WatchClub
@@ -287,7 +290,7 @@ The **Text Track** a **Media File** starts with, from its **User**'s **User Pref
 - Audio plays in stereo, from any **Audio Track**
 - A **Media File** starts with its **Preferred Audio Track** and **Preferred Text Track**. The **User** can switch to any **Audio Track** or **Text Track Choice**, or turn subtitles off, until the **Media File** ends
 - The **Preferred Audio Track** is in the **Preferred Audio Language**, else in the **Content**'s original language, else the file's default **Audio Track**. It's never a commentary or an audio description unless the file has nothing else. An **Audio Track** without a language counts as in the **Content**'s original language
-- A **Text Track Choice** is a regular **Text Track** when its language and region have one, else an **SDH Text Track**. A picture-based **Text Track**, and one whose language its file leaves out, are never choices
+- A **Text Track Choice** is a regular **Text Track** when its language and region have one, else an **SDH Text Track**, and the other way around for a **User** with **Prefer SDH**. A picture-based **Text Track**, and one whose language its file leaves out, are never choices
 - The **Preferred Text Track** is the **Text Track Choice** in the **Preferred Subtitle Language**, unless the audio is in one of the **Languages Without Subtitles**. Otherwise, it's the **Forced Text Track** in the **Preferred Subtitle Language**, else the one in the audio's language, else none
 - Of several **Text Track Choices** in that language, such as French and Canadian French, the **Preferred Text Track** is the one in the region of the **User**'s **Locale**, else the one without a region, else the first
 
@@ -329,6 +332,7 @@ A **User** ends the **Playback Session** that plays on their **TV**.
 - When a **Media File** ends, the **TV** plays the first one of **Up next**, as the **Player** would, up to the first **TV Show Episode** missing from the **Library**. When there's none, the **Playback Session** ends
 - On a **TV**, the next **Media File** of the same **Content** keeps the language of the audio and the subtitles, or no subtitles. Another **Content**, and a **Media File** without that language, start with the **Preferred Audio Track** and the **Preferred Text Track**. The **Quality** stays for all of them, and a **Media File** without it plays in Auto
 - The **Remote** offers the **Media File**'s **Audio Tracks**, **Text Track Choices** and **Qualities**, leaving out an **Original** that **TVs** may not play
+- A **TV** follows changes to its **User**'s **Prefer SDH** and **Locale**: its subtitles stay in the same language, SDH or not as they now prefer
 
 ## Watch Progress
 
