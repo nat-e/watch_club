@@ -3,7 +3,7 @@ import {useTranslation} from 'react-i18next';
 import {ActivityIndicator, Pressable, ScrollView, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {StatusScreen} from '@/components/layouts/status-screen';
-import {VideoFileSummary} from '@/components/library/video-file-summary';
+import {FileSummary} from '@/components/library/file-summary';
 import {MainButton} from '@/components/main-button';
 
 /**
@@ -97,7 +97,7 @@ function VersionRadio({
       >
         {isSelected && <View className="size-2.5 rounded-full bg-primary" />}
       </View>
-      <VideoFileSummary details={option} />
+      <FileSummary details={option} />
     </Pressable>
   );
 }

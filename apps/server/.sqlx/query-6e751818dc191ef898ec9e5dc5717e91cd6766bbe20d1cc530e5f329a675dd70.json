@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT source_id, path\n        FROM media_files\n        -- An ebook has no duration\n        WHERE id = $1 AND duration IS NOT NULL\n        ",
+  "query": "\n        SELECT f.source_id, f.path\n        FROM media_files f\n        WHERE f.id = $1\n            AND EXISTS (SELECT FROM media_file_parts fp WHERE fp.media_file_id = f.id)\n        ",
   "describe": {
     "columns": [
       {
@@ -36,5 +36,5 @@
       false
     ]
   },
-  "hash": "ce93149b7a2763af5471a495c919216ce379e74c9f3d5373569937dbfdf4d7cd"
+  "hash": "6e751818dc191ef898ec9e5dc5717e91cd6766bbe20d1cc530e5f329a675dd70"
 }

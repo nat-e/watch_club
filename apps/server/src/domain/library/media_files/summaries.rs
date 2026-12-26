@@ -44,6 +44,10 @@ pub async fn list_video_summaries(
     transaction: &mut Transaction,
     media_file_ids: &[MediaFileId],
 ) -> anyhow::Result<HashMap<MediaFileId, VideoSummary>> {
+    if media_file_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+
     let rows = sqlx::query!(
         r#"
         SELECT f.id AS "id: MediaFileId", f.source_id, f.path, f.size, f.bit_rate AS "bit_rate!",

@@ -1,4 +1,4 @@
-import type {PlayOffer} from '@watchclub/core/contents/play-state';
+import type {LibraryOffer} from '@watchclub/core/contents/play-state';
 import {
   type OfferAction,
   type RequestableContent,
@@ -9,10 +9,11 @@ import {
 import {SymbolView} from 'expo-symbols';
 import type {ReactElement} from 'react';
 import {useTranslation} from 'react-i18next';
-import {ActivityIndicator, Pressable, Text, View} from 'react-native';
+import {ActivityIndicator, Platform, Pressable, Text, View} from 'react-native';
 import {Circle, Svg} from 'react-native-svg';
 import {toast} from 'sonner-native';
 import {useCSSVariable} from 'uniwind';
+import {DownloadButton} from '@/components/library/download-button';
 import {MainButton} from '@/components/main-button';
 import {PlayButton} from '@/components/playback/play-button';
 import {RequestStatusSymbol} from '@/components/requests/request-status';
@@ -24,8 +25,8 @@ const SYMBOL_SIZE = 20;
 
 /**
  * A Content's main action on its screen and in its Conversations: Play once it's in the Library, or
- * Read for a Book, disabled until Users can read it, Request while the User can request it, or how
- * far the Content Request they follow got. While the Episode the User watches next is missing, Play
+ * Download for a Book, Request while the User can request it, or how far the Content Request they
+ * follow got. While the Episode the User watches next is missing, Play
  * is disabled, and says so.
  */
 export function PlayOrRequestButton({content}: {content: RequestableContent}) {
@@ -37,9 +38,21 @@ export function PlayOrRequestButton({content}: {content: RequestableContent}) {
   );
 }
 
-/** The button that plays, reads or requests a Content, disabled while it can't, which it says. */
-export function OfferButton({offer}: {offer: PlayOffer | RequestOffer}) {
+/** Whether the offer shows nothing: a TV has no browser to download with. */
+function isHiddenOnTv(offer: LibraryOffer | RequestOffer): boolean {
+  return Platform.isTV && offer.kind === 'download';
+}
+
+/**
+ * The button that plays, downloads or requests a Content, disabled while it can't, which it says. A
+ * TV shows no Download.
+ */
+export function OfferButton({offer}: {offer: LibraryOffer | RequestOffer}) {
   const {t} = useTranslation('core');
+  if (isHiddenOnTv(offer)) {
+    return null;
+  }
+
   const message = offer.kind === 'play' ? offer.missingMessage : null;
   return (
     <View className="w-full items-center gap-related">
@@ -60,23 +73,23 @@ export function OfferButton({offer}: {offer: PlayOffer | RequestOffer}) {
 }
 
 /**
- * The press on the offer, which `render` draws: Play plays the Media the API names, and
- * Request asks for the Content. It has no `onPress` when there's nothing to do, such as for a
- * Book, which Users can't read yet, or an Episode that isn't in the Library, or while the app loads
- * what the Content offers.
+ * The press on the offer, which `render` draws: Play plays the Media the API names, Download saves
+ * its file, and Request asks for the Content. It has no `onPress` when there's nothing to do, such as
+ * for an Episode that isn't in the Library, or while the app loads what the Content offers.
  */
 function OfferPress({
   offer,
   render,
 }: {
-  offer: PlayOffer | RequestOffer;
+  offer: LibraryOffer | RequestOffer;
   render: (press: {onPress?: () => void; isLoading: boolean}) => ReactElement;
 }) {
-  if (offer.kind === 'play') {
+  if (offer.kind !== 'request') {
+    const MediaButton = offer.kind === 'download' ? DownloadButton : PlayButton;
     return offer.mediaId === null ? (
       render({isLoading: false})
     ) : (
-      <PlayButton
+      <MediaButton
         mediaId={offer.mediaId}
         render={({press, isLoading}) => render({onPress: press, isLoading})}
       />
@@ -109,11 +122,14 @@ export function PlayOrRequestCircle({content}: {content: RequestableContent}) {
 }
 
 /**
- * The circle that plays, reads or requests a Content. One with nothing to do lets taps through: over
+ * The circle that plays, downloads or requests a Content. One with nothing to do lets taps through: over
  * a poster, they open the Content, and at the end of a row, where nothing is under it, they do
- * nothing.
+ * nothing. A TV shows no Download.
  */
-export function OfferCircle({offer}: {offer: PlayOffer | RequestOffer}) {
+export function OfferCircle({offer}: {offer: LibraryOffer | RequestOffer}) {
+  if (isHiddenOnTv(offer)) {
+    return null;
+  }
   return (
     <OfferPress
       offer={offer}
@@ -130,7 +146,7 @@ function CircleButton({
   onPress,
   isLoading,
 }: {
-  offer: PlayOffer | RequestOffer;
+  offer: LibraryOffer | RequestOffer;
   onPress?: () => void;
   isLoading: boolean;
 }) {
@@ -167,10 +183,10 @@ function ActionCircle({
   hasAction,
   isLoading,
 }: {
-  offer: PlayOffer | RequestOffer;
+  offer: LibraryOffer | RequestOffer;
   /** Whether the offer has an action to do, which the circle shows on a full fill */
   hasAction: boolean;
-  /** Whether it's finding out what to play */
+  /** Whether it's finding out what to play or download */
   isLoading: boolean;
 }) {
   const primaryForeground = String(useCSSVariable('--color-primary-foreground'));
@@ -194,16 +210,19 @@ function ActionCircle({
   );
 }
 
-/** Play, Read or Request, as the platform's symbol. */
-function ActionSymbol({offer, color}: {offer: PlayOffer | RequestOffer; color: string}) {
+/** Play, Download or Request, as the platform's symbol. */
+function ActionSymbol({offer, color}: {offer: LibraryOffer | RequestOffer; color: string}) {
   /** Returns the symbol of the offer's action, on each platform. */
   function symbolName() {
-    if (offer.kind !== 'play') {
-      return {ios: 'arrow.down', android: 'download'} as const;
+    switch (offer.kind) {
+      case 'play':
+        return {ios: 'play.fill', android: 'play_arrow'} as const;
+      // As a file, unlike a request
+      case 'download':
+        return {ios: 'arrow.down.doc', android: 'file_save'} as const;
+      case 'request':
+        return {ios: 'arrow.down', android: 'download'} as const;
     }
-    return offer.isBook
-      ? ({ios: 'book', android: 'book_2'} as const)
-      : ({ios: 'play.fill', android: 'play_arrow'} as const);
   }
 
   return <SymbolView name={symbolName()} tintColor={color} size={SYMBOL_SIZE} />;

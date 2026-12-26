@@ -22,6 +22,8 @@ const router = createRouter({
   defaultPreloadStaleTime: 0,
   defaultErrorComponent: SomethingWentWrong,
   scrollRestoration: true,
+  // Drops the parameters that no route reads, such as the `pages` of older links to Browse
+  search: {strict: true},
   parseSearch,
   stringifySearch,
 });

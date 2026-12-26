@@ -136,7 +136,7 @@ A **Content** whose **Content Type** is Sports Event, such as a UFC event or a F
 A **Content** whose **Content Type** is Book.
 
 **Ebook**:
-A **Book**'s **Media**, which **Users** read, and which ebook files, such as EPUBs or PDFs, bring.
+A **Book**'s **Media**, which **Users** download to read in another app, and which ebook files, such as EPUBs or PDFs, bring.
 
 **TV Show Episode**:
 A numbered part of a **TV Show**, in one of its seasons.
@@ -160,7 +160,7 @@ A kind of story a **Movie** or **TV Show** tells, such as Drama or Comedy.
 How good people found a **Movie** or **TV Show**: the average of their votes out of 10 on its **Metadata Provider**.
 
 **Media**:
-What **Users** play or read inside a **Content**: a **Movie**'s one Media, each **TV Show Episode**, a **Sports Event**, a **Book**'s **Ebook**.
+What **Users** play or download inside a **Content**: a **Movie**'s one Media, each **TV Show Episode**, a **Sports Event**, a **Book**'s **Ebook**.
 
 **Media Type**:
 The kind of **Media**: Movie, TV Show Episode, Sports Event or Ebook. It decides the **Content Type** that the **Media** belongs to.
@@ -220,7 +220,7 @@ A **Text Track** that only translates what the audio's language doesn't cover, s
 A **Text Track** that also describes sounds and names who speaks, for deaf and hard of hearing viewers.
 
 **Download**:
-A **User** saves a **Media File**'s video to their device, as it is on the server. The Downloading of a **Content Request** is a **Source** bringing a file to the server.
+A **User** saves a **Media File**, a video or an ebook, to their device, as it is on the server. The Downloading of a **Content Request** is a **Source** bringing a file to the server.
 
 **Browse**:
 The WatchClub interface where a **User** looks through the **Library**, one **Content Type** at a time.
@@ -238,7 +238,7 @@ The WatchClub interface where the **Instance Administrator** looks through every
 - A **Media** is in the **Library** when a **Media File** holds one of its **Parts**
 - A **Media** can exist without a **Media File**, such as a **TV Show Episode** that isn't out yet
 - A **Media File** can hold **Parts** of several **Media**, such as a video of two **TV Show Episodes**
-- Any **User** can **Download** any video in the **Library**, except in the app on a TV. **Download** offers every **Media File** that holds a **Part** of the **Media**, and asks which when there are several
+- Any **User** can **Download** any **Media File** in the **Library** that isn't **Unmatched**, except in the app on a TV. **Download** offers every **Media File** that holds a **Part** of the **Media**, and asks which when there are several. It takes the place of **Play** on a **Book**
 - Only the **Instance Administrator** uses the **Media Browser**, which shows the **Media Files** of every **Source**, and finds them by their path or their **Content**'s title. **Play** there plays that **Media File**, unless it's **Unmatched** or an ebook
 - The **Instance Administrator** can match a **Media File** by hand to one or more **Media** of one **Content** of its **Source**'s **Media Type**, such as two **TV Show Episodes**: it then holds the first **Part** of each, in place of its **Parts**
 - A **Media Import** only matches new files: a **Media File** keeps its **Parts**, those matched by hand included, or stays **Unmatched**, until the **Instance Administrator** matches it by hand or removes it
@@ -558,7 +558,7 @@ The WatchClub interface where a **User** follows the **Content Requests** they'r
 - Every 30 seconds, WatchClub saves the **Download State** that each **Source** shows of its **Source Requests** that aren't Downloaded or Deleted, of incomplete **Content Requests**. A **Source** that shows nothing, such as when it briefly loses its download client, changes nothing. Once a **Source Request** is Deleted, WatchClub never asks that **Source** for the **Content** again, even if somebody adds it back there. Each check brings in the files the **Source** has of the **Content**: a **Movie**'s or a **Book**'s once Downloaded, a **TV Show**'s episodes and a **Sports Event**'s **Parts** at each check until it's Downloaded. The next **Media Import** tries again when that fails
 - A **Content Request** is Completed once a **Source** shows it Downloaded and its **Content** has **Media Files**, and stays Completed. **Content** that comes in another way doesn't complete it
 - A **Content Request** is **Unseen** for a **Request Subscriber** from when they follow it until they open **My Requests**, and again once it's completed, until they open it again. The link to **My Requests** counts the **Unseen** ones. Its other changes of **Content Request Status** don't make it **Unseen**
-- **My Requests** offers Play on the ready ones, and on a **Movie**, a **TV Show** or a **Sports Event** on the way once the **Media** the **User** watches next is in the **Library**
+- **My Requests** offers **Play**, or **Download** for a **Book**, on the ready ones, and on those on the way once the **Media** the **User** watches next, or the **Ebook**, is in the **Library**
 - A **Completed Content Request**'s **Content Request Status** is Completed. Another's comes from its **Source Request** that got furthest: Importing when it's Downloaded, Downloading, or Failed when it Needs Attention. Without one, or when each is Deleted, it's Not Released before the **Content**'s release date, else Searching for the first 5 minutes of the request, and Not Found after
 - Deleting a **User** keeps their **Content Requests**, and ends their place among the **Request Subscribers**
 - Deleting a **Source** deletes its **Source Requests**
