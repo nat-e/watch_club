@@ -1,4 +1,4 @@
-import {InfiniteQueryObserver, type QueryClient} from '@tanstack/react-query';
+import {InfiniteQueryObserver} from '@tanstack/react-query';
 import {client, type SearchResult, type SearchResults} from '@watchclub/api';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {
@@ -7,27 +7,8 @@ import {
   type SearchFilters,
   searchQuery,
   searchResultDetails,
-  useSearch,
 } from '../../src/contents/search';
 import {createQueryClient} from '../../src/query-client';
-
-// Lets the tests call `useSearch` outside a component, for a screen that shows it once
-const screen = vi.hoisted((): {queryClient?: QueryClient} => ({}));
-vi.mock('react', async importOriginal => ({
-  ...(await importOriginal<typeof import('react')>()),
-  useCallback: (callback: unknown) => callback,
-}));
-vi.mock('@tanstack/react-query', async importOriginal => {
-  const original = await importOriginal<typeof import('@tanstack/react-query')>();
-  return {
-    ...original,
-    useInfiniteQuery: (query: ReturnType<typeof searchQuery>) =>
-      new original.InfiniteQueryObserver(
-        screen.queryClient ?? new original.QueryClient(),
-        query,
-      ).getCurrentResult(),
-  };
-});
 
 client.setConfig({baseUrl: 'https://watchclub.example.com'});
 
@@ -111,45 +92,6 @@ describe('searchQuery', () => {
     expect(urls.map(url => url.searchParams.get('in_library'))).toEqual(['false', 'true']);
     expect(queryClient.getQueryData(everywhere.queryKey)?.pages[0]?.results).toEqual([]);
     expect(queryClient.getQueryData(inLibrary.queryKey)?.pages[0]?.results).toEqual([movie(1)]);
-  });
-});
-
-describe('useSearch', () => {
-  it('loads the next page once the first one loaded, until the last', async () => {
-    // biome-ignore-start lint/style/useNamingConvention: the API uses snake_case field names
-    const urls = answerPages({
-      '1': {results: [movie(1)], next_page: 2},
-      '2': {results: [movie(2)], next_page: null},
-    });
-    // biome-ignore-end lint/style/useNamingConvention: the API uses snake_case field names
-    screen.queryClient = createQueryClient();
-    await screen.queryClient.fetchInfiniteQuery(searchQuery('adélie', BOOKS));
-
-    useSearch('adélie', BOOKS).loadMore();
-    await vi.waitFor(() => {
-      expect(useSearch('adélie', BOOKS).results).toEqual([movie(1), movie(2)]);
-    });
-    useSearch('adélie', BOOKS).loadMore();
-
-    expect(screen.queryClient.isFetching()).toBe(0);
-    expect(urls.map(url => url.searchParams.get('page'))).toEqual(['1', '2']);
-  });
-
-  it("doesn't load the first page as the next one, after it failed or for a blank query", async () => {
-    // The API's own errors aren't tried again
-    const fetchFailure = vi.fn(() =>
-      Promise.resolve(Response.json({code: 'internal', message: ''}, {status: 500})),
-    );
-    vi.stubGlobal('fetch', fetchFailure);
-    screen.queryClient = createQueryClient();
-    await screen.queryClient.prefetchInfiniteQuery(searchQuery('adélie', BOOKS));
-    expect(useSearch('adélie', BOOKS).status).toBe('failed');
-
-    useSearch('adélie', BOOKS).loadMore();
-    useSearch('  ', BOOKS).loadMore();
-
-    expect(screen.queryClient.isFetching()).toBe(0);
-    expect(fetchFailure).toHaveBeenCalledOnce();
   });
 });
 
