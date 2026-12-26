@@ -189,6 +189,8 @@ export function libraryQuery(query: BrowseQuery) {
     },
     initialPageParam: FIRST_PAGE_AFTER,
     getNextPageParam: lastPage => lastPage.next_after,
+    // Coming back from a Content shows the pages again, even after hours of watching it
+    gcTime: Number.POSITIVE_INFINITY,
     select: data => ({
       contents: uniqueContents(data.pages.flatMap(page => page.contents)),
       pages: data.pages.length,
