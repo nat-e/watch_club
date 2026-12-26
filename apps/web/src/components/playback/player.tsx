@@ -18,7 +18,11 @@ import {
   type PlayingStreams,
   useCasting,
 } from '@watchclub/core/playback-sessions/casting';
-import type {ReportedPlayback, ShownChoices} from '@watchclub/core/problem-reports/problem-reports';
+import {
+  NOTHING_SHOWN,
+  type ReportedPlayback,
+  type ShownChoices,
+} from '@watchclub/core/problem-reports/problem-reports';
 import {cn} from 'cn';
 import Hls from 'hls.js';
 import * as icons from 'lucide-react';
@@ -102,9 +106,6 @@ interface OpenReport {
   playback: ReportedPlayback;
   initialCategory: ProblemCategory | null;
 }
-
-/** The names of what plays while the video doesn't show, so nothing says them */
-const NOTHING_SHOWN: ShownChoices = {audio: null, subtitles: null, quality: null};
 
 /**
  * The video stream and its Phoenix-style Video.js player: handles hls.js quality deduplication,

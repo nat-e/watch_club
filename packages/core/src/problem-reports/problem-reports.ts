@@ -25,6 +25,9 @@ export interface ShownChoices {
   quality: string | null;
 }
 
+/** The names of what plays while the video doesn't show, so nothing says them */
+export const NOTHING_SHOWN: ShownChoices = {audio: null, subtitles: null, quality: null};
+
 /**
  * What a Screen shows as the User reports a problem. It doesn't change once the form opened, even
  * when the video goes on.
