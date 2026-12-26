@@ -9,6 +9,7 @@ import {
 } from '@watchclub/core/watch-progress/watch-progress';
 import {cn} from 'cn';
 import {
+  DownloadIcon,
   ImageIcon,
   ListVideoIcon,
   LoaderCircleIcon,
@@ -21,6 +22,7 @@ import {RoundAction} from '@/components/contents/round-action';
 import {SizedImage} from '@/components/contents/sized-image';
 import {WatchedIcon} from '@/components/contents/watched-icon';
 import {WatchedPercentBar} from '@/components/contents/watched-percent-bar';
+import {DownloadButton} from '@/components/library/download-button';
 import {PlayButton} from '@/components/playback/play-button';
 import {ScrollRow} from '@/components/scroll-row';
 import {Button} from '@/components/ui/button';
@@ -182,8 +184,8 @@ function EpisodeCheck({tvShowId, episode}: {tvShowId: string; episode: Media}) {
 
 /**
  * A TV Show Episode: its still, with Play once it's in the Library and how far the User got, its
- * number, title, runtime and when it comes out, and the watched check once it's out. The still is
- * grey before it comes out. Its overview would crowd the list.
+ * number, title, runtime and when it comes out, the watched check once it's out, and Download once
+ * it's in the Library. The still is grey before it comes out. Its overview would crowd the list.
  */
 function EpisodeRow({tvShowId, episode}: {tvShowId: string; episode: Media}) {
   const {t} = useTranslation('core');
@@ -248,13 +250,36 @@ function EpisodeRow({tvShowId, episode}: {tvShowId: string; episode: Media}) {
           </span>
         )}
       </div>
-      {/* Its place stays, so the rows' texts line up */}
-      {details.isOut ? (
-        <EpisodeCheck tvShowId={tvShowId} episode={episode} />
-      ) : (
-        <span className="size-9 shrink-0" />
-      )}
+      {/* As wide without its buttons, so the rows' texts line up */}
+      <div className="flex w-9 shrink-0 flex-col">
+        {details.isOut && <EpisodeCheck tvShowId={tvShowId} episode={episode} />}
+        {details.canPlay && <EpisodeDownload mediaId={episode.id} number={number} />}
+      </div>
     </li>
+  );
+}
+
+/** The icon that downloads the Episode with this number in its season. */
+function EpisodeDownload({mediaId, number}: {mediaId: string; number: number}) {
+  const {t} = useTranslation('core');
+  const label = t($ => $.core.downloads.downloadEpisode, {number});
+  return (
+    <DownloadButton
+      mediaId={mediaId}
+      render={({press, isLoading}) => (
+        <Button
+          variant="ghost"
+          size="icon"
+          title={label}
+          aria-label={label}
+          aria-busy={isLoading}
+          onClick={press}
+          className="text-muted-foreground"
+        >
+          {isLoading ? <LoaderCircleIcon className="motion-safe:animate-spin" /> : <DownloadIcon />}
+        </Button>
+      )}
+    />
   );
 }
 

@@ -6,6 +6,7 @@ mod auth;
 mod changes;
 mod contents;
 mod conversations;
+mod downloads;
 mod for_you;
 mod health;
 mod instance;
@@ -57,6 +58,7 @@ pub(crate) fn routes() -> OpenApiRouter<AppContext> {
         .merge(changes::routes())
         .merge(contents::routes())
         .merge(conversations::routes())
+        .merge(downloads::routes())
         .merge(for_you::routes())
         .merge(library::routes())
         .merge(media_files::routes())

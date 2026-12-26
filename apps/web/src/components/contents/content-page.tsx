@@ -11,11 +11,13 @@ import {
   useCreditRole,
   useGenreNames,
 } from '@watchclub/core/contents/content';
+import {useDownloadableMediaId} from '@watchclub/core/library/downloads';
 import {useMarkContentWatched} from '@watchclub/core/watch-progress/watch-progress';
 import {cn} from 'cn';
 import {
   ArrowLeftIcon,
   CirclePlayIcon,
+  DownloadIcon,
   ExternalLinkIcon,
   LoaderCircleIcon,
   StarIcon,
@@ -30,6 +32,7 @@ import {SizedImage} from '@/components/contents/sized-image';
 import {WatchedIcon} from '@/components/contents/watched-icon';
 import {ConversationsSection} from '@/components/conversations/conversations-section';
 import {Page} from '@/components/layouts/page';
+import {DownloadButton} from '@/components/library/download-button';
 import {PlaylistsSection} from '@/components/playlists/playlists-section';
 import {PlayOrRequestButton} from '@/components/requests/play-or-request-button';
 import {ScrollRow} from '@/components/scroll-row';
@@ -375,14 +378,15 @@ function Overview({
 }
 
 /**
- * Play or Request first, then the quieter Episodes of a TV Show, Watch trailer, and Mark as watched,
- * or Mark as read for a Book.
+ * Play or Request first, then the quieter Episodes of a TV Show, Watch trailer, Download for a Movie
+ * or a Sports Event in the Library, and Mark as watched, or Mark as read for a Book.
  */
 function Actions({content}: {content: Content}) {
   const {t} = useTranslation('core');
   const {isWatched, label, actionLabel, toggle} = useMarkContentWatched(content, message => {
     toast.error(message);
   });
+  const downloadableMediaId = useDownloadableMediaId(content);
   return (
     <div className="flex flex-col gap-4 @3xl:flex-row @3xl:flex-wrap @3xl:items-start @3xl:gap-x-6">
       <span className="flex w-full @max-3xl:mx-auto @max-3xl:max-w-sm @3xl:w-auto @3xl:min-w-64">
@@ -397,6 +401,25 @@ function Actions({content}: {content: Content}) {
             label={t($ => $.core.contents.watchTrailer)}
             icon={<CirclePlayIcon />}
             render={<a href={content.trailer_url} target="_blank" rel="noopener noreferrer" />}
+          />
+        )}
+        {downloadableMediaId !== null && (
+          <DownloadButton
+            mediaId={downloadableMediaId}
+            render={({press, isLoading}) => (
+              <RoundAction
+                label={t($ => $.core.downloads.download)}
+                icon={
+                  isLoading ? (
+                    <LoaderCircleIcon className="motion-safe:animate-spin" />
+                  ) : (
+                    <DownloadIcon />
+                  )
+                }
+                aria-busy={isLoading}
+                onClick={press}
+              />
+            )}
           />
         )}
         {/* Its label says its state, so it has no `aria-pressed` */}

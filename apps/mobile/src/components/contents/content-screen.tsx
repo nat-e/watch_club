@@ -10,6 +10,7 @@ import {
   useCreditRole,
   useGenreNames,
 } from '@watchclub/core/contents/content';
+import {useDownloadableMediaId} from '@watchclub/core/library/downloads';
 import {useMarkContentWatched} from '@watchclub/core/watch-progress/watch-progress';
 import {router, Stack, useLocalSearchParams} from 'expo-router';
 import {SymbolView} from 'expo-symbols';
@@ -23,6 +24,7 @@ import {SizedImage} from '@/components/contents/sized-image';
 import {WatchedSymbol} from '@/components/contents/watched-symbol';
 import {ConversationsSection} from '@/components/conversations/conversations-section';
 import {StatusScreen} from '@/components/layouts/status-screen';
+import {DownloadButton} from '@/components/library/download-button';
 import {PlaylistsSection} from '@/components/playlists/playlists-section';
 import {PlayOrRequestButton} from '@/components/requests/play-or-request-button';
 import {ScrollRow} from '@/components/scroll-row';
@@ -223,14 +225,15 @@ function Overview({text}: {text: string}) {
 }
 
 /**
- * Play or Request first, then the quieter Episodes of a TV Show, Watch trailer, and Mark as watched,
- * or Mark as read for a Book.
+ * Play or Request first, then the quieter Episodes of a TV Show, Watch trailer, Download for a Movie
+ * or a Sports Event in the Library, and Mark as watched, or Mark as read for a Book.
  */
 function Actions({content}: {content: Content}) {
   const {t} = useTranslation('core');
   const {isWatched, label, actionLabel, toggle} = useMarkContentWatched(content, message => {
     toast.error(message);
   });
+  const downloadableMediaId = useDownloadableMediaId(content);
   const trailerUrl = content.trailer_url;
   return (
     <View className="w-full items-center gap-4">
@@ -271,6 +274,25 @@ function Actions({content}: {content: Content}) {
             }}
           />
         )}
+        {downloadableMediaId !== null && (
+          <DownloadButton
+            mediaId={downloadableMediaId}
+            render={({press, isLoading}) => (
+              <RoundAction
+                label={t($ => $.core.downloads.download)}
+                renderSymbol={color => (
+                  <SymbolView
+                    name={{ios: 'arrow.down.circle', android: 'download'}}
+                    tintColor={color}
+                    size={22}
+                  />
+                )}
+                isBusy={isLoading}
+                onPress={press}
+              />
+            )}
+          />
+        )}
         <RoundAction
           label={label}
           hint={isWatched ? actionLabel : undefined}
@@ -296,6 +318,7 @@ function RoundAction({
   renderSymbol,
   onPress,
   disabled = false,
+  isBusy = false,
 }: {
   label: string;
   /** The action of a press, for screen readers, when the label says a state instead */
@@ -304,23 +327,27 @@ function RoundAction({
   renderSymbol: (color: string) => ReactNode;
   onPress?: () => void;
   disabled?: boolean;
+  /** Whether its press is still at work, which a spinner shows in place of its symbol */
+  isBusy?: boolean;
 }) {
   const [foreground, disabledForeground] = useCSSVariable([
     '--color-foreground',
     '--color-disabled-foreground',
   ]);
+  const color = String(disabled ? disabledForeground : foreground);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={hint}
+      accessibilityState={{busy: isBusy, disabled}}
       disabled={disabled}
       onPress={onPress}
       className="min-w-28 items-center gap-1 rounded-md"
     >
       {/* The border shows which one a TV's remote is on */}
       <View className="size-12 items-center justify-center rounded-full border border-border bg-secondary focus:border-ring">
-        {renderSymbol(String(disabled ? disabledForeground : foreground))}
+        {isBusy ? <ActivityIndicator color={color} /> : renderSymbol(color)}
       </View>
       <Text
         className={`text-center text-xs ${disabled ? 'text-disabled-foreground' : 'text-muted-foreground'}`}

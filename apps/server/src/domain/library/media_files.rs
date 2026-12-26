@@ -17,8 +17,12 @@
 //! a match by hand only replaces a file's Parts, which imports keep, as they only match new files.
 //! Removing a Media File leaves its file on disk: the next import of its Source brings it back as a
 //! new file, and matches it again.
+//!
+//! Users download the videos, as they are on disk: `list_downloadable_videos` says which ones hold a
+//! Media.
 
 mod disk;
+mod downloads;
 mod listing;
 mod store;
 mod summaries;
@@ -38,6 +42,7 @@ use self::store::{
     FileContents, FileUpdate, MediaFileToSave, RemovedCounts, SavedMediaFile, SubtitleFileToSave,
 };
 pub use self::{
+    downloads::{DownloadPart, DownloadableVideo, get_video_path, list_downloadable_videos},
     listing::{
         HeldPart, MediaFile, MediaFileContent, MediaFilePage, MediaFileQuery, MediaFileSort,
         MediaFileTextTrack, SortDirection, list,

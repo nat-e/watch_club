@@ -30,6 +30,14 @@ pub struct VideoSummary {
     pub audio_languages: Vec<String>,
 }
 
+impl VideoSummary {
+    /// Returns its rank among the copies of its Media, the best one's being the highest: by
+    /// Definition, then HDR, then bit rate.
+    pub fn quality_rank(&self) -> (Definition, bool, i64) {
+        (self.definition, self.is_hdr, self.bit_rate)
+    }
+}
+
 /// Returns the summary of each of these Media Files that is a video, in the caller's snapshot.
 #[tracing::instrument(skip_all, fields(media_files.count = media_file_ids.len()))]
 pub async fn list_video_summaries(

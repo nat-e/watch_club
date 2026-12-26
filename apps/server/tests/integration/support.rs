@@ -146,6 +146,7 @@ pub async fn app_context_with(db: &Pool, metadata_providers: MetadataProviders) 
         connected_tvs: ConnectedTvs::default(),
         watching_now: WatchingNow::new(changes.clone(), CancellationToken::new()),
         changes,
+        shutdown: CancellationToken::new(),
     }
 }
 
