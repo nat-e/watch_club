@@ -151,7 +151,7 @@ export default {
   },
   problemReports: {
     archive: 'Zarchiwizuj',
-    archived: 'Zarchiwizowane',
+    archived: 'Archiwum',
     backToReports: 'Wróć do zgłoszeń',
     emptyDescription:
       'Gdy znajomi zgłoszą problem w odtwarzaczu, zgłoszenie pojawi się tutaj, razem z tym, co odtwarzacz wtedy pokazywał.',
