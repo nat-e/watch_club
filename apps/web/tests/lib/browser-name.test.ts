@@ -23,10 +23,13 @@ describe('parseBrowserName', () => {
     ],
     ['Lynx/2.9.2', null, null],
   ])('reads %s', (userAgent, browser, system) => {
-    expect(parseBrowserName(userAgent, false)).toEqual({browser, system});
+    expect(parseBrowserName(userAgent, /* hasTouchScreen= */ false)).toEqual({browser, system});
   });
 
   it('tells an iPad from a Mac', () => {
-    expect(parseBrowserName(SAFARI_ON_MAC, true)).toEqual({browser: 'Safari', system: 'iPad'});
+    expect(parseBrowserName(SAFARI_ON_MAC, /* hasTouchScreen= */ true)).toEqual({
+      browser: 'Safari',
+      system: 'iPad',
+    });
   });
 });

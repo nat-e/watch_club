@@ -4,7 +4,7 @@ Problem Reports lets Users tell the Instance Administrator what's wrong with a v
 
 ## Report a Problem
 
-The app sends what its Screen shows: the time in the video, and the names of the audio, the subtitles and the Quality. It keeps them as they were when the form opened, even if the TV moves on while the User writes. The server saves the names rather than the tracks' IDs, as reading a file again replaces its tracks. The mobile app works the same way.
+The app sends what its Screen shows: the time in the video, and the names of the audio, the subtitles and the Quality. It keeps them as they were when the form opened, even if the Screen moves on while the User writes. The server saves the names rather than the tracks' IDs, as reading a file again replaces its tracks. The mobile app works the same way.
 
 ```mermaid
 sequenceDiagram

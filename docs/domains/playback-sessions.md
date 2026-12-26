@@ -126,8 +126,9 @@ sequenceDiagram
   Server-)Phone: a change
   alt Watch here
     Phone->>Server: PUT /api/me/playback-session
-    Server-->>Laptop: stop
-    Laptop->>User: says "Playing somewhere else"
+    Server-->>Laptop: stop, which closes the socket
+    Server-)Laptop: a change, over the changes stream
+    Laptop->>User: says "Playing somewhere else", as in Play on another device
   else the tab closes
     Server-)Phone: a change, and the Remote has nothing to control
   end

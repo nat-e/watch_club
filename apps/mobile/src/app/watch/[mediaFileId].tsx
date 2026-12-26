@@ -9,14 +9,14 @@ import {goBackOrHome} from '@/navigation';
  * rather than where the User stopped, as on the web.
  */
 export default function WatchScreen() {
-  const {mediaFileId, t} = useLocalSearchParams<{mediaFileId: string; t?: string}>();
+  const {mediaFileId, t: startAt} = useLocalSearchParams<{mediaFileId: string; t?: string}>();
 
   return (
     <>
       <StatusBar hidden />
       <Player
         mediaFileId={mediaFileId}
-        startAt={parsePosition(t)}
+        startAt={parsePosition(startAt)}
         onOpenMediaFile={id => {
           // On the same screen, so that it's still the same Player, and Back leaves it rather than
           // walk the Episodes. Without `t`, which is a second of the last one

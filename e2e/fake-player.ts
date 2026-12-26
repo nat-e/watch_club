@@ -63,6 +63,9 @@ export async function playInFakePlayer({
         positionSeconds = 0;
         isPaused = false;
         break;
+      default:
+        // It has no tracks to pick
+        break;
     }
     report();
   }
@@ -79,6 +82,8 @@ export async function playInFakePlayer({
       case 'stop':
         hasStopped = true;
         break;
+      default:
+        throw new Error(`the server sent the fake Player ${String(event.data)}`);
     }
   };
   await new Promise<void>((resolve, reject) => {
