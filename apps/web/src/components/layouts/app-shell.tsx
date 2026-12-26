@@ -1,5 +1,5 @@
 import {useMutation, useQuery, useQueryClient, useSuspenseQuery} from '@tanstack/react-query';
-import {Link, type LinkProps, useRouter} from '@tanstack/react-router';
+import {Link, type LinkProps, useLocation, useRouter} from '@tanstack/react-router';
 import {type CurrentUser, logoutMutation} from '@watchclub/api';
 import {currentUserQuery, forgetCurrentUser} from '@watchclub/core/accounts/current-user';
 import {unreadCountQuery} from '@watchclub/core/conversations/conversations';
@@ -109,6 +109,7 @@ function AppSidebar({user}: {user: CurrentUser}) {
                 <SectionLink to="/" icon={icons.HouseIcon} label={t($ => $.core.home.title)} />
                 <SectionLink
                   to="/browse"
+                  alsoActiveOn={['/search']}
                   icon={icons.ClapperboardIcon}
                   label={t($ => $.core.browse.title)}
                 />
@@ -151,23 +152,35 @@ function AppSidebar({user}: {user: CurrentUser}) {
   );
 }
 
+/** The attributes of the current section's link, which the sidebar's style and screen readers use. */
+const ACTIVE_SECTION_PROPS = {'data-active': '', 'aria-current': 'page'} as const;
+
 /**
- * The link to one of the app's sections, highlighted on its page and the pages under it, with the
- * number of new things there, which `countLabel` tells screen readers, unless there are none.
+ * The link to one of the app's sections, highlighted on its page, the pages under it and those of
+ * `alsoActiveOn`, with the number of new things there, which `countLabel` tells screen readers,
+ * unless there are none.
  */
 function SectionLink({
   to,
+  alsoActiveOn = [],
   icon: Icon,
   label,
   count = 0,
   countLabel,
 }: {
   to: LinkProps['to'];
+  /** The routes outside its path that belong to the section, such as search for Browse */
+  alsoActiveOn?: Array<LinkProps['to']>;
   icon: icons.LucideIcon;
   label: string;
   count?: number;
   countLabel?: string;
 }) {
+  // The router's `Link` only matches its own path
+  const isAlsoActive = useLocation({
+    select: ({pathname}) => alsoActiveOn.some(route => route === pathname),
+  });
+
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
@@ -178,8 +191,8 @@ function SectionLink({
             to={to}
             // Every path starts with Home's, though no page is under Home
             activeOptions={{exact: to === '/'}}
-            // The sidebar's style for the current section
-            activeProps={{'data-active': ''}}
+            activeProps={ACTIVE_SECTION_PROPS}
+            {...(isAlsoActive && ACTIVE_SECTION_PROPS)}
           />
         }
       >
