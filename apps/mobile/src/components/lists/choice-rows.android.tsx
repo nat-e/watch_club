@@ -1,4 +1,4 @@
-import {ListItem} from '@expo/ui';
+import {Icon, ListItem} from '@expo/ui';
 import {RadioButton} from '@expo/ui/jetpack-compose';
 import {selectable} from '@expo/ui/jetpack-compose/modifiers';
 import type {ReactNode} from 'react';
@@ -16,6 +16,7 @@ export function choiceRows<T>({options, value, onChange, disabled = false}: Choi
       <ListItem
         key={option.label}
         leading={<RadioButton selected={selected} enabled={!disabled} />}
+        trailing={option.symbol && <Icon name={option.symbol.android} size={24} />}
         // The whole row picks the option, and screen readers announce it as a radio button
         modifiers={
           disabled

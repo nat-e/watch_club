@@ -1,4 +1,5 @@
 import {Button} from '@expo/ui';
+import type {ProblemCategory} from '@watchclub/api';
 import {
   type PlaybackMove,
   type ReadyStream,
@@ -6,9 +7,11 @@ import {
   useStreamPlayback,
 } from '@watchclub/core/playback/player';
 import {type CastingPlayer, useCasting} from '@watchclub/core/playback-sessions/casting';
+import {NOTHING_SHOWN, type ShownChoices} from '@watchclub/core/problem-reports/problem-reports';
 import {useEventListener} from 'expo';
 import {Redirect, router} from 'expo-router';
 import {useVideoPlayer, type VideoPlayer, type VideoPlayerStatus, VideoView} from 'expo-video';
+import type {TFunction} from 'i18next';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {ActivityIndicator, AppState, Platform, Text, View} from 'react-native';
@@ -16,7 +19,10 @@ import {toast} from 'sonner-native';
 import {Host} from '@/components/host';
 import {StatusScreen} from '@/components/layouts/status-screen';
 import {PlayerControls, PlayerCover} from '@/components/playback/player-controls';
+import {playingAudioTrack, trackLabel} from '@/components/playback/tracks';
 import {NATIVE_CAST_SENDER} from '@/components/playback-sessions/cast-sender';
+import {deviceDescription} from '@/components/problem-reports/device-description';
+import {openReportProblem} from '@/components/problem-reports/report-problem-route';
 import {useAnnouncement} from '@/components/text';
 
 /**
@@ -102,7 +108,7 @@ function PlayingElsewhere() {
 
 /**
  * The video itself, which expo-video plays from the Media File's master playlist, and which saves
- * how far the User is, and casts to a TV.
+ * how far the User is, casts to a TV, and reports a problem.
  */
 function Stream({
   stream,
@@ -130,6 +136,7 @@ function Stream({
     savePosition,
     handleError,
   } = useStreamPlayback(stream);
+  const {t} = useTranslation('core');
   // The position the controls show, every second
   const [positionSeconds, setPositionSeconds] = useState(startAt);
 
@@ -145,14 +152,21 @@ function Stream({
   // leave a black screen that never plays. It takes the status, as the iPhone's player can send
   // `statusChange` just before its own `status` changes
   const startedReload = useRef<number | null>(null);
+  // Whether any load of the stream got to the video, from when on its position means something
+  const hasLoaded = useRef(false);
+  // Whether the video stays paused since the User reported a problem, even one that loads meanwhile
+  const staysPaused = useRef(false);
   const startWhenReady = useEffectEvent((status: VideoPlayerStatus) => {
     if (status !== 'readyToPlay' || startedReload.current === reloadCount) {
       return;
     }
     startedReload.current = reloadCount;
+    hasLoaded.current = true;
     movingTo.current = startAt;
     player.currentTime = startAt;
-    player.play();
+    if (!staysPaused.current) {
+      player.play();
+    }
   });
 
   useEventListener(player, 'statusChange', ({status}) => {
@@ -195,7 +209,9 @@ function Stream({
   });
 
   useEventListener(player, 'playingChange', ({isPlaying}) => {
-    if (!isPlaying) {
+    if (isPlaying) {
+      staysPaused.current = false;
+    } else {
       savePosition();
     }
   });
@@ -233,12 +249,37 @@ function Stream({
     },
   );
 
+  const reportProblem = (shown: ShownChoices, initialCategory: ProblemCategory | null) => {
+    staysPaused.current = true;
+    player.pause();
+    openReportProblem(
+      {
+        ...shown,
+        mediaFileId: stream.mediaFileId,
+        positionSeconds: hasLoaded.current ? position() : null,
+        device: deviceDescription(),
+      },
+      initialCategory,
+    );
+  };
+
   if (errorMessage !== null && !Platform.isTV) {
     return (
       <PlayerCover title={title} subtitle={subtitle} onClose={onClose}>
         <Text accessibilityRole="alert" className="text-center text-sm text-white/70">
           {errorMessage}
         </Text>
+        <View className="mt-group">
+          <Host matchContents>
+            <Button
+              variant="outlined"
+              label={t($ => $.core.reportProblem.title)}
+              onPress={() => {
+                reportProblem(NOTHING_SHOWN, 'player');
+              }}
+            />
+          </Host>
+        </View>
       </PlayerCover>
     );
   }
@@ -283,12 +324,28 @@ function Stream({
               setPositionSeconds(seconds);
             }}
             onCast={casting.cast}
+            onReportProblem={() => {
+              reportProblem(hasLoaded.current ? shownChoices(player, t) : NOTHING_SHOWN, null);
+            }}
             onClose={onClose}
           />
         )
       )}
     </View>
   );
+}
+
+/** Returns the names of what plays, as the track sheet shows them. It always plays in Auto. */
+function shownChoices(player: VideoPlayer, t: TFunction<'core'>): ShownChoices {
+  const audioTrack = playingAudioTrack(player);
+  const height = player.videoTrack?.size.height;
+  return {
+    audio: audioTrack && trackLabel(audioTrack),
+    subtitles: player.subtitleTrack
+      ? trackLabel(player.subtitleTrack)
+      : t($ => $.core.player.subtitlesOff),
+    quality: height ? t($ => $.core.player.autoWithHeight, {height}) : t($ => $.core.player.auto),
+  };
 }
 
 /** The cover of the paused video while the TV takes over, in place of the controls. */

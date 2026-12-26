@@ -94,6 +94,7 @@ function Screens() {
           <Stack.Screen name="episodes/[contentId]" options={SHEET_OPTIONS} />
           <Stack.Screen name="choose-version/[mediaId]" options={SHEET_OPTIONS} />
           <Stack.Screen name="remote" options={SHEET_OPTIONS} />
+          <Stack.Screen name="report-problem/[mediaFileId]" options={SHEET_OPTIONS} />
         </Stack.Protected>
       </Stack>
     </ThemeProvider>

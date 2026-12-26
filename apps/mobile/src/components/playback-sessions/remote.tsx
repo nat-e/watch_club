@@ -8,7 +8,8 @@ import {
   useRemote,
   useUpNext,
 } from '@watchclub/core/playback-sessions/remote';
-import {SymbolView} from 'expo-symbols';
+import {reportedPlaybackOnTv} from '@watchclub/core/problem-reports/problem-reports';
+import {SymbolView, type SymbolViewProps} from 'expo-symbols';
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {ActivityIndicator, Pressable, ScrollView, Text, View} from 'react-native';
@@ -22,6 +23,7 @@ import {
   SkipButton,
   VideoPicture,
 } from '@/components/playback-sessions/tv-controls';
+import {openReportProblem} from '@/components/problem-reports/report-problem-route';
 
 /**
  * The Remote, which controls what the TV plays: the main controls, then Up next or the settings,
@@ -89,9 +91,13 @@ function showError(message: string) {
   toast.error(message);
 }
 
-/** The picture and titles of what the TV plays, its main controls and Stop casting. */
+/**
+ * The picture and titles of what the TV plays, its main controls, Stop casting and Report a problem,
+ * which doesn't pause the TV.
+ */
 function NowPlaying({remote, onStopped}: {remote: Remote; onStopped: () => void}) {
-  const {titles, image, thumbnails} = remote;
+  const {t} = useTranslation('core');
+  const {tvName, titles, image, thumbnails, stopCasting} = remote;
   const [draggedTo, setDraggedTo] = useState<number | null>(null);
   // The scene there, once the server made its Thumbnail
   const scene = draggedTo === null ? undefined : thumbnailAt(thumbnails, draggedTo);
@@ -120,37 +126,55 @@ function NowPlaying({remote, onStopped}: {remote: Remote; onStopped: () => void}
         <PlayOrPauseButton remote={remote} isLarge />
         <SkipButton remote={remote} direction="forward" />
       </View>
-      <StopCastingButton remote={remote} onStopped={onStopped} />
+      <View className="flex-row flex-wrap justify-center gap-related">
+        <PillButton
+          label={t($ => $.core.remote.stopCasting)}
+          accessibilityLabel={t($ => $.core.remote.stopCastingTo, {tv: tvName})}
+          symbol={{ios: 'stop.circle', android: 'stop_circle'}}
+          onPress={() => {
+            void stopCasting().then(message => {
+              if (message !== null) {
+                toast.success(message);
+                onStopped();
+              }
+            });
+          }}
+        />
+        <PillButton
+          label={t($ => $.core.reportProblem.title)}
+          symbol={{ios: 'flag', android: 'flag'}}
+          onPress={() => {
+            openReportProblem(reportedPlaybackOnTv(remote));
+          }}
+        />
+      </View>
     </View>
   );
 }
 
-function StopCastingButton({remote, onStopped}: {remote: Remote; onStopped: () => void}) {
-  const {t} = useTranslation('core');
+/** A button under the main controls, with its symbol and its name. */
+function PillButton({
+  label,
+  accessibilityLabel = label,
+  symbol,
+  onPress,
+}: {
+  label: string;
+  /** What screen readers say, when it says more than the label */
+  accessibilityLabel?: string;
+  symbol: SymbolViewProps['name'];
+  onPress: () => void;
+}) {
   const foreground = String(useCSSVariable('--color-foreground'));
-  const {tvName, stopCasting} = remote;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={t($ => $.core.remote.stopCastingTo, {tv: tvName})}
-      onPress={() => {
-        void stopCasting().then(message => {
-          if (message !== null) {
-            toast.success(message);
-            onStopped();
-          }
-        });
-      }}
-      className="h-touch-target flex-row items-center gap-related self-center rounded-full border border-border bg-secondary px-4 active:bg-pressed focus:border-ring"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      className="h-touch-target flex-row items-center gap-related rounded-full border border-border bg-secondary px-4 active:bg-pressed focus:border-ring"
     >
-      <SymbolView
-        name={{ios: 'stop.circle', android: 'stop_circle'}}
-        tintColor={foreground}
-        size={20}
-      />
-      <Text className="text-sm font-semibold text-foreground">
-        {t($ => $.core.remote.stopCasting)}
-      </Text>
+      <SymbolView name={symbol} tintColor={foreground} size={20} />
+      <Text className="text-sm font-semibold text-foreground">{label}</Text>
     </Pressable>
   );
 }

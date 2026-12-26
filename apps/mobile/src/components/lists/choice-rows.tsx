@@ -1,13 +1,21 @@
-import {Picker, Text} from '@expo/ui/swift-ui';
+import {Label, Picker, Text} from '@expo/ui/swift-ui';
 import {disabled as disable, labelsHidden, pickerStyle, tag} from '@expo/ui/swift-ui/modifiers';
-import {type ReactNode, useState} from 'react';
+import {type ComponentProps, type ReactNode, useState} from 'react';
+import type {ImageSourcePropType} from 'react-native';
 
-/** The options to pick one from, and the one picked. */
+/** A symbol of each platform's own set. */
+export interface RowSymbol {
+  ios: NonNullable<ComponentProps<typeof Label>['systemImage']>;
+  /** From `@expo/material-symbols` */
+  android: ImageSourcePropType;
+}
+
+/** The options to pick one from, and the one picked, which can be none of them at first. */
 export interface Choice<T> {
   /** The name of what's picked, which screen readers announce */
   label: string;
-  options: ReadonlyArray<{value: T; label: string}>;
-  value: T;
+  options: ReadonlyArray<{value: T; label: string; symbol?: RowSymbol}>;
+  value: T | null;
   /** Saves the option picked, and rejects when that fails, which the caller shows */
   onChange: (value: T) => Promise<unknown>;
   disabled?: boolean;
@@ -43,11 +51,15 @@ function InlinePicker<T>({label, options, value, onChange, disabled = false}: Ch
       }}
       modifiers={[pickerStyle('inline'), labelsHidden(), disable(disabled)]}
     >
-      {options.map((option, index) => (
-        <Text key={option.label} modifiers={[tag(index)]}>
-          {option.label}
-        </Text>
-      ))}
+      {options.map(({label: name, symbol}, index) =>
+        symbol ? (
+          <Label key={name} title={name} systemImage={symbol.ios} modifiers={[tag(index)]} />
+        ) : (
+          <Text key={name} modifiers={[tag(index)]}>
+            {name}
+          </Text>
+        ),
+      )}
     </Picker>
   );
 }
