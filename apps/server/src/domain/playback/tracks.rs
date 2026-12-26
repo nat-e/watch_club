@@ -209,34 +209,46 @@ fn text_track_like<'a>(
 }
 
 /// Returns the Audio Track a Media File starts with for the User: the one in their Preferred Audio
-/// Language, else in the Content's original language, else the file's default. It skips
-/// commentaries and audio descriptions unless the file has nothing else.
-///
-/// A track without a language counts as in the Content's original language, as files often leave
-/// out the language of the audio they were made with.
+/// Language, else its original Audio Track. It skips commentaries and audio descriptions unless the
+/// file has nothing else.
 fn preferred_audio_track<'a>(
     tracks: &'a [SavedAudioTrack],
     preferences: &UserPreferences,
     original_language: Option<&str>,
 ) -> Option<&'a SavedAudioTrack> {
-    let wanted = preferences
+    preferences
         .audio_language
         .track_language()
-        .map(TrackLanguage::code)
-        .or(original_language);
+        .and_then(|wanted| dialogue_track_in(tracks, wanted.code(), original_language))
+        .or_else(|| original_audio_track(tracks, original_language))
+}
 
+/// Returns the Audio Track of a Media File that is the same for every viewer: the one in the
+/// Content's original language, else the file's default, else its first. It skips commentaries and
+/// audio descriptions unless the file has nothing else.
+pub(super) fn original_audio_track<'a>(
+    tracks: &'a [SavedAudioTrack],
+    original_language: Option<&str>,
+) -> Option<&'a SavedAudioTrack> {
     let choices = dialogue_tracks(tracks);
-    let in_language = |language: &str| {
-        choices
-            .iter()
-            .find(|saved| speaks(&saved.track, language, original_language))
-            .copied()
-    };
-    wanted
-        .and_then(in_language)
-        .or_else(|| original_language.and_then(in_language))
+    original_language
+        .and_then(|language| dialogue_track_in(tracks, language, original_language))
         .or_else(|| choices.iter().find(|saved| saved.track.is_default).copied())
         .or_else(|| choices.first().copied())
+}
+
+/// Returns the first Audio Track a Media File can start with in this language.
+///
+/// A track without a language counts as in the Content's original language, as files often leave
+/// out the language of the audio they were made with.
+fn dialogue_track_in<'a>(
+    tracks: &'a [SavedAudioTrack],
+    language: &str,
+    original_language: Option<&str>,
+) -> Option<&'a SavedAudioTrack> {
+    dialogue_tracks(tracks)
+        .into_iter()
+        .find(|saved| speaks(&saved.track, language, original_language))
 }
 
 /// Returns the Audio Tracks a Media File can start with: a commentary or an audio description only
@@ -728,6 +740,34 @@ mod tests {
         )
         .unwrap();
         assert_eq!(preferred.track.stream_index, 1);
+    }
+
+    #[test]
+    fn takes_the_original_audio_track_whoever_watches() {
+        let default = |mut saved: SavedAudioTrack| {
+            saved.track.is_default = true;
+            saved
+        };
+        let commentary = |mut saved: SavedAudioTrack| {
+            saved.track.is_commentary = true;
+            saved
+        };
+        let stream_index = |tracks: &[SavedAudioTrack], original_language| {
+            original_audio_track(tracks, original_language).map(|saved| saved.track.stream_index)
+        };
+        let dubbed = [default(track(1, Some("fr"))), track(2, Some("en-US"))];
+
+        assert_eq!(stream_index(&dubbed, Some("en")), Some(2));
+        // In neither: the default
+        assert_eq!(stream_index(&dubbed, Some("ja")), Some(1));
+        assert_eq!(stream_index(&dubbed, None), Some(1));
+        let commented = [
+            commentary(default(track(1, Some("en")))),
+            track(2, Some("fr")),
+        ];
+        assert_eq!(stream_index(&commented, Some("en")), Some(2));
+        assert_eq!(stream_index(&commented[..1], Some("en")), Some(1));
+        assert_eq!(stream_index(&[], Some("en")), None);
     }
 
     #[test]

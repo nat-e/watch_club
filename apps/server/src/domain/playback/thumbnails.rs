@@ -43,6 +43,7 @@ use crate::{
         media_files::{self, MediaFileId, SavedVideo, VideoVersion},
         tracks::VideoTrack,
     },
+    utils::filesystem::{create_folder, delete_folder, subfolder_names},
 };
 
 /// How the Thumbnails are made, which goes up whenever that changes, so that they're all made again
@@ -388,27 +389,6 @@ fn is_expired_mark(folder: &Path) -> anyhow::Result<bool> {
     read().with_context(|| format!("failed to read {}", folder.display()))
 }
 
-/// Returns the names of the folders in this one: none when it isn't there yet.
-fn subfolder_names(folder: &Path) -> anyhow::Result<Vec<String>> {
-    let read = || -> io::Result<Vec<String>> {
-        let mut names = Vec::new();
-        for entry in fs::read_dir(folder)? {
-            let entry = entry?;
-            // A symlink isn't one, so nothing outside the data folder is ever deleted
-            if entry.file_type()?.is_dir()
-                && let Ok(name) = entry.file_name().into_string()
-            {
-                names.push(name);
-            }
-        }
-        Ok(names)
-    };
-    match read() {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
-        names => names.with_context(|| format!("failed to read {}", folder.display())),
-    }
-}
-
 /// Returns the number of sheets in the folder: none when it isn't there.
 async fn count_sheets(folder: &Path) -> anyhow::Result<usize> {
     let read = async || -> io::Result<usize> {
@@ -428,20 +408,6 @@ async fn count_sheets(folder: &Path) -> anyhow::Result<usize> {
     match read().await {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(0),
         count => count.with_context(|| format!("failed to read {}", folder.display())),
-    }
-}
-
-async fn create_folder(folder: &Path) -> anyhow::Result<()> {
-    tokio::fs::create_dir_all(folder)
-        .await
-        .with_context(|| format!("failed to make {}", folder.display()))
-}
-
-/// Deletes the folder and what it holds, if it's there.
-async fn delete_folder(folder: &Path) -> anyhow::Result<()> {
-    match tokio::fs::remove_dir_all(folder).await {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-        result => result.with_context(|| format!("failed to delete {}", folder.display())),
     }
 }
 
