@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE jobs SET state = 'available', run_at = now() + interval '1 minute'\n            WHERE id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "44e4f65630a0b7258ca9eb70e81870b67e333c53a395ff7c79a3569deb75c9fd"
+}

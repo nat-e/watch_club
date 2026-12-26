@@ -107,22 +107,40 @@ mod enqueue {
 mod enqueue_a_unique_job {
     use super::*;
 
-    /// Moves the job to the state, with the times the runner would set.
-    async fn set_state(db: &Pool, id: JobId, state: JobState) {
-        let is_finished = matches!(
-            state,
-            JobState::Completed | JobState::Failed | JobState::Cancelled
-        );
+    /// Starts the job's first attempt, as when the runner claims it.
+    async fn mark_running(db: &Pool, id: JobId) {
         sqlx::query!(
             r#"
-            UPDATE jobs
-            SET state = $2, attempt = 1, attempted_at = now(),
-                finished_at = CASE WHEN $3 THEN now() END
+            UPDATE jobs SET state = 'executing', attempt = 1, attempted_at = now()
             WHERE id = $1
             "#,
             id as JobId,
+        )
+        .execute(db)
+        .await
+        .unwrap();
+    }
+
+    /// Puts the running job back in its queue, as when its attempt fails with others left.
+    async fn mark_waiting_for_retry(db: &Pool, id: JobId) {
+        sqlx::query!(
+            r#"
+            UPDATE jobs SET state = 'available', run_at = now() + interval '1 minute'
+            WHERE id = $1
+            "#,
+            id as JobId,
+        )
+        .execute(db)
+        .await
+        .unwrap();
+    }
+
+    /// Ends the running job as `Completed` or `Failed`, as when its last attempt ends.
+    async fn mark_finished(db: &Pool, id: JobId, state: JobState) {
+        sqlx::query!(
+            "UPDATE jobs SET state = $2, finished_at = now() WHERE id = $1",
+            id as JobId,
             state as JobState,
-            is_finished,
         )
         .execute(db)
         .await
@@ -167,11 +185,11 @@ mod enqueue_a_unique_job {
         let while_waiting = jobs::enqueue(&db, RefreshContent { content_id })
             .await
             .unwrap();
-        set_state(&db, first, JobState::Executing).await;
+        mark_running(&db, first).await;
         let while_running = jobs::enqueue(&db, RefreshContent { content_id })
             .await
             .unwrap();
-        set_state(&db, first, JobState::Available).await;
+        mark_waiting_for_retry(&db, first).await;
         let while_waiting_for_a_retry = jobs::enqueue(&db, RefreshContent { content_id })
             .await
             .unwrap();
@@ -187,18 +205,30 @@ mod enqueue_a_unique_job {
         let db = watch_club::db::instrument(db);
         let content_id = unknown_content_id();
 
-        for state in [JobState::Completed, JobState::Failed, JobState::Cancelled] {
-            let id = jobs::enqueue(&db, RefreshContent { content_id })
-                .await
-                .unwrap()
-                .unwrap();
-            set_state(&db, id, state).await;
-        }
-        let last = jobs::enqueue(&db, RefreshContent { content_id })
+        let completed = jobs::enqueue(&db, RefreshContent { content_id })
             .await
-            .unwrap();
+            .unwrap()
+            .expect("queues the first job");
+        mark_running(&db, completed).await;
+        mark_finished(&db, completed, JobState::Completed).await;
 
-        assert!(last.is_some());
+        let failed = jobs::enqueue(&db, RefreshContent { content_id })
+            .await
+            .unwrap()
+            .expect("queues it again once it completed");
+        mark_running(&db, failed).await;
+        mark_finished(&db, failed, JobState::Failed).await;
+
+        let cancelled = jobs::enqueue(&db, RefreshContent { content_id })
+            .await
+            .unwrap()
+            .expect("queues it again once it failed");
+        assert!(jobs::cancel(&db, cancelled).await.unwrap());
+
+        jobs::enqueue(&db, RefreshContent { content_id })
+            .await
+            .unwrap()
+            .expect("queues it again once it was cancelled");
         assert_eq!(job_count(&db).await, 4);
     }
 

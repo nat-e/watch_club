@@ -59,16 +59,16 @@ pub trait Job: Serialize + DeserializeOwned {
     /// A job with a schedule must be `UNIQUE`: a run is skipped while the last one waits or runs, and
     /// the schedule moves on to its next time.
     const SCHEDULE: Option<&'static str> = None;
-    /// Whether queuing the job does nothing while the same one, of its kind and with the same
-    /// arguments, waits, for its first attempt or a retry, or runs. By default, only the jobs with
-    /// a `SCHEDULE` are.
+    /// Whether `enqueue` skips the job while one of the same kind and arguments waits, for its first
+    /// attempt or a retry, or runs. By default, only the jobs with a `SCHEDULE` are unique.
     ///
-    /// What changes while the job runs doesn't queue it again, so leave out a job that must run
-    /// once more for it.
+    /// Work requested while the job already runs is dropped. Keep `UNIQUE = false` for a job that
+    /// must run again to pick up changes made mid-run.
     ///
-    /// Postgres indexes the arguments, so keep them under about 2.7 KB, and always the same in JSON:
-    /// no unordered collections, such as a `HashSet`. Give a new optional field
-    /// `skip_serializing_if = "Option::is_none"`, so that a job still matches those queued before.
+    /// Postgres indexes the arguments: keep them under about 2.7 KB. They must always serialize to
+    /// the same JSON, so avoid unordered collections, such as a `HashSet`. Give a new optional field
+    /// `skip_serializing_if = "Option::is_none"`, so that `None` still matches the jobs queued before
+    /// a deploy, without that field.
     const UNIQUE: bool = Self::SCHEDULE.is_some();
 
     /// Does the job's work.
@@ -201,16 +201,14 @@ fn schedules() -> serde_json::Result<BTreeMap<&'static str, (&'static str, NewJo
         scheduled::<MakeThumbnails>(),
     ]
     .into_iter()
-    .flatten()
     .collect()
 }
 
-fn scheduled<J: Job + Default>()
--> Option<serde_json::Result<(&'static str, (&'static str, NewJob))>> {
-    const { assert!(J::UNIQUE, "a job with a schedule must be unique") };
-
-    let cron = J::SCHEDULE?;
-    Some(NewJob::of(&J::default()).map(|job| (J::KIND, (cron, job))))
+/// Returns the kind of a job with a `SCHEDULE`, with its cron expression and the job to queue on it.
+fn scheduled<J: Job + Default>() -> serde_json::Result<(&'static str, (&'static str, NewJob))> {
+    let cron = const { J::SCHEDULE.expect("a job listed in `schedules` must have a `SCHEDULE`") };
+    let job = NewJob::of(&J::default())?;
+    Ok((J::KIND, (cron, job)))
 }
 
 /// A job to insert in the queue: its kind, its arguments and its settings.
@@ -226,6 +224,13 @@ struct NewJob {
 
 impl NewJob {
     fn of<J: Job>(job: &J) -> serde_json::Result<Self> {
+        const {
+            assert!(
+                J::SCHEDULE.is_none() || J::UNIQUE,
+                "a job with a schedule must be unique"
+            );
+        };
+
         Ok(Self {
             kind: J::KIND,
             args: serde_json::to_value(job)?,
