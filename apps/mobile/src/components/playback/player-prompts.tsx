@@ -1,21 +1,13 @@
 /** The phone's prompts of the Player, over the video, in the web Player's layout. */
 import type {Marker} from '@watchclub/api';
-import {useSkipButton} from '@watchclub/core/playback/markers';
-import {
-  type AutomaticNext,
-  type NextCountdown,
-  useNextCountdown,
-} from '@watchclub/core/playback/next-countdown';
+import type {AutomaticNext, NextCountdown} from '@watchclub/core/playback/next-countdown';
+import {usePlayerPrompt} from '@watchclub/core/playback/prompts';
 import {SymbolView} from 'expo-symbols';
 import type {ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Pressable, Text, View} from 'react-native';
 import Animated from 'react-native-reanimated';
-import {useControlsPadding} from '@/components/playback/controls-padding';
 import {useAnnouncement} from '@/components/text';
-
-/** The room under the prompts, in points, for the seek bar and the buttons below it */
-const PROMPTS_BOTTOM = 104;
 
 /** The time between two positions of the video, which the fill takes to go from one to the next */
 const FILL_MS = 1000;
@@ -35,45 +27,34 @@ export function PlayerPrompts({
   markers: Marker[];
   automaticNext: AutomaticNext;
   positionSeconds: number;
-  /** 0 while the video loads, when it can't move yet */
+  /** The length of the video, or 0 while it loads, when it can't move yet */
   durationSeconds: number;
   /** Whether something else takes their place, such as the Thumbnail of the seek bar */
   isHidden: boolean;
   /** Moves the video to a second of it */
   onSeek: (seconds: number) => void;
 }) {
-  const {paddingBottom, paddingLeft, paddingRight} = useControlsPadding();
-  const countdown = useNextCountdown(automaticNext, {
+  const prompt = usePlayerPrompt(automaticNext, {
     markers,
     durationSeconds,
     positionSeconds,
     isHidden,
   });
-  const skipButton = useSkipButton(markers, positionSeconds);
-  useAnnouncement(countdown?.announcement);
+  useAnnouncement(prompt?.kind === 'countdown' ? prompt.countdown.announcement : undefined);
 
   return (
-    <View
-      pointerEvents="box-none"
-      className="absolute flex-row justify-end gap-related"
-      style={{
-        left: paddingLeft + 8,
-        right: paddingRight + 8,
-        bottom: paddingBottom + PROMPTS_BOTTOM,
-      }}
-    >
-      {countdown !== null ? (
-        <CountdownPills countdown={countdown} />
-      ) : skipButton !== null && !isHidden && durationSeconds > 0 ? (
+    <View pointerEvents="box-none" className="mx-2 flex-row justify-end gap-related">
+      {prompt?.kind === 'countdown' && <CountdownPills countdown={prompt.countdown} />}
+      {prompt?.kind === 'skip' && (
         <Pill
-          label={skipButton.label}
+          label={prompt.skipButton.label}
           onPress={() => {
-            onSeek(skipButton.skipTo);
+            onSeek(prompt.skipButton.skipTo);
           }}
         >
           <SkipSymbol />
         </Pill>
-      ) : null}
+      )}
     </View>
   );
 }

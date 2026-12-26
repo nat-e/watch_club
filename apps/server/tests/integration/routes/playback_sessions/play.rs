@@ -6,6 +6,7 @@ use watch_club::{
     domain::{
         contents::{ContentType, MediaType},
         library::media_files::MediaFileId,
+        playback::MarkerKind,
     },
 };
 use watch_club_test_macros::database_test;
@@ -84,9 +85,9 @@ async fn answers_with_the_markers_by_start(db: PgPool) {
     let user = support::create_user(&db, "ada").await;
     let (first, second_and_third) = create_tv_show(&db).await;
     let markers = [
-        ("credits", 7000.0, 7200.0),
-        ("intro", 60.5, 120.0),
-        ("recap", 0.0, 60.5),
+        (MarkerKind::Credits, 7000.0, 7200.0),
+        (MarkerKind::Intro, 60.5, 120.0),
+        (MarkerKind::Recap, 0.0, 60.5),
     ];
     support::create_markers(&db, first, &markers).await;
     let mut browser = Client::new(&db).await;

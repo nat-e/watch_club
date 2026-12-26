@@ -15,13 +15,13 @@ const MIN_MOVE_SECONDS = 1;
 export interface PositionReporter {
   /** Returns the video's last position, in seconds, or the one it starts at until it plays */
   position: () => number;
-  /** Takes the video's position, in seconds, and saves it every 10 seconds of video */
-  handleTimeUpdate: (seconds: number) => void;
   /**
-   * Saves the position unless it barely moved, and resolves once it reached the API, or failed.
-   * `force` saves it however little it moved, such as just past the start of the Credits
+   * Takes the video's position, in seconds, and saves it every 10 seconds of video, and as its Credits
+   * start, which makes the Media Watched
    */
-  savePosition: (options?: {force?: boolean}) => Promise<void>;
+  handleTimeUpdate: (seconds: number) => void;
+  /** Saves the position unless it barely moved, and resolves once it reached the API, or failed */
+  savePosition: () => Promise<void>;
 }
 
 /** The video whose position a reporter saves. */
@@ -31,6 +31,8 @@ interface ReportedVideo {
   mediaFileId: string;
   /** The second it starts at */
   startAt: number;
+  /** The second its Credits start at, or undefined when WatchClub didn't find them */
+  creditsStart?: number;
 }
 
 /**
@@ -38,17 +40,25 @@ interface ReportedVideo {
  * refuses a report because the User plays in another Player.
  */
 export function createPositionReporter(
-  {screenId, mediaFileId, startAt}: ReportedVideo,
+  {screenId, mediaFileId, startAt, creditsStart = Infinity}: ReportedVideo,
   onPlayingElsewhere: () => void,
 ): PositionReporter {
   let position = startAt;
   let reportedPosition = startAt;
   let sending: Promise<void> | null = null;
-  /** Whether the position has to be sent however little it moved */
-  let isForced = false;
 
   function hasMovedBy(seconds: number): boolean {
     return Math.abs(position - reportedPosition) >= seconds;
+  }
+
+  /** Returns whether the video reached its Credits since the last report. */
+  function hasReachedCredits(): boolean {
+    return reportedPosition < creditsStart && position >= creditsStart;
+  }
+
+  /** Returns whether the last report is too far from the position to resume or finish the Media with. */
+  function isWorthReporting(): boolean {
+    return hasReachedCredits() || hasMovedBy(MIN_MOVE_SECONDS);
   }
 
   /**
@@ -57,7 +67,6 @@ export function createPositionReporter(
    */
   async function sendLatestPosition(): Promise<void> {
     do {
-      isForced = false;
       reportedPosition = position;
       const body: PlayerPosition = {
         // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
@@ -77,17 +86,12 @@ export function createPositionReporter(
         onPlayingElsewhere();
         break;
       }
-    } while (isForced || hasMovedBy(MIN_MOVE_SECONDS));
+    } while (isWorthReporting());
     sending = null;
-    isForced = false;
   }
 
-  function savePosition({force = false}: {force?: boolean} = {}): Promise<void> {
-    // The report on its way can already have it
-    if (force && (sending === null || position !== reportedPosition)) {
-      isForced = true;
-    }
-    if (sending === null && (isForced || hasMovedBy(MIN_MOVE_SECONDS))) {
+  function savePosition(): Promise<void> {
+    if (sending === null && isWorthReporting()) {
       sending = sendLatestPosition();
     }
     return sending ?? Promise.resolve();
@@ -100,7 +104,7 @@ export function createPositionReporter(
       if (seconds > 0) {
         position = seconds;
       }
-      if (hasMovedBy(REPORT_EVERY_SECONDS)) {
+      if (hasReachedCredits() || hasMovedBy(REPORT_EVERY_SECONDS)) {
         void savePosition();
       }
     },

@@ -18,7 +18,7 @@ use watch_club::{
         },
         contents::{ContentId, ContentType, MediaId, MediaType},
         library::{media_files::MediaFileId, tracks::TrackId},
-        playback::{self, StartFrom},
+        playback::{self, MarkerKind, StartFrom},
         playback_sessions::{
             self, ControlTvError, PlayedOn, PlayerSnapshot, RemoteCommand, TvConnection,
             TvPlayback, TvReport, TvSignal,
@@ -281,7 +281,7 @@ async fn makes_an_episode_watched_once_the_tv_reaches_its_credits(db: PgPool) {
     let on_tv = OnTv::new(&db).await;
     let (episode, media_file) = (on_tv.episodes[0], on_tv.media_files[0]);
     // At 80% of its 2 hours
-    support::create_markers(&db, media_file, &[("credits", 5760.0, 7200.0)]).await;
+    support::create_markers(&db, media_file, &[(MarkerKind::Credits, 5760.0, 7200.0)]).await;
 
     on_tv.report_position(media_file, 5750.0, false).await;
     let just_before = on_tv.is_watched(episode).await;

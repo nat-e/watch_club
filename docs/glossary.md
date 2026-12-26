@@ -392,7 +392,7 @@ A **User** who watched a **Content**, or is watching it: they **Watched** one of
 - **Mark as Watched** leaves out the **TV Show Episodes** that aren't released: those without a release date, or with one after today, in UTC. **Mark as Not Watched** clears every one
 - A **TV Show** is **Watched** once all its released **TV Show Episodes** are, one at least, so a new one makes it in progress again. It's in progress once one **TV Show Episode** is **Watched** or started
 - Playing 90% of a **Media**, counted through all its **Media Files**, or reaching the **Credits** of the last one, makes it **Watched** and clears its position, so it then plays from the beginning. Playing it again keeps it **Watched**, and saves a new position
-- The **Player** saves the position every 10 seconds of video, so also after a jump of as much, and when the **User** pauses, leaves the **Player** or hides the app. A **Media File** of several **TV Show Episodes** saves the position of each
+- The **Player** saves the position every 10 seconds of video, so also after a jump of as much, as the **Credits** start, and when the **User** pauses, leaves the **Player** or hides the app. A **Media File** of several **TV Show Episodes** saves the position of each
 - **Resume** starts where the **User** stopped, in the **Media File** they last played or in another **Version**, such as a better one that replaced it
 - In a **TV Show**, the **User** watches next the **TV Show Episode** they last played or marked while it has a position, else the next one after it, **Watched** or not, else the first one that isn't **Watched**, both leaving out those neither released nor in the **Library**. Of several at the same time, such as a season they marked, the last in watching order counts. Once they're all **Watched**, or before the **User** starts any, it's the first one
 - What a **User** watches next depends on their **Watch Progress**, not on what the **Library** has: a missing **TV Show Episode** is never skipped, and marking it as **Watched** moves on to the next
@@ -416,7 +416,7 @@ The **Feed Events** of one **User** that go together, such as an evening of **TV
 
 ### Rules
 
-- Playing a **Media** until it's **Watched**, from 90% or its **Credits**, adds a **Feed Event**, also when the **User** plays it again. **Mark as Watched** adds none, and **Mark as Not Watched** removes none
+- Playing a **Media** until it's **Watched** adds a **Feed Event**, also when the **User** plays it again. **Mark as Watched** adds none, and **Mark as Not Watched** removes none
 - A **Feed Event** joins the **User**'s latest **Feed Entry** when that one started less than 12 hours ago, whatever they watched in between. Otherwise, it starts a new one
 - A **Feed Entry** holds a **Media** once, and sits at the time of its latest **Feed Event**
 - Deleting a **User** deletes their **Feed Entries**

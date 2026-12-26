@@ -1,7 +1,7 @@
 import {Slider, TimeSlider} from '@videojs/react';
 import {SKIP_SECONDS} from '@watchclub/core/playback/player';
 import {useThumbnails} from '@watchclub/core/playback/thumbnails';
-import {useEffect, useState} from 'react';
+import {useEffect, useEffectEvent, useState} from 'react';
 
 /**
  * The Player's seek bar: displays progress and buffered range, scrubs smoothly while dragging,
@@ -20,15 +20,18 @@ export function SeekBar({
   const [isDragging, setIsDragging] = useState(false);
   const isInteracting = isPointing || isDragging;
 
+  const reportInteracting = useEffectEvent((isInteractingNow: boolean) => {
+    onInteractingChange(isInteractingNow);
+  });
   useEffect(() => {
     if (!isInteracting) {
       return;
     }
-    onInteractingChange(true);
+    reportInteracting(true);
     return () => {
-      onInteractingChange(false);
+      reportInteracting(false);
     };
-  }, [isInteracting, onInteractingChange]);
+  }, [isInteracting]);
 
   // Each seek makes the server encode a new segment, so changeThrottle uses the largest browser
   // timer delay (2^31 - 1 ms) to keep a drag to at most two seeks — on press and on release —

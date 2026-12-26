@@ -94,6 +94,8 @@ test('The Player stays on the Episode once the User cancels', {timeout: 240_000}
 
   // Once the video ends: until then, this button says Pause
   await expect(screen.getByRole('button', /^(Play|Replay)$/)).toBeVisible({timeout: 90_000});
+  // The phone's controls hid before the end, and have to stay after a jump back too
+  await screen.getByRole('button', /^(Back|Seek backward) 10 seconds$/).tap();
   await screen.getByRole('button', 'Play S01E06').tap();
   await expect(screen.getByRole('button', 'Play S01E05')).toBeVisible({timeout: 30_000});
 });

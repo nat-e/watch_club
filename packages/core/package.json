@@ -33,6 +33,7 @@
     "./playback/markers": "./src/playback/markers.ts",
     "./playback/next-countdown": "./src/playback/next-countdown.ts",
     "./playback/player": "./src/playback/player.ts",
+    "./playback/prompts": "./src/playback/prompts.ts",
     "./playback/qualities": "./src/playback/qualities.ts",
     "./playback/thumbnails": "./src/playback/thumbnails.ts",
     "./playback/titles": "./src/playback/titles.ts",

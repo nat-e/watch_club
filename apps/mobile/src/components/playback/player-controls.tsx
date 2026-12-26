@@ -18,7 +18,7 @@ import {
   View,
 } from 'react-native';
 import Animated from 'react-native-reanimated';
-import {useControlsPadding} from '@/components/playback/controls-padding';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {PlayerPrompts} from '@/components/playback/player-prompts';
 import {SeekSlider} from '@/components/playback/seek-slider';
 import {ThumbnailImage} from '@/components/playback/thumbnail';
@@ -33,6 +33,9 @@ const FADE_MS = 150;
 
 /** The time a video loads for, such as after a jump, before a spinner replaces the buttons */
 const SPINNER_DELAY_MS = 500;
+
+/** The room under the prompts, in points, for the seek bar and the buttons below it */
+const PROMPTS_BOTTOM = 104;
 
 /** The color of what's left of the video on the seek bar, over the video */
 const TRACK_COLOR = 'rgba(255, 255, 255, 0.3)';
@@ -85,11 +88,14 @@ export function PlayerControls({
   // Android's player goes idle at the end
   const isLoading = useIsLoading(status === 'readyToPlay' || hasEnded);
   const isScreenReaderOn = useIsScreenReaderOn();
-  const {isShown, toggle, keepShown} = useAutoHide(
-    isPlaying && !isDragging && !isTrackSheetOpen && !isAirPlayListOpen && !isScreenReaderOn,
-  );
-  // A screen reader can turn on while they're hidden
-  const areControlsShown = isShown || hasEnded || isScreenReaderOn;
+  const {
+    isShown: areControlsShown,
+    toggle,
+    keepShown,
+  } = useAutoHide({
+    canHide: isPlaying && !isDragging && !isTrackSheetOpen && !isAirPlayListOpen,
+    mustShow: hasEnded || isScreenReaderOn,
+  });
 
   // Not known before the video loads
   const durationSeconds = Number.isFinite(player.duration) ? player.duration : 0;
@@ -251,14 +257,20 @@ export function PlayerControls({
       )}
 
       {/* Not among the controls, as they stay once these hide. The Thumbnail takes their place in a drag */}
-      <PlayerPrompts
-        markers={markers}
-        automaticNext={automaticNext}
-        positionSeconds={positionSeconds}
-        durationSeconds={durationSeconds}
-        isHidden={isDragging || isTrackSheetOpen || isAirPlayListOpen}
-        onSeek={onSeek}
-      />
+      <View
+        pointerEvents="box-none"
+        className="absolute inset-0 justify-end"
+        style={{...padding, paddingBottom: padding.paddingBottom + PROMPTS_BOTTOM}}
+      >
+        <PlayerPrompts
+          markers={markers}
+          automaticNext={automaticNext}
+          positionSeconds={positionSeconds}
+          durationSeconds={durationSeconds}
+          isHidden={isDragging || isTrackSheetOpen || isAirPlayListOpen}
+          onSeek={onSeek}
+        />
+      </View>
 
       {isTrackSheetOpen && (
         <TrackSheet
@@ -493,17 +505,43 @@ function IconButton({
 }
 
 /**
+ * Returns the space that keeps what the Player shows over its video out of the notch, the round corners
+ * and the home bar.
+ */
+function useControlsPadding(): {
+  paddingTop: number;
+  paddingBottom: number;
+  paddingLeft: number;
+  paddingRight: number;
+} {
+  const {top, bottom, left, right} = useSafeAreaInsets();
+  return {
+    paddingTop: Math.max(top, 12),
+    paddingBottom: Math.max(bottom, 12),
+    paddingLeft: Math.max(left, 12),
+    paddingRight: Math.max(right, 12),
+  };
+}
+
+/**
  * Returns whether the controls show, what shows or hides them, and what keeps them a while longer, as
  * a touch does. They show at first, and hide by themselves 4 seconds later while they `canHide`.
+ * `mustShow` shows them whatever the User does, and they're still there once it's over.
  */
-function useAutoHide(canHide: boolean): {
+function useAutoHide({canHide, mustShow}: {canHide: boolean; mustShow: boolean}): {
   isShown: boolean;
   toggle: () => void;
   keepShown: () => void;
 } {
   const [isShown, setIsShown] = useState(true);
   const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const willHide = isShown && canHide;
+  const willHide = isShown && canHide && !mustShow;
+
+  useEffect(() => {
+    if (mustShow) {
+      setIsShown(true);
+    }
+  }, [mustShow]);
 
   // Starts the time again, which ends once the controls can't hide
   const keepShown = useCallback(() => {
@@ -523,9 +561,9 @@ function useAutoHide(canHide: boolean): {
   }, [keepShown]);
 
   return {
-    isShown,
+    isShown: isShown || mustShow,
     toggle: () => {
-      setIsShown(!isShown);
+      setIsShown(mustShow || !isShown);
     },
     keepShown,
   };

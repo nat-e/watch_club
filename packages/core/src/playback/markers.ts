@@ -40,6 +40,11 @@ function isSkippable(marker: Marker): marker is SkippableMarker {
   return marker.kind === 'intro' || marker.kind === 'recap';
 }
 
+/** Returns the second the Credits start at, or undefined when WatchClub didn't find them. */
+export function creditsStartOf(markers: Marker[]): number | undefined {
+  return markers.find(({kind}) => kind === 'credits')?.start_seconds;
+}
+
 /** Returns the button to show at this position, or null. */
 export function useSkipButton(markers: Marker[], positionSeconds: number): SkipButton | null {
   const {t} = useTranslation('core');

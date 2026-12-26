@@ -1,12 +1,8 @@
 import * as videojs from '@videojs/react';
 import type {Marker} from '@watchclub/api';
-import {useSkipButton} from '@watchclub/core/playback/markers';
-import {
-  type AutomaticNext,
-  type NextCountdown,
-  useNextCountdown,
-} from '@watchclub/core/playback/next-countdown';
-import * as icons from 'lucide-react';
+import type {AutomaticNext, NextCountdown} from '@watchclub/core/playback/next-countdown';
+import {usePlayerPrompt} from '@watchclub/core/playback/prompts';
+import {SkipForwardIcon} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
 import {Button} from '@/components/ui/button';
 
@@ -26,40 +22,35 @@ export function PlayerPrompts({
   isHidden: boolean;
 }) {
   const time = videojs.usePlayer(videojs.selectTime);
-  const positionSeconds = time?.currentTime ?? 0;
-  // None until the video loads, when it can't move yet
-  const durationSeconds = time?.duration ?? 0;
-  const countdown = useNextCountdown(automaticNext, {
+  const prompt = usePlayerPrompt(automaticNext, {
     markers,
-    durationSeconds,
-    positionSeconds,
+    durationSeconds: time?.duration ?? 0,
+    positionSeconds: time?.currentTime ?? 0,
     isHidden,
   });
-  const skipButton = useSkipButton(markers, positionSeconds);
 
   return (
     <>
       <p role="status" className="sr-only">
-        {countdown?.announcement}
+        {prompt?.kind === 'countdown' && prompt.countdown.announcement}
       </p>
       <div
         // A tap on the video pauses it, but not one here
         data-interactive=""
         className="pointer-events-none absolute inset-x-group bottom-28 z-40 flex justify-end gap-related *:pointer-events-auto"
       >
-        {countdown !== null ? (
-          <CountdownButtons countdown={countdown} />
-        ) : skipButton !== null && !isHidden && durationSeconds > 0 ? (
+        {prompt?.kind === 'countdown' && <CountdownButtons countdown={prompt.countdown} />}
+        {prompt?.kind === 'skip' && (
           <Button
             variant="secondary"
             onClick={() => {
-              void time?.seek(skipButton.skipTo);
+              void time?.seek(prompt.skipButton.skipTo);
             }}
           >
-            <icons.SkipForwardIcon />
-            {skipButton.label}
+            <SkipForwardIcon />
+            {prompt.skipButton.label}
           </Button>
-        ) : null}
+        )}
       </div>
     </>
   );
@@ -81,7 +72,7 @@ function CountdownButtons({countdown}: {countdown: NextCountdown}) {
           className="absolute inset-0 origin-left bg-white/20"
           style={{transform: `scaleX(${countdown.progress})`}}
         />
-        <icons.SkipForwardIcon className="relative" />
+        <SkipForwardIcon className="relative" />
         <span className="relative truncate">{countdown.label}</span>
       </Button>
       <Button variant="secondary" onClick={countdown.cancel}>

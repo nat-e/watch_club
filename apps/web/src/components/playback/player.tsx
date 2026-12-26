@@ -124,7 +124,12 @@ function Stream({
     handleError,
   } = useStreamPlayback(stream);
   // Here rather than in the prompt, so that Cancel survives a reload and a cast that fails
-  const automaticNext = useAutomaticNext({next, handleMediaFileEnded: onEnded, savePosition});
+  const automaticNext = useAutomaticNext({
+    next,
+    handleMediaFileEnded: onEnded,
+    handleTimeUpdate,
+    savePosition,
+  });
   const [isUsingSeekBar, setIsUsingSeekBar] = useState(false);
   const [adapter, setAdapter] = useState<HlsJsAdapter | null>(null);
   const renditionUrlsById = useStreamQualities(adapter);
@@ -177,9 +182,7 @@ function Stream({
               onTimeUpdate={event => {
                 handleTimeUpdate(event.currentTarget.currentTime);
               }}
-              onPause={() => {
-                savePosition();
-              }}
+              onPause={savePosition}
               onLoadedMetadata={event => {
                 // Without hls.js, the browser plays HLS itself and starts at 0
                 if (adapter?.engine === null) {

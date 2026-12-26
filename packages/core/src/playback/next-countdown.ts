@@ -6,6 +6,7 @@
 import type {Marker} from '@watchclub/api';
 import {useEffect, useEffectEvent, useState} from 'react';
 import {useTranslation} from 'react-i18next';
+import {creditsStartOf} from './markers';
 import type {PlaybackMove, StreamPlayback} from './player';
 
 /** The length of the countdown, in seconds of video. */
@@ -19,10 +20,11 @@ const LONGEST_STEP_SECONDS = 2;
 
 /** The move to the next Media File that the Player makes by itself. */
 export interface AutomaticNext {
-  /** The move to count down to, or null without one, or once the User canceled it */
-  move: {name: string; play: () => void} | null;
-  /** Whether the User canceled automatic moving on for this Media File */
-  isCanceled: boolean;
+  /**
+   * The move to count down to, or null without one, or once the User canceled it. `play` takes the
+   * position of the video, in seconds, and saves it before it moves on
+   */
+  move: {name: string; play: (positionSeconds: number) => void} | null;
   /** Keeps the Player on the Media File playing, even once it ends */
   cancel: () => void;
   /**
@@ -33,19 +35,19 @@ export interface AutomaticNext {
 }
 
 /**
- * Returns the move for the Media File playing, for as long as the calling component is mounted. It
- * saves the position before it moves on: the last report can be from just before the Credits, which
- * make the Media Watched.
+ * Returns the move for the Media File playing, for as long as the calling component is mounted.
  */
 export function useAutomaticNext({
   next,
   handleMediaFileEnded,
+  handleTimeUpdate,
   savePosition,
 }: {
   /** The move to the next Media File, or undefined after the last */
   next?: PlaybackMove;
   /** Plays what comes after the Media File that ended, or closes the Player */
   handleMediaFileEnded: () => void;
+  handleTimeUpdate: StreamPlayback['handleTimeUpdate'];
   savePosition: StreamPlayback['savePosition'];
 }): AutomaticNext {
   const [isCanceled, setIsCanceled] = useState(false);
@@ -57,12 +59,13 @@ export function useAutomaticNext({
         ? null
         : {
             name: next.name,
-            play: () => {
-              savePosition({force: true});
+            play: positionSeconds => {
+              // The browser can be late to say where the video is, such as just after a jump
+              handleTimeUpdate(positionSeconds);
+              savePosition();
               playNext();
             },
           },
-    isCanceled,
     cancel: () => {
       setIsCanceled(true);
     },
@@ -81,14 +84,14 @@ export interface Countdown {
   startedAt: number;
   /** The second of the video it's at */
   position: number;
-  /** From 0 to 1, when the Player moves on */
+  /** The part of the countdown that's over, from 0 to 1, when the Player moves on */
   progress: number;
 }
 
 /** The video that the countdown follows. */
-interface CountedVideo {
+export interface CountedVideo {
   markers: Marker[];
-  /** 0 until the video loads */
+  /** The length of the video, or 0 until it loads */
   durationSeconds: number;
 }
 
@@ -101,7 +104,7 @@ export function countdownAt(
   positionSeconds: number,
   {markers, durationSeconds}: CountedVideo,
 ): Countdown | null {
-  const creditsStart = markers.find(({kind}) => kind === 'credits')?.start_seconds ?? Infinity;
+  const creditsStart = creditsStartOf(markers) ?? Infinity;
   const firstSecond = Math.min(creditsStart, durationSeconds - COUNTDOWN_SECONDS);
   if (!(durationSeconds > 0) || positionSeconds < firstSecond) {
     return null;
@@ -123,11 +126,11 @@ export function countdownAt(
 
 /** The prompt that the Player shows as it counts down. */
 export interface NextCountdown {
-  /** Such as "Play S01E07" */
+  /** The text of the button that plays the next Media File, such as "Play S01E07" */
   label: string;
   /** The text that screen readers say once, such as "S01E07 starts in a few seconds" */
   announcement: string;
-  /** From 0 to 1 */
+  /** The part of the countdown that's over, from 0 to 1 */
   progress: number;
   play: () => void;
   cancel: () => void;
@@ -135,29 +138,28 @@ export interface NextCountdown {
 
 /**
  * Returns the prompt to show at this position, or null, and moves on once the countdown is over. It
- * only counts while the User sees it: `isHidden` stops it, and it then starts again from 5 seconds.
+ * only counts while the User sees it: `video` is null while they can't, which stops it, and it then
+ * starts again from 5 seconds.
  */
 export function useNextCountdown(
   {move, cancel}: AutomaticNext,
-  {
-    positionSeconds,
-    isHidden,
-    ...video
-  }: CountedVideo & {
-    positionSeconds: number;
-    isHidden: boolean;
-  },
+  video: (CountedVideo & {positionSeconds: number}) | null,
 ): NextCountdown | null {
   const {t} = useTranslation('core');
   const [last, setLast] = useState<Countdown | null>(null);
-  const countdown = move === null || isHidden ? null : countdownAt(last, positionSeconds, video);
+  const countdown =
+    move === null || video === null ? null : countdownAt(last, video.positionSeconds, video);
   if (countdown !== last) {
     setLast(countdown);
   }
 
   // Once, whatever else the Player draws until the next Media File plays
   const isOver = countdown?.progress === 1;
-  const moveOn = useEffectEvent(() => move?.play());
+  const moveOn = useEffectEvent(() => {
+    if (countdown !== null) {
+      move?.play(countdown.position);
+    }
+  });
   useEffect(() => {
     if (isOver) {
       moveOn();
@@ -171,7 +173,9 @@ export function useNextCountdown(
     label: t($ => $.core.player.playTarget, {name: move.name}),
     announcement: t($ => $.core.player.nextStarting, {name: move.name}),
     progress: countdown.progress,
-    play: move.play,
+    play: () => {
+      move.play(countdown.position);
+    },
     cancel,
   };
 }

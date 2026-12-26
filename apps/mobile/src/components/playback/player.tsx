@@ -132,7 +132,12 @@ function Stream({
     handleError,
   } = useStreamPlayback(stream);
   // Here rather than in the prompt, so that Cancel survives a reload and a cast that fails
-  const automaticNext = useAutomaticNext({next, handleMediaFileEnded: onEnded, savePosition});
+  const automaticNext = useAutomaticNext({
+    next,
+    handleMediaFileEnded: onEnded,
+    handleTimeUpdate,
+    savePosition,
+  });
   // Whether the video stays on its last picture, as the User canceled what comes next
   const [hasEnded, setHasEnded] = useState(false);
   // The position the controls show, every second
