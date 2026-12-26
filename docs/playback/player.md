@@ -42,7 +42,7 @@ What plays next is in the closest version to the file before it, without asking:
 ## Controls
 
 - **On the web**: Back, the titles, play, seek (with 10-second jumps and keyboard shortcuts), the quality, audio and subtitle menus (folded into a Settings menu on narrow screens), mute, fullscreen, and casting to a TV, and previous and next, which name and open the previous or next Part or Episode. Next is disabled when that Episode isn't in the Library.
-- **On a phone**: the same, but the quality, mute and fullscreen, with the audio and the subtitles in one sheet, and AirPlay on an iPhone. A tap shows or hides them, and they hide after 4 seconds while the video plays.
+- **On a phone**: the same, but the quality, mute and fullscreen, with the audio and the subtitles in one sheet, and AirPlay on an iPhone. A tap shows or hides them, and they hide after 4 seconds while the video plays. The Player turns with the phone, and the rest of the app stays in portrait. On a tablet, every screen turns.
 - **On a TV's own app**: the system's controls, with its audio and subtitle menus.
 
 A flag button, in the Settings menu on narrow screens of the web, reports a problem to the Instance Administrator: the User picks what's wrong, such as the audio or the picture quality, and adds details if they want. The report has the time in the video, and the audio, the subtitles and the quality that played. The video pauses meanwhile. The Instance Administrator reads the reports in Problem reports, in the web app, plays the video at that time, and archives those they handled.

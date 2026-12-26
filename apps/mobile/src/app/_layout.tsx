@@ -18,6 +18,7 @@ import {useCSSVariable} from 'uniwind';
 import {useChangesStream} from '@/changes';
 import {Toaster} from '@/components/toaster';
 import {Localization} from '@/l10n';
+import {useIsPhone} from '@/screen-orientation';
 import {reportToInstance, startSentry} from '@/sentry';
 import {SessionProvider, useSession} from '@/session';
 import {SessionStore} from '@/session-store';
@@ -69,9 +70,13 @@ function RootLayout() {
   );
 }
 
-/** The screens for where the User is: signing in, signed in, or unable to reach the Instance. */
+/**
+ * The screens for where the User is: signing in, signed in, or unable to reach the Instance. On a
+ * phone, they stay in portrait, but the Player and what opens over it, which turn with the phone.
+ */
 function Screens() {
   const {user, isInstanceUnreachable} = useSession();
+  const isPhone = useIsPhone();
   useChangesStream();
 
   useEffect(() => {
@@ -80,7 +85,9 @@ function Screens() {
 
   return (
     <ThemeProvider value={useNavigationTheme()}>
-      <Stack screenOptions={{headerShown: false}}>
+      <Stack
+        screenOptions={{headerShown: false, orientation: isPhone ? 'portrait_up' : undefined}}
+      >
         <Stack.Protected guard={isInstanceUnreachable}>
           <Stack.Screen name="unreachable" />
         </Stack.Protected>
@@ -89,13 +96,17 @@ function Screens() {
         </Stack.Protected>
         <Stack.Protected guard={user !== null}>
           <Stack.Screen name="(signed-in)" />
-          <Stack.Screen name="watch/[mediaFileId]" />
+          <Stack.Screen name="watch/[mediaFileId]" options={{orientation: 'default'}} />
           {/* Not in the Browse tab, whose sheets iOS keeps over the Player and over Home */}
           <Stack.Screen name="episodes/[contentId]" options={SHEET_OPTIONS} />
           <Stack.Screen name="choose-version/[mediaId]" options={SHEET_OPTIONS} />
           <Stack.Screen name="choose-download/[mediaId]" options={SHEET_OPTIONS} />
           <Stack.Screen name="remote" options={SHEET_OPTIONS} />
-          <Stack.Screen name="report-problem/[mediaFileId]" options={SHEET_OPTIONS} />
+          {/* Opens over the Player, which would otherwise turn to portrait behind it */}
+          <Stack.Screen
+            name="report-problem/[mediaFileId]"
+            options={{...SHEET_OPTIONS, orientation: 'default'}}
+          />
         </Stack.Protected>
       </Stack>
     </ThemeProvider>
