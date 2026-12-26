@@ -2,7 +2,7 @@
  * The TV's player: plays what the server says with Google's framework (CAF), which draws the titles,
  * the picture and the loading, and reports what it does.
  */
-import type {Locale, TrackChoice, TvPlayback, TvReport} from '@watchclub/api';
+import type {Locale, ScreenPlayback, TrackChoice, TvReport} from '@watchclub/api';
 import {mediaSubtitle} from '@watchclub/core/playback/titles';
 import type {PlayerManager} from 'chromecast-caf-receiver/cast.framework';
 import type {ErrorEvent, MediaFinishedEvent} from 'chromecast-caf-receiver/cast.framework.events';
@@ -59,7 +59,7 @@ export function createTvPlayer(
 ): TvPlayer {
   const {DetailedErrorCode, EndedReason, ErrorSeverity, EventType} = cast.framework.events;
   const {PlayerState} = cast.framework.messages;
-  let playback: TvPlayback | null = null;
+  let playback: ScreenPlayback | null = null;
   let video: Video | null = null;
 
   /** Plays what the server says, which it repeats when the TV connects again. */
@@ -241,7 +241,7 @@ export function createTvPlayer(
 }
 
 /** Returns whether both have the same Text Tracks, in the same order, whatever their names. */
-function hasSameTextTracks(last: TvPlayback, next: TvPlayback): boolean {
+function hasSameTextTracks(last: ScreenPlayback, next: ScreenPlayback): boolean {
   return (
     last.text_tracks.length === next.text_tracks.length &&
     last.text_tracks.every((track, index) => track.id === next.text_tracks[index]?.id)

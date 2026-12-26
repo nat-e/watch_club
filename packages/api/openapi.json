@@ -4613,7 +4613,7 @@
     },
     "/api/me/playback-session": {
       "get": {
-        "summary": "Returns the signed-in User's Playback Session: the Screen that what they're watching plays on,\nand what plays when it's a TV. Null when they have none.",
+        "summary": "Returns the signed-in User's Playback Session: the Screen that what they're watching plays on,\nand what plays when the Remote controls it: a TV, or a Player in a browser. Null when they have\nnone.",
         "operationId": "get_playback_session",
         "responses": {
           "200": {
@@ -5056,8 +5056,8 @@
     },
     "/api/me/playback-session/commands": {
       "post": {
-        "summary": "Has the TV that the signed-in User is on follow a command of the Remote. The Playback Session\nshows what it did once the TV reports it.",
-        "operationId": "control_tv",
+        "summary": "Has the signed-in User's Screen follow a command of the Remote: the TV they're on, or their Player\nin a browser. The Playback Session shows what it did once the Screen reports it.",
+        "operationId": "control_screen",
         "requestBody": {
           "content": {
             "application/json": {
@@ -5070,7 +5070,7 @@
         },
         "responses": {
           "204": {
-            "description": "The TV has the command"
+            "description": "The Screen has the command"
           },
           "400": {
             "description": "The request was malformed or invalid.",
@@ -5125,11 +5125,11 @@
             }
           },
           "409": {
-            "description": "The User's Playback Session doesn't play on a connected TV",
+            "description": "The User's Playback Session doesn't play on a connected Screen",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorBody_ControlTvRequestError"
+                  "$ref": "#/components/schemas/ErrorBody_ControlScreenRequestError"
                 }
               }
             }
@@ -5187,11 +5187,11 @@
             }
           },
           "422": {
-            "description": "There's no such Media File, or the one playing has no such track or Quality",
+            "description": "There's no such Media File, the one playing has no such track or Quality, or a Player can't do it: a Quality and the end of the cast are only for a TV",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorBody_ControlTvRequestError"
+                  "$ref": "#/components/schemas/ErrorBody_ControlScreenRequestError"
                 }
               }
             }
@@ -5414,7 +5414,7 @@
     },
     "/api/me/playback-session/up-next": {
       "get": {
-        "summary": "Returns the next 10 Media Files that play on the TV the signed-in User is on, up to the first TV\nShow Episode missing from the Library. Empty when they aren't on a TV.",
+        "summary": "Returns the next 10 Media Files that play on the Screen that the signed-in User's Remote controls,\nup to the first TV Show Episode missing from the Library. Empty when it controls none.",
         "operationId": "list_up_next",
         "responses": {
           "200": {
@@ -12895,7 +12895,7 @@
           }
         }
       },
-      "ControlTvRequestError": {
+      "ControlScreenRequestError": {
         "oneOf": [
           {
             "type": "object",
@@ -12906,7 +12906,7 @@
               "code": {
                 "type": "string",
                 "enum": [
-                  "not_on_tv"
+                  "no_screen"
                 ]
               }
             }
@@ -13721,7 +13721,7 @@
         ],
         "description": "The body of every error response: the error's `code` and details, and a message."
       },
-      "ErrorBody_ControlTvRequestError": {
+      "ErrorBody_ControlScreenRequestError": {
         "allOf": [
           {
             "oneOf": [
@@ -13734,7 +13734,7 @@
                   "code": {
                     "type": "string",
                     "enum": [
-                      "not_on_tv"
+                      "no_screen"
                     ]
                   }
                 }
@@ -17506,9 +17506,21 @@
         "description": "What a User is watching now, on one Screen.",
         "required": [
           "screen_id",
-          "tv"
+          "tv",
+          "player"
         ],
         "properties": {
+          "player": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ScreenPlayback",
+                "description": "What plays in a Player that the Remote controls, or null for a TV, or for a Player that isn't\nconnected, such as the mobile app's"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "screen_id": {
             "$ref": "#/components/schemas/ScreenId",
             "description": "The Screen it plays on. Any other Player of the User stops"
@@ -17516,7 +17528,7 @@
           "tv": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/TvPlayback",
+                "$ref": "#/components/schemas/ScreenPlayback",
                 "description": "What plays on the TV, or null while the User isn't on one: it plays in a Player, or the TV\nlost its connection"
               },
               {
@@ -17568,6 +17580,60 @@
         ],
         "description": "What the Player shows as its User casts, and the TV they picked."
       },
+      "PlayerMessage": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "What the User did on the Remote, never `pick_quality` nor `stop_casting`",
+            "required": [
+              "command",
+              "kind"
+            ],
+            "properties": {
+              "command": {
+                "$ref": "#/components/schemas/RemoteCommand"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "command"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Another Screen has the User's Playback Session, or this browser signed out. The Player doesn't\nconnect again",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "stop"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Every 15 seconds, to answer with a `pong`. After 30 seconds without a message, the Player\nconnects again",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "ping"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What the server tells a Player in a browser."
+      },
       "PlayerPosition": {
         "type": "object",
         "description": "How far the User is in a Media File, as the Player that plays it reports it.",
@@ -17591,6 +17657,50 @@
             "description": "The Player's own ID"
           }
         }
+      },
+      "PlayerReport": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "What it shows: once it's connected, then each time that changes, but as its position goes on",
+            "required": [
+              "screen_name",
+              "shown",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "shown"
+                ]
+              },
+              "screen_name": {
+                "type": "string",
+                "description": "The browser and its system, such as Chrome on Mac, in the User's Locale"
+              },
+              "shown": {
+                "$ref": "#/components/schemas/PlayerSnapshot"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "It's still there: its answer to a ping",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "pong"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What a Player in a browser reports."
       },
       "PlayerReportRequestError": {
         "oneOf": [
@@ -18649,7 +18759,7 @@
             }
           }
         ],
-        "description": "What a User does on the Remote. Play, Pause and Seek go to the TV, which reports what it did. The\nothers change what it plays."
+        "description": "What a User does on the Remote. Play, Pause and Seek go to the Screen, which reports what it did.\nThe others change what a TV plays, while a Player follows them all by itself, but the last two,\nwhich are only for a TV."
       },
       "RemoveMediaFileRequestError": {
         "oneOf": [
@@ -18960,6 +19070,126 @@
         "type": "string",
         "format": "uuid",
         "description": "The unique ID of a Screen. A Player gives itself one when it opens and keeps it until it closes,\nand a cast gives one to its TV."
+      },
+      "ScreenPlayback": {
+        "type": "object",
+        "description": "What a TV, or a Player in a browser, plays, with its texts in the User's Locale.",
+        "required": [
+          "screen_name",
+          "content",
+          "media",
+          "media_file_id",
+          "parts",
+          "image",
+          "duration_seconds",
+          "position_seconds",
+          "is_paused",
+          "audio_tracks",
+          "audio_track_id",
+          "text_tracks",
+          "text_track_id",
+          "qualities",
+          "quality"
+        ],
+        "properties": {
+          "audio_track_id": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TrackId",
+                "description": "The one playing, or null for a video without sound"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "audio_tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackChoice"
+            },
+            "description": "In the master playlist's order"
+          },
+          "content": {
+            "$ref": "#/components/schemas/PlaybackContent"
+          },
+          "duration_seconds": {
+            "type": "number",
+            "format": "double"
+          },
+          "image": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Image",
+                "description": "The picture of its first Media, else its Content's backdrop"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "is_paused": {
+            "type": "boolean"
+          },
+          "media": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaybackMedia"
+            },
+            "description": "The Media it holds, in watching order: two for a file of two Episodes"
+          },
+          "media_file_id": {
+            "$ref": "#/components/schemas/MediaFileId"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaybackPart"
+            },
+            "description": "The Parts to name in its title, in watching order: none when it holds the whole of its Media"
+          },
+          "position_seconds": {
+            "type": "number",
+            "format": "double",
+            "description": "Where the Screen is in the Media File at the time of the answer: it goes on from there unless\nit's paused"
+          },
+          "qualities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QualityChoice"
+            },
+            "description": "Those that a TV plays, the best first. The User can't pick one for a Player"
+          },
+          "quality": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of the one the User picked, or null for Auto, as when this Media File lacks it"
+          },
+          "screen_name": {
+            "type": "string",
+            "description": "The TV as Google Cast names it, such as Living Room, or the browser, such as Chrome on Mac"
+          },
+          "text_track_id": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TrackId",
+                "description": "The one showing, or null without subtitles"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text_tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackChoice"
+            },
+            "description": "In the master playlist's order"
+          }
+        }
       },
       "SearchResult": {
         "allOf": [
@@ -19855,7 +20085,7 @@
                 "description": "The language its titles are in, which the TV names the Parts without a name in"
               },
               "playback": {
-                "$ref": "#/components/schemas/TvPlayback"
+                "$ref": "#/components/schemas/ScreenPlayback"
               },
               "stream_url": {
                 "type": "string",
@@ -19943,126 +20173,6 @@
           }
         ],
         "description": "What the server tells a TV."
-      },
-      "TvPlayback": {
-        "type": "object",
-        "description": "What a TV plays, with its texts in the User's Locale.",
-        "required": [
-          "tv_name",
-          "content",
-          "media",
-          "media_file_id",
-          "parts",
-          "image",
-          "duration_seconds",
-          "position_seconds",
-          "is_paused",
-          "audio_tracks",
-          "audio_track_id",
-          "text_tracks",
-          "text_track_id",
-          "qualities",
-          "quality"
-        ],
-        "properties": {
-          "audio_track_id": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/TrackId",
-                "description": "The one playing, or null for a video without sound"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "audio_tracks": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/TrackChoice"
-            },
-            "description": "In the master playlist's order"
-          },
-          "content": {
-            "$ref": "#/components/schemas/PlaybackContent"
-          },
-          "duration_seconds": {
-            "type": "number",
-            "format": "double"
-          },
-          "image": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Image",
-                "description": "The picture of its first Media, else its Content's backdrop"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "is_paused": {
-            "type": "boolean"
-          },
-          "media": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PlaybackMedia"
-            },
-            "description": "The Media it holds, in watching order: two for a file of two Episodes"
-          },
-          "media_file_id": {
-            "$ref": "#/components/schemas/MediaFileId"
-          },
-          "parts": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PlaybackPart"
-            },
-            "description": "The Parts to name in its title, in watching order: none when it holds the whole of its Media"
-          },
-          "position_seconds": {
-            "type": "number",
-            "format": "double",
-            "description": "Where the TV is in the Media File at the time of the answer: it goes on from there unless\nit's paused"
-          },
-          "qualities": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/QualityChoice"
-            },
-            "description": "The best first"
-          },
-          "quality": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The name of the one the User picked, or null for Auto, as when this Media File lacks it"
-          },
-          "text_track_id": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/TrackId",
-                "description": "The one showing, or null without subtitles"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "text_tracks": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/TrackChoice"
-            },
-            "description": "In the master playlist's order"
-          },
-          "tv_name": {
-            "type": "string",
-            "description": "As Google Cast names it, such as Living Room"
-          }
-        }
       },
       "TvReport": {
         "oneOf": [
@@ -20217,7 +20327,7 @@
       },
       "UpNextItem": {
         "type": "object",
-        "description": "A Media File that plays next on the TV, with its texts in the User's Locale.",
+        "description": "A Media File that plays next on the Screen, with its texts in the User's Locale.",
         "required": [
           "media_file_id",
           "media",

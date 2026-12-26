@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use serde::{Deserialize, Deserializer, de::Error as _};
+use serde::{Deserialize, Deserializer, Serializer, de::Error as _};
 
 /// Returns a duration in minutes in seconds, or `i32::MAX` for one too long to fit.
 pub(crate) fn minutes_to_seconds(minutes: i32) -> i32 {
@@ -17,6 +17,15 @@ where
 {
     let seconds = f64::deserialize(deserializer)?;
     Duration::try_from_secs_f64(seconds).map_err(D::Error::custom)
+}
+
+/// Writes a duration as the number of seconds that `deserialize_seconds` reads. For serde's
+/// `serialize_with`.
+pub(crate) fn serialize_seconds<S>(duration: &Duration, serializer: S) -> Result<S::Ok, S::Error>
+where
+    S: Serializer,
+{
+    serializer.serialize_f64(duration.as_secs_f64())
 }
 
 /// Does what `deserialize_seconds` does, for a number of seconds that can be null. With serde's

@@ -1,4 +1,4 @@
-import type {Locale, TvPlayback, TvReport} from '@watchclub/api';
+import type {Locale, ScreenPlayback, TvReport} from '@watchclub/api';
 import type {PlayerManager} from 'chromecast-caf-receiver/cast.framework';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createTvPlayer, type TvPlayer} from '@/tv/tv-player';
@@ -97,8 +97,8 @@ function fakeManager() {
 }
 
 // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
-const PLAYBACK: TvPlayback = {
-  tv_name: 'Living Room',
+const PLAYBACK: ScreenPlayback = {
+  screen_name: 'Living Room',
   content: {id: 'content', content_type: 'tv_show', external_id: '9000004', title: 'Corner Booth'},
   media: [{id: 'media', title: 'The Umbrella', group_number: 6, number_in_group: 15}],
   media_file_id: 'file',
@@ -148,7 +148,7 @@ afterEach(() => {
 });
 
 /** Has the server say to play this. */
-function say(changes: Partial<TvPlayback> = {}, locale: Locale = 'fr-FR') {
+function say(changes: Partial<ScreenPlayback> = {}, locale: Locale = 'fr-FR') {
   player.follow({
     kind: 'state',
     // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case

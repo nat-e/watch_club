@@ -1,4 +1,5 @@
-//! The Remote: how a User controls what their TV plays, from any of their devices.
+//! The Remote: how a User controls what their TV, or their Player in a browser, plays, from any of
+//! their devices.
 
 use std::time::Duration;
 
@@ -7,9 +8,9 @@ use utoipa::ToSchema;
 
 use super::{
     announce_change,
-    connected_tvs::TvSignal,
-    store,
-    tv_playback::{self, StartOutcome, read_connected_tv},
+    connected_screens::TvSignal,
+    screen_playback::{self, ConnectedPlayer, ControlledScreen, StartOutcome},
+    store::{self, SavedTv},
 };
 use crate::{
     AppContext,
@@ -17,24 +18,29 @@ use crate::{
         accounts::users::CurrentUser,
         contents::Image,
         library::{media_files::MediaFileId, tracks::TrackId},
-        playback::{self, PlaybackMedia, PlaybackPart},
+        playback::{self, PlaybackMedia, PlaybackPart, StreamChoices},
     },
-    utils::time::deserialize_seconds,
+    utils::time::{deserialize_seconds, serialize_seconds},
 };
 
 /// How many Media Files Up next lists
 const MAX_UP_NEXT_ITEMS: usize = 10;
 
-/// What a User does on the Remote. Play, Pause and Seek go to the TV, which reports what it did. The
-/// others change what it plays.
-#[derive(Clone, Debug, PartialEq, Deserialize, ToSchema)]
+/// What a User does on the Remote. Play, Pause and Seek go to the Screen, which reports what it did.
+/// The others change what a TV plays, while a Player follows them all by itself, but the last two,
+/// which are only for a TV.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum RemoteCommand {
     Play,
     Pause,
     Seek {
         /// From the beginning of the Media File
-        #[serde(rename = "position_seconds", deserialize_with = "deserialize_seconds")]
+        #[serde(
+            rename = "position_seconds",
+            deserialize_with = "deserialize_seconds",
+            serialize_with = "serialize_seconds"
+        )]
         #[schema(value_type = f64, minimum = 0)]
         position: Duration,
     },
@@ -58,7 +64,7 @@ pub enum RemoteCommand {
     StopCasting,
 }
 
-/// A Media File that plays next on the TV, with its texts in the User's Locale.
+/// A Media File that plays next on the Screen, with its texts in the User's Locale.
 #[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
 pub struct UpNextItem {
     pub media_file_id: MediaFileId,
@@ -74,82 +80,146 @@ pub struct UpNextItem {
 
 /// The reason a command of the Remote does nothing.
 #[derive(Debug, thiserror::Error)]
-pub enum ControlTvError {
-    /// The User isn't on a TV, it lost its connection, or it moved on to something else meanwhile
-    #[error("the User's Playback Session doesn't play on a TV")]
-    NotOnTv,
-    /// There's no such Media File, or the one playing has no such track or Quality
-    #[error("the TV can't play this")]
+pub enum ControlScreenError {
+    /// The User's Playback Session plays on no connected Screen, or it moved on to something else
+    /// meanwhile
+    #[error("the User's Playback Session doesn't play on a connected Screen")]
+    NoScreen,
+    /// There's no such Media File, the one playing has no such track or Quality, or the command isn't
+    /// for this Screen
+    #[error("the Screen can't do this")]
     NotAvailable,
     #[error(transparent)]
     Internal(#[from] anyhow::Error),
 }
 
-/// Has the TV the User is on follow the command.
+/// Has the User's Screen follow the command: the TV they're on, or their connected Player.
 #[tracing::instrument(skip_all)]
-pub async fn control_tv(
+pub async fn control_screen(
     context: &AppContext,
     user: &CurrentUser,
     command: RemoteCommand,
-) -> Result<(), ControlTvError> {
-    let db = &context.db;
-    let tv = read_connected_tv(context, user.id)
-        .await?
-        .ok_or(ControlTvError::NotOnTv)?;
-    let read_choices = async || {
-        playback::get_stream_choices(db, tv.playing.media_file_id, &user.preferences)
+) -> Result<(), ControlScreenError> {
+    match screen_playback::read_controlled_screen(context, user.id).await? {
+        Some(ControlledScreen::Tv(tv)) => control_tv(context, user, &tv, command).await,
+        Some(ControlledScreen::Player(player)) => {
+            control_player(context, user, &player, command).await
+        }
+        None => Err(ControlScreenError::NoScreen),
+    }
+}
+
+/// Hands the command to the Player, once it's sure that the Player can follow it.
+async fn control_player(
+    context: &AppContext,
+    user: &CurrentUser,
+    player: &ConnectedPlayer,
+    command: RemoteCommand,
+) -> Result<(), ControlScreenError> {
+    let playing_id = player.playing.media_file_id;
+    let can_follow = match &command {
+        RemoteCommand::Play
+        | RemoteCommand::Pause
+        | RemoteCommand::Seek { .. }
+        | RemoteCommand::PickSubtitles { track_id: None } => true,
+        RemoteCommand::PlayMediaFile { media_file_id } => {
+            read_choices(context, user, *media_file_id).await?;
+            true
+        }
+        RemoteCommand::PickAudio { track_id } => read_choices(context, user, playing_id)
             .await?
-            .ok_or(ControlTvError::NotAvailable)
+            .has_audio_track(*track_id),
+        RemoteCommand::PickSubtitles {
+            track_id: Some(track_id),
+        } => read_choices(context, user, playing_id)
+            .await?
+            .text_track_choice(*track_id)
+            .is_some(),
+        RemoteCommand::PickQuality { .. } | RemoteCommand::StopCasting => false,
     };
+    if !can_follow {
+        return Err(ControlScreenError::NotAvailable);
+    }
+
+    let is_sent = context
+        .connected_screens
+        .send_to_player(user.id, player.screen_id, command);
+    if is_sent {
+        Ok(())
+    } else {
+        Err(ControlScreenError::NoScreen)
+    }
+}
+
+/// Returns the tracks and the Qualities of a Media File, or an error when it can't play.
+async fn read_choices(
+    context: &AppContext,
+    user: &CurrentUser,
+    media_file_id: MediaFileId,
+) -> Result<StreamChoices, ControlScreenError> {
+    playback::get_stream_choices(&context.db, media_file_id, &user.preferences)
+        .await?
+        .ok_or(ControlScreenError::NotAvailable)
+}
+
+/// Has the TV follow the command.
+async fn control_tv(
+    context: &AppContext,
+    user: &CurrentUser,
+    tv: &SavedTv,
+    command: RemoteCommand,
+) -> Result<(), ControlScreenError> {
+    let db = &context.db;
+    let read_playing_choices = async || read_choices(context, user, tv.playing.media_file_id).await;
 
     let has_changed = match command {
         // The TV does these by itself, and reports what it did
-        RemoteCommand::Play => return send_to_tv(context, user, TvSignal::Play),
-        RemoteCommand::Pause => return send_to_tv(context, user, TvSignal::Pause),
+        RemoteCommand::Play => return send_to_tv(context, user, tv, TvSignal::Play),
+        RemoteCommand::Pause => return send_to_tv(context, user, tv, TvSignal::Pause),
         RemoteCommand::Seek { position } => {
-            return send_to_tv(context, user, TvSignal::Seek { position });
+            return send_to_tv(context, user, tv, TvSignal::Seek { position });
         }
 
         RemoteCommand::PlayMediaFile { media_file_id } => {
-            match tv_playback::start(db, user, &tv, None, media_file_id, Duration::ZERO).await? {
+            match screen_playback::start(db, user, tv, None, media_file_id, Duration::ZERO).await? {
                 StartOutcome::Started => true,
-                StartOutcome::NotAvailable => return Err(ControlTvError::NotAvailable),
+                StartOutcome::NotAvailable => return Err(ControlScreenError::NotAvailable),
                 StartOutcome::SessionLost => false,
             }
         }
         RemoteCommand::PickAudio { track_id } => {
-            if !read_choices().await?.has_audio_track(track_id) {
-                return Err(ControlTvError::NotAvailable);
+            if !read_playing_choices().await?.has_audio_track(track_id) {
+                return Err(ControlScreenError::NotAvailable);
             }
-            store::save_audio_track(db, user.id, &tv, track_id).await?
+            store::save_audio_track(db, user.id, tv, track_id).await?
         }
         RemoteCommand::PickSubtitles { track_id } => {
             // A Remote that hasn't followed a change of Prefer SDH yet picks from the old choices
             let choice = match track_id {
                 Some(track_id) => Some(
-                    read_choices()
+                    read_playing_choices()
                         .await?
                         .text_track_choice(track_id)
-                        .ok_or(ControlTvError::NotAvailable)?,
+                        .ok_or(ControlScreenError::NotAvailable)?,
                 ),
                 None => None,
             };
-            store::save_text_track(db, user.id, &tv, choice).await?
+            store::save_text_track(db, user.id, tv, choice).await?
         }
         RemoteCommand::PickQuality { quality } => {
             if let Some(name) = &quality
-                && !read_choices().await?.has_quality(name)
+                && !read_playing_choices().await?.has_quality(name)
             {
-                return Err(ControlTvError::NotAvailable);
+                return Err(ControlScreenError::NotAvailable);
             }
-            store::save_quality(db, user.id, &tv, quality.as_deref()).await?
+            store::save_quality(db, user.id, tv, quality.as_deref()).await?
         }
         RemoteCommand::StopCasting => store::end_session(db, user.id, tv.screen_id, None).await?,
     };
 
     // The TV lost the session, or what it played ended meanwhile
     if !has_changed {
-        return Err(ControlTvError::NotOnTv);
+        return Err(ControlScreenError::NoScreen);
     }
     announce_change(context, user.id);
     Ok(())
@@ -159,28 +229,33 @@ pub async fn control_tv(
 fn send_to_tv(
     context: &AppContext,
     user: &CurrentUser,
+    tv: &SavedTv,
     signal: TvSignal,
-) -> Result<(), ControlTvError> {
-    if context.connected_tvs.send(user.id, signal) {
+) -> Result<(), ControlScreenError> {
+    let is_sent = context
+        .connected_screens
+        .send_to_tv(user.id, tv.screen_id, signal);
+    if is_sent {
         Ok(())
     } else {
-        Err(ControlTvError::NotOnTv)
+        Err(ControlScreenError::NoScreen)
     }
 }
 
-/// Returns the Media Files that play next on the TV, or none when the User isn't on a TV.
+/// Returns the Media Files that play next on the Screen that the Remote controls, or none without
+/// one.
 #[tracing::instrument(skip_all)]
 pub async fn list_up_next(
     context: &AppContext,
     user: &CurrentUser,
 ) -> anyhow::Result<Vec<UpNextItem>> {
-    let Some(tv) = read_connected_tv(context, user.id).await? else {
+    let Some(screen) = screen_playback::read_controlled_screen(context, user.id).await? else {
         return Ok(Vec::new());
     };
 
     let next_media_files = playback::list_next_media_files(
         &context.db,
-        tv.playing.media_file_id,
+        screen.media_file_id(),
         user.preferences.locale,
         MAX_UP_NEXT_ITEMS,
     )

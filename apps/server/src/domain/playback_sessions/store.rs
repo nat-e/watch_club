@@ -27,6 +27,16 @@ pub(super) enum SavedSession {
     Tv(SavedTv),
 }
 
+impl SavedSession {
+    /// Returns the ID of the Screen that holds it.
+    pub(super) const fn screen_id(&self) -> ScreenId {
+        match self {
+            Self::Player(screen_id) => *screen_id,
+            Self::Tv(tv) => tv.screen_id,
+        }
+    }
+}
+
 /// The TV that holds a Playback Session, with what it plays.
 pub(super) struct SavedTv {
     pub(super) screen_id: ScreenId,
@@ -34,8 +44,8 @@ pub(super) struct SavedTv {
     pub(super) playing: NowPlaying,
 }
 
-/// What a TV plays. The server decides all of it but the position and the pause, which the TV
-/// reports.
+/// What a Screen plays. For a TV, the server decides all of it but the position and the pause, which
+/// the TV reports. A Player reports it all.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct NowPlaying {
     pub(super) media_file_id: MediaFileId,

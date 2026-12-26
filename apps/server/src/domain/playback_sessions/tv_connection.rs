@@ -11,10 +11,10 @@ use utoipa::ToSchema;
 use super::{
     ScreenId, announce_change,
     casting::TvTicket,
-    connected_tvs::{ConnectionId, TvSignal},
+    connected_screens::{ConnectionId, TvSignal},
     observability::{self, CastStep},
+    screen_playback::{self, ScreenPlayback, StartOutcome, read_connected_tv},
     store::{self, SavedSession},
-    tv_playback::{self, StartOutcome, TvPlayback, read_connected_tv},
 };
 use crate::{
     AppContext,
@@ -72,7 +72,7 @@ pub enum TvReport {
 pub struct TvState {
     /// The Locale of the User who cast
     pub locale: Locale,
-    pub playback: TvPlayback,
+    pub playback: ScreenPlayback,
 }
 
 /// The reason a TV can't connect.
@@ -114,7 +114,9 @@ impl TvConnection {
 
         // Before the first read of the session, which `announce_change` causes: a Player that takes it
         // from now on tells this TV, and that read sees one that took it before
-        let (connection_id, signals) = context.connected_tvs.connect(user.id, ticket.tv_screen_id);
+        let (connection_id, signals) = context
+            .connected_screens
+            .connect_tv(user.id, ticket.tv_screen_id);
         let connection = Self {
             context,
             session_id: ticket.session_id,
@@ -152,7 +154,7 @@ impl TvConnection {
 
         let playback = match store::read_session(db, user.id).await? {
             Some(SavedSession::Tv(tv)) if tv.screen_id == self.screen_id => {
-                tv_playback::describe(db, &user, tv).await?
+                screen_playback::describe(db, &user, tv.tv_name, tv.playing).await?
             }
             _ => None,
         };
@@ -258,7 +260,7 @@ impl TvConnection {
 
         let outcome = match playback::get_next_media_file_id(db, ended_media_file_id).await? {
             Some(next_media_file_id) => {
-                tv_playback::start(
+                screen_playback::start(
                     db,
                     user,
                     &tv,
@@ -305,10 +307,11 @@ impl Drop for TvConnection {
     /// Disconnects the TV, unless a newer connection of it replaced this one. It can come back:
     /// meanwhile, the User isn't on it.
     fn drop(&mut self) {
-        let has_left = self
-            .context
-            .connected_tvs
-            .disconnect(self.user_id, self.connection_id);
+        let has_left = self.context.connected_screens.disconnect(
+            self.user_id,
+            self.screen_id,
+            self.connection_id,
+        );
         if has_left {
             observability::cast_stepped(CastStep::Left);
             announce_change(&self.context, self.user_id);

@@ -1,5 +1,10 @@
 import {MutationObserver, QueryObserver} from '@tanstack/react-query';
-import {client, type PlaybackMedia, type PlaybackSession, type TvPlayback} from '@watchclub/api';
+import {
+  client,
+  type PlaybackMedia,
+  type PlaybackSession,
+  type ScreenPlayback,
+} from '@watchclub/api';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {createI18n} from '../../src/l10n';
 import {playbackSessionQuery, tvPlaybackQuery} from '../../src/playback-sessions/playback-session';
@@ -24,8 +29,8 @@ const EPISODE: PlaybackMedia = {
 };
 const MOVIE: PlaybackMedia = {id: 'media', title: null, group_number: null, number_in_group: null};
 
-const PLAYING: TvPlayback = {
-  tv_name: 'Living Room',
+const PLAYING: ScreenPlayback = {
+  screen_name: 'Living Room',
   content: {id: 'content', content_type: 'tv_show', external_id: '9000004', title: 'Corner Booth'},
   media: [EPISODE],
   media_file_id: 'file',
@@ -44,7 +49,7 @@ const PLAYING: TvPlayback = {
   ],
   quality: null,
 };
-const ON_TV: PlaybackSession = {screen_id: 'tv', tv: PLAYING};
+const ON_TV: PlaybackSession = {screen_id: 'tv', tv: PLAYING, player: null};
 // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
 
 describe('positionNow', () => {

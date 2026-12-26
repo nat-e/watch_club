@@ -68,7 +68,7 @@ export const playMediaFileMutation = mutationOptions({
     }
 
     // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-    const inThisPlayer: PlaybackSession = {screen_id: playingScreenId, tv: null};
+    const inThisPlayer: PlaybackSession = {screen_id: playingScreenId, tv: null, player: null};
     client.setQueryData(queryKey, inThisPlayer);
     // The User may have played elsewhere since, and the changes stream already said so
     void reloadPlaybackSession(client);

@@ -11,7 +11,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import {
-  controlTvMutation,
+  controlScreenMutation,
   hasCode,
   type Image,
   listUpNext,
@@ -19,7 +19,7 @@ import {
   type PlaybackMedia,
   type PlaybackPart,
   type RemoteCommand,
-  type TvPlayback,
+  type ScreenPlayback,
 } from '@watchclub/api';
 import type {TFunction} from 'i18next';
 import {useEffect, useState} from 'react';
@@ -93,7 +93,7 @@ export interface RemoteChoice {
  * epoch: it went on since, unless it's paused.
  */
 export function positionNow(
-  {position_seconds, is_paused, duration_seconds}: TvPlayback,
+  {position_seconds, is_paused, duration_seconds}: ScreenPlayback,
   positionAt: number,
   now: number,
 ): number {
@@ -103,7 +103,7 @@ export function positionNow(
 
 /** The mutation that sends a command to the TV. */
 export const remoteCommandMutation = mutationOptions({
-  ...controlTvMutation(),
+  ...controlScreenMutation(),
   // Fails at once when the device is offline, rather than reach the TV once it's back
   networkMode: 'always',
   // Shows where the User moves the TV, until the TV says where it is
@@ -146,7 +146,7 @@ export function useRemote(onFailed: (message: string) => void): Remote | null | 
 
   return {
     mediaFileId: tv.media_file_id,
-    tvName: tv.tv_name,
+    tvName: tv.screen_name,
     isPaused: tv.is_paused,
     titles: playingTitles(tv.content.title, tv, number => t($ => $.core.player.part, {number})),
     image: tv.image,
@@ -169,7 +169,7 @@ export function useRemote(onFailed: (message: string) => void): Remote | null | 
     seek,
     stopCasting: async () => {
       const hasStopped = await send({kind: 'stop_casting'});
-      return hasStopped ? t($ => $.core.remote.stoppedCasting, {tv: tv.tv_name}) : null;
+      return hasStopped ? t($ => $.core.remote.stoppedCasting, {tv: tv.screen_name}) : null;
     },
   };
 }
@@ -190,7 +190,7 @@ function useSendToTv(onFailed: (message: string) => void): SendToTv {
       await mutateAsync({body: command});
       return true;
     } catch (error) {
-      if (!hasCode(error, 'not_on_tv') && !hasCode(error, 'not_available')) {
+      if (!hasCode(error, 'no_screen') && !hasCode(error, 'not_available')) {
         onFailed(t($ => $.core.errors.somethingWentWrong));
       }
       return false;
@@ -217,7 +217,7 @@ function useNow(isRunning: boolean): number {
   return now;
 }
 
-function audioChoices(tv: TvPlayback, send: SendToTv): RemoteChoices {
+function audioChoices(tv: ScreenPlayback, send: SendToTv): RemoteChoices {
   return {
     options: tv.audio_tracks.map(track => ({id: track.id, label: track.name})),
     selectedId: tv.audio_track_id,
@@ -230,7 +230,7 @@ function audioChoices(tv: TvPlayback, send: SendToTv): RemoteChoices {
   };
 }
 
-function subtitlesChoices(tv: TvPlayback, send: SendToTv, t: TFunction<'core'>): RemoteChoices {
+function subtitlesChoices(tv: ScreenPlayback, send: SendToTv, t: TFunction<'core'>): RemoteChoices {
   return {
     options: [
       {id: null, label: t($ => $.core.player.subtitlesOff)},
@@ -246,7 +246,7 @@ function subtitlesChoices(tv: TvPlayback, send: SendToTv, t: TFunction<'core'>):
 
 /** Returns the Qualities, after Auto unless there's only one, which the TV then plays. */
 export function qualityChoices(
-  tv: TvPlayback,
+  tv: ScreenPlayback,
   send: SendToTv,
   t: TFunction<'core'>,
 ): RemoteChoices {

@@ -4,10 +4,10 @@
 mod client;
 mod database;
 pub mod fake_hardcover;
+mod fake_screens;
 pub mod fake_servarr;
 pub mod fake_sportarr;
 pub mod fake_tmdb;
-mod fake_tv;
 pub mod images;
 pub mod videos;
 
@@ -43,7 +43,7 @@ use watch_club::{
         conversations::{self, ConversationId, MessageText},
         library::media_files::MediaFileId,
         playback::{MarkerKind, MarkerSearch, Streams, Thumbnails},
-        playback_sessions::{ConnectedTvs, WatchingNow},
+        playback_sessions::{ConnectedScreens, WatchingNow},
         sources::{
             self, SourceId,
             servarr::{CommonServarrConfiguration, QualityProfile, ServarrAppKind},
@@ -56,10 +56,10 @@ pub use self::{
     client::{Client, Response},
     database::TestDatabase,
     fake_hardcover::FakeHardcover,
+    fake_screens::{FakeScreen, ScreenServer},
     fake_servarr::FakeServarr,
     fake_sportarr::FakeSportarr,
     fake_tmdb::FakeTmdb,
-    fake_tv::{FakeTv, TvServer},
 };
 
 /// Every test User's password
@@ -149,7 +149,7 @@ pub async fn app_context_with(db: &Pool, metadata_providers: MetadataProviders) 
         thumbnails: Thumbnails::in_data_folder(&temporary_folder(), CancellationToken::new()),
         marker_search: MarkerSearch::in_data_folder(&temporary_folder(), CancellationToken::new()),
         http_client: http_client(),
-        connected_tvs: ConnectedTvs::default(),
+        connected_screens: ConnectedScreens::default(),
         watching_now: WatchingNow::new(changes.clone(), CancellationToken::new()),
         changes,
         shutdown: CancellationToken::new(),

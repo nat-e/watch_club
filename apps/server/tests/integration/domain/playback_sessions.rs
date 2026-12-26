@@ -19,7 +19,7 @@ use watch_club::{
         library::{media_files::MediaFileId, tracks::TrackId},
         playback::{GetPlaybackError, StartFrom},
         playback_sessions::{
-            self, PlayerReportError, ScreenId, TvConnection, TvPlayback, TvSignal,
+            self, PlayerReportError, ScreenId, ScreenPlayback, TvConnection, TvSignal,
         },
         watch_progress,
     },
@@ -72,7 +72,7 @@ async fn add_text_track(
 }
 
 /// Returns the names of the audio and the subtitles that play.
-fn track_names(playback: &TvPlayback) -> (Option<&str>, Option<&str>) {
+fn track_names(playback: &ScreenPlayback) -> (Option<&str>, Option<&str>) {
     let audio = playback
         .audio_tracks
         .iter()
@@ -96,14 +96,14 @@ async fn current_screen(context: &AppContext, user: &CurrentUser) -> Option<Scre
 }
 
 /// Waits for the session to change, and returns what the TV then plays, or None when it stops.
-async fn next_playback(tv: &mut TvConnection) -> Option<TvPlayback> {
+async fn next_playback(tv: &mut TvConnection) -> Option<ScreenPlayback> {
     assert_eq!(tv.next_signal().await, Some(TvSignal::SessionChanged));
     let state = tv.read_playback().await.unwrap();
     state.map(|state| state.playback)
 }
 
 /// Waits for the session to change, and returns what the TV then plays.
-async fn next_state(tv: &mut TvConnection) -> TvPlayback {
+async fn next_state(tv: &mut TvConnection) -> ScreenPlayback {
     next_playback(tv).await.expect("the TV has to stop")
 }
 

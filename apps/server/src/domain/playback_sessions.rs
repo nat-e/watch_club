@@ -8,10 +8,13 @@
 //! Both play one Media File at a time. A Player moves to the next one by itself. For a TV, the server
 //! does: `prepare_cast` gives the
 //! ticket that a `TvConnection` opens with, and takes the session over. The connection then tells
-//! the TV what to play, and follows what it reports. `control_tv` is the Remote's side.
+//! the TV what to play, and follows what it reports.
 //!
-//! The table says what plays, and `ConnectedTvs`, in memory, which TVs are there to play it. A User
-//! is on a TV when one holds their session and is connected.
+//! A Player in a browser can connect too, with a `PlayerConnection`: it still drives itself, but says
+//! what it shows, and follows what the Remote asks. `control_screen` is the Remote's side, for both.
+//!
+//! The table says what plays on a TV, and `ConnectedScreens`, in memory, which Screens are there, with
+//! what the Players show. A User is on a TV when one holds their session and is connected.
 //!
 //! `WatchingNow`, also in memory, says who is watching something, from the positions that the Screens
 //! save.
@@ -20,12 +23,13 @@
 //! domain only says which Screen plays it.
 
 mod casting;
-mod connected_tvs;
+mod connected_screens;
 mod observability;
+mod player_connection;
 mod remote;
+mod screen_playback;
 mod store;
 mod tv_connection;
-mod tv_playback;
 mod watching_now;
 
 use std::time::Duration;
@@ -34,15 +38,16 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use self::screen_playback::{ControlledScreen, StartOutcome};
 pub use self::{
     casting::{PlayerSnapshot, TvTicket, prepare_cast},
-    connected_tvs::{ConnectedTvs, TvSignal},
-    remote::{ControlTvError, RemoteCommand, UpNextItem, control_tv, list_up_next},
+    connected_screens::{ConnectedScreens, PlayerSignal, TvSignal},
+    player_connection::{PlayerConnection, PlayerReport},
+    remote::{ControlScreenError, RemoteCommand, UpNextItem, control_screen, list_up_next},
+    screen_playback::ScreenPlayback,
     tv_connection::{OpenTvError, TvConnection, TvReport, TvState},
-    tv_playback::TvPlayback,
     watching_now::{UserWatchingNow, WatchingNow, WatchingNowContent, list_watching_now},
 };
-use self::{store::SavedSession, tv_playback::StartOutcome};
 use crate::{
     AppContext,
     changes::{Audience, Change},
@@ -70,7 +75,11 @@ pub struct PlaybackSession {
     /// What plays on the TV, or null while the User isn't on one: it plays in a Player, or the TV
     /// lost its connection
     #[schema(required = true)]
-    pub tv: Option<TvPlayback>,
+    pub tv: Option<ScreenPlayback>,
+    /// What plays in a Player that the Remote controls, or null for a TV, or for a Player that isn't
+    /// connected, such as the mobile app's
+    #[schema(required = true)]
+    pub player: Option<ScreenPlayback>,
 }
 
 /// What plays, and where: in the Player that asked, or on the TV the User is on.
@@ -121,7 +130,7 @@ pub async fn play(
     let playback =
         playback::get_playback(&context.db, user.id, media_file_id, start_from, locale).await?;
 
-    if let Some(tv) = tv_playback::read_connected_tv(context, user.id).await? {
+    if let Some(tv) = screen_playback::read_connected_tv(context, user.id).await? {
         let on_tv = PlayedOn {
             screen_id: tv.screen_id,
             playback: playback.clone(),
@@ -130,7 +139,7 @@ pub async fn play(
             return Ok(on_tv);
         }
         let start = playback.start;
-        match tv_playback::start(&context.db, user, &tv, None, media_file_id, start).await? {
+        match screen_playback::start(&context.db, user, &tv, None, media_file_id, start).await? {
             StartOutcome::Started => {
                 announce_change(context, user.id);
                 return Ok(on_tv);
@@ -182,17 +191,24 @@ pub async fn get_playback_session(
         return Ok(None);
     };
 
-    let (screen_id, tv) = match session {
-        SavedSession::Player(screen_id) => (screen_id, None),
-        SavedSession::Tv(tv) if !context.connected_tvs.is_connected(user.id, tv.screen_id) => {
-            (tv.screen_id, None)
-        }
-        SavedSession::Tv(tv) => (
-            tv.screen_id,
-            tv_playback::describe(&context.db, user, tv).await?,
+    let db = &context.db;
+    let screen_id = session.screen_id();
+    let (tv, player) = match screen_playback::controlled_screen(context, user.id, session) {
+        None => (None, None),
+        Some(ControlledScreen::Tv(tv)) => (
+            screen_playback::describe(db, user, tv.tv_name, tv.playing).await?,
+            None,
+        ),
+        Some(ControlledScreen::Player(player)) => (
+            None,
+            screen_playback::describe(db, user, player.screen_name, player.playing).await?,
         ),
     };
-    Ok(Some(PlaybackSession { screen_id, tv }))
+    Ok(Some(PlaybackSession {
+        screen_id,
+        tv,
+        player,
+    }))
 }
 
 /// Has the User's TV and Remote, if any, follow their new preferences. Call it once the change is
@@ -210,11 +226,10 @@ pub fn announce_preferences_changed(
     }
 }
 
-/// Tells the User's apps, and the TV they're connected with, if any, that their Playback Session
-/// changed. Each reads it again. Call it once the change is committed.
+/// Tells the User's apps, and their connected Screens, if any, that their Playback Session changed. Each reads it again. Call it once the change is committed.
 fn announce_change(context: &AppContext, user_id: UserId) {
     context
         .changes
         .publish(Change::PlaybackSession, Audience::User(user_id));
-    context.connected_tvs.tell_of_change(user_id);
+    context.connected_screens.tell_of_change(user_id);
 }

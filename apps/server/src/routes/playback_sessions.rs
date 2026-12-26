@@ -1,8 +1,8 @@
 //! Playback Sessions: playing a Media File in one of the signed-in User's Players or on the TV they're
-//! on, saving how far they are in it, casting it, controlling the TV from the Remote, and listing the
-//! other Users Watching Now.
+//! on, saving how far they are in it, casting it, controlling its Screen from the Remote, and listing
+//! the other Users Watching Now.
 //!
-//! `tv` has the other end: the socket that a TV connects to.
+//! `tv` and `player_socket` have the other end: the sockets that a TV and a web Player connect to.
 
 use std::time::Duration;
 
@@ -26,7 +26,7 @@ use crate::{
             PlaybackPart, StartFrom, StreamTarget,
         },
         playback_sessions::{
-            self, ControlTvError, PlaybackSession, PlayerReportError, PlayerSnapshot,
+            self, ControlScreenError, PlaybackSession, PlayerReportError, PlayerSnapshot,
             RemoteCommand, ScreenId, UpNextItem, UserWatchingNow,
         },
     },
@@ -43,13 +43,14 @@ pub(super) fn routes() -> OpenApiRouter<AppContext> {
         .routes(routes!(get_playback_session, play))
         .routes(routes!(record_position))
         .routes(routes!(cast))
-        .routes(routes!(control_tv))
+        .routes(routes!(control_screen))
         .routes(routes!(list_up_next))
         .routes(routes!(list_watching_now))
 }
 
 /// Returns the signed-in User's Playback Session: the Screen that what they're watching plays on,
-/// and what plays when it's a TV. Null when they have none.
+/// and what plays when the Remote controls it: a TV, or a Player in a browser. Null when they have
+/// none.
 #[utoipa::path(
     get,
     path = "/me/playback-session",
@@ -167,30 +168,30 @@ async fn cast(
     }))
 }
 
-/// Has the TV that the signed-in User is on follow a command of the Remote. The Playback Session
-/// shows what it did once the TV reports it.
+/// Has the signed-in User's Screen follow a command of the Remote: the TV they're on, or their Player
+/// in a browser. The Playback Session shows what it did once the Screen reports it.
 #[utoipa::path(
     post,
     path = "/me/playback-session/commands",
     request_body = RemoteCommand,
     responses(
-        (status = NO_CONTENT, description = "The TV has the command"),
-        (status = CONFLICT, body = ErrorBody<ControlTvRequestError>, description = "The User's Playback Session doesn't play on a connected TV"),
-        (status = UNPROCESSABLE_ENTITY, body = ErrorBody<ControlTvRequestError>, description = "There's no such Media File, or the one playing has no such track or Quality"),
+        (status = NO_CONTENT, description = "The Screen has the command"),
+        (status = CONFLICT, body = ErrorBody<ControlScreenRequestError>, description = "The User's Playback Session doesn't play on a connected Screen"),
+        (status = UNPROCESSABLE_ENTITY, body = ErrorBody<ControlScreenRequestError>, description = "There's no such Media File, the one playing has no such track or Quality, or a Player can't do it: a Quality and the end of the cast are only for a TV"),
     ),
     security(("session_cookie" = []), ("session_token" = [])),
 )]
-async fn control_tv(
+async fn control_screen(
     State(context): State<AppContext>,
     current_user: CurrentUser,
     Json(command): Json<RemoteCommand>,
-) -> Result<StatusCode, ControlTvRequestError> {
-    playback_sessions::control_tv(&context, &current_user, command).await?;
+) -> Result<StatusCode, ControlScreenRequestError> {
+    playback_sessions::control_screen(&context, &current_user, command).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Returns the next 10 Media Files that play on the TV the signed-in User is on, up to the first TV
-/// Show Episode missing from the Library. Empty when they aren't on a TV.
+/// Returns the next 10 Media Files that play on the Screen that the signed-in User's Remote controls,
+/// up to the first TV Show Episode missing from the Library. Empty when it controls none.
 #[utoipa::path(
     get,
     path = "/me/playback-session/up-next",
@@ -384,30 +385,30 @@ impl IntoResponse for PlayerReportRequestError {
 /// The failures of a command of the Remote.
 #[derive(Debug, Serialize, ToSchema, thiserror::Error)]
 #[serde(tag = "code", rename_all = "snake_case")]
-enum ControlTvRequestError {
-    #[error("the User's Playback Session doesn't play on a TV")]
-    NotOnTv,
-    #[error("the TV can't play this")]
+enum ControlScreenRequestError {
+    #[error("the User's Playback Session doesn't play on a connected Screen")]
+    NoScreen,
+    #[error("the Screen can't do this")]
     NotAvailable,
     #[error(transparent)]
     #[serde(skip)]
     Internal(anyhow::Error),
 }
 
-impl From<ControlTvError> for ControlTvRequestError {
-    fn from(error: ControlTvError) -> Self {
+impl From<ControlScreenError> for ControlScreenRequestError {
+    fn from(error: ControlScreenError) -> Self {
         match error {
-            ControlTvError::NotOnTv => Self::NotOnTv,
-            ControlTvError::NotAvailable => Self::NotAvailable,
-            ControlTvError::Internal(error) => Self::Internal(error),
+            ControlScreenError::NoScreen => Self::NoScreen,
+            ControlScreenError::NotAvailable => Self::NotAvailable,
+            ControlScreenError::Internal(error) => Self::Internal(error),
         }
     }
 }
 
-impl IntoResponse for ControlTvRequestError {
+impl IntoResponse for ControlScreenRequestError {
     fn into_response(self) -> Response {
         let status = match self {
-            Self::NotOnTv => StatusCode::CONFLICT,
+            Self::NoScreen => StatusCode::CONFLICT,
             Self::NotAvailable => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Internal(error) => return ApiError::from(error).into_response(),
         };

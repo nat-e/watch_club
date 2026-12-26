@@ -18,8 +18,8 @@ use watch_club::{
         library::media_files::MediaFileId,
         playback::{self, PlayingTracks, StartFrom, StreamChoices},
         playback_sessions::{
-            self, ConnectedTvs, OpenTvError, PlayedOn, PlayerReportError, PlayerSnapshot,
-            TvConnection, TvPlayback, TvTicket,
+            self, ConnectedScreens, OpenTvError, PlayedOn, PlayerReportError, PlayerSnapshot,
+            ScreenPlayback, TvConnection, TvTicket,
         },
     },
 };
@@ -107,7 +107,7 @@ impl Cast {
     }
 
     /// Returns what the Remote shows, or None when the User isn't on a TV.
-    async fn shown_on_remote(&self) -> Option<TvPlayback> {
+    async fn shown_on_remote(&self) -> Option<ScreenPlayback> {
         playback_sessions::get_playback_session(&self.context, &self.user)
             .await
             .unwrap()
@@ -170,7 +170,7 @@ async fn goes_on_from_what_the_player_shows(db: PgPool) {
         changes.next().now_or_never(),
         Some(Some(Change::PlaybackSession))
     );
-    assert_eq!(state.tv_name, "Living Room");
+    assert_eq!(state.screen_name, "Living Room");
     assert_eq!(state.media_file_id, cast.media_file_id);
     assert!(state.is_paused);
     // Paused, so it stays there
@@ -401,7 +401,7 @@ async fn lets_a_tv_come_back_after_the_server_restarts(db: PgPool) {
     let state = next_state(&mut before).await;
 
     // A new server knows no TV
-    cast.context.connected_tvs = ConnectedTvs::default();
+    cast.context.connected_screens = ConnectedScreens::default();
     let mut after = cast.open(&ticket).await.unwrap();
 
     assert_eq!(next_state(&mut after).await, state);

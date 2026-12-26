@@ -4,7 +4,12 @@ import {
   type QueryClient,
   QueryObserver,
 } from '@tanstack/react-query';
-import {client, type MediaFileToPlay, type PlaybackSession, type TvPlayback} from '@watchclub/api';
+import {
+  client,
+  type MediaFileToPlay,
+  type PlaybackSession,
+  type ScreenPlayback,
+} from '@watchclub/api';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {
   playbackSessionQuery,
@@ -22,10 +27,10 @@ const TO_PLAY: MediaFileToPlay = {
   media_file_id: 'file',
   start_from: 'last_position',
 };
-const ON_THIS_PLAYER: PlaybackSession = {screen_id: 'this-player', tv: null};
-const ON_ANOTHER_PLAYER: PlaybackSession = {screen_id: 'another-player', tv: null};
-const PLAYING_ON_TV: TvPlayback = {
-  tv_name: 'Living Room',
+const ON_THIS_PLAYER: PlaybackSession = {screen_id: 'this-player', tv: null, player: null};
+const ON_ANOTHER_PLAYER: PlaybackSession = {screen_id: 'another-player', tv: null, player: null};
+const PLAYING_ON_TV: ScreenPlayback = {
+  screen_name: 'Living Room',
   content: {id: 'content', content_type: 'movie', external_id: '9000003', title: 'The Paper Comet'},
   media: [{id: 'media', title: null, group_number: null, number_in_group: null}],
   media_file_id: 'file',
@@ -41,7 +46,7 @@ const PLAYING_ON_TV: TvPlayback = {
   qualities: [],
   quality: null,
 };
-const ON_TV: PlaybackSession = {screen_id: 'tv', tv: PLAYING_ON_TV};
+const ON_TV: PlaybackSession = {screen_id: 'tv', tv: PLAYING_ON_TV, player: null};
 // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
 
 let queryClient: QueryClient;
@@ -70,7 +75,7 @@ describe('tvPlaybackQuery', () => {
     };
     const observer = observe();
     await vi.waitUntil(() => observer.getCurrentResult().isSuccess);
-    expect(observer.getCurrentResult().data?.tv_name).toBe('Living Room');
+    expect(observer.getCurrentResult().data?.screen_name).toBe('Living Room');
     observe();
     expect(fetch).toHaveBeenCalledOnce();
 

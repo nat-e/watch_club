@@ -4,19 +4,15 @@
 //! Its messages are JSON objects, whose `kind` says what they are. The server sends `TvMessage`, and
 //! the TV `TvReport`.
 
-use std::{pin::pin, time::Duration};
+use std::pin::pin;
 
 use axum::{
-    extract::{
-        State, WebSocketUpgrade,
-        ws::{Message, WebSocket},
-    },
+    extract::{State, WebSocketUpgrade, ws::WebSocket},
     response::Response,
     routing::any,
 };
-use futures_util::{Sink, SinkExt as _, Stream, StreamExt as _, stream};
+use futures_util::{SinkExt as _, StreamExt as _};
 use serde::{Deserialize, Serialize};
-use tokio::time::{self, Instant};
 use tracing::Level;
 use utoipa::{OpenApi, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
@@ -27,20 +23,13 @@ use crate::{
         accounts::{preferences::Locale, sessions::SessionId},
         playback::StreamTarget,
         playback_sessions::{
-            OpenTvError, TvConnection, TvPlayback, TvReport, TvSignal, TvState, TvTicket,
+            OpenTvError, ScreenPlayback, TvConnection, TvReport, TvSignal, TvState, TvTicket,
         },
     },
     observability,
-    routes::{Query, playback::stream_url},
+    routes::{Query, playback::stream_url, screen_socket},
     utils::encryption::EncryptionKey,
 };
-
-/// How often the server sends a ping, which the TV answers
-const PING_EVERY: Duration = Duration::from_secs(15);
-
-/// How long the server hears nothing from a TV before it counts as gone. Twice the time between two
-/// pings, so one lost ping doesn't disconnect it
-const SILENCE_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub(super) fn routes() -> OpenApiRouter<AppContext> {
     // The OpenAPI document can't describe a socket, only what goes through it
@@ -85,7 +74,7 @@ async fn run_tv(context: AppContext, ticket: Option<TvTicket>, mut socket: WebSo
         Ok(tv) => exchange_messages(tv, &encryption_key, &mut socket).await,
         Err(OpenTvError::Refused) => {
             // Without it, the TV asks again, and hears it then
-            let _ = send(&mut socket, &TvMessage::Stop).await;
+            let _ = screen_socket::send(&mut socket, &TvMessage::Stop).await;
             Ok(())
         }
         Err(OpenTvError::Internal(error)) => Err(error),
@@ -111,8 +100,8 @@ async fn exchange_messages(
     socket: &mut WebSocket,
 ) -> anyhow::Result<()> {
     let (mut to_tv, from_tv) = socket.split();
-    let mut reports = pin!(read_reports(from_tv));
-    let mut pings = time::interval_at(Instant::now() + PING_EVERY, PING_EVERY);
+    let mut reports = pin!(screen_socket::read_reports(from_tv));
+    let mut pings = screen_socket::ping_interval();
 
     loop {
         let message = tokio::select! {
@@ -142,47 +131,11 @@ async fn exchange_messages(
         };
 
         let is_last = matches!(message, TvMessage::Stop);
-        let has_left = send(&mut to_tv, &message).await.is_err();
+        let has_left = screen_socket::send(&mut to_tv, &message).await.is_err();
         if is_last || has_left {
             return Ok(());
         }
     }
-}
-
-/// Returns the TV's reports, until it leaves or falls silent.
-fn read_reports<E>(
-    frames: impl Stream<Item = Result<Message, E>> + Unpin,
-) -> impl Stream<Item = TvReport> {
-    stream::unfold(frames, async |mut frames| {
-        loop {
-            let frame = time::timeout(SILENCE_TIMEOUT, frames.next())
-                .await
-                .ok()??
-                .ok()?;
-            let Message::Text(text) = frame else {
-                continue;
-            };
-
-            match serde_json::from_str(&text) {
-                Ok(report) => return Some((report, frames)),
-                Err(error) => tracing::event!(
-                    name: "playback_sessions.tv.report_unreadable",
-                    Level::WARN,
-                    exception.message = %error,
-                    "a TV sent something other than a report",
-                ),
-            }
-        }
-    })
-}
-
-/// Sends the message to the TV, unless it left.
-async fn send(
-    to_tv: &mut (impl Sink<Message, Error = axum::Error> + Unpin),
-    message: &TvMessage,
-) -> Result<(), axum::Error> {
-    let json = serde_json::to_string(message).expect("a message is JSON");
-    to_tv.send(Message::Text(json.into())).await
 }
 
 /// What the server tells a TV.
@@ -197,7 +150,7 @@ enum TvMessage {
         stream_url: String,
         /// The language its titles are in, which the TV names the Parts without a name in
         locale: Locale,
-        playback: Box<TvPlayback>,
+        playback: Box<ScreenPlayback>,
     },
     Play,
     Pause,
@@ -229,30 +182,5 @@ impl TvMessage {
             locale,
             playback: Box::new(playback),
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::convert::Infallible;
-
-    use futures_util::future;
-
-    use super::*;
-
-    #[tokio::test(start_paused = true)]
-    async fn counts_a_tv_silent_for_30_seconds_as_gone() {
-        let started_at = Instant::now();
-        // It answers a ping after 15 seconds, then nothing more, though its socket stays open
-        let pong = stream::once(async {
-            time::sleep(Duration::from_secs(15)).await;
-            Ok::<_, Infallible>(Message::Text(r#"{"kind":"pong"}"#.into()))
-        });
-        let frames = Box::pin(pong.chain(stream::once(future::pending())));
-        let mut reports = pin!(read_reports(frames));
-
-        assert_eq!(reports.next().await, Some(TvReport::Pong));
-        assert_eq!(reports.next().await, None);
-        assert_eq!(started_at.elapsed(), Duration::from_secs(45));
     }
 }
