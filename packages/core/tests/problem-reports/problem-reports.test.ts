@@ -53,7 +53,7 @@ const REPORT: ProblemReport = {
 
 describe('reportedPlaybackOnScreen', () => {
   const pick = () => undefined;
-  const Quality: RemoteChoices = {
+  const offeredQuality: RemoteChoices = {
     options: [{id: '720p', label: '720p'}],
     selectedId: '720p',
     pick,
