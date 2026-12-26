@@ -69,7 +69,7 @@ Any device of the User shows what the TV plays, and controls it. Play, pause and
 
 The TV reports its position every 10 seconds, paused or not. Each report that changes something reaches the User's devices, which move the position on by themselves in between. The server checks at each report that the device that cast is still signed in, and stops the TV once it isn't. It also pings the TV every 15 seconds, and counts it as gone after 30 seconds of silence.
 
-At the end of a Media File, the TV says so every 10 seconds until the server answers, in case the connection is lost. The server saves it as played to its end, then plays the next one, which [Playback](playback.md) names. The session ends when there's none.
+At the end of a Media File, the TV says so every 10 seconds until the server answers, in case the connection is lost. The server saves it as played to its end, then plays the next one, which [Playback](playback.md) names, from its beginning. An item picked in Up next starts at its beginning too. The session ends when there's none.
 
 ```mermaid
 sequenceDiagram
@@ -93,7 +93,7 @@ sequenceDiagram
   TV->>Server: the Media File ended
   Server->>Database: saves the Watch Progress, then finds what plays next
   alt a Media File follows
-    Server->>Database: saves it, with its tracks in the same languages
+    Server->>Database: saves it, at its beginning, with its tracks in the same languages
     Server-->>TV: state: the next Media File
   else nothing follows, or the next Episode is missing
     Server->>Database: ends the session

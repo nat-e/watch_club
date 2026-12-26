@@ -55,6 +55,71 @@ test('Resume plays an Episode from where the User stopped, and saves how far the
   await expect.poll(episode.watchedPercent, {timeout: 60_000}).toBeGreaterThan(27);
 });
 
+test('Next starts an Episode over, and a reload then resumes it', async ({
+  signedIn: _,
+  browser,
+  openContent,
+  platform,
+  playVersion,
+  screen,
+}) => {
+  // Halfway through its video
+  const nextEpisode = await stopInEpisode(
+    TV_SHOW_TMDB_ID,
+    /* episodeNumber= */ 6,
+    /* seconds= */ 120,
+  );
+  await openContent({title: 'BBS: The Documentary', contentType: 'TV show', year: 2005});
+  await screen.getByRole('button', 'Episodes').tap();
+  const firstEpisode = screen.getByRole('button', platform === 'web' ? 'Play episode 5' : /S01E05/);
+  await screen.scrollUntilVisible(firstEpisode);
+  await firstEpisode.tap();
+  await playVersion();
+
+  await screen.getByRole('button', 'Play S01E06').tap();
+  // Once the Player saves its position, which would be past the half if it resumed
+  await expect.poll(nextEpisode.watchedPercent, {timeout: 60_000}).toBeLessThan(25);
+
+  // The mobile app's Player has no address to reload
+  if (browser === undefined) {
+    return;
+  }
+  await browser.evaluate(() => {
+    const video = document.querySelector('video');
+    if (video !== null) {
+      video.currentTime = 120;
+    }
+    return null;
+  });
+  await expect.poll(nextEpisode.watchedPercent, {timeout: 60_000}).toBeGreaterThan(40);
+  const percentBeforeReload = await nextEpisode.watchedPercent();
+  await browser.reload();
+  // It would save about 4% if it started over
+  await expect
+    .poll(nextEpisode.watchedPercent, {timeout: 60_000})
+    .toBeGreaterThan((percentBeforeReload ?? 0) + 4);
+});
+
+test('Previous starts over the Episode that the User just resumed', async ({
+  signedIn: _,
+  button,
+  openContent,
+  playVersion,
+  screen,
+}) => {
+  // Halfway through its 4 minutes
+  const episode = await stopInEpisode(TV_SHOW_TMDB_ID, /* episodeNumber= */ 5, /* seconds= */ 120);
+  await openContent({title: 'BBS: The Documentary', contentType: 'TV show', year: 2005});
+  await button('Resume S01E05').tap();
+  await playVersion();
+
+  await screen.getByRole('button', 'Play S01E06').tap();
+  await screen.getByRole('button', 'Play S01E05').tap();
+
+  // Once the Player saves its position, which would be past the half if it resumed
+  await expect.poll(episode.watchedPercent, {timeout: 60_000}).toBeLessThan(25);
+});
+
 test('Home shows what to continue as another device plays it, until the User hides it', async ({
   signedIn: _,
   button,

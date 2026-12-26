@@ -690,12 +690,17 @@ pub async fn recommend_content(
     .unwrap()
 }
 
-/// Plays the Media File in the Player with this ID, as the signed-in User of `browser`.
+/// Plays the Media File in the Player with this ID, as the signed-in User of `browser` who presses
+/// Play.
 pub async fn play(
     browser: &mut Client,
     screen_id: &str,
     media_file_id: impl Serialize,
 ) -> Response {
-    let body = json!({ "screen_id": screen_id, "media_file_id": media_file_id });
+    let body = json!({
+        "screen_id": screen_id,
+        "media_file_id": media_file_id,
+        "start_from": "last_position",
+    });
     browser.put("/api/me/playback-session", body).await
 }
