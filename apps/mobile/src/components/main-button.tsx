@@ -27,6 +27,9 @@ export function MainButton({
   onPress?: () => void;
 }) {
   const background = String(useCSSVariable('--color-background'));
+  const primaryForeground = String(useCSSVariable('--color-primary-foreground'));
+  // iOS would write in white on the pink. Disabled, the platform's own faded color
+  const color = onPress === undefined ? undefined : primaryForeground;
   return (
     <Host matchContents={{vertical: true}} style={{width: '100%', maxWidth: 384}}>
       <Button
@@ -51,8 +54,8 @@ export function MainButton({
           spacing={8}
           modifiers={[frame({maxWidth: Number.POSITIVE_INFINITY})]}
         >
-          <Icon name={symbol} size={SYMBOL_SIZE} />
-          <Text textStyle={{fontSize: 16, fontWeight: '600'}}>{label}</Text>
+          <Icon name={symbol} size={SYMBOL_SIZE} color={color} />
+          <Text textStyle={{color, fontSize: 16, fontWeight: '600'}}>{label}</Text>
         </Row>
       </Button>
     </Host>
