@@ -9,7 +9,7 @@ use sqlx_otel::QueryAnnotateExt;
 use utoipa::ToSchema;
 
 use super::users::{CurrentUser, UserId, UserRow};
-use crate::AppContext;
+use crate::{AppContext, domain::playback_sessions};
 
 /// A User's personal choices that shape their WatchClub experience.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -22,6 +22,8 @@ pub struct UserPreferences {
     pub subtitle_language: Option<TrackLanguage>,
     /// The audio languages in which the User watches videos without subtitles
     pub languages_without_subtitles: BTreeSet<TrackLanguage>,
+    /// Whether the User wants the SDH Text Track of each language that has one
+    pub prefers_sdh: bool,
 }
 
 impl UserPreferences {
@@ -37,6 +39,7 @@ impl UserPreferences {
             audio_language: AudioLanguage::Original,
             subtitle_language: Some(language),
             languages_without_subtitles: BTreeSet::from([language]),
+            prefers_sdh: false,
         }
     }
 }
@@ -127,7 +130,8 @@ impl AudioLanguage {
     }
 }
 
-/// Saves the User's preferences, and returns the current User with the new preferences.
+/// Saves the User's preferences, and returns the current User with the new preferences. The TV they
+/// are on follows them.
 #[tracing::instrument(skip_all, fields(user.id = %user_id))]
 pub async fn save(
     context: &AppContext,
@@ -135,27 +139,46 @@ pub async fn save(
     preferences: &UserPreferences,
 ) -> anyhow::Result<CurrentUser> {
     let db = &context.db;
-    let row = sqlx::query_as!(
-        UserRow,
+    let row = sqlx::query!(
         r#"
         UPDATE users
         SET locale = $2,
             audio_language = $3,
             subtitle_language = $4,
-            languages_without_subtitles = $5
+            languages_without_subtitles = $5,
+            prefers_sdh = $6
         WHERE id = $1
-        RETURNING id, username, profile_picture_id, locale, audio_language, subtitle_language,
-            languages_without_subtitles, is_instance_administrator
+        RETURNING id, username, profile_picture_id, new.locale, audio_language, subtitle_language,
+            languages_without_subtitles, new.prefers_sdh, is_instance_administrator,
+            old.locale <> new.locale OR old.prefers_sdh <> new.prefers_sdh
+                AS "has_changed_text_track_choices!"
         "#,
         user_id as UserId,
         preferences.locale as Locale,
         preferences.audio_language as AudioLanguage,
         preferences.subtitle_language as Option<TrackLanguage>,
         preferences.languages_without_subtitles.iter().bind_iter() as _,
+        preferences.prefers_sdh,
     )
     .with_operation("UPDATE", "users")
     .fetch_one(db)
     .await
     .context("failed to save the User's preferences")?;
-    Ok(row.into())
+
+    // The other preferences only matter when a Media File starts
+    if row.has_changed_text_track_choices {
+        playback_sessions::announce_preferences_changed(context, user_id);
+    }
+
+    Ok(CurrentUser::from(UserRow {
+        id: row.id,
+        username: row.username,
+        profile_picture_id: row.profile_picture_id,
+        locale: row.locale,
+        audio_language: row.audio_language,
+        subtitle_language: row.subtitle_language,
+        languages_without_subtitles: row.languages_without_subtitles,
+        prefers_sdh: row.prefers_sdh,
+        is_instance_administrator: row.is_instance_administrator,
+    }))
 }

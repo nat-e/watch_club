@@ -90,6 +90,11 @@ pub(super) async fn describe(
         return Ok(None);
     };
 
+    // Prefer SDH may have changed since this Text Track was saved
+    let text_track_id = playing
+        .tracks
+        .text_track_id
+        .and_then(|track_id| choices.text_track_choice(track_id));
     let quality = playing.quality.filter(|name| choices.has_quality(name));
     Ok(Some(TvPlayback {
         tv_name: tv.tv_name,
@@ -104,7 +109,7 @@ pub(super) async fn describe(
         audio_tracks: choices.audio_tracks,
         audio_track_id: playing.tracks.audio_track_id,
         text_tracks: choices.text_tracks,
-        text_track_id: playing.tracks.text_track_id,
+        text_track_id,
         qualities: choices.qualities,
         quality,
     }))

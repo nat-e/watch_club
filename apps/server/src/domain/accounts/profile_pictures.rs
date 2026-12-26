@@ -225,7 +225,7 @@ async fn replace_picture_id(
         SET profile_picture_id = $2
         WHERE id = $1
         RETURNING id, username, new.profile_picture_id, locale, audio_language, subtitle_language,
-            languages_without_subtitles, is_instance_administrator,
+            languages_without_subtitles, prefers_sdh, is_instance_administrator,
             old.profile_picture_id AS "last_picture_id?: ProfilePictureId"
         "#,
         user_id as UserId,
@@ -244,6 +244,7 @@ async fn replace_picture_id(
         audio_language: row.audio_language,
         subtitle_language: row.subtitle_language,
         languages_without_subtitles: row.languages_without_subtitles,
+        prefers_sdh: row.prefers_sdh,
         is_instance_administrator: row.is_instance_administrator,
     });
     Ok((current_user, row.last_picture_id))

@@ -58,8 +58,9 @@ pub struct TvTicket {
 /// Returns the ticket that lets a TV of this name go on with what the Player shows. The Player keeps
 /// the User's Playback Session until the TV connects, so a cast that fails changes nothing.
 ///
-/// The User's Preferred Audio Track replaces one that the TV isn't offered. Subtitles or a Quality it
-/// isn't offered are left out.
+/// The User's Preferred Audio Track replaces one that the TV isn't offered, and the Text Track Choice
+/// in the same language a Text Track shown before the User changed Prefer SDH. Other subtitles or a
+/// Quality it isn't offered are left out.
 #[tracing::instrument(skip_all, fields(media_file.id = %shown.media_file_id))]
 pub async fn prepare_cast(
     context: &AppContext,
@@ -97,7 +98,7 @@ pub async fn prepare_cast(
                 .or(choices.preferred_tracks.audio_track_id),
             text_track_id: shown
                 .text_track_id
-                .filter(|&track_id| choices.has_text_track(track_id)),
+                .and_then(|track_id| choices.text_track_choice(track_id)),
         },
         None => choices.preferred_tracks,
     };

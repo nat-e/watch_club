@@ -190,9 +190,9 @@ async fn insert_user(db: &Pool, username: &str, is_instance_administrator: bool)
         r#"
         INSERT INTO users (
             username, password_hash, locale, audio_language, subtitle_language,
-            languages_without_subtitles, is_instance_administrator
+            languages_without_subtitles, prefers_sdh, is_instance_administrator
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         RETURNING id
         "#,
         username,
@@ -201,6 +201,7 @@ async fn insert_user(db: &Pool, username: &str, is_instance_administrator: bool)
         preferences.audio_language as AudioLanguage,
         preferences.subtitle_language as Option<TrackLanguage>,
         preferences.languages_without_subtitles.iter().bind_iter() as _,
+        preferences.prefers_sdh,
         is_instance_administrator,
     )
     .fetch_one(db)

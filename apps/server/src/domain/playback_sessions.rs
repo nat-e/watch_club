@@ -179,6 +179,12 @@ pub async fn get_playback_session(
     Ok(Some(PlaybackSession { screen_id, tv }))
 }
 
+/// Has the User's TV and Remote, if any, follow their new Locale and Prefer SDH, which change the names
+/// and the Text Track Choices they show. Call it once the change is committed.
+pub fn announce_preferences_changed(context: &AppContext, user_id: UserId) {
+    announce_change(context, user_id);
+}
+
 /// Tells the User's apps, and the TV they're connected with, if any, that their Playback Session
 /// changed. Each reads it again. Call it once the change is committed.
 fn announce_change(context: &AppContext, user_id: UserId) {

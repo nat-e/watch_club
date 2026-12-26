@@ -18059,7 +18059,7 @@
         "oneOf": [
           {
             "type": "object",
-            "description": "What to play: first when the TV connects, then each time it changes. The TV loads it again\nfor another `media_file_id`, or another `quality`, then from where it is. Otherwise, it only\nswitches to its tracks",
+            "description": "What to play: first when the TV connects, then each time it changes. The TV loads it again\nfor another `media_file_id`, or, from where it is, for another `quality` or when the IDs in\n`text_tracks` or their order change. Otherwise, it only switches to its tracks",
             "required": [
               "stream_url",
               "locale",
@@ -18660,7 +18660,8 @@
           "locale",
           "audio_language",
           "subtitle_language",
-          "languages_without_subtitles"
+          "languages_without_subtitles",
+          "prefers_sdh"
         ],
         "properties": {
           "audio_language": {
@@ -18678,6 +18679,10 @@
           "locale": {
             "$ref": "#/components/schemas/Locale",
             "description": "The User's language and country for WatchClub's interface"
+          },
+          "prefers_sdh": {
+            "type": "boolean",
+            "description": "Whether the User wants the SDH Text Track of each language that has one"
           },
           "subtitle_language": {
             "oneOf": [

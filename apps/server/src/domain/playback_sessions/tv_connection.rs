@@ -85,7 +85,7 @@ pub struct TvConnection {
     context: AppContext,
     /// The sign-in of the device that cast, which the TV acts for
     session_id: SessionId,
-    /// The User who cast, as of the last report
+    /// The User who cast, as of the last report or the last read of what plays
     user: CurrentUser,
     screen_id: ScreenId,
     connection_id: ConnectionId,
@@ -139,9 +139,15 @@ impl TvConnection {
     }
 
     /// Returns what the TV plays now, or None when it has nothing more to play: the User's Playback
-    /// Session ended, or plays on another Screen.
-    pub async fn read_playback(&self) -> anyhow::Result<Option<TvPlayback>> {
+    /// Session ended, or plays on another Screen, or the device that cast signed out.
+    pub async fn read_playback(&mut self) -> anyhow::Result<Option<TvPlayback>> {
         let db = &self.context.db;
+        // Their Locale and Prefer SDH may be what changed
+        let Some(user) = sessions::get_current_user_by_id(db, &self.session_id).await? else {
+            return Ok(None);
+        };
+        self.user = user;
+
         match store::read_session(db, self.user.id).await? {
             Some(SavedSession::Tv(tv)) if tv.screen_id == self.screen_id => {
                 tv_playback::describe(db, &self.user, tv).await

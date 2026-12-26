@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        INSERT INTO users (\n            username, password_hash, locale, audio_language, subtitle_language,\n            languages_without_subtitles, is_instance_administrator\n        )\n        VALUES ($1, $2, $3, $4, $5, $6, $7)\n        RETURNING id, username, profile_picture_id, locale, audio_language, subtitle_language,\n            languages_without_subtitles, is_instance_administrator\n        ",
+  "query": "\n        UPDATE users\n        SET locale = $2,\n            audio_language = $3,\n            subtitle_language = $4,\n            languages_without_subtitles = $5,\n            prefers_sdh = $6\n        WHERE id = $1\n        RETURNING id, username, profile_picture_id, new.locale, audio_language, subtitle_language,\n            languages_without_subtitles, new.prefers_sdh, is_instance_administrator,\n            old.locale <> new.locale OR old.prefers_sdh <> new.prefers_sdh\n                AS \"has_changed_text_track_choices!\"\n        ",
   "describe": {
     "columns": [
       {
@@ -92,6 +92,17 @@
       },
       {
         "ordinal": 7,
+        "name": "prefers_sdh",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "prefers_sdh"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "is_instance_administrator",
         "type_info": "Bool",
         "origin": {
@@ -100,12 +111,17 @@
             "name": "is_instance_administrator"
           }
         }
+      },
+      {
+        "ordinal": 9,
+        "name": "has_changed_text_track_choices!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
-        "Text",
-        "Text",
+        "Uuid",
         {
           "Custom": {
             "name": "locale",
@@ -131,8 +147,10 @@
       false,
       true,
       false,
-      false
+      false,
+      false,
+      null
     ]
   },
-  "hash": "7dfead00ef95181f4fdf1bcccb13d4e5077167025bb54cfca4fd0b22208313fe"
+  "hash": "461f2d701cc4fb22c0e5d44b7ae8feabc290d403e0b8b1a7f267054dbc187749"
 }

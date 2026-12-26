@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT text_track_id AS \"text_track_id: TrackId\"\n            FROM playback_sessions\n            WHERE user_id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "text_track_id: TrackId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "playback_sessions",
+            "name": "text_track_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "753cb5e2a3b16e07dd6029b833ba6beab493edb8bd1018a02441e8ce30090b70"
+}

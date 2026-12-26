@@ -188,8 +188,8 @@ async fn send(
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum TvMessage {
     /// What to play: first when the TV connects, then each time it changes. The TV loads it again
-    /// for another `media_file_id`, or another `quality`, then from where it is. Otherwise, it only
-    /// switches to its tracks
+    /// for another `media_file_id`, or, from where it is, for another `quality` or when the IDs in
+    /// `text_tracks` or their order change. Otherwise, it only switches to its tracks
     State {
         /// Its master playlist, with a token that changes in each message
         stream_url: String,

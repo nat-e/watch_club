@@ -11,6 +11,7 @@ use watch_club::{
     db::Pool,
     domain::{
         accounts::{
+            preferences::{self, UserPreferences},
             sessions::{self, SessionToken},
             users::{CurrentUser, UserId},
         },
@@ -24,7 +25,9 @@ use watch_club::{
 };
 use watch_club_test_macros::database_test;
 
-use super::{create_movie, current_screen, next_playback, next_state, screen};
+use super::{
+    add_text_track, create_movie, current_screen, next_playback, next_state, screen, track_names,
+};
 use crate::support::{self, LAPTOP, PASSWORD, PHONE};
 
 /// A User who watches a Movie on their phone, 60 seconds in, and casts it.
@@ -191,6 +194,37 @@ async fn starts_on_the_preferred_tracks_when_the_player_doesnt_know_its_own(db: 
     assert_eq!(state.audio_track_id, Some(choices.audio_tracks[0].id));
     assert_eq!(state.text_track_id, None);
     assert_eq!(state.quality, None);
+}
+
+#[database_test]
+async fn starts_on_the_sdh_track_when_the_player_still_shows_the_regular_one(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let mut cast = Cast::new(&db).await;
+    add_text_track(&db, cast.media_file_id, "subrip", "en", true).await;
+    let choices = cast.choices().await;
+    let shown = PlayerSnapshot {
+        tracks: Some(PlayingTracks {
+            audio_track_id: Some(choices.audio_tracks[0].id),
+            text_track_id: Some(choices.text_tracks[0].id),
+        }),
+        ..cast.snapshot()
+    };
+    let preferences = UserPreferences {
+        prefers_sdh: true,
+        ..cast.user.preferences.clone()
+    };
+    cast.user = preferences::save(&cast.context, cast.user.id, &preferences)
+        .await
+        .unwrap();
+
+    let ticket = cast.prepare(shown).await.unwrap();
+    let mut tv = cast.open(&ticket).await.unwrap();
+    let state = next_state(&mut tv).await;
+
+    assert_eq!(
+        track_names(&state),
+        (Some("English"), Some("English (SDH)"))
+    );
 }
 
 #[database_test]

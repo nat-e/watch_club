@@ -15,7 +15,7 @@ use watch_club::{
     domain::{
         accounts::users::CurrentUser,
         contents::{ContentType, MediaId, MediaType},
-        library::media_files::MediaFileId,
+        library::{media_files::MediaFileId, tracks::TrackId},
         playback::GetPlaybackError,
         playback_sessions::{
             self, PlayerReportError, ScreenId, TvConnection, TvPlayback, TvSignal,
@@ -40,6 +40,50 @@ async fn create_movie(db: &Pool) -> (MediaId, MediaFileId) {
     let media_file_id = support::create_media_file(db, source_id, "Example.mkv").await;
     support::hold_part(db, media_file_id, media_id, 1).await;
     (media_id, media_file_id)
+}
+
+/// Adds a Text Track to the Media File, after those that `create_tracks` gave it, and returns its ID.
+async fn add_text_track(
+    db: &Pool,
+    media_file_id: MediaFileId,
+    codec: &str,
+    language: &str,
+    is_sdh: bool,
+) -> TrackId {
+    sqlx::query_scalar!(
+        r#"
+        INSERT INTO text_tracks (
+            media_file_id, stream_index, codec, language, is_default, is_forced, is_sdh
+        )
+        SELECT $1, max(stream_index) + 1, $2, $3, false, false, $4
+        FROM text_tracks
+        WHERE media_file_id = $1
+        RETURNING id AS "id: TrackId"
+        "#,
+        media_file_id as MediaFileId,
+        codec,
+        language,
+        is_sdh,
+    )
+    .fetch_one(db)
+    .await
+    .unwrap()
+}
+
+/// Returns the names of the audio and the subtitles that play.
+fn track_names(playback: &TvPlayback) -> (Option<&str>, Option<&str>) {
+    let audio = playback
+        .audio_tracks
+        .iter()
+        .find(|track| Some(track.id) == playback.audio_track_id);
+    let text = playback
+        .text_tracks
+        .iter()
+        .find(|track| Some(track.id) == playback.text_track_id);
+    (
+        audio.map(|track| track.name.as_str()),
+        text.map(|track| track.name.as_str()),
+    )
 }
 
 /// Returns the Screen that the User's Playback Session plays on, or None without a session.

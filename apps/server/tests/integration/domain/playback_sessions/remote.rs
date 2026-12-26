@@ -1,7 +1,7 @@
 //! What a TV plays once it's connected: what the Remote and Play have it do, and what follows its
 //! reports. Every video plays for 2 hours.
 
-use std::time::Duration;
+use std::{collections::BTreeSet, time::Duration};
 
 use futures_util::{FutureExt as _, StreamExt as _};
 use sqlx::PgPool;
@@ -12,11 +12,12 @@ use watch_club::{
     db::Pool,
     domain::{
         accounts::{
+            preferences::{self, AudioLanguage, Locale, UserPreferences},
             sessions::{self, SessionToken},
-            users::{self, CurrentUser},
+            users::{self, CurrentUser, UserId},
         },
         contents::{ContentId, ContentType, MediaId, MediaType},
-        library::media_files::MediaFileId,
+        library::{media_files::MediaFileId, tracks::TrackId},
         playback_sessions::{
             self, ControlTvError, PlayedOn, PlayerSnapshot, RemoteCommand, TvConnection,
             TvPlayback, TvReport, TvSignal,
@@ -26,7 +27,10 @@ use watch_club::{
 };
 use watch_club_test_macros::database_test;
 
-use super::{create_movie, current_screen, next_playback, next_state, resume_second, screen};
+use super::{
+    add_text_track, create_movie, current_screen, next_playback, next_state, resume_second, screen,
+    track_names,
+};
 use crate::support::{self, LAPTOP, PASSWORD, PHONE};
 
 /// A User whose TV plays the first Episode of a TV Show.
@@ -133,6 +137,35 @@ impl OnTv {
             .unwrap();
     }
 
+    /// Saves these preferences, which the User's next requests then have.
+    async fn save_preferences(&mut self, preferences: UserPreferences) {
+        self.user = preferences::save(&self.context, self.user.id, &preferences)
+            .await
+            .unwrap();
+    }
+
+    async fn set_prefers_sdh(&mut self, prefers_sdh: bool) {
+        let preferences = UserPreferences {
+            prefers_sdh,
+            ..self.user.preferences.clone()
+        };
+        self.save_preferences(preferences).await;
+    }
+
+    async fn saved_text_track(&self) -> Option<TrackId> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT text_track_id AS "text_track_id: TrackId"
+            FROM playback_sessions
+            WHERE user_id = $1
+            "#,
+            self.user.id as UserId,
+        )
+        .fetch_one(&self.context.db)
+        .await
+        .unwrap()
+    }
+
     /// Returns what the Remote shows, or None when the User isn't on a TV.
     async fn shown_on_remote(&self) -> Option<TvPlayback> {
         playback_sessions::get_playback_session(&self.context, &self.user)
@@ -148,22 +181,6 @@ impl OnTv {
             .get(&media_id)
             .is_some_and(|progress| progress.is_watched)
     }
-}
-
-/// Returns the names of the audio and the subtitles that play.
-fn track_names(playback: &TvPlayback) -> (Option<&str>, Option<&str>) {
-    let audio = playback
-        .audio_tracks
-        .iter()
-        .find(|track| Some(track.id) == playback.audio_track_id);
-    let text = playback
-        .text_tracks
-        .iter()
-        .find(|track| Some(track.id) == playback.text_track_id);
-    (
-        audio.map(|track| track.name.as_str()),
-        text.map(|track| track.name.as_str()),
-    )
 }
 
 #[database_test]
@@ -333,6 +350,103 @@ async fn keeps_the_languages_in_a_tv_show_but_not_in_another_content(db: PgPool)
     assert_eq!(track_names(&second), (Some("French"), Some("English")));
     assert_eq!(track_names(&third), (Some("French"), None));
     assert_eq!(track_names(&another_content), (Some("English"), None));
+}
+
+#[database_test]
+async fn follows_prefer_sdh_as_soon_as_it_changes(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let mut on_tv = OnTv::new(&db).await;
+    add_text_track(&db, on_tv.media_files[0], "subrip", "en", true).await;
+    let english = on_tv.shown_on_remote().await.unwrap().text_tracks[0].id;
+    let mut changes = Box::pin(on_tv.context.changes.subscribe(&on_tv.user));
+
+    for (picked, while_on, while_off) in [
+        (Some(english), Some("English (SDH)"), Some("English")),
+        (None, None, None),
+    ] {
+        on_tv
+            .control(RemoteCommand::PickSubtitles { track_id: picked })
+            .await
+            .unwrap();
+        next_state(&mut on_tv.tv).await;
+        while changes.next().now_or_never().is_some() {}
+
+        for (prefers_sdh, subtitles) in [(true, while_on), (false, while_off)] {
+            on_tv.set_prefers_sdh(prefers_sdh).await;
+
+            assert_eq!(
+                changes.next().now_or_never(),
+                Some(Some(Change::PlaybackSession))
+            );
+            let state = next_state(&mut on_tv.tv).await;
+            assert_eq!(track_names(&state), (Some("English"), subtitles));
+            let shown = on_tv.shown_on_remote().await.unwrap();
+            assert_eq!(shown.text_tracks, state.text_tracks);
+            assert_eq!(shown.text_track_id, state.text_track_id);
+        }
+    }
+}
+
+#[database_test]
+async fn follows_the_locale_but_not_the_languages_that_videos_start_with(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let mut on_tv = OnTv::new(&db).await;
+    let mut changes = Box::pin(on_tv.context.changes.subscribe(&on_tv.user));
+
+    let other_languages = UserPreferences {
+        audio_language: AudioLanguage::Fr,
+        subtitle_language: None,
+        languages_without_subtitles: BTreeSet::new(),
+        ..on_tv.user.preferences.clone()
+    };
+    on_tv.save_preferences(other_languages.clone()).await;
+
+    assert_eq!(on_tv.tv.next_signal().now_or_never(), None);
+    assert_eq!(changes.next().now_or_never(), None);
+
+    let in_french = UserPreferences {
+        locale: Locale::FrFr,
+        ..other_languages
+    };
+    on_tv.save_preferences(in_french).await;
+
+    let state = next_state(&mut on_tv.tv).await;
+    assert_eq!(track_names(&state), (Some("Anglais"), None));
+    assert_eq!(on_tv.tv.locale(), Locale::FrFr);
+}
+
+#[database_test]
+async fn picks_the_choice_in_place_of_a_text_track_it_replaced(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let mut on_tv = OnTv::new(&db).await;
+    let media_file_id = on_tv.media_files[0];
+    let sdh = add_text_track(&db, media_file_id, "subrip", "en", true).await;
+    let pictures = add_text_track(&db, media_file_id, "hdmv_pgs_subtitle", "en", false).await;
+    let spanish = add_text_track(&db, media_file_id, "subrip", "es", false).await;
+    let regular = on_tv.shown_on_remote().await.unwrap().text_tracks[0].id;
+    on_tv.set_prefers_sdh(true).await;
+
+    // From a Remote that still shows the old choices
+    on_tv
+        .control(RemoteCommand::PickSubtitles {
+            track_id: Some(regular),
+        })
+        .await
+        .unwrap();
+    assert_eq!(on_tv.saved_text_track().await, Some(sdh));
+
+    for no_choice in [pictures, spanish] {
+        let refused = on_tv
+            .control(RemoteCommand::PickSubtitles {
+                track_id: Some(no_choice),
+            })
+            .await;
+        assert!(
+            matches!(refused, Err(ControlTvError::NotAvailable)),
+            "{refused:?}"
+        );
+    }
+    assert_eq!(on_tv.saved_text_track().await, Some(sdh));
 }
 
 #[database_test]
