@@ -197,18 +197,31 @@ export function useRecommendSummary(): (recipients: readonly api.UserSummary[]) 
   };
 }
 
-/**
- * Returns who recommended a Content to the User, as its poster says it, with every recommender:
- * "Recommended by lea and vinz". Null without any.
- */
-export function useRecommendersLabel(recommenders: readonly api.UserSummary[]): string | null {
+/** The most recommenders a poster shows, which leaves room for the watch badge on a phone */
+const MAX_POSTER_RECOMMENDERS = 3;
+
+/** The Users who recommended a Content to the User, as its poster shows them. */
+export interface PosterRecommenders {
+  /** The first ones, for their avatars */
+  users: readonly api.UserSummary[];
+  /** "Recommended by lea and vinz", which names every one */
+  label: string;
+}
+
+/** Returns the recommenders that a Content's poster shows, or null when it has none. */
+export function usePosterRecommenders(
+  recommenders: readonly api.UserSummary[],
+): PosterRecommenders | null {
   const {t} = useTranslation('core');
   const formatList = useFormatList();
   if (recommenders.length === 0) {
     return null;
   }
   const names = formatList(recommenders.map(recommender => recommender.username));
-  return t($ => $.core.conversations.recommendedBy, {name: names});
+  return {
+    users: recommenders.slice(0, MAX_POSTER_RECOMMENDERS),
+    label: t($ => $.core.conversations.recommendedBy, {name: names}),
+  };
 }
 
 /**

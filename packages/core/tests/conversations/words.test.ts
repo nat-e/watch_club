@@ -4,7 +4,7 @@ import {
   correspondentOf,
   isGroup,
   recipientsOf,
-  useRecommendersLabel,
+  usePosterRecommenders,
 } from '../../src/conversations/words';
 import {createI18n} from '../../src/l10n';
 
@@ -89,7 +89,7 @@ describe('isGroup', () => {
   });
 });
 
-describe('useRecommendersLabel', () => {
+describe('usePosterRecommenders', () => {
   it.each([
     {
       locale: 'en-US',
@@ -112,12 +112,17 @@ describe('useRecommendersLabel', () => {
   ] as const)('names every recommender in $locale', ({locale, one, two, four}) => {
     i18n = createI18n(locale);
 
-    expect(useRecommendersLabel([LEA])).toBe(one);
-    expect(useRecommendersLabel([LEA, VINZ])).toBe(two);
-    expect(useRecommendersLabel([LEA, VINZ, ADA, REMY])).toBe(four);
+    expect(usePosterRecommenders([LEA])?.label).toBe(one);
+    expect(usePosterRecommenders([LEA, VINZ])?.label).toBe(two);
+    expect(usePosterRecommenders([LEA, VINZ, ADA, REMY])?.label).toBe(four);
   });
 
   it('is null without recommenders', () => {
-    expect(useRecommendersLabel([])).toBeNull();
+    expect(usePosterRecommenders([])).toBeNull();
+  });
+
+  it('shows the first three recommenders', () => {
+    expect(usePosterRecommenders([LEA, VINZ])?.users).toEqual([LEA, VINZ]);
+    expect(usePosterRecommenders([LEA, VINZ, ADA, REMY])?.users).toEqual([LEA, VINZ, ADA]);
   });
 });

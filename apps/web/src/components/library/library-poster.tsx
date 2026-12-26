@@ -1,5 +1,6 @@
 import type {LibraryContent} from '@watchclub/api';
 import {posterDetails} from '@watchclub/core/contents/content';
+import {usePosterRecommenders} from '@watchclub/core/conversations/words';
 import {useWatchBadge} from '@watchclub/core/watch-progress/watch-progress';
 import {useTranslation} from 'react-i18next';
 import {PosterCard} from '@/components/contents/poster-card';
@@ -13,13 +14,14 @@ import {PlayOrRequestButton} from '@/components/requests/play-or-request-button'
 export function LibraryPoster({content, width}: {content: LibraryContent; width: number}) {
   const {i18n} = useTranslation('core');
   const watchBadge = useWatchBadge(content);
+  const recommenders = usePosterRecommenders(content.recommenders);
   return (
     <PosterCard
       content={content}
       width={width}
       details={posterDetails(content, i18n.language)}
       watchBadge={watchBadge}
-      recommenders={content.recommenders}
+      recommenders={recommenders}
       actionButton={<PlayOrRequestButton content={content} size="poster" />}
     />
   );

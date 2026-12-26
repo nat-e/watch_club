@@ -1,7 +1,7 @@
 import {Link} from '@tanstack/react-router';
-import type {ExternalContentId, Image, UserSummary} from '@watchclub/api';
+import type {ExternalContentId, Image} from '@watchclub/api';
 import type {PosterDetails} from '@watchclub/core/contents/content';
-import {useRecommendersLabel} from '@watchclub/core/conversations/words';
+import type {PosterRecommenders} from '@watchclub/core/conversations/words';
 import type {WatchBadge} from '@watchclub/core/watch-progress/watch-progress';
 import {cn} from 'cn';
 import {StarIcon} from 'lucide-react';
@@ -12,9 +12,6 @@ import {contentLink} from '@/components/contents/content-page';
 import {Poster} from '@/components/contents/poster';
 import {WatchBadgeIcon} from '@/components/contents/watch-badge-icon';
 import {Badge} from '@/components/ui/badge';
-
-/** The most recommenders whose avatars show, which leaves room for the badges on a phone */
-const MAX_RECOMMENDER_AVATARS = 3;
 
 /** A Content as a poster card shows it. */
 interface PosterCardContent extends ExternalContentId {
@@ -70,8 +67,8 @@ function useTapToReveal(): TapToReveal {
  * A Content's poster that opens its page, as the Phoenix app's poster card: its title shows on
  * hover or focus, over a shade, with its `details` when given: its rating, original language and
  * year, and its `actionButton`, such as its Play or Request button. A new one is ringed, with a New
- * badge, and one the User watched or is watching has its `watchBadge`. One that `recommenders`
- * recommended to the User has the avatars of the first ones. `width` is the widest it shows, in
+ * badge, and one the User watched or is watching has its `watchBadge`. One that friends
+ * recommended to the User has the avatars of its `recommenders`. `width` is the widest it shows, in
  * pixels, for the browser to download the smallest sharp size; its parent sets its width.
  *
  * On a screen that can't hover, the first tap on a card with an action shows them, and the next
@@ -83,7 +80,7 @@ export function PosterCard({
   details,
   actionButton,
   watchBadge = null,
-  recommenders = [],
+  recommenders = null,
   isNew = false,
 }: {
   content: PosterCardContent;
@@ -91,16 +88,15 @@ export function PosterCard({
   details?: PosterDetails;
   actionButton?: ReactNode;
   watchBadge?: WatchBadge | null;
-  recommenders?: readonly UserSummary[];
+  recommenders?: PosterRecommenders | null;
   isNew?: boolean;
 }) {
   const {t} = useTranslation('core');
-  const recommendersLabel = useRecommendersLabel(recommenders);
   const recommendersId = useId();
   const newBadgeId = useId();
   const watchBadgeId = useId();
   const descriptionIds = [
-    recommendersLabel === null ? null : recommendersId,
+    recommenders ? recommendersId : null,
     isNew ? newBadgeId : null,
     watchBadge ? watchBadgeId : null,
   ].filter(id => id !== null);
@@ -116,18 +112,15 @@ export function PosterCard({
           isNew && 'ring-2 ring-highlight ring-offset-2 ring-offset-background',
         )}
       />
-      {recommendersLabel !== null && (
+      {recommenders && (
         <span
           id={recommendersId}
           role="img"
           aria-hidden="true"
-          aria-label={recommendersLabel}
+          aria-label={recommenders.label}
           className="absolute top-related left-related flex"
         >
-          <UserAvatars
-            users={recommenders.slice(0, MAX_RECOMMENDER_AVATARS)}
-            ring="ring-background"
-          />
+          <UserAvatars users={recommenders.users} ring="ring-background" />
         </span>
       )}
       <span className="absolute top-related right-related flex flex-col items-end gap-tight">
