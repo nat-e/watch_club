@@ -24,9 +24,11 @@ use utoipa_axum::router::OpenApiRouter;
 use crate::{
     AppContext, auth,
     domain::{
-        accounts::preferences::Locale,
+        accounts::{preferences::Locale, sessions::SessionId},
         playback::StreamTarget,
-        playback_sessions::{OpenTvError, TvConnection, TvPlayback, TvReport, TvSignal, TvTicket},
+        playback_sessions::{
+            OpenTvError, TvConnection, TvPlayback, TvReport, TvSignal, TvState, TvTicket,
+        },
     },
     observability,
     routes::{Query, playback::stream_url},
@@ -123,9 +125,9 @@ async fn exchange_messages(
             }
             signal = tv.next_signal() => match signal {
                 Some(TvSignal::SessionChanged) => {
-                    let playback = tv.read_playback().await?;
-                    playback.map_or(TvMessage::Stop, |playback| {
-                        TvMessage::state(playback, encryption_key, &tv)
+                    let state = tv.read_playback().await?;
+                    state.map_or(TvMessage::Stop, |state| {
+                        TvMessage::state(state, encryption_key, tv.session_id())
                     })
                 }
                 Some(TvSignal::Play) => TvMessage::Play,
@@ -213,17 +215,18 @@ enum TvMessage {
 impl TvMessage {
     /// Returns what the TV plays, with its URL, whose token is of the sign-in that cast, and with the
     /// User's Locale.
-    fn state(playback: TvPlayback, encryption_key: &EncryptionKey, tv: &TvConnection) -> Self {
+    fn state(state: TvState, encryption_key: &EncryptionKey, session_id: SessionId) -> Self {
+        let TvState { locale, playback } = state;
         Self::State {
             stream_url: stream_url(
                 encryption_key,
-                tv.session_id(),
+                session_id,
                 playback.media_file_id,
                 StreamTarget::Tv {
                     quality_name: playback.quality.as_deref(),
                 },
             ),
-            locale: tv.locale(),
+            locale,
             playback: Box::new(playback),
         }
     }

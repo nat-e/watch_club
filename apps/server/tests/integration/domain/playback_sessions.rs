@@ -58,7 +58,7 @@ async fn add_text_track(
         SELECT $1, max(stream_index) + 1, $2, $3, false, false, $4
         FROM text_tracks
         WHERE media_file_id = $1
-        RETURNING id AS "id: TrackId"
+        RETURNING id
         "#,
         media_file_id as MediaFileId,
         codec,
@@ -97,7 +97,8 @@ async fn current_screen(context: &AppContext, user: &CurrentUser) -> Option<Scre
 /// Waits for the session to change, and returns what the TV then plays, or None when it stops.
 async fn next_playback(tv: &mut TvConnection) -> Option<TvPlayback> {
     assert_eq!(tv.next_signal().await, Some(TvSignal::SessionChanged));
-    tv.read_playback().await.unwrap()
+    let state = tv.read_playback().await.unwrap();
+    state.map(|state| state.playback)
 }
 
 /// Waits for the session to change, and returns what the TV then plays.

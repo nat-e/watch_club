@@ -119,7 +119,7 @@ impl OnTv {
             .unwrap()
     }
 
-    async fn report_position(&mut self, media_file_id: MediaFileId, seconds: f64, is_paused: bool) {
+    async fn report_position(&self, media_file_id: MediaFileId, seconds: f64, is_paused: bool) {
         self.tv
             .handle_report(TvReport::Position {
                 media_file_id,
@@ -130,7 +130,7 @@ impl OnTv {
             .unwrap();
     }
 
-    async fn report_end(&mut self, media_file_id: MediaFileId) {
+    async fn report_end(&self, media_file_id: MediaFileId) {
         self.tv
             .handle_report(TvReport::Ended { media_file_id })
             .await
@@ -155,7 +155,7 @@ impl OnTv {
     async fn saved_text_track(&self) -> Option<TrackId> {
         sqlx::query_scalar!(
             r#"
-            SELECT text_track_id AS "text_track_id: TrackId"
+            SELECT text_track_id
             FROM playback_sessions
             WHERE user_id = $1
             "#,
@@ -210,7 +210,7 @@ async fn hands_play_pause_and_seek_to_the_tv_of_the_user_only(db: PgPool) {
 #[database_test]
 async fn shows_and_saves_what_the_tv_reports(db: PgPool) {
     let db = watch_club::db::instrument(db);
-    let mut on_tv = OnTv::new(&db).await;
+    let on_tv = OnTv::new(&db).await;
     let (episode, media_file) = (on_tv.episodes[0], on_tv.media_files[0]);
     let mut changes = Box::pin(on_tv.context.changes.subscribe(&on_tv.user));
 
@@ -410,9 +410,10 @@ async fn follows_the_locale_but_not_the_languages_that_videos_start_with(db: PgP
     };
     on_tv.save_preferences(in_french).await;
 
-    let state = next_state(&mut on_tv.tv).await;
-    assert_eq!(track_names(&state), (Some("Anglais"), None));
-    assert_eq!(on_tv.tv.locale(), Locale::FrFr);
+    assert_eq!(on_tv.tv.next_signal().await, Some(TvSignal::SessionChanged));
+    let state = on_tv.tv.read_playback().await.unwrap().unwrap();
+    assert_eq!(track_names(&state.playback), (Some("Anglais"), None));
+    assert_eq!(state.locale, Locale::FrFr);
 }
 
 #[database_test]
