@@ -9,7 +9,7 @@ import {WORKTREE} from './worktree.ts';
 export const ADMIN = {username: 'admin', password: 'passw0rd'};
 
 /** A language of WatchClub's interface, as the API names it. */
-type Locale = 'en-US' | 'fr-FR';
+type Locale = 'en-US' | 'fr-FR' | 'pl-PL';
 
 /** Sets the Instance Administrator's language. */
 export async function setAdminLocale(locale: Locale): Promise<void> {
