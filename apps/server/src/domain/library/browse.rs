@@ -11,12 +11,12 @@ use serde::{Deserialize, Serialize};
 use sqlx_otel::QueryAnnotateExt;
 use utoipa::ToSchema;
 
+use super::{LibraryContent, LibraryContentRow};
 use crate::{
     db::Pool,
     domain::{
         accounts::{preferences::Locale, users::UserId},
         contents::{ContentId, ContentType, Genre},
-        library::{LibraryContent, LibraryContentRow},
     },
 };
 
