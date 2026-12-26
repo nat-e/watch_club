@@ -1,6 +1,8 @@
 //! The tracks and Qualities that a TV offers of a Media File, and the tracks the server starts it
 //! with. A Player reads both in its master playlist, while the server chooses for a TV.
 
+use std::collections::HashMap;
+
 use serde::Serialize;
 use utoipa::ToSchema;
 
@@ -29,6 +31,8 @@ pub struct StreamChoices {
     pub preferred_tracks: PlayingTracks,
     /// The best first
     pub qualities: Vec<QualityChoice>,
+    /// The Text Track Choice that shows in place of each Text Track, itself included
+    text_track_choice_by_track: HashMap<TrackId, TrackId>,
 }
 
 /// A track that the User can pick.
@@ -62,9 +66,11 @@ impl StreamChoices {
         self.audio_tracks.iter().any(|track| track.id == track_id)
     }
 
-    /// Returns whether the Media File has this Text Track Choice.
-    pub fn has_text_track(&self, track_id: TrackId) -> bool {
-        self.text_tracks.iter().any(|track| track.id == track_id)
+    /// Returns the Text Track Choice that shows in place of this Text Track, or None without one:
+    /// itself when it's one, else the one in the same language, such as the SDH Text Track for a User
+    /// who now has Prefer SDH.
+    pub fn text_track_choice(&self, track_id: TrackId) -> Option<TrackId> {
+        self.text_track_choice_by_track.get(&track_id).copied()
     }
 
     /// Returns whether TVs are offered a Quality of this name.
@@ -109,6 +115,7 @@ pub async fn get_stream_choices(
                 height: quality.height,
             })
             .collect(),
+        text_track_choice_by_track: tracks::text_track_choice_by_track(&video, preferences),
     }))
 }
 

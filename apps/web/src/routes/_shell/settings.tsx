@@ -15,6 +15,7 @@ import {LOCALES, useLocaleNames} from '@watchclub/core/l10n';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
 import {ProfilePictureSection} from '@/components/accounts/profile-picture-section';
+import {CheckboxField} from '@/components/forms/checkbox-field';
 import {useAppForm} from '@/components/forms/form';
 import {MultiSelectField} from '@/components/forms/multi-select-field';
 import {SelectField} from '@/components/forms/select-field';
@@ -100,6 +101,7 @@ function AudioAndSubtitlesSection() {
     defaultValues: {
       audio_language: user.preferences.audio_language,
       subtitle_language: user.preferences.subtitle_language,
+      prefers_sdh: user.preferences.prefers_sdh,
       languages_without_subtitles: user.preferences.languages_without_subtitles,
     },
     // biome-ignore-end lint/style/useNamingConvention: the API's fields
@@ -136,6 +138,16 @@ function AudioAndSubtitlesSection() {
               <SelectField
                 label={t($ => $.core.settings.subtitles)}
                 options={options.subtitles}
+                value={field.value}
+                onChange={field.handleChange}
+              />
+            )}
+          </form.Field>
+          <form.Field name="prefers_sdh">
+            {field => (
+              <CheckboxField
+                label={t($ => $.core.settings.preferSdh)}
+                description={t($ => $.core.settings.preferSdhDescription)}
                 value={field.value}
                 onChange={field.handleChange}
               />

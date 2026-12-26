@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        UPDATE users\n        SET locale = $2,\n            audio_language = $3,\n            subtitle_language = $4,\n            languages_without_subtitles = $5\n        WHERE id = $1\n        RETURNING id, username, profile_picture_id, locale, audio_language, subtitle_language,\n            languages_without_subtitles, is_instance_administrator\n        ",
+  "query": "\n        UPDATE users\n        SET locale = $2,\n            audio_language = $3,\n            subtitle_language = $4,\n            languages_without_subtitles = $5,\n            prefers_sdh = $6\n        WHERE id = $1\n        RETURNING id, username, profile_picture_id, locale, audio_language, subtitle_language,\n            languages_without_subtitles, prefers_sdh, is_instance_administrator,\n            old.locale AS previous_locale,\n            old.audio_language AS previous_audio_language,\n            old.subtitle_language AS previous_subtitle_language,\n            old.languages_without_subtitles AS previous_languages_without_subtitles,\n            old.prefers_sdh AS previous_prefers_sdh\n        ",
   "describe": {
     "columns": [
       {
@@ -92,12 +92,88 @@
       },
       {
         "ordinal": 7,
+        "name": "prefers_sdh",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "prefers_sdh"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "is_instance_administrator",
         "type_info": "Bool",
         "origin": {
           "Table": {
             "table": "users",
             "name": "is_instance_administrator"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "previous_locale",
+        "type_info": {
+          "Custom": {
+            "name": "locale",
+            "kind": {
+              "Enum": [
+                "en-US",
+                "fr-FR"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "locale"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "previous_audio_language",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "audio_language"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "previous_subtitle_language",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "subtitle_language"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "previous_languages_without_subtitles",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "languages_without_subtitles"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "previous_prefers_sdh",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "prefers_sdh"
           }
         }
       }
@@ -118,7 +194,8 @@
         },
         "Text",
         "Text",
-        "TextArray"
+        "TextArray",
+        "Bool"
       ]
     },
     "nullable": [
@@ -129,8 +206,14 @@
       false,
       true,
       false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
       false
     ]
   },
-  "hash": "e9053d48d3e150064e738690227c208da09dbee021724153964c8cc9b561fa71"
+  "hash": "dd39af44f857955c1ee01c112f10f3047716b353774a3b9a8bd31015e75fe268"
 }

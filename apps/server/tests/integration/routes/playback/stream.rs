@@ -620,6 +620,54 @@ async fn cuts_a_text_track_into_two_minute_segments(db: PgPool) {
 }
 
 #[database_test]
+async fn streams_the_sdh_track_or_the_regular_one_as_each_user_prefers(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let users = [
+        (support::create_user(&db, "ada").await, true),
+        (support::create_user(&db, "grace").await, false),
+    ];
+    let media_file_id = save_video(&db, videos::with_subtitles(), 30).await;
+    let regular = save_text_track(&db, media_file_id, 2, "subrip", "en").await;
+    let sdh = save_text_track(&db, media_file_id, 3, "subrip", "en").await;
+    sqlx::query!(
+        "UPDATE text_tracks SET is_sdh = true WHERE media_file_id = $1 AND stream_index = 3",
+        media_file_id as MediaFileId,
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    for (user, prefers_sdh) in users {
+        let mut browser = Client::new(&db).await;
+        browser.sign_in(&user).await;
+        let mut preferences = browser.get("/api/me").await.body["preferences"].clone();
+        preferences["prefers_sdh"] = prefers_sdh.into();
+        browser.put("/api/me/preferences", preferences).await;
+        let stream_url = stream_url(&mut browser, media_file_id).await;
+        let (stream, token) = stream_url.rsplit_once("/main.m3u8?token=").unwrap();
+        let (offered, left_out) = if prefers_sdh {
+            (&sdh, &regular)
+        } else {
+            (&regular, &sdh)
+        };
+
+        let master = browser.get(&stream_url).await;
+        let playlist = browser
+            .get(&format!("{stream}/subtitles/{offered}.m3u8?token={token}"))
+            .await;
+        let segment = browser
+            .get(&format!("{stream}/subtitles/{offered}/0.vtt?token={token}"))
+            .await;
+
+        let master = master.body.as_str().unwrap();
+        assert!(master.contains(offered.as_str()), "{master}");
+        assert!(!master.contains(left_out.as_str()), "{master}");
+        assert_eq!(playlist.status, StatusCode::OK, "{playlist:?}");
+        assert_eq!(segment.status, StatusCode::OK, "{segment:?}");
+    }
+}
+
+#[database_test]
 async fn never_streams_a_text_track_that_is_no_choice(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;

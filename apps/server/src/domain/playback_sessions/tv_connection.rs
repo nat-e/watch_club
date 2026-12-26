@@ -67,6 +67,14 @@ pub enum TvReport {
     Pong,
 }
 
+/// What a TV plays, and the language to tell it in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TvState {
+    /// The Locale of the User who cast
+    pub locale: Locale,
+    pub playback: TvPlayback,
+}
+
 /// The reason a TV can't connect.
 #[derive(Debug, thiserror::Error)]
 pub enum OpenTvError {
@@ -85,8 +93,8 @@ pub struct TvConnection {
     context: AppContext,
     /// The sign-in of the device that cast, which the TV acts for
     session_id: SessionId,
-    /// The User who cast, as of the last report
-    user: CurrentUser,
+    /// The User who cast
+    user_id: UserId,
     screen_id: ScreenId,
     connection_id: ConnectionId,
     signals: UnboundedReceiver<TvSignal>,
@@ -110,24 +118,19 @@ impl TvConnection {
         let connection = Self {
             context,
             session_id: ticket.session_id,
-            user,
+            user_id: user.id,
             screen_id: ticket.tv_screen_id,
             connection_id,
             signals,
         };
         observability::cast_stepped(step);
-        announce_change(&connection.context, connection.user.id);
+        announce_change(&connection.context, connection.user_id);
         Ok(connection)
     }
 
     /// Returns the sign-in the TV acts for, which its streams need a token of.
     pub const fn session_id(&self) -> SessionId {
         self.session_id
-    }
-
-    /// Returns the language of what it tells the TV: the Locale of the User who cast.
-    pub const fn locale(&self) -> Locale {
-        self.user.preferences.locale
     }
 
     /// Waits for what the TV has to do: first `SessionChanged`, at once. Returns None once a newer
@@ -139,31 +142,39 @@ impl TvConnection {
     }
 
     /// Returns what the TV plays now, or None when it has nothing more to play: the User's Playback
-    /// Session ended, or plays on another Screen.
-    pub async fn read_playback(&self) -> anyhow::Result<Option<TvPlayback>> {
+    /// Session ended, or plays on another Screen, or the device that cast signed out.
+    pub async fn read_playback(&self) -> anyhow::Result<Option<TvState>> {
         let db = &self.context.db;
-        match store::read_session(db, self.user.id).await? {
+        // Their Locale and Prefer SDH may be what changed
+        let Some(user) = sessions::get_current_user_by_id(db, &self.session_id).await? else {
+            return Ok(None);
+        };
+
+        let playback = match store::read_session(db, user.id).await? {
             Some(SavedSession::Tv(tv)) if tv.screen_id == self.screen_id => {
-                tv_playback::describe(db, &self.user, tv).await
+                tv_playback::describe(db, &user, tv).await?
             }
-            _ => Ok(None),
-        }
+            _ => None,
+        };
+        Ok(playback.map(|playback| TvState {
+            locale: user.preferences.locale,
+            playback,
+        }))
     }
 
     /// Follows what the TV reports. One about a Media File that no longer plays changes nothing.
     ///
     /// Once the device that cast signed out, any report ends the User's Playback Session.
     #[tracing::instrument(skip_all)]
-    pub async fn handle_report(&mut self, report: TvReport) -> anyhow::Result<()> {
+    pub async fn handle_report(&self, report: TvReport) -> anyhow::Result<()> {
         let db = &self.context.db;
         let Some(user) = sessions::get_current_user_by_id(db, &self.session_id).await? else {
-            store::end_session(db, self.user.id, self.screen_id, None).await?;
+            store::end_session(db, self.user_id, self.screen_id, None).await?;
             // Also when the session was already gone, as with a deleted User: the TV hears nothing of
             // that by itself
-            announce_change(&self.context, self.user.id);
+            announce_change(&self.context, self.user_id);
             return Ok(());
         };
-        self.user = user;
 
         match report {
             TvReport::Position {
@@ -175,7 +186,7 @@ impl TvConnection {
                 let position = Duration::try_from_secs_f64(position_seconds.max(0.0))?;
                 self.save_position(media_file_id, position, is_paused).await
             }
-            TvReport::Ended { media_file_id } => self.play_next(media_file_id).await,
+            TvReport::Ended { media_file_id } => self.play_next(&user, media_file_id).await,
             TvReport::Error {
                 code,
                 reason,
@@ -198,7 +209,7 @@ impl TvConnection {
     ) -> anyhow::Result<()> {
         let changes = store::save_report(
             &self.context.db,
-            self.user.id,
+            self.user_id,
             self.screen_id,
             media_file_id,
             position,
@@ -215,15 +226,18 @@ impl TvConnection {
         if changes.has_moved || changes.has_paused_or_resumed {
             self.context
                 .changes
-                .publish(Change::PlaybackSession, Audience::User(self.user.id));
+                .publish(Change::PlaybackSession, Audience::User(self.user_id));
         }
         Ok(())
     }
 
     /// Plays what follows the Media File that ended, or ends the User's Playback Session.
-    async fn play_next(&self, ended_media_file_id: MediaFileId) -> anyhow::Result<()> {
+    async fn play_next(
+        &self,
+        user: &CurrentUser,
+        ended_media_file_id: MediaFileId,
+    ) -> anyhow::Result<()> {
         let db = &self.context.db;
-        let user = &self.user;
         let tv = read_connected_tv(&self.context, user.id).await?;
         let Some(tv) = tv.filter(|tv| {
             tv.screen_id == self.screen_id && tv.playing.media_file_id == ended_media_file_id
@@ -270,7 +284,7 @@ impl TvConnection {
         position: Duration,
     ) -> anyhow::Result<()> {
         let saved =
-            playback::record_position(&self.context, self.user.id, media_file_id, position).await;
+            playback::record_position(&self.context, self.user_id, media_file_id, position).await;
         match saved {
             Ok(()) | Err(playback::RecordPositionError::NotFound) => Ok(()),
             Err(playback::RecordPositionError::Internal(error)) => Err(error),
@@ -285,10 +299,10 @@ impl Drop for TvConnection {
         let has_left = self
             .context
             .connected_tvs
-            .disconnect(self.user.id, self.connection_id);
+            .disconnect(self.user_id, self.connection_id);
         if has_left {
             observability::cast_stepped(CastStep::Left);
-            announce_change(&self.context, self.user.id);
+            announce_change(&self.context, self.user_id);
         }
     }
 }

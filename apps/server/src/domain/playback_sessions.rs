@@ -34,7 +34,7 @@ pub use self::{
     casting::{PlayerSnapshot, TvTicket, prepare_cast},
     connected_tvs::{ConnectedTvs, TvSignal},
     remote::{ControlTvError, RemoteCommand, UpNextItem, control_tv, list_up_next},
-    tv_connection::{OpenTvError, TvConnection, TvReport},
+    tv_connection::{OpenTvError, TvConnection, TvReport, TvState},
     tv_playback::TvPlayback,
 };
 use self::{store::SavedSession, tv_playback::StartOutcome};
@@ -42,7 +42,10 @@ use crate::{
     AppContext,
     changes::{Audience, Change},
     domain::{
-        accounts::users::{CurrentUser, UserId},
+        accounts::{
+            preferences::UserPreferences,
+            users::{CurrentUser, UserId},
+        },
         library::media_files::MediaFileId,
         playback::{self, GetPlaybackError, Playback, StartFrom},
     },
@@ -184,6 +187,21 @@ pub async fn get_playback_session(
         ),
     };
     Ok(Some(PlaybackSession { screen_id, tv }))
+}
+
+/// Has the User's TV and Remote, if any, follow their new preferences. Call it once the change is
+/// committed.
+pub fn announce_preferences_changed(
+    context: &AppContext,
+    user_id: UserId,
+    previous: &UserPreferences,
+    current: &UserPreferences,
+) {
+    // They change the names and the Text Track Choices of what plays. The other preferences only
+    // matter when a Media File starts
+    if previous.locale != current.locale || previous.prefers_sdh != current.prefers_sdh {
+        announce_change(context, user_id);
+    }
 }
 
 /// Tells the User's apps, and the TV they're connected with, if any, that their Playback Session

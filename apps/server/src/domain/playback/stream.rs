@@ -1,5 +1,5 @@
 //! One stream of a Media File: a Quality of its video, one of its Audio Tracks, or one of its Text
-//! Track Choices. It knows where it's cut, and the runs that make and read its cached files.
+//! Tracks. It knows where it's cut, and the runs that make and read its cached files.
 //!
 //! Every viewer of the Media File shares its streams, whatever their language: a segment is made
 //! once, by the first player that asks for it.
@@ -72,11 +72,8 @@ impl PlayingStream {
                 )
             }
             StreamId::Subtitles { track } => {
-                let choices = tracks::text_track_choices(
-                    &video.text_tracks,
-                    video.original_language.as_deref(),
-                );
-                let text = choices.into_iter().find(|text| text.id == track)?;
+                // Whichever the User's Text Track Choices are, as every viewer shares the stream
+                let text = tracks::find_streamable_text_track(video, track)?;
                 (
                     text.path.clone(),
                     text.track.stream_index,

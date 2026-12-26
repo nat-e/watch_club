@@ -488,6 +488,8 @@ export default {
     passwordUpdated: 'Ton mot de passe a été mis à jour',
     preferences: 'Préférences',
     preferencesDescription: 'Choisis la langue utilisée dans {{name}}.',
+    preferSdh: 'Préférer les sous-titres pour sourds et malentendants (SME)',
+    preferSdhDescription: 'Ils décrivent aussi les sons et indiquent qui parle.',
     save: 'Enregistrer',
     security: 'Sécurité',
     securityDescription:
