@@ -4618,7 +4618,7 @@
         ]
       },
       "put": {
-        "summary": "Plays the Media File on the TV the signed-in User is on, else in this Player, which becomes the\nScreen of their Playback Session: their other Player stops. The answer says which Screen plays it,\nwhere the User stopped in it, and the Media Files before and after it, with its texts in the\nUser's Locale.",
+        "summary": "Plays the Media File on the TV the signed-in User is on, else in this Player, which becomes the\nScreen of their Playback Session: their other Player stops. The answer says which Screen plays it,\nwhere it starts, and the Media Files before and after it, with its texts in the User's Locale.",
         "description": "Call it when the User plays something, never to load the same thing again, as it would take the\nPlayback Session back from the Screen they moved to.",
         "operationId": "play",
         "requestBody": {
@@ -15241,6 +15241,38 @@
         ],
         "description": "The failures of a request to mark a Content as watched or not."
       },
+      "Marker": {
+        "type": "object",
+        "description": "A part of a video that WatchClub found, such as its Intro.",
+        "required": [
+          "kind",
+          "start_seconds",
+          "end_seconds"
+        ],
+        "properties": {
+          "end_seconds": {
+            "type": "number",
+            "format": "double",
+            "description": "The first second after it"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MarkerKind"
+          },
+          "start_seconds": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "MarkerKind": {
+        "type": "string",
+        "description": "The kind of a Marker.",
+        "enum": [
+          "intro",
+          "recap",
+          "credits"
+        ]
+      },
       "MatchMediaFileRequestError": {
         "oneOf": [
           {
@@ -15608,7 +15640,8 @@
         "description": "The Media File to play, and the Player that asks.",
         "required": [
           "screen_id",
-          "media_file_id"
+          "media_file_id",
+          "start_from"
         ],
         "properties": {
           "media_file_id": {
@@ -15617,6 +15650,10 @@
           "screen_id": {
             "$ref": "#/components/schemas/ScreenId",
             "description": "The Player's own ID, a UUID it makes up when it opens and keeps until it closes"
+          },
+          "start_from": {
+            "$ref": "#/components/schemas/StartFrom",
+            "description": "`beginning` when the Player moves to it from another Media File, else `last_position`"
           }
         }
       },
@@ -16110,12 +16147,20 @@
           "media",
           "parts",
           "start_seconds",
+          "markers",
           "previous",
           "next"
         ],
         "properties": {
           "content": {
             "$ref": "#/components/schemas/PlaybackContent"
+          },
+          "markers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Marker"
+            },
+            "description": "The parts of its video that WatchClub found, by start, then by end: at most one of each kind"
           },
           "media": {
             "type": "array",
@@ -16159,7 +16204,7 @@
           "start_seconds": {
             "type": "number",
             "format": "double",
-            "description": "Where the User stopped in it, else 0"
+            "description": "Where it starts: 0 from the beginning, else where the User stopped in it, if they did"
           },
           "stream_url": {
             "type": "string",
@@ -17180,7 +17225,7 @@
           },
           {
             "type": "object",
-            "description": "Plays an item of Up next",
+            "description": "Plays an item of Up next, from its beginning",
             "required": [
               "media_file_id",
               "kind"
@@ -18265,6 +18310,14 @@
         "format": "uuid",
         "description": "The unique ID of a Source."
       },
+      "StartFrom": {
+        "type": "string",
+        "description": "Where a Media File starts when a Player plays it.",
+        "enum": [
+          "last_position",
+          "beginning"
+        ]
+      },
       "TestSavedSourceServarrConnectionRequestError": {
         "oneOf": [
           {
@@ -18417,7 +18470,7 @@
         "oneOf": [
           {
             "type": "object",
-            "description": "What to play: first when the TV connects, then each time it changes. The TV loads it again\nfor another `media_file_id`, or another `quality`, then from where it is. Otherwise, it only\nswitches to its tracks",
+            "description": "What to play: first when the TV connects, then each time it changes. The TV loads it again\nfor another `media_file_id`, or, from where it is, for another `quality` or when the IDs in\n`text_tracks` or their order change. Otherwise, it only switches to its tracks",
             "required": [
               "stream_url",
               "locale",
@@ -19018,7 +19071,8 @@
           "locale",
           "audio_language",
           "subtitle_language",
-          "languages_without_subtitles"
+          "languages_without_subtitles",
+          "prefers_sdh"
         ],
         "properties": {
           "audio_language": {
@@ -19036,6 +19090,10 @@
           "locale": {
             "$ref": "#/components/schemas/Locale",
             "description": "The User's language and country for WatchClub's interface"
+          },
+          "prefers_sdh": {
+            "type": "boolean",
+            "description": "Whether the User wants the SDH Text Track of each language that has one"
           },
           "subtitle_language": {
             "oneOf": [

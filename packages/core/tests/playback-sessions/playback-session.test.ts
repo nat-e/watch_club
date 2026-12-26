@@ -4,7 +4,7 @@ import {
   type QueryClient,
   QueryObserver,
 } from '@tanstack/react-query';
-import {client, type PlaybackSession, type TvPlayback} from '@watchclub/api';
+import {client, type MediaFileToPlay, type PlaybackSession, type TvPlayback} from '@watchclub/api';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {
   playbackSessionQuery,
@@ -17,6 +17,11 @@ import {createQueryClient} from '../../src/query-client';
 client.setConfig({baseUrl: 'https://watchclub.example.com'});
 
 // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+const TO_PLAY: MediaFileToPlay = {
+  screen_id: 'this-player',
+  media_file_id: 'file',
+  start_from: 'last_position',
+};
 const ON_THIS_PLAYER: PlaybackSession = {screen_id: 'this-player', tv: null};
 const ON_ANOTHER_PLAYER: PlaybackSession = {screen_id: 'another-player', tv: null};
 const PLAYING_ON_TV: TvPlayback = {
@@ -103,8 +108,7 @@ function playInThisPlayer() {
   const session = new QueryObserver(queryClient, playbackSessionQuery);
   session.subscribe(() => undefined);
   const play = new MutationObserver(queryClient, playMediaFileMutation);
-  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-  const played = play.mutate({body: {screen_id: 'this-player', media_file_id: 'file'}});
+  const played = play.mutate({body: TO_PLAY});
   return {played, readSession: () => session.getCurrentResult().data};
 }
 
@@ -180,8 +184,7 @@ describe('playMediaFileMutation', () => {
     onlineManager.setOnline(false);
 
     const play = new MutationObserver(queryClient, playMediaFileMutation);
-    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-    const played = play.mutate({body: {screen_id: 'this-player', media_file_id: 'file'}});
+    const played = play.mutate({body: TO_PLAY});
 
     await expect(played).rejects.toThrow();
     expect(fetch).toHaveBeenCalledOnce();

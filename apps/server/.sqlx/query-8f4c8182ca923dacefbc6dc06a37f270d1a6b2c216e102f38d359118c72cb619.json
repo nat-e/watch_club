@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT u.id, u.username, u.profile_picture_id, u.locale, u.audio_language,\n            u.subtitle_language, u.languages_without_subtitles, u.is_instance_administrator\n        FROM sessions s\n        JOIN users u ON u.id = s.user_id\n        WHERE s.token_hash = $1 AND s.expires_at > now()\n        ",
+  "query": "\n        INSERT INTO users (\n            username, password_hash, locale, audio_language, subtitle_language,\n            languages_without_subtitles, prefers_sdh, is_instance_administrator\n        )\n        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)\n        RETURNING id, username, profile_picture_id, locale, audio_language, subtitle_language,\n            languages_without_subtitles, prefers_sdh, is_instance_administrator\n        ",
   "describe": {
     "columns": [
       {
@@ -92,6 +92,17 @@
       },
       {
         "ordinal": 7,
+        "name": "prefers_sdh",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "prefers_sdh"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "is_instance_administrator",
         "type_info": "Bool",
         "origin": {
@@ -104,7 +115,24 @@
     ],
     "parameters": {
       "Left": [
-        "Bytea"
+        "Text",
+        "Text",
+        {
+          "Custom": {
+            "name": "locale",
+            "kind": {
+              "Enum": [
+                "en-US",
+                "fr-FR"
+              ]
+            }
+          }
+        },
+        "Text",
+        "Text",
+        "TextArray",
+        "Bool",
+        "Bool"
       ]
     },
     "nullable": [
@@ -115,8 +143,9 @@
       false,
       true,
       false,
+      false,
       false
     ]
   },
-  "hash": "3f574391aebdb62d8e1fe2e02b6a798cbac04ac09be6bc288c595f9e8dabd4b7"
+  "hash": "8f4c8182ca923dacefbc6dc06a37f270d1a6b2c216e102f38d359118c72cb619"
 }

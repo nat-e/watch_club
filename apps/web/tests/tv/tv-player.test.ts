@@ -261,6 +261,42 @@ describe('createTvPlayer', () => {
     expect({currentTime, autoplay}).toEqual({currentTime: 90, autoplay: false});
   });
 
+  it.each([
+    {
+      change: 'one replaces another',
+      textTracks: [
+        {id: 'text-1-sdh', name: 'English (SDH)'},
+        {id: 'text-2', name: 'French'},
+      ],
+      isPaused: true,
+    },
+    {
+      change: 'their order changes',
+      textTracks: [
+        {id: 'text-2', name: 'French'},
+        {id: 'text-1', name: 'English'},
+      ],
+      isPaused: false,
+    },
+  ])(
+    'loads the Text Tracks again from where it is when $change',
+    async ({textTracks, isPaused}) => {
+      say();
+      await lastLoad().finish(60);
+      manager.position = 90;
+      manager.state = isPaused ? 'PAUSED' : 'PLAYING';
+
+      // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+      say({text_tracks: textTracks, text_track_id: textTracks[0]?.id ?? null});
+
+      const {currentTime, autoplay} = lastLoad().request;
+      expect(manager.loads).toHaveLength(2);
+      expect({currentTime, autoplay}).toEqual({currentTime: 90, autoplay: !isPaused});
+      await lastLoad().finish(90);
+      expect(manager.text.active).toEqual([3]);
+    },
+  );
+
   it('ignores a load that another one replaced', async () => {
     say();
     const [replaced] = manager.loads;

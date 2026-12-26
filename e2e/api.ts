@@ -229,7 +229,7 @@ async function stopAt(version: Version, seconds: number, token: string): Promise
 async function playInNewPlayer({mediaFileId}: Version, token: string): Promise<string> {
   const screenId = randomUUID();
   // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-  const toPlay = {screen_id: screenId, media_file_id: mediaFileId};
+  const toPlay = {screen_id: screenId, media_file_id: mediaFileId, start_from: 'last_position'};
   await call('PUT', '/api/me/playback-session', toPlay, token);
   return screenId;
 }

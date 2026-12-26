@@ -33,7 +33,7 @@ A User watches on one screen at a time, a Player or [a TV](casting.md). When the
 
 ## What plays
 
-The Player plays one file at a time. When it ends, the Player plays the next Part, such as a UFC event's Main Card after its Prelims, then the next Episode that the file didn't hold: after a file of Episodes 1 and 2 comes Episode 3. After the last, or when that Episode isn't in the Library, it closes.
+The Player plays one file at a time. When it ends, the Player plays the next Part, such as a UFC event's Main Card after its Prelims, then the next Episode that the file didn't hold: after a file of Episodes 1 and 2 comes Episode 3. After the last, or when that Episode isn't in the Library, it closes. A file that follows, or that previous and next open, always starts at its beginning, even when the User had stopped in the middle of it.
 
 What plays next is in the closest version to the file before it, without asking: the closest definition, then HDR or not, then the same Source, then the closest bit rate. So a TV Show stays in 1080p, or goes on in what the next Episode has.
 
@@ -44,6 +44,8 @@ What plays next is in the closest version to the file before it, without asking:
 - **On a TV's own app**: the system's controls, with its audio and subtitle menus.
 
 Pointing at the seek bar, or dragging along it, shows a small picture of the scene there. The apps on TVs don't have them. WatchClub makes these Thumbnails ahead, one every 5 seconds: a new video gets them within minutes, once those before it are done. Until then, the seek bar only shows the time.
+
+On the web and on a phone, a button skips the intro or the recap of a Movie or an Episode while it plays, whether the controls show or not. WatchClub finds them ahead, from the names of the file's chapters, else, for an intro, from the audio that the Episodes of a season share. So an Episode alone in its season only has the intro its chapters name.
 
 ## Audio
 
@@ -62,6 +64,6 @@ When an error stops the video, the Player reloads it once from where it stopped,
 ## Not supported yet
 
 - Choosing a quality in the mobile app
-- Skipping intros
+- Skipping intros and recaps on a TV
 - Keeping the User's audio and subtitles for the next Episode, and counting down to it
 - Downloads and watch parties

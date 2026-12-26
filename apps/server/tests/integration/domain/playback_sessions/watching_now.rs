@@ -13,6 +13,7 @@ use watch_club::{
         accounts::users::{self, CurrentUser},
         contents::{ContentType, MediaNumbers, MediaType},
         library::media_files::MediaFileId,
+        playback::StartFrom,
         playback_sessions::{self, PlayerReportError, UserWatchingNow},
     },
 };
@@ -22,9 +23,15 @@ use super::{create_movie, screen};
 use crate::support::{self, LAPTOP, PHONE};
 
 async fn play(context: &AppContext, user: &CurrentUser, media_file_id: MediaFileId) {
-    playback_sessions::play(context, user, screen(PHONE), media_file_id)
-        .await
-        .unwrap();
+    playback_sessions::play(
+        context,
+        user,
+        screen(PHONE),
+        media_file_id,
+        StartFrom::LastPosition,
+    )
+    .await
+    .unwrap();
 }
 
 /// Saves a position from the User's phone.
@@ -173,9 +180,15 @@ async fn leaves_out_a_position_refused_as_the_user_plays_elsewhere(db: PgPool) {
     let (_, movie) = create_movie(&db).await;
 
     play(&context, &ada, movie).await;
-    playback_sessions::play(&context, &ada, screen(LAPTOP), movie)
-        .await
-        .unwrap();
+    playback_sessions::play(
+        &context,
+        &ada,
+        screen(LAPTOP),
+        movie,
+        StartFrom::LastPosition,
+    )
+    .await
+    .unwrap();
     let refused = report(&context, &ada, movie, 10).await;
 
     assert!(

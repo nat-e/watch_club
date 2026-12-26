@@ -34,22 +34,25 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use self::store::SavedSession;
 pub use self::{
     casting::{PlayerSnapshot, TvTicket, prepare_cast},
     connected_tvs::{ConnectedTvs, TvSignal},
     remote::{ControlTvError, RemoteCommand, UpNextItem, control_tv, list_up_next},
-    tv_connection::{OpenTvError, TvConnection, TvReport},
+    tv_connection::{OpenTvError, TvConnection, TvReport, TvState},
     tv_playback::TvPlayback,
     watching_now::{UserWatchingNow, WatchingNow, WatchingNowContent, list_watching_now},
 };
+use self::{store::SavedSession, tv_playback::StartOutcome};
 use crate::{
     AppContext,
     changes::{Audience, Change},
     domain::{
-        accounts::users::{CurrentUser, UserId},
+        accounts::{
+            preferences::UserPreferences,
+            users::{CurrentUser, UserId},
+        },
         library::media_files::MediaFileId,
-        playback::{self, GetPlaybackError, Playback},
+        playback::{self, GetPlaybackError, Playback, StartFrom},
     },
 };
 
@@ -104,17 +107,19 @@ impl From<playback::RecordPositionError> for PlayerReportError {
 ///
 /// That Player becomes the Screen of their Playback Session, so the one that was stops. Playing
 /// again on the same Screen takes nothing from anyone, and playing what the TV already plays changes
-/// nothing.
+/// nothing, wherever it's asked to start.
 #[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
 pub async fn play(
     context: &AppContext,
     user: &CurrentUser,
     screen_id: ScreenId,
     media_file_id: MediaFileId,
+    start_from: StartFrom,
 ) -> Result<PlayedOn, GetPlaybackError> {
     // First, so that a Media File that can't play stops nothing
     let locale = user.preferences.locale;
-    let playback = playback::get_playback(&context.db, user.id, media_file_id, locale).await?;
+    let playback =
+        playback::get_playback(&context.db, user.id, media_file_id, start_from, locale).await?;
 
     if let Some(tv) = tv_playback::read_connected_tv(context, user.id).await? {
         let on_tv = PlayedOn {
@@ -124,11 +129,16 @@ pub async fn play(
         if tv.playing.media_file_id == media_file_id {
             return Ok(on_tv);
         }
-        if tv_playback::start(&context.db, user, &tv, None, &playback.playing).await? {
-            announce_change(context, user.id);
-            return Ok(on_tv);
+        let start = playback.start;
+        match tv_playback::start(&context.db, user, &tv, None, media_file_id, start).await? {
+            StartOutcome::Started => {
+                announce_change(context, user.id);
+                return Ok(on_tv);
+            }
+            StartOutcome::NotAvailable => return Err(GetPlaybackError::NotInLibrary),
+            // This Player takes the session
+            StartOutcome::SessionLost => {}
         }
-        // The TV lost the session meanwhile, so this Player takes it
     }
 
     // A TV that connects meanwhile finds that it lost the session: see `TvConnection::open`
@@ -183,6 +193,21 @@ pub async fn get_playback_session(
         ),
     };
     Ok(Some(PlaybackSession { screen_id, tv }))
+}
+
+/// Has the User's TV and Remote, if any, follow their new preferences. Call it once the change is
+/// committed.
+pub fn announce_preferences_changed(
+    context: &AppContext,
+    user_id: UserId,
+    previous: &UserPreferences,
+    current: &UserPreferences,
+) {
+    // They change the names and the Text Track Choices of what plays. The other preferences only
+    // matter when a Media File starts
+    if previous.locale != current.locale || previous.prefers_sdh != current.prefers_sdh {
+        announce_change(context, user_id);
+    }
 }
 
 /// Tells the User's apps, and the TV they're connected with, if any, that their Playback Session

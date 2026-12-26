@@ -66,8 +66,9 @@ export function createTvPlayer(
     if (last?.media_file_id !== playback.media_file_id) {
       const {position_seconds: positionSeconds, is_paused: isPaused} = playback;
       void loadVideo(instruction, {positionSeconds, isPaused});
-    } else if (last.quality !== playback.quality) {
-      // CAF can't switch Quality by itself: the new playlist only has the one picked
+    } else if (last.quality !== playback.quality || !hasSameTextTracks(last, playback)) {
+      // CAF can't follow these by itself: only the new playlist has the Quality picked, or the new
+      // Text Tracks in their order, which `showTracks` finds them by
       void loadVideo(instruction, currentPlace() ?? {positionSeconds: 0, isPaused: false});
     } else {
       showTracks();
@@ -233,6 +234,14 @@ export function createTvPlayer(
       video = null;
     },
   };
+}
+
+/** Returns whether both have the same Text Tracks, in the same order, whatever their names. */
+function hasSameTextTracks(last: TvPlayback, next: TvPlayback): boolean {
+  return (
+    last.text_tracks.length === next.text_tracks.length &&
+    last.text_tracks.every((track, index) => track.id === next.text_tracks[index]?.id)
+  );
 }
 
 /** Returns the ID that CAF gives the server's track, or undefined for none, such as Off. */

@@ -40,7 +40,7 @@ use watch_club::{
         },
         conversations::{self, ConversationId, MessageText},
         library::media_files::MediaFileId,
-        playback::{Streams, Thumbnails},
+        playback::{MarkerSearch, Streams, Thumbnails},
         playback_sessions::{ConnectedTvs, WatchingNow},
         sources::{
             self, SourceId,
@@ -141,6 +141,7 @@ pub async fn app_context_with(db: &Pool, metadata_providers: MetadataProviders) 
         profile_picture_files: ProfilePictureFiles::in_data_folder(&temporary_folder()),
         streams: streams(db),
         thumbnails: Thumbnails::in_data_folder(&temporary_folder(), CancellationToken::new()),
+        marker_search: MarkerSearch::in_data_folder(&temporary_folder(), CancellationToken::new()),
         http_client: http_client(),
         connected_tvs: ConnectedTvs::default(),
         watching_now: WatchingNow::new(changes.clone(), CancellationToken::new()),
@@ -193,9 +194,9 @@ async fn insert_user(db: &Pool, username: &str, is_instance_administrator: bool)
         r#"
         INSERT INTO users (
             username, password_hash, locale, audio_language, subtitle_language,
-            languages_without_subtitles, is_instance_administrator
+            languages_without_subtitles, prefers_sdh, is_instance_administrator
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         RETURNING id
         "#,
         username,
@@ -204,6 +205,7 @@ async fn insert_user(db: &Pool, username: &str, is_instance_administrator: bool)
         preferences.audio_language as AudioLanguage,
         preferences.subtitle_language as Option<TrackLanguage>,
         preferences.languages_without_subtitles.iter().bind_iter() as _,
+        preferences.prefers_sdh,
         is_instance_administrator,
     )
     .fetch_one(db)
@@ -692,13 +694,18 @@ pub async fn recommend_content(
     .unwrap()
 }
 
-/// Plays the Media File in the Player with this ID, as the signed-in User of `browser`.
+/// Plays the Media File in the Player with this ID, as the signed-in User of `browser` who presses
+/// Play.
 pub async fn play(
     browser: &mut Client,
     screen_id: &str,
     media_file_id: impl Serialize,
 ) -> Response {
-    let body = json!({ "screen_id": screen_id, "media_file_id": media_file_id });
+    let body = json!({
+        "screen_id": screen_id,
+        "media_file_id": media_file_id,
+        "start_from": "last_position",
+    });
     browser.put("/api/me/playback-session", body).await
 }
 

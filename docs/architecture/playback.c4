@@ -1,15 +1,15 @@
 // Playback: the Versions of a Media, what follows a Media File, and the HLS streams of its Media Files, which ffmpeg makes from the
-// files while someone watches, and their Thumbnails, which it makes ahead.
+// files while someone watches, and their Thumbnails and Markers, which jobs make and find ahead.
 model {
   extend watchclub.server.domains {
     playback = component 'Playback' {
-      description 'The Versions that Play can start a Media with, what a Player or a TV plays before and after a Media File, its HLS playlists, and the segments ffmpeg makes from it in the cache folder while someone watches. A job also makes the Thumbnails of every video in the data folder, ahead of playing'
+      description 'The Versions that Play can start a Media with, what a Player or a TV plays before and after a Media File, its HLS playlists, and the segments ffmpeg makes from it in the cache folder while someone watches. Ahead of playing, a job makes the Thumbnails of every video in the data folder, and another finds the Markers of Movies and TV Show Episodes'
       link ../../apps/server/src/domain/playback.rs 'Server code'
       link ../../packages/core/src/playback 'Apps code'
     }
   }
 
-  watchclub.server.domains.playback -> filesystem 'reads the Media Files and Subtitle Files it streams, keeps their segments for 30 minutes, and keeps Thumbnails in the data folder' {
-    technology 'file system, ffmpeg'
+  watchclub.server.domains.playback -> filesystem 'reads the Media Files and Subtitle Files it streams, keeps their segments for 30 minutes, and keeps Thumbnails and audio fingerprints in the data folder' {
+    technology 'file system, ffmpeg, ffprobe'
   }
 }

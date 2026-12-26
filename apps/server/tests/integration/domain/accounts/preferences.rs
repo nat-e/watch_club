@@ -21,6 +21,7 @@ mod save {
             audio_language: AudioLanguage::En,
             subtitle_language: None,
             languages_without_subtitles: BTreeSet::from([TrackLanguage::En, TrackLanguage::Fr]),
+            prefers_sdh: true,
         };
 
         let saved = preferences::save(&support::app_context(&db).await, user.id, &preferences)

@@ -292,6 +292,8 @@ export default {
     quality: 'Quality',
     seek: 'Seek',
     settings: 'Settings',
+    skipIntro: 'Skip intro',
+    skipRecap: 'Skip recap',
     subtitles: 'Subtitles',
     subtitlesOff: 'Off',
   },
@@ -481,6 +483,8 @@ export default {
     passwordUpdated: 'Your password has been updated',
     preferences: 'Preferences',
     preferencesDescription: 'Choose the language used across {{name}}.',
+    preferSdh: 'Prefer subtitles for the deaf and hard of hearing (SDH)',
+    preferSdhDescription: 'They also describe sounds and say who is speaking.',
     save: 'Save',
     security: 'Security',
     securityDescription:

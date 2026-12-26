@@ -1,4 +1,6 @@
 /** The phone's own controls of the Player, over the video, in the web Player's layout. */
+import type {Marker} from '@watchclub/api';
+import {useSkipButton} from '@watchclub/core/playback/markers';
 import {formatPosition, type PlaybackMove, SKIP_SECONDS} from '@watchclub/core/playback/player';
 import {type Thumbnail, thumbnailAt, useThumbnails} from '@watchclub/core/playback/thumbnails';
 import {useEvent} from 'expo';
@@ -31,6 +33,9 @@ const FADE_MS = 150;
 /** The time a video loads for, such as after a jump, before a spinner replaces the buttons */
 const SPINNER_DELAY_MS = 500;
 
+/** The room under the skip button, in points, for the seek bar and the buttons below it */
+const SKIP_BUTTON_BOTTOM = 104;
+
 /** The color of what's left of the video on the seek bar, over the video */
 const TRACK_COLOR = 'rgba(255, 255, 255, 0.3)';
 
@@ -41,6 +46,7 @@ const TRACK_COLOR = 'rgba(255, 255, 255, 0.3)';
 export function PlayerControls({
   player,
   mediaFileId,
+  markers,
   title,
   subtitle,
   previous,
@@ -52,6 +58,8 @@ export function PlayerControls({
 }: {
   player: VideoPlayer;
   mediaFileId: string;
+  /** The parts of the video that WatchClub found, such as its Intro */
+  markers: Marker[];
   title: string;
   subtitle: string | null;
   previous?: PlaybackMove;
@@ -232,6 +240,11 @@ export function PlayerControls({
             accessibilityLabel={t($ => $.core.contents.loading)}
           />
         </View>
+      )}
+
+      {/* Not among the controls, as it stays once they hide. The Thumbnail takes its place in a drag */}
+      {!isDragging && durationSeconds > 0 && (
+        <SkipButton markers={markers} positionSeconds={positionSeconds} onSeek={onSeek} />
       )}
 
       {isTrackSheetOpen && (
@@ -436,6 +449,42 @@ function MoveButton({move, direction}: {move: PlaybackMove; direction: 'previous
       <Text numberOfLines={1} className="shrink font-medium text-sm text-white">
         {name}
       </Text>
+    </Pressable>
+  );
+}
+
+/** The button that skips the Intro or the Recap while it plays, above the seek bar. */
+function SkipButton({
+  markers,
+  positionSeconds,
+  onSeek,
+}: {
+  markers: Marker[];
+  positionSeconds: number;
+  onSeek: (seconds: number) => void;
+}) {
+  const {paddingBottom, paddingRight} = useControlsPadding();
+  const button = useSkipButton(markers, positionSeconds);
+  if (button === null) {
+    return null;
+  }
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={button.label}
+      onPress={() => {
+        onSeek(button.skipTo);
+      }}
+      className="absolute h-12 flex-row items-center gap-1.5 rounded-full bg-white px-4 active:bg-white/80"
+      style={{right: paddingRight + 8, bottom: paddingBottom + SKIP_BUTTON_BOTTOM}}
+    >
+      <SymbolView
+        name={{ios: 'forward.end.fill', android: 'skip_next'}}
+        tintColor="black"
+        size={20}
+      />
+      <Text className="font-semibold text-black text-sm">{button.label}</Text>
     </Pressable>
   );
 }

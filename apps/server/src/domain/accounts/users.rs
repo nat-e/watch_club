@@ -89,6 +89,7 @@ pub(super) struct UserRow {
     pub(super) audio_language: AudioLanguage,
     pub(super) subtitle_language: Option<TrackLanguage>,
     pub(super) languages_without_subtitles: Vec<TrackLanguage>,
+    pub(super) prefers_sdh: bool,
     pub(super) is_instance_administrator: bool,
 }
 
@@ -104,6 +105,7 @@ impl From<UserRow> for CurrentUser {
                 audio_language: row.audio_language,
                 subtitle_language: row.subtitle_language,
                 languages_without_subtitles: row.languages_without_subtitles.into_iter().collect(),
+                prefers_sdh: row.prefers_sdh,
             },
         }
     }
@@ -216,11 +218,11 @@ pub(super) async fn insert(
         r#"
         INSERT INTO users (
             username, password_hash, locale, audio_language, subtitle_language,
-            languages_without_subtitles, is_instance_administrator
+            languages_without_subtitles, prefers_sdh, is_instance_administrator
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         RETURNING id, username, profile_picture_id, locale, audio_language, subtitle_language,
-            languages_without_subtitles, is_instance_administrator
+            languages_without_subtitles, prefers_sdh, is_instance_administrator
         "#,
         username.0,
         password_hash,
@@ -228,6 +230,7 @@ pub(super) async fn insert(
         preferences.audio_language as AudioLanguage,
         preferences.subtitle_language as Option<TrackLanguage>,
         preferences.languages_without_subtitles.iter().bind_iter() as _,
+        preferences.prefers_sdh,
         is_instance_administrator,
     )
     .with_operation("INSERT", "users")
@@ -332,7 +335,7 @@ pub(super) async fn check_credentials(
     let Some(row) = sqlx::query!(
         r#"
         SELECT id, username, profile_picture_id, locale, audio_language, subtitle_language,
-            languages_without_subtitles, is_instance_administrator, password_hash
+            languages_without_subtitles, prefers_sdh, is_instance_administrator, password_hash
         FROM users
         WHERE username = $1
         "#,
@@ -361,6 +364,7 @@ pub(super) async fn check_credentials(
         audio_language: row.audio_language,
         subtitle_language: row.subtitle_language,
         languages_without_subtitles: row.languages_without_subtitles,
+        prefers_sdh: row.prefers_sdh,
         is_instance_administrator: row.is_instance_administrator,
     })))
 }

@@ -75,14 +75,6 @@ impl Video {
     }
 }
 
-/// A TV Show Episode that Play would start, before or after the video playing.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct EpisodeToStart {
-    pub(super) media_id: MediaId,
-    /// The Part that the User resumes in, if any
-    pub(super) resume_part_number: Option<i32>,
-}
-
 /// A video, with what tells it from the others.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct SummarizedVideo {
@@ -182,27 +174,27 @@ impl Videos {
     }
 
     /// Returns the video that plays once this one ended: one that holds the next Part of its last
-    /// Media, else one that Play starts the next TV Show Episode with.
+    /// Media, else one that starts with the first Part in the Library of the next TV Show Episode.
     pub(super) fn after(
         &self,
         playing: &SummarizedVideo,
-        next_episode: Option<EpisodeToStart>,
+        next_episode_id: Option<MediaId>,
     ) -> Option<&SummarizedVideo> {
         let parts = &playing.video.parts;
         let last_media_id = parts[parts.len() - 1].media_id;
         self.with_next_part(playing, last_media_id)
-            .or_else(|| self.starting_episode(playing, next_episode?))
+            .or_else(|| self.starting_episode(playing, next_episode_id?))
     }
 
     /// Returns the video that Previous goes back to: one that holds the Part before this one's first
-    /// Media, else one that Play starts the previous TV Show Episode with.
+    /// Media, else one that starts with the first Part in the Library of the previous TV Show Episode.
     pub(super) fn before(
         &self,
         playing: &SummarizedVideo,
-        previous_episode: Option<EpisodeToStart>,
+        previous_episode_id: Option<MediaId>,
     ) -> Option<&SummarizedVideo> {
         self.with_previous_part(playing, playing.video.parts[0].media_id)
-            .or_else(|| self.starting_episode(playing, previous_episode?))
+            .or_else(|| self.starting_episode(playing, previous_episode_id?))
     }
 
     /// Returns the videos that the Media plays from when this one of them plays, in order: those
@@ -257,15 +249,16 @@ impl Videos {
         following(playing, self.holding_part(media_id, previous_number))
     }
 
-    /// Returns the video that starts the TV Show Episode when this one plays before or after it.
+    /// Returns the video that starts the TV Show Episode from its first Part in the Library, when this
+    /// one plays before or after it.
     fn starting_episode(
         &self,
         playing: &SummarizedVideo,
-        episode: EpisodeToStart,
+        episode_id: MediaId,
     ) -> Option<&SummarizedVideo> {
         following(
             playing,
-            self.versions(episode.media_id, episode.resume_part_number),
+            self.versions(episode_id, /* resume_part_number */ None),
         )
     }
 
@@ -431,12 +424,12 @@ pub(super) mod tests {
         Uuid::from_bytes(*it.video.id.as_bytes()).as_u128()
     }
 
-    fn after(videos: &Videos, playing: u128, next: Option<EpisodeToStart>) -> Option<u128> {
+    fn after(videos: &Videos, playing: u128, next: Option<MediaId>) -> Option<u128> {
         let playing = videos.get(file_id(playing)).unwrap();
         videos.after(playing, next).map(number)
     }
 
-    fn before(videos: &Videos, playing: u128, previous: Option<EpisodeToStart>) -> Option<u128> {
+    fn before(videos: &Videos, playing: u128, previous: Option<MediaId>) -> Option<u128> {
         let playing = videos.get(file_id(playing)).unwrap();
         videos.before(playing, previous).map(number)
     }
@@ -452,14 +445,6 @@ pub(super) mod tests {
             .into_iter()
             .map(number)
             .collect()
-    }
-
-    /// Returns the Episode as Play starts it for a User who never did.
-    fn episode(media: u128) -> EpisodeToStart {
-        EpisodeToStart {
-            media_id: media_id(media),
-            resume_part_number: None,
-        }
     }
 
     #[test]
@@ -552,7 +537,7 @@ pub(super) mod tests {
             let summaries = [playing.clone(), farther, closer];
             let videos = Videos::new(videos, (1..).map(file_id).zip(summaries).collect());
 
-            assert_eq!(after(&videos, 1, Some(episode(2))), Some(3), "{videos:?}");
+            assert_eq!(after(&videos, 1, Some(media_id(2))), Some(3), "{videos:?}");
         }
 
         // The oldest of two alike
@@ -561,7 +546,7 @@ pub(super) mod tests {
             video(2, &[(2, 1)]),
             video(3, &[(2, 1)]),
         ]);
-        assert_eq!(after(&videos, 1, Some(episode(2))), Some(2));
+        assert_eq!(after(&videos, 1, Some(media_id(2))), Some(2));
     }
 
     #[test]
@@ -574,9 +559,9 @@ pub(super) mod tests {
             video(4, &[(2, 1)]),
         ]);
 
-        assert_eq!(after(&videos, 2, Some(episode(2))), Some(3));
-        assert_eq!(after(&videos, 1, Some(episode(2))), Some(4));
-        assert_eq!(after(&videos, 3, Some(episode(2))), Some(4));
+        assert_eq!(after(&videos, 2, Some(media_id(2))), Some(3));
+        assert_eq!(after(&videos, 1, Some(media_id(2))), Some(4));
+        assert_eq!(after(&videos, 3, Some(media_id(2))), Some(4));
         assert_eq!(before(&videos, 3, None), Some(2));
         assert_eq!(before(&videos, 2, None), None);
         assert_eq!(after(&videos, 3, None), None);
@@ -591,19 +576,17 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn starts_the_next_episode_where_its_user_resumes() {
+    fn moves_to_the_first_part_in_the_library_of_the_episodes_around() {
+        // The Library lacks the first Part of Episode 2, and has its others in two files
         let videos = alike(vec![
             video(1, &[(1, 1)]),
-            video(2, &[(2, 1)]),
+            video(2, &[(2, 3)]),
             video(3, &[(2, 2)]),
+            video(4, &[(3, 1)]),
         ]);
-        let resumed = EpisodeToStart {
-            media_id: media_id(2),
-            resume_part_number: Some(2),
-        };
 
-        assert_eq!(after(&videos, 1, Some(resumed)), Some(3));
-        assert_eq!(after(&videos, 1, Some(episode(2))), Some(2));
+        assert_eq!(after(&videos, 1, Some(media_id(2))), Some(3));
+        assert_eq!(before(&videos, 4, Some(media_id(2))), Some(3));
     }
 
     #[test]
@@ -614,10 +597,10 @@ pub(super) mod tests {
             video(3, &[(4, 1)]),
         ]);
 
-        assert_eq!(after(&videos, 1, Some(episode(2))), Some(2));
-        assert_eq!(after(&videos, 2, Some(episode(4))), Some(3));
-        assert_eq!(before(&videos, 3, Some(episode(3))), Some(2));
-        assert_eq!(before(&videos, 2, Some(episode(1))), Some(1));
+        assert_eq!(after(&videos, 1, Some(media_id(2))), Some(2));
+        assert_eq!(after(&videos, 2, Some(media_id(4))), Some(3));
+        assert_eq!(before(&videos, 3, Some(media_id(3))), Some(2));
+        assert_eq!(before(&videos, 2, Some(media_id(1))), Some(1));
     }
 
     #[test]
@@ -639,7 +622,7 @@ pub(super) mod tests {
                 .rev()
                 .find(|&media| !holds(media) && holds(media + 1));
             let next = (2..=3).find(|&media| !holds(media) && holds(media - 1));
-            (previous.map(episode), next.map(episode))
+            (previous.map(media_id), next.map(media_id))
         };
 
         for start in &videos.0 {

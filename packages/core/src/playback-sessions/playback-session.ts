@@ -16,7 +16,7 @@ import {
   type PlaybackSession,
   playMutation,
 } from '@watchclub/api';
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 
 /**
  * The query of the User's Playback Session, or null when they have none. The changes stream says
@@ -100,7 +100,8 @@ export type PlayedMediaFile =
 /**
  * Plays the Media File in this Player, or on the TV the User is on, and returns what became of it.
  * The Player stays the same Screen for as long as the calling component is mounted, whichever Media
- * File it moves to.
+ * File it moves to. The first one starts where the User stopped in it, and those it moves to at their
+ * beginning.
  *
  * Playing takes the Playback Session from the User's other Player. It's then a mutation, sent once
  * for each Media File, and never again by itself: a Player that lost the session would take it back when
@@ -110,9 +111,23 @@ export function usePlayMediaFile(mediaFileId: string): PlayedMediaFile {
   const [screenId] = useState(createScreenId);
   const {mutate, ...play} = useMutation(playMediaFileMutation);
 
+  // The effect can run twice for the first Media File, as with StrictMode, which isn't a move. Once the
+  // Player moved, going back to that one is a move too
+  const startState = useRef({initialMediaFileId: mediaFileId, hasMoved: false});
+
   useEffect(() => {
-    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-    mutate({body: {screen_id: screenId, media_file_id: mediaFileId}});
+    if (mediaFileId !== startState.current.initialMediaFileId) {
+      startState.current.hasMoved = true;
+    }
+    mutate({
+      body: {
+        // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+        screen_id: screenId,
+        media_file_id: mediaFileId,
+        start_from: startState.current.hasMoved ? 'beginning' : 'last_position',
+        // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+      },
+    });
   }, [mutate, screenId, mediaFileId]);
 
   // Until the effect runs, the mutation still has the answer about the last Media File

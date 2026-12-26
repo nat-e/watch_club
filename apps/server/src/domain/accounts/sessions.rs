@@ -124,7 +124,8 @@ pub async fn get_current_user_by_id(
         UserRow,
         r#"
         SELECT u.id, u.username, u.profile_picture_id, u.locale, u.audio_language,
-            u.subtitle_language, u.languages_without_subtitles, u.is_instance_administrator
+            u.subtitle_language, u.languages_without_subtitles, u.prefers_sdh,
+            u.is_instance_administrator
         FROM sessions s
         JOIN users u ON u.id = s.user_id
         WHERE s.token_hash = $1 AND s.expires_at > now()

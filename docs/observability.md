@@ -61,6 +61,8 @@ Your telemetry shows up under the name `watch_club`. Set `OTEL_SERVICE_NAME` to 
 | `playback.runs`                  | The ffmpeg runs making pieces of video right now                                |
 | `playback_sessions.casts`        | How far casts to TVs get. Many `started` without `joined`: TVs can't reach you  |
 
+Jobs run in two queues, which the jobs' metrics name. The `media` queue reads whole videos, one job at a time, so a job can wait there for up to an hour.
+
 ## Error reports
 
 The server and the apps can report their errors and crashes to Sentry, or to GlitchTip or Bugsink. Set the DSN of a Sentry project for each:

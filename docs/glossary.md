@@ -58,13 +58,16 @@ The **Track Language** a **User** wants subtitles in, or none.
 **Languages Without Subtitles**:
 The audio languages a **User** watches without subtitles.
 
+**Prefer SDH**:
+A **User**'s choice to get the **SDH Text Track** of each language that has one.
+
 ### Rules
 
 - A **User** has exactly one **Username**
 - A **User** has at most one **Profile Picture**, which only they add, change or remove, and which every **User** sees. Deleting a **User** deletes their **Profile Picture**
 - **User Preferences** belong to one **User** and are managed only by that **User**
 - **User Preferences** include the **User**’s preferred **Locale**
-- **User Preferences** include the **User**’s **Preferred Audio Language**, **Preferred Subtitle Language** and **Languages Without Subtitles**
+- **User Preferences** include the **User**’s **Preferred Audio Language**, **Preferred Subtitle Language**, **Languages Without Subtitles** and **Prefer SDH**
 - A new **User** gets subtitles in the language of their **Locale**, except when the audio is already in it
 - Every **User** can see every other **User**
 - An **Invitation** is the only way a new person joins WatchClub
@@ -265,6 +268,18 @@ A **Media File**'s own video, as its file holds it.
 **Thumbnail**:
 A small picture of a moment of a **Media File**'s video, which the seek bars show where the **User** points or drags. WatchClub makes one every 5 seconds, from the nearest **Keyframe**, ahead of playing.
 
+**Marker**:
+A part of a **Media File**'s video that WatchClub finds: its **Intro**, its **Recap** or its **Credits**.
+
+**Intro**:
+The opening sequence that the **TV Show Episodes** of a **TV Show** share, or a **Movie**'s.
+
+**Recap**:
+The summary of earlier **TV Show Episodes** at the start of one.
+
+**Credits**:
+The list of names at the end of a video.
+
 **Text Track Choice**:
 A **Text Track** a **User** can pick in the **Player**. The **Player** offers one per language and region among the **Track Languages** and the **Content**'s original language, and the **Forced Text Track** of each.
 
@@ -279,15 +294,18 @@ The **Text Track** a **Media File** starts with, from its **User**'s **User Pref
 - Any **User** can **Play** any **Media** in the **Library**
 - **Play** on a **Movie** or a **Sports Event** plays its **Media**. On a **TV Show**, it plays the **TV Show Episode** the **User** watches next. When that one isn't in the **Library**, **Play** names it and stays disabled, rather than skip to a later one. **Play** shows as **Resume** when the **Media** has a position to resume from. Each **TV Show Episode** in the **Library** plays from the **TV Show**'s Episodes
 - The **Versions** of a **Media** are the **Media Files** that start with the **Part** the **User** resumes in, else with its first **Part** in the **Library**. When there are several, **Play** asks which one. It suggests the last **Media File** the **User** played of the **Content**, else the closest to it, else the best one. Every **User** sees their file names, without their folders
-- When a **Media File** ends, the **Player** plays the one that holds the next **Part**, without asking. After the last **Part**, it plays the next **TV Show Episode** that the **Media File** doesn't hold, leaving out those neither released nor in the **Library**. After the last, or when that **TV Show Episode** isn't in the **Library**, it closes: it never skips a missing one
+- When a **Media File** ends, the **Player** plays the one that holds the next **Part**, without asking. After the last **Part**, it plays the next **TV Show Episode** that the **Media File** doesn't hold, leaving out those neither released nor in the **Library**. After the last, or when that **TV Show Episode** isn't in the **Library**, it closes: it never skips a missing one. The **Player** always starts at the beginning of the **Media File** it moves to, even when the **User** stopped in the middle of it
 - Of several **Media Files** that can play next, the **Player** plays the closest to the one before it: the closest **Definition**, the higher of two as close, then HDR or not alike, then the same **Source**, then the closest bit rate, then the oldest. One that repeats none of the **Parts** just played comes first
-- On the web and on phones, the **Player**'s previous and next buttons go to the **Media Files** before and after the one playing. Next goes to the one that its end plays, and stays disabled when that **TV Show Episode** isn't in the **Library**. Previous goes to the one that holds the **Part** before, else to what **Play** starts the previous **TV Show Episode** with, and skips those that aren't in the **Library**
+- On the web and on phones, the **Player**'s previous and next buttons go to the **Media Files** before and after the one playing. Next goes to the one that its end plays, and stays disabled when that **TV Show Episode** isn't in the **Library**. Previous goes to the one that holds the **Part** before, else to the first **Part** in the **Library** of the previous **TV Show Episode**, and skips those that aren't in the **Library**
 - The **Original** plays on the devices that decode it, when it's H.264, HEVC or AV1. The other **Qualities** are in H.264, each named after its height: 1080p, 720p and 480p, each one shorter and lighter than the **Qualities** above it, and one at the **Original**'s height, up to 1080p, when no device plays it as it is or it isn't H.264. A **Quality** is made only while someone plays it
 - On the web, the **Player** offers Auto and one **Quality** per height, highest first, using the **Original** when the browser decodes it and hiding the menu when only one **Quality** exists
 - Audio plays in stereo, from any **Audio Track**
 - A **Media File** starts with its **Preferred Audio Track** and **Preferred Text Track**. The **User** can switch to any **Audio Track** or **Text Track Choice**, or turn subtitles off, until the **Media File** ends
 - The **Preferred Audio Track** is in the **Preferred Audio Language**, else in the **Content**'s original language, else the file's default **Audio Track**. It's never a commentary or an audio description unless the file has nothing else. An **Audio Track** without a language counts as in the **Content**'s original language
-- A **Text Track Choice** is a regular **Text Track** when its language and region have one, else an **SDH Text Track**. A picture-based **Text Track**, and one whose language its file leaves out, are never choices
+- A **Media File** has at most one **Intro**, one **Recap** and one **Credits**. They come from its named chapters, else, for an **Intro** or **Credits**, from the audio that the **TV Show Episodes** of a season share. A **Sports Event** has none
+- An **Intro** and a **Recap** end in the first half of the video. **Credits** start in its second half, and end in its last minute. When in doubt, WatchClub gives none
+- On the web and on phones, the **Player** offers to skip the **Intro** or the **Recap** while it plays
+- A **Text Track Choice** is a regular **Text Track** when its language and region have one, else an **SDH Text Track**, and the other way around for a **User** with **Prefer SDH**. A picture-based **Text Track**, and one whose language its file leaves out, are never choices
 - The **Preferred Text Track** is the **Text Track Choice** in the **Preferred Subtitle Language**, unless the audio is in one of the **Languages Without Subtitles**. Otherwise, it's the **Forced Text Track** in the **Preferred Subtitle Language**, else the one in the audio's language, else none
 - Of several **Text Track Choices** in that language, such as French and Canadian French, the **Preferred Text Track** is the one in the region of the **User**'s **Locale**, else the one without a region, else the first
 
@@ -330,9 +348,10 @@ A **User** whose **Screen** saved a position in the last minute, with what it pl
 - A **Cast** keeps the position of the **Player** and, from Chrome, its audio, its subtitles and its **Quality**. From the mobile app, it starts with the **Preferred Audio Track** and the **Preferred Text Track**, in Auto
 - The **TV** plays on its own: the device that cast can close WatchClub. Signing out on that device stops the **TV**
 - A **TV** that loses its connection can come back for 2 minutes. Meanwhile, the **Remote** shows nothing, and **Play** in a **Player** takes the **Playback Session**
-- When a **Media File** ends, the **TV** plays the first one of **Up next**, as the **Player** would, up to the first **TV Show Episode** missing from the **Library**. When there's none, the **Playback Session** ends
+- When a **Media File** ends, the **TV** plays the first one of **Up next** from its beginning, as the **Player** would, up to the first **TV Show Episode** missing from the **Library**. When there's none, the **Playback Session** ends. An item the **User** picks in **Up next** starts at its beginning too
 - On a **TV**, the next **Media File** of the same **Content** keeps the language of the audio and the subtitles, or no subtitles. Another **Content**, and a **Media File** without that language, start with the **Preferred Audio Track** and the **Preferred Text Track**. The **Quality** stays for all of them, and a **Media File** without it plays in Auto
 - The **Remote** offers the **Media File**'s **Audio Tracks**, **Text Track Choices** and **Qualities**, leaving out an **Original** that **TVs** may not play
+- A **TV** follows changes to its **User**'s **Prefer SDH** and **Locale**: its subtitles stay in the same language, SDH or not as they now prefer
 
 ## Watch Progress
 

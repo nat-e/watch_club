@@ -1,7 +1,8 @@
 //! What a TV plays: how the Remote and the TV show it, and how the server has it play something
 //! else.
 
-use anyhow::Context;
+use std::time::Duration;
+
 use serde::Serialize;
 use utoipa::ToSchema;
 
@@ -14,8 +15,8 @@ use crate::{
         contents::Image,
         library::{media_files::MediaFileId, tracks::TrackId},
         playback::{
-            self, LastPlaying, MediaFileToPlay, PlaybackContent, PlaybackMedia, PlaybackPart,
-            QualityChoice, TrackChoice,
+            self, LastPlaying, PlaybackContent, PlaybackMedia, PlaybackPart, QualityChoice,
+            TrackChoice,
         },
     },
 };
@@ -56,6 +57,17 @@ pub struct TvPlayback {
     pub quality: Option<String>,
 }
 
+/// What became of having a TV play a Media File.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum StartOutcome {
+    /// Announce the change
+    Started,
+    /// There's no such video, or it holds no Media: the TV goes on with what it plays
+    NotAvailable,
+    /// The TV no longer holds the User's Playback Session, or plays something else
+    SessionLost,
+}
+
 /// Returns the TV the User is on, or None: their Playback Session plays in a Player, or on a TV that
 /// lost its connection.
 pub(super) async fn read_connected_tv(
@@ -77,19 +89,20 @@ pub(super) async fn describe(
     tv: SavedTv,
 ) -> anyhow::Result<Option<TvPlayback>> {
     let playing = tv.playing;
-    let media_file = playback::get_media_file_to_play(
-        db,
-        user.id,
-        playing.media_file_id,
-        user.preferences.locale,
-    )
-    .await?;
+    let media_file =
+        playback::get_media_file_to_play(db, playing.media_file_id, user.preferences.locale)
+            .await?;
     let choices =
         playback::get_stream_choices(db, playing.media_file_id, &user.preferences).await?;
     let (Some(media_file), Some(choices)) = (media_file, choices) else {
         return Ok(None);
     };
 
+    // Prefer SDH may have changed since this Text Track was saved
+    let text_track_id = playing
+        .tracks
+        .text_track_id
+        .and_then(|track_id| choices.text_track_choice(track_id));
     let quality = playing.quality.filter(|name| choices.has_quality(name));
     Ok(Some(TvPlayback {
         tv_name: tv.tv_name,
@@ -104,31 +117,46 @@ pub(super) async fn describe(
         audio_tracks: choices.audio_tracks,
         audio_track_id: playing.tracks.audio_track_id,
         text_tracks: choices.text_tracks,
-        text_track_id: playing.tracks.text_track_id,
+        text_track_id,
         qualities: choices.qualities,
         quality,
     }))
 }
 
-/// Has the TV play this Media File. After one of the same Content, it goes on in the same languages,
-/// else it starts on the User's preferred tracks.
+/// Has the TV play this Media File from the position. After one of the same Content, it goes on in the
+/// same languages, else it starts on the User's preferred tracks.
 ///
-/// With `ended_media_file_id`, it only follows that one. Returns false when the TV no longer holds
-/// the User's Playback Session, or plays something else. Else, announce the change.
+/// With `ended_media_file_id`, it only follows that one.
 pub(super) async fn start(
     db: &Pool,
     user: &CurrentUser,
     tv: &SavedTv,
     ended_media_file_id: Option<MediaFileId>,
-    media_file: &MediaFileToPlay,
-) -> anyhow::Result<bool> {
+    media_file_id: MediaFileId,
+    position: Duration,
+) -> anyhow::Result<StartOutcome> {
     let last = LastPlaying {
         media_file_id: tv.playing.media_file_id,
         tracks: tv.playing.tracks,
     };
-    let tracks = playback::choose_tracks(db, media_file.media_file_id, &user.preferences, last)
-        .await?
-        .context("the Media File to play on a TV is gone")?;
+    let Some(tracks) = playback::choose_tracks(db, media_file_id, &user.preferences, last).await?
+    else {
+        return Ok(StartOutcome::NotAvailable);
+    };
 
-    store::start_media_file(db, user.id, tv, ended_media_file_id, media_file, tracks).await
+    let has_started = store::start_media_file(
+        db,
+        user.id,
+        tv,
+        ended_media_file_id,
+        media_file_id,
+        position,
+        tracks,
+    )
+    .await?;
+    Ok(if has_started {
+        StartOutcome::Started
+    } else {
+        StartOutcome::SessionLost
+    })
 }
