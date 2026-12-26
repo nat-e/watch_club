@@ -16217,7 +16217,7 @@
             }
           }
         ],
-        "description": "A Content in the Library, as its poster shows it in Browse and on Home, with its texts in one Locale."
+        "description": "A Content in the Library, as its poster shows it, with its texts in one Locale."
       },
       "LibraryPage": {
         "type": "object",

@@ -7,7 +7,6 @@
 //! next page starts, whatever the order.
 
 use anyhow::Context;
-use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 use sqlx_otel::QueryAnnotateExt;
 use utoipa::ToSchema;
@@ -16,7 +15,8 @@ use crate::{
     db::Pool,
     domain::{
         accounts::{preferences::Locale, users::UserId},
-        contents::{ContentId, ContentType, ExternalContentId, Genre, Image},
+        contents::{ContentId, ContentType, Genre},
+        library::{LibraryContent, LibraryContentRow},
     },
 };
 
@@ -73,26 +73,6 @@ pub struct BrowseQuery {
     pub sort: LibrarySort,
 }
 
-/// A Content in the Library, as its poster shows it in Browse and on Home, with its texts in one Locale.
-#[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
-pub struct LibraryContent {
-    pub id: ContentId,
-    #[serde(flatten)]
-    pub external_content_id: ExternalContentId,
-    pub title: String,
-    #[schema(required = true)]
-    pub poster: Option<Image>,
-    /// The day it came out, first aired or takes place
-    #[schema(value_type = Option<String>, format = Date, required = true)]
-    pub release_date: Option<Date>,
-    /// The average of its votes out of 10, to one decimal, or null when too few people voted
-    #[schema(required = true)]
-    pub rating: Option<f32>,
-    /// Its original language, as an ISO 639-1 code such as `fr`
-    #[schema(required = true)]
-    pub original_language: Option<String>,
-}
-
 /// A page of Browse: 40 Contents at most.
 #[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
 pub struct LibraryPage {
@@ -133,7 +113,8 @@ pub async fn browse(
     // Each order's key is a column of `library` and `after`, and its comparison finds the
     // Contents past `after`. Titles compare in Unicode's root collation, the same for every Locale:
     // it suits English and French, and sorts the Polish "Ł" with "L" rather than after it
-    let rows = sqlx::query!(
+    let rows = sqlx::query_as!(
+        LibraryContentRow,
         r#"
         WITH library AS (
             SELECT c.id, c.content_type, c.main_external_id, l.title COLLATE "und-x-icu" AS title,
@@ -218,20 +199,7 @@ pub async fn browse(
     let contents = rows
         .into_iter()
         .take(PAGE_SIZE)
-        .map(|row| {
-            Ok(LibraryContent {
-                id: row.id,
-                external_content_id: ExternalContentId::from_saved(
-                    row.content_type,
-                    &row.main_external_id,
-                )?,
-                title: row.title,
-                poster: row.poster.map(|poster| poster.0),
-                release_date: row.release_date.map(jiff_sqlx::Date::to_jiff),
-                rating: row.rating,
-                original_language: row.original_language,
-            })
-        })
+        .map(LibraryContent::try_from)
         .collect::<anyhow::Result<Vec<_>>>()?;
 
     let next_after = if has_next_page {

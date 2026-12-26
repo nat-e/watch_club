@@ -19,7 +19,7 @@ use crate::{
 };
 
 /// The most Contents each list of what's new holds
-const MAX_NEW_CONTENTS: u32 = 12;
+const MAX_NEW_CONTENTS_PER_LIST: u32 = 12;
 
 /// Returns the Library's routes, with the schemas their parameters use.
 pub(super) fn routes() -> OpenApiRouter<AppContext> {
@@ -146,7 +146,7 @@ async fn list_new_contents(
 ) -> Result<Json<NewContentsResponse>, ApiError> {
     let locale = current_user.preferences.locale;
     let latest = async |content_types: &[ContentType]| {
-        library::latest_added_contents(&db, content_types, locale, MAX_NEW_CONTENTS).await
+        library::latest_added_contents(&db, content_types, locale, MAX_NEW_CONTENTS_PER_LIST).await
     };
 
     Ok(Json(NewContentsResponse {
