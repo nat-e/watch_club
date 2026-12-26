@@ -85,9 +85,7 @@ function Screens() {
 
   return (
     <ThemeProvider value={useNavigationTheme()}>
-      <Stack
-        screenOptions={{headerShown: false, orientation: isPhone ? 'portrait_up' : undefined}}
-      >
+      <Stack screenOptions={{headerShown: false, orientation: isPhone ? 'portrait_up' : undefined}}>
         <Stack.Protected guard={isInstanceUnreachable}>
           <Stack.Screen name="unreachable" />
         </Stack.Protected>

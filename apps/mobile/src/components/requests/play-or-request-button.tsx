@@ -1,3 +1,4 @@
+import {Icon} from '@expo/ui';
 import type {PlayOffer} from '@watchclub/core/contents/play-state';
 import {
   type OfferAction,
@@ -14,13 +15,24 @@ import {Circle, Svg} from 'react-native-svg';
 import {toast} from 'sonner-native';
 import {useCSSVariable} from 'uniwind';
 import {MainButton} from '@/components/main-button';
+import {PLAY_ICON, PlaySymbol} from '@/components/play-symbol';
 import {PlayButton} from '@/components/playback/play-button';
 import {RequestStatusSymbol} from '@/components/requests/request-status';
 
 /** The circle that posters and rows show, in points, the ring around it, and the symbol inside it */
-const CIRCLE_SIZE = 44;
+const CIRCLE_SIZE = 48;
 const RING_WIDTH = 3;
-const SYMBOL_SIZE = 20;
+const SYMBOL_SIZE = 24;
+
+/** The symbols of Request and Read, for the platform's own button */
+const REQUEST_ICON = Icon.select({
+  ios: 'arrow.down',
+  android: import('@expo/material-symbols/download.xml'),
+});
+const READ_ICON = Icon.select({
+  ios: 'book',
+  android: import('@expo/material-symbols/book_2.xml'),
+});
 
 /**
  * A Content's main action on its screen and in its Conversations: Play once it's in the Library, or
@@ -48,6 +60,7 @@ export function OfferButton({offer}: {offer: PlayOffer | RequestOffer}) {
         render={({onPress, isLoading}) => (
           <MainButton
             label={isLoading ? t($ => $.core.contents.loading) : offer.label}
+            symbol={offerIcon(offer)}
             onPress={onPress}
           />
         )}
@@ -57,6 +70,14 @@ export function OfferButton({offer}: {offer: PlayOffer | RequestOffer}) {
       )}
     </View>
   );
+}
+
+/** Returns the symbol of Play, Read or Request, for the platform's own button. */
+function offerIcon(offer: PlayOffer | RequestOffer) {
+  if (offer.kind !== 'play') {
+    return REQUEST_ICON;
+  }
+  return offer.isBook ? READ_ICON : PLAY_ICON;
 }
 
 /**
@@ -194,19 +215,22 @@ function ActionCircle({
   );
 }
 
-/** Play, Read or Request, as the platform's symbol. */
+/** Play, Read or Request, as a symbol. */
 function ActionSymbol({offer, color}: {offer: PlayOffer | RequestOffer; color: string}) {
-  /** Returns the symbol of the offer's action, on each platform. */
-  function symbolName() {
-    if (offer.kind !== 'play') {
-      return {ios: 'arrow.down', android: 'download'} as const;
-    }
-    return offer.isBook
-      ? ({ios: 'book', android: 'book_2'} as const)
-      : ({ios: 'play.fill', android: 'play_arrow'} as const);
+  if (offer.kind === 'play' && !offer.isBook) {
+    return <PlaySymbol color={color} size={SYMBOL_SIZE} />;
   }
-
-  return <SymbolView name={symbolName()} tintColor={color} size={SYMBOL_SIZE} />;
+  return (
+    <SymbolView
+      name={
+        offer.kind === 'play'
+          ? {ios: 'book', android: 'book_2'}
+          : {ios: 'arrow.down', android: 'download'}
+      }
+      tintColor={color}
+      size={SYMBOL_SIZE}
+    />
+  );
 }
 
 /** Requests the Content, and tells the User that it's on its way or that it failed. */

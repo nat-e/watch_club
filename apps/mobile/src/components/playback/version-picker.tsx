@@ -5,6 +5,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {StatusScreen} from '@/components/layouts/status-screen';
 import {VideoFileSummary} from '@/components/library/video-file-summary';
 import {MainButton} from '@/components/main-button';
+import {PLAY_ICON} from '@/components/play-symbol';
 
 /**
  * The Versions of a Media to select from, the suggested one at first, and Play, which plays the
@@ -62,6 +63,7 @@ export function VersionPicker({
       <View className="items-center px-4 pt-3" style={{paddingBottom: Math.max(insets.bottom, 16)}}>
         <MainButton
           label={playLabel}
+          symbol={PLAY_ICON}
           onPress={() => {
             onPlay(selectedId);
           }}
