@@ -8,13 +8,14 @@ use std::pin::pin;
 
 use axum::{
     extract::{State, WebSocketUpgrade, ws::WebSocket},
-    response::Response,
+    http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
     routing::any,
 };
 use futures_util::{SinkExt as _, StreamExt as _};
 use serde::{Deserialize, Serialize};
 use tracing::Level;
-use utoipa::{OpenApi, ToSchema};
+use utoipa::{IntoParams, OpenApi, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 
 use crate::{
@@ -23,40 +24,87 @@ use crate::{
     domain::playback_sessions::{
         PlayerConnection, PlayerReport, PlayerSignal, RemoteCommand, ScreenId,
     },
+    error::{self, ErrorBody},
     observability,
     routes::{Query, screen_socket},
 };
 
 pub(super) fn routes() -> OpenApiRouter<AppContext> {
-    // The OpenAPI document can't describe a socket, only what goes through it
-    OpenApiRouter::with_openapi(PlayerSchemas::openapi()).route("/player", any(connect_player))
+    // Not `routes!`, which only takes a GET: a WebSocket over HTTP/2 opens with a CONNECT
+    OpenApiRouter::with_openapi(PlayerSocket::openapi()).route("/player", any(connect_player))
 }
 
-/// The messages of the socket, whose types the web app gets from the OpenAPI document.
+/// The socket's request, and its messages, whose types the web app gets from the OpenAPI document.
 #[derive(OpenApi)]
-#[openapi(components(schemas(PlayerMessage, PlayerReport)))]
-struct PlayerSchemas;
+#[openapi(
+    paths(connect_player),
+    components(schemas(PlayerMessage, PlayerReport))
+)]
+struct PlayerSocket;
 
 /// The Player that connects.
-#[derive(Deserialize)]
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 struct PlayerQuery {
     /// The Player's own ID
     screen_id: ScreenId,
 }
 
-/// Connects a web Player of the signed-in User. The socket opens even for one that isn't their
-/// Screen, and says `stop`: a browser can't tell a refusal from a server that restarts, so the Player
-/// would try again forever.
+/// Opens the WebSocket of a web Player of the signed-in User.
+///
+/// It opens even for one that isn't their Screen, and says `stop`: a browser can't tell a refusal from
+/// a server that restarts, so the Player would try again forever.
+#[utoipa::path(
+    get,
+    path = "/player",
+    params(PlayerQuery),
+    responses(
+        (status = SWITCHING_PROTOCOLS, description = "The WebSocket opens. The server sends `PlayerMessage`, and the Player `PlayerReport`, as JSON"),
+        (status = FORBIDDEN, body = ErrorBody<ConnectPlayerRequestError>, description = "A page of another origin asked"),
+    ),
+    security(("session_cookie" = []), ("session_token" = [])),
+)]
 async fn connect_player(
     State(context): State<AppContext>,
     session: CurrentSession,
     Query(query): Query<PlayerQuery>,
+    headers: HeaderMap,
     upgrade: WebSocketUpgrade,
-) -> Response {
-    upgrade.on_upgrade(async move |socket| {
+) -> Result<Response, ConnectPlayerRequestError> {
+    if is_from_another_origin(&headers) {
+        return Err(ConnectPlayerRequestError::AnotherOrigin);
+    }
+
+    Ok(upgrade.on_upgrade(async move |socket| {
         let connection = run_player(context, session, query.screen_id, socket);
         observability::with_error_scope(&[], "GET /api/player", connection).await;
-    })
+    }))
+}
+
+/// Returns whether the browser says that a page of another origin sent the request, such as of a
+/// sibling subdomain, whose requests carry the session cookie too.
+///
+/// Chrome doesn't send the header for WebSockets. What protects the socket there is the
+/// `SameSite=Strict` cookie, which other sites' requests don't carry, and the Player's random
+/// `screen_id`, without which the socket only gets a `stop`.
+fn is_from_another_origin(headers: &HeaderMap) -> bool {
+    headers
+        .get("sec-fetch-site")
+        .is_some_and(|site| site != "same-origin")
+}
+
+/// The failure of a request to connect a Player.
+#[derive(Debug, Serialize, ToSchema, thiserror::Error)]
+#[serde(tag = "code", rename_all = "snake_case")]
+enum ConnectPlayerRequestError {
+    #[error("only WatchClub's own pages can connect a Player")]
+    AnotherOrigin,
+}
+
+impl IntoResponse for ConnectPlayerRequestError {
+    fn into_response(self) -> Response {
+        error::response(StatusCode::FORBIDDEN, &self)
+    }
 }
 
 /// Runs the Player's connection to its end. After a failure, the socket closes without a `stop`, so
@@ -107,8 +155,7 @@ async fn exchange_messages(
                 let Some(report) = report else {
                     return Ok(());
                 };
-                if player.holds_session().await? {
-                    player.handle_report(report);
+                if player.handle_report(report).await? {
                     continue;
                 }
                 PlayerMessage::Stop

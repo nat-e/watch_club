@@ -121,8 +121,9 @@ pub(super) async fn read_session(
     Ok(Some(session))
 }
 
-/// Returns whether the User's Playback Session is on this Screen.
-pub(super) async fn is_on_screen(
+/// Returns whether the User's Playback Session is in this Player. It never is in one that gives a TV's
+/// ID.
+pub(super) async fn is_on_player(
     db: &Pool,
     user_id: UserId,
     screen_id: ScreenId,
@@ -130,7 +131,9 @@ pub(super) async fn is_on_screen(
     sqlx::query_scalar!(
         r#"
         SELECT EXISTS (
-            SELECT FROM playback_sessions WHERE user_id = $1 AND screen_id = $2
+            SELECT
+            FROM playback_sessions
+            WHERE user_id = $1 AND screen_id = $2 AND tv_name IS NULL
         ) AS "exists!"
         "#,
         user_id as UserId,
@@ -139,7 +142,7 @@ pub(super) async fn is_on_screen(
     .with_operation("SELECT", "playback_sessions")
     .fetch_one(db)
     .await
-    .context("failed to find the Screen of a User's Playback Session")
+    .context("failed to find the Player of a User's Playback Session")
 }
 
 /// Moves the User's Playback Session to the Player, starting it when they have none. Returns

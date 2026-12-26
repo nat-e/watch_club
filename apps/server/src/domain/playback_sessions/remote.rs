@@ -117,33 +117,27 @@ async fn control_player(
     command: RemoteCommand,
 ) -> Result<(), ControlScreenError> {
     let playing_id = player.playing.media_file_id;
-    let can_follow = match &command {
-        RemoteCommand::Play
-        | RemoteCommand::Pause
-        | RemoteCommand::Seek { .. }
-        | RemoteCommand::PickSubtitles { track_id: None } => true,
+    let followed = match command {
+        RemoteCommand::Play | RemoteCommand::Pause | RemoteCommand::Seek { .. } => command,
         RemoteCommand::PlayMediaFile { media_file_id } => {
-            read_choices(context, user, *media_file_id).await?;
-            true
+            read_choices(context, user, media_file_id).await?;
+            command
         }
-        RemoteCommand::PickAudio { track_id } => read_choices(context, user, playing_id)
-            .await?
-            .has_audio_track(*track_id),
-        RemoteCommand::PickSubtitles {
-            track_id: Some(track_id),
-        } => read_choices(context, user, playing_id)
-            .await?
-            .text_track_choice(*track_id)
-            .is_some(),
-        RemoteCommand::PickQuality { .. } | RemoteCommand::StopCasting => false,
+        RemoteCommand::PickAudio { track_id } => {
+            check_audio_track(context, user, playing_id, track_id).await?;
+            command
+        }
+        RemoteCommand::PickSubtitles { track_id } => RemoteCommand::PickSubtitles {
+            track_id: read_text_track_choice(context, user, playing_id, track_id).await?,
+        },
+        RemoteCommand::PickQuality { .. } | RemoteCommand::StopCasting => {
+            return Err(ControlScreenError::NotAvailable);
+        }
     };
-    if !can_follow {
-        return Err(ControlScreenError::NotAvailable);
-    }
 
     let is_sent = context
         .connected_screens
-        .send_to_player(user.id, player.screen_id, command);
+        .send_to_player(user.id, player.screen_id, followed);
     if is_sent {
         Ok(())
     } else {
@@ -162,6 +156,40 @@ async fn read_choices(
         .ok_or(ControlScreenError::NotAvailable)
 }
 
+/// Returns an error when the Media File has no such Audio Track.
+async fn check_audio_track(
+    context: &AppContext,
+    user: &CurrentUser,
+    media_file_id: MediaFileId,
+    track_id: TrackId,
+) -> Result<(), ControlScreenError> {
+    let choices = read_choices(context, user, media_file_id).await?;
+    if choices.has_audio_track(track_id) {
+        Ok(())
+    } else {
+        Err(ControlScreenError::NotAvailable)
+    }
+}
+
+/// Returns the Text Track Choice of the Media File that shows for the one picked, or an error without
+/// one: a Remote that hasn't followed a change of Prefer SDH yet picks from the old choices. None
+/// stays None, which turns subtitles off.
+async fn read_text_track_choice(
+    context: &AppContext,
+    user: &CurrentUser,
+    media_file_id: MediaFileId,
+    picked: Option<TrackId>,
+) -> Result<Option<TrackId>, ControlScreenError> {
+    let Some(track_id) = picked else {
+        return Ok(None);
+    };
+    let choices = read_choices(context, user, media_file_id).await?;
+    let choice = choices
+        .text_track_choice(track_id)
+        .ok_or(ControlScreenError::NotAvailable)?;
+    Ok(Some(choice))
+}
+
 /// Has the TV follow the command.
 async fn control_tv(
     context: &AppContext,
@@ -170,7 +198,7 @@ async fn control_tv(
     command: RemoteCommand,
 ) -> Result<(), ControlScreenError> {
     let db = &context.db;
-    let read_playing_choices = async || read_choices(context, user, tv.playing.media_file_id).await;
+    let playing_id = tv.playing.media_file_id;
 
     let has_changed = match command {
         // The TV does these by itself, and reports what it did
@@ -181,34 +209,27 @@ async fn control_tv(
         }
 
         RemoteCommand::PlayMediaFile { media_file_id } => {
-            match screen_playback::start(db, user, tv, None, media_file_id, Duration::ZERO).await? {
+            match screen_playback::start_on_tv(db, user, tv, None, media_file_id, Duration::ZERO)
+                .await?
+            {
                 StartOutcome::Started => true,
                 StartOutcome::NotAvailable => return Err(ControlScreenError::NotAvailable),
                 StartOutcome::SessionLost => false,
             }
         }
         RemoteCommand::PickAudio { track_id } => {
-            if !read_playing_choices().await?.has_audio_track(track_id) {
-                return Err(ControlScreenError::NotAvailable);
-            }
+            check_audio_track(context, user, playing_id, track_id).await?;
             store::save_audio_track(db, user.id, tv, track_id).await?
         }
         RemoteCommand::PickSubtitles { track_id } => {
-            // A Remote that hasn't followed a change of Prefer SDH yet picks from the old choices
-            let choice = match track_id {
-                Some(track_id) => Some(
-                    read_playing_choices()
-                        .await?
-                        .text_track_choice(track_id)
-                        .ok_or(ControlScreenError::NotAvailable)?,
-                ),
-                None => None,
-            };
+            let choice = read_text_track_choice(context, user, playing_id, track_id).await?;
             store::save_text_track(db, user.id, tv, choice).await?
         }
         RemoteCommand::PickQuality { quality } => {
             if let Some(name) = &quality
-                && !read_playing_choices().await?.has_quality(name)
+                && !read_choices(context, user, playing_id)
+                    .await?
+                    .has_quality(name)
             {
                 return Err(ControlScreenError::NotAvailable);
             }

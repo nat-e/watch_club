@@ -139,7 +139,9 @@ pub async fn play(
             return Ok(on_tv);
         }
         let start = playback.start;
-        match screen_playback::start(&context.db, user, &tv, None, media_file_id, start).await? {
+        match screen_playback::start_on_tv(&context.db, user, &tv, None, media_file_id, start)
+            .await?
+        {
             StartOutcome::Started => {
                 announce_change(context, user.id);
                 return Ok(on_tv);
@@ -172,7 +174,7 @@ pub async fn record_position(
 ) -> Result<(), PlayerReportError> {
     // Another Screen can take the session just after this. The position is then saved all the same,
     // as if it had come a moment earlier
-    if !store::is_on_screen(&context.db, user_id, screen_id).await? {
+    if !store::is_on_player(&context.db, user_id, screen_id).await? {
         return Err(PlayerReportError::PlayingElsewhere);
     }
 
@@ -226,7 +228,8 @@ pub fn announce_preferences_changed(
     }
 }
 
-/// Tells the User's apps, and their connected Screens, if any, that their Playback Session changed. Each reads it again. Call it once the change is committed.
+/// Tells the User's apps, and their connected Screens, if any, that their Playback Session changed.
+/// Each reads it again. Call it once the change is committed.
 fn announce_change(context: &AppContext, user_id: UserId) {
     context
         .changes

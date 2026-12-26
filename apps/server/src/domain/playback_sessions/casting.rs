@@ -22,7 +22,8 @@ use crate::{
     utils::time::deserialize_seconds,
 };
 
-/// What a Player shows when its User casts, which the TV goes on from.
+/// What a Player shows: as its User casts, for the TV to go on from there, or each time that a Player
+/// in a browser reports to the Remote.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, ToSchema)]
 pub struct PlayerSnapshot {
     /// The one the Player plays
@@ -32,10 +33,12 @@ pub struct PlayerSnapshot {
     #[schema(value_type = f64, minimum = 0)]
     pub position: Duration,
     pub is_paused: bool,
-    /// Null when the Player doesn't know them, which starts the TV on the User's preferred ones
+    /// Null when the Player can't tell them. The TV then starts on the User's preferred ones, while the
+    /// Remote shows none as picked
     #[schema(required = true)]
     pub tracks: Option<PlayingTracks>,
-    /// The name of the Quality the User picked, such as `720p`, or null for Auto
+    /// The name of the Quality the User picked, such as `720p`, or null for Auto. The TV goes on in it.
+    /// The Remote doesn't offer it for a Player
     #[schema(required = true)]
     pub quality: Option<String>,
 }
@@ -79,7 +82,7 @@ pub async fn prepare_cast(
         quality,
     } = shown;
 
-    if !store::is_on_screen(db, user.id, screen_id).await? {
+    if !store::is_on_player(db, user.id, screen_id).await? {
         return Err(PlayerReportError::PlayingElsewhere);
     }
     let choices = playback::get_stream_choices(db, media_file_id, &user.preferences)

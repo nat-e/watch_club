@@ -274,3 +274,19 @@ async fn stops_at_the_next_report_once_its_browser_signs_out(db: PgPool) {
     assert_eq!(player.next_message().await, None);
     assert_eq!(on_laptop.player_on_remote().await, Value::Null);
 }
+
+#[database_test]
+async fn refuses_the_pages_of_other_origins(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let on_laptop = OnLaptop::new(&db).await;
+
+    // The browser sends its cookie from a sibling subdomain too
+    for site in ["same-site", "cross-site", "none"] {
+        let refused = on_laptop
+            .server
+            .connect_player_from(site, LAPTOP, on_laptop.laptop.session_cookie())
+            .await;
+
+        assert_eq!(refused.err(), Some(StatusCode::FORBIDDEN), "{site}");
+    }
+}

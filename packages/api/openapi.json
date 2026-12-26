@@ -7864,6 +7864,126 @@
         }
       }
     },
+    "/api/player": {
+      "get": {
+        "tags": [],
+        "summary": "Opens the WebSocket of a web Player of the signed-in User.",
+        "description": "It opens even for one that isn't their Screen, and says `stop`: a browser can't tell a refusal from\na server that restarts, so the Player would try again forever.",
+        "operationId": "connect_player",
+        "parameters": [
+          {
+            "name": "screen_id",
+            "in": "query",
+            "description": "The Player's own ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ScreenId"
+            }
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "The WebSocket opens. The server sends `PlayerMessage`, and the Player `PlayerReport`, as JSON"
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A page of another origin asked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_ConnectPlayerRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
     "/api/playlists": {
       "get": {
         "summary": "Returns the signed-in User's Playlists: those they own, the oldest first, then those shared with\nthem, the last shared first, with their posters in the User's Locale.",
@@ -12439,6 +12559,25 @@
           }
         }
       },
+      "ConnectPlayerRequestError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "another_origin"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The failure of a request to connect a Player."
+      },
       "ConnectionError": {
         "oneOf": [
           {
@@ -13673,6 +13812,42 @@
               }
             ],
             "description": "The failures of a request to change the signed-in User's password."
+          },
+          {
+            "type": "object",
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "The failure in English, for developers rather than users"
+              }
+            }
+          }
+        ],
+        "description": "The body of every error response: the error's `code` and details, and a message."
+      },
+      "ErrorBody_ConnectPlayerRequestError": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "another_origin"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "The failure of a request to connect a Player."
           },
           {
             "type": "object",
@@ -17782,7 +17957,7 @@
       },
       "PlayerSnapshot": {
         "type": "object",
-        "description": "What a Player shows when its User casts, which the TV goes on from.",
+        "description": "What a Player shows: as its User casts, for the TV to go on from there, or each time that a Player\nin a browser reports to the Remote.",
         "required": [
           "media_file_id",
           "position_seconds",
@@ -17809,13 +17984,13 @@
               "string",
               "null"
             ],
-            "description": "The name of the Quality the User picked, such as `720p`, or null for Auto"
+            "description": "The name of the Quality the User picked, such as `720p`, or null for Auto. The TV goes on in it.\nThe Remote doesn't offer it for a Player"
           },
           "tracks": {
             "oneOf": [
               {
                 "$ref": "#/components/schemas/PlayingTracks",
-                "description": "Null when the Player doesn't know them, which starts the TV on the User's preferred ones"
+                "description": "Null when the Player can't tell them. The TV then starts on the User's preferred ones, while the\nRemote shows none as picked"
               },
               {
                 "type": "null"

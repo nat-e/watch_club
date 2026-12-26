@@ -197,7 +197,7 @@ pub(super) async fn describe(
 /// same languages, else it starts on the User's preferred tracks.
 ///
 /// With `ended_media_file_id`, it only follows that one.
-pub(super) async fn start(
+pub(super) async fn start_on_tv(
     db: &Pool,
     user: &CurrentUser,
     tv: &SavedTv,

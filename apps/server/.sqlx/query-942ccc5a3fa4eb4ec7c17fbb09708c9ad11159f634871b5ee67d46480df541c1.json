@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT EXISTS (\n            SELECT FROM playback_sessions WHERE user_id = $1 AND screen_id = $2\n        ) AS \"exists!\"\n        ",
+  "query": "\n        SELECT EXISTS (\n            SELECT\n            FROM playback_sessions\n            WHERE user_id = $1 AND screen_id = $2 AND tv_name IS NULL\n        ) AS \"exists!\"\n        ",
   "describe": {
     "columns": [
       {
@@ -20,5 +20,5 @@
       null
     ]
   },
-  "hash": "f9f6b10b9d70b8cbddc764e25a8f84720a9f36f37104432869561309dcbdec64"
+  "hash": "942ccc5a3fa4eb4ec7c17fbb09708c9ad11159f634871b5ee67d46480df541c1"
 }

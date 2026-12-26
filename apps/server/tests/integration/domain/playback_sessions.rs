@@ -2,6 +2,7 @@
 //! positions it refuses from the others.
 
 mod casting;
+mod player_connection;
 mod remote;
 mod watching_now;
 

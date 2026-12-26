@@ -20,34 +20,44 @@ use crate::domain::accounts::users::UserId;
 /// one in the session's row counts.
 #[derive(Clone, Debug, Default)]
 pub struct ConnectedScreens {
-    screens: Arc<Mutex<ScreensByUser>>,
+    screens: Arc<Mutex<ScreensByKind>>,
 }
 
-/// By User too, as a Player makes up its own ID.
-type ScreensByUser = HashMap<(UserId, ScreenId), ConnectedScreen>;
+/// TVs and Players are apart, so that a Player that connects with a TV's ID can't replace it. The
+/// channels to them are unbounded, as they only hold what a User presses, for as long as their Screen
+/// stays silent.
+#[derive(Debug, Default)]
+struct ScreensByKind {
+    tvs: HashMap<ScreenKey, ConnectedTv>,
+    players: HashMap<ScreenKey, ConnectedPlayer>,
+}
 
-/// The way to a Screen's connection.
+/// With the User, as a Player makes up its own ID.
+type ScreenKey = (UserId, ScreenId);
+
 #[derive(Debug)]
-struct ConnectedScreen {
+struct ConnectedTv {
     connection_id: ConnectionId,
-    link: ScreenLink,
+    signals: UnboundedSender<TvSignal>,
 }
 
-/// What a connection hears depends on its Screen. The channels are unbounded, as they only hold what
-/// a User presses, for as long as their Screen stays silent.
 #[derive(Debug)]
-enum ScreenLink {
-    Tv(UnboundedSender<TvSignal>),
-    Player {
-        signals: UnboundedSender<PlayerSignal>,
-        /// None until it says what it shows
-        last_report: Option<ReportedPlayer>,
-    },
+struct ConnectedPlayer {
+    connection_id: ConnectionId,
+    signals: UnboundedSender<PlayerSignal>,
+    /// None until it says what it shows
+    last_report: Option<ReportedPlayer>,
 }
 
 /// Tells the connections of one Screen apart, as it can come back before its last one ends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct ConnectionId(Uuid);
+
+impl ConnectionId {
+    fn new() -> Self {
+        Self(Uuid::new_v4())
+    }
+}
 
 /// What a TV's connection hears from the rest of the server.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,64 +99,75 @@ impl ConnectedScreens {
         screen_id: ScreenId,
     ) -> (ConnectionId, UnboundedReceiver<TvSignal>) {
         let (signals, heard_signals) = mpsc::unbounded_channel();
-        let connection_id = self.connect(user_id, screen_id, ScreenLink::Tv(signals));
+        let connection_id = ConnectionId::new();
+        let tv = ConnectedTv {
+            connection_id,
+            signals,
+        };
+        self.lock().tvs.insert((user_id, screen_id), tv);
         (connection_id, heard_signals)
     }
 
-    /// Adds the User's Player, as `connect_tv` does a TV.
+    /// Adds the User's Player, as `connect_tv` does a TV. One that replaces its own older connection
+    /// keeps the last report, so that the Remote doesn't lose it meanwhile.
     pub(super) fn connect_player(
         &self,
         user_id: UserId,
         screen_id: ScreenId,
     ) -> (ConnectionId, UnboundedReceiver<PlayerSignal>) {
         let (signals, heard_signals) = mpsc::unbounded_channel();
-        let link = ScreenLink::Player {
-            signals,
-            last_report: None,
-        };
-        (self.connect(user_id, screen_id, link), heard_signals)
-    }
+        let connection_id = ConnectionId::new();
+        let key = (user_id, screen_id);
 
-    fn connect(&self, user_id: UserId, screen_id: ScreenId, link: ScreenLink) -> ConnectionId {
-        let connection_id = ConnectionId(Uuid::new_v4());
-        let screen = ConnectedScreen {
+        let players = &mut self.lock().players;
+        let last_report = players.remove(&key).and_then(|player| player.last_report);
+        let player = ConnectedPlayer {
             connection_id,
-            link,
+            signals,
+            last_report,
         };
-        self.lock().insert((user_id, screen_id), screen);
-        connection_id
+        players.insert(key, player);
+        (connection_id, heard_signals)
     }
 
-    /// Removes the User's Screen, unless a newer connection of it replaced this one. Returns whether
-    /// the Remote could show it until now, which a Player's can't before its first report.
-    pub(super) fn disconnect(
+    /// Removes the User's TV, unless a newer connection of it replaced this one. Returns whether it
+    /// did.
+    pub(super) fn disconnect_tv(
         &self,
         user_id: UserId,
         screen_id: ScreenId,
         connection_id: ConnectionId,
     ) -> bool {
-        let mut screens = self.lock();
+        let tvs = &mut self.lock().tvs;
         let key = (user_id, screen_id);
-        let is_current = screens
+        let is_current = tvs
             .get(&key)
-            .is_some_and(|screen| screen.connection_id == connection_id);
-        if !is_current {
-            return false;
-        }
+            .is_some_and(|tv| tv.connection_id == connection_id);
+        is_current && tvs.remove(&key).is_some()
+    }
 
-        screens
-            .remove(&key)
-            .is_some_and(|screen| match screen.link {
-                ScreenLink::Tv(_) => true,
-                ScreenLink::Player { last_report, .. } => last_report.is_some(),
-            })
+    /// Removes the User's Player, unless a newer connection of it replaced this one. Returns whether
+    /// the Remote could show it until now, which it can't before the Player's first report.
+    pub(super) fn disconnect_player(
+        &self,
+        user_id: UserId,
+        screen_id: ScreenId,
+        connection_id: ConnectionId,
+    ) -> bool {
+        let players = &mut self.lock().players;
+        let key = (user_id, screen_id);
+        let is_current = players
+            .get(&key)
+            .is_some_and(|player| player.connection_id == connection_id);
+        is_current
+            && players
+                .remove(&key)
+                .is_some_and(|player| player.last_report.is_some())
     }
 
     /// Returns whether the User's TV with this ID is connected.
     pub(super) fn is_tv_connected(&self, user_id: UserId, screen_id: ScreenId) -> bool {
-        self.lock()
-            .get(&(user_id, screen_id))
-            .is_some_and(|screen| matches!(screen.link, ScreenLink::Tv(_)))
+        self.lock().tvs.contains_key(&(user_id, screen_id))
     }
 
     /// Returns what the User's Player with this ID last said it shows, or None when it isn't
@@ -156,10 +177,11 @@ impl ConnectedScreens {
         user_id: UserId,
         screen_id: ScreenId,
     ) -> Option<ReportedPlayer> {
-        match &self.lock().get(&(user_id, screen_id))?.link {
-            ScreenLink::Player { last_report, .. } => last_report.clone(),
-            ScreenLink::Tv(_) => None,
-        }
+        self.lock()
+            .players
+            .get(&(user_id, screen_id))?
+            .last_report
+            .clone()
     }
 
     /// Remembers what the User's Player says it shows, unless a newer connection of it replaced this
@@ -171,28 +193,25 @@ impl ConnectedScreens {
         connection_id: ConnectionId,
         report: ReportedPlayer,
     ) {
-        if let Some(screen) = self.lock().get_mut(&(user_id, screen_id))
-            && screen.connection_id == connection_id
-            && let ScreenLink::Player { last_report, .. } = &mut screen.link
+        if let Some(player) = self.lock().players.get_mut(&(user_id, screen_id))
+            && player.connection_id == connection_id
         {
-            *last_report = Some(report);
+            player.last_report = Some(report);
         }
     }
 
     /// Has the User's connected Screens read their Playback Session again.
     pub(super) fn tell_of_change(&self, user_id: UserId) {
-        for ((screen_user_id, _), screen) in self.lock().iter() {
-            if *screen_user_id != user_id {
-                continue;
+        let screens = self.lock();
+        // One whose connection is ending has nothing more to hear
+        for ((tv_user_id, _), tv) in &screens.tvs {
+            if *tv_user_id == user_id {
+                let _ = tv.signals.send(TvSignal::SessionChanged);
             }
-            // One whose connection is ending has nothing more to hear
-            match &screen.link {
-                ScreenLink::Tv(signals) => {
-                    let _ = signals.send(TvSignal::SessionChanged);
-                }
-                ScreenLink::Player { signals, .. } => {
-                    let _ = signals.send(PlayerSignal::SessionChanged);
-                }
+        }
+        for ((player_user_id, _), player) in &screens.players {
+            if *player_user_id == user_id {
+                let _ = player.signals.send(PlayerSignal::SessionChanged);
             }
         }
     }
@@ -205,11 +224,9 @@ impl ConnectedScreens {
         signal: TvSignal,
     ) -> bool {
         self.lock()
+            .tvs
             .get(&(user_id, screen_id))
-            .is_some_and(|screen| match &screen.link {
-                ScreenLink::Tv(signals) => signals.send(signal).is_ok(),
-                ScreenLink::Player { .. } => false,
-            })
+            .is_some_and(|tv| tv.signals.send(signal).is_ok())
     }
 
     /// Sends the command to the User's Player with this ID. Returns false when it isn't connected.
@@ -220,17 +237,13 @@ impl ConnectedScreens {
         command: RemoteCommand,
     ) -> bool {
         self.lock()
+            .players
             .get(&(user_id, screen_id))
-            .is_some_and(|screen| match &screen.link {
-                ScreenLink::Player { signals, .. } => {
-                    signals.send(PlayerSignal::Command(command)).is_ok()
-                }
-                ScreenLink::Tv(_) => false,
-            })
+            .is_some_and(|player| player.signals.send(PlayerSignal::Command(command)).is_ok())
     }
 
     /// Returns the Screens, also after a panic: nothing leaves them half-changed.
-    fn lock(&self) -> MutexGuard<'_, ScreensByUser> {
+    fn lock(&self) -> MutexGuard<'_, ScreensByKind> {
         self.screens.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

@@ -260,7 +260,7 @@ impl TvConnection {
 
         let outcome = match playback::get_next_media_file_id(db, ended_media_file_id).await? {
             Some(next_media_file_id) => {
-                screen_playback::start(
+                screen_playback::start_on_tv(
                     db,
                     user,
                     &tv,
@@ -307,7 +307,7 @@ impl Drop for TvConnection {
     /// Disconnects the TV, unless a newer connection of it replaced this one. It can come back:
     /// meanwhile, the User isn't on it.
     fn drop(&mut self) {
-        let has_left = self.context.connected_screens.disconnect(
+        let has_left = self.context.connected_screens.disconnect_tv(
             self.user_id,
             self.screen_id,
             self.connection_id,

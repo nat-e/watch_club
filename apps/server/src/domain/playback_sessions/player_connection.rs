@@ -58,8 +58,11 @@ impl PlayerConnection {
         user_id: UserId,
         screen_id: ScreenId,
     ) -> anyhow::Result<Option<Self>> {
-        // Before the check, which sees a Screen that took the session earlier: one that takes it from
-        // now on tells this Player
+        // First, so that a Player that can't connect never takes the place of another connection
+        if !holds_session(&context, session_id, user_id, screen_id).await? {
+            return Ok(None);
+        }
+
         let (connection_id, signals) = context.connected_screens.connect_player(user_id, screen_id);
         let connection = Self {
             context,
@@ -69,6 +72,8 @@ impl PlayerConnection {
             connection_id,
             signals,
         };
+        // Another Screen may have taken the session just before. One that takes it from now on tells this
+        // Player
         let holds_session = connection.holds_session().await?;
         Ok(holds_session.then_some(connection))
     }
@@ -81,16 +86,20 @@ impl PlayerConnection {
         self.signals.recv().await
     }
 
-    /// Returns whether the Player is still the User's Screen, and its browser still signed in. Check
-    /// it at each report too: nothing tells this connection that the browser signed out.
+    /// Returns whether the Player is still the User's Screen, and its browser still signed in.
     pub async fn holds_session(&self) -> anyhow::Result<bool> {
-        let db = &self.context.db;
-        let user = sessions::get_current_user_by_id(db, &self.session_id).await?;
-        Ok(user.is_some() && store::is_on_screen(db, self.user_id, self.screen_id).await?)
+        holds_session(&self.context, self.session_id, self.user_id, self.screen_id).await
     }
 
-    /// Has the User's Remote show what the Player reports.
-    pub fn handle_report(&self, report: PlayerReport) {
+    /// Has the User's Remote show what the Player reports. Returns false, and changes nothing, once
+    /// another Screen has the session or the browser signed out: end the connection then.
+    #[tracing::instrument(skip_all)]
+    pub async fn handle_report(&self, report: PlayerReport) -> anyhow::Result<bool> {
+        // Nothing tells this connection that its browser signed out
+        if !self.holds_session().await? {
+            return Ok(false);
+        }
+
         match report {
             PlayerReport::Shown { screen_name, shown } => {
                 self.context.connected_screens.save_player_report(
@@ -107,6 +116,7 @@ impl PlayerConnection {
             }
             PlayerReport::Pong => {}
         }
+        Ok(true)
     }
 
     /// Tells the User's apps that what the Remote shows changed. The Screen of their Playback Session
@@ -122,7 +132,7 @@ impl Drop for PlayerConnection {
     /// Disconnects the Player, unless a newer connection of it replaced this one. It can come back:
     /// meanwhile, the Remote doesn't show it.
     fn drop(&mut self) {
-        let was_on_remote = self.context.connected_screens.disconnect(
+        let was_on_remote = self.context.connected_screens.disconnect_player(
             self.user_id,
             self.screen_id,
             self.connection_id,
@@ -131,4 +141,15 @@ impl Drop for PlayerConnection {
             self.announce_to_apps();
         }
     }
+}
+
+/// Returns whether the User's Playback Session is in this Player, and its browser signed in.
+async fn holds_session(
+    context: &AppContext,
+    session_id: SessionId,
+    user_id: UserId,
+    screen_id: ScreenId,
+) -> anyhow::Result<bool> {
+    let user = sessions::get_current_user_by_id(&context.db, &session_id).await?;
+    Ok(user.is_some() && store::is_on_player(&context.db, user_id, screen_id).await?)
 }

@@ -3,7 +3,7 @@
 
 use std::{net::Ipv4Addr, time::Duration};
 
-use axum::http::{HeaderValue, header::COOKIE};
+use axum::http::{HeaderValue, StatusCode, header::COOKIE};
 use futures_util::{SinkExt as _, StreamExt as _};
 use serde_json::Value;
 use tokio::{
@@ -12,7 +12,7 @@ use tokio::{
 };
 use tokio_tungstenite::{
     MaybeTlsStream, WebSocketStream,
-    tungstenite::{Message, client::IntoClientRequest as _},
+    tungstenite::{self, Message, client::IntoClientRequest as _},
 };
 use watch_club::AppContext;
 
@@ -51,12 +51,31 @@ impl ScreenServer {
 
     /// Connects the Player with this ID, from the browser that has this session cookie.
     pub async fn connect_player(&self, screen_id: &str, session_cookie: &str) -> FakeScreen {
+        self.connect_player_from("same-origin", screen_id, session_cookie)
+            .await
+            .unwrap()
+    }
+
+    /// Connects the Player as `connect_player` does, from a page that the browser says is on this site,
+    /// such as `same-site`. Returns the status of a refusal.
+    pub async fn connect_player_from(
+        &self,
+        site: &'static str,
+        screen_id: &str,
+        session_cookie: &str,
+    ) -> Result<FakeScreen, StatusCode> {
         let url = format!("ws://{}/api/player?screen_id={screen_id}", self.address);
         let mut request = url.into_client_request().unwrap();
         let cookie = HeaderValue::from_str(&format!("session={session_cookie}")).unwrap();
         request.headers_mut().insert(COOKIE, cookie);
-        let (socket, _) = tokio_tungstenite::connect_async(request).await.unwrap();
-        FakeScreen { socket }
+        request
+            .headers_mut()
+            .insert("sec-fetch-site", HeaderValue::from_static(site));
+        match tokio_tungstenite::connect_async(request).await {
+            Ok((socket, _)) => Ok(FakeScreen { socket }),
+            Err(tungstenite::Error::Http(refusal)) => Err(refusal.status()),
+            Err(error) => panic!("the Player couldn't connect: {error}"),
+        }
     }
 }
 
