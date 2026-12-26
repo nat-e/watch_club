@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH search AS (\n            INSERT INTO marker_searches (media_file_id, size, modified_at, has_fingerprints)\n            SELECT id, size, modified_at, true FROM media_files WHERE id = $1\n            RETURNING media_file_id\n        )\n        INSERT INTO markers (media_file_id, kind, source, start_seconds, end_seconds)\n        SELECT media_file_id, kind::marker_kind, 'chapter', start_seconds, end_seconds\n        FROM search, (VALUES\n            ('credits', 7000, 7200), ('intro', 60.5, 120), ('recap', 0, 60.5)\n        ) AS found (kind, start_seconds, end_seconds)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "943de059bb0e00d6b6c3e767ad543579deaff733e8ec74a6463d8d6de98d6aed"
+}

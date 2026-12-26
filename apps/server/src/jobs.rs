@@ -28,7 +28,7 @@ use crate::{
     domain::{
         accounts::jobs::DeleteExpiredSessions,
         contents::jobs::RefreshContent,
-        playback::jobs::MakeThumbnails,
+        playback::jobs::{FindMarkers, MakeThumbnails},
         requests::jobs::{RefreshContentRequests, SubmitContentRequest},
         sources::jobs::{ImportMediaFiles, QueueMediaImports},
     },
@@ -83,15 +83,18 @@ pub enum JobError {
 #[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum Queue {
     Default,
+    /// The jobs that read whole videos, one at a time, so that they never slow the same disk at once
+    Media,
 }
 
 impl Queue {
-    const ALL: [Self; 1] = [Self::Default];
+    const ALL: [Self; 2] = [Self::Default, Self::Media];
 
     /// Returns the number of the queue's jobs that run at once.
     const fn limit(self) -> usize {
         match self {
             Self::Default => 10,
+            Self::Media => 1,
         }
     }
 
@@ -99,6 +102,7 @@ impl Queue {
     const fn name(self) -> &'static str {
         match self {
             Self::Default => "default",
+            Self::Media => "media",
         }
     }
 }
@@ -132,6 +136,7 @@ enum AnyJob {
     SubmitContentRequest(SubmitContentRequest),
     RefreshContentRequests(RefreshContentRequests),
     MakeThumbnails(MakeThumbnails),
+    FindMarkers(FindMarkers),
 }
 
 impl AnyJob {
@@ -149,6 +154,7 @@ impl AnyJob {
                 Self::RefreshContentRequests(serde_json::from_value(args)?)
             }
             MakeThumbnails::KIND => Self::MakeThumbnails(serde_json::from_value(args)?),
+            FindMarkers::KIND => Self::FindMarkers(serde_json::from_value(args)?),
             _ => bail!("unknown kind of job: {kind}"),
         })
     }
@@ -162,6 +168,7 @@ impl AnyJob {
             Self::SubmitContentRequest(_) => SubmitContentRequest::TIMEOUT,
             Self::RefreshContentRequests(_) => RefreshContentRequests::TIMEOUT,
             Self::MakeThumbnails(_) => MakeThumbnails::TIMEOUT,
+            Self::FindMarkers(_) => FindMarkers::TIMEOUT,
         }
     }
 
@@ -176,6 +183,7 @@ impl AnyJob {
             Self::SubmitContentRequest(job) => Box::pin(job.run(context)).await,
             Self::RefreshContentRequests(job) => Box::pin(job.run(context)).await,
             Self::MakeThumbnails(job) => Box::pin(job.run(context)).await,
+            Self::FindMarkers(job) => Box::pin(job.run(context)).await,
         }
     }
 }
@@ -188,6 +196,7 @@ fn schedules() -> serde_json::Result<BTreeMap<&'static str, (&'static str, NewJo
         scheduled::<QueueMediaImports>(),
         scheduled::<RefreshContentRequests>(),
         scheduled::<MakeThumbnails>(),
+        scheduled::<FindMarkers>(),
     ]
     .into_iter()
     .flatten()

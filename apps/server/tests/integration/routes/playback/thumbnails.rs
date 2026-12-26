@@ -2,7 +2,7 @@
 //! brought in, and the endpoints give them.
 
 use std::{
-    fs::{self, File, OpenOptions},
+    fs::{self, File},
     path::{Path, PathBuf},
     process::Command,
     time::{Duration, SystemTime},
@@ -151,16 +151,6 @@ fn written_at(folder: &Path) -> Vec<SystemTime> {
         .unwrap()
         .map(|entry| entry.unwrap().metadata().unwrap().modified().unwrap())
         .collect()
-}
-
-/// Returns whether a process has this text in its command, which holds no regex.
-fn is_running(command: &str) -> bool {
-    Command::new("pgrep")
-        .args(["-f", command])
-        .output()
-        .unwrap()
-        .status
-        .success()
 }
 
 #[database_test]
@@ -341,27 +331,13 @@ async fn stops_ffmpeg_and_leaves_nothing_when_the_server_stops(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let instance = Instance::start(&db).await;
     instance.import("One (2001).mkv", videos::long()).await;
-    // A pipe that says nothing, so that ffmpeg reads it until the server stops
-    let movie = instance.movie("One (2001).mkv");
-    fs::remove_file(&movie).unwrap();
-    assert!(
-        Command::new("mkfifo")
-            .arg(&movie)
-            .status()
-            .unwrap()
-            .success()
-    );
-    let _writer = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(&movie)
-        .unwrap();
+    let _pipe = videos::replace_with_silent_pipe(&instance.movie("One (2001).mkv"));
     // Only ffmpeg's command names it
     let folder = instance.movies.path().to_str().unwrap();
 
     let run_until_ffmpeg_reads = async {
         tokio::join!(instance.make_thumbnails(), async {
-            while !is_running(folder) {
+            while !videos::is_in_a_running_command(folder) {
                 tokio::time::sleep(Duration::from_millis(20)).await;
             }
             assert!(instance.data.path().join("thumbnails/making").exists());
@@ -373,7 +349,10 @@ async fn stops_ffmpeg_and_leaves_nothing_when_the_server_stops(db: PgPool) {
         .expect("the run ends with the server");
 
     assert_eq!(state, JobState::Completed);
-    assert!(!is_running(folder), "ffmpeg still runs");
+    assert!(
+        !videos::is_in_a_running_command(folder),
+        "ffmpeg still runs"
+    );
     assert!(!instance.data.path().join("thumbnails/making").exists());
     assert_eq!(instance.list_video_folders(), Vec::<PathBuf>::new());
 }

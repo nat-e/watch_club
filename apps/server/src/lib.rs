@@ -41,6 +41,9 @@ pub struct AppContext {
     /// The Thumbnails of the Library's videos, which a job makes in the data folder and the seek
     /// bars show
     pub thumbnails: domain::playback::Thumbnails,
+    /// The search for the Markers of the Library's videos, which a job runs and which keeps its
+    /// fingerprints in the data folder
+    pub marker_search: domain::playback::MarkerSearch,
     /// The connections that the calls to Sources' apps share
     pub http_client: api_client::HttpClient,
     /// The changes the domains publish, which the apps' streams read
@@ -53,7 +56,7 @@ impl AppContext {
     /// Builds the context from the host's settings, with the database and the connections to other
     /// services it shares, and the streams its caller opened.
     ///
-    /// The changes streams it hands out and the runs that make Thumbnails end when `shutdown` is
+    /// The changes streams it hands out and the runs that make Thumbnails and find Markers end when `shutdown` is
     /// cancelled, so that the server stops rather than wait for them.
     pub fn new(
         config: config::Config,
@@ -82,6 +85,10 @@ impl AppContext {
                 ),
             streams,
             thumbnails: domain::playback::Thumbnails::in_data_folder(
+                &config.data_dir,
+                shutdown.clone(),
+            ),
+            marker_search: domain::playback::MarkerSearch::in_data_folder(
                 &config.data_dir,
                 shutdown.clone(),
             ),
