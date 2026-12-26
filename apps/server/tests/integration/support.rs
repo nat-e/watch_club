@@ -142,6 +142,7 @@ pub async fn app_context_with(db: &Pool, metadata_providers: MetadataProviders) 
         http_client: http_client(),
         changes: Changes::new(CancellationToken::new()),
         connected_tvs: ConnectedTvs::default(),
+        shutdown: CancellationToken::new(),
     }
 }
 

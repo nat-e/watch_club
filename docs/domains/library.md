@@ -83,3 +83,37 @@ sequenceDiagram
   Web->>Server: PUT /api/media-files/{id}/media
   Server->>Database: replaces the file's Parts with the first Part of each Episode, at once
 ```
+
+## Download a video
+
+Any User saves the video of a Movie, a TV Show Episode or a Sports Event to their device, as it is on disk. At each press, the app asks for every Media File that holds a Part of it, not only the ones [Play](playback.md#play-a-movie) can start with: both files of a UFC event, such as its Prelims and its Main Card. With one, the download starts. With several, the User picks among them.
+
+A phone's browser does the download, not the app, so its URL carries the same token as a stream's: it only opens that file, and stops working when the User signs out. An interrupted download goes on from where it stopped, unless the file changed: the browser then gets the whole new one. Stopping the server interrupts the downloads in progress.
+
+```mermaid
+sequenceDiagram
+  actor User
+  participant App as Web or mobile app
+  participant Browser
+  participant Server
+  participant Database
+  participant Filesystem
+
+  User->>App: presses Download
+  App->>Server: GET /api/media/{media_id}/downloads
+  Server->>Database: reads the Media Files that hold its Parts, and what tells them apart
+  Server-->>App: the files, each with its download URL
+  opt several
+    App->>User: shows them
+    User->>App: picks one
+  end
+  App->>Browser: opens its URL
+  Browser->>Server: GET /api/media-files/{media_file_id}/download?token=…
+  Server->>Database: finds the session's User, then the file's Source and path
+  Server->>Filesystem: opens the file
+  Server-->>Browser: the file, to save under its own name
+  opt interrupted
+    Browser->>Server: the same, from the byte it stopped at
+    Server-->>Browser: the rest, or the whole file if it changed
+  end
+```

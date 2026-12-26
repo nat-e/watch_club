@@ -62,6 +62,10 @@ mod routes {
         mod recipients;
         mod recommend;
     }
+    mod downloads {
+        mod download;
+        mod list;
+    }
     mod errors;
     mod for_you {
         mod list;

@@ -6,7 +6,7 @@ use axum::{
     Router,
     body::Body,
     http::{
-        HeaderMap, HeaderValue, Method, Request, StatusCode,
+        HeaderMap, HeaderName, HeaderValue, Method, Request, StatusCode,
         header::{AUTHORIZATION, CONTENT_TYPE, COOKIE, SET_COOKIE},
     },
 };
@@ -84,6 +84,24 @@ impl Client {
 
     pub async fn get(&mut self, uri: &str) -> Response {
         self.send(Method::GET, uri, None).await
+    }
+
+    /// Gets the URI with these headers too, such as a `Range`.
+    pub async fn get_with_headers(
+        &mut self,
+        uri: &str,
+        headers: &[(HeaderName, &str)],
+    ) -> Response {
+        let mut request = self.build_request(Method::GET, uri, None);
+        for (name, value) in headers {
+            let value = HeaderValue::from_str(value).unwrap();
+            request.headers_mut().insert(name, value);
+        }
+        self.send_request(request).await
+    }
+
+    pub async fn head(&mut self, uri: &str) -> Response {
+        self.send(Method::HEAD, uri, None).await
     }
 
     pub async fn post(&mut self, uri: &str, body: Value) -> Response {

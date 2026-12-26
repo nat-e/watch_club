@@ -75,6 +75,8 @@ opentelemetry-otlp = { version = "0.33.1", default-features = false, features = 
 opentelemetry-semantic-conventions = { version = "0.33.1", features = ["semconv_experimental"] }
 opentelemetry_sdk = "0.33.1"
 password-auth = "2.0.0"
+# Writes the names of downloads in a header, which only takes ASCII
+percent-encoding = "2.3.2"
 # Calls TMDB and Hardcover. `query` builds query strings, `json` sends Hardcover's GraphQL queries,
 # `gzip` shrinks their large answers
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "http2", "query", "json", "gzip"] }
@@ -98,8 +100,8 @@ time = { version = "0.3.55", default-features = false }
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "sync", "net", "fs", "signal", "time", "process"] }
 tokio-util = "0.7.20"
 # `catch-panic` answers a panicking handler with a 500, as any internal error. `cors` lets TVs read
-# the streams
-tower-http = { version = "0.7.1", features = ["catch-panic", "cors", "trace"] }
+# the streams. `fs` sends the files that Users download
+tower-http = { version = "0.7.1", features = ["catch-panic", "cors", "fs", "trace"] }
 tracing = "0.1.44"
 tracing-opentelemetry = { version = "0.34.0", default-features = false }
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
