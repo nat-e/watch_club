@@ -120,14 +120,16 @@ pub struct MediaPosition {
     pub position: Duration,
     /// How long those Media Files play
     pub duration: Duration,
+    /// Whether the User reached the Credits of the last Media File that the Media plays from
+    pub has_reached_credits: bool,
     pub resume_point: ResumePoint,
 }
 
 impl MediaPosition {
-    /// Returns whether the User finished the Media: they played 90% of it, which leaves out most
-    /// end credits.
+    /// Returns whether the User finished the Media: they reached its Credits, or played 90% of it,
+    /// which leaves out most of those that WatchClub didn't find.
     fn is_watched(&self) -> bool {
-        self.position * 10 >= self.duration * 9
+        self.has_reached_credits || self.position * 10 >= self.duration * 9
     }
 }
 
@@ -469,8 +471,8 @@ pub async fn last_media_file_of_content(
 }
 
 /// Saves how far the User is in each of these Media, which they're playing at once: a Media File
-/// can hold several. From 90%, a Media is Watched, and its position clears so that it plays from
-/// its beginning next time. A Content that the User hid from Continue Watching comes back to it.
+/// can hold several. From 90%, or from its Credits, a Media is Watched, and its position clears so
+/// that it plays from its beginning next time. A Content that the User hid from Continue Watching comes back to it.
 ///
 /// The User's apps reload the Content's progress when a Media starts, passes 10% or is Watched, or
 /// when the Content comes back, rather than at each position, as the Player reports one every 10

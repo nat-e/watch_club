@@ -8,7 +8,7 @@ use sqlx_otel::QueryAnnotateExt;
 
 use super::{Marker, MarkerKind, MarkerSource};
 use crate::{
-    db::{Pool, Transaction},
+    db::{AnnotatedExecutor, Pool, Transaction},
     domain::{
         contents::{ContentId, MediaId},
         library::media_files::{MediaFileId, VideoVersion},
@@ -324,11 +324,14 @@ pub(super) async fn forget_fingerprints(db: &Pool, version: &VideoVersion) -> an
 
 /// Returns the Media File's Markers, by start, then by end: none until its file, as it is now, was
 /// searched.
-pub(in crate::domain::playback) async fn read_markers(
-    transaction: &mut Transaction,
+///
+/// Not an `async fn`, for the same reason as `playback::store::read_video`.
+// TODO: make it one once https://github.com/rust-lang/rust/issues/110338 is fixed
+pub(in crate::domain::playback) fn read_markers<'a>(
+    db: impl AnnotatedExecutor<'a> + 'a,
     media_file_id: MediaFileId,
-) -> anyhow::Result<Vec<Marker>> {
-    let rows = sqlx::query!(
+) -> impl Future<Output = anyhow::Result<Vec<Marker>>> + Send + 'a {
+    let reading_rows = sqlx::query!(
         r#"
         SELECT m.kind, m.start_seconds, m.end_seconds
         FROM markers m
@@ -340,24 +343,26 @@ pub(in crate::domain::playback) async fn read_markers(
         "#,
         media_file_id as MediaFileId,
     )
-    .with_operation("SELECT", "markers")
-    .fetch_all(&mut *transaction)
-    .await
-    .context("failed to read a Media File's Markers")?;
+    .fetch_all(db.with_operation("SELECT", "markers"));
 
-    rows.into_iter()
-        .map(|row| {
-            let time = |seconds| {
-                Duration::try_from_secs_f64(seconds)
-                    .context("a Marker's time doesn't fit a Duration")
-            };
-            Ok(Marker {
-                kind: row.kind,
-                start: time(row.start_seconds)?,
-                end: time(row.end_seconds)?,
+    async move {
+        let rows = reading_rows
+            .await
+            .context("failed to read a Media File's Markers")?;
+        rows.into_iter()
+            .map(|row| {
+                let time = |seconds| {
+                    Duration::try_from_secs_f64(seconds)
+                        .context("a Marker's time doesn't fit a Duration")
+                };
+                Ok(Marker {
+                    kind: row.kind,
+                    start: time(row.start_seconds)?,
+                    end: time(row.end_seconds)?,
+                })
             })
-        })
-        .collect()
+            .collect()
+    }
 }
 
 /// Inserts the Markers, except of the kinds that the Media File already has.

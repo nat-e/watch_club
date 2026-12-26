@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH search AS (\n            INSERT INTO marker_searches (media_file_id, size, modified_at, has_fingerprints)\n            SELECT id, size, modified_at, true FROM media_files WHERE id = $1\n            RETURNING media_file_id\n        )\n        INSERT INTO markers (media_file_id, kind, source, start_seconds, end_seconds)\n        SELECT media_file_id, kind::marker_kind, 'chapter', start_seconds, end_seconds\n        FROM search, unnest($2::text[], $3::float8[], $4::float8[])\n            AS found (kind, start_seconds, end_seconds)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Float8Array",
+        "Float8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a7367e82f709d35304ab6ec7d462ff677de4ea2385f868c4ef531f47e92d8d1a"
+}
