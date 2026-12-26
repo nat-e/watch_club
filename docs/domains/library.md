@@ -87,9 +87,9 @@ sequenceDiagram
   Server->>Database: replaces the file's Parts with the first Part of each Episode, at once
 ```
 
-## Download a video
+## Download a file
 
-Any User saves the video of a Movie, a TV Show Episode or a Sports Event to their device, as it is on disk. At each press, the app asks for every Media File that holds a Part of it, not only the ones [Play](playback.md#play-a-movie) can start with: both files of a UFC event, such as its Prelims and its Main Card. With one, the download starts. With several, the User picks among them.
+Any User saves the video of a Movie, a TV Show Episode or a Sports Event, or the ebook of a Book, to their device, as it is on disk. At each press, the app asks for every Media File that holds a Part of it, not only the ones [Play](playback.md#play-a-movie) can start with: both files of a UFC event, such as its Prelims and its Main Card, or a Book's EPUB and PDF. With one, the download starts. With several, the User picks among them.
 
 A phone's browser does the download, not the app, so its URL carries the same token as a stream's: it only opens that file, and stops working when the User signs out. An interrupted download goes on from where it stopped, unless the file changed: the browser then gets the whole new one. Stopping the server interrupts the downloads in progress.
 
