@@ -13,7 +13,7 @@ use crate::{
     domain::{
         accounts::preferences::UserPreferences,
         library::{
-            media_files::{self, MediaFileId},
+            media_files::{self, MediaFileId, SavedVideo},
             tracks::TrackId,
         },
     },
@@ -81,14 +81,14 @@ pub struct LastPlaying {
 }
 
 /// Returns the tracks and Qualities of the Media File that a TV can play, or None when there's no
-/// such video.
+/// such video, or when it's Unmatched.
 #[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
 pub async fn get_stream_choices(
     db: &Pool,
     media_file_id: MediaFileId,
     preferences: &UserPreferences,
 ) -> anyhow::Result<Option<StreamChoices>> {
-    let Some(video) = media_files::get_video(db, media_file_id).await? else {
+    let Some(video) = get_matched_video(db, media_file_id).await? else {
         return Ok(None);
     };
     let tracks = tracks::player_tracks(&video, preferences);
@@ -114,7 +114,7 @@ pub async fn get_stream_choices(
 
 /// Returns the tracks the Media File starts with after another one: those in the languages it
 /// played, when both are of the same Content, else the User's preferred ones. None when there's no
-/// such video.
+/// such video, or when it's Unmatched.
 #[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
 pub async fn choose_tracks(
     db: &Pool,
@@ -122,16 +122,25 @@ pub async fn choose_tracks(
     preferences: &UserPreferences,
     last: LastPlaying,
 ) -> anyhow::Result<Option<PlayingTracks>> {
-    let Some(video) = media_files::get_video(db, media_file_id).await? else {
+    let Some(video) = get_matched_video(db, media_file_id).await? else {
         return Ok(None);
     };
-    // Unmatched files have no Content, which doesn't make them of the same one
-    let last_of_content = media_files::get_video(db, last.media_file_id)
+    let last_of_content = get_matched_video(db, last.media_file_id)
         .await?
-        .filter(|last| last.content_id.is_some() && last.content_id == video.content_id);
+        .filter(|last_video| last_video.content_id == video.content_id);
 
     Ok(Some(match last_of_content {
         Some(last_video) => tracks::tracks_after(&last_video, last.tracks, &video, preferences),
         None => tracks::preferred_tracks(&video, preferences),
     }))
+}
+
+/// Returns the saved video, or None when there's no such video, or when it's Unmatched: it then holds
+/// no Media to play.
+async fn get_matched_video(
+    db: &Pool,
+    media_file_id: MediaFileId,
+) -> anyhow::Result<Option<SavedVideo>> {
+    let video = media_files::get_video(db, media_file_id).await?;
+    Ok(video.filter(|video| video.content_id.is_some()))
 }

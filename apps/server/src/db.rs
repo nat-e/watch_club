@@ -1,8 +1,8 @@
 //! The app's Postgres database: the pool of connections to it, which runs the migrations, traces
 //! each query and reports its connections in metrics.
 
-use sqlx::{PgPool, Postgres, postgres::PgPoolOptions};
-use sqlx_otel::PoolBuilder;
+use sqlx::{PgExecutor, PgPool, Postgres, postgres::PgPoolOptions};
+use sqlx_otel::{Annotated, AnnotatedMut, PoolBuilder};
 
 /// The pool of connections to the app's database. Each query gets a span, with OpenTelemetry's
 /// database conventions: name it with `.with_operation("SELECT", "users")`, from
@@ -12,6 +12,31 @@ pub type Pool = sqlx_otel::Pool<Postgres>;
 /// A transaction on the app's database, from `Pool::begin`, whose queries are traced like the
 /// pool's.
 pub type Transaction = sqlx_otel::Transaction<'static, Postgres>;
+
+/// The pool or a transaction, for a function that runs its query in either and still names the
+/// query's span, which `sqlx::PgExecutor` can't: `.fetch_all(db.with_operation("SELECT", "users"))`.
+pub trait AnnotatedExecutor<'a>: Send {
+    type Annotated: PgExecutor<'a>;
+
+    /// Returns the executor that names the span of its query after this operation and table.
+    fn with_operation(self, operation: &str, table: &str) -> Self::Annotated;
+}
+
+impl<'a> AnnotatedExecutor<'a> for &'a Pool {
+    type Annotated = Annotated<'a, Pool>;
+
+    fn with_operation(self, operation: &str, table: &str) -> Self::Annotated {
+        Pool::with_operation(self, operation, table)
+    }
+}
+
+impl<'a> AnnotatedExecutor<'a> for &'a mut Transaction {
+    type Annotated = AnnotatedMut<'a, Transaction>;
+
+    fn with_operation(self, operation: &str, table: &str) -> Self::Annotated {
+        Transaction::with_operation(self, operation, table)
+    }
+}
 
 /// Connects to the app's database, runs its pending migrations, and reports the pool's connections
 /// in metrics. Call it after `observability::start`, without which the spans and metrics go

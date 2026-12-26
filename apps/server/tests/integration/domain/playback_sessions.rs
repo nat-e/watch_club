@@ -16,7 +16,7 @@ use watch_club::{
         accounts::users::CurrentUser,
         contents::{ContentType, MediaId, MediaType},
         library::media_files::MediaFileId,
-        playback::GetPlaybackError,
+        playback::{GetPlaybackError, StartFrom},
         playback_sessions::{
             self, PlayerReportError, ScreenId, TvConnection, TvPlayback, TvSignal,
         },
@@ -83,21 +83,30 @@ async fn only_the_last_player_that_plays_saves_the_position(db: PgPool) {
             .await
     };
 
-    playback_sessions::play(&context, &ada, phone, media_file_id)
-        .await
-        .unwrap();
+    playback_sessions::play(
+        &context,
+        &ada,
+        phone,
+        media_file_id,
+        StartFrom::LastPosition,
+    )
+    .await
+    .unwrap();
     report(phone, 60).await.unwrap();
-    let on_the_laptop = playback_sessions::play(&context, &ada, laptop, media_file_id)
-        .await
-        .unwrap();
+    let on_the_laptop = playback_sessions::play(
+        &context,
+        &ada,
+        laptop,
+        media_file_id,
+        StartFrom::LastPosition,
+    )
+    .await
+    .unwrap();
     let refused = report(phone, 90).await;
 
     // It starts where the phone stopped
     assert_eq!(on_the_laptop.screen_id, laptop);
-    assert_eq!(
-        on_the_laptop.playback.playing.start,
-        Duration::from_secs(60)
-    );
+    assert_eq!(on_the_laptop.playback.start, Duration::from_secs(60));
     assert!(
         matches!(refused, Err(PlayerReportError::PlayingElsewhere)),
         "{refused:?}"
@@ -118,8 +127,20 @@ async fn leaves_one_screen_when_two_players_play_at_once(db: PgPool) {
     let (phone, laptop) = (screen(support::PHONE), screen(support::LAPTOP));
 
     let (on_phone, on_laptop) = tokio::join!(
-        playback_sessions::play(&context, &ada, phone, media_file_id),
-        playback_sessions::play(&context, &ada, laptop, media_file_id),
+        playback_sessions::play(
+            &context,
+            &ada,
+            phone,
+            media_file_id,
+            StartFrom::LastPosition
+        ),
+        playback_sessions::play(
+            &context,
+            &ada,
+            laptop,
+            media_file_id,
+            StartFrom::LastPosition
+        ),
     );
     on_phone.unwrap();
     on_laptop.unwrap();
@@ -156,9 +177,15 @@ async fn tells_only_the_users_apps_when_the_session_moves_to_another_screen(db: 
         (support::PHONE, false),
         (support::LAPTOP, true),
     ] {
-        playback_sessions::play(&context, &ada, screen(screen_id), media_file_id)
-            .await
-            .unwrap();
+        playback_sessions::play(
+            &context,
+            &ada,
+            screen(screen_id),
+            media_file_id,
+            StartFrom::LastPosition,
+        )
+        .await
+        .unwrap();
 
         let told = adas_changes.next().now_or_never().flatten();
         assert_eq!(told, tells.then_some(Change::PlaybackSession));
@@ -176,10 +203,17 @@ async fn stays_on_its_screen_when_another_player_opens_what_it_cant_play(db: PgP
     let unmatched = support::create_media_file(&db, source_id, "Unknown.mkv").await;
     let (phone, laptop) = (screen(support::PHONE), screen(support::LAPTOP));
 
-    playback_sessions::play(&context, &ada, phone, media_file_id)
-        .await
-        .unwrap();
-    let refused = playback_sessions::play(&context, &ada, laptop, unmatched).await;
+    playback_sessions::play(
+        &context,
+        &ada,
+        phone,
+        media_file_id,
+        StartFrom::LastPosition,
+    )
+    .await
+    .unwrap();
+    let refused =
+        playback_sessions::play(&context, &ada, laptop, unmatched, StartFrom::LastPosition).await;
 
     assert!(
         matches!(refused, Err(GetPlaybackError::NotInLibrary)),

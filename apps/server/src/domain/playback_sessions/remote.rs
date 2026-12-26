@@ -9,7 +9,7 @@ use super::{
     announce_change,
     connected_tvs::TvSignal,
     store,
-    tv_playback::{self, read_connected_tv},
+    tv_playback::{self, StartOutcome, read_connected_tv},
 };
 use crate::{
     AppContext,
@@ -38,7 +38,7 @@ pub enum RemoteCommand {
         #[schema(value_type = f64, minimum = 0)]
         position: Duration,
     },
-    /// Plays an item of Up next
+    /// Plays an item of Up next, from its beginning
     PlayMediaFile {
         media_file_id: MediaFileId,
     },
@@ -111,11 +111,11 @@ pub async fn control_tv(
         }
 
         RemoteCommand::PlayMediaFile { media_file_id } => {
-            let locale = user.preferences.locale;
-            let media_file = playback::get_media_file_to_play(db, user.id, media_file_id, locale)
-                .await?
-                .ok_or(ControlTvError::NotAvailable)?;
-            tv_playback::start(db, user, &tv, None, &media_file).await?
+            match tv_playback::start(db, user, &tv, None, media_file_id, Duration::ZERO).await? {
+                StartOutcome::Started => true,
+                StartOutcome::NotAvailable => return Err(ControlTvError::NotAvailable),
+                StartOutcome::SessionLost => false,
+            }
         }
         RemoteCommand::PickAudio { track_id } => {
             if !read_choices().await?.has_audio_track(track_id) {
@@ -175,7 +175,6 @@ pub async fn list_up_next(
 
     let next_media_files = playback::list_next_media_files(
         &context.db,
-        user.id,
         tv.playing.media_file_id,
         user.preferences.locale,
         MAX_UP_NEXT_ITEMS,
