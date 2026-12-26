@@ -13,13 +13,11 @@ import {
 } from '@tanstack/react-query';
 import * as api from '@watchclub/api';
 import {useState} from 'react';
-import {useTranslation} from 'react-i18next';
 import {contentQuery, releaseText} from '../contents/content';
 import {episodeCode} from '../contents/episode-code';
 import {groupMedia, type MediaGroup, mediaQuery} from '../contents/media';
 import {type Search, useSearch, useTypedQuery} from '../contents/search';
 import {formatTimeAgo, type LanguageLabel, languageLabel} from '../l10n';
-import {useIsOnTv} from '../playback-sessions/playback-session';
 import {sourcesQuery} from '../sources/sources';
 import {reloadLibrary} from './browse';
 import {definitionName, eachLanguageOnce, formatSize} from './video-details';
@@ -201,6 +199,8 @@ export interface MediaFileDetails {
   size: string;
   /** When an import first brought it in, such as "3 days ago" */
   added: string;
+  /** Whether the Player can play it: a video that isn't Unmatched */
+  canPlay: boolean;
 }
 
 /** The details the Media Browser shows of an Audio Track. */
@@ -263,6 +263,7 @@ export function mediaFileDetails(mediaFile: api.MediaFile, language: string): Me
     subtitleLanguages: eachLanguageOnce(subtitleTracks.map(track => track.language)),
     size: formatSize(mediaFile.size, language),
     added: formatTimeAgo(mediaFile.added_at, language),
+    canPlay: content !== null && mediaFile.media_type !== 'ebook',
   };
 }
 
@@ -287,19 +288,6 @@ function channelsName(channels: number): string {
     default:
       return `${channels}.0`;
   }
-}
-
-/**
- * Returns the label of the button that plays the Media File: "Play", or "Play on TV". Null when the
- * Player can't play it: an ebook, or an Unmatched file.
- */
-export function useMediaFilePlayLabel(mediaFile: api.MediaFile): string | null {
-  const {t} = useTranslation('core');
-  const isOnTv = useIsOnTv();
-  if (mediaFile.media_type === 'ebook' || mediaFile.content === null) {
-    return null;
-  }
-  return t($ => $.core.contents.play, {context: isOnTv ? 'onTv' : undefined});
 }
 
 /** The search scope that finds the Content of each Media Type, and that Content's type */

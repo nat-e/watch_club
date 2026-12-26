@@ -1,6 +1,7 @@
 import {useMutation} from '@tanstack/react-query';
 import {Link} from '@tanstack/react-router';
 import type {MediaFile} from '@watchclub/api';
+import {usePlayLabel} from '@watchclub/core/contents/play-state';
 import type {LanguageLabel} from '@watchclub/core/l10n';
 // Through the module, as the panel below has the same name as the details it shows
 import * as mediaFiles from '@watchclub/core/library/media-files';
@@ -32,7 +33,7 @@ export function MediaFileDetails({
   const [isRemoving, setIsRemoving] = useState(false);
   const removeMediaFile = useMutation(mediaFiles.mediaFileRemovalMutation);
   const details = mediaFiles.mediaFileDetails(mediaFile, i18n.language);
-  const playLabel = mediaFiles.useMediaFilePlayLabel(mediaFile);
+  const playLabel = usePlayLabel();
   const isVideo = mediaFile.media_type !== 'ebook';
   const MediaTypeIcon = MEDIA_TYPE_ICONS[mediaFile.media_type];
 
@@ -78,7 +79,7 @@ export function MediaFileDetails({
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          {playLabel !== null && (
+          {details.canPlay && (
             <Link to="/watch/$id" params={{id: mediaFile.id}} className={buttonVariants()}>
               <PlayIcon />
               {playLabel}
