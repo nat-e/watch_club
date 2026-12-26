@@ -81,13 +81,19 @@ function Browse() {
   };
 
   return (
-    <Page title={t($ => $.core.browse.title)} actions={<SearchField />} width="full">
-      <BrowseBar
-        query={query}
-        onQueryChange={showQuery}
-        onClearFilters={showWithoutFilters}
-        focusAfterClearing={focusAfterClearing}
-      />
+    <Page
+      title={t($ => $.core.browse.title)}
+      actions={<SearchField />}
+      toolbar={
+        <BrowseBar
+          query={query}
+          onQueryChange={showQuery}
+          onClearFilters={showWithoutFilters}
+          focusAfterClearing={focusAfterClearing}
+        />
+      }
+      width="full"
+    >
       <LibraryPosters
         library={library}
         contentType={query.contentType}

@@ -49,15 +49,18 @@ function SearchPage() {
   const hint = useSearchHint(filters);
 
   return (
-    <Page title={t($ => $.core.search.search)} actions={<SearchField />}>
-      <div className="flex">
+    <Page
+      title={t($ => $.core.search.search)}
+      actions={<SearchField />}
+      toolbar={
         <SearchFilterChips
           filters={filters}
           onFiltersChange={newFilters => {
             void navigate({search: {query, ...newFilters}, replace: true});
           }}
         />
-      </div>
+      }
+    >
       <div>
         <SearchStatus
           status={search.status}
