@@ -13,10 +13,7 @@ import {createQueryClient} from '../../src/query-client';
 
 client.setConfig({baseUrl: 'https://watchclub.example.com'});
 
-const t = createI18n('en-US', 'test', {'en-US': {}, 'fr-FR': {}, 'pl-PL': {}}).getFixedT(
-  'en-US',
-  'core',
-);
+const t = createI18n('en-US').getFixedT('en-US', 'core');
 
 // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
 const EPISODE: PlaybackMedia = {

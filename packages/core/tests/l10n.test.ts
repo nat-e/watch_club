@@ -45,7 +45,7 @@ describe('createI18n', () => {
   });
 
   it('picks the plural form Polish uses for each count', () => {
-    const polish = createI18n('pl-PL', 'test', {'en-US': {}, 'fr-FR': {}, 'pl-PL': {}});
+    const polish = createI18n('pl-PL');
 
     const seasons = [1, 2, 5, 12, 22].map(count =>
       polish.t($ => $.core.contents.seasonCount, {count}),

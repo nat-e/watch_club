@@ -46,7 +46,7 @@ function entryOf(contents: FeedContent[], id = 'entry'): FeedEntry {
 
 /** Returns the entry's line, as this User reads it two hours later. */
 function rowFor(entry: FeedEntry, userId = 'ada', locale: Locale = 'en-US'): FeedEntryRow {
-  const i18n = createI18n(locale, 'test', {'en-US': {}, 'fr-FR': {}, 'pl-PL': {}});
+  const i18n = createI18n(locale);
   return feedEntryRow(entry, userId, {
     t: i18n.getFixedT(locale, 'core'),
     language: locale,

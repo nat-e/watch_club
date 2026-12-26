@@ -125,10 +125,7 @@ describe('playStateQuery', () => {
 });
 
 describe('buildPlayOffer', () => {
-  const t = createI18n('en-US', 'test', {'en-US': {}, 'fr-FR': {}, 'pl-PL': {}}).getFixedT(
-    'en-US',
-    'core',
-  );
+  const t = createI18n('en-US').getFixedT('en-US', 'core');
 
   /** Returns the Content Comet, of this type. */
   function comet(contentType: ContentType): PlayableContent {

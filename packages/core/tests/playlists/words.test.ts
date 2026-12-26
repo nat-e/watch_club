@@ -5,7 +5,7 @@ import {useDeleteConfirmation} from '../../src/playlists/words';
 
 vi.mock('react-i18next', () => ({useTranslation: () => polish}));
 
-const polish = createI18n('pl-PL', 'test', {'en-US': {}, 'fr-FR': {}, 'pl-PL': {}});
+const polish = createI18n('pl-PL');
 
 /** Returns a Playlist called Weekend, shared with these Users. */
 function playlistSharedWith(usernames: readonly string[]): Playlist {

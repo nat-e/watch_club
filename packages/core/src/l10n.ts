@@ -50,23 +50,33 @@ export function negotiateLocale(languages: readonly string[]): Locale {
   return SOURCE_LOCALE;
 }
 
+/** Returns i18next translating the shared messages into the Locale. */
+export function createI18n(locale: Locale): i18n;
 /**
  * Returns i18next translating an app into the Locale, from the shared messages and the app's own
  * namespace.
  */
-export function createI18n(locale: Locale, namespace: string, messages: Messages): i18n {
+export function createI18n(locale: Locale, namespace: string, messages: Messages): i18n;
+export function createI18n(locale: Locale, namespace?: string, messages?: Messages): i18n {
+  const messagesByNamespace = new Map<string, Messages>([['core', SHARED_MESSAGES]]);
+  if (namespace !== undefined && messages !== undefined) {
+    messagesByNamespace.set(namespace, messages);
+  }
+
   const instance = createInstance();
   instance.init({
     lng: locale,
     fallbackLng: SOURCE_LOCALE,
     resources: Object.fromEntries(
       LOCALES.map(each => {
-        const namespaces: ResourceLanguage = {core: SHARED_MESSAGES[each]};
-        namespaces[namespace] = messages[each];
-        return [each, namespaces];
+        const resources: ResourceLanguage = {};
+        for (const [name, translations] of messagesByNamespace) {
+          resources[name] = translations[each];
+        }
+        return [each, resources];
       }),
     ),
-    ns: ['core', namespace],
+    ns: [...messagesByNamespace.keys()],
     enableSelector: 'strict',
     // React escapes the text it shows
     interpolation: {escapeValue: false},

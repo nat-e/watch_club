@@ -69,12 +69,15 @@ async fn convert_with_fallback(stretch: &SubtitleStretch<'_>, output: &Path) -> 
 /// Returns the encoding a Text Track in this language is read in when its text isn't UTF-8: what
 /// the SRTs of OpenSubtitles and Bazarr in this language are usually written in.
 fn fallback_charset(language: Option<&str>) -> &'static str {
-    let is_polish =
-        language.is_some_and(|language| tracks::same_language(language, TrackLanguage::Pl.code()));
-    if is_polish {
-        "windows-1250"
-    } else {
-        "windows-1252"
+    let track_language = language.and_then(|tag| {
+        TrackLanguage::ALL
+            .into_iter()
+            .find(|candidate| tracks::same_language(tag, candidate.code()))
+    });
+
+    match track_language {
+        Some(TrackLanguage::Pl) => "windows-1250",
+        Some(TrackLanguage::En | TrackLanguage::Fr) | None => "windows-1252",
     }
 }
 

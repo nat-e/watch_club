@@ -18,7 +18,7 @@ function sentence(contentList: string, isYours = false): string {
     time: '2 hours ago',
   };
   const html = renderToStaticMarkup(
-    <I18nextProvider i18n={createI18n('en-US', 'test', {'en-US': {}, 'fr-FR': {}, 'pl-PL': {}})}>
+    <I18nextProvider i18n={createI18n('en-US')}>
       <FeedSentence entry={entry} />
     </I18nextProvider>,
   );

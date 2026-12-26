@@ -14,7 +14,7 @@ vi.mock('react-i18next', async () => {
   const {createI18n} = await import('../../src/l10n');
   return {
     useTranslation: () => ({
-      t: createI18n('en-US', 'web', {'en-US': {}, 'fr-FR': {}, 'pl-PL': {}}).t,
+      t: createI18n('en-US').t,
     }),
   };
 });
