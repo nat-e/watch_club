@@ -208,6 +208,9 @@ export default {
   home: {
     activity: 'Activité',
     continueWatching: 'Continuer à regarder',
+    emptyLibrary: "Rien sur {{name}} pour l'instant",
+    emptyLibraryDescription:
+      'Demande les films, les séries, les événements sportifs et les livres que tu aimerais. On les cherche et on les ajoute ici pour tout le monde.',
     finishedEpisodes_one: '{{title}} ({{count}} épisode)',
     finishedEpisodes_many: '{{title}} ({{count}} épisodes)',
     finishedEpisodes_other: '{{title}} ({{count}} épisodes)',
@@ -220,6 +223,9 @@ export default {
     moreContents_one: '{{count}} autre',
     moreContents_many: '{{count}} autres',
     moreContents_other: '{{count}} autres',
+    newBooks: 'Nouveaux livres',
+    newInLibrary: 'Nouveautés sur {{name}}',
+    newSportsEvents: 'Nouveaux événements sportifs',
     notStarted: 'Pas commencé',
     requestReady_book: 'Ton livre est prêt',
     requestReady_movie: 'Ton film est prêt',

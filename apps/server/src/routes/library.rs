@@ -1,8 +1,9 @@
-//! Browse, where Users look through the Library, with how the API takes and sends it.
+//! Browse, where Users look through the Library, and what's new in it, which Home shows, with how
+//! the API takes and sends them.
 
 use axum::extract::State;
-use serde::Deserialize;
-use utoipa::{IntoParams, OpenApi};
+use serde::{Deserialize, Serialize};
+use utoipa::{IntoParams, OpenApi, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::{
@@ -11,17 +12,21 @@ use crate::{
     domain::{
         accounts::users::CurrentUser,
         contents::{ContentId, ContentType, Genre},
-        library::{self, BrowseQuery, FilterChoices, LibraryPage, LibrarySort},
+        library::{self, BrowseQuery, FilterChoices, LibraryContent, LibraryPage, LibrarySort},
     },
     error::ApiError,
     routes::{Json, Query},
 };
 
-/// Returns Browse's routes, with the schemas their parameters use.
+/// The most Contents each list of what's new holds
+const MAX_NEW_CONTENTS_PER_LIST: u32 = 12;
+
+/// Returns the Library's routes, with the schemas their parameters use.
 pub(super) fn routes() -> OpenApiRouter<AppContext> {
     OpenApiRouter::with_openapi(LibrarySchemas::openapi())
         .routes(routes!(browse))
         .routes(routes!(list_filter_choices))
+        .routes(routes!(list_new_contents))
 }
 
 /// The schemas that only Browse's parameters use, such as `LibrarySort`. Without them, the OpenAPI
@@ -116,4 +121,37 @@ async fn list_filter_choices(
 #[into_params(parameter_in = Query)]
 struct FilterChoicesParams {
     content_type: ContentType,
+}
+
+/// What's new in the Library, as Home shows it.
+#[derive(Serialize, ToSchema)]
+#[schema(as = NewContents)]
+struct NewContentsResponse {
+    movies_and_tv_shows: Vec<LibraryContent>,
+    sports_events: Vec<LibraryContent>,
+    books: Vec<LibraryContent>,
+}
+
+/// Returns the latest Contents to join the Library, the last added first, 12 at most in each list,
+/// with their texts in the signed-in User's Locale.
+#[utoipa::path(
+    get,
+    path = "/library/new",
+    responses((status = OK, body = NewContentsResponse)),
+    security(("session_cookie" = []), ("session_token" = [])),
+)]
+async fn list_new_contents(
+    State(db): State<Pool>,
+    current_user: CurrentUser,
+) -> Result<Json<NewContentsResponse>, ApiError> {
+    let locale = current_user.preferences.locale;
+    let latest = async |content_types: &[ContentType]| {
+        library::latest_added_contents(&db, content_types, locale, MAX_NEW_CONTENTS_PER_LIST).await
+    };
+
+    Ok(Json(NewContentsResponse {
+        movies_and_tv_shows: latest(&[ContentType::Movie, ContentType::TvShow]).await?,
+        sports_events: latest(&[ContentType::SportsEvent]).await?,
+        books: latest(&[ContentType::Book]).await?,
+    }))
 }
