@@ -10,6 +10,121 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/activity-feed": {
+      "get": {
+        "summary": "Returns a page of the Activity Feed, what every User finished playing, the latest first, with its\ntexts in the signed-in User's Locale. The User's own entries are in it too.",
+        "operationId": "list_activity_feed",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The previous page's `next_after`, as it came, or none for the first page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page. Empty when nothing is left after the cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
     "/api/auth/login": {
       "post": {
         "summary": "Signs the browser in with a session cookie.",
@@ -11298,6 +11413,86 @@
           }
         ]
       }
+    },
+    "/api/watching-now": {
+      "get": {
+        "summary": "Returns the other Users Watching Now, the last to start first, with what each plays, in the\nsigned-in User's Locale. A User is in it until a minute after the last position their Screen\nsaved.",
+        "operationId": "list_watching_now",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserWatchingNow"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -11540,9 +11735,39 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "Who is Watching Now changed, or what they watch",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "watching_now"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A User finished something, which the Activity Feed shows",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "activity_feed"
+                ]
+              }
+            }
           }
         ],
-        "description": "Something that changed, which the apps reload: its kind, and the ID of what it's about, unless the\nUser has only one."
+        "description": "Something that changed, which the apps reload: its kind, and the ID of what it's about, unless\nthere's only one."
       },
       "ChangePasswordRequestError": {
         "oneOf": [
@@ -14626,6 +14851,113 @@
           }
         }
       },
+      "FeedContent": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ExternalContentId"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "poster",
+              "media"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/ContentId"
+              },
+              "media": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/MediaNumbers"
+                },
+                "description": "The Media the User finished, in watching order"
+              },
+              "poster": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Image"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "A Content in a Feed Entry."
+      },
+      "FeedEntry": {
+        "type": "object",
+        "description": "What one User finished within 12 hours, with its texts in one Locale.",
+        "required": [
+          "id",
+          "user",
+          "latest_at",
+          "contents",
+          "content_count"
+        ],
+        "properties": {
+          "content_count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many Contents the entry has in all",
+            "minimum": 0
+          },
+          "contents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeedContent"
+            },
+            "description": "The Contents they finished something of, the last finished first: 4 at most"
+          },
+          "id": {
+            "$ref": "#/components/schemas/FeedEntryId"
+          },
+          "latest_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When they finished the last of it"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserSummary"
+          }
+        }
+      },
+      "FeedEntryId": {
+        "type": "string",
+        "format": "uuid",
+        "description": "The unique ID of a Feed Entry."
+      },
+      "FeedPage": {
+        "type": "object",
+        "description": "A page of the Activity Feed.",
+        "required": [
+          "entries",
+          "next_after"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeedEntry"
+            }
+          },
+          "next_after": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the next page starts, or null on the last one"
+          }
+        }
+      },
       "FilterChoices": {
         "type": "object",
         "description": "The choices of Browse's filters for one Content Type: those its Content in the Library has.",
@@ -15313,6 +15645,38 @@
         ],
         "description": "The failures of a request to mark a Content as watched or not."
       },
+      "Marker": {
+        "type": "object",
+        "description": "A part of a video that WatchClub found, such as its Intro.",
+        "required": [
+          "kind",
+          "start_seconds",
+          "end_seconds"
+        ],
+        "properties": {
+          "end_seconds": {
+            "type": "number",
+            "format": "double",
+            "description": "The first second after it"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MarkerKind"
+          },
+          "start_seconds": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "MarkerKind": {
+        "type": "string",
+        "description": "The kind of a Marker.",
+        "enum": [
+          "intro",
+          "recap",
+          "credits"
+        ]
+      },
       "MatchMediaFileRequestError": {
         "oneOf": [
           {
@@ -15712,6 +16076,32 @@
           "scope": {
             "$ref": "#/components/schemas/ImportScope",
             "description": "The files to import: those not imported yet and those that changed since, or all of them"
+          }
+        }
+      },
+      "MediaNumbers": {
+        "type": "object",
+        "description": "Where a Media sits in its Content: a TV Show Episode's season and number, or nulls.",
+        "required": [
+          "group_number",
+          "number_in_group"
+        ],
+        "properties": {
+          "group_number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "A TV Show Episode's season"
+          },
+          "number_in_group": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "A TV Show Episode's number in its season"
           }
         }
       },
@@ -16161,12 +16551,20 @@
           "media",
           "parts",
           "start_seconds",
+          "markers",
           "previous",
           "next"
         ],
         "properties": {
           "content": {
             "$ref": "#/components/schemas/PlaybackContent"
+          },
+          "markers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Marker"
+            },
+            "description": "The parts of its video that WatchClub found, by start, then by end: at most one of each kind"
           },
           "media": {
             "type": "array",
@@ -18476,7 +18874,7 @@
         "oneOf": [
           {
             "type": "object",
-            "description": "What to play: first when the TV connects, then each time it changes. The TV loads it again\nfor another `media_file_id`, or another `quality`, then from where it is. Otherwise, it only\nswitches to its tracks",
+            "description": "What to play: first when the TV connects, then each time it changes. The TV loads it again\nfor another `media_file_id`, or, from where it is, for another `quality` or when the IDs in\n`text_tracks` or their order change. Otherwise, it only switches to its tracks",
             "required": [
               "stream_url",
               "locale",
@@ -19077,7 +19475,8 @@
           "locale",
           "audio_language",
           "subtitle_language",
-          "languages_without_subtitles"
+          "languages_without_subtitles",
+          "prefers_sdh"
         ],
         "properties": {
           "audio_language": {
@@ -19095,6 +19494,10 @@
           "locale": {
             "$ref": "#/components/schemas/Locale",
             "description": "The User's language and country for WatchClub's interface"
+          },
+          "prefers_sdh": {
+            "type": "boolean",
+            "description": "Whether the User wants the SDH Text Track of each language that has one"
           },
           "subtitle_language": {
             "oneOf": [
@@ -19134,6 +19537,30 @@
           },
           "username": {
             "type": "string"
+          }
+        }
+      },
+      "UserWatchingNow": {
+        "type": "object",
+        "description": "A User Watching Now, as the others see them.",
+        "required": [
+          "user",
+          "content",
+          "media"
+        ],
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/WatchingNowContent"
+          },
+          "media": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaNumbers"
+            },
+            "description": "The Media playing, in watching order: two for a file of two Episodes"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserSummary"
           }
         }
       },
@@ -19442,6 +19869,40 @@
             "$ref": "#/components/schemas/UserSummary"
           }
         }
+      },
+      "WatchingNowContent": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ExternalContentId"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "poster"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/components/schemas/ContentId"
+              },
+              "poster": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Image"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "The Content that a User Watching Now plays, with its texts in one Locale."
       }
     },
     "securitySchemes": {

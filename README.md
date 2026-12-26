@@ -25,7 +25,7 @@ docker run --detach --publish 4000:4000 \
   ghcr.io/nat-e/watch_club:rust
 ```
 
-`/data` holds the pictures that users add to their profile: back it up together with the database. It also holds the small pictures that the seek bars show, 5 to 15 MB per film, in its `thumbnails` folder. WatchClub makes those again when they're missing, so you can leave them out.
+`/data` holds the pictures that users add to their profile: back it up together with the database. It also holds the small pictures that the seek bars show, 5 to 15 MB per film, in its `thumbnails` folder, and what finds the intros of episodes, in its `fingerprints` folder. WatchClub makes both again when they're missing, so you can leave them out.
 
 `/cache` holds the pieces of video the Player streams, which WatchClub keeps for 30 minutes: give it a few gigabytes, more for 4K, as [docs/playback/streaming.md](docs/playback/streaming.md) explains.
 

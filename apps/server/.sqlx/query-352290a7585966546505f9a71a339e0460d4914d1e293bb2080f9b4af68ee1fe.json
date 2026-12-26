@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        UPDATE users\n        SET profile_picture_id = $2\n        WHERE id = $1\n        RETURNING id, username, new.profile_picture_id, locale, audio_language, subtitle_language,\n            languages_without_subtitles, is_instance_administrator,\n            old.profile_picture_id AS \"last_picture_id?: ProfilePictureId\"\n        ",
+  "query": "\n        SELECT id, username, profile_picture_id, locale, audio_language, subtitle_language,\n            languages_without_subtitles, prefers_sdh, is_instance_administrator, password_hash\n        FROM users\n        WHERE username = $1\n        ",
   "describe": {
     "columns": [
       {
@@ -92,6 +92,17 @@
       },
       {
         "ordinal": 7,
+        "name": "prefers_sdh",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "prefers_sdh"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "is_instance_administrator",
         "type_info": "Bool",
         "origin": {
@@ -102,21 +113,20 @@
         }
       },
       {
-        "ordinal": 8,
-        "name": "last_picture_id?: ProfilePictureId",
-        "type_info": "Uuid",
+        "ordinal": 9,
+        "name": "password_hash",
+        "type_info": "Text",
         "origin": {
           "Table": {
             "table": "users",
-            "name": "profile_picture_id"
+            "name": "password_hash"
           }
         }
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Uuid"
+        "Text"
       ]
     },
     "nullable": [
@@ -128,8 +138,9 @@
       true,
       false,
       false,
-      true
+      false,
+      false
     ]
   },
-  "hash": "b04b53f2ac1d48e80a3c82d9fc6e6e893599c09f5c19ae282597e3905cf50733"
+  "hash": "352290a7585966546505f9a71a339e0460d4914d1e293bb2080f9b4af68ee1fe"
 }

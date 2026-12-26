@@ -23,6 +23,7 @@ function playing(media: PlaybackMedia[]): Playback {
     media,
     parts: [],
     start_seconds: 0,
+    markers: [],
     previous: null,
     next: null,
     // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case

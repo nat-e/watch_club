@@ -36,4 +36,3 @@ WatchClub reads a video again when its size or modification time changes, and wh
 
 - Other formats, such as MOV, WebM and MPEG-TS
 - Seek-bar thumbnails
-- Finding intros and credits

@@ -21,6 +21,12 @@ views {
     group 'Watch Progress' {
       include watchclub.database.* where metadata.domain is 'watch_progress'
     }
+    group 'Activity Feed' {
+      include watchclub.database.* where metadata.domain is 'activity_feed'
+    }
+    group 'Playback' {
+      include watchclub.database.* where metadata.domain is 'playback'
+    }
     group 'Playback Sessions' {
       include watchclub.database.* where metadata.domain is 'playback_sessions'
     }
@@ -64,7 +70,7 @@ views {
       }
     include
       watchclub -> filesystem with {
-        title 'reads the Sources\' folders and their Media Files, keeps Profile Pictures and Thumbnails, and caches the video it streams'
+        title 'reads the Sources\' folders and their Media Files, keeps Profile Pictures, Thumbnails and audio fingerprints, and caches the video it streams'
         technology 'file system'
       }
   }
@@ -91,7 +97,7 @@ views {
       }
     include
       watchclub.server -> filesystem with {
-        title 'reads the Sources\' folders and their Media Files, keeps Profile Pictures and Thumbnails, and caches the video it streams'
+        title 'reads the Sources\' folders and their Media Files, keeps Profile Pictures, Thumbnails and audio fingerprints, and caches the video it streams'
         technology 'file system'
       }
   }

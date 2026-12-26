@@ -1,5 +1,6 @@
 //! Playback Sessions: playing a Media File in one of the signed-in User's Players or on the TV they're
-//! on, saving how far they are in it, casting it, and controlling the TV from the Remote.
+//! on, saving how far they are in it, casting it, controlling the TV from the Remote, and listing the
+//! other Users Watching Now.
 //!
 //! `tv` has the other end: the socket that a TV connects to.
 
@@ -21,12 +22,12 @@ use crate::{
         accounts::{sessions::SessionId, users::CurrentUser},
         library::media_files::MediaFileId,
         playback::{
-            NeighboringFile, Playback, PlaybackContent, PlaybackMedia, PlaybackPart, StartFrom,
-            StreamTarget,
+            Marker, MarkerKind, NeighboringFile, Playback, PlaybackContent, PlaybackMedia,
+            PlaybackPart, StartFrom, StreamTarget,
         },
         playback_sessions::{
             self, ControlTvError, PlaybackSession, PlayerReportError, PlayerSnapshot,
-            RemoteCommand, ScreenId, UpNextItem,
+            RemoteCommand, ScreenId, UpNextItem, UserWatchingNow,
         },
     },
     error::{self, ApiError, ErrorBody},
@@ -44,6 +45,7 @@ pub(super) fn routes() -> OpenApiRouter<AppContext> {
         .routes(routes!(cast))
         .routes(routes!(control_tv))
         .routes(routes!(list_up_next))
+        .routes(routes!(list_watching_now))
 }
 
 /// Returns the signed-in User's Playback Session: the Screen that what they're watching plays on,
@@ -203,6 +205,23 @@ async fn list_up_next(
     Ok(Json(items))
 }
 
+/// Returns the other Users Watching Now, the last to start first, with what each plays, in the
+/// signed-in User's Locale. A User is in it until a minute after the last position their Screen
+/// saved.
+#[utoipa::path(
+    get,
+    path = "/watching-now",
+    responses((status = OK, body = Vec<UserWatchingNow>)),
+    security(("session_cookie" = []), ("session_token" = [])),
+)]
+async fn list_watching_now(
+    State(context): State<AppContext>,
+    current_user: CurrentUser,
+) -> Result<Json<Vec<UserWatchingNow>>, ApiError> {
+    let users = playback_sessions::list_watching_now(&context, &current_user).await?;
+    Ok(Json(users))
+}
+
 /// The Media File to play, and the Player that asks.
 #[derive(Debug, Deserialize, ToSchema)]
 #[schema(as = MediaFileToPlay)]
@@ -270,6 +289,8 @@ struct PlaybackResponse {
     parts: Vec<PlaybackPart>,
     /// Where it starts: 0 from the beginning, else where the User stopped in it, if they did
     start_seconds: f64,
+    /// The parts of its video that WatchClub found, by start, then by end: at most one of each kind
+    markers: Vec<MarkerResponse>,
     /// The one that Previous goes to
     #[schema(required = true)]
     previous: Option<NeighboringFile>,
@@ -278,11 +299,32 @@ struct PlaybackResponse {
     next: Option<NeighboringFile>,
 }
 
+/// A part of a video that WatchClub found, such as its Intro.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = Marker)]
+struct MarkerResponse {
+    kind: MarkerKind,
+    start_seconds: f64,
+    /// The first second after it
+    end_seconds: f64,
+}
+
+impl From<Marker> for MarkerResponse {
+    fn from(marker: Marker) -> Self {
+        Self {
+            kind: marker.kind,
+            start_seconds: marker.start.as_secs_f64(),
+            end_seconds: marker.end.as_secs_f64(),
+        }
+    }
+}
+
 impl PlaybackResponse {
     fn new(playback: Playback, encryption_key: &EncryptionKey, session_id: SessionId) -> Self {
         let Playback {
             playing,
             start,
+            markers,
             previous,
             next,
         } = playback;
@@ -298,6 +340,7 @@ impl PlaybackResponse {
             media: playing.media,
             parts: playing.parts,
             start_seconds: start.as_secs_f64(),
+            markers: markers.into_iter().map(MarkerResponse::from).collect(),
             previous,
             next,
         }

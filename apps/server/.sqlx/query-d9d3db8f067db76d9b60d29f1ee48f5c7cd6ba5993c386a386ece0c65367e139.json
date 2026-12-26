@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        INSERT INTO users (\n            username, password_hash, locale, audio_language, subtitle_language,\n            languages_without_subtitles, is_instance_administrator\n        )\n        VALUES ($1, $2, $3, $4, $5, $6, $7)\n        RETURNING id, username, profile_picture_id, locale, audio_language, subtitle_language,\n            languages_without_subtitles, is_instance_administrator\n        ",
+  "query": "\n        UPDATE users\n        SET profile_picture_id = $2\n        WHERE id = $1\n        RETURNING id, username, new.profile_picture_id, locale, audio_language, subtitle_language,\n            languages_without_subtitles, prefers_sdh, is_instance_administrator,\n            old.profile_picture_id AS \"last_picture_id?: ProfilePictureId\"\n        ",
   "describe": {
     "columns": [
       {
@@ -92,6 +92,17 @@
       },
       {
         "ordinal": 7,
+        "name": "prefers_sdh",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "prefers_sdh"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "is_instance_administrator",
         "type_info": "Bool",
         "origin": {
@@ -100,27 +111,23 @@
             "name": "is_instance_administrator"
           }
         }
+      },
+      {
+        "ordinal": 9,
+        "name": "last_picture_id?: ProfilePictureId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "profile_picture_id"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Text",
-        "Text",
-        {
-          "Custom": {
-            "name": "locale",
-            "kind": {
-              "Enum": [
-                "en-US",
-                "fr-FR"
-              ]
-            }
-          }
-        },
-        "Text",
-        "Text",
-        "TextArray",
-        "Bool"
+        "Uuid",
+        "Uuid"
       ]
     },
     "nullable": [
@@ -131,8 +138,10 @@
       false,
       true,
       false,
-      false
+      false,
+      false,
+      true
     ]
   },
-  "hash": "7dfead00ef95181f4fdf1bcccb13d4e5077167025bb54cfca4fd0b22208313fe"
+  "hash": "d9d3db8f067db76d9b60d29f1ee48f5c7cd6ba5993c386a386ece0c65367e139"
 }

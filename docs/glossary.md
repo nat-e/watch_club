@@ -58,13 +58,16 @@ The **Track Language** a **User** wants subtitles in, or none.
 **Languages Without Subtitles**:
 The audio languages a **User** watches without subtitles.
 
+**Prefer SDH**:
+A **User**'s choice to get the **SDH Text Track** of each language that has one.
+
 ### Rules
 
 - A **User** has exactly one **Username**
 - A **User** has at most one **Profile Picture**, which only they add, change or remove, and which every **User** sees. Deleting a **User** deletes their **Profile Picture**
 - **User Preferences** belong to one **User** and are managed only by that **User**
 - **User Preferences** include the **User**’s preferred **Locale**
-- **User Preferences** include the **User**’s **Preferred Audio Language**, **Preferred Subtitle Language** and **Languages Without Subtitles**
+- **User Preferences** include the **User**’s **Preferred Audio Language**, **Preferred Subtitle Language**, **Languages Without Subtitles** and **Prefer SDH**
 - A new **User** gets subtitles in the language of their **Locale**, except when the audio is already in it
 - Every **User** can see every other **User**
 - An **Invitation** is the only way a new person joins WatchClub
@@ -269,6 +272,18 @@ A **Media File**'s own video, as its file holds it.
 **Thumbnail**:
 A small picture of a moment of a **Media File**'s video, which the seek bars show where the **User** points or drags. WatchClub makes one every 5 seconds, from the nearest **Keyframe**, ahead of playing.
 
+**Marker**:
+A part of a **Media File**'s video that WatchClub finds: its **Intro**, its **Recap** or its **Credits**.
+
+**Intro**:
+The opening sequence that the **TV Show Episodes** of a **TV Show** share, or a **Movie**'s.
+
+**Recap**:
+The summary of earlier **TV Show Episodes** at the start of one.
+
+**Credits**:
+The list of names at the end of a video.
+
 **Text Track Choice**:
 A **Text Track** a **User** can pick in the **Player**. The **Player** offers one per language and region among the **Track Languages** and the **Content**'s original language, and the **Forced Text Track** of each.
 
@@ -291,7 +306,10 @@ The **Text Track** a **Media File** starts with, from its **User**'s **User Pref
 - Audio plays in stereo, from any **Audio Track**
 - A **Media File** starts with its **Preferred Audio Track** and **Preferred Text Track**. The **User** can switch to any **Audio Track** or **Text Track Choice**, or turn subtitles off, until the **Media File** ends
 - The **Preferred Audio Track** is in the **Preferred Audio Language**, else in the **Content**'s original language, else the file's default **Audio Track**. It's never a commentary or an audio description unless the file has nothing else. An **Audio Track** without a language counts as in the **Content**'s original language
-- A **Text Track Choice** is a regular **Text Track** when its language and region have one, else an **SDH Text Track**. A picture-based **Text Track**, and one whose language its file leaves out, are never choices
+- A **Media File** has at most one **Intro**, one **Recap** and one **Credits**. They come from its named chapters, else, for an **Intro** or **Credits**, from the audio that the **TV Show Episodes** of a season share. A **Sports Event** has none
+- An **Intro** and a **Recap** end in the first half of the video. **Credits** start in its second half, and end in its last minute. When in doubt, WatchClub gives none
+- On the web and on phones, the **Player** offers to skip the **Intro** or the **Recap** while it plays
+- A **Text Track Choice** is a regular **Text Track** when its language and region have one, else an **SDH Text Track**, and the other way around for a **User** with **Prefer SDH**. A picture-based **Text Track**, and one whose language its file leaves out, are never choices
 - The **Preferred Text Track** is the **Text Track Choice** in the **Preferred Subtitle Language**, unless the audio is in one of the **Languages Without Subtitles**. Otherwise, it's the **Forced Text Track** in the **Preferred Subtitle Language**, else the one in the audio's language, else none
 - Of several **Text Track Choices** in that language, such as French and Canadian French, the **Preferred Text Track** is the one in the region of the **User**'s **Locale**, else the one without a region, else the first
 
@@ -320,12 +338,16 @@ The **Media Files** that play after the one on the **TV**, which the **Remote** 
 **Stop Casting**:
 A **User** ends the **Playback Session** that plays on their **TV**.
 
+**Watching Now**:
+A **User** whose **Screen** saved a position in the last minute, with what it plays.
+
 ### Rules
 
-- A **User** has at most one **Playback Session**, which plays on one **Screen** at a time. Only they see it
+- A **User** has at most one **Playback Session**, which plays on one **Screen** at a time. Others only see that they're **Watching Now**, and what
 - **Play** makes the **Player** the **Screen** of the **User**'s **Playback Session**. It stays the same **Screen** when it moves to another **Media File**. While a **TV** is the **Screen**, **Play** plays on the **TV** instead, and changes nothing when the **TV** already plays that **Media File**
 - A **Player** that is no longer the **Screen** stops, and tells the **User** that they're watching somewhere else. It never takes the **Playback Session** back by itself: the **User** has to **Play** again
 - Only the **Screen** saves the **User**'s **Watch Progress**
+- A **User** is **Watching Now** from the first position their **Screen** saves until one minute after the last. A paused **TV** doesn't count
 - A **User** can **Cast** from the **Player** in Chrome, and in the mobile app on a phone. Until the **TV** takes over, within 30 seconds, the **Player** stays the **Screen**
 - A **Cast** keeps the position of the **Player** and, from Chrome, its audio, its subtitles and its **Quality**. From the mobile app, it starts with the **Preferred Audio Track** and the **Preferred Text Track**, in Auto
 - The **TV** plays on its own: the device that cast can close WatchClub. Signing out on that device stops the **TV**
@@ -333,13 +355,14 @@ A **User** ends the **Playback Session** that plays on their **TV**.
 - When a **Media File** ends, the **TV** plays the first one of **Up next** from its beginning, as the **Player** would, up to the first **TV Show Episode** missing from the **Library**. When there's none, the **Playback Session** ends. An item the **User** picks in **Up next** starts at its beginning too
 - On a **TV**, the next **Media File** of the same **Content** keeps the language of the audio and the subtitles, or no subtitles. Another **Content**, and a **Media File** without that language, start with the **Preferred Audio Track** and the **Preferred Text Track**. The **Quality** stays for all of them, and a **Media File** without it plays in Auto
 - The **Remote** offers the **Media File**'s **Audio Tracks**, **Text Track Choices** and **Qualities**, leaving out an **Original** that **TVs** may not play
+- A **TV** follows changes to its **User**'s **Prefer SDH** and **Locale**: its subtitles stay in the same language, SDH or not as they now prefer
 
 ## Watch Progress
 
 ### Terms
 
 **Watch Progress**:
-What a **User** watched of a **Media**: whether it's **Watched**, the position they stopped at, and the **Media File** they last played. Each **User** has their own. Others only see them as a **Watcher**.
+What a **User** watched of a **Media**: whether it's **Watched**, the position they stopped at, and the **Media File** they last played. Each **User** has their own. Others only see them as a **Watcher**, **Watching Now** or in the **Activity Feed**.
 
 **Resume**:
 A **User** plays a **Media** from the position they stopped at.
@@ -376,6 +399,26 @@ A **User** who watched a **Content**, or is watching it: they **Watched** one of
 - A **Content** leaves **Continue Watching** 90 days after its **User** last played or marked it. It stays when what they watch next isn't in the **Library**, with **Play** disabled
 - **Hide from Continue Watching** lasts until the **Player** next saves a position in that **Content**. **Mark as Watched** and **Mark as Not Watched** don't bring it back
 - Every **User** sees the **Watchers** of every **Content** on its page, themselves included: whether each finished it, and when they last played or marked it, the last first
+
+## Activity Feed
+
+### Terms
+
+**Activity Feed**:
+What the **Users** finished playing lately, the latest first, which every **User** sees.
+
+**Feed Event**:
+One **Media** that a **User** finished playing.
+
+**Feed Entry**:
+The **Feed Events** of one **User** that go together, such as an evening of **TV Show Episodes**, which the **Activity Feed** shows as one line.
+
+### Rules
+
+- Playing a **Media** past 90% adds a **Feed Event**, also when the **User** plays it again. **Mark as Watched** adds none, and **Mark as Not Watched** removes none
+- A **Feed Event** joins the **User**'s latest **Feed Entry** when that one started less than 12 hours ago, whatever they watched in between. Otherwise, it starts a new one
+- A **Feed Entry** holds a **Media** once, and sits at the time of its latest **Feed Event**
+- Deleting a **User** deletes their **Feed Entries**
 
 ## Playlists
 
@@ -522,12 +565,12 @@ The WatchClub interface where a **User** follows the **Content Requests** they'r
 ### Terms
 
 **Home**:
-The WatchClub interface that opens after signing in, where a **User** sees what's up next for them, and what's **For You**.
+The WatchClub interface that opens after signing in, where a **User** sees what's up next for them, what's **For You**, and what the others are up to.
 
 **For You**:
 What was addressed to one **User** lately: the **Content** other **Users** recommended to them, their **Completed Content Requests**, and the **Playlists** shared with them.
 
 ### Rules
 
-- **Home** shows the latest of **Continue Watching** in its spotlight, and the rest in its Up next row, then **For You**
+- **Home** shows the latest of **Continue Watching** in its spotlight, and the rest in its Up next row, then **For You**, who is **Watching Now**, themselves left out, and the **Activity Feed**
 - **For You** has its 5 latest items, the newest first, whether or not the **User** has seen them: by when each was recommended, whatever the replies since, was completed or was shared. A **Completed Content Request** shows to its **Request Subscribers**, while its **Content** is in the **Library**

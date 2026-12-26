@@ -124,12 +124,17 @@ pub async fn control_tv(
             store::save_audio_track(db, user.id, &tv, track_id).await?
         }
         RemoteCommand::PickSubtitles { track_id } => {
-            if let Some(track_id) = track_id
-                && !read_choices().await?.has_text_track(track_id)
-            {
-                return Err(ControlTvError::NotAvailable);
-            }
-            store::save_text_track(db, user.id, &tv, track_id).await?
+            // A Remote that hasn't followed a change of Prefer SDH yet picks from the old choices
+            let choice = match track_id {
+                Some(track_id) => Some(
+                    read_choices()
+                        .await?
+                        .text_track_choice(track_id)
+                        .ok_or(ControlTvError::NotAvailable)?,
+                ),
+                None => None,
+            };
+            store::save_text_track(db, user.id, &tv, choice).await?
         }
         RemoteCommand::PickQuality { quality } => {
             if let Some(name) = &quality

@@ -16,6 +16,7 @@ use std::{
     process::Command,
 };
 
+use axum::http::StatusCode;
 use secrecy::ExposeSecret;
 use serde::Serialize;
 use serde_json::json;
@@ -39,8 +40,8 @@ use watch_club::{
         },
         conversations::{self, ConversationId, MessageText},
         library::media_files::MediaFileId,
-        playback::{Streams, Thumbnails},
-        playback_sessions::ConnectedTvs,
+        playback::{MarkerSearch, Streams, Thumbnails},
+        playback_sessions::{ConnectedTvs, WatchingNow},
         sources::{
             self, SourceId,
             servarr::{CommonServarrConfiguration, QualityProfile, ServarrAppKind},
@@ -127,6 +128,7 @@ pub async fn app_context(db: &Pool) -> AppContext {
     reason = "nearly every test waits for it, here or through `app_context` and `Client`"
 )]
 pub async fn app_context_with(db: &Pool, metadata_providers: MetadataProviders) -> AppContext {
+    let changes = Changes::new(CancellationToken::new());
     AppContext {
         db: db.clone(),
         apps_sentry: AppsSentry {
@@ -139,9 +141,11 @@ pub async fn app_context_with(db: &Pool, metadata_providers: MetadataProviders) 
         profile_picture_files: ProfilePictureFiles::in_data_folder(&temporary_folder()),
         streams: streams(db),
         thumbnails: Thumbnails::in_data_folder(&temporary_folder(), CancellationToken::new()),
+        marker_search: MarkerSearch::in_data_folder(&temporary_folder(), CancellationToken::new()),
         http_client: http_client(),
-        changes: Changes::new(CancellationToken::new()),
         connected_tvs: ConnectedTvs::default(),
+        watching_now: WatchingNow::new(changes.clone(), CancellationToken::new()),
+        changes,
         shutdown: CancellationToken::new(),
     }
 }
@@ -191,9 +195,9 @@ async fn insert_user(db: &Pool, username: &str, is_instance_administrator: bool)
         r#"
         INSERT INTO users (
             username, password_hash, locale, audio_language, subtitle_language,
-            languages_without_subtitles, is_instance_administrator
+            languages_without_subtitles, prefers_sdh, is_instance_administrator
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         RETURNING id
         "#,
         username,
@@ -202,6 +206,7 @@ async fn insert_user(db: &Pool, username: &str, is_instance_administrator: bool)
         preferences.audio_language as AudioLanguage,
         preferences.subtitle_language as Option<TrackLanguage>,
         preferences.languages_without_subtitles.iter().bind_iter() as _,
+        preferences.prefers_sdh,
         is_instance_administrator,
     )
     .fetch_one(db)
@@ -703,4 +708,22 @@ pub async fn play(
         "start_from": "last_position",
     });
     browser.put("/api/me/playback-session", body).await
+}
+
+/// Saves a position from the Player with this ID, as the signed-in User of `browser`.
+pub async fn save_position(
+    browser: &mut Client,
+    screen_id: &str,
+    media_file_id: impl Serialize,
+    position_seconds: f64,
+) {
+    let position = json!({
+        "screen_id": screen_id,
+        "media_file_id": media_file_id,
+        "position_seconds": position_seconds,
+    });
+    let response = browser
+        .put("/api/me/playback-session/position", position)
+        .await;
+    assert_eq!(response.status, StatusCode::NO_CONTENT, "{response:?}");
 }

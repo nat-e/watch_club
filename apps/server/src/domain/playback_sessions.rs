@@ -13,6 +13,9 @@
 //! The table says what plays, and `ConnectedTvs`, in memory, which TVs are there to play it. A User
 //! is on a TV when one holds their session and is connected.
 //!
+//! `WatchingNow`, also in memory, says who is watching something, from the positions that the Screens
+//! save.
+//!
 //! `playback` knows what a Media File holds, what follows it, and what a position in it means: this
 //! domain only says which Screen plays it.
 
@@ -23,6 +26,7 @@ mod remote;
 mod store;
 mod tv_connection;
 mod tv_playback;
+mod watching_now;
 
 use std::time::Duration;
 
@@ -34,15 +38,19 @@ pub use self::{
     casting::{PlayerSnapshot, TvTicket, prepare_cast},
     connected_tvs::{ConnectedTvs, TvSignal},
     remote::{ControlTvError, RemoteCommand, UpNextItem, control_tv, list_up_next},
-    tv_connection::{OpenTvError, TvConnection, TvReport},
+    tv_connection::{OpenTvError, TvConnection, TvReport, TvState},
     tv_playback::TvPlayback,
+    watching_now::{UserWatchingNow, WatchingNow, WatchingNowContent, list_watching_now},
 };
 use self::{store::SavedSession, tv_playback::StartOutcome};
 use crate::{
     AppContext,
     changes::{Audience, Change},
     domain::{
-        accounts::users::{CurrentUser, UserId},
+        accounts::{
+            preferences::UserPreferences,
+            users::{CurrentUser, UserId},
+        },
         library::media_files::MediaFileId,
         playback::{self, GetPlaybackError, Playback, StartFrom},
     },
@@ -144,7 +152,7 @@ pub async fn play(
 }
 
 /// Saves where the User is in the Media File that this Player plays, in their Watch Progress, as
-/// long as their Playback Session is on this Screen.
+/// long as their Playback Session is on this Screen. They're then Watching Now.
 #[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
 pub async fn record_position(
     context: &AppContext,
@@ -160,6 +168,7 @@ pub async fn record_position(
     }
 
     playback::record_position(context, user_id, media_file_id, position).await?;
+    context.watching_now.report(user_id, media_file_id);
     Ok(())
 }
 
@@ -184,6 +193,21 @@ pub async fn get_playback_session(
         ),
     };
     Ok(Some(PlaybackSession { screen_id, tv }))
+}
+
+/// Has the User's TV and Remote, if any, follow their new preferences. Call it once the change is
+/// committed.
+pub fn announce_preferences_changed(
+    context: &AppContext,
+    user_id: UserId,
+    previous: &UserPreferences,
+    current: &UserPreferences,
+) {
+    // They change the names and the Text Track Choices of what plays. The other preferences only
+    // matter when a Media File starts
+    if previous.locale != current.locale || previous.prefers_sdh != current.prefers_sdh {
+        announce_change(context, user_id);
+    }
 }
 
 /// Tells the User's apps, and the TV they're connected with, if any, that their Playback Session

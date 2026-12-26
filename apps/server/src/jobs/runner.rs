@@ -71,19 +71,27 @@ pub async fn run(context: AppContext, shutdown: CancellationToken) -> anyhow::Re
 }
 
 /// Does at once what the runner does over time, for tests: syncs the schedules, runs the
-/// maintenance, then runs the due jobs one at a time, in the order the runner claims them, until
-/// none is left.
+/// maintenance, then runs the due jobs one at a time, queue by queue, in the order the runner
+/// claims them, until none is left.
 pub async fn run_due_jobs_until_idle(context: &AppContext) -> anyhow::Result<()> {
     let db = &context.db;
     schedules::sync_schedules(db).await?;
     schedules::enqueue_due(db).await?;
     run_maintenance(db).await?;
-    for queue in Queue::ALL {
-        while let Some(job) = claim_jobs(db, queue, 1).await?.pop() {
-            run_job(context, job).await;
+
+    // Again until no queue has a due job, as a job can queue another in a queue that already ran
+    loop {
+        let mut has_run_a_job = false;
+        for queue in Queue::ALL {
+            while let Some(job) = claim_jobs(db, queue, 1).await?.pop() {
+                run_job(context, job).await;
+                has_run_a_job = true;
+            }
+        }
+        if !has_run_a_job {
+            return Ok(());
         }
     }
-    Ok(())
 }
 
 /// Claims the queue's due jobs whenever it has room, and runs each in its own task, until

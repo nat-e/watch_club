@@ -17,6 +17,7 @@ mod domain {
         mod sessions;
         mod users;
     }
+    mod activity_feed;
     mod contents;
     mod conversations;
     mod library;
@@ -29,6 +30,9 @@ mod domain {
 }
 mod jobs;
 mod routes {
+    mod activity_feed {
+        mod list;
+    }
     mod auth {
         mod login;
         mod login_token;
@@ -97,6 +101,7 @@ mod routes {
         mod cast;
         mod control_tv;
         mod get;
+        mod list_watching_now;
         mod play;
         mod record_position;
     }

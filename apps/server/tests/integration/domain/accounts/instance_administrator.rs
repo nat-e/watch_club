@@ -57,6 +57,7 @@ mod create {
                 audio_language: AudioLanguage::Original,
                 subtitle_language: Some(TrackLanguage::Fr),
                 languages_without_subtitles: BTreeSet::from([TrackLanguage::Fr]),
+                prefers_sdh: false,
             }
         );
     }

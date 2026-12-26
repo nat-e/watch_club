@@ -23,6 +23,10 @@ A Content's page shows every User who watched it, or is at least 10% into it, an
 
 The position goes with the Media rather than its file, so it stays in another version, such as a better one that replaced the one they were watching.
 
+## What the others see
+
+Home shows every User who else is watching something now, and what: a Movie, a Sports Event, or an Episode with its number. They leave that list a minute after they stop. Below it, the Activity Feed says what each User finished lately, with an evening of Episodes on one line. Marking something as watched doesn't show there.
+
 ## One screen at a time
 
 A User watches on one screen at a time, a Player or [a TV](casting.md). When they play something in another Player, on another device or in another tab, the first one stops and says "Playing somewhere else". To watch there again, they press Play again, and it starts where they stopped on the other.
@@ -41,6 +45,8 @@ What plays next is in the closest version to the file before it, without asking:
 
 Pointing at the seek bar, or dragging along it, shows a small picture of the scene there. The apps on TVs don't have them. WatchClub makes these Thumbnails ahead, one every 5 seconds: a new video gets them within minutes, once those before it are done. Until then, the seek bar only shows the time.
 
+On the web and on a phone, a button skips the intro or the recap of a Movie or an Episode while it plays, whether the controls show or not. WatchClub finds them ahead, from the names of the file's chapters, else, for an intro, from the audio that the Episodes of a season share. So an Episode alone in its season only has the intro its chapters name.
+
 ## Audio
 
 Each file starts with the Audio Track in the User's Preferred Audio Language, else in the Content's original language, else the file's default. The Player skips commentaries and audio descriptions unless the file has nothing else, and counts an Audio Track without a language as in the original language. The User can switch to any Audio Track until the file ends.
@@ -58,6 +64,6 @@ When an error stops the video, the Player reloads it once from where it stopped,
 ## Not supported yet
 
 - Choosing a quality in the mobile app
-- Skipping intros
+- Skipping intros and recaps on a TV
 - Keeping the User's audio and subtitles for the next Episode, and counting down to it
 - Watch parties

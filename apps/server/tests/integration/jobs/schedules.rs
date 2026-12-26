@@ -160,6 +160,7 @@ mod run_due_jobs_until_idle {
             names,
             [
                 "delete_expired_sessions",
+                "find_markers",
                 "make_thumbnails",
                 "queue_media_imports",
                 "refresh_content_requests"
