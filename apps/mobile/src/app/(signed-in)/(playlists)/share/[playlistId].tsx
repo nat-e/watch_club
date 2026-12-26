@@ -75,7 +75,7 @@ function ShareForm({playlistId, accesses}: {playlistId: string; accesses: readon
     <form.AppForm>
       <form.Field name="choices">
         {field => (
-          <form.EditScreen>
+          <form.EditScreen requiresChange>
             {isSubmitting => (
               <>
                 <FieldGroup.Section>

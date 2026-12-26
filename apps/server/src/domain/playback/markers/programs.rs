@@ -3,9 +3,10 @@
 use std::{ffi::OsStr, io, path::Path, process::Stdio, time::Duration};
 
 use anyhow::Context;
-use tokio::{io::AsyncReadExt, process::Command, time};
+use tokio::{io::AsyncReadExt, time};
 
 use super::super::runs::last_error_lines;
+use crate::utils::processes::lowest_priority_command;
 
 /// The reason a video isn't read.
 #[derive(Debug, thiserror::Error)]
@@ -34,9 +35,7 @@ pub(super) async fn read_output(
         .await
         .map_err(ReadError::NotOpened)?;
 
-    // At the lowest priority, so that the server and its streams go first
-    let mut running = Command::new("nice")
-        .args(["-n", "19", program])
+    let mut running = lowest_priority_command(program)
         .args(arguments)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

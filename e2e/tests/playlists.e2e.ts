@@ -1,4 +1,5 @@
 import {expect} from 'e2e';
+import {createPlaylist} from '../api.ts';
 import {test} from '../fixtures.ts';
 
 test("creating a Playlist from a Movie's page adds the Movie to it", async ({
@@ -45,4 +46,49 @@ test("creating a Playlist from a Movie's page adds the Movie to it", async ({
       ? screen.getByRole('region', playlistName).getByRole('link', 'Big Buck Bunny')
       : screen.getByRole('button', /^Big Buck Bunny\b/),
   ).toBeVisible();
+});
+
+test("renaming a Playlist can't be saved until its name changes", async ({
+  signedIn: _,
+  button,
+  openSection,
+  platform,
+  screen,
+  screenTitle,
+}) => {
+  const oldName = `Rainy days ${platform}`;
+  const newName = `Sunny days ${platform}`;
+  await createPlaylist(oldName);
+  // Android's button has no name, and comes after Close
+  const save =
+    platform === 'android'
+      ? screen.getByRole('button').last()
+      : button(platform === 'ios' ? 'Done' : 'Save');
+  const nameField = screen.getByRole('textbox');
+
+  await openSection('Playlists');
+  const playlist = new RegExp(`^${oldName}\\b`);
+  await screen.getByRole(platform === 'web' ? 'link' : 'button', playlist).tap();
+  await screen.getByLabel(`Actions for ${oldName}`).tap();
+  const rename =
+    platform === 'web'
+      ? screen.getByRole('menuitem', 'Rename playlist')
+      : button('Rename playlist');
+  await rename.tap();
+
+  await expect(save).toBeDisabled();
+  await nameField.fill(newName);
+  await expect(save).toBeEnabled();
+  await nameField.fill(oldName);
+  await expect(save).toBeDisabled();
+
+  // TODO: Save on iOS too once WC-212 is fixed: renaming a Playlist sometimes crashes the app there
+  if (platform === 'ios') {
+    await button('Cancel').tap();
+    await expect(screenTitle(oldName)).toBeVisible();
+    return;
+  }
+  await nameField.fill(newName);
+  await save.tap();
+  await expect(screenTitle(newName)).toBeVisible();
 });
