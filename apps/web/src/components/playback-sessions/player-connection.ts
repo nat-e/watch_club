@@ -11,7 +11,7 @@ import type {CastingPlayer} from '@watchclub/core/playback-sessions/casting';
 import {forgetClosedPlayer} from '@watchclub/core/playback-sessions/playback-session';
 import Hls from 'hls.js';
 import type {TFunction} from 'i18next';
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {parseBrowserName} from '@/lib/browser-name';
 import {connectScreen, type ScreenConnection} from '@/lib/screen-connection';
@@ -175,7 +175,7 @@ export function useRemoteControl(
   openMediaFile: (mediaFileId: string) => void,
 ): void {
   // The video that moved to where it starts. Until then, it says it's at 0
-  const [started] = useState<{adapter: HlsJsAdapter | null}>({adapter: null});
+  const startedAdapter = useRef<HlsJsAdapter>(null);
 
   // At each render, as the player reads what the last one drew
   useEffect(() => {
@@ -183,7 +183,7 @@ export function useRemoteControl(
       ...player,
       snapshot: () => {
         const shown = player.snapshot();
-        return adapter !== null && adapter === started.adapter
+        return adapter !== null && adapter === startedAdapter.current
           ? {...shown, positionSeconds: adapter.currentTime}
           : shown;
       },
@@ -210,7 +210,7 @@ export function useRemoteControl(
 
     const {report} = connection;
     const reportStarted = () => {
-      started.adapter = adapter;
+      startedAdapter.current = adapter;
       report();
     };
     // Only then does the browser play the video by itself, or refuse to: until it does, the video says
@@ -235,7 +235,7 @@ export function useRemoteControl(
       adapter.removeEventListener('pause', report);
       textTracks?.removeEventListener('change', report);
     };
-  }, [connection, adapter, started]);
+  }, [connection, adapter]);
 }
 
 /** Plays the Audio Track with this ID, if the video has it. */

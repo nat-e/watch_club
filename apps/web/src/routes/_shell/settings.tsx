@@ -81,7 +81,7 @@ function LanguageSection() {
             )}
           </form.Field>
           <form.FormError />
-          <form.SubmitButton className="w-full sm:w-auto">
+          <form.SubmitButton className="w-full sm:w-auto" requiresChange>
             {t($ => $.core.settings.save)}
           </form.SubmitButton>
         </form.Form>
@@ -167,7 +167,7 @@ function AudioAndSubtitlesSection() {
             )}
           </form.Field>
           <form.FormError />
-          <form.SubmitButton className="w-full sm:w-auto">
+          <form.SubmitButton className="w-full sm:w-auto" requiresChange>
             {t($ => $.core.settings.save)}
           </form.SubmitButton>
         </form.Form>

@@ -229,6 +229,11 @@ export async function openPlayer(tvShowTmdbId: string, episodeNumber: number): P
   };
 }
 
+/** Creates a Playlist of the Instance Administrator, with this name. */
+export async function createPlaylist(name: string): Promise<void> {
+  await call('POST', '/api/playlists', {name}, await signIn(ADMIN));
+}
+
 /** A Problem Report, as the Instance Administrator reads it. */
 export interface ProblemReport {
   category: unknown;

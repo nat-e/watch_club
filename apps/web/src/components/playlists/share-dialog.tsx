@@ -172,7 +172,7 @@ function ShareForm({
           <DialogClose render={<Button variant="secondary" />}>
             {t($ => $.core.controls.cancel)}
           </DialogClose>
-          <form.SubmitButton>{t($ => $.web.playlists.save)}</form.SubmitButton>
+          <form.SubmitButton requiresChange>{t($ => $.web.playlists.save)}</form.SubmitButton>
           {/* In the footer, so it stays in view while the Users scroll: on top on phones, on the
               left on wider screens */}
           <form.Subscribe selector={state => state.values.choices}>

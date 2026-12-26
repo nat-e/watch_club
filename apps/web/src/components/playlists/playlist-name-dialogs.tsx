@@ -138,7 +138,7 @@ function RenamePlaylistForm({playlist, onRenamed}: {playlist: Playlist; onRename
           <DialogClose render={<Button variant="secondary" />}>
             {t($ => $.core.controls.cancel)}
           </DialogClose>
-          <form.SubmitButton>{t($ => $.web.playlists.save)}</form.SubmitButton>
+          <form.SubmitButton requiresChange>{t($ => $.web.playlists.save)}</form.SubmitButton>
         </DialogFooter>
       </form.Form>
     </form.AppForm>
