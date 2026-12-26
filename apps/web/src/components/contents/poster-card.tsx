@@ -1,11 +1,13 @@
 import {Link} from '@tanstack/react-router';
 import type {ExternalContentId, Image} from '@watchclub/api';
 import type {PosterDetails} from '@watchclub/core/contents/content';
+import type {PosterRecommenders} from '@watchclub/core/conversations/words';
 import type {WatchBadge} from '@watchclub/core/watch-progress/watch-progress';
 import {cn} from 'cn';
 import {StarIcon} from 'lucide-react';
 import {type ReactNode, useCallback, useEffect, useId, useState} from 'react';
 import {useTranslation} from 'react-i18next';
+import {UserAvatars} from '@/components/accounts/user-avatar';
 import {contentLink} from '@/components/contents/content-page';
 import {Poster} from '@/components/contents/poster';
 import {WatchBadgeIcon} from '@/components/contents/watch-badge-icon';
@@ -65,8 +67,9 @@ function useTapToReveal(): TapToReveal {
  * A Content's poster that opens its page, as the Phoenix app's poster card: its title shows on
  * hover or focus, over a shade, with its `details` when given: its rating, original language and
  * year, and its `actionButton`, such as its Play or Request button. A new one is ringed, with a New
- * badge, and one the User watched or is watching has its `watchBadge`. `width` is the widest it
- * shows, in pixels, for the browser to download the smallest sharp size; its parent sets its width.
+ * badge, and one the User watched or is watching has its `watchBadge`. One that friends
+ * recommended to the User has the avatars of its `recommenders`. `width` is the widest it shows, in
+ * pixels, for the browser to download the smallest sharp size; its parent sets its width.
  *
  * On a screen that can't hover, the first tap on a card with an action shows them, and the next
  * one opens the Content or does the action.
@@ -77,6 +80,7 @@ export function PosterCard({
   details,
   actionButton,
   watchBadge = null,
+  recommenders = null,
   isNew = false,
 }: {
   content: PosterCardContent;
@@ -84,14 +88,18 @@ export function PosterCard({
   details?: PosterDetails;
   actionButton?: ReactNode;
   watchBadge?: WatchBadge | null;
+  recommenders?: PosterRecommenders | null;
   isNew?: boolean;
 }) {
   const {t} = useTranslation('core');
+  const recommendersId = useId();
   const newBadgeId = useId();
   const watchBadgeId = useId();
-  const badgeIds = [isNew ? newBadgeId : null, watchBadge ? watchBadgeId : null].filter(
-    id => id !== null,
-  );
+  const descriptionIds = [
+    recommenders ? recommendersId : null,
+    isNew ? newBadgeId : null,
+    watchBadge ? watchBadgeId : null,
+  ].filter(id => id !== null);
   const {isRevealed, reveal} = useTapToReveal();
 
   return (
@@ -104,6 +112,17 @@ export function PosterCard({
           isNew && 'ring-2 ring-highlight ring-offset-2 ring-offset-background',
         )}
       />
+      {recommenders && (
+        <span
+          id={recommendersId}
+          role="img"
+          aria-hidden="true"
+          aria-label={recommenders.label}
+          className="absolute top-related left-related flex"
+        >
+          <UserAvatars users={recommenders.users} ring="ring-background" />
+        </span>
+      )}
       <span className="absolute top-related right-related flex flex-col items-end gap-tight">
         {isNew && (
           <Badge id={newBadgeId} variant="highlight" size="sm" aria-hidden="true">
@@ -119,11 +138,11 @@ export function PosterCard({
         <span className="line-clamp-3 text-sm font-semibold text-white">{content.title}</span>
         {details && <DetailsLine details={details} />}
       </span>
-      {/* The link reads the badges */}
+      {/* The link reads who recommended it and the badges */}
       <Link
         {...contentLink(content)}
         aria-label={content.title}
-        aria-describedby={badgeIds.length > 0 ? badgeIds.join(' ') : undefined}
+        aria-describedby={descriptionIds.length > 0 ? descriptionIds.join(' ') : undefined}
         className="absolute inset-0 rounded-lg"
       />
       {actionButton && (

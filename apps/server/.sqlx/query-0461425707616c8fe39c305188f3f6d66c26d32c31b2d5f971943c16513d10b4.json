@@ -1,0 +1,65 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH latest_recommendations AS (\n            SELECT DISTINCT ON (cv.content_id, recommendation.author_id)\n                cv.content_id, recommendation.author_id, recommendation.id\n            FROM conversations cv\n            JOIN participants p ON p.conversation_id = cv.id AND p.user_id = $1\n            CROSS JOIN LATERAL (\n                SELECT id, author_id\n                FROM messages\n                WHERE conversation_id = cv.id\n                ORDER BY id\n                LIMIT 1\n            ) recommendation\n            WHERE cv.content_id = ANY($2) AND recommendation.author_id <> $1\n            ORDER BY cv.content_id, recommendation.author_id, recommendation.id DESC\n        )\n        SELECT r.content_id, u.id, u.username, u.profile_picture_id\n        FROM latest_recommendations r\n        JOIN users u ON u.id = r.author_id\n        ORDER BY r.id DESC\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "content_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "conversations",
+            "name": "content_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "username",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "profile_picture_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "profile_picture_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "0461425707616c8fe39c305188f3f6d66c26d32c31b2d5f971943c16513d10b4"
+}

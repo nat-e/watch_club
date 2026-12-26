@@ -1,6 +1,8 @@
 import type {LibraryContent} from '@watchclub/api';
+import {usePosterRecommenders} from '@watchclub/core/conversations/words';
 import {useWatchBadge, type WatchBadge} from '@watchclub/core/watch-progress/watch-progress';
 import {Pressable, Text, View} from 'react-native';
+import {UserAvatars} from '@/components/accounts/user-avatar';
 import {openContentScreen} from '@/components/contents/content-screen';
 import {Poster, PosterOverlay} from '@/components/contents/poster';
 import {WatchBadgeSymbol} from '@/components/contents/watch-badge-symbol';
@@ -8,17 +10,21 @@ import {PlayOrRequestCircle} from '@/components/requests/play-or-request-button'
 
 /**
  * The poster of a Content in the Library, in Browse and on Home, `width` points wide, with its title
- * under it, which opens its screen. Its Play or Request button sits on the poster, and its badge
- * once the User started it, as on the web app's.
+ * under it, which opens its screen. Its Play or Request button sits on the poster, with the avatars
+ * of who recommended it to the User, and its badge once they started it, as on the web app's.
  */
 export function LibraryPoster({content, width}: {content: LibraryContent; width: number}) {
   const watchBadge = useWatchBadge(content);
+  const recommenders = usePosterRecommenders(content.recommenders);
+  const labels = [recommenders?.label ?? null, watchBadge?.label ?? null].filter(
+    label => label !== null,
+  );
   return (
     <View style={{width}} className="gap-1">
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={content.title}
-        accessibilityValue={watchBadge ? {text: watchBadge.label} : undefined}
+        accessibilityValue={labels.length > 0 ? {text: labels.join(', ')} : undefined}
         onPress={() => {
           openContentScreen(content);
         }}
@@ -29,6 +35,11 @@ export function LibraryPoster({content, width}: {content: LibraryContent; width:
       <PosterOverlay>
         <PlayOrRequestCircle content={content} />
       </PosterOverlay>
+      {recommenders && (
+        <View pointerEvents="none" className="absolute top-1.5 left-1.5">
+          <UserAvatars users={recommenders.users} />
+        </View>
+      )}
       {watchBadge && <PosterWatchBadge badge={watchBadge} />}
       <Text className="text-xs text-muted-foreground" numberOfLines={1}>
         {content.title}

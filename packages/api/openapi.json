@@ -3979,7 +3979,7 @@
     },
     "/api/library": {
       "get": {
-        "summary": "Returns a page of Browse: the Library's Content of the Content Type that matches every filter, in\nthe sort's order, with their texts in the signed-in User's Locale.",
+        "summary": "Returns a page of Browse: the Library's Content of the Content Type that matches every filter, in\nthe sort's order, with their texts in the signed-in User's Locale, and who recommended each to\nthem.",
         "operationId": "browse",
         "parameters": [
           {
@@ -4290,7 +4290,7 @@
     },
     "/api/library/new": {
       "get": {
-        "summary": "Returns the latest Contents to join the Library, the last added first, 12 at most in each list,\nwith their texts in the signed-in User's Locale.",
+        "summary": "Returns the latest Contents to join the Library, the last added first, 12 at most in each list,\nwith their texts in the signed-in User's Locale, and who recommended each to them.",
         "operationId": "list_new_contents",
         "responses": {
           "200": {
@@ -16181,7 +16181,8 @@
               "poster",
               "release_date",
               "rating",
-              "original_language"
+              "original_language",
+              "recommenders"
             ],
             "properties": {
               "id": {
@@ -16212,6 +16213,13 @@
                 "format": "float",
                 "description": "The average of its votes out of 10, to one decimal, or null when too few people voted"
               },
+              "recommenders": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/UserSummary"
+                },
+                "description": "The other Users who recommended it to the User, the latest recommendation first"
+              },
               "release_date": {
                 "type": [
                   "string",
@@ -16226,11 +16234,11 @@
             }
           }
         ],
-        "description": "A Content in the Library, as its poster shows it, with its texts in one Locale."
+        "description": "A Content in the Library, as its poster shows it to the signed-in User, with its texts in one\nLocale."
       },
       "LibraryPage": {
         "type": "object",
-        "description": "A page of Browse: 40 Contents at most.",
+        "description": "A page of the Library, as posters show it to the signed-in User: 40 Contents at most.",
         "required": [
           "contents",
           "next_after"
