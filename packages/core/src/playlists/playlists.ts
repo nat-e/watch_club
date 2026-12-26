@@ -13,7 +13,6 @@ import {
   mutationOptions,
   type QueryClient,
   queryOptions,
-  useInfiniteQuery,
   useMutation,
   useQueries,
   useQuery,
@@ -23,7 +22,7 @@ import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useCurrentUser} from '../accounts/current-user';
 import {contentQuery} from '../contents/content';
-import {useLoadNextPage} from '../load-next-page';
+import {usePagedQuery} from '../load-next-page';
 
 /** The most characters a Playlist's name has, without the spaces around it */
 const PLAYLIST_NAME_MAX_LENGTH = 30;
@@ -178,8 +177,8 @@ export interface PlaylistItems {
    */
   loadedPages: number;
   /**
-   * Loads the next page, unless one is loading. It waits for a reload of the list to end first.
-   * The same function on every render
+   * Loads the next page, unless there's none or one is loading. While the list reloads, the next
+   * page loads after it. The same function until the Playlist changes
    */
   loadMore: () => void;
   /** Loads the first page again, after it failed */
@@ -188,9 +187,7 @@ export interface PlaylistItems {
 
 /** Returns the Playlist's Contents, which load more as the User scrolls. */
 export function usePlaylistItems(playlistId: string): PlaylistItems {
-  const options = playlistItemsQuery(playlistId);
-  const items = useInfiniteQuery(options);
-  const loadMore = useLoadNextPage(options.queryKey, items.fetchNextPage);
+  const items = usePagedQuery(playlistItemsQuery(playlistId));
   let status: PlaylistItems['status'] = 'loading';
   if (items.data) {
     status = 'done';
@@ -204,7 +201,7 @@ export function usePlaylistItems(playlistId: string): PlaylistItems {
     items: items.data?.items ?? [],
     hasMore: items.hasNextPage,
     loadedPages: items.data?.pages ?? 0,
-    loadMore,
+    loadMore: items.loadMore,
     retry: () => {
       void items.refetch();
     },

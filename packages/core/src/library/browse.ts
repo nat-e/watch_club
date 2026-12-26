@@ -2,12 +2,7 @@
  * Browse: Users look through the Library's Content of one Content Type, filtered and sorted, as both
  * apps show it.
  */
-import {
-  infiniteQueryOptions,
-  type QueryClient,
-  queryOptions,
-  useInfiniteQuery,
-} from '@tanstack/react-query';
+import {infiniteQueryOptions, type QueryClient, queryOptions} from '@tanstack/react-query';
 import {
   browse,
   browseInfiniteQueryKey,
@@ -20,7 +15,7 @@ import {
   listFilterChoicesQueryKey,
 } from '@watchclub/api';
 import {useTranslation} from 'react-i18next';
-import {useLoadNextPage} from '../load-next-page';
+import {usePagedQuery} from '../load-next-page';
 
 /** The Content Types Browse shows, one at a time, in the order of its chips */
 export const LIBRARY_CONTENT_TYPES: readonly ContentType[] = [
@@ -226,8 +221,8 @@ export interface Library {
    */
   loadedPages: number;
   /**
-   * Loads the next page, unless one is loading. It waits for a reload of the list to end first.
-   * The same function on every render
+   * Loads the next page, unless there's none or one is loading. While the list reloads, the next
+   * page loads after it. The same function until the query changes
    */
   loadMore: () => void;
   /** Loads the first page again, after it failed */
@@ -236,15 +231,13 @@ export interface Library {
 
 /** Returns the Library's Content that matches the query, which loads more as the User scrolls. */
 export function useLibrary(query: BrowseQuery): Library {
-  const options = libraryQuery(query);
-  const library = useInfiniteQuery(options);
-  const loadMore = useLoadNextPage(options.queryKey, library.fetchNextPage);
+  const library = usePagedQuery(libraryQuery(query));
   return {
     status: library.data ? 'done' : library.isError ? 'failed' : 'loading',
     contents: library.data?.contents ?? [],
     hasMore: library.hasNextPage,
     loadedPages: library.data?.pages ?? 0,
-    loadMore,
+    loadMore: library.loadMore,
     retry: () => {
       void library.refetch();
     },

@@ -1,50 +1,119 @@
 /**
- * Loading the next page of a list, for every screen whose list loads page by page.
+ * Loading a list page by page, for every screen that shows one.
  */
 import {
-  type FetchNextPageOptions,
   hashKey,
-  type QueryClient,
   type QueryKey,
-  useQueryClient,
+  type UseInfiniteQueryOptions,
+  useInfiniteQuery,
 } from '@tanstack/react-query';
-import {useCallback} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 
-/** The `fetchNextPage` of an infinite query's result */
-type FetchNextPage = (options: FetchNextPageOptions) => Promise<{hasNextPage: boolean}>;
-
-/**
- * Returns the function that loads the next page of the infinite query with this key, as
- * `loadNextPage` does. It's the same function on every render, until the key changes.
- */
-export function useLoadNextPage(queryKey: QueryKey, fetchNextPage: FetchNextPage): () => void {
-  const queryClient = useQueryClient();
-  // The key is a new array on each render, but its hash stays the same
-  const queryHash = hashKey(queryKey);
-  return useCallback(() => {
-    void loadNextPage(queryClient, queryHash, fetchNextPage);
-  }, [queryClient, queryHash, fetchNextPage]);
+/** A list that loads page by page, as TanStack Query describes it. */
+export interface PagedQuery<Data, Failure> {
+  /** The pages loaded so far, as the query's `select` returns them */
+  data?: Data;
+  /** The error of the last load, null when it worked */
+  error: Failure | null;
+  isError: boolean;
+  hasNextPage: boolean;
+  isFetchingNextPage: boolean;
+  /** Whether the next page failed to load, until `loadMore` or `refetch` loads again */
+  isFetchNextPageError: boolean;
+  /**
+   * Loads the next page, unless there's none or one is loading. While the list reloads, the next
+   * page loads after it. Doesn't try again after a failure. The same function until the query's key
+   * changes
+   */
+  loadMore: () => void;
+  /** Loads the pages again, or the first one after it failed */
+  refetch: () => Promise<unknown>;
 }
 
-/**
- * Loads the next page of the infinite query with this hash, unless one is loading. When its pages
- * are reloading, the next one loads after them. Doesn't try again after a failure.
- */
-export async function loadNextPage(
-  queryClient: QueryClient,
-  queryHash: string,
-  fetchNextPage: FetchNextPage,
-): Promise<void> {
-  // While the pages reload, `fetchNextPage` only waits for the reload, and a reload that starts
-  // later takes the next page's place: it's asked for again after either
-  let isStillWanted: boolean;
-  do {
-    const {hasNextPage} = await fetchNextPage({cancelRefetch: false});
+/** A call of `loadMore`. */
+interface NextPageRequest {
+  /** The hash of the key of the query whose next page is wanted */
+  queryHash: string;
+}
 
-    const query = queryClient.getQueryCache().get(queryHash);
-    const wasNextPage = query?.state.fetchMeta?.fetchMore?.direction === 'forward';
-    // No screen shows the query any more once the User left, or changed the filters
-    const isShown = query?.isActive() ?? false;
-    isStillWanted = hasNextPage && isShown && !wasNextPage;
-  } while (isStillWanted);
+/** The progress of a `NextPageRequest`. */
+type RequestProgress =
+  /** Nothing was fetching since the request */
+  | 'new'
+  /** The list is reloading: the next page loads after it */
+  | 'waiting'
+  /** The next page is loading */
+  | 'loading'
+  /** The next page loaded, failed, or is no longer wanted */
+  | 'over';
+
+/**
+ * Returns the infinite query's state, and the function that loads its next page. It replaces
+ * TanStack Query's `fetchNextPage`, which does nothing while the list reloads, and whose page is
+ * lost when a reload starts before it came.
+ */
+export function usePagedQuery<Page, Failure, Data, Key extends QueryKey, PageParam>(
+  options: UseInfiniteQueryOptions<Page, Failure, Data, Key, PageParam>,
+): PagedQuery<Data, Failure> {
+  const {
+    data,
+    error,
+    isError,
+    isFetching,
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    fetchNextPage,
+    refetch,
+  } = useInfiniteQuery(options);
+
+  // The key is a new array on each render, but its hash stays the same
+  const queryHash = hashKey(options.queryKey);
+  // A state, as the effect below must run after each call. Calling `fetchNextPage` right away could
+  // load a page of the former query: `useInfiniteQuery` changes query in an effect, which runs
+  // after those of the components inside the screen
+  const [request, setRequest] = useState<NextPageRequest>();
+  const loadMore = useCallback(() => {
+    setRequest({queryHash});
+  }, [queryHash]);
+
+  const progress = useRef<RequestProgress>('over');
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each request starts anew
+  useEffect(() => {
+    progress.current = 'new';
+  }, [request]);
+
+  useEffect(() => {
+    if (request === undefined || progress.current === 'over') {
+      return;
+    }
+    if (request.queryHash !== queryHash || !hasNextPage) {
+      progress.current = 'over';
+      return;
+    }
+    if (isFetching) {
+      // A reload that starts while the next page loads takes its place
+      progress.current = isFetchingNextPage ? 'loading' : 'waiting';
+      return;
+    }
+
+    const hasReloadFailed = progress.current === 'waiting' && isError;
+    if (progress.current === 'loading' || hasReloadFailed) {
+      progress.current = 'over';
+      return;
+    }
+    progress.current = 'loading';
+    void fetchNextPage({cancelRefetch: false});
+  }, [request, queryHash, hasNextPage, isFetching, isFetchingNextPage, isError, fetchNextPage]);
+
+  return {
+    data,
+    error,
+    isError,
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    refetch,
+    loadMore,
+  };
 }

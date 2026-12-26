@@ -2,12 +2,12 @@
  * Content search: the Movies and TV Shows, the Sports Events, or the Books, that match what a User
  * types, in the Library or not, as both apps show them.
  */
-import {infiniteQueryOptions, useInfiniteQuery} from '@tanstack/react-query';
+import {infiniteQueryOptions} from '@tanstack/react-query';
 import {type SearchResult, type SearchScope, searchInfiniteOptions} from '@watchclub/api';
 import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useInstanceName} from '../instance';
-import {useLoadNextPage} from '../load-next-page';
+import {usePagedQuery} from '../load-next-page';
 
 /** The pause in typing after which a search starts, in milliseconds */
 const TYPING_PAUSE = 300;
@@ -85,8 +85,8 @@ export interface Search {
    */
   loadedPages: number;
   /**
-   * Loads the next page, unless one is loading. It waits for a reload of the list to end first.
-   * The same function on every render
+   * Loads the next page, unless there's none or one is loading. While the list reloads, the next
+   * page loads after it. The same function until the search changes
    */
   loadMore: () => void;
   /** Loads the first page again, after it failed */
@@ -95,9 +95,7 @@ export interface Search {
 
 /** Returns the search for `query` with the filters, such as the ones of the search page's URL. */
 export function useSearch(query: string, filters: SearchFilters): Search {
-  const options = searchQuery(query, filters);
-  const search = useInfiniteQuery(options);
-  const loadMore = useLoadNextPage(options.queryKey, search.fetchNextPage);
+  const search = usePagedQuery(searchQuery(query, filters));
   const status: SearchStatus =
     query.trim() === '' ? 'idle' : search.data ? 'done' : search.isError ? 'failed' : 'loading';
   return {
@@ -105,7 +103,7 @@ export function useSearch(query: string, filters: SearchFilters): Search {
     results: search.data?.results ?? [],
     hasMore: search.hasNextPage,
     loadedPages: search.data?.pages ?? 0,
-    loadMore,
+    loadMore: search.loadMore,
     retry: () => {
       void search.refetch();
     },
