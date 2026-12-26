@@ -51,15 +51,15 @@ pub struct LibraryContent {
 
 /// A Content in the Library as the database stores it, which queries select into to return a
 /// `LibraryContent`.
-pub(super) struct LibraryContentRow {
-    pub(super) id: ContentId,
-    pub(super) content_type: ContentType,
-    pub(super) main_external_id: String,
-    pub(super) title: String,
-    pub(super) poster: Option<Json<Image>>,
-    pub(super) release_date: Option<jiff_sqlx::Date>,
-    pub(super) rating: Option<f32>,
-    pub(super) original_language: Option<String>,
+struct LibraryContentRow {
+    id: ContentId,
+    content_type: ContentType,
+    main_external_id: String,
+    title: String,
+    poster: Option<Json<Image>>,
+    release_date: Option<jiff_sqlx::Date>,
+    rating: Option<f32>,
+    original_language: Option<String>,
 }
 
 impl TryFrom<LibraryContentRow> for LibraryContent {
