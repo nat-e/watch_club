@@ -2,11 +2,12 @@
  * Content search: the Movies and TV Shows, the Sports Events, or the Books, that match what a User
  * types, in the Library or not, as both apps show them.
  */
-import {infiniteQueryOptions, useInfiniteQuery} from '@tanstack/react-query';
+import {infiniteQueryOptions} from '@tanstack/react-query';
 import {type SearchResult, type SearchScope, searchInfiniteOptions} from '@watchclub/api';
-import {useCallback, useEffect, useState} from 'react';
+import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useInstanceName} from '../instance';
+import {usePagedQuery} from '../load-next-page';
 
 /** The pause in typing after which a search starts, in milliseconds */
 const TYPING_PAUSE = 300;
@@ -84,8 +85,8 @@ export interface Search {
    */
   loadedPages: number;
   /**
-   * Loads the next page, unless there's none or one is loading. The first page isn't a next one: it
-   * loads by itself, and `retry` loads it again. The same function until `hasMore` changes
+   * Loads the next page, unless there's none or one is loading. While the list reloads, the next
+   * page loads after it. The same function until the search changes
    */
   loadMore: () => void;
   /** Loads the first page again, after it failed */
@@ -94,23 +95,15 @@ export interface Search {
 
 /** Returns the search for `query` with the filters, such as the ones of the search page's URL. */
 export function useSearch(query: string, filters: SearchFilters): Search {
-  const search = useInfiniteQuery(searchQuery(query, filters));
-  const {fetchNextPage, hasNextPage} = search;
-  const loadMore = useCallback(() => {
-    // Without any page, TanStack Query would load the first one, even for a blank query
-    if (hasNextPage) {
-      // Leaves a page that's loading as it is, rather than loading it again
-      void fetchNextPage({cancelRefetch: false});
-    }
-  }, [fetchNextPage, hasNextPage]);
+  const search = usePagedQuery(searchQuery(query, filters));
   const status: SearchStatus =
     query.trim() === '' ? 'idle' : search.data ? 'done' : search.isError ? 'failed' : 'loading';
   return {
     status,
     results: search.data?.results ?? [],
-    hasMore: hasNextPage,
+    hasMore: search.hasNextPage,
     loadedPages: search.data?.pages ?? 0,
-    loadMore,
+    loadMore: search.loadMore,
     retry: () => {
       void search.refetch();
     },

@@ -1,13 +1,14 @@
 /**
  * The Activity Feed on Home: what the Users finished playing lately, as both apps show it.
  */
-import {infiniteQueryOptions, useInfiniteQuery} from '@tanstack/react-query';
+import {infiniteQueryOptions} from '@tanstack/react-query';
 import * as api from '@watchclub/api';
 import type {TFunction} from 'i18next';
 import {useTranslation} from 'react-i18next';
 import {useCurrentUser} from '../accounts/current-user';
 import {episodesCode} from '../contents/episode-code';
 import {formatList, formatTimeAgo} from '../l10n';
+import {usePagedQuery} from '../load-next-page';
 
 /** The most Contents an entry names */
 const MAX_NAMED_CONTENTS = 4;
@@ -64,7 +65,10 @@ export interface ActivityFeed {
   isLoadingMore: boolean;
   /** Whether the next page failed to load, until `loadMore` tries again */
   loadMoreFailed: boolean;
-  /** Loads the next page, unless one is loading */
+  /**
+   * Loads the next page, unless there's none or one is loading. While the feed reloads, the next
+   * page loads after it
+   */
   loadMore: () => void;
   /** Loads the first page again, after it failed */
   retry: () => void;
@@ -74,15 +78,7 @@ export interface ActivityFeed {
 export function useActivityFeed(): ActivityFeed {
   const {t, i18n} = useTranslation('core');
   const {id: userId} = useCurrentUser();
-  const feed = useInfiniteQuery(activityFeedQuery);
-
-  async function loadMore() {
-    // A change may be reloading the pages, which would otherwise swallow the press
-    if (feed.isRefetching) {
-      await feed.refetch({cancelRefetch: false});
-    }
-    await feed.fetchNextPage({cancelRefetch: false});
-  }
+  const feed = usePagedQuery(activityFeedQuery);
 
   const status = feed.data ? 'done' : feed.isError ? 'failed' : 'loading';
   const entries = (feed.data ?? []).map(entry =>
@@ -95,9 +91,7 @@ export function useActivityFeed(): ActivityFeed {
     hasMore: feed.hasNextPage,
     isLoadingMore: feed.isFetchingNextPage,
     loadMoreFailed: feed.isFetchNextPageError,
-    loadMore: () => {
-      void loadMore();
-    },
+    loadMore: feed.loadMore,
     retry: () => {
       void feed.refetch();
     },
