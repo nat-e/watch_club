@@ -85,8 +85,8 @@ export function MediaBrowserFilters({
 }
 
 /**
- * The search of the files' paths, which searches once the Instance Administrator pauses typing,
- * and shows the search again when it changes elsewhere, such as on Back.
+ * The search of the files' paths and titles, which searches once the Instance Administrator pauses
+ * typing, and shows the search again when it changes elsewhere, such as on Back.
  */
 function SearchInput({search, onSearch}: {search: string; onSearch: (search: string) => void}) {
   const {t} = useTranslation('web');

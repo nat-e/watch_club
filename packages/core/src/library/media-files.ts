@@ -26,7 +26,10 @@ import {definitionName, eachLanguageOnce, formatSize} from './video-details';
 
 /** The Media Browser's search and filters. An empty one keeps every file. */
 export interface MediaFileFilters {
-  /** The words that the kept files' paths all have, in any order and any case */
+  /**
+   * The words that the kept files all have in their path or their Content's title, in any order,
+   * whatever the case and accents
+   */
   search: string;
   /** The ID of the Source whose files it keeps */
   sourceId: string | null;

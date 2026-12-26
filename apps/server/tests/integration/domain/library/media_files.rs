@@ -47,6 +47,15 @@ async fn page(db: &Pool, query: &MediaFileQuery, number: u32) -> MediaFilePage {
         .unwrap()
 }
 
+/// Returns the Media Browser's query of the files that match the search, the oldest first.
+fn search(words: &str) -> MediaFileQuery {
+    MediaFileQuery {
+        search: words.to_owned(),
+        direction: SortDirection::Ascending,
+        ..every_file()
+    }
+}
+
 /// Returns the paths of the first page of the Media Browser, in English.
 async fn paths(db: &Pool, query: &MediaFileQuery) -> Vec<String> {
     paths_of(&page(db, query, 1).await)
@@ -299,14 +308,9 @@ mod list {
         ] {
             support::create_media_file(&db, source_id, path).await;
         }
-        let search = MediaFileQuery {
-            search: " comet  1080P ".to_owned(),
-            direction: SortDirection::Ascending,
-            ..every_file()
-        };
 
         assert_eq!(
-            paths(&db, &search).await,
+            paths(&db, &search(" comet  1080P ")).await,
             [
                 "The Paper Comet (1998)/The Paper Comet 1080p.mkv",
                 "1080P/Paper Comet Returns.mkv"
@@ -326,13 +330,100 @@ mod list {
         ] {
             support::create_media_file(&db, source_id, path).await;
         }
-        let search = |words: &str| MediaFileQuery {
-            search: words.to_owned(),
-            ..every_file()
-        };
 
         assert_eq!(paths(&db, &search("100%")).await, ["100% Kettle.mkv"]);
         assert_eq!(paths(&db, &search("ox_")).await, ["Ox_2009.mkv"]);
+    }
+
+    #[database_test]
+    async fn finds_a_file_by_its_contents_title_in_the_locale(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
+        let (paper_comet_id, paper_comet) = create_movie(&db, 9_000_001, "The Paper Comet").await;
+        sqlx::query!(
+            r#"
+            UPDATE content_localizations
+            SET title = 'La Comète de papier'
+            WHERE content_id = $1 AND locale = 'fr-FR'
+            "#,
+            paper_comet_id as ContentId,
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        let media_file_id = support::create_media_file(&db, source_id, "tpc.mkv").await;
+        support::hold_part(&db, media_file_id, paper_comet, 1).await;
+
+        let in_french = media_files::list(&db, &search("papier"), NonZeroU32::MIN, Locale::FrFr)
+            .await
+            .unwrap();
+        let in_english = page(&db, &search("papier"), 1).await;
+
+        assert_eq!(paths_of(&in_french), ["tpc.mkv"]);
+        assert_eq!(in_french.total_count, 1);
+        assert_eq!(paths_of(&in_english), Vec::<String>::new());
+        assert_eq!(in_english.total_count, 0);
+    }
+
+    #[database_test]
+    async fn finds_each_word_in_the_path_or_the_title(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
+        let (_, paper_comet) = create_movie(&db, 9_000_001, "The Paper Comet").await;
+        for path in ["TPC1080p.mkv", "TPC720p.mkv"] {
+            let media_file_id = support::create_media_file(&db, source_id, path).await;
+            support::hold_part(&db, media_file_id, paper_comet, 1).await;
+        }
+
+        assert_eq!(paths(&db, &search("1080p comet")).await, ["TPC1080p.mkv"]);
+        assert_eq!(
+            paths(&db, &search("1080p comet kettle")).await,
+            Vec::<String>::new()
+        );
+    }
+
+    #[database_test]
+    async fn ignores_accents_in_the_path_and_the_title(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
+        let (_, elan) = create_movie(&db, 9_000_001, "Élan").await;
+        let media_file_id = support::create_media_file(&db, source_id, "Forêt.mkv").await;
+        support::hold_part(&db, media_file_id, elan, 1).await;
+
+        for words in ["foret elan", "FORÊT ÉLAN", "fôret èlan"] {
+            assert_eq!(paths(&db, &search(words)).await, ["Forêt.mkv"], "{words}");
+        }
+    }
+
+    #[database_test]
+    async fn finds_and_counts_an_unmatched_file_only_by_its_path(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
+        support::create_media_file(&db, source_id, "Home video 1080p.mkv").await;
+
+        let found = page(&db, &search("video 1080p"), 1).await;
+        let not_found = page(&db, &search("video kettle"), 1).await;
+
+        assert_eq!(paths_of(&found), ["Home video 1080p.mkv"]);
+        assert_eq!((found.total_count, found.unmatched_count), (1, 1));
+        assert_eq!(paths_of(&not_found), Vec::<String>::new());
+        assert_eq!((not_found.total_count, not_found.unmatched_count), (0, 0));
+    }
+
+    #[database_test]
+    async fn finds_and_counts_once_a_file_of_two_tv_show_episodes(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let source_id = support::create_filesystem_source(&db, MediaType::TvShowEpisode).await;
+        let episodes = create_tv_show(&db, 9_000_002, "Cinder Cove").await;
+        let media_file_id = support::create_media_file(&db, source_id, "S01E01-E02.mkv").await;
+        for episode in episodes {
+            support::hold_part(&db, media_file_id, episode, 1).await;
+        }
+
+        let found = page(&db, &search("cinder"), 1).await;
+
+        assert_eq!(paths_of(&found), ["S01E01-E02.mkv"]);
+        assert_eq!((found.total_count, found.unmatched_count), (1, 0));
     }
 
     #[database_test]

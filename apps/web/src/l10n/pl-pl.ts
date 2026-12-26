@@ -118,7 +118,7 @@ export default {
     searchHint_movie: 'Znajdź dowolny film.',
     searchHint_sportsEvent: 'Znajdź dowolne wydarzenie sportowe.',
     searchHint_tvShowEpisode: 'Znajdź dowolny serial.',
-    searchPlaceholder: 'Szukaj po nazwie pliku lub folderu',
+    searchPlaceholder: 'Szukaj po nazwie pliku lub tytule',
     searchTitle_ebook: 'Tytuł książki',
     searchTitle_movie: 'Tytuł filmu',
     searchTitle_sportsEvent: 'Tytuł wydarzenia',
