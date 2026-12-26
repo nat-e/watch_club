@@ -65,6 +65,10 @@ pub use self::{
 /// Every test User's password
 pub const PASSWORD: &str = "passw0rd";
 
+/// Hashes of `PASSWORD` that the Elixir app's `bcrypt_elixir` made, with each of its prefixes
+pub const BCRYPT_2A_HASH: &str = "$2a$04$V6.jkdMUfc7RX7NNsV0OvO5VNdADckLYqMZ5Hed4/MJffqMd/gjrO";
+pub const BCRYPT_2B_HASH: &str = "$2b$04$G84dDzsZvRPsfFFF2sH07OmZDW.0lXx6hMhxzXB85X8eOTxVGteve";
+
 /// The key the test apps encrypt the secrets they store with
 pub const ENCRYPTION_KEY: &str = "q5OMH0wWDIQnaWrTU+zAPahOTWVdTpqo8uUpKzVZ1Ag=";
 
@@ -221,6 +225,29 @@ async fn insert_user(db: &Pool, username: &str, is_instance_administrator: bool)
         is_instance_administrator,
         preferences,
     }
+}
+
+/// Returns the hash of the User's password, as the table stores it.
+pub async fn saved_password_hash(db: &Pool, user_id: UserId) -> String {
+    sqlx::query_scalar!(
+        "SELECT password_hash FROM users WHERE id = $1",
+        user_id as UserId,
+    )
+    .fetch_one(db)
+    .await
+    .unwrap()
+}
+
+/// Gives the User this password hash, such as one that the Elixir app made.
+pub async fn set_password_hash(db: &Pool, user_id: UserId, password_hash: &str) {
+    sqlx::query!(
+        "UPDATE users SET password_hash = $2 WHERE id = $1",
+        user_id as UserId,
+        password_hash,
+    )
+    .execute(db)
+    .await
+    .unwrap();
 }
 
 /// Gives the User a Profile Picture, and returns its ID.
