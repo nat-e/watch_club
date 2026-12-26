@@ -332,10 +332,10 @@ A television with Google Cast, such as one with a Chromecast, that plays a **Use
 A **User** moves their **Playback Session** from the **Player** to a **TV**, which goes on from the same position.
 
 **Remote**:
-The WatchClub interface where a **User** controls what their **TV** plays, from any of their devices.
+The WatchClub interface where a **User** controls what their **TV**, or their **Player** in a browser, plays, from any of their other devices.
 
 **Up next**:
-The **Media Files** that play after the one on the **TV**, which the **Remote** lists.
+The **Media Files** that play after the one on the **Screen** that the **Remote** controls, which it lists.
 
 **Stop Casting**:
 A **User** ends the **Playback Session** that plays on their **TV**.
@@ -356,7 +356,8 @@ A **User** whose **Screen** saved a position in the last minute, with what it pl
 - A **TV** that loses its connection can come back for 2 minutes. Meanwhile, the **Remote** shows nothing, and **Play** in a **Player** takes the **Playback Session**
 - When a **Media File** ends, the **TV** plays the first one of **Up next** from its beginning, as the **Player** would, up to the first **TV Show Episode** missing from the **Library**. When there's none, the **Playback Session** ends. An item the **User** picks in **Up next** starts at its beginning too
 - On a **TV**, the next **Media File** of the same **Content** keeps the language of the audio and the subtitles, or no subtitles. Another **Content**, and a **Media File** without that language, start with the **Preferred Audio Track** and the **Preferred Text Track**. The **Quality** stays for all of them, and a **Media File** without it plays in Auto
-- The **Remote** offers the **Media File**'s **Audio Tracks**, **Text Track Choices** and **Qualities**, leaving out an **Original** that **TVs** may not play
+- The **Remote** controls a **Player** in a browser while it's connected. **Play** on another device still takes the **Playback Session**, and **Watch here** takes it at the same position. A **Player** in the mobile app can't be controlled
+- The **Remote** offers the **Media File**'s **Audio Tracks** and **Text Track Choices**, and on a **TV** its **Qualities**, leaving out an **Original** that **TVs** may not play
 - A **TV** follows changes to its **User**'s **Prefer SDH** and **Locale**: its subtitles stay in the same language, SDH or not as they now prefer
 
 ## Watch Progress
@@ -578,7 +579,7 @@ The **Instance Administrator** sets a handled **Problem Report** aside, without 
 ### Rules
 
 - Any **User** can **Report a Problem** with the **Media File** that their **Player** or their **TV** plays, even once an error stopped it
-- A **Problem Report** sent from the **Remote** describes what the **TV** plays
+- A **Problem Report** sent from the **Remote** describes what the **Screen** it controls plays
 - A **Problem Report**'s details have up to 1,000 characters
 - Only the **Instance Administrator** reads and **Archives Problem Reports**. An archived **Problem Report** stays archived
 - A **Problem Report** shows the titles of what its **Media File** holds now, or the file's name once it's **Unmatched**

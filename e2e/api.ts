@@ -206,6 +206,29 @@ export async function prepareCast(
   return tokenOf(await call('POST', '/api/me/playback-session/cast', shown, token));
 }
 
+/** A Player of the Instance Administrator that just opened, on another of their devices. */
+export interface OpenPlayer {
+  screenId: string;
+  mediaFileId: string;
+  /** The token of the session it's signed in with */
+  token: string;
+}
+
+/**
+ * Plays an Episode of season 1 of the TV Show with this TMDB ID in a new Player of the Instance
+ * Administrator, on another of their devices.
+ */
+export async function openPlayer(tvShowTmdbId: string, episodeNumber: number): Promise<OpenPlayer> {
+  const token = await signIn(ADMIN);
+  const {episodeId} = await findEpisode(tvShowTmdbId, episodeNumber, token);
+  const version = await suggestedVersion(episodeId, token);
+  return {
+    screenId: await playInNewPlayer(version, token),
+    mediaFileId: version.mediaFileId,
+    token,
+  };
+}
+
 /** A Problem Report, as the Instance Administrator reads it. */
 export interface ProblemReport {
   category: unknown;

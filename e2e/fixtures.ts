@@ -5,6 +5,7 @@
 import {test as base, expect, type Locator, type Screen} from 'e2e';
 import {ADMIN} from './api.ts';
 import type config from './e2e.config.ts';
+import {type FakePlayer, playInFakePlayer} from './fake-player.ts';
 import {castToFakeTv, type FakeTv} from './fake-tv.ts';
 import {WORKTREE} from './worktree.ts';
 
@@ -26,6 +27,17 @@ export interface TvCast {
   /** The TMDB ID of its TV Show, whose season 1 it's in */
   tvShowTmdbId: string;
   episodeNumber: number;
+}
+
+/** An Episode to play in a browser. */
+export interface BrowserPlay {
+  /** Such as "Chrome on Mac" */
+  browserName: string;
+  /** The TMDB ID of its TV Show, whose season 1 it's in */
+  tvShowTmdbId: string;
+  episodeNumber: number;
+  /** The second it plays from */
+  positionSeconds: number;
 }
 
 /** The fixtures of a test that opens the app. */
@@ -72,6 +84,11 @@ interface AppFixtures {
   playVersion: (definition?: string) => Promise<void>;
   /** Casts an Episode to a TV from another of the User's devices. The TV leaves when the test ends. */
   castToTv: (cast: TvCast) => Promise<void>;
+  /**
+   * Plays an Episode in a browser, on another of the User's devices. Its Player closes when the test
+   * ends.
+   */
+  playInBrowser: (play: BrowserPlay) => Promise<FakePlayer>;
   /** Opens the app signed in as the Instance Administrator, on Home. */
   signedIn: undefined;
   /** Opens the app signed out, on the sign-in screen. */
@@ -209,6 +226,16 @@ export const test = base.extend<AppFixtures, object, typeof config>({
     });
     // The next tests' Play buttons would play on it
     tv?.disconnect();
+  },
+
+  // biome-ignore lint/correctness/noEmptyPattern: e2e reads the fixtures it needs from the pattern
+  playInBrowser: async ({}, use) => {
+    let player: FakePlayer | undefined;
+    await use(async play => {
+      player = await playInFakePlayer(play);
+      return player;
+    });
+    player?.disconnect();
   },
 
   signedIn: async ({button, openApp, signIn, screenTitle}, use) => {

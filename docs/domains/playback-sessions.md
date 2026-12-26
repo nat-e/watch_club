@@ -1,8 +1,8 @@
 # Playback Sessions
 
-Playback Sessions says what each User is watching now, on one Screen at a time: a Player or a TV. Players play through it, and only the Screen saves where the User is. Both play one Media File at a time, and [Playback](playback.md) names the next one. A Player moves to it by itself, while the server moves a TV, and hands it what the Remote asks. It saves one row per User, without a history: what they watched is in [Watch Progress](watch-progress.md). The [glossary](../glossary.md#playback-sessions) has its terms and rules.
+Playback Sessions says what each User is watching now, on one Screen at a time: a Player or a TV. Players play through it, and only the Screen saves where the User is. Both play one Media File at a time, and [Playback](playback.md) names the next one. A Player moves to it by itself, while the server moves a TV. The Remote controls a TV, or a Player in a browser. It saves one row per User, without a history: what they watched is in [Watch Progress](watch-progress.md). The [glossary](../glossary.md#playback-sessions) has its terms and rules.
 
-The row says what a TV plays, and the server's memory which TVs are connected. A User is on a TV while the one in their row is connected. The server's memory also has who is [Watching Now](#watching-now).
+The row says what a TV plays, and the server's memory which TVs and Players are connected, with what those Players show. A User is on a TV while the one in their row is connected. The server's memory also has who is [Watching Now](#watching-now).
 
 ## Play on another device
 
@@ -98,6 +98,38 @@ sequenceDiagram
   else nothing follows, or the next Episode is missing
     Server->>Database: ends the session
     Server-->>TV: stop
+  end
+```
+
+## Control a Player in a browser
+
+A web Player opens a WebSocket once its first video loads, and keeps it from one Media File to the next. It still drives itself: the server only forwards what the Remote asks, and remembers in memory what the Player last said it shows. The Player says so when it plays, pauses, seeks or changes tracks, and the Remote moves the position on in between. It saves the Watch Progress as before, over HTTP, so a blocked socket only loses the Remote.
+
+The server checks at each report that the Player is still the Screen and its browser still signed in, else it says `stop`. It does so too as soon as another Screen takes over, and to a Player that comes back too late. As with a TV, it counts one as gone after 30 seconds of silence, and the Player connects again by itself.
+
+```mermaid
+sequenceDiagram
+  actor User
+  participant Laptop as Player on the laptop
+  participant Server
+  participant Phone as Remote on the phone
+
+  Laptop->>Server: GET /api/player?screen_id=…, which opens a WebSocket
+  Laptop->>Server: shown: its Media File, position and tracks, as "Chrome on Mac"
+  Server-)Phone: a change, over the changes stream
+  Phone->>Server: GET /api/me/playback-session
+  Server-->>Phone: what the Player shows, and where it is now
+  User->>Phone: pauses
+  Phone->>Server: POST /api/me/playback-session/commands
+  Server-->>Laptop: command: pause
+  Laptop->>Server: shown: paused
+  Server-)Phone: a change
+  alt Watch here
+    Phone->>Server: PUT /api/me/playback-session
+    Server-->>Laptop: stop
+    Laptop->>User: says "Playing somewhere else"
+  else the tab closes
+    Server-)Phone: a change, and the Remote has nothing to control
   end
 ```
 

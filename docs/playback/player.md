@@ -31,6 +31,8 @@ Home shows every User who else is watching something now, and what: a Movie, a S
 
 A User watches on one screen at a time, a Player or [a TV](casting.md). When they play something in another Player, on another device or in another tab, the first one stops and says "Playing somewhere else". To watch there again, they press Play again, and it starts where they stopped on the other.
 
+While they watch in a browser, their other devices show a bar with its name, such as Chrome on Mac, and control it with [the Remote](casting.md#the-remote). **Watch here**, on the Remote, moves the video to the device in their hand, at the same second.
+
 ## What plays
 
 The Player plays one file at a time. When it ends, the Player plays the next Part, such as a UFC event's Main Card after its Prelims, then the next Episode that the file didn't hold: after a file of Episodes 1 and 2 comes Episode 3. After the last, or when that Episode isn't in the Library, it closes. A file that follows, or that previous and next open, always starts at its beginning, even when the User had stopped in the middle of it.
@@ -71,4 +73,5 @@ When an error stops the video, the Player reloads it once from where it stopped,
 - Skipping intros and recaps, and counting down to the next Episode, on a TV
 - Reporting a problem in a TV's own app
 - Keeping the User's audio and subtitles for the next Episode
+- Controlling the mobile app's Player from another device
 - Watch parties
