@@ -3,6 +3,7 @@
  * of a Conversation in the Inbox, and the details of its Content.
  */
 import type * as api from '@watchclub/api';
+import type {TFunction} from 'i18next';
 import {useTranslation} from 'react-i18next';
 import {useUserName} from '../accounts/users';
 import {useContentTypeNames, useFormatRuntime} from '../contents/content';
@@ -73,16 +74,19 @@ export function correspondentOf(
 /** Returns names as a list in the app's language: "lea and vinz", or "bastou, lea and vinz". */
 export function useNameList(): (names: readonly string[]) => string {
   const {t} = useTranslation('core');
-  return names => {
-    const last = names.at(-1) ?? '';
-    if (names.length < 2) {
-      return last;
-    }
-    const first = names.slice(0, -1).join(', ');
-    return names.length === 2
-      ? t($ => $.core.conversations.nameListOfTwo, {first, last})
-      : t($ => $.core.conversations.nameListOfMore, {first, last});
-  };
+  return names => nameList(names, t);
+}
+
+/** Does what `useNameList` does, in the language that `t` translates into. */
+export function nameList(names: readonly string[], t: TFunction<'core'>): string {
+  const last = names.at(-1) ?? '';
+  if (names.length < 2) {
+    return last;
+  }
+  const first = names.slice(0, -1).join(', ');
+  return names.length === 2
+    ? t($ => $.core.conversations.nameListOfTwo, {first, last})
+    : t($ => $.core.conversations.nameListOfMore, {first, last});
 }
 
 /**
