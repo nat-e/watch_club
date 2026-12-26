@@ -116,7 +116,7 @@ Every 5 minutes, another job looks for the Movies and TV Show Episodes whose Mar
 
 A search is saved with the size and time of its file, so a new video and a changed file are the same case: a video without a current search. It reads the names of the chapters and, for an Episode, makes fingerprints of the audio at its beginning and its end, which the data folder keeps. Once a season's videos are searched, the job compares their fingerprints: what two Episodes share is their Intro or their Credits, if its place and its length are right. The search also names the season it was compared in, so a new Episode, or a match to another season, compares that season again without reading the other files.
 
-A file that doesn't open waits for the next run. One that opens but can't be read waits a day, as for Thumbnails: its search then stops counting, but the Markers it has stay until the next search replaces them.
+A file that doesn't open waits for the next run. One that opens but can't be read, or only in part, is read again after a day, as for Thumbnails. What an earlier search of the same file found stays until a search reads it all.
 
 ```mermaid
 sequenceDiagram

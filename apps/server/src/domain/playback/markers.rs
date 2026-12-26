@@ -7,9 +7,10 @@
 //!
 //! The database keeps what was searched, for which version of each file. A new video, a changed file
 //! and a match to another season are then the same case: a search that isn't there, or that wasn't
-//! compared with its season. A search that couldn't read its video only counts for a day. The data
-//! folder keeps the audio's fingerprints, so that a new Episode is compared with its season without
-//! reading the other files again.
+//! compared with its season. A search that couldn't read its video only counts for a day, then the
+//! video is read again: until that works, what was found stays. The data folder keeps the audio's
+//! fingerprints, so that a new Episode is compared with its season without reading the other files
+//! again.
 
 mod audio;
 mod chapters;
@@ -207,7 +208,8 @@ impl MarkerSearch {
     }
 
     /// Reads the video, and saves its search with the Markers of its chapters. A file that doesn't open
-    /// is left for the next run. Breaks when the server stops, without saving anything.
+    /// is left for the next run, and one that still can't be read keeps its last search for another
+    /// day. Breaks when the server stops, without saving anything.
     #[tracing::instrument(
         name = "playback.markers.search",
         skip_all,
@@ -234,6 +236,11 @@ impl MarkerSearch {
                 return Ok(ControlFlow::Continue(()));
             }
         };
+
+        // An earlier search of the same file may have found more than this partial reading
+        if findings.is_unreadable && store::postpone_retry(db, &video.version).await? {
+            return Ok(ControlFlow::Continue(()));
+        }
 
         // Before the search is saved, so that a current one never comes with an older file's
         let id = video.version.media_file_id;

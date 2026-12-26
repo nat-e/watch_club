@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE marker_searches SET unreadable_at = now() - interval '25 hours' WHERE media_file_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4f185164b59ab331923b12e9ad580361d467f92b9ef8e9d9c430c1c6473a0f83"
+}

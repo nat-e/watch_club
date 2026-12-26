@@ -199,6 +199,25 @@ pub(super) async fn list_ids_with_fingerprints(db: &Pool) -> anyhow::Result<Vec<
         .context("failed to list the Media Files with fingerprints")
 }
 
+/// Has the video wait another day before it's read again, and keeps all that its last search found.
+/// Returns whether it did: not when this version of its file was never searched.
+pub(super) async fn postpone_retry(db: &Pool, version: &VideoVersion) -> anyhow::Result<bool> {
+    let postponed = sqlx::query!(
+        r#"
+        UPDATE marker_searches SET unreadable_at = now()
+        WHERE media_file_id = $1 AND size = $2 AND modified_at = $3
+        "#,
+        version.media_file_id as MediaFileId,
+        version.size,
+        jiff_sqlx::Timestamp::from(version.modified_at),
+    )
+    .with_operation("UPDATE", "marker_searches")
+    .execute(db)
+    .await
+    .context("failed to postpone the next search of an unreadable video")?;
+    Ok(postponed.rows_affected() > 0)
+}
+
 /// Saves that this version of the video was searched, with the Markers of its chapters, in place of
 /// what the last search found: its season then has to be compared again. An unreadable video is
 /// searched again after a day. Returns whether it did: not when the file changed or was deleted
