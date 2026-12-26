@@ -9993,7 +9993,7 @@
     },
     "/api/search": {
       "get": {
-        "summary": "Returns a page of the Content of the scope that matches the query, in their Metadata Provider's\norder, with their texts in the signed-in User's language when it has them.",
+        "summary": "Returns a page of the Content of the scope that matches the query, the closest first, with their\ntexts in the signed-in User's language when they have them. Looks for them at their Metadata\nProvider, or only in the Library with `in_library`.",
         "operationId": "search",
         "parameters": [
           {
@@ -10023,6 +10023,15 @@
               "type": "integer",
               "format": "int32",
               "minimum": 1
+            }
+          },
+          {
+            "name": "in_library",
+            "in": "query",
+            "description": "Keeps only the Content in the Library, found by its original title or its title in any Locale",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -18914,7 +18923,7 @@
             "items": {
               "$ref": "#/components/schemas/SearchResult"
             },
-            "description": "The results, in their Metadata Provider's order. Pages before the last can have none"
+            "description": "The results, the closest first: in their Metadata Provider's order, or by the length of their\ntitle in the Library. Pages before the last can have none"
           }
         }
       },

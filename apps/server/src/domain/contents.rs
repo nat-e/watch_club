@@ -30,7 +30,7 @@ use uuid::Uuid;
 pub use self::{
     image::{Image, ImageSource},
     localizations::{ContentTranslations, Language, MediaTranslations, Translations},
-    store::list_media,
+    store::{list_media, search_in_library},
 };
 use self::{
     jobs::RefreshContent,
@@ -176,6 +176,17 @@ pub enum SearchScope {
     SportsEvents,
     /// Books, at Hardcover
     Books,
+}
+
+impl SearchScope {
+    /// Returns the types of the Content it finds.
+    const fn content_types(self) -> &'static [ContentType] {
+        match self {
+            Self::MoviesAndTvShows => &[ContentType::Movie, ContentType::TvShow],
+            Self::SportsEvents => &[ContentType::SportsEvent],
+            Self::Books => &[ContentType::Book],
+        }
+    }
 }
 
 /// The External ID of a Content at the Metadata Provider of its type, with the type, as TMDB numbers
@@ -365,7 +376,8 @@ pub struct SearchResult {
 /// A page of a search's results.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, ToSchema)]
 pub struct SearchResults {
-    /// The results, in their Metadata Provider's order. Pages before the last can have none
+    /// The results, the closest first: in their Metadata Provider's order, or by the length of their
+    /// title in the Library. Pages before the last can have none
     pub results: Vec<SearchResult>,
     /// The number of the next page, or null on the last one
     #[schema(value_type = Option<u32>, required = true, minimum = 2)]
