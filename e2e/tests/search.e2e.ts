@@ -16,7 +16,8 @@ test('searching finds a Movie, in the Library or not, and opens its page', async
       await screen.getByRole('combobox', 'Search').fill(title);
       await screen.getByRole('combobox', 'Search').press('Enter');
     } else {
-      await screen.getByRole('textbox', 'Search').fill(title);
+      // The screen's only text field, whose name on Android is its text once it has some
+      await screen.getByRole('textbox').fill(title);
     }
   };
   if (platform !== 'web') {
