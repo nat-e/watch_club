@@ -51,8 +51,6 @@ test("creating a Playlist from a Movie's page adds the Movie to it", async ({
 test("renaming a Playlist can't be saved until its name changes", async ({
   signedIn: _,
   button,
-  device,
-  fill,
   openSection,
   platform,
   screen,
@@ -66,14 +64,7 @@ test("renaming a Playlist can't be saved until its name changes", async ({
     platform === 'android'
       ? screen.getByRole('button').last()
       : button(platform === 'ios' ? 'Done' : 'Save');
-  // The mobile field names itself only for accessibility, and has the focus as the screen opens
-  const fillName = async (name: string) => {
-    if (platform === 'web') {
-      await fill('Name', name);
-    } else {
-      await device.locator('role=text-field focused').fill(name);
-    }
-  };
+  const nameField = screen.getByRole('textbox');
 
   await openSection('Playlists');
   const playlist = new RegExp(`^${oldName}\\b`);
@@ -86,9 +77,9 @@ test("renaming a Playlist can't be saved until its name changes", async ({
   await rename.tap();
 
   await expect(save).toBeDisabled();
-  await fillName(newName);
+  await nameField.fill(newName);
   await expect(save).toBeEnabled();
-  await fillName(oldName);
+  await nameField.fill(oldName);
   await expect(save).toBeDisabled();
 
   // TODO: Save on iOS too once WC-212 is fixed: renaming a Playlist sometimes crashes the app there
@@ -97,7 +88,7 @@ test("renaming a Playlist can't be saved until its name changes", async ({
     await expect(screenTitle(oldName)).toBeVisible();
     return;
   }
-  await fillName(newName);
+  await nameField.fill(newName);
   await save.tap();
   await expect(screenTitle(newName)).toBeVisible();
 });
