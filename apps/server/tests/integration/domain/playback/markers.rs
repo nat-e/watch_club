@@ -40,6 +40,9 @@ use crate::support::{
 const INTRO: u32 = 900;
 const CREDITS: u32 = 901;
 
+/// The index of a stream that no video has
+const NO_STREAM: i32 = 9;
+
 /// An Instance with a TV Show, and a folder of videos that the tests match to its Episodes.
 struct Instance {
     context: AppContext,
@@ -209,6 +212,32 @@ impl Instance {
         .collect()
     }
 
+    /// Makes every search that couldn't read its video that many hours older.
+    async fn age_unreadable_searches(&self, hours: i32) {
+        sqlx::query!(
+            r#"
+            UPDATE marker_searches SET unreadable_at = unreadable_at - make_interval(hours => $1)
+            WHERE unreadable_at IS NOT NULL
+            "#,
+            hours,
+        )
+        .execute(self.db())
+        .await
+        .unwrap();
+    }
+
+    /// Has the audio of the video read from this stream of its file: ffmpeg fails when there's none.
+    async fn set_audio_stream(&self, id: MediaFileId, stream_index: i32) {
+        sqlx::query!(
+            "UPDATE audio_tracks SET stream_index = $2 WHERE media_file_id = $1",
+            id as MediaFileId,
+            stream_index,
+        )
+        .execute(self.db())
+        .await
+        .unwrap();
+    }
+
     /// Returns the folder that holds a folder per video.
     fn fingerprints(&self) -> PathBuf {
         self.data.path().join("fingerprints")
@@ -348,14 +377,7 @@ async fn prefers_a_chapter_to_the_audio(db: PgPool) {
     };
     let first = instance.import_episode(1, &chaptered).await;
     let unheard = instance.import_episode(2, &chaptered).await;
-    // The file has no such stream, so ffmpeg fails
-    sqlx::query!(
-        "UPDATE audio_tracks SET stream_index = 9 WHERE media_file_id = $1",
-        unheard as MediaFileId,
-    )
-    .execute(&db)
-    .await
-    .unwrap();
+    instance.set_audio_stream(unheard, NO_STREAM).await;
     instance.find_markers().await;
 
     let third = instance.import_plain_episode(3).await;
@@ -428,6 +450,143 @@ async fn does_nothing_again_for_what_gives_no_marker(db: PgPool) {
         assert_eq!(compared(id), (true, Some(1)));
         assert_eq!(instance.markers(id).await, []);
     }
+}
+
+#[database_test]
+async fn tries_an_unreadable_video_again_once_a_day(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let instance = Instance::start(&db).await;
+    let movie = support::create_content(&db, ContentType::Movie, "9000202", "Example", None).await;
+    let movie_file = instance.import("Movie", &Score::default()).await;
+    let movie_media = support::media_ids(&db, movie).await[0];
+    support::hold_part(&db, movie_file, movie_media, 1).await;
+    let episode_file = instance.import_plain_episode(1).await;
+    for name in ["Movie", "Episode 1"] {
+        fs::write(instance.path(name), "not a video").unwrap();
+    }
+    instance.find_markers().await;
+    let first_searches = instance.searches().await;
+
+    instance.find_markers().await;
+    assert_eq!(instance.searches().await, first_searches);
+
+    instance.age_unreadable_searches(23).await;
+    let before_a_day = instance.searches().await;
+    instance.find_markers().await;
+    assert_eq!(instance.searches().await, before_a_day);
+
+    instance.age_unreadable_searches(2).await;
+    let before_the_retry = instance.searches().await;
+    instance.find_markers().await;
+    let second_searches = instance.searches().await;
+    for id in [movie_file, episode_file] {
+        assert_ne!(second_searches[&id], before_the_retry[&id]);
+    }
+
+    // It failed again, so it waits another day
+    instance.find_markers().await;
+    assert_eq!(instance.searches().await, second_searches);
+}
+
+#[database_test]
+async fn keeps_the_markers_of_chapters_that_cannot_be_read_again(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let instance = Instance::start(&db).await;
+    let chaptered = Score {
+        melodies: &melodies(1),
+        chapters: &[("Intro", 3, 40), ("Scene", 40, 120)],
+        ..Score::default()
+    };
+    let unheard = instance.import_episode(1, &chaptered).await;
+    instance.set_audio_stream(unheard, NO_STREAM).await;
+    instance.find_markers().await;
+    let intro = (MarkerKind::Intro, 3, 40);
+    assert_eq!(instance.markers(unheard).await, [intro]);
+
+    // ffprobe fails too this time
+    fs::write(instance.path("Episode 1"), "not a video").unwrap();
+    instance.age_unreadable_searches(25).await;
+    let before_the_retry = instance.searches().await;
+    instance.find_markers().await;
+
+    assert_ne!(instance.searches().await, before_the_retry);
+    assert_eq!(instance.markers(unheard).await, [intro]);
+}
+
+#[database_test]
+async fn keeps_the_audio_of_an_episode_that_cannot_be_read_again(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let instance = Instance::start(&db).await;
+    let other = instance.import_plain_episode(1).await;
+    let retried = instance.import_plain_episode(2).await;
+    instance.find_markers().await;
+    let written_at = instance.fingerprints_written_at(retried);
+    assert!(written_at.is_some());
+    let markers = instance.markers(retried).await;
+    assert!(instance.has_intro(retried).await);
+
+    // As if ffprobe had failed to read its chapters a day ago, but ffmpeg had read its audio
+    sqlx::query!(
+        "UPDATE marker_searches SET unreadable_at = now() - interval '25 hours' WHERE media_file_id = $1",
+        retried as MediaFileId,
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    instance.set_audio_stream(retried, NO_STREAM).await;
+    let before_the_retry = instance.searches().await;
+    instance.find_markers().await;
+
+    let searches = instance.searches().await;
+    assert_ne!(searches[&retried], before_the_retry[&retried]);
+    assert_eq!(
+        (searches[&retried].0, searches[&retried].1),
+        (true, Some(1))
+    );
+    assert_eq!(instance.fingerprints_written_at(retried), written_at);
+    assert_eq!(instance.markers(retried).await, markers);
+    assert_eq!(
+        searches[&other], before_the_retry[&other],
+        "the season isn't compared again"
+    );
+
+    // It waits another day, as after any failure
+    instance.find_markers().await;
+    assert_eq!(instance.searches().await, searches);
+}
+
+#[database_test]
+async fn finds_the_markers_of_a_video_that_can_be_read_a_day_later(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let instance = Instance::start(&db).await;
+    let other = instance.import_plain_episode(1).await;
+    let chaptered = Score {
+        melodies: &melodies(2),
+        chapters: &[("Intro", 3, 40), ("Scene", 40, 120)],
+        ..Score::default()
+    };
+    let unheard = instance.import_episode(2, &chaptered).await;
+    instance.set_audio_stream(unheard, NO_STREAM).await;
+    instance.find_markers().await;
+    let intro = (MarkerKind::Intro, 3, 40);
+    assert_eq!(instance.markers(unheard).await, [intro]);
+    assert_eq!(instance.markers(other).await, []);
+
+    instance.set_audio_stream(unheard, 0).await;
+    instance.age_unreadable_searches(25).await;
+    assert_eq!(instance.markers(unheard).await, [intro], "until its retry");
+    instance.find_markers().await;
+
+    let markers = instance.markers(unheard).await;
+    assert_eq!(markers[0], intro);
+    assert_eq!(markers[1].0, MarkerKind::Credits);
+    assert!(instance.has_intro_at(other, 5, 20).await);
+
+    // Both are read now, so no day makes them searched again
+    let searches = instance.searches().await;
+    instance.age_unreadable_searches(25).await;
+    instance.find_markers().await;
+    assert_eq!(instance.searches().await, searches);
 }
 
 #[database_test]
@@ -537,7 +696,8 @@ async fn compares_the_others_when_a_file_is_deleted_or_unreadable_meanwhile(db: 
     instance.find_markers().await;
     let fourth = instance.import_plain_episode(4).await;
     fs::remove_dir_all(instance.fingerprints().join(lost.to_string())).unwrap();
-    let path = instance.path("Episode 1");
+    let (path, away) = (instance.path("Episode 1"), instance.path("away"));
+    fs::copy(&path, &away).unwrap();
     let pipe = videos::replace_with_silent_pipe(&path);
 
     // The season is listed, and the run makes the lost fingerprints again
@@ -557,12 +717,20 @@ async fn compares_the_others_when_a_file_is_deleted_or_unreadable_meanwhile(db: 
         searches.keys().collect::<Vec<_>>(),
         [&lost, &third, &fourth]
     );
-    // Its audio can't be read anymore, and it isn't tried again
+    // Its audio can't be read anymore, and the next run doesn't try it again
     assert!(!searches[&lost].0);
     assert!(instance.has_intro(third).await);
     assert!(instance.has_intro(fourth).await);
     instance.find_markers().await;
     assert_eq!(instance.searches().await, searches);
+
+    // A day later, it can be read again
+    fs::rename(&away, &path).unwrap();
+    instance.age_unreadable_searches(25).await;
+    instance.find_markers().await;
+    assert!(instance.searches().await[&lost].0);
+    assert!(instance.fingerprints_written_at(lost).is_some());
+    assert!(instance.has_intro(lost).await);
 }
 
 #[database_test]

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE audio_tracks SET stream_index = $2 WHERE media_file_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "35882024e4073f57f2267fb47c0e853d0494e8a5b40655c6ccfc3d5e967f5d94"
+}
