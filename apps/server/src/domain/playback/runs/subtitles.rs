@@ -149,14 +149,19 @@ fn conversion_arguments(
         ]
         .map(OsString::from),
     );
-    conversion.push("-ss".into());
-    conversion.push(format!("{}ms", cue_starts.start).into());
+    // Even a seek to 0 skips what an MKV holds before its first Keyframe
+    if cue_starts.start > 0 {
+        conversion.push("-ss".into());
+        conversion.push(format!("{}ms", cue_starts.start).into());
+    }
     conversion.push("-i".into());
     conversion.push(stretch.file.as_os_str().to_os_string());
     conversion.push("-map".into());
     conversion.push(format!("0:{}", stretch.stream_index).into());
     conversion.push("-to".into());
     conversion.push(format!("{}ms", cue_starts.end).into());
+    // Else ffmpeg moves every cue forward when one starts before 0, as in a video cut without encoding
+    conversion.extend(["-avoid_negative_ts", "disabled"].map(OsString::from));
     // Styles and positions are dropped: subtitles show as plain text
     conversion.extend(["-c:s", "webvtt", "-f", "webvtt"].map(OsString::from));
     conversion.push(output.as_os_str().to_os_string());
@@ -390,6 +395,52 @@ mod tests {
         ];
         assert_eq!(second, expected_second);
         assert_eq!(third, Vec::<String>::new());
+    }
+
+    #[tokio::test]
+    async fn keeps_a_line_that_starts_before_the_first_keyframe() {
+        let folder = tempfile::tempdir().unwrap();
+        let line = "1\n00:00:00,500 --> 00:00:05,000\nBefore the picture\n";
+        std::fs::write(folder.path().join("line.srt"), line).unwrap();
+        // The sound starts 2 seconds before the picture
+        run_ffmpeg(
+            folder.path(),
+            "-f lavfi -i sine=duration=10 -itsoffset 2 -f lavfi \
+             -i testsrc2=size=64x48:rate=10:duration=8 -i line.srt -map 1 -map 0 -map 2 \
+             -c:v mpeg4 -c:a aac -c:s srt -cluster_time_limit 200 video.mkv",
+        );
+
+        let first = converted_lines(&folder.path().join("video.mkv"), 2, 0.0, 120.0).await;
+
+        assert_eq!(first, ["00:00.500 --> 00:05.000", "Before the picture"]);
+    }
+
+    #[tokio::test]
+    async fn keeps_the_times_of_a_video_whose_first_line_starts_before_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let lines = "1\n00:00:00,000 --> 00:00:03,000\nCut with the beginning\n\n\
+                     2\n00:02:01,500 --> 00:02:03,000\nBefore the cut once trimmed\n";
+        std::fs::write(folder.path().join("lines.srt"), lines).unwrap();
+        run_ffmpeg(
+            folder.path(),
+            "-f lavfi -i testsrc2=size=64x48:rate=10:duration=130 -i lines.srt -map 0 -map 1 \
+             -c:v mpeg4 -g 100 -c:s mov_text whole.mp4",
+        );
+        // Without encoding, ffmpeg keeps the first line, 3 seconds long, before the new beginning, and
+        // moves the next one back as much
+        run_ffmpeg(
+            folder.path(),
+            "-ss 1.35 -i whole.mp4 -map 0 -c copy trimmed.mp4",
+        );
+        let file = folder.path().join("trimmed.mp4");
+
+        let first = converted_lines(&file, 1, 0.0, 120.0).await;
+        let second = converted_lines(&file, 1, 120.0, 130.0).await;
+
+        assert_eq!(first.len(), 2, "{first:?}");
+        assert!(first[0].starts_with("01:58.500 --> "), "{first:?}");
+        assert_eq!(first[1], "Before the cut once trimmed");
+        assert_eq!(second, Vec::<String>::new());
     }
 
     #[test]
