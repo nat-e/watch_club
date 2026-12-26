@@ -198,6 +198,20 @@ export function useRecommendSummary(): (recipients: readonly api.UserSummary[]) 
 }
 
 /**
+ * Returns who recommended a Content to the User, as its poster says it, with every recommender:
+ * "Recommended by lea and vinz". Null without any.
+ */
+export function useRecommendersLabel(recommenders: readonly api.UserSummary[]): string | null {
+  const {t} = useTranslation('core');
+  const formatList = useFormatList();
+  if (recommenders.length === 0) {
+    return null;
+  }
+  const names = formatList(recommenders.map(recommender => recommender.username));
+  return t($ => $.core.conversations.recommendedBy, {name: names});
+}
+
+/**
  * Returns who recommended a Content, as a Conversation's bar says it: "Recommended by remy", by
  * you, or by a deleted User.
  */
