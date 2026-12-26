@@ -33,6 +33,7 @@ const DOMAINS = [
   'library',
   'playback',
   'playbackSessions',
+  'problemReports',
   'sources',
 ];
 

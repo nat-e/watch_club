@@ -11,6 +11,7 @@ pub mod library;
 pub mod playback;
 pub mod playback_sessions;
 pub mod playlists;
+pub mod problem_reports;
 pub mod requests;
 pub mod sources;
 pub mod watch_progress;

@@ -1,0 +1,206 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT r.id, r.category, r.comment, r.inserted_at, r.archived_at, r.media_file_id,\n            extract(epoch FROM r.position)::float8 AS position_seconds, r.audio, r.subtitles,\n            r.quality, r.device, f.path, u.id AS reporter_id, u.username, u.profile_picture_id\n        FROM problem_reports r\n        JOIN media_files f ON f.id = r.media_file_id\n        JOIN users u ON u.id = r.reporter_id\n        WHERE (r.archived_at IS NOT NULL) = $1\n        ORDER BY r.id DESC\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "problem_reports",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "category",
+        "type_info": {
+          "Custom": {
+            "name": "problem_category",
+            "kind": {
+              "Enum": [
+                "audio",
+                "subtitles",
+                "picture_quality",
+                "slow",
+                "wrong_video",
+                "player",
+                "other"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "problem_reports",
+            "name": "category"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "comment",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "problem_reports",
+            "name": "comment"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "inserted_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "problem_reports",
+            "name": "inserted_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "archived_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "problem_reports",
+            "name": "archived_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "media_file_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "problem_reports",
+            "name": "media_file_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "position_seconds",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "audio",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "problem_reports",
+            "name": "audio"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "subtitles",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "problem_reports",
+            "name": "subtitles"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "quality",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "problem_reports",
+            "name": "quality"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "device",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "problem_reports",
+            "name": "device"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "media_files",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "reporter_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "username",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "profile_picture_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "profile_picture_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      null,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "db69f50d0311e8c444a18dfc7a9a1e182ca84ea97f019ffda9bfdedd4bdc95b1"
+}

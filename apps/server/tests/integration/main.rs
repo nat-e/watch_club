@@ -23,6 +23,7 @@ mod domain {
     mod playback;
     mod playback_sessions;
     mod playlists;
+    mod problem_reports;
     mod requests;
     mod sources;
     mod watch_progress;
@@ -104,6 +105,11 @@ mod routes {
         mod access;
         mod items;
         mod playlist;
+    }
+    mod problem_reports {
+        mod archive;
+        mod list;
+        mod report;
     }
     mod profile_pictures {
         mod get;
