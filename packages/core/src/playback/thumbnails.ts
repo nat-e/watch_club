@@ -4,7 +4,7 @@
  */
 import {useQuery} from '@tanstack/react-query';
 import {getThumbnailsOptions, type Thumbnails} from '@watchclub/api';
-import {absoluteStreamUrl} from './stream-url';
+import {absoluteUrl} from '../absolute-url';
 
 /** A Thumbnail: a rectangle of a sheet, for a stretch of the video. Video.js reads this shape too. */
 export interface Thumbnail {
@@ -56,7 +56,7 @@ export function listThumbnails(answer: Thumbnails | null): Thumbnail[] {
   const {sheet_urls: sheetUrls, interval_seconds: interval, columns, rows, width, height} = answer;
   const countPerSheet = columns * rows;
   return sheetUrls.flatMap((sheetUrl, sheet) => {
-    const url = absoluteStreamUrl(sheetUrl);
+    const url = absoluteUrl(sheetUrl);
     return Array.from({length: countPerSheet}, (_, index) => {
       const startTime = (sheet * countPerSheet + index) * interval;
       return {

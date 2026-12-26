@@ -6,13 +6,14 @@ import {useQueryClient} from '@tanstack/react-query';
 import type {NeighboringFile, Playback} from '@watchclub/api';
 import {useCallback, useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
+import {absoluteUrl} from '../absolute-url';
 import {episodesCode} from '../contents/episode-code';
+import {partNames} from '../library/part-names';
 import {reloadPlaybackSession, usePlayMediaFile} from '../playback-sessions/playback-session';
 import {createPositionReporter} from '../watch-progress/position-reporter';
 import {reloadWatchProgress} from '../watch-progress/watch-progress';
 import {playFailureMessage} from './play-failure';
-import {absoluteStreamUrl} from './stream-url';
-import {mediaSubtitle, partNames} from './titles';
+import {mediaSubtitle} from './titles';
 
 /** The seconds that Back and Forward move the video by, in the Player and on the Remote. */
 export const SKIP_SECONDS = 10;
@@ -130,7 +131,7 @@ export function usePlayerPlayback(
     status: 'ready',
     stream: {
       mediaFileId,
-      url: absoluteStreamUrl(playback.stream_url),
+      url: absoluteUrl(playback.stream_url),
       startAt: playback.start_seconds,
       contentId: playback.content.id,
       screenId,

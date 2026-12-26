@@ -4,15 +4,7 @@
  */
 import type {PlaybackMedia, PlaybackPart} from '@watchclub/api';
 import {episodesCode} from '../contents/episode-code';
-
-/** Returns the names of the Parts a Media File holds, in watching order, such as "Prelims, Part 2". */
-export function partNames(
-  parts: readonly PlaybackPart[],
-  numberedPart: (number: number) => string,
-): string {
-  // i18next-instrument-ignore: a separator, the same in every language
-  return parts.map(part => part.name ?? numberedPart(part.number)).join(', ');
-}
+import {partNames} from '../library/part-names';
 
 /**
  * Returns the line under the Content's title, for a Media File that holds these Media: the code of

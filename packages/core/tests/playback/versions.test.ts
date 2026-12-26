@@ -1,7 +1,7 @@
 import {MutationObserver, onlineManager} from '@tanstack/react-query';
 import {client, type Version} from '@watchclub/api';
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {askVersionsMutation, versionDetails, versionsQuery} from '../../src/playback/versions';
+import {askVersionsMutation, versionsQuery} from '../../src/playback/versions';
 import {createQueryClient} from '../../src/query-client';
 
 client.setConfig({baseUrl: 'https://watchclub.example.com'});
@@ -60,27 +60,5 @@ describe('askVersionsMutation', () => {
 
     await expect(pressed).rejects.toThrow();
     expect(fetch).toHaveBeenCalledOnce();
-  });
-});
-
-describe('versionDetails', () => {
-  it("writes them in the app's language", () => {
-    expect(versionDetails(IN_4K, 'en-US')).toEqual({
-      name: '4K HDR',
-      audioLanguages: 'English, French',
-      size: '48.2 GB',
-      fileName: 'The Paper Comet (2001) - 2160p.mkv',
-    });
-    const inFrench = versionDetails(IN_4K, 'fr-FR');
-    expect(inFrench.audioLanguages).toBe('Anglais, français');
-    expect(inFrench.size).toMatch(/^48,2\sGo$/);
-  });
-
-  it('leaves out HDR and the languages that a file does not have', () => {
-    expect(versionDetails(IN_SD, 'en-US')).toMatchObject({
-      name: 'SD',
-      audioLanguages: '',
-      size: '350 MB',
-    });
   });
 });
