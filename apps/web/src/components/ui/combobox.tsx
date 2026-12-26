@@ -13,7 +13,7 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group"
 
-/** Modal, so that a click outside only closes it, as for the menus and the selects */
+/** A modal combobox: a click outside only closes it, as for the menus and the selects */
 function Combobox<Value, Multiple extends boolean | undefined = false>(
   props: ComboboxPrimitive.Root.Props<Value, Multiple>
 ) {

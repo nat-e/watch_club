@@ -7,7 +7,7 @@ import {
 import type {ShownChoices} from '@watchclub/core/problem-reports/problem-reports';
 import {cn} from 'cn';
 import * as icons from 'lucide-react';
-import {type ReactNode, useState} from 'react';
+import type {ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 import {useTranslation} from 'react-i18next';
 
@@ -224,45 +224,65 @@ function usePlayerMenus(renditionUrlsById: ReadonlyMap<string, string>): {
 }
 
 /**
- * A menu that a button of the top bar opens, from its `Menu.Trigger` and its `Menu.Popup`. A click
- * outside only closes it: Video.js would let it act on what's under it too, such as pause the video.
+ * A menu that a button of the top bar opens, from its `Menu.Trigger` and its `TopBarMenuPopup`. A
+ * click outside only closes it: Video.js would let it act on what's under it too, such as pause the
+ * video.
  */
 function TopBarMenu({children}: {children: ReactNode}) {
-  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <videojs.Menu.Root side="bottom" align="end" boundary="container" closeOnOutsideClick={false}>
+      {children}
+      <MenuBackdrop />
+    </videojs.Menu.Root>
+  );
+}
+
+/**
+ * The layer between the Player and its open menu, which takes the clicks outside the menu. The focus
+ * then goes to the Player rather than to the menu's button, which Space would press.
+ */
+function MenuBackdrop() {
+  const {menu, state} = videojs.useMenuContext();
   const container = videojs.useContainer();
 
+  if (!state.open || container === null) {
+    return null;
+  }
+  return createPortal(
+    // Over the controls and the prompts, and under the menu, which is in the browser's top layer
+    // biome-ignore lint/a11y/noStaticElementInteractions: Escape closes the menu from the keyboard
+    <div
+      role="presentation"
+      // Keeps the click from the Player's gestures, as for its other controls
+      data-interactive=""
+      className="absolute inset-0 z-50"
+      // Keeps the focus in the menu: losing it would close the menu before the click, which would
+      // then reach what's under
+      onMouseDown={event => {
+        event.preventDefault();
+      }}
+      onClick={() => {
+        menu.close('outside-click');
+        container.focus({preventScroll: true});
+      }}
+    />,
+    container,
+  );
+}
+
+/** The panel of a top-bar menu, which stays open when the User clicks its scrollbar or its padding. */
+function TopBarMenuPopup({children}: {children: ReactNode}) {
   return (
-    <videojs.Menu.Root
-      side="bottom"
-      align="end"
-      boundary="container"
-      open={isOpen}
-      onOpenChange={setIsOpen}
-      closeOnOutsideClick={false}
+    <videojs.Menu.Popup
+      className={POPUP_CLASS}
+      // Keeps the focus on the menu's item, for the keyboard: the click would move it to the Player,
+      // which closes the menu
+      onMouseDown={event => {
+        event.preventDefault();
+      }}
     >
       {children}
-      {isOpen &&
-        container !== null &&
-        createPortal(
-          // Over the controls and the prompts, and under the menu, which is in the browser's top layer
-          // biome-ignore lint/a11y/noStaticElementInteractions: Escape closes the menu from the keyboard
-          <div
-            role="presentation"
-            // Keeps the click from the Player's gestures, as for its other controls
-            data-interactive=""
-            className="absolute inset-0 z-50"
-            // Keeps the focus in the menu: losing it would close the menu before the click, which
-            // would then reach what's under
-            onMouseDown={event => {
-              event.preventDefault();
-            }}
-            onClick={() => {
-              setIsOpen(false);
-            }}
-          />,
-          container,
-        )}
-    </videojs.Menu.Root>
+    </videojs.Menu.Popup>
   );
 }
 
@@ -279,12 +299,12 @@ function StandaloneMenu({menu}: {menu: PlayerMenu}) {
         {menu.icon}
       </videojs.Menu.Trigger>
 
-      <videojs.Menu.Popup className={POPUP_CLASS}>
+      <TopBarMenuPopup>
         <videojs.Menu.Content className="block outline-none">
           <p className={MENU_TITLE_CLASS}>{menu.label}</p>
           <MenuRadioOptions menu={menu} />
         </videojs.Menu.Content>
-      </videojs.Menu.Popup>
+      </TopBarMenuPopup>
     </TopBarMenu>
   );
 }
@@ -310,7 +330,7 @@ function SettingsMenu({
         <icons.SettingsIcon />
       </videojs.Menu.Trigger>
 
-      <videojs.Menu.Popup className={POPUP_CLASS}>
+      <TopBarMenuPopup>
         <videojs.Menu.Content className="block outline-none data-child-open:hidden">
           <p className={MENU_TITLE_CLASS}>{settingsLabel}</p>
 
@@ -339,7 +359,7 @@ function SettingsMenu({
             <span className="flex-1 whitespace-nowrap">{t($ => $.core.reportProblem.title)}</span>
           </videojs.Menu.Item>
         </videojs.Menu.Content>
-      </videojs.Menu.Popup>
+      </TopBarMenuPopup>
     </TopBarMenu>
   );
 }
