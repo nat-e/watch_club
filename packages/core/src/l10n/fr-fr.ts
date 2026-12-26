@@ -471,7 +471,7 @@ export default {
   },
   remote: {
     browse: 'Parcourir',
-    browserOnSystem: '{{browser}} sur {{system}}',
+    browserOnSystem: '{{browser}} ({{system}})',
     close: 'Fermer la télécommande',
     more: 'Plus',
     nothingPlaying: 'Rien à contrôler pour le moment',
