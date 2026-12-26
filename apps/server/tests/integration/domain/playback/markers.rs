@@ -140,7 +140,10 @@ impl Instance {
 
     /// Runs the job that finds the Markers, which has to complete.
     async fn find_markers(&self) {
-        let id = jobs::enqueue(self.db(), FindMarkers {}).await.unwrap();
+        let id = jobs::enqueue(self.db(), FindMarkers {})
+            .await
+            .unwrap()
+            .unwrap();
         jobs::run_due_jobs_until_idle(&self.context).await.unwrap();
         assert_eq!(self.job_state(id).await, JobState::Completed);
     }
@@ -617,9 +620,15 @@ async fn never_reads_videos_for_thumbnails_and_markers_at_once(db: PgPool) {
     instance.import_episode(1, &Score::default()).await;
     let path = instance.path("Episode 1");
     let _pipe = videos::replace_with_silent_pipe(&path);
-    let thumbnails = jobs::enqueue(&db, MakeThumbnails {}).await.unwrap();
-    let markers = jobs::enqueue(&db, FindMarkers {}).await.unwrap();
-    let other = jobs::enqueue(&db, DeleteExpiredSessions {}).await.unwrap();
+    let thumbnails = jobs::enqueue(&db, MakeThumbnails {})
+        .await
+        .unwrap()
+        .unwrap();
+    let markers = jobs::enqueue(&db, FindMarkers {}).await.unwrap().unwrap();
+    let other = jobs::enqueue(&db, DeleteExpiredSessions {})
+        .await
+        .unwrap()
+        .unwrap();
 
     let runner = jobs::run(instance.context.clone(), instance.shutdown.clone());
     let check = async {
