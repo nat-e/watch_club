@@ -1,5 +1,6 @@
 import {Button} from '@expo/ui';
 import type {ContentType} from '@watchclub/api';
+import {hideRevealedPoster} from '@watchclub/core/contents/poster-reveal';
 import {
   type BrowseQuery,
   changeContentType,
@@ -52,6 +53,7 @@ export function LibraryPosters({
       numColumns={columns}
       keyExtractor={content => content.id}
       renderItem={({item}) => <LibraryPoster content={item} width={posterWidth} />}
+      onScroll={hideRevealedPoster}
       onEndReached={library.loadMore}
       // A screen ahead, so the next page is there before the User reaches the end
       onEndReachedThreshold={1}

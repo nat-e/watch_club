@@ -18,6 +18,7 @@ import {
 } from 'react-native';
 import Animated from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {PlayOrPauseSymbol} from '@/components/play-symbol';
 import {PlayerPrompts} from '@/components/playback/player-prompts';
 import {SeekSlider} from '@/components/playback/seek-slider';
 import {ThumbnailImage} from '@/components/playback/thumbnail';
@@ -158,14 +159,8 @@ export function PlayerControls({
                   skip(-SKIP_SECONDS);
                 }}
               />
-              <IconButton
+              <RoundButton
                 label={isPlaying ? t($ => $.core.player.pause) : t($ => $.core.player.play)}
-                symbol={
-                  isPlaying
-                    ? {ios: 'pause.fill', android: 'pause'}
-                    : {ios: 'play.fill', android: 'play_arrow'}
-                }
-                symbolSize={56}
                 className="size-20"
                 onPress={() => {
                   if (isPlaying) {
@@ -178,7 +173,9 @@ export function PlayerControls({
                     player.play();
                   }
                 }}
-              />
+              >
+                <PlayOrPauseSymbol isPaused={!isPlaying} color="white" size={56} />
+              </RoundButton>
               <IconButton
                 label={t($ => $.core.player.forwardSeconds, {seconds: SKIP_SECONDS})}
                 symbol={{ios: 'goforward.10', android: 'forward_10'}}
@@ -485,13 +482,13 @@ function MoveButton({move, direction}: {move: PlaybackMove; direction: 'previous
   );
 }
 
-/** A button of the Player that only shows a symbol. */
+/** A button of the Player that only shows one of the platform's symbols. */
 function IconButton({
   label,
   symbol,
   symbolSize = 24,
   onPress,
-  className = 'size-touch-target',
+  className,
 }: {
   label: string;
   symbol: SymbolViewProps['name'];
@@ -500,13 +497,32 @@ function IconButton({
   className?: string;
 }) {
   return (
+    <RoundButton label={label} onPress={onPress} className={className}>
+      <SymbolView name={symbol} tintColor="white" size={symbolSize} />
+    </RoundButton>
+  );
+}
+
+/** A button of the Player, round once pressed, around the symbol it holds. */
+function RoundButton({
+  label,
+  onPress,
+  className = 'size-touch-target',
+  children,
+}: {
+  label: string;
+  onPress: () => void;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
       className={`items-center justify-center rounded-full active:bg-white/20 ${className}`}
     >
-      <SymbolView name={symbol} tintColor="white" size={symbolSize} />
+      {children}
     </Pressable>
   );
 }

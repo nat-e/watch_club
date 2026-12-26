@@ -255,7 +255,7 @@ function PlayPicture({
             <ActivityIndicator color="white" />
           ) : (
             <PlaySymbol
-              color={onPress === undefined ? 'rgb(255 255 255 / 40%)' : 'white'}
+              color={onPress === undefined ? 'rgba(255, 255, 255, 0.4)' : 'white'}
               size={24}
             />
           )}

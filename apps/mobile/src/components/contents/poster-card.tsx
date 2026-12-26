@@ -1,10 +1,10 @@
 import type {ExternalContentId, Image} from '@watchclub/api';
 import type {PosterDetails} from '@watchclub/core/contents/content';
-import {hideRevealedPoster, usePosterReveal} from '@watchclub/core/contents/poster-reveal';
+import {usePosterReveal} from '@watchclub/core/contents/poster-reveal';
 import type {PosterRecommenders} from '@watchclub/core/conversations/words';
 import type {WatchBadge} from '@watchclub/core/watch-progress/watch-progress';
 import {useFocusEffect} from 'expo-router';
-import {type ReactNode, useCallback, useRef, useState} from 'react';
+import {type ReactNode, useCallback, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Platform, Pressable, Text, View} from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -18,9 +18,6 @@ import {useIsScreenReaderOn} from '@/screen-reader';
 /** The time the title and the action take to fade in or out */
 const FADE_MS = 200;
 
-/** The farthest a finger moves during a tap, in points, as iOS tells it from a scroll */
-const MAX_TAP_MOVE = 10;
-
 /** A Content as a poster card shows it. */
 interface PosterCardContent extends ExternalContentId {
   title: string;
@@ -31,7 +28,8 @@ interface PosterCardContent extends ExternalContentId {
  * A Content's poster that opens its screen, `width` points wide, as the web app's poster card. The
  * first tap shows its title over a shade, with its `details` when given and its `action`, such as
  * its Play or Request button, and the next one opens the Content or does the action. A tap
- * elsewhere, a scroll or another screen hides them.
+ * elsewhere or another screen hides them, and so does a scroll, which the lists that hold posters
+ * tell with `hideRevealedPoster`.
  *
  * They also show while a TV's remote is on the poster or its action, and always with a screen reader,
  * which reaches both.
@@ -55,10 +53,9 @@ export function PosterCard({
   isNew?: boolean;
 }) {
   const {t} = useTranslation('core');
-  const {isRevealed, reveal} = usePosterReveal();
+  const {isRevealed, reveal, hide} = usePosterReveal();
   const isScreenReaderOn = useIsScreenReaderOn();
   const [focused, setFocused] = useState<'poster' | 'action' | null>(null);
-  const touchStart = useRef({pageX: 0, pageY: 0});
   const isShown = isRevealed || isScreenReaderOn || focused !== null;
   const fade = {
     opacity: isShown ? 1 : 0,
@@ -67,7 +64,7 @@ export function PosterCard({
   } as const;
 
   // Leaving the screen, such as for the Content's or the Player's, hides it for when they come back
-  useFocusEffect(useCallback(() => (isRevealed ? hideRevealedPoster : undefined), [isRevealed]));
+  useFocusEffect(useCallback(() => hide, [hide]));
 
   const spokenDetails = [recommenders?.label, watchBadge?.label].filter(
     label => label !== undefined,
@@ -76,21 +73,11 @@ export function PosterCard({
     <View
       style={{width}}
       onTouchStart={event => {
-        touchStart.current = event.nativeEvent;
         // The app's root hides the revealed poster on any other touch
         if (isRevealed) {
           event.stopPropagation();
         }
       }}
-      // The touch became a scroll: iOS goes on sending its moves, and Android cancels it
-      onTouchMove={event => {
-        const {pageX, pageY} = event.nativeEvent;
-        const start = touchStart.current;
-        if (Math.hypot(pageX - start.pageX, pageY - start.pageY) > MAX_TAP_MOVE) {
-          hideRevealedPoster();
-        }
-      }}
-      onTouchCancel={hideRevealedPoster}
       onBlur={() => {
         setFocused(null);
       }}

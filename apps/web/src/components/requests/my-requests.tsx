@@ -92,7 +92,7 @@ function ReadyToWatch({requests}: {requests: ReadyRequest[]}) {
               content={request.content}
               width={144}
               isNew={request.is_unseen}
-              actionButton={<PlayOrRequestButton content={request.content} size="poster" />}
+              action={<PlayOrRequestButton content={request.content} size="poster" />}
             />
           </li>
         ))}

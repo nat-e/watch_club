@@ -6,45 +6,45 @@
  */
 import {useCallback, useEffect, useState} from 'react';
 
-/** Hides the poster that a tap revealed, or null while there's none: only one shows at a time. */
-let hideRevealed: (() => void) | null = null;
+/** Shows or hides the poster that a tap revealed, or null while there's none: only one shows at a time. */
+let setRevealedPoster: ((isRevealed: boolean) => void) | null = null;
 
-/** Whether a tap revealed a poster, and what reveals it. */
+/** The state of a poster that a tap reveals. */
 export interface PosterReveal {
   isRevealed: boolean;
   /** Reveals it, and hides the poster that a tap revealed before */
   reveal: () => void;
+  /** Hides it, and leaves any other revealed poster. Stays the same function between renders */
+  hide: () => void;
 }
 
-/** Returns whether a tap revealed this poster, which `hideRevealedPoster` or another poster undoes. */
+/** Returns whether a tap revealed this poster, and what reveals and hides it. */
 export function usePosterReveal(): PosterReveal {
   const [isRevealed, setIsRevealed] = useState(false);
+
   const hide = useCallback(() => {
-    setIsRevealed(false);
+    // The setter is the poster's own, so it tells which poster is revealed
+    if (setRevealedPoster === setIsRevealed) {
+      hideRevealedPoster();
+    }
   }, []);
 
   // A poster that leaves the screen while revealed leaves nothing to hide behind
-  useEffect(
-    () => () => {
-      if (hideRevealed === hide) {
-        hideRevealed = null;
-      }
-    },
-    [hide],
-  );
+  useEffect(() => hide, [hide]);
 
   return {
     isRevealed,
     reveal: () => {
       hideRevealedPoster();
-      hideRevealed = hide;
+      setRevealedPoster = setIsRevealed;
       setIsRevealed(true);
     },
+    hide,
   };
 }
 
 /** Hides the poster that a tap revealed, if any, as when the User taps elsewhere. */
 export function hideRevealedPoster(): void {
-  hideRevealed?.();
-  hideRevealed = null;
+  setRevealedPoster?.(false);
+  setRevealedPoster = null;
 }

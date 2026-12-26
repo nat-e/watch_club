@@ -1,6 +1,7 @@
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 import type {ReadyRequest, RequestedContent, RequestOnTheWay} from '@watchclub/api';
 import {useReadyPlayOffer} from '@watchclub/core/contents/play-state';
+import {hideRevealedPoster} from '@watchclub/core/contents/poster-reveal';
 import {
   markRequestsSeen,
   stopNotificationsMutation,
@@ -79,7 +80,11 @@ export default function MyRequests() {
     );
   }
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerClassName="gap-6 py-4">
+    <ScrollView
+      onScroll={hideRevealedPoster}
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerClassName="gap-6 py-4"
+    >
       {ready.length > 0 && <ReadyToWatch requests={ready} />}
       {onTheWay.length > 0 && <OnTheWay requests={onTheWay} />}
     </ScrollView>

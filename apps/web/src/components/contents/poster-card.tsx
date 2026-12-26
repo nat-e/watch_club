@@ -1,7 +1,7 @@
 import {Link} from '@tanstack/react-router';
 import type {ExternalContentId, Image} from '@watchclub/api';
 import type {PosterDetails} from '@watchclub/core/contents/content';
-import {hideRevealedPoster, usePosterReveal} from '@watchclub/core/contents/poster-reveal';
+import {type PosterReveal, usePosterReveal} from '@watchclub/core/contents/poster-reveal';
 import type {PosterRecommenders} from '@watchclub/core/conversations/words';
 import type {WatchBadge} from '@watchclub/core/watch-progress/watch-progress';
 import {cn} from 'cn';
@@ -21,45 +21,47 @@ interface PosterCardContent extends ExternalContentId {
 }
 
 /**
- * Hides the poster that a tap revealed once the User taps outside its `card` or scrolls, while
- * `isRevealed`.
+ * Hides the poster in `card` once the User taps outside it or scrolls, while a tap has revealed it.
  */
-function useHideOnTapElsewhere(card: RefObject<HTMLElement | null>, isRevealed: boolean): void {
+function useHideOnTapElsewhere(
+  card: RefObject<HTMLElement | null>,
+  {isRevealed, hide}: PosterReveal,
+): void {
   useEffect(() => {
     if (!isRevealed) {
       return;
     }
     const hideOutside = (event: PointerEvent) => {
       if (event.target instanceof Node && !card.current?.contains(event.target)) {
-        hideRevealedPoster();
+        hide();
       }
     };
     // Scrolls don't bubble: the page's and its rows' are caught on their way down
     document.addEventListener('pointerdown', hideOutside);
-    document.addEventListener('scroll', hideRevealedPoster, {capture: true});
+    document.addEventListener('scroll', hide, {capture: true});
     return () => {
       document.removeEventListener('pointerdown', hideOutside);
-      document.removeEventListener('scroll', hideRevealedPoster, {capture: true});
+      document.removeEventListener('scroll', hide, {capture: true});
     };
-  }, [card, isRevealed]);
+  }, [card, isRevealed, hide]);
 }
 
 /**
  * A Content's poster that opens its page, as the Phoenix app's poster card: its title shows on
  * hover or focus, over a shade, with its `details` when given: its rating, original language and
- * year, and its `actionButton`, such as its Play or Request button. A new one is ringed, with a New
- * badge, and one the User watched or is watching has its `watchBadge`. One that friends
+ * year, and its `action`, such as its Play or Request button. A new one is ringed, with a New badge,
+ * and one the User watched or is watching has its `watchBadge`. One that friends
  * recommended to the User has the avatars of its `recommenders`. `width` is the widest it shows, in
  * pixels, for the browser to download the smallest sharp size; its parent sets its width.
  *
- * On a screen that can't hover, the first tap on a card with an action shows them, and the next
- * one opens the Content or does the action. A tap elsewhere or a scroll hides them.
+ * On a screen that can't hover, the first tap on a card shows them, and the next one opens the
+ * Content or does the action. A tap elsewhere or a scroll hides them.
  */
 export function PosterCard({
   content,
   width,
   details,
-  actionButton,
+  action,
   watchBadge = null,
   recommenders = null,
   isNew = false,
@@ -67,7 +69,7 @@ export function PosterCard({
   content: PosterCardContent;
   width: number;
   details?: PosterDetails;
-  actionButton?: ReactNode;
+  action: ReactNode;
   watchBadge?: WatchBadge | null;
   recommenders?: PosterRecommenders | null;
   isNew?: boolean;
@@ -82,8 +84,9 @@ export function PosterCard({
     watchBadge ? watchBadgeId : null,
   ].filter(id => id !== null);
   const card = useRef<HTMLDivElement>(null);
-  const {isRevealed, reveal} = usePosterReveal();
-  useHideOnTapElsewhere(card, isRevealed);
+  const posterReveal = usePosterReveal();
+  const {isRevealed, reveal} = posterReveal;
+  useHideOnTapElsewhere(card, posterReveal);
 
   return (
     <div ref={card} className="group relative" data-revealed={isRevealed ? '' : undefined}>
@@ -128,24 +131,20 @@ export function PosterCard({
         aria-describedby={descriptionIds.length > 0 ? descriptionIds.join(' ') : undefined}
         className="absolute inset-0 rounded-lg"
       />
-      {actionButton && (
-        <>
-          {/* Only the action takes clicks, whether it's a button or a link, such as Play: a
-              disabled one lets them through to the Content's link. So does the rest, except what
-              has a tooltip, where the User can hover to read it */}
-          <div className="pointer-events-none absolute inset-0 grid place-items-center opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100 group-data-revealed:opacity-100 [&_:is(a,button)]:pointer-events-auto [@media(hover:hover)]:[&_[title]:not(:disabled)]:pointer-events-auto">
-            {actionButton}
-          </div>
-          {/* Screen readers and the keyboard reach the link and the action themselves */}
-          <button
-            type="button"
-            aria-hidden="true"
-            tabIndex={-1}
-            onClick={reveal}
-            className="absolute inset-0 rounded-lg group-data-revealed:hidden [@media(hover:hover)]:hidden"
-          />
-        </>
-      )}
+      {/* Only the action takes clicks, whether it's a button or a link, such as Play: a disabled one
+          lets them through to the Content's link. So does the rest, except what has a tooltip, where
+          the User can hover to read it */}
+      <div className="pointer-events-none absolute inset-0 grid place-items-center opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100 group-data-revealed:opacity-100 [&_:is(a,button)]:pointer-events-auto [@media(hover:hover)]:[&_[title]:not(:disabled)]:pointer-events-auto">
+        {action}
+      </div>
+      {/* Screen readers and the keyboard reach the link and the action themselves */}
+      <button
+        type="button"
+        aria-hidden="true"
+        tabIndex={-1}
+        onClick={reveal}
+        className="absolute inset-0 rounded-lg group-data-revealed:hidden [@media(hover:hover)]:hidden"
+      />
     </div>
   );
 }
