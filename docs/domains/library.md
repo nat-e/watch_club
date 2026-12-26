@@ -37,7 +37,7 @@ sequenceDiagram
 
 ## Browse the Library
 
-A User looks through the Library's Content of one Content Type, filtered and sorted. The Not watched filter leaves out what the User has Watched, as [Watch Progress](watch-progress.md) defines it, and Recommended by friends keeps only what other Users recommended to them, as [Conversations](conversations.md) defines it. Each page starts after the last Content of the page before, whose place in the order the server reads itself. Each poster shows who recommended the Content to the User, which comes with the page, and a badge once the User started it. Pointing at it, or a first tap on a touch screen, shows its title, its details and the Play or Request button. The app reads the badges and the buttons for the whole page in one call, as [data loading](../data-loading.md) describes. The web app's URL holds the filters, the sort and the number of pages loaded, which it loads again on Back and reload, so the User lands on the same poster.
+A User looks through the Library's Content of one Content Type, filtered and sorted. The Not watched filter leaves out what the User has Watched, as [Watch Progress](watch-progress.md) defines it, and Recommended by friends keeps only what other Users recommended to them, as [Conversations](conversations.md) defines it. Each page starts after the last Content of the page before, whose place in the order the server reads itself. Each poster shows who recommended the Content to the User, which comes with the page, and a badge once the User started it. Pointing at it, or a first tap on a touch screen, shows its title, its details and the Play or Request button. The app reads the badges and the buttons for the whole page in one call, as [data loading](../data-loading.md) describes. The web app's URL holds the filters and the sort. It keeps the pages loaded in its cache for 4 hours, so Back lands on the same poster, while a reload starts from the first page.
 
 Home shows the latest Content to join the Library, of every Content Type, with the same posters, which it reads in one call of its own.
 
@@ -87,9 +87,9 @@ sequenceDiagram
   Server->>Database: replaces the file's Parts with the first Part of each Episode, at once
 ```
 
-## Download a video
+## Download a file
 
-Any User saves the video of a Movie, a TV Show Episode or a Sports Event to their device, as it is on disk. At each press, the app asks for every Media File that holds a Part of it, not only the ones [Play](playback.md#play-a-movie) can start with: both files of a UFC event, such as its Prelims and its Main Card. With one, the download starts. With several, the User picks among them.
+Any User saves the video of a Movie, a TV Show Episode or a Sports Event, or the ebook of a Book, to their device, as it is on disk. At each press, the app asks for every Media File that holds a Part of it, not only the ones [Play](playback.md#play-a-movie) can start with: both files of a UFC event, such as its Prelims and its Main Card, or a Book's EPUB and PDF. With one, the download starts. With several, the User picks among them.
 
 A phone's browser does the download, not the app, so its URL carries the same token as a stream's: it only opens that file, and stops working when the User signs out. An interrupted download goes on from where it stopped, unless the file changed: the browser then gets the whole new one. Stopping the server interrupts the downloads in progress.
 

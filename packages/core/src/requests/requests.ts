@@ -13,7 +13,7 @@ import {
 import * as api from '@watchclub/api';
 import {useTranslation} from 'react-i18next';
 import {longDate} from '../contents/content';
-import {type PlayOffer, playStateQuery, usePlayOffer} from '../contents/play-state';
+import {type LibraryOffer, playStateQuery, useLibraryOffer} from '../contents/play-state';
 
 /** The query of My Requests: the Content Requests the User follows. */
 export const myRequestsQuery = queryOptions(api.listMyRequestsOptions());
@@ -81,8 +81,8 @@ export interface RequestableContent {
   content_type: api.ContentType;
 }
 
-/** What a Content's Play or Request button offers the User. */
-export type PlayOrRequest = PlayOffer | RequestOffer | RequestedOffer;
+/** What a Content's Play or Request button offers the User: Download in place of Play for a Book. */
+export type PlayOrRequest = LibraryOffer | RequestOffer | RequestedOffer;
 
 /** What a Play or Request button does when the User presses it, and what to tell them after. */
 export type OfferAction = () => Promise<RequestMessage>;
@@ -135,13 +135,13 @@ export function usePlayOrRequest(content: RequestableContent): PlayOrRequest {
   const {t} = useTranslation('core');
   const {data: playState} = useQuery(playStateQuery(content.id));
   const requestContent = useMutation(contentRequestMutation);
-  const playOffer = usePlayOffer(content, playState?.watch_progress.next_media ?? null);
+  const libraryOffer = useLibraryOffer(content, playState?.watch_progress.next_media ?? null);
   const sentMessage = useRequestSentMessage(content.title, content.content_type);
   const statusWords = useRequestStatusWords();
 
   const availability = playState?.availability;
   if (availability?.kind === 'in_library') {
-    return playOffer;
+    return libraryOffer;
   }
 
   if (availability?.kind === 'requested') {

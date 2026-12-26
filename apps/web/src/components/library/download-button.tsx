@@ -7,7 +7,7 @@ import {DownloadIcon} from 'lucide-react';
 import {type ReactNode, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
-import {VideoFileSummary} from '@/components/library/video-file-summary';
+import {FileSummary} from '@/components/library/file-summary';
 import {Dialog, DialogContent, DialogHeader, DialogTitle} from '@/components/ui/dialog';
 
 /**
@@ -82,7 +82,7 @@ function DownloadPicker({mediaId}: {mediaId: string}) {
               className="flex items-center gap-3 rounded-control border px-4 py-3 outline-none hover:bg-accent focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring active:bg-pressed"
             >
               <DownloadIcon className="size-4 shrink-0 text-muted-foreground" />
-              <VideoFileSummary details={option} partNames={option.partNames} />
+              <FileSummary details={option} partNames={option.partNames} />
             </a>
           </li>
         ))}

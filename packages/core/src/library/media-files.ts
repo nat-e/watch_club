@@ -20,7 +20,7 @@ import {type Search, useSearch, useTypedQuery} from '../contents/search';
 import {formatTimeAgo, type LanguageLabel, languageLabel} from '../l10n';
 import {sourcesQuery} from '../sources/sources';
 import {reloadLibrary} from './browse';
-import {definitionName, eachLanguageOnce, formatSize} from './video-details';
+import {definitionName, eachLanguageOnce, formatSize} from './file-details';
 
 /** The Media Browser's search and filters. An empty one keeps every file. */
 export interface MediaFileFilters {

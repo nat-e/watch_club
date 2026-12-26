@@ -1,7 +1,7 @@
 import {useMutation} from '@tanstack/react-query';
 import {Link} from '@tanstack/react-router';
 import type {ReadyRequest, RequestedContent, RequestOnTheWay} from '@watchclub/api';
-import {useReadyPlayOffer} from '@watchclub/core/contents/play-state';
+import {useReadyOffer} from '@watchclub/core/contents/play-state';
 import {type MyRequestsScreen, stopNotificationsMutation} from '@watchclub/core/requests/requests';
 import {ClapperboardIcon, DownloadIcon, XIcon} from 'lucide-react';
 import {type RefObject, useEffect, useId, useRef, useState} from 'react';
@@ -156,18 +156,18 @@ function OnTheWay({
   );
 }
 
-/** The Content's poster, with Play over it once what the User watches next is in the Library. */
+/** The Content's poster, with Play over it once what the User watches next is in the Library, or Download for a Book. */
 function OnTheWayPoster({content}: {content: RequestedContent}) {
-  const playOffer = useReadyPlayOffer(content);
+  const offer = useReadyOffer(content);
   return (
     <div className="relative shrink-0">
       {/* The title's link leads to the same page, for keyboards and screen readers */}
       <Link {...contentLink(content)} tabIndex={-1} aria-hidden="true">
         <Poster image={content.poster} width={80} className="w-20" />
       </Link>
-      {playOffer && (
+      {offer && (
         <div className="-translate-1/2 absolute top-1/2 left-1/2">
-          <OfferButton offer={playOffer} size="poster" />
+          <OfferButton offer={offer} size="poster" />
         </div>
       )}
     </div>

@@ -93,8 +93,6 @@ export default {
     playEpisodeOfContent_onTv: 'Play {{episode}} of {{title}} on TV',
     playNextEpisode: 'Play {{episode}}',
     playNextEpisode_onTv: 'Play {{episode}} on TV',
-    read: 'Read',
-    readContent: 'Read {{title}}',
     request: 'Request',
     requestContent: 'Request {{title}}',
     requestFailed: "Couldn't send the request. Try again in a moment.",
@@ -161,8 +159,10 @@ export default {
   downloads: {
     chooseFile: 'Choose a file',
     download: 'Download',
+    downloadContent: 'Download {{title}}',
     downloadEpisode: 'Download episode {{number}}',
     failed: "We couldn't start the download. Try again in a moment.",
+    notFound: "We couldn't find this file.",
   },
   episodes: {
     notOutYet: 'Not out yet',

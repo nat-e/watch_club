@@ -52,8 +52,7 @@ pub enum WatchStatus {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 pub struct ContentWatchProgress {
     pub status: WatchStatus,
-    /// What the User watches next, or null for a Book, which they read, and for a TV Show without
-    /// Episodes
+    /// What the User watches next, a Book's Ebook, or null for a TV Show without Episodes
     #[schema(required = true)]
     pub next_media: Option<NextMedia>,
     /// What its progress bar shows, from 0 to 100, or null without one: how far into a Movie or a
@@ -65,7 +64,7 @@ pub struct ContentWatchProgress {
     pub can_mark_watched: bool,
 }
 
-/// The Media of a Content that a User watches next.
+/// The Media of a Content that a User watches next, or a Book's Ebook, which they download.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 pub struct NextMedia {
     pub id: MediaId,
@@ -75,7 +74,7 @@ pub struct NextMedia {
     /// A TV Show Episode's number in its season
     #[schema(required = true)]
     pub number_in_group: Option<i32>,
-    /// Whether Play can open it
+    /// Whether Play can open it, or Download save it
     pub is_in_library: bool,
     /// Whether it has a position to resume from
     pub can_resume: bool,
@@ -257,7 +256,6 @@ async fn read_progress_with_next_media(
                 extract(epoch FROM m.duration - m.position)::integer AS seconds_left
             FROM content_media m
             LEFT JOIN last_watched l ON l.content_id = m.content_id
-            WHERE m.media_type <> 'ebook'
             ORDER BY m.content_id,
                 CASE
                     WHEN (m.id = l.id AND m.position IS NOT NULL)

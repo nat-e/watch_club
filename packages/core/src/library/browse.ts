@@ -2,12 +2,7 @@
  * Browse: Users look through the Library's Content of one Content Type, filtered and sorted, as both
  * apps show it.
  */
-import {
-  infiniteQueryOptions,
-  type QueryClient,
-  queryOptions,
-  useInfiniteQuery,
-} from '@tanstack/react-query';
+import {infiniteQueryOptions, type QueryClient, queryOptions} from '@tanstack/react-query';
 import {
   browse,
   browseInfiniteQueryKey,
@@ -19,8 +14,8 @@ import {
   listFilterChoicesOptions,
   listFilterChoicesQueryKey,
 } from '@watchclub/api';
-import {useCallback} from 'react';
 import {useTranslation} from 'react-i18next';
+import {usePagedQuery} from '../load-next-page';
 
 /** The Content Types Browse shows, one at a time, in the order of its chips */
 export const LIBRARY_CONTENT_TYPES: readonly ContentType[] = [
@@ -153,6 +148,12 @@ export function parseBrowseQuery(values: Record<string, unknown>): BrowseQuery {
   };
 }
 
+/**
+ * The time Browse's pages stay in the cache once no screen shows them, in milliseconds: 4 hours, so
+ * that coming back after a film lands on the same poster
+ */
+const UNUSED_PAGES_KEPT_MS = 4 * 60 * 60 * 1000;
+
 /** The Content the first page starts after: none */
 const FIRST_PAGE_AFTER: string | null = null;
 
@@ -189,6 +190,7 @@ export function libraryQuery(query: BrowseQuery) {
     },
     initialPageParam: FIRST_PAGE_AFTER,
     getNextPageParam: lastPage => lastPage.next_after,
+    gcTime: UNUSED_PAGES_KEPT_MS,
     select: data => ({
       contents: uniqueContents(data.pages.flatMap(page => page.contents)),
       pages: data.pages.length,
@@ -223,7 +225,10 @@ export interface Library {
    * watch it to load the next one
    */
   loadedPages: number;
-  /** Loads the next page, unless one is loading. The same function on every render */
+  /**
+   * Loads the next page, unless there's none or one is loading. While the list reloads, the next
+   * page loads after it. The same function until the query changes
+   */
   loadMore: () => void;
   /** Loads the first page again, after it failed */
   retry: () => void;
@@ -231,18 +236,13 @@ export interface Library {
 
 /** Returns the Library's Content that matches the query, which loads more as the User scrolls. */
 export function useLibrary(query: BrowseQuery): Library {
-  const library = useInfiniteQuery(libraryQuery(query));
-  const {fetchNextPage} = library;
-  // Leaves a page that's loading as it is, rather than loading it again
-  const loadMore = useCallback(() => {
-    void fetchNextPage({cancelRefetch: false});
-  }, [fetchNextPage]);
+  const library = usePagedQuery(libraryQuery(query));
   return {
     status: library.data ? 'done' : library.isError ? 'failed' : 'loading',
     contents: library.data?.contents ?? [],
     hasMore: library.hasNextPage,
     loadedPages: library.data?.pages ?? 0,
-    loadMore,
+    loadMore: library.loadMore,
     retry: () => {
       void library.refetch();
     },
