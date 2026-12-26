@@ -11,7 +11,7 @@ import {ListScreen} from '@/components/layouts/list-screen';
  * left and Save on the right of its top bar. Save saves the draft and closes the screen; ×, or going
  * back, drops it. Its route opens it with `presentation: 'modal'`.
  */
-export function EditScreen({save, isSaving, saveLabel, children}: EditScreenProps) {
+export function EditScreen({save, canSave, saveLabel, children}: EditScreenProps) {
   const {t} = useTranslation(['mobile', 'core']);
   const navigation = useNavigation();
   // Unless the User already left, such as by going back while it saved
@@ -35,7 +35,7 @@ export function EditScreen({save, isSaving, saveLabel, children}: EditScreenProp
         <Host matchContents>
           <Button
             variant="text"
-            disabled={isSaving}
+            disabled={!canSave}
             onPress={() => {
               save().then(close, () => {
                 // The caller shows the failure, and the screen stays open

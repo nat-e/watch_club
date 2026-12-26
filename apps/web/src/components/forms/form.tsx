@@ -1,7 +1,12 @@
 /**
  * The web app's forms, built with TanStack Form, with the same components as the mobile app's.
  */
-import {createFormHook, type FieldWithValue, getFormHookHelpers} from '@tanstack/react-form';
+import {
+  createFormHook,
+  type FieldWithValue,
+  getFormHookHelpers,
+  useSelector,
+} from '@tanstack/react-form';
 import type {ComponentProps, ReactNode} from 'react';
 import {TextField} from '@/components/forms/text-field';
 import {Button} from '@/components/ui/button';
@@ -63,18 +68,28 @@ function FormError() {
  */
 function SubmitButton({
   pending,
+  requiresChange = false,
   children,
   ...props
-}: {pending?: ReactNode} & Omit<ComponentProps<typeof Button>, 'type' | 'disabled'>) {
+}: {
+  pending?: ReactNode;
+  /**
+   * Whether the button is also disabled while the form's values are its default ones, for a form
+   * that edits something that exists
+   */
+  requiresChange?: boolean;
+} & Omit<ComponentProps<typeof Button>, 'type' | 'disabled'>) {
   const form = useFormContext();
+  const isSubmitting = useSelector(form.atom, state => state.isSubmitting);
+  // Read only when required, as it compares every value deeply
+  const lacksRequiredChange = useSelector(
+    form.atom,
+    state => requiresChange && state.isDefaultValue,
+  );
   return (
-    <form.Subscribe selector={state => state.isSubmitting}>
-      {isSubmitting => (
-        <Button {...props} type="submit" disabled={isSubmitting}>
-          {isSubmitting && pending !== undefined ? pending : children}
-        </Button>
-      )}
-    </form.Subscribe>
+    <Button {...props} type="submit" disabled={isSubmitting || lacksRequiredChange}>
+      {isSubmitting && pending !== undefined ? pending : children}
+    </Button>
   );
 }
 

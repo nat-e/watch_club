@@ -206,6 +206,11 @@ export async function prepareCast(
   return tokenOf(await call('POST', '/api/me/playback-session/cast', shown, token));
 }
 
+/** Creates a Playlist of the Instance Administrator, with this name. */
+export async function createPlaylist(name: string): Promise<void> {
+  await call('POST', '/api/playlists', {name}, await signIn(ADMIN));
+}
+
 /** A Problem Report, as the Instance Administrator reads it. */
 export interface ProblemReport {
   category: unknown;
