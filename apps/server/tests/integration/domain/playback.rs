@@ -13,7 +13,7 @@ use watch_club::{
     domain::{
         accounts::{preferences::Locale, users::CurrentUser},
         contents::{ContentId, ContentType, MediaId, MediaType},
-        library::media_files::MediaFileId,
+        library::media_files::{self, MediaFileId},
         playback::{
             self, GetPlaybackError, LastPlaying, NeighboringFile, Playback, PlayingTracks,
             RecordPositionError, StartFrom,
@@ -694,31 +694,47 @@ async fn lists_the_other_parts_after_the_copy_that_plays(db: PgPool) {
 async fn doesnt_keep_the_language_between_two_unmatched_files(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let ada = support::create_user(&db, "ada").await;
+    let (_, movie, _) = create_movie(&db).await;
     let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
-    let mut unmatched = Vec::new();
-    for path in ["one.mkv", "two.mkv"] {
+    let mut media_file_ids = Vec::new();
+    for path in ["last.mkv", "unmatched.mkv", "matched.mkv"] {
         let media_file_id = support::create_media_file(&db, source_id, path).await;
         support::create_tracks(&db, media_file_id, 1080, &["en", "fr"], &[]).await;
-        let choices = playback::get_stream_choices(&db, media_file_id, &ada.preferences)
-            .await
-            .unwrap()
-            .unwrap();
-        unmatched.push((media_file_id, choices));
+        media_file_ids.push(media_file_id);
     }
+    let [last, unmatched, matched] = media_file_ids[..] else {
+        unreachable!("three files were saved");
+    };
+    support::hold_part(&db, matched, movie, 1).await;
+    let last_video = media_files::get_video(&db, last).await.unwrap().unwrap();
     let last_in_french = LastPlaying {
-        media_file_id: unmatched[0].0,
+        media_file_id: last,
         tracks: PlayingTracks {
-            audio_track_id: Some(unmatched[0].1.audio_tracks[1].id),
+            audio_track_id: Some(last_video.audio_tracks[1].id),
             text_track_id: None,
         },
     };
+    let stream_choices = async |media_file_id| {
+        playback::get_stream_choices(&db, media_file_id, &ada.preferences)
+            .await
+            .unwrap()
+    };
+    let tracks_after_last = async |media_file_id| {
+        playback::choose_tracks(&db, media_file_id, &ada.preferences, last_in_french)
+            .await
+            .unwrap()
+    };
 
-    let (media_file_id, choices) = &unmatched[1];
-    let tracks = playback::choose_tracks(&db, *media_file_id, &ada.preferences, last_in_french)
-        .await
-        .unwrap();
+    // An Unmatched file doesn't play
+    assert_eq!(stream_choices(unmatched).await, None);
+    assert_eq!(tracks_after_last(unmatched).await, None);
 
-    assert_eq!(tracks, Some(choices.preferred_tracks));
+    // One that played before isn't of the same Content as a matched file
+    let choices = stream_choices(matched).await.unwrap();
+    assert_eq!(
+        tracks_after_last(matched).await,
+        Some(choices.preferred_tracks)
+    );
     assert_ne!(
         choices.preferred_tracks.audio_track_id,
         Some(choices.audio_tracks[1].id)

@@ -113,18 +113,18 @@ export function usePlayMediaFile(mediaFileId: string): PlayedMediaFile {
 
   // The effect can run twice for the first Media File, as with StrictMode, which isn't a move. Once the
   // Player moved, going back to that one is a move too
-  const moves = useRef({initialMediaFileId: mediaFileId, hasMoved: false});
+  const startState = useRef({initialMediaFileId: mediaFileId, hasMoved: false});
 
   useEffect(() => {
-    if (mediaFileId !== moves.current.initialMediaFileId) {
-      moves.current.hasMoved = true;
+    if (mediaFileId !== startState.current.initialMediaFileId) {
+      startState.current.hasMoved = true;
     }
     mutate({
       body: {
         // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
         screen_id: screenId,
         media_file_id: mediaFileId,
-        start_from: moves.current.hasMoved ? 'beginning' : 'last_position',
+        start_from: startState.current.hasMoved ? 'beginning' : 'last_position',
         // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
       },
     });

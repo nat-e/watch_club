@@ -9,7 +9,7 @@ use super::{
     announce_change,
     connected_tvs::TvSignal,
     store,
-    tv_playback::{self, read_connected_tv},
+    tv_playback::{self, StartOutcome, read_connected_tv},
 };
 use crate::{
     AppContext,
@@ -111,11 +111,11 @@ pub async fn control_tv(
         }
 
         RemoteCommand::PlayMediaFile { media_file_id } => {
-            let locale = user.preferences.locale;
-            playback::get_media_file_to_play(db, media_file_id, locale)
-                .await?
-                .ok_or(ControlTvError::NotAvailable)?;
-            tv_playback::start(db, user, &tv, None, media_file_id, Duration::ZERO).await?
+            match tv_playback::start(db, user, &tv, None, media_file_id, Duration::ZERO).await? {
+                StartOutcome::Started => true,
+                StartOutcome::NotAvailable => return Err(ControlTvError::NotAvailable),
+                StartOutcome::SessionLost => false,
+            }
         }
         RemoteCommand::PickAudio { track_id } => {
             if !read_choices().await?.has_audio_track(track_id) {

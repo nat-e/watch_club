@@ -14,7 +14,7 @@ use super::{
     connected_tvs::{ConnectionId, TvSignal},
     observability::{self, CastStep},
     store::{self, SavedSession},
-    tv_playback::{self, TvPlayback, read_connected_tv},
+    tv_playback::{self, StartOutcome, TvPlayback, read_connected_tv},
 };
 use crate::{
     AppContext,
@@ -235,22 +235,25 @@ impl TvConnection {
         self.save_progress(ended_media_file_id, Duration::MAX)
             .await?;
 
-        let next_media_files =
-            playback::list_next_media_files(db, ended_media_file_id, user.preferences.locale, 1)
-                .await?;
-        let has_changed = match next_media_files.first() {
-            Some(next) => {
+        let outcome = match playback::get_next_media_file_id(db, ended_media_file_id).await? {
+            Some(next_media_file_id) => {
                 tv_playback::start(
                     db,
                     user,
                     &tv,
                     Some(ended_media_file_id),
-                    next.media_file_id,
+                    next_media_file_id,
                     Duration::ZERO,
                 )
                 .await?
             }
-            None => {
+            None => StartOutcome::NotAvailable,
+        };
+        let has_changed = match outcome {
+            StartOutcome::Started => true,
+            StartOutcome::SessionLost => false,
+            // Nothing follows it, or what does can't play
+            StartOutcome::NotAvailable => {
                 store::end_session(db, user.id, self.screen_id, Some(ended_media_file_id)).await?
             }
         };

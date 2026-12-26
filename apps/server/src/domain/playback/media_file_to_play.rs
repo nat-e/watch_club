@@ -227,6 +227,21 @@ pub async fn list_next_media_files(
 
 /// Returns the Media File that plays once this one ended, or None after the last, or before a TV
 /// Show Episode missing from the Library. It's the one that `get_playback` names as the next.
+#[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
+pub async fn get_next_media_file_id(
+    db: &Pool,
+    media_file_id: MediaFileId,
+) -> anyhow::Result<Option<MediaFileId>> {
+    let mut snapshot = store::begin_snapshot(db).await?;
+    let next_id = read_next_media_file_id(&mut snapshot, media_file_id).await?;
+    snapshot
+        .commit()
+        .await
+        .context("failed to end the snapshot of what plays next")?;
+    Ok(next_id)
+}
+
+/// Does what `get_next_media_file_id` does, in the caller's snapshot.
 async fn read_next_media_file_id(
     snapshot: &mut Transaction,
     media_file_id: MediaFileId,

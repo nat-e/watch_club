@@ -4,12 +4,12 @@
 use std::time::Duration;
 
 use anyhow::Context;
-use sqlx::{PgExecutor, types::Json};
+use sqlx::types::Json;
 use sqlx_otel::QueryAnnotateExt;
 
 use super::versions::{HeldPart, Video};
 use crate::{
-    db::{Pool, Transaction},
+    db::{AnnotatedExecutor, Pool, Transaction},
     domain::{
         accounts::preferences::Locale,
         contents::{ContentId, ExternalContentId, Image, MediaId},
@@ -103,13 +103,14 @@ pub(super) async fn read_media(
 /// Returns the video with every Part it holds, or None when there's no such video, or when it's
 /// Unmatched. A single statement, as each viewer's Player saves a position every 10 seconds.
 ///
-/// It reads from the pool or in a snapshot. `with_operation` takes no such executor, so its span
-/// has no name.
-pub(super) async fn read_video(
-    db: impl PgExecutor<'_>,
+/// Not an `async fn`: the compiler then fails to prove that its callers' futures are `Send`, as routes
+/// need them.
+// TODO: make it one once https://github.com/rust-lang/rust/issues/110338 is fixed
+pub(super) fn read_video<'a>(
+    db: impl AnnotatedExecutor<'a> + 'a,
     media_file_id: MediaFileId,
-) -> anyhow::Result<Option<Video>> {
-    let rows = sqlx::query_as!(
+) -> impl Future<Output = anyhow::Result<Option<Video>>> + Send + 'a {
+    let reading_rows = sqlx::query_as!(
         HeldPartRow,
         r#"
         WITH held AS (
@@ -138,10 +139,14 @@ pub(super) async fn read_video(
         "#,
         media_file_id as MediaFileId,
     )
-    .fetch_all(db)
-    .await
-    .context("failed to read the video playing")?;
-    Ok(videos_from_rows(rows)?.pop())
+    .fetch_all(db.with_operation("SELECT", "media_files"));
+
+    async move {
+        let rows = reading_rows
+            .await
+            .context("failed to read the video playing")?;
+        Ok(videos_from_rows(rows)?.pop())
+    }
 }
 
 /// Returns the videos that hold a Part of these Media, the oldest first, each with every Part it

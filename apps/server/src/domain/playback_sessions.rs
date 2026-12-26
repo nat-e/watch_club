@@ -30,7 +30,6 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use self::store::SavedSession;
 pub use self::{
     casting::{PlayerSnapshot, TvTicket, prepare_cast},
     connected_tvs::{ConnectedTvs, TvSignal},
@@ -38,6 +37,7 @@ pub use self::{
     tv_connection::{OpenTvError, TvConnection, TvReport},
     tv_playback::TvPlayback,
 };
+use self::{store::SavedSession, tv_playback::StartOutcome};
 use crate::{
     AppContext,
     changes::{Audience, Change},
@@ -121,11 +121,16 @@ pub async fn play(
         if tv.playing.media_file_id == media_file_id {
             return Ok(on_tv);
         }
-        if tv_playback::start(&context.db, user, &tv, None, media_file_id, playback.start).await? {
-            announce_change(context, user.id);
-            return Ok(on_tv);
+        let start = playback.start;
+        match tv_playback::start(&context.db, user, &tv, None, media_file_id, start).await? {
+            StartOutcome::Started => {
+                announce_change(context, user.id);
+                return Ok(on_tv);
+            }
+            StartOutcome::NotAvailable => return Err(GetPlaybackError::NotInLibrary),
+            // This Player takes the session
+            StartOutcome::SessionLost => {}
         }
-        // The TV lost the session meanwhile, so this Player takes it
     }
 
     // A TV that connects meanwhile finds that it lost the session: see `TvConnection::open`

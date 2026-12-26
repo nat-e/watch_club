@@ -3,7 +3,6 @@
 
 use std::time::Duration;
 
-use anyhow::Context;
 use serde::Serialize;
 use utoipa::ToSchema;
 
@@ -56,6 +55,17 @@ pub struct TvPlayback {
     /// The name of the one the User picked, or null for Auto, as when this Media File lacks it
     #[schema(required = true)]
     pub quality: Option<String>,
+}
+
+/// What became of having a TV play a Media File.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum StartOutcome {
+    /// Announce the change
+    Started,
+    /// There's no such video, or it holds no Media: the TV goes on with what it plays
+    NotAvailable,
+    /// The TV no longer holds the User's Playback Session, or plays something else
+    SessionLost,
 }
 
 /// Returns the TV the User is on, or None: their Playback Session plays in a Player, or on a TV that
@@ -111,8 +121,7 @@ pub(super) async fn describe(
 /// Has the TV play this Media File from the position. After one of the same Content, it goes on in the
 /// same languages, else it starts on the User's preferred tracks.
 ///
-/// With `ended_media_file_id`, it only follows that one. Returns false when the TV no longer holds
-/// the User's Playback Session, or plays something else. Else, announce the change.
+/// With `ended_media_file_id`, it only follows that one.
 pub(super) async fn start(
     db: &Pool,
     user: &CurrentUser,
@@ -120,16 +129,17 @@ pub(super) async fn start(
     ended_media_file_id: Option<MediaFileId>,
     media_file_id: MediaFileId,
     position: Duration,
-) -> anyhow::Result<bool> {
+) -> anyhow::Result<StartOutcome> {
     let last = LastPlaying {
         media_file_id: tv.playing.media_file_id,
         tracks: tv.playing.tracks,
     };
-    let tracks = playback::choose_tracks(db, media_file_id, &user.preferences, last)
-        .await?
-        .context("the Media File to play on a TV is gone")?;
+    let Some(tracks) = playback::choose_tracks(db, media_file_id, &user.preferences, last).await?
+    else {
+        return Ok(StartOutcome::NotAvailable);
+    };
 
-    store::start_media_file(
+    let has_started = store::start_media_file(
         db,
         user.id,
         tv,
@@ -138,5 +148,10 @@ pub(super) async fn start(
         position,
         tracks,
     )
-    .await
+    .await?;
+    Ok(if has_started {
+        StartOutcome::Started
+    } else {
+        StartOutcome::SessionLost
+    })
 }

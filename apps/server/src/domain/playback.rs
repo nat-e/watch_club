@@ -4,7 +4,7 @@
 //! Media File at a time: `get_playback` gives the Player where to start it, from the position that
 //! `record_position` saves as it plays, and the ones before and after it, as `versions` has the
 //! rules. `get_media_file_to_play` and `list_next_media_files` describe what a TV plays, whose
-//! tracks and Qualities `stream_choices` gives.
+//! tracks and Qualities `stream_choices` gives, and `get_next_media_file_id` says what it moves to.
 //!
 //! A player reads the file's streams: `get_master_playlist` gives the User the Qualities, Audio
 //! Tracks and Text Track Choices they can play, named in their Locale, and `Streams` gives every
@@ -41,7 +41,8 @@ use utoipa::ToSchema;
 pub use self::{
     media_file_to_play::{
         MediaFileToPlay, NeighboringFile, Playback, PlaybackContent, PlaybackMedia, PlaybackPart,
-        StartFrom, get_media_file_to_play, get_playback, list_next_media_files,
+        StartFrom, get_media_file_to_play, get_next_media_file_id, get_playback,
+        list_next_media_files,
     },
     stream_choices::{
         LastPlaying, QualityChoice, StreamChoices, TrackChoice, choose_tracks, get_stream_choices,
