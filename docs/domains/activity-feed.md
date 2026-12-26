@@ -4,7 +4,7 @@ The Activity Feed shows every User what the Users finished playing lately. It sa
 
 ## Add what a User finished
 
-The Player goes on reporting positions during the end credits, so only the one that crosses 90% counts. The event is saved in the same transaction as that position: if it was lost, no later position would add it. An entry takes in what its User finishes for 12 hours after it started, then moves to the top of the feed. Every open Home hears of it, and reloads.
+The Player goes on reporting positions during the end credits, so only the one that finishes the Media counts. The event is saved in the same transaction as that position: if it was lost, no later position would add it. An entry takes in what its User finishes for 12 hours after it started, then moves to the top of the feed. Every open Home hears of it, and reloads.
 
 ```mermaid
 sequenceDiagram
@@ -13,7 +13,7 @@ sequenceDiagram
   participant Database
   participant Home as Home, in each User's apps
 
-  App->>Server: PUT /api/me/playback-session/position, past 90% of an Episode
+  App->>Server: PUT /api/me/playback-session/position, which finishes an Episode
   Server->>Database: saves the Episode as watched
   alt Remy's latest entry started under 12 hours ago
     Server->>Database: adds the Episode to it, unless it holds it already

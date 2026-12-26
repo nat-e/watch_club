@@ -14,7 +14,7 @@
 //!
 //! `Thumbnails` are the small pictures of a video that the seek bars show, which a job makes ahead of
 //! playing. `MarkerSearch` finds the Markers of a video, such as its Intro, in another job: the Player
-//! offers to skip some.
+//! offers to skip some, and `record_position` counts a Media as Watched from its Credits.
 
 mod audio;
 mod bit_rates;
@@ -236,12 +236,24 @@ pub async fn record_position(
     let playing = store::read_video(&context.db, media_file_id)
         .await?
         .ok_or(RecordPositionError::NotFound)?;
+    let markers = markers::read_markers(&context.db, media_file_id).await?;
+    let credits_start = markers
+        .iter()
+        .find(|marker| marker.kind == MarkerKind::Credits)
+        .map(|credits| credits.start);
 
     // Each viewer's Player reports every 10 seconds, and most videos play alone: only the others are
     // compared with the rest of their Media
     let positions: Vec<MediaPosition> = if playing.holds_its_whole_media() {
-        let position_in =
-            |media_id| position_in_media(media_id, &[&playing], media_file_id, position);
+        let position_in = |media_id| {
+            position_in_media(
+                media_id,
+                &[&playing],
+                media_file_id,
+                position,
+                credits_start,
+            )
+        };
         playing
             .media_ids()
             .into_iter()
@@ -261,7 +273,13 @@ pub async fn record_position(
             .ok_or(RecordPositionError::NotFound)?;
         let position_in = |media_id| {
             let playing_media = videos.playing_media(playing, media_id);
-            position_in_media(media_id, &playing_media, media_file_id, position)
+            position_in_media(
+                media_id,
+                &playing_media,
+                media_file_id,
+                position,
+                credits_start,
+            )
         };
         playing
             .video
@@ -316,18 +334,24 @@ pub async fn get_master_playlist(
 }
 
 /// Returns how far a position in one of the videos is in the whole Media, which plays from all of
-/// them, or None when that video isn't one of them.
+/// them, or None when that video isn't one of them. `credits_start` is where that video's Credits
+/// start, if it has some.
 fn position_in_media(
     media_id: MediaId,
     videos: &[&Video],
     media_file_id: MediaFileId,
     position: Duration,
+    credits_start: Option<Duration>,
 ) -> Option<MediaPosition> {
     let mut index = videos.iter().position(|video| video.id == media_file_id)?;
     let mut position = position.min(videos[index].duration);
+    // Those of a file that another one follows come in the middle of the Media
+    let is_last_file = index + 1 == videos.len();
+    let has_reached_credits = is_last_file && credits_start.is_some_and(|start| position >= start);
+
     // At the end of a file, the User is at the beginning of the next one, where they resume
     let is_at_file_end = position + FILE_END >= videos[index].duration;
-    if is_at_file_end && index + 1 < videos.len() {
+    if is_at_file_end && !is_last_file {
         index += 1;
         position = Duration::ZERO;
     }
@@ -340,6 +364,7 @@ fn position_in_media(
         media_file_id: playing.id,
         position: before + position,
         duration: length_of(videos),
+        has_reached_credits,
         resume_point: ResumePoint {
             part_number: playing.first_part_number(media_id)?,
             position,
@@ -361,7 +386,7 @@ mod tests {
     /// Returns the User's position in Media 1, which plays from these videos of an hour, when they
     /// are at this position of one of them.
     fn position_in(playing: &[&Video], number: u128, position: Duration) -> MediaPosition {
-        position_in_media(media_id(1), playing, file_id(number), position).unwrap()
+        position_in_media(media_id(1), playing, file_id(number), position, None).unwrap()
     }
 
     #[test]

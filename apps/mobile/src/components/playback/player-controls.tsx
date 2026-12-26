@@ -1,11 +1,11 @@
 /** The phone's own controls of the Player, over the video, in the web Player's layout. */
 import type {Marker} from '@watchclub/api';
-import {useSkipButton} from '@watchclub/core/playback/markers';
+import type {AutomaticNext} from '@watchclub/core/playback/next-countdown';
 import {formatPosition, type PlaybackMove, SKIP_SECONDS} from '@watchclub/core/playback/player';
 import {type Thumbnail, thumbnailAt, useThumbnails} from '@watchclub/core/playback/thumbnails';
 import {useEvent} from 'expo';
 import {SymbolView, type SymbolViewProps} from 'expo-symbols';
-import {VideoAirPlayButton, type VideoPlayer, type VideoPlayerStatus} from 'expo-video';
+import {VideoAirPlayButton, type VideoPlayer} from 'expo-video';
 import {type ReactNode, useCallback, useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {
@@ -19,6 +19,7 @@ import {
 } from 'react-native';
 import Animated from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {PlayerPrompts} from '@/components/playback/player-prompts';
 import {SeekSlider} from '@/components/playback/seek-slider';
 import {ThumbnailImage} from '@/components/playback/thumbnail';
 import {TrackSheet} from '@/components/playback/track-sheet';
@@ -33,15 +34,15 @@ const FADE_MS = 150;
 /** The time a video loads for, such as after a jump, before a spinner replaces the buttons */
 const SPINNER_DELAY_MS = 500;
 
-/** The room under the skip button, in points, for the seek bar and the buttons below it */
-const SKIP_BUTTON_BOTTOM = 104;
+/** The room under the prompts, in points, for the seek bar and the buttons below it */
+const PROMPTS_BOTTOM = 104;
 
 /** The color of what's left of the video on the seek bar, over the video */
 const TRACK_COLOR = 'rgba(255, 255, 255, 0.3)';
 
 /**
  * The controls, which a tap on the video shows or hides. They hide by themselves once the User lets the
- * video play, and only the seek bar stays while they look for a scene.
+ * video play, and only the seek bar stays while they look for a scene. They stay once it ended.
  */
 export function PlayerControls({
   player,
@@ -52,6 +53,8 @@ export function PlayerControls({
   previous,
   next,
   positionSeconds,
+  hasEnded,
+  automaticNext,
   onSeek,
   onCast,
   onReportProblem,
@@ -66,6 +69,9 @@ export function PlayerControls({
   previous?: PlaybackMove;
   next?: PlaybackMove;
   positionSeconds: number;
+  /** Whether the video stays on its last picture, as the User canceled what comes next */
+  hasEnded: boolean;
+  automaticNext: AutomaticNext;
   /** Moves the video to a second of it */
   onSeek: (seconds: number) => void;
   /** Casts to a TV, or null where the phone can't */
@@ -81,13 +87,17 @@ export function PlayerControls({
   const [isTrackSheetOpen, setIsTrackSheetOpen] = useState(false);
   const [isAirPlayListOpen, setIsAirPlayListOpen] = useState(false);
 
-  const isLoading = useIsLoading(status);
+  // Android's player goes idle at the end
+  const isLoading = useIsLoading(status === 'readyToPlay' || hasEnded);
   const isScreenReaderOn = useIsScreenReaderOn();
-  const {isShown, toggle, keepShown} = useAutoHide(
-    isPlaying && !isDragging && !isTrackSheetOpen && !isAirPlayListOpen && !isScreenReaderOn,
-  );
-  // A screen reader can turn on while they're hidden
-  const areControlsShown = isShown || isScreenReaderOn;
+  const {
+    isShown: areControlsShown,
+    toggle,
+    keepShown,
+  } = useAutoHide({
+    canHide: isPlaying && !isDragging && !isTrackSheetOpen && !isAirPlayListOpen,
+    mustShow: hasEnded || isScreenReaderOn,
+  });
 
   // Not known before the video loads
   const durationSeconds = Number.isFinite(player.duration) ? player.duration : 0;
@@ -161,6 +171,10 @@ export function PlayerControls({
                   if (isPlaying) {
                     player.pause();
                   } else {
+                    if (hasEnded) {
+                      // A finished video doesn't start over by itself
+                      onSeek(0);
+                    }
                     player.play();
                   }
                 }}
@@ -249,10 +263,21 @@ export function PlayerControls({
         </View>
       )}
 
-      {/* Not among the controls, as it stays once they hide. The Thumbnail takes its place in a drag */}
-      {!isDragging && durationSeconds > 0 && (
-        <SkipButton markers={markers} positionSeconds={positionSeconds} onSeek={onSeek} />
-      )}
+      {/* Not among the controls, as they stay once these hide. The Thumbnail takes their place in a drag */}
+      <View
+        pointerEvents="box-none"
+        className="absolute inset-0 justify-end"
+        style={{...padding, paddingBottom: padding.paddingBottom + PROMPTS_BOTTOM}}
+      >
+        <PlayerPrompts
+          markers={markers}
+          automaticNext={automaticNext}
+          positionSeconds={positionSeconds}
+          durationSeconds={durationSeconds}
+          isHidden={isDragging || isTrackSheetOpen || isAirPlayListOpen}
+          onSeek={onSeek}
+        />
+      </View>
 
       {isTrackSheetOpen && (
         <TrackSheet
@@ -460,42 +485,6 @@ function MoveButton({move, direction}: {move: PlaybackMove; direction: 'previous
   );
 }
 
-/** The button that skips the Intro or the Recap while it plays, above the seek bar. */
-function SkipButton({
-  markers,
-  positionSeconds,
-  onSeek,
-}: {
-  markers: Marker[];
-  positionSeconds: number;
-  onSeek: (seconds: number) => void;
-}) {
-  const {paddingBottom, paddingRight} = useControlsPadding();
-  const button = useSkipButton(markers, positionSeconds);
-  if (button === null) {
-    return null;
-  }
-
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={button.label}
-      onPress={() => {
-        onSeek(button.skipTo);
-      }}
-      className="absolute h-12 flex-row items-center gap-1.5 rounded-full bg-white px-4 active:bg-white/80"
-      style={{right: paddingRight + 8, bottom: paddingBottom + SKIP_BUTTON_BOTTOM}}
-    >
-      <SymbolView
-        name={{ios: 'forward.end.fill', android: 'skip_next'}}
-        tintColor="black"
-        size={20}
-      />
-      <Text className="font-semibold text-black text-sm">{button.label}</Text>
-    </Pressable>
-  );
-}
-
 /** A button of the Player that only shows a symbol. */
 function IconButton({
   label,
@@ -522,7 +511,10 @@ function IconButton({
   );
 }
 
-/** Returns the space that keeps the controls out of the notch, the round corners and the home bar. */
+/**
+ * Returns the space that keeps what the Player shows over its video out of the notch, the round corners
+ * and the home bar.
+ */
 function useControlsPadding(): {
   paddingTop: number;
   paddingBottom: number;
@@ -541,15 +533,22 @@ function useControlsPadding(): {
 /**
  * Returns whether the controls show, what shows or hides them, and what keeps them a while longer, as
  * a touch does. They show at first, and hide by themselves 4 seconds later while they `canHide`.
+ * `mustShow` shows them whatever the User does, and they're still there once it's over.
  */
-function useAutoHide(canHide: boolean): {
+function useAutoHide({canHide, mustShow}: {canHide: boolean; mustShow: boolean}): {
   isShown: boolean;
   toggle: () => void;
   keepShown: () => void;
 } {
   const [isShown, setIsShown] = useState(true);
   const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const willHide = isShown && canHide;
+  const willHide = isShown && canHide && !mustShow;
+
+  useEffect(() => {
+    if (mustShow) {
+      setIsShown(true);
+    }
+  }, [mustShow]);
 
   // Starts the time again, which ends once the controls can't hide
   const keepShown = useCallback(() => {
@@ -569,9 +568,9 @@ function useAutoHide(canHide: boolean): {
   }, [keepShown]);
 
   return {
-    isShown,
+    isShown: isShown || mustShow,
     toggle: () => {
-      setIsShown(!isShown);
+      setIsShown(mustShow || !isShown);
     },
     keepShown,
   };
@@ -581,8 +580,7 @@ function useAutoHide(canHide: boolean): {
  * Returns whether the video loads for long enough to say so. A short wait after a jump leaves the
  * buttons there, for the User to jump again.
  */
-function useIsLoading(status: VideoPlayerStatus): boolean {
-  const isReady = status === 'readyToPlay';
+function useIsLoading(isReady: boolean): boolean {
   const [isLoading, setIsLoading] = useState(!isReady);
 
   useEffect(() => {

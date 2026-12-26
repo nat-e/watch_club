@@ -18,7 +18,7 @@ use watch_club::{
         },
         contents::{ContentId, ContentType, MediaId, MediaType},
         library::{media_files::MediaFileId, tracks::TrackId},
-        playback::{self, StartFrom},
+        playback::{self, MarkerKind, StartFrom},
         playback_sessions::{
             self, ControlTvError, PlayedOn, PlayerSnapshot, RemoteCommand, TvConnection,
             TvPlayback, TvReport, TvSignal,
@@ -273,6 +273,22 @@ async fn shows_and_saves_what_the_tv_reports(db: PgPool) {
     assert!(shown.is_paused);
     assert!((shown.position_seconds - 610.0).abs() < f64::EPSILON);
     assert_eq!(resume_second(&db, &on_tv.user, episode).await, Some(610));
+}
+
+#[database_test]
+async fn makes_an_episode_watched_once_the_tv_reaches_its_credits(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let on_tv = OnTv::new(&db).await;
+    let (episode, media_file) = (on_tv.episodes[0], on_tv.media_files[0]);
+    // At 80% of its 2 hours
+    support::create_markers(&db, media_file, &[(MarkerKind::Credits, 5760.0, 7200.0)]).await;
+
+    on_tv.report_position(media_file, 5750.0, false).await;
+    let just_before = on_tv.is_watched(episode).await;
+    on_tv.report_position(media_file, 5760.0, false).await;
+
+    assert!(!just_before);
+    assert!(on_tv.is_watched(episode).await);
 }
 
 #[database_test]

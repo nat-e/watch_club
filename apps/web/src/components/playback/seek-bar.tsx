@@ -1,21 +1,55 @@
 import {Slider, TimeSlider} from '@videojs/react';
 import {SKIP_SECONDS} from '@watchclub/core/playback/player';
 import {useThumbnails} from '@watchclub/core/playback/thumbnails';
+import {useEffect, useEffectEvent, useState} from 'react';
 
 /**
  * The Player's seek bar: displays progress and buffered range, scrubs smoothly while dragging,
  * and shows the Thumbnail and the timestamp under the pointer.
  */
-export function SeekBar({mediaFileId}: {mediaFileId: string}) {
+export function SeekBar({
+  mediaFileId,
+  onInteractingChange,
+}: {
+  mediaFileId: string;
+  /** Takes whether the User points at the bar or drags it, and false once the bar is gone */
+  onInteractingChange: (isInteracting: boolean) => void;
+}) {
   const thumbnails = useThumbnails(mediaFileId);
+  const [isPointing, setIsPointing] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const isInteracting = isPointing || isDragging;
+
+  const reportInteracting = useEffectEvent((isInteractingNow: boolean) => {
+    onInteractingChange(isInteractingNow);
+  });
+  useEffect(() => {
+    if (!isInteracting) {
+      return;
+    }
+    reportInteracting(true);
+    return () => {
+      reportInteracting(false);
+    };
+  }, [isInteracting]);
 
   // Each seek makes the server encode a new segment, so changeThrottle uses the largest browser
   // timer delay (2^31 - 1 ms) to keep a drag to at most two seeks — on press and on release —
   // while the fill and thumb follow the pointer continuously.
   return (
     <TimeSlider.Root
-      // Hides the Player's skip button while the Thumbnail takes its place
-      data-seek-bar=""
+      onPointerEnter={() => {
+        setIsPointing(true);
+      }}
+      onPointerLeave={() => {
+        setIsPointing(false);
+      }}
+      onDragStart={() => {
+        setIsDragging(true);
+      }}
+      onDragEnd={() => {
+        setIsDragging(false);
+      }}
       step={SKIP_SECONDS}
       changeThrottle={2147483647}
       className="group/timeline relative flex h-10 w-full cursor-pointer touch-none items-center outline-none"

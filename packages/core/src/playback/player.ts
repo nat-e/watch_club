@@ -11,6 +11,7 @@ import {partNames} from '../library/part-names';
 import {reloadPlaybackSession, usePlayMediaFile} from '../playback-sessions/playback-session';
 import {createPositionReporter} from '../watch-progress/position-reporter';
 import {reloadWatchProgress} from '../watch-progress/watch-progress';
+import {creditsStartOf} from './markers';
 import {playFailureMessage} from './play-failure';
 import {mediaSubtitle} from './titles';
 
@@ -199,6 +200,7 @@ export interface StreamPlayback {
 export function useStreamPlayback({
   mediaFileId,
   startAt,
+  markers,
   contentId,
   screenId,
 }: ReadyStream): StreamPlayback {
@@ -206,9 +208,12 @@ export function useStreamPlayback({
   const queryClient = useQueryClient();
   // It holds the video's position, which changes too often to draw
   const [reporter] = useState(() =>
-    createPositionReporter({screenId, mediaFileId, startAt}, () => {
-      void reloadPlaybackSession(queryClient);
-    }),
+    createPositionReporter(
+      {screenId, mediaFileId, startAt, creditsStart: creditsStartOf(markers)},
+      () => {
+        void reloadPlaybackSession(queryClient);
+      },
+    ),
   );
   const [playing, setPlaying] = useState({reloadCount: 0, startAt, hasFailed: false});
 

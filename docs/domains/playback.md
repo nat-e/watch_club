@@ -57,7 +57,7 @@ sequenceDiagram
   App->>Server: PUT /api/me/playback-session, with the Media File, from the last position
   Server->>Database: reads the Episodes around it, and their Media Files
   Server-->>App: the Media File, and the ones before and after it
-  Note over App: the Media File ends, or the User asks for the next one
+  Note over App: the countdown or the Media File ends, or the User asks for the next one
   App->>Server: PUT /api/me/playback-session, with the next Media File, from the beginning
   Server-->>App: the Media File, and the ones before and after it
 ```
@@ -140,4 +140,4 @@ sequenceDiagram
   end
 ```
 
-The Player gets the Markers of a video with the rest of what it plays, and offers to skip an Intro or a Recap.
+The Player gets the Markers of a video with the rest of what it plays, offers to skip an Intro or a Recap, and counts down to the next Media File from the Credits.

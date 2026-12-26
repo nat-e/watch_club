@@ -42,7 +42,7 @@ use watch_club::{
         },
         conversations::{self, ConversationId, MessageText},
         library::media_files::MediaFileId,
-        playback::{MarkerSearch, Streams, Thumbnails},
+        playback::{MarkerKind, MarkerSearch, Streams, Thumbnails},
         playback_sessions::{ConnectedTvs, WatchingNow},
         sources::{
             self, SourceId,
@@ -561,6 +561,38 @@ pub async fn create_tracks(
         height,
         &owned(audio_languages),
         &owned(text_languages),
+    )
+    .execute(db)
+    .await
+    .unwrap();
+}
+
+/// Saves the Markers of the Media File as its file is now, as a search of its chapters does: the kind
+/// of each, with the seconds it starts and ends at.
+pub async fn create_markers(
+    db: &Pool,
+    media_file_id: MediaFileId,
+    markers: &[(MarkerKind, f64, f64)],
+) {
+    let kinds: Vec<MarkerKind> = markers.iter().map(|it| it.0).collect();
+    let starts: Vec<f64> = markers.iter().map(|it| it.1).collect();
+    let ends: Vec<f64> = markers.iter().map(|it| it.2).collect();
+    sqlx::query!(
+        r#"
+        WITH search AS (
+            INSERT INTO marker_searches (media_file_id, size, modified_at, has_fingerprints)
+            SELECT id, size, modified_at, true FROM media_files WHERE id = $1
+            RETURNING media_file_id
+        )
+        INSERT INTO markers (media_file_id, kind, source, start_seconds, end_seconds)
+        SELECT media_file_id, kind, 'chapter', start_seconds, end_seconds
+        FROM search, unnest($2::marker_kind[], $3::float8[], $4::float8[])
+            AS found (kind, start_seconds, end_seconds)
+        "#,
+        media_file_id as MediaFileId,
+        &kinds as &[MarkerKind],
+        &starts,
+        &ends,
     )
     .execute(db)
     .await
