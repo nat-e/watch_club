@@ -5,6 +5,7 @@
  */
 import {mutationOptions, queryOptions, useMutation, useQuery} from '@tanstack/react-query';
 import {
+  apiUrl,
   type ContentType,
   type Download,
   hasCode,
@@ -13,7 +14,6 @@ import {
 } from '@watchclub/api';
 import type {TFunction} from 'i18next';
 import {useTranslation} from 'react-i18next';
-import {absoluteUrl} from '../absolute-url';
 import {playStateQuery} from '../contents/play-state';
 import {partNames} from './part-names';
 import {type VideoFileDetails, videoFileDetails} from './video-details';
@@ -111,7 +111,7 @@ export function useDownloadPress(
       mutate(mediaId, {
         onSuccess: ([first, ...others]) => {
           if (first !== undefined && others.length === 0) {
-            startDownload(absoluteUrl(first.download_url));
+            startDownload(apiUrl(first.download_url));
           } else {
             chooseFile(mediaId);
           }
@@ -173,7 +173,7 @@ export function downloadOption(
     ...videoFileDetails(download, language),
     mediaFileId: download.media_file_id,
     partNames: partNames(download.parts, number => t($ => $.core.player.part, {number})),
-    url: absoluteUrl(download.download_url),
+    url: apiUrl(download.download_url),
   };
 }
 

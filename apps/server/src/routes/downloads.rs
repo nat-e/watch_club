@@ -29,7 +29,6 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 use crate::{
     AppContext,
     auth::{self, CurrentSession, StreamRequest},
-    db::Pool,
     domain::{
         contents::MediaId,
         library::{
@@ -39,7 +38,6 @@ use crate::{
     },
     error::{self, ApiError, ErrorBody},
     routes::{Binary, Json, Path},
-    utils::encryption::EncryptionKey,
 };
 
 /// The bytes to encode in a header's UTF-8 value: every one but letters, digits and these, which
@@ -69,12 +67,11 @@ pub(super) fn routes() -> OpenApiRouter<AppContext> {
     security(("session_cookie" = []), ("session_token" = [])),
 )]
 async fn list_downloads(
-    State(db): State<Pool>,
-    State(encryption_key): State<EncryptionKey>,
+    State(context): State<AppContext>,
     session: CurrentSession,
     Path(media_id): Path<MediaId>,
 ) -> Result<Json<Vec<DownloadResponse>>, DownloadRequestError> {
-    let videos = media_files::list_downloadable_videos(&db, media_id).await?;
+    let videos = media_files::list_downloadable_videos(&context.db, media_id).await?;
     if videos.is_empty() {
         return Err(DownloadRequestError::NotInLibrary);
     }
@@ -83,7 +80,8 @@ async fn list_downloads(
     let downloads = videos
         .into_iter()
         .map(|video| {
-            let token = auth::mint_stream_token(&encryption_key, session_id, video.media_file_id);
+            let token =
+                auth::mint_stream_token(&context.encryption_key, session_id, video.media_file_id);
             DownloadResponse::new(video, &token)
         })
         .collect();
@@ -139,8 +137,8 @@ impl DownloadResponse {
     params(
         ("media_file_id" = MediaFileId, Path, description = "The Media File's ID"),
         ("token" = String, Query, description = "The stream token of the Download's `download_url`"),
-        ("Range" = Option<String>, Header, description = "The bytes to send, such as `bytes=1000-`. Several ranges send the whole file"),
-        ("If-Range" = Option<String>, Header, description = "The `ETag` or `Last-Modified` that the file must still have for `Range` to apply. Otherwise, the whole file is sent"),
+        ("Range" = Option<String>, Header, nullable = false, description = "The bytes to send, such as `bytes=1000-`. Several ranges send the whole file"),
+        ("If-Range" = Option<String>, Header, nullable = false, description = "The `ETag` or `Last-Modified` that the file must still have for `Range` to apply. Otherwise, the whole file is sent"),
     ),
     responses(
         (status = OK, body = inline(Binary), content_type = "application/octet-stream", description = "The whole file, with the type of its format"),
@@ -148,18 +146,18 @@ impl DownloadResponse {
         (status = NOT_MODIFIED, description = "The file is still the one that `If-None-Match` or `If-Modified-Since` names"),
         (status = UNAUTHORIZED, description = "The token isn't this Media File's, or its session ended"),
         (status = NOT_FOUND, body = ErrorBody<DownloadRequestError>, description = "There's no such video, or its file is gone from disk"),
+        (status = PRECONDITION_FAILED, description = "The file doesn't match `If-Match` or `If-Unmodified-Since`"),
         (status = RANGE_NOT_SATISFIABLE, description = "The file ends before the `Range`"),
     ),
 )]
 async fn download_media_file(
-    State(db): State<Pool>,
-    State(shutdown): State<CancellationToken>,
+    State(context): State<AppContext>,
     stream: StreamRequest,
     method: Method,
     headers: HeaderMap,
 ) -> Result<Response, DownloadRequestError> {
     let media_file_id = stream.media_file_id;
-    let path = media_files::get_video_path(&db, media_file_id)
+    let path = media_files::get_video_path(&context.db, media_file_id)
         .await?
         .ok_or(DownloadRequestError::NotInLibrary)?;
     let mut response =
@@ -190,7 +188,7 @@ async fn download_media_file(
     response
         .headers_mut()
         .insert(CONTENT_DISPOSITION, attachment_named(&file_name));
-    Ok(response.map(|body| fail_on_shutdown(body, shutdown)))
+    Ok(response.map(|body| fail_on_shutdown(body, context.shutdown)))
 }
 
 /// Answers a request for the file at the path, as its method, `Range` and preconditions ask.

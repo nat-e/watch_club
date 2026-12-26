@@ -39,9 +39,8 @@ impl<'a> AnnotatedExecutor<'a> for &'a mut Transaction {
     }
 }
 
-/// Starts the transaction that several reads share, so that they all see the same database: an
-/// import could otherwise add or change a Media File between them, and they would disagree. It
-/// can't write.
+/// Starts a read-only `REPEATABLE READ` transaction: all its reads see the database as it was at the
+/// first one, whatever other transactions write meanwhile.
 pub async fn begin_snapshot(db: &Pool) -> anyhow::Result<Transaction> {
     let mut transaction = db.begin().await.context("failed to start a transaction")?;
     sqlx::query!("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")

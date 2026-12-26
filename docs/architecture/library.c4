@@ -6,6 +6,7 @@ model {
     library = component 'Library' {
       description 'Media Files, their tracks and Keyframes, the Parts of Media they hold, and their Subtitle Files, which it imports, the Media Browser fixes and Users download, what tells a video from another, and the Content they bring, which Browse lists'
       link ../../apps/server/src/domain/library.rs 'Server code'
+      link ../../packages/core/src/library 'Apps code'
     }
   }
 

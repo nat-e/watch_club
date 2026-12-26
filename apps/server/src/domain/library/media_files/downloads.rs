@@ -62,6 +62,14 @@ pub async fn list_downloadable_videos(
     .await
     .context("failed to read the Parts to download")?;
 
+    if held_parts.is_empty() {
+        snapshot
+            .commit()
+            .await
+            .context("failed to end the snapshot of a Media without downloads")?;
+        return Ok(Vec::new());
+    }
+
     // Sorted by number, so the first and the last are the same Part when there's only one
     let has_several_parts =
         held_parts.first().map(|part| part.number) != held_parts.last().map(|part| part.number);
@@ -97,9 +105,7 @@ pub async fn list_downloadable_videos(
     videos.sort_by_key(|video| {
         (
             video.parts.first().map(|part| part.number),
-            Reverse(video.summary.definition),
-            Reverse(video.summary.is_hdr),
-            Reverse(video.summary.bit_rate),
+            Reverse(video.summary.quality_rank()),
             video.media_file_id,
         )
     });

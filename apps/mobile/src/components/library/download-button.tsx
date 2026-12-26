@@ -5,21 +5,25 @@ import {useTranslation} from 'react-i18next';
 import {Linking, Platform} from 'react-native';
 import {toast} from 'sonner-native';
 
-/** Whether the device can save files: a TV has no browser to download them with. */
-export const CAN_DOWNLOAD = !Platform.isTV;
+interface DownloadButtonProps {
+  mediaId: string;
+  render: (press: DownloadPress) => ReactNode;
+}
 
 /**
  * Whatever downloads a Media when pressed: `render` draws it, such as a round action or an icon. A
  * press downloads its file in the phone's browser or, when the Media has several, opens a sheet that
- * lists them. Only show it when `CAN_DOWNLOAD`.
+ * lists them. A TV shows nothing: it has no browser to download with.
  */
-export function DownloadButton({
-  mediaId,
-  render,
-}: {
-  mediaId: string;
-  render: (press: DownloadPress) => ReactNode;
-}) {
+export function DownloadButton(props: DownloadButtonProps) {
+  if (Platform.isTV) {
+    return null;
+  }
+  return <PhoneDownloadButton {...props} />;
+}
+
+/** The `DownloadButton` of a device with a browser. */
+function PhoneDownloadButton({mediaId, render}: DownloadButtonProps) {
   const navigation = useNavigation();
   const openDownload = useOpenDownload();
   const press = useDownloadPress(mediaId, {

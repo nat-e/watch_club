@@ -3,10 +3,9 @@
  * draw it and leave the rules here.
  */
 import {useQueryClient} from '@tanstack/react-query';
-import type {Marker, NeighboringFile, Playback} from '@watchclub/api';
+import {apiUrl, type Marker, type NeighboringFile, type Playback} from '@watchclub/api';
 import {useCallback, useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {absoluteUrl} from '../absolute-url';
 import {episodesCode} from '../contents/episode-code';
 import {partNames} from '../library/part-names';
 import {reloadPlaybackSession, usePlayMediaFile} from '../playback-sessions/playback-session';
@@ -133,7 +132,7 @@ export function usePlayerPlayback(
     status: 'ready',
     stream: {
       mediaFileId,
-      url: absoluteUrl(playback.stream_url),
+      url: apiUrl(playback.stream_url),
       startAt: playback.start_seconds,
       markers: playback.markers,
       contentId: playback.content.id,

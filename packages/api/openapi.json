@@ -6854,10 +6854,7 @@
             "description": "The bytes to send, such as `bytes=1000-`. Several ranges send the whole file",
             "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
@@ -6866,10 +6863,7 @@
             "description": "The `ETag` or `Last-Modified` that the file must still have for `Range` to apply. Otherwise, the whole file is sent",
             "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],
@@ -6939,6 +6933,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "The file doesn't match `If-Match` or `If-Unmodified-Since`"
           },
           "416": {
             "description": "The file ends before the `Range`"

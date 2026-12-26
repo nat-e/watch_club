@@ -1,6 +1,6 @@
 import type {VideoFileDetails} from '@watchclub/core/library/video-details';
 
-/** What tells a video from the others in a row of a pop-up: a Version's, or a file's to download. */
+/** The details that tell a video from the others, in a pop-up's row: a Version or a download. */
 export function VideoFileSummary({
   details,
   partNames = '',

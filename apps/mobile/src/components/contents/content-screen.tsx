@@ -24,7 +24,7 @@ import {SizedImage} from '@/components/contents/sized-image';
 import {WatchedSymbol} from '@/components/contents/watched-symbol';
 import {ConversationsSection} from '@/components/conversations/conversations-section';
 import {StatusScreen} from '@/components/layouts/status-screen';
-import {CAN_DOWNLOAD, DownloadButton} from '@/components/library/download-button';
+import {DownloadButton} from '@/components/library/download-button';
 import {PlaylistsSection} from '@/components/playlists/playlists-section';
 import {PlayOrRequestButton} from '@/components/requests/play-or-request-button';
 import {ScrollRow} from '@/components/scroll-row';
@@ -274,7 +274,7 @@ function Actions({content}: {content: Content}) {
             }}
           />
         )}
-        {CAN_DOWNLOAD && downloadableMediaId !== null && (
+        {downloadableMediaId !== null && (
           <DownloadButton
             mediaId={downloadableMediaId}
             render={({press, isLoading}) => (

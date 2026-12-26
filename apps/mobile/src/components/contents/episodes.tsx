@@ -15,7 +15,7 @@ import {SizedImage} from '@/components/contents/sized-image';
 import {WatchedPercentBar} from '@/components/contents/watched-percent-bar';
 import {WatchedSymbol} from '@/components/contents/watched-symbol';
 import {StatusScreen} from '@/components/layouts/status-screen';
-import {CAN_DOWNLOAD, DownloadButton} from '@/components/library/download-button';
+import {DownloadButton} from '@/components/library/download-button';
 import {PlayButton} from '@/components/playback/play-button';
 
 /** A TV Show's Episodes, of the season the User picks, the first one at first. */
@@ -222,9 +222,7 @@ function EpisodeRow({tvShowId, episode}: {tvShowId: string; episode: Media}) {
       {/* As wide without its buttons, so the rows' texts line up */}
       <View className="w-12">
         {details.isOut && <EpisodeCheck tvShowId={tvShowId} episode={episode} />}
-        {CAN_DOWNLOAD && details.canPlay && (
-          <EpisodeDownload mediaId={episode.id} number={details.number} />
-        )}
+        {details.canPlay && <EpisodeDownload mediaId={episode.id} number={details.number} />}
       </View>
     </View>
   );

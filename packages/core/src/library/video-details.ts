@@ -5,7 +5,7 @@
 import type {Definition} from '@watchclub/api';
 import {type LanguageLabel, languageLabel} from '../l10n';
 
-/** What the API says of a video to tell it from the others, such as a Version or a Download. */
+/** The API's details that tell a video from the others, such as a Version or a Download. */
 interface VideoFile {
   // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
   file_name: string;

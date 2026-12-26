@@ -21,12 +21,11 @@ export function DownloadButton({
   mediaId: string;
   render: (press: DownloadPress) => ReactNode;
 }) {
-  const [isChoosing, setIsChoosing] = useState(false);
+  // The Media whose files the pop-up lists, or null while it's closed
+  const [choosingMediaId, setChoosingMediaId] = useState<string | null>(null);
   const press = useDownloadPress(mediaId, {
     startDownload,
-    chooseFile: () => {
-      setIsChoosing(true);
-    },
+    chooseFile: setChoosingMediaId,
     onFailed: message => {
       toast.error(message);
     },
@@ -35,9 +34,16 @@ export function DownloadButton({
   return (
     <>
       {render(press)}
-      <Dialog open={isChoosing} onOpenChange={setIsChoosing}>
+      <Dialog
+        open={choosingMediaId !== null}
+        onOpenChange={isOpen => {
+          if (!isOpen) {
+            setChoosingMediaId(null);
+          }
+        }}
+      >
         <DialogContent className="gap-4">
-          <DownloadPicker mediaId={mediaId} />
+          {choosingMediaId !== null && <DownloadPicker mediaId={choosingMediaId} />}
         </DialogContent>
       </Dialog>
     </>
