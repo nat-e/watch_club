@@ -77,6 +77,10 @@ use crate::{
 /// length can fall a few seconds short of the file's, and its last report comes before its end.
 const FILE_END: Duration = Duration::from_secs(10);
 
+/// How long a video that ffprobe or ffmpeg couldn't read waits before a job tries it again, for its
+/// Thumbnails as for its Markers: a busy disk may be why
+const RETRY_AFTER: Duration = Duration::from_hours(24);
+
 /// A Media File that Play can start a Media with.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 pub struct Version {

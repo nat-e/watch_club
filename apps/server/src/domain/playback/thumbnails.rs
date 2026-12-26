@@ -34,7 +34,7 @@ use tracing::Level;
 use uuid::{Uuid, fmt::Hyphenated};
 
 use super::{
-    StreamError, StreamFile,
+    RETRY_AFTER, StreamError, StreamFile,
     runs::{last_error_lines, read_if_present},
 };
 use crate::{
@@ -64,9 +64,6 @@ const RUN_DURATION: Duration = Duration::from_mins(25);
 
 /// How long ffmpeg has to read a video
 const READ_TIMEOUT: Duration = Duration::from_mins(30);
-
-/// How long a video that ffmpeg couldn't read waits before the server tries it again
-const RETRY_AFTER: Duration = Duration::from_hours(24);
 
 /// The folder that ffmpeg writes a video's sheets in, until they're all made
 const MAKING_FOLDER: &str = "making";
