@@ -42,9 +42,10 @@ test('Home shows what is new in the Library, and opens it', async ({
   screenTitle,
 }) => {
   // iOS reads headings as plain texts
-  const rowHeading = screen
-    .getByRole('heading', 'New on WatchClub')
-    .or(screen.getByText('New on WatchClub'));
+  const rowHeading =
+    platform === 'ios'
+      ? screen.getByText('New on WatchClub')
+      : screen.getByRole('heading', 'New on WatchClub');
   // The last Movie that the seed's import of the dev catalog adds
   const newestMovie = screen.getByRole(platform === 'web' ? 'link' : 'button', /^White Zombie\b/);
 
