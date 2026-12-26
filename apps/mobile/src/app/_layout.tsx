@@ -113,7 +113,7 @@ function Screens() {
             name="report-problem/[mediaFileId]"
             options={({navigation, route}) => ({
               ...SHEET_OPTIONS,
-              orientation: isOverPlayer(route.key, navigation.getState())
+              orientation: isOverPlayer(navigation.getState(), route.key)
                 ? turningOrientation
                 : orientation,
             })}
@@ -135,8 +135,8 @@ function useIsPhone(): boolean {
 
 /** Returns whether the screen with this key is over the Player, or is about to open over it. */
 function isOverPlayer(
-  routeKey: string | undefined,
   {routes}: {routes: Array<{key: string; name: string}>},
+  routeKey?: string,
 ): boolean {
   // The first time the screen draws, the navigator doesn't list it yet: it opens over the last one
   const index = routes.findIndex(({key}) => key === routeKey);
