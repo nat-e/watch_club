@@ -1,11 +1,11 @@
-import type {VideoFileDetails} from '@watchclub/core/library/video-details';
+import type {FileDetails} from '@watchclub/core/library/file-details';
 
-/** The details that tell a video from the others, in a pop-up's row: a Version or a download. */
-export function VideoFileSummary({
+/** The details that tell a file from the others, in a pop-up's row: a Version or a download. */
+export function FileSummary({
   details,
   partNames = '',
 }: {
-  details: VideoFileDetails;
+  details: FileDetails;
   /** The Parts it holds, such as "Prelims", or empty when they don't tell it from the others */
   partNames?: string;
 }) {

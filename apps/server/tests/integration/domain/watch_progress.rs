@@ -494,12 +494,12 @@ mod next_media {
     }
 
     #[database_test]
-    async fn is_none_for_a_book_which_can_be_read(db: PgPool) {
+    async fn is_a_books_ebook_which_has_no_position(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let ada = support::create_user(&db, "ada").await;
         let book =
             support::create_content(&db, ContentType::Book, "28722", "Frankenstein", None).await;
-        support::add_to_library(&db, book).await;
+        let ebook = support::add_to_library(&db, book).await;
 
         mark(&db, &ada, book, WatchedScope::All, true).await;
 
@@ -507,7 +507,13 @@ mod next_media {
             progress(&db, &ada, book).await,
             ContentWatchProgress {
                 status: WatchStatus::Watched,
-                next_media: None,
+                next_media: Some(NextMedia {
+                    id: ebook,
+                    group_number: None,
+                    number_in_group: None,
+                    is_in_library: true,
+                    can_resume: false,
+                }),
                 percent: None,
                 can_mark_watched: true,
             }

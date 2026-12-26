@@ -1,6 +1,6 @@
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 import type {ReadyRequest, RequestedContent, RequestOnTheWay} from '@watchclub/api';
-import {useReadyPlayOffer} from '@watchclub/core/contents/play-state';
+import {useReadyOffer} from '@watchclub/core/contents/play-state';
 import {
   markRequestsSeen,
   stopNotificationsMutation,
@@ -21,7 +21,7 @@ import {OfferCircle, PlayOrRequestCircle} from '@/components/requests/play-or-re
 import {RequestStatus} from '@/components/requests/request-status';
 import {ScrollRow} from '@/components/scroll-row';
 
-/** The width of the posters of On the way, in points, which leaves room for Play over them */
+/** The width of the posters of On the way, in points, which leaves room for the offer over them */
 const ON_THE_WAY_POSTER_WIDTH = 64;
 
 /**
@@ -163,7 +163,7 @@ function OnTheWay({requests}: {requests: RequestOnTheWay[]}) {
               <RequestStatus request={request} />
             </View>
           </Pressable>
-          <PlayOverPoster content={request.content} />
+          <OfferOverPoster content={request.content} />
           <StopGettingNotifiedButton content={request.content} />
         </View>
       ))}
@@ -172,12 +172,12 @@ function OnTheWay({requests}: {requests: RequestOnTheWay[]}) {
 }
 
 /**
- * Play, over the poster at the start of a row of On the way, once what the User watches next is in
- * the Library.
+ * The Content's offer over the poster at the start of a row of On the way: Play once what the User
+ * watches next is in the Library, or Download once a Book is.
  */
-function PlayOverPoster({content}: {content: RequestedContent}) {
-  const playOffer = useReadyPlayOffer(content);
-  if (playOffer === null) {
+function OfferOverPoster({content}: {content: RequestedContent}) {
+  const offer = useReadyOffer(content);
+  if (offer === null) {
     return null;
   }
   return (
@@ -186,7 +186,7 @@ function PlayOverPoster({content}: {content: RequestedContent}) {
       className="absolute inset-y-0 left-4 items-center justify-center"
       style={{width: ON_THE_WAY_POSTER_WIDTH}}
     >
-      <OfferCircle offer={playOffer} />
+      <OfferCircle offer={offer} />
     </View>
   );
 }

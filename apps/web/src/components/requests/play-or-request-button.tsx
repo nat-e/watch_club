@@ -1,4 +1,4 @@
-import type {PlayOffer} from '@watchclub/core/contents/play-state';
+import type {LibraryOffer} from '@watchclub/core/contents/play-state';
 import {
   type OfferAction,
   type RequestableContent,
@@ -7,9 +7,10 @@ import {
   usePlayOrRequest,
 } from '@watchclub/core/requests/requests';
 import {cn} from 'cn';
-import {BookOpenIcon, DownloadIcon, LoaderCircleIcon, PlayIcon} from 'lucide-react';
+import {DownloadIcon, FileDownIcon, LoaderCircleIcon, PlayIcon} from 'lucide-react';
 import {useId} from 'react';
 import {toast} from 'sonner';
+import {DownloadButton} from '@/components/library/download-button';
 import {PlayButton} from '@/components/playback/play-button';
 import {RequestStatusIcon} from '@/components/requests/request-status';
 import {Button} from '@/components/ui/button';
@@ -68,10 +69,9 @@ const LOOKS_BY_SIZE: Record<PlayOrRequestSize, PlayOrRequestLook> = {
 };
 
 /**
- * A Content's main action, as in the Phoenix app: Play once it's in the Library, or Read for a
+ * A Content's main action, as in the Phoenix app: Play once it's in the Library, or Download for a
  * Book, Request while the User can request it, or how far the Content Request they follow got, in
- * Play's spot. Read is disabled until Users can read a Book, and Play while the Episode they watch
- * next is missing, which it says.
+ * Play's spot. Play is disabled while the Episode they watch next is missing, which it says.
  */
 export function PlayOrRequestButton({
   content,
@@ -89,23 +89,24 @@ export function PlayOrRequestButton({
 }
 
 /**
- * The button that plays, reads or requests the Content, disabled while it can't, which it says:
- * while the app loads what the Content offers, for a Book, which Users can't read yet, and for an
- * Episode that isn't in the Library.
+ * The button that plays, downloads or requests the Content, disabled while it can't, which it says:
+ * while the app loads what the Content offers, and for an Episode that isn't in the Library.
  */
 export function OfferButton({
   offer,
   size,
 }: {
-  offer: PlayOffer | RequestOffer;
+  offer: LibraryOffer | RequestOffer;
   size: PlayOrRequestSize;
 }) {
-  if (offer.kind === 'play') {
+  if (offer.kind !== 'request') {
     const {mediaId} = offer;
-    return mediaId === null ? (
-      <OfferButtonLook offer={offer} size={size} onPress={null} />
-    ) : (
-      <PlayButton
+    if (mediaId === null) {
+      return <OfferButtonLook offer={offer} size={size} onPress={null} />;
+    }
+    const MediaButton = offer.kind === 'download' ? DownloadButton : PlayButton;
+    return (
+      <MediaButton
         mediaId={mediaId}
         render={({press, isLoading}) => (
           <OfferButtonLook offer={offer} size={size} onPress={press} isLoading={isLoading} />
@@ -136,11 +137,11 @@ function OfferButtonLook({
   onPress,
   isLoading = false,
 }: {
-  offer: PlayOffer | RequestOffer;
+  offer: LibraryOffer | RequestOffer;
   size: PlayOrRequestSize;
   /** Null disables it */
   onPress: (() => void) | null;
-  /** Whether it's finding out what to play */
+  /** Whether it's finding out what to play or download */
   isLoading?: boolean;
 }) {
   const look = LOOKS_BY_SIZE[size];
@@ -163,7 +164,7 @@ function OfferButtonLook({
         }}
         {...look.button}
         {...labelProps(offer, look.isRound)}
-        emphasis={offer.kind === 'play' && !look.isRound}
+        emphasis={offer.kind !== 'request' && !look.isRound}
       >
         {isLoading ? (
           <LoaderCircleIcon className="motion-safe:animate-spin" />
@@ -192,16 +193,20 @@ function OfferButtonLook({
   );
 }
 
-/** Play, Read or Request, in one icon. */
-function ActionIcon({offer}: {offer: PlayOffer | RequestOffer}) {
-  if (offer.kind !== 'play') {
-    return <DownloadIcon />;
+/** Play, Download or Request, in one icon: a Book downloads as a file, unlike a request. */
+function ActionIcon({offer}: {offer: LibraryOffer | RequestOffer}) {
+  switch (offer.kind) {
+    case 'play':
+      return <PlayIcon />;
+    case 'download':
+      return <FileDownIcon />;
+    case 'request':
+      return <DownloadIcon />;
   }
-  return offer.isBook ? <BookOpenIcon /> : <PlayIcon />;
 }
 
 /** A circle shows only its icon: its label goes to screen readers, and its action to the tooltip. */
-function labelProps(offer: PlayOffer | RequestOffer, isRound: boolean) {
+function labelProps(offer: LibraryOffer | RequestOffer, isRound: boolean) {
   return isRound ? {'aria-label': offer.labelWithTitle, title: offer.label} : {};
 }
 

@@ -10,7 +10,7 @@ import {PlayIcon} from 'lucide-react';
 import {type ReactNode, type Ref, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
-import {VideoFileSummary} from '@/components/library/video-file-summary';
+import {FileSummary} from '@/components/library/file-summary';
 import {Button} from '@/components/ui/button';
 import {Dialog, DialogContent, DialogHeader, DialogTitle} from '@/components/ui/dialog';
 import {RadioGroup} from '@/components/ui/radio-group';
@@ -127,7 +127,7 @@ function VersionRadio({option}: {option: VersionOption}) {
       <span className="grid size-4 shrink-0 place-items-center rounded-full border border-input group-data-checked:border-primary">
         <Radio.Indicator className="size-2 rounded-full bg-primary" />
       </span>
-      <VideoFileSummary details={option} />
+      <FileSummary details={option} />
     </Radio.Root>
   );
 }
