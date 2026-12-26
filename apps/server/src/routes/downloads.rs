@@ -1,5 +1,5 @@
-//! Downloads: the videos of a Media that Users can save to their device, and the videos themselves,
-//! as they are on disk.
+//! Downloads: the files of a Media that Users can save to their device, and the files themselves, as
+//! they are on disk.
 //!
 //! A download runs in the browser, on a phone too, which sends no session token. So its URL carries
 //! a stream token, as those of the files that players read do.
@@ -31,9 +31,8 @@ use crate::{
     auth::{self, CurrentSession, StreamRequest},
     domain::{
         contents::MediaId,
-        library::{
-            media_files::{self, DownloadPart, DownloadableVideo, MediaFileId},
-            tracks::Definition,
+        library::media_files::{
+            self, DownloadDetails, DownloadPart, DownloadableFile, MediaFileId,
         },
     },
     error::{self, ApiError, ErrorBody},
@@ -54,7 +53,7 @@ pub(super) fn routes() -> OpenApiRouter<AppContext> {
         .routes(routes!(download_media_file))
 }
 
-/// Returns the videos that hold a Part of the Media, one at least, by Part, then the best ones
+/// Returns the files that hold a Part of the Media, one at least, by Part, then the best videos
 /// first. With several, the app asks which one to download.
 #[utoipa::path(
     get,
@@ -62,7 +61,7 @@ pub(super) fn routes() -> OpenApiRouter<AppContext> {
     params(("media_id" = MediaId, Path, description = "The Media's ID")),
     responses(
         (status = OK, body = Vec<DownloadResponse>),
-        (status = NOT_FOUND, body = ErrorBody<DownloadRequestError>, description = "The Media isn't in the Library, or no video holds it, as for a Book"),
+        (status = NOT_FOUND, body = ErrorBody<DownloadRequestError>, description = "The Media isn't in the Library"),
     ),
     security(("session_cookie" = []), ("session_token" = [])),
 )]
@@ -71,24 +70,24 @@ async fn list_downloads(
     session: CurrentSession,
     Path(media_id): Path<MediaId>,
 ) -> Result<Json<Vec<DownloadResponse>>, DownloadRequestError> {
-    let videos = media_files::list_downloadable_videos(&context.db, media_id).await?;
-    if videos.is_empty() {
+    let files = media_files::list_downloadable_files(&context.db, media_id).await?;
+    if files.is_empty() {
         return Err(DownloadRequestError::NotInLibrary);
     }
 
     let session_id = session.token.id();
-    let downloads = videos
+    let downloads = files
         .into_iter()
-        .map(|video| {
+        .map(|file| {
             let token =
-                auth::mint_stream_token(&context.encryption_key, session_id, video.media_file_id);
-            DownloadResponse::new(video, &token)
+                auth::mint_stream_token(&context.encryption_key, session_id, file.media_file_id);
+            DownloadResponse::new(file, &token)
         })
         .collect();
     Ok(Json(downloads))
 }
 
-/// A video to download, with what tells it from the others that hold the Media.
+/// A file to download, with what tells it from the others that hold the Media.
 #[derive(Serialize, ToSchema)]
 #[schema(as = Download)]
 struct DownloadResponse {
@@ -97,39 +96,35 @@ struct DownloadResponse {
     parts: Vec<DownloadPart>,
     /// Without its folders
     file_name: String,
-    definition: Definition,
-    /// In any HDR format, such as HDR10 or Dolby Vision
-    is_hdr: bool,
     /// In bytes
     size: i64,
-    /// Each once, in the file's order, as BCP 47 tags such as `fr-CA`, without commentaries and
-    /// audio descriptions
-    audio_languages: Vec<String>,
+    #[serde(flatten)]
+    details: DownloadDetails,
     /// The path to download it from, with a stream token that works while the session lasts
     download_url: String,
 }
 
 impl DownloadResponse {
-    fn new(video: DownloadableVideo, token: &str) -> Self {
-        let DownloadableVideo {
+    fn new(file: DownloadableFile, token: &str) -> Self {
+        let DownloadableFile {
             media_file_id,
             parts,
-            summary,
-        } = video;
+            file_name,
+            size,
+            details,
+        } = file;
         Self {
             media_file_id,
             parts,
-            file_name: summary.file_name,
-            definition: summary.definition,
-            is_hdr: summary.is_hdr,
-            size: summary.size,
-            audio_languages: summary.audio_languages,
+            file_name,
+            size,
+            details,
             download_url: format!("/api/media-files/{media_file_id}/download?token={token}"),
         }
     }
 }
 
-/// Sends the Media File's video as it is on disk, for a browser to save under its own name. A
+/// Sends the Media File as it is on disk, for a browser to save under its own name. A
 /// `Range` resumes an interrupted download, and `HEAD` gives the headers alone.
 #[utoipa::path(
     get,
@@ -145,7 +140,7 @@ impl DownloadResponse {
         (status = PARTIAL_CONTENT, body = inline(Binary), content_type = "application/octet-stream", description = "The bytes that `Range` asks for"),
         (status = NOT_MODIFIED, description = "The file is still the one that `If-None-Match` or `If-Modified-Since` names"),
         (status = UNAUTHORIZED, description = "The token isn't this Media File's, or its session ended"),
-        (status = NOT_FOUND, body = ErrorBody<DownloadRequestError>, description = "There's no such video, or its file is gone from disk"),
+        (status = NOT_FOUND, body = ErrorBody<DownloadRequestError>, description = "There's no such Media File, or its file is gone from disk"),
         (status = PRECONDITION_FAILED, description = "The file doesn't match `If-Match` or `If-Unmodified-Since`"),
         (status = RANGE_NOT_SATISFIABLE, description = "The file ends before the `Range`"),
     ),
@@ -157,7 +152,7 @@ async fn download_media_file(
     headers: HeaderMap,
 ) -> Result<Response, DownloadRequestError> {
     let media_file_id = stream.media_file_id;
-    let path = media_files::get_video_path(&context.db, media_file_id)
+    let path = media_files::get_file_path(&context.db, media_file_id)
         .await?
         .ok_or(DownloadRequestError::NotInLibrary)?;
     let mut response =
@@ -264,7 +259,7 @@ fn fail_on_shutdown(body: Body, shutdown: CancellationToken) -> Body {
 #[derive(Debug, Serialize, ToSchema, thiserror::Error)]
 #[serde(tag = "code", rename_all = "snake_case")]
 enum DownloadRequestError {
-    #[error("no such video in the Library")]
+    #[error("no such file in the Library")]
     NotInLibrary,
     #[error(transparent)]
     #[serde(skip)]

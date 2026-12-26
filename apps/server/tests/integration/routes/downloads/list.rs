@@ -3,7 +3,10 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use watch_club::{
     db::Pool,
-    domain::contents::{ContentType, MediaId, MediaType},
+    domain::{
+        contents::{ContentType, MediaId, MediaType},
+        library::media_files::MediaFileId,
+    },
 };
 use watch_club_test_macros::database_test;
 
@@ -70,6 +73,7 @@ async fn lists_every_file_of_a_sports_event_with_its_parts(db: PgPool) {
         response.body,
         json!([
             {
+                "kind": "video",
                 "media_file_id": prelims,
                 "parts": [{ "number": 1, "name": "Prelims" }],
                 "file_name": "Prelims.mkv",
@@ -80,6 +84,7 @@ async fn lists_every_file_of_a_sports_event_with_its_parts(db: PgPool) {
                 "download_url": null,
             },
             {
+                "kind": "video",
                 "media_file_id": main_card,
                 "parts": [{ "number": 2, "name": null }],
                 "file_name": "Main Card.mkv",
@@ -151,29 +156,79 @@ async fn lists_the_best_copies_first_without_their_only_part(db: PgPool) {
 }
 
 #[database_test]
-async fn answers_not_found_for_a_media_without_a_video(db: PgPool) {
+async fn lists_the_ebooks_of_a_book_by_format_and_size(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    let book =
+        support::create_content(&db, ContentType::Book, "9000102", "Example Book", None).await;
+    let media_id = support::media_ids(&db, book).await[0];
+    let source_id = support::create_filesystem_source(&db, MediaType::Ebook).await;
+    let epub = support::create_ebook_file(&db, source_id, "Ada Example/Example Book.epub").await;
+    let pdf = support::create_ebook_file(&db, source_id, "Ada Example/Example Book.pdf").await;
+    for media_file_id in [epub, pdf] {
+        support::hold_part(&db, media_file_id, media_id, 1).await;
+    }
+    sqlx::query!(
+        "UPDATE media_files SET format = 'pdf', size = 25000000 WHERE id = $1",
+        pdf as MediaFileId,
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let mut browser = Client::new(&db).await;
+    browser.sign_in(&user).await;
+
+    let mut response = browser
+        .get(&format!("/api/media/{media_id}/downloads"))
+        .await;
+
+    assert_eq!(response.status, StatusCode::OK, "{response:?}");
+    for (index, media_file_id) in [epub, pdf].into_iter().enumerate() {
+        let url = response.body[index]["download_url"].take();
+        let path = format!("/api/media-files/{media_file_id}/download?token=");
+        assert!(url.as_str().unwrap().starts_with(&path), "{url}");
+    }
+    assert_eq!(
+        response.body,
+        json!([
+            {
+                "kind": "ebook",
+                "media_file_id": epub,
+                "parts": [],
+                "file_name": "Example Book.epub",
+                "format": "epub",
+                "size": 1_000_000,
+                "download_url": null,
+            },
+            {
+                "kind": "ebook",
+                "media_file_id": pdf,
+                "parts": [],
+                "file_name": "Example Book.pdf",
+                "format": "pdf",
+                "size": 25_000_000,
+                "download_url": null,
+            },
+        ]),
+    );
+}
+
+#[database_test]
+async fn answers_not_found_for_a_media_without_a_file(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
     let movie =
         support::create_content(&db, ContentType::Movie, "9000001", "Example Movie", None).await;
-    let missing = support::media_ids(&db, movie).await[0];
-    let book =
-        support::create_content(&db, ContentType::Book, "9000102", "Example Book", None).await;
-    let ebook = support::media_ids(&db, book).await[0];
-    let source_id = support::create_filesystem_source(&db, MediaType::Ebook).await;
-    let ebook_file = support::create_ebook_file(&db, source_id, "Example Book.epub").await;
-    support::hold_part(&db, ebook_file, ebook, 1).await;
+    let media_id = support::media_ids(&db, movie).await[0];
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
-    for media_id in [missing, ebook] {
-        let response = browser
-            .get(&format!("/api/media/{media_id}/downloads"))
-            .await;
+    let response = browser
+        .get(&format!("/api/media/{media_id}/downloads"))
+        .await;
 
-        assert_eq!(response.status, StatusCode::NOT_FOUND, "{response:?}");
-        assert_eq!(response.body["code"], "not_in_library");
-    }
+    assert_eq!(response.status, StatusCode::NOT_FOUND, "{response:?}");
+    assert_eq!(response.body["code"], "not_in_library");
 }
 
 #[database_test]

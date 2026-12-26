@@ -6904,7 +6904,7 @@
     },
     "/api/media-files/{media_file_id}/download": {
       "get": {
-        "summary": "Sends the Media File's video as it is on disk, for a browser to save under its own name. A\n`Range` resumes an interrupted download, and `HEAD` gives the headers alone.",
+        "summary": "Sends the Media File as it is on disk, for a browser to save under its own name. A\n`Range` resumes an interrupted download, and `HEAD` gives the headers alone.",
         "operationId": "download_media_file",
         "parameters": [
           {
@@ -7002,7 +7002,7 @@
             "description": "The token isn't this Media File's, or its session ended"
           },
           "404": {
-            "description": "There's no such video, or its file is gone from disk",
+            "description": "There's no such Media File, or its file is gone from disk",
             "content": {
               "application/json": {
                 "schema": {
@@ -7399,7 +7399,7 @@
     },
     "/api/media/{media_id}/downloads": {
       "get": {
-        "summary": "Returns the videos that hold a Part of the Media, one at least, by Part, then the best ones\nfirst. With several, the app asks which one to download.",
+        "summary": "Returns the files that hold a Part of the Media, one at least, by Part, then the best videos\nfirst. With several, the app asks which one to download.",
         "operationId": "list_downloads",
         "parameters": [
           {
@@ -7478,7 +7478,7 @@
             }
           },
           "404": {
-            "description": "The Media isn't in the Library, or no video holds it, as for a Book",
+            "description": "The Media isn't in the Library",
             "content": {
               "application/json": {
                 "schema": {
@@ -12792,7 +12792,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/NextMedia",
-                "description": "What the User watches next, or null for a Book, which they read, and for a TV Show without\nEpisodes"
+                "description": "What the User watches next, a Book's Ebook, or null for a TV Show without Episodes"
               },
               {
                 "type": "null"
@@ -13373,61 +13373,106 @@
         "description": "The failures of a request to delete a User."
       },
       "Download": {
-        "type": "object",
-        "description": "A video to download, with what tells it from the others that hold the Media.",
-        "required": [
-          "media_file_id",
-          "parts",
-          "file_name",
-          "definition",
-          "is_hdr",
-          "size",
-          "audio_languages",
-          "download_url"
-        ],
-        "properties": {
-          "audio_languages": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Each once, in the file's order, as BCP 47 tags such as `fr-CA`, without commentaries and\naudio descriptions"
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DownloadDetails"
           },
-          "definition": {
-            "$ref": "#/components/schemas/Definition"
-          },
-          "download_url": {
-            "type": "string",
-            "description": "The path to download it from, with a stream token that works while the session lasts"
-          },
-          "file_name": {
-            "type": "string",
-            "description": "Without its folders"
-          },
-          "is_hdr": {
-            "type": "boolean",
-            "description": "In any HDR format, such as HDR10 or Dolby Vision"
-          },
-          "media_file_id": {
-            "$ref": "#/components/schemas/MediaFileId"
-          },
-          "parts": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DownloadPart"
-            },
-            "description": "The Parts of the Media it holds, in order, or none when the Library has only one Part of it"
-          },
-          "size": {
-            "type": "integer",
-            "format": "int64",
-            "description": "In bytes"
+          {
+            "type": "object",
+            "required": [
+              "media_file_id",
+              "parts",
+              "file_name",
+              "size",
+              "download_url"
+            ],
+            "properties": {
+              "download_url": {
+                "type": "string",
+                "description": "The path to download it from, with a stream token that works while the session lasts"
+              },
+              "file_name": {
+                "type": "string",
+                "description": "Without its folders"
+              },
+              "media_file_id": {
+                "$ref": "#/components/schemas/MediaFileId"
+              },
+              "parts": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DownloadPart"
+                },
+                "description": "The Parts of the Media it holds, in order, or none when the Library has only one Part of it"
+              },
+              "size": {
+                "type": "integer",
+                "format": "int64",
+                "description": "In bytes"
+              }
+            }
           }
-        }
+        ],
+        "description": "A file to download, with what tells it from the others that hold the Media."
+      },
+      "DownloadDetails": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "definition",
+              "is_hdr",
+              "audio_languages",
+              "kind"
+            ],
+            "properties": {
+              "audio_languages": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Each once, in the file's order, as BCP 47 tags such as `fr-CA`, without commentaries and\naudio descriptions"
+              },
+              "definition": {
+                "$ref": "#/components/schemas/Definition"
+              },
+              "is_hdr": {
+                "type": "boolean",
+                "description": "In any HDR format, such as HDR10 or Dolby Vision"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "video"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "format",
+              "kind"
+            ],
+            "properties": {
+              "format": {
+                "type": "string",
+                "description": "Its extension, such as `epub`"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "ebook"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What tells a downloadable file from the others that hold the same Media, by what it is."
       },
       "DownloadPart": {
         "type": "object",
-        "description": "A Part of a Media that a downloadable video holds.",
+        "description": "A Part of a Media that a downloadable file holds.",
         "required": [
           "number",
           "name"
@@ -17171,7 +17216,7 @@
       },
       "NextMedia": {
         "type": "object",
-        "description": "The Media of a Content that a User watches next.",
+        "description": "The Media of a Content that a User watches next, or a Book's Ebook, which they download.",
         "required": [
           "id",
           "group_number",
@@ -17197,7 +17242,7 @@
           },
           "is_in_library": {
             "type": "boolean",
-            "description": "Whether Play can open it"
+            "description": "Whether Play can open it, or Download save it"
           },
           "number_in_group": {
             "type": [

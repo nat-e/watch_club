@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH removed_tracks AS (DELETE FROM video_tracks WHERE media_file_id = $1)\n        UPDATE media_files\n        SET format = 'epub', duration = NULL, bit_rate = NULL, keyframe_times = NULL,\n            keyframe_bytes = NULL\n        WHERE id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a8195646542536885113be2a039e3a9751a4aa0e734a454b10a66fbf7560a028"
+}

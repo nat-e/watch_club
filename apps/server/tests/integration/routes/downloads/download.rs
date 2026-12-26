@@ -34,8 +34,8 @@ use watch_club_test_macros::database_test;
 
 use crate::support::{self, Client, Response};
 
-/// What the video files hold: any bytes, as the server sends them without reading them
-const VIDEO: &[u8] = b"0123456789";
+/// What the files hold: any bytes, as the server sends them without reading them
+const FILE_BYTES: &[u8] = b"0123456789";
 
 /// An Instance with a folder of Movies on disk, whose signed-in User downloads the files of one.
 struct Instance {
@@ -78,7 +78,7 @@ impl Instance {
 
     /// Writes a file of the Movie, which the Library has under this name.
     async fn add_file(&self, name: &str) -> MediaFileId {
-        fs::write(self.movies.path().join(name), VIDEO).unwrap();
+        fs::write(self.movies.path().join(name), FILE_BYTES).unwrap();
         let media_file_id = support::create_media_file(&self.db, self.source_id, name).await;
         support::hold_part(&self.db, media_file_id, self.media_id, 1).await;
         media_file_id
@@ -120,7 +120,7 @@ async fn sends_the_file_as_it_is_under_its_own_name(db: PgPool) {
     let headers_only = browser.head(&url).await;
 
     assert_eq!(response.status, StatusCode::OK, "{response:?}");
-    assert_eq!(response.bytes, VIDEO);
+    assert_eq!(response.bytes, FILE_BYTES);
     assert_eq!(headers_only.status, StatusCode::OK, "{headers_only:?}");
     assert_eq!(headers_only.bytes, b"");
     for response in [&response, &headers_only] {
@@ -167,7 +167,7 @@ async fn sends_the_range_asked_for(db: PgPool) {
         .get_with_headers(&url, &[(RANGE, "bytes=0-1,2-3")])
         .await;
     assert_eq!(several.status, StatusCode::OK, "{several:?}");
-    assert_eq!(several.bytes, VIDEO);
+    assert_eq!(several.bytes, FILE_BYTES);
 }
 
 #[database_test]
@@ -248,14 +248,43 @@ async fn refuses_a_token_that_isnt_the_files_or_whose_session_ended(db: PgPool) 
 }
 
 #[database_test]
-async fn answers_not_found_for_a_file_that_is_gone_or_isnt_a_video(db: PgPool) {
+async fn sends_an_ebook_under_its_own_name(db: PgPool) {
+    let mut instance = Instance::start(db).await;
+    let media_file_id = instance.add_file("Example Book.epub").await;
+    // As an import saves an ebook, which has nothing of a video
+    sqlx::query!(
+        r#"
+        WITH removed_tracks AS (DELETE FROM video_tracks WHERE media_file_id = $1)
+        UPDATE media_files
+        SET format = 'epub', duration = NULL, bit_rate = NULL, keyframe_times = NULL,
+            keyframe_bytes = NULL
+        WHERE id = $1
+        "#,
+        media_file_id as MediaFileId,
+    )
+    .execute(&instance.db)
+    .await
+    .unwrap();
+    let url = instance.download_url(media_file_id).await;
+
+    let response = instance.phone_browser().get(&url).await;
+
+    assert_eq!(response.status, StatusCode::OK, "{response:?}");
+    assert_eq!(response.bytes, FILE_BYTES);
+    assert_eq!(header(&response, &CONTENT_TYPE), "application/epub+zip");
+    assert_eq!(
+        header(&response, &CONTENT_DISPOSITION),
+        "attachment; filename=\"Example Book.epub\"; filename*=UTF-8''Example%20Book.epub",
+    );
+}
+
+#[database_test]
+async fn answers_not_found_for_a_file_that_is_gone(db: PgPool) {
     let mut instance = Instance::start(db).await;
     let gone = instance.add_file("Gone.mkv").await;
     let removed = instance.add_file("Removed.mkv").await;
-    let ebook = instance.add_file("Example Book.epub").await;
     let gone_url = instance.download_url(gone).await;
     let removed_url = instance.download_url(removed).await;
-    let ebook_url = instance.download_url(ebook).await;
 
     fs::remove_file(instance.movies.path().join("Gone.mkv")).unwrap();
     sqlx::query!(
@@ -265,20 +294,7 @@ async fn answers_not_found_for_a_file_that_is_gone_or_isnt_a_video(db: PgPool) {
     .execute(&instance.db)
     .await
     .unwrap();
-    // As an import saves an ebook, which no list gives a URL for
-    sqlx::query!(
-        r#"
-        UPDATE media_files
-        SET duration = NULL, bit_rate = NULL, keyframe_times = NULL, keyframe_bytes = NULL
-        WHERE id = $1
-        "#,
-        ebook as MediaFileId,
-    )
-    .execute(&instance.db)
-    .await
-    .unwrap();
-
-    for url in [gone_url, removed_url, ebook_url] {
+    for url in [gone_url, removed_url] {
         let response = instance.browser.get(&url).await;
 
         assert_eq!(response.status, StatusCode::NOT_FOUND, "{response:?}");
