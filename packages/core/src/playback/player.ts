@@ -27,7 +27,10 @@ export interface PlayerNavigation {
 }
 
 /** The Media File playing: how far it got, and what the Player draws of it. */
-export type PlayerPlayback =
+export type PlayerPlayback = {
+  /** The Player's own ID, the same whichever Media File it moves to */
+  screenId: string;
+} & (
   | {status: 'loading'}
   | {
       status: 'failed';
@@ -38,7 +41,8 @@ export type PlayerPlayback =
   | {status: 'onTv'}
   /** The User plays in another Player since, so this one says so and stops */
   | {status: 'playingElsewhere'}
-  | ReadyPlayback;
+  | ReadyPlayback
+);
 
 /** A Media File the Player can play, with its titles and its moves. */
 interface ReadyPlayback {
@@ -105,14 +109,15 @@ export function usePlayerPlayback(
 ): PlayerPlayback {
   const {t} = useTranslation('core');
   const played = usePlayMediaFile(mediaFileId);
+  const {screenId} = played;
   if (played.status === 'failed') {
-    return {status: 'failed', message: playFailureMessage(played.error, t)};
+    return {screenId, status: 'failed', message: playFailureMessage(played.error, t)};
   }
   if (played.status !== 'playing') {
-    return {status: played.status};
+    return {screenId, status: played.status};
   }
 
-  const {playback, screenId} = played;
+  const {playback} = played;
   const numberedPart = (number: number) => t($ => $.core.player.part, {number});
   const playbackMove = (neighbor: NeighboringFile | null): PlaybackMove | undefined => {
     if (neighbor === null) {
@@ -137,6 +142,7 @@ export function usePlayerPlayback(
   const next = playbackMove(playback.next);
 
   return {
+    screenId,
     status: 'ready',
     stream: {
       mediaFileId,

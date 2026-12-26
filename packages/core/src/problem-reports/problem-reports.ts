@@ -41,25 +41,26 @@ export interface ReportedPlayback extends ShownChoices {
 }
 
 /** The part of the Remote that a report keeps. */
-export interface PlayingOnTv {
+export interface PlayingOnScreen {
   mediaFileId: string;
-  tvName: string;
+  screenName: string;
   positionSeconds: number;
   /** Null for a video without sound */
   audio: RemoteChoices | null;
   subtitles: RemoteChoices;
-  quality: RemoteChoices;
+  /** Null for a Player in a browser, whose Quality the Remote doesn't know */
+  quality: RemoteChoices | null;
 }
 
-/** Returns what the TV shows now, from the Remote. */
-export function reportedPlaybackOnTv(remote: PlayingOnTv): ReportedPlayback {
+/** Returns what the Screen shows now, from the Remote. */
+export function reportedPlaybackOnScreen(remote: PlayingOnScreen): ReportedPlayback {
   return {
     mediaFileId: remote.mediaFileId,
     positionSeconds: remote.positionSeconds,
     audio: remote.audio && selectedLabel(remote.audio),
     subtitles: selectedLabel(remote.subtitles),
-    quality: selectedLabel(remote.quality),
-    device: remote.tvName,
+    quality: remote.quality && selectedLabel(remote.quality),
+    device: remote.screenName,
   };
 }
 

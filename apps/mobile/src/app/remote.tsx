@@ -33,6 +33,10 @@ export default function RemoteScreen() {
         onStopped={() => {
           router.dismissTo('/');
         }}
+        onWatchHere={(mediaFileId, t) => {
+          // Replaces the Remote, which then has nothing to control
+          router.replace({pathname: '/watch/[mediaFileId]', params: {mediaFileId, t}});
+        }}
       />
     </>
   );

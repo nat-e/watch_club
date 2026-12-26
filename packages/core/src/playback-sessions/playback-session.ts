@@ -14,6 +14,7 @@ import {
   type Playback,
   type PlaybackSession,
   playMutation,
+  type ScreenPlayback,
 } from '@watchclub/api';
 import {useEffect, useRef, useState} from 'react';
 
@@ -27,13 +28,27 @@ export const playbackSessionQuery = queryOptions({
 });
 
 /**
- * The query of what the TV that the User is on plays, or null while they aren't on one. Every Play
- * button reads it.
+ * The query of what the Screen that the Remote controls plays, a TV or a Player in a browser, or null
+ * without one.
  */
-export const tvPlaybackQuery = queryOptions({
+export const remotePlaybackQuery = queryOptions({
   ...playbackSessionQuery,
-  select: session => session?.tv ?? null,
+  select: remotePlayback,
 });
+
+/** Returns what the Screen that the Remote controls plays, or null without one. */
+export function remotePlayback(session: PlaybackSession | null): ScreenPlayback | null {
+  return session?.tv ?? session?.player ?? null;
+}
+
+/** Returns whether the Remote has a Screen to control. */
+export function useHasRemote(): boolean {
+  const {data: hasRemote} = useQuery({
+    ...playbackSessionQuery,
+    select: session => remotePlayback(session) !== null,
+  });
+  return hasRemote ?? false;
+}
 
 /** Returns whether the User is on a TV, where Play then plays. */
 export function useIsOnTv(): boolean {
@@ -42,6 +57,21 @@ export function useIsOnTv(): boolean {
     select: session => session !== null && session.tv !== null,
   });
   return isOnTv ?? false;
+}
+
+/**
+ * Forgets what a Player of this app shows as it closes, so that the page under it doesn't offer to
+ * control it. The changes stream then says that it's gone.
+ */
+export function forgetClosedPlayer(queryClient: QueryClient, screenId: string): void {
+  const {queryKey} = playbackSessionQuery;
+  const session = queryClient.getQueryData(queryKey);
+  if (session?.screen_id === screenId && session.player !== null) {
+    // An answer on its way may still have it
+    void queryClient.cancelQueries({queryKey});
+    const withoutPlayer: PlaybackSession = {...session, player: null};
+    queryClient.setQueryData(queryKey, withoutPlayer);
+  }
 }
 
 /** Reloads the User's Playback Session. */
@@ -76,19 +106,18 @@ export const playMediaFileMutation = mutationOptions({
 });
 
 /** The state of a Media File that a Player plays. */
-export type PlayedMediaFile =
+export type PlayedMediaFile = {
+  /** The Player's own ID, which it reports the position with */
+  screenId: string;
+} & (
   | {status: 'loading'}
   | {status: 'failed'; error: unknown}
-  | {
-      status: 'playing';
-      playback: Playback;
-      /** The Player's own ID, which it reports the position with */
-      screenId: string;
-    }
+  | {status: 'playing'; playback: Playback}
   /** The User is on a TV, which plays the Media File, or that this Player cast to */
   | {status: 'onTv'}
   /** The User played in another Player since, so this one stops */
-  | {status: 'playingElsewhere'};
+  | {status: 'playingElsewhere'}
+);
 
 /**
  * Plays the Media File in this Player, or on the TV the User is on, and returns what became of it.
@@ -129,18 +158,18 @@ export function usePlayMediaFile(mediaFileId: string): PlayedMediaFile {
   const {data: session} = useQuery(playbackSessionQuery);
 
   if (isAboutThisFile && play.isError) {
-    return {status: 'failed', error: play.error};
+    return {screenId, status: 'failed', error: play.error};
   }
   if (!hasPlayed) {
-    return {status: 'loading'};
+    return {screenId, status: 'loading'};
   }
   if (play.data.screen_id !== screenId || session?.tv) {
-    return {status: 'onTv'};
+    return {screenId, status: 'onTv'};
   }
   if (session?.screen_id !== screenId) {
-    return {status: 'playingElsewhere'};
+    return {screenId, status: 'playingElsewhere'};
   }
-  return {status: 'playing', playback: play.data.playback, screenId};
+  return {screenId, status: 'playing', playback: play.data.playback};
 }
 
 /**

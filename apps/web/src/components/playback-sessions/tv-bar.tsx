@@ -1,14 +1,14 @@
 import {Link, useMatchRoute} from '@tanstack/react-router';
 import {type Remote, useRemote} from '@watchclub/core/playback-sessions/remote';
-import {CastIcon} from 'lucide-react';
+import {CastIcon, MonitorIcon} from 'lucide-react';
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
 import {RemotePicture, SeekBar, TransportButtons} from '@/components/playback-sessions/tv-controls';
 
 /**
- * The bar docked at the bottom of every page while the User is on a TV, but the Remote, which it
- * opens.
+ * The bar docked at the bottom of every page while the Remote has a Screen to control, but the
+ * Remote, which it opens.
  */
 export function TvBar() {
   const matchRoute = useMatchRoute();
@@ -28,7 +28,7 @@ export function TvBar() {
 function NowPlayingBar({remote}: {remote: Remote}) {
   const {t} = useTranslation('core');
   const [draggedTo, setDraggedTo] = useState<number | null>(null);
-  const {tvName, isPaused, titles, positionSeconds, durationSeconds} = remote;
+  const {screenName, isOnTv, isPaused, titles, positionSeconds, durationSeconds} = remote;
   return (
     <section
       data-tv-bar=""
@@ -50,9 +50,13 @@ function NowPlayingBar({remote}: {remote: Remote}) {
           <span className="flex min-w-0 flex-col">
             <span className="truncate text-sm font-semibold">{titles.oneLine}</span>
             <span className="flex min-w-0 items-center gap-tight text-xs text-muted-foreground">
-              <CastIcon className="size-icon-sm shrink-0" />
+              {isOnTv ? (
+                <CastIcon className="size-icon-sm shrink-0" />
+              ) : (
+                <MonitorIcon className="size-icon-sm shrink-0" />
+              )}
               <span className="truncate">
-                {isPaused ? t($ => $.core.remote.pausedOnTv, {tv: tvName}) : tvName}
+                {isPaused ? t($ => $.core.remote.pausedOnScreen, {screen: screenName}) : screenName}
               </span>
             </span>
             <span className="sr-only">{t($ => $.core.remote.open)}</span>

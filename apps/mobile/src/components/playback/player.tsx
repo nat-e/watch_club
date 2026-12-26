@@ -35,20 +35,24 @@ import {useAnnouncement} from '@/components/text';
  */
 export function Player({
   mediaFileId,
+  startAt,
   onOpenMediaFile,
   onClose,
 }: {
   mediaFileId: string;
+  /** The second to start at, rather than where the User stopped */
+  startAt?: number;
   /** Opens another Media File in the Player, such as the next TV Show Episode's */
   onOpenMediaFile: (mediaFileId: string) => void;
   /** Leaves the Player, such as when nothing follows the video */
   onClose: () => void;
 }) {
   const {t} = useTranslation('core');
-  const playback = usePlayerPlayback(mediaFileId, {
-    openMediaFile: onOpenMediaFile,
-    close: onClose,
-  });
+  const playback = usePlayerPlayback(
+    mediaFileId,
+    {openMediaFile: onOpenMediaFile, close: onClose},
+    startAt,
+  );
 
   if (playback.status === 'ready') {
     return (

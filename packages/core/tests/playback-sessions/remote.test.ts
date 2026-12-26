@@ -7,7 +7,10 @@ import {
 } from '@watchclub/api';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {createI18n} from '../../src/l10n';
-import {playbackSessionQuery, tvPlaybackQuery} from '../../src/playback-sessions/playback-session';
+import {
+  playbackSessionQuery,
+  remotePlaybackQuery,
+} from '../../src/playback-sessions/playback-session';
 import {
   playingTitles,
   positionNow,
@@ -50,6 +53,7 @@ const PLAYING: ScreenPlayback = {
   quality: null,
 };
 const ON_TV: PlaybackSession = {screen_id: 'tv', tv: PLAYING, player: null};
+const IN_BROWSER: PlaybackSession = {screen_id: 'laptop', tv: null, player: PLAYING};
 // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
 
 describe('positionNow', () => {
@@ -66,14 +70,14 @@ describe('positionNow', () => {
 });
 
 describe('remoteCommandMutation', () => {
-  /** Moves the TV from 60 to 600 seconds, which the API answers with this. */
-  function seek(answerCommand: () => Promise<Response>) {
+  /** Moves the Screen from 60 to 600 seconds, which the API answers with this. */
+  function seek(answerCommand: () => Promise<Response>, playingOn = ON_TV) {
     vi.stubGlobal('fetch', async (request: Request) =>
-      request.method === 'GET' ? Response.json(ON_TV) : await answerCommand(),
+      request.method === 'GET' ? Response.json(playingOn) : await answerCommand(),
     );
     const queryClient = createQueryClient();
-    queryClient.setQueryData(playbackSessionQuery.queryKey, ON_TV, {updatedAt: 0});
-    const session = new QueryObserver(queryClient, tvPlaybackQuery);
+    queryClient.setQueryData(playbackSessionQuery.queryKey, playingOn, {updatedAt: 0});
+    const session = new QueryObserver(queryClient, remotePlaybackQuery);
     session.subscribe(() => undefined);
     const command = new MutationObserver(queryClient, remoteCommandMutation);
     // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
@@ -92,6 +96,14 @@ describe('remoteCommandMutation', () => {
     expect(readSession().dataUpdatedAt).toBeGreaterThan(0);
     await sent;
     expect(readSession().data?.position_seconds).toBe(600);
+  });
+
+  it('shows it for a Player in a browser too', async () => {
+    const accept = async () => new Response(null, {status: 204});
+    const {sent, readSession} = seek(accept, IN_BROWSER);
+
+    expect(readSession().data?.position_seconds).toBe(600);
+    await sent;
   });
 
   it('shows where the TV is again when the seek fails', async () => {

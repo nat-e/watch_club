@@ -12,10 +12,11 @@ import {
 } from '@watchclub/api';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {
+  forgetClosedPlayer,
   playbackSessionQuery,
   playMediaFileMutation,
   reloadPlaybackSession,
-  tvPlaybackQuery,
+  remotePlaybackQuery,
 } from '../../src/playback-sessions/playback-session';
 import {createQueryClient} from '../../src/query-client';
 
@@ -61,15 +62,15 @@ afterEach(() => {
   onlineManager.setOnline(true);
 });
 
-describe('tvPlaybackQuery', () => {
-  it('reads what the TV plays once, then only once it changed', async () => {
+describe('remotePlaybackQuery', () => {
+  it('reads what the Screen plays once, then only once it changed', async () => {
     let session: PlaybackSession = ON_TV;
     const fetch = vi.fn(async () => Response.json(session));
     vi.stubGlobal('fetch', fetch);
 
     /** Reads it as each Play button does, until the test ends. */
     const observe = () => {
-      const observer = new QueryObserver(queryClient, tvPlaybackQuery);
+      const observer = new QueryObserver(queryClient, remotePlaybackQuery);
       observer.subscribe(() => undefined);
       return observer;
     };
@@ -83,6 +84,46 @@ describe('tvPlaybackQuery', () => {
     await reloadPlaybackSession(queryClient);
 
     expect(observer.getCurrentResult().data).toBeNull();
+
+    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+    session = {...ON_ANOTHER_PLAYER, player: {...PLAYING_ON_TV, screen_name: 'Chrome on Mac'}};
+    await reloadPlaybackSession(queryClient);
+
+    expect(observer.getCurrentResult().data?.screen_name).toBe('Chrome on Mac');
+  });
+});
+
+describe('forgetClosedPlayer', () => {
+  const inThisBrowser = {...ON_THIS_PLAYER, player: PLAYING_ON_TV};
+
+  it('takes the Player that closes off the Remote, whatever an answer on its way says', async () => {
+    const reads: Answer[] = [];
+    vi.stubGlobal(
+      'fetch',
+      () =>
+        new Promise<Response>(resolve => {
+          reads.push(resolve);
+        }),
+    );
+    queryClient.setQueryData(playbackSessionQuery.queryKey, inThisBrowser);
+    new QueryObserver(queryClient, playbackSessionQuery).subscribe(() => undefined);
+    void reloadPlaybackSession(queryClient);
+    await vi.waitUntil(() => reads.length === 1);
+
+    forgetClosedPlayer(queryClient, 'this-player');
+    reads[0]?.(Response.json(inThisBrowser));
+    await vi.waitUntil(() => queryClient.isFetching() === 0);
+
+    expect(queryClient.getQueryData(playbackSessionQuery.queryKey)).toEqual(ON_THIS_PLAYER);
+  });
+
+  it('leaves the Player that took over on the Remote', () => {
+    const elsewhere = {...ON_ANOTHER_PLAYER, player: PLAYING_ON_TV};
+    queryClient.setQueryData(playbackSessionQuery.queryKey, elsewhere);
+
+    forgetClosedPlayer(queryClient, 'this-player');
+
+    expect(queryClient.getQueryData(playbackSessionQuery.queryKey)).toEqual(elsewhere);
   });
 });
 
