@@ -1,6 +1,6 @@
 # Playback
 
-Playback says which Media Files a Media can start with, what a Player or a TV plays before and after each one, and streams them in HLS: it makes their playlists from the tracks and Keyframes the [Library](library.md) saved, and ffmpeg makes their segments from the files while someone watches. ffmpeg also makes the Thumbnails that the seek bars show, ahead of playing. The [glossary](../glossary.md#playback) has its terms and rules, and [the Player](../playback/player.md) and [Streaming](../playback/streaming.md) describe both for Users and hosts.
+Playback says which Media Files a Media can start with, what a Player or a TV plays before and after each one, and streams them in HLS: it makes their playlists from the tracks and Keyframes the [Library](library.md) saved, and ffmpeg makes their segments from the files while someone watches. ffmpeg also makes the Thumbnails that the seek bars show, and helps find the Markers of each video, ahead of playing. The [glossary](../glossary.md#playback) has its terms and rules, and [the Player](../playback/player.md) and [Streaming](../playback/streaming.md) describe both for Users and hosts.
 
 ## Play a Movie
 
@@ -107,3 +107,35 @@ sequenceDiagram
 ```
 
 The Player and the Remote ask for a video's Thumbnails once, when it starts: `GET /api/media-files/{id}/thumbnails` gives the URLs of its sheets, which carry a stream token, or null until they're made.
+
+## Find the Markers of every video
+
+Every 5 minutes, another job looks for the Movies and TV Show Episodes whose Markers weren't searched, the season last added to first. It shares a queue with the one that makes Thumbnails, which runs one job at a time, so they never read the same disk at once.
+
+A search is saved with the size and time of its file, so a new video and a changed file are the same case: a video without a current search. It reads the names of the chapters and, for an Episode, makes fingerprints of the audio at its beginning and its end, which the data folder keeps. Once a season's videos are searched, the job compares their fingerprints: what two Episodes share is their Intro or their Credits, if its place and its length are right. The search also names the season it was compared in, so a new Episode, or a match to another season, compares that season again without reading the other files.
+
+A file that doesn't open waits for the next run. One that opens but can't be read counts as searched, until it changes.
+
+```mermaid
+sequenceDiagram
+  participant Server
+  participant Database
+  participant ffmpeg as ffprobe and ffmpeg
+  participant Data as Data folder
+
+  loop every 5 minutes, a job
+    Server->>Database: lists the videos of Movies and Episodes, with their searches
+    loop each video without a current search
+      Server->>ffmpeg: reads its chapters, and the audio of an Episode
+      Server->>Data: writes the fingerprints of the audio
+      Server->>Database: saves the search, and the Markers of the chapters
+    end
+    opt a season has a search that wasn't compared in it
+      Server->>Data: reads the fingerprints of its Episodes
+      Server->>Server: compares each Episode with those that follow
+      Server->>Database: saves the Markers they share, except where a chapter gave one
+    end
+  end
+```
+
+The Player gets the Markers of a video with the rest of what it plays, and offers to skip an Intro or a Recap.
