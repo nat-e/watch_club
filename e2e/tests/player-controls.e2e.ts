@@ -39,11 +39,7 @@ test("The phone's Player goes on from where the User drags the seek bar", async 
   await expect.poll(episode.watchedPercent, {timeout: 25_000}).toBeGreaterThan(65);
 });
 
-test('The Player skips the Intro of an Episode', async ({
-  signedIn: _,
-  button,
-  openContent,
-}) => {
+test('The Player skips the Intro of an Episode', async ({signedIn: _, button, openContent}) => {
   // A second into its Intro, which its chapters say lasts from 44 to 61 seconds of 240
   const episode = await stopInEpisode(TV_SHOW_TMDB_ID, /* episodeNumber= */ 8, /* seconds= */ 45);
   await openContent({title: 'BBS: The Documentary', contentType: 'TV show', year: 2005});

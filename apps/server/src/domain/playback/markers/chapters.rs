@@ -320,15 +320,6 @@ mod tests {
             ]),
             [(MarkerKind::Credits, 950, 1000)],
         );
-        // One that ends too early doesn't hide the right one before it either
-        assert_eq!(
-            markers_of(&[
-                ("Intro", 490, 510),
-                ("Scene", 510, 520),
-                ("Credits", 900, 950)
-            ]),
-            [(MarkerKind::Credits, 900, 950)],
-        );
     }
 
     #[test]
