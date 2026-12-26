@@ -11,7 +11,13 @@ import {type CastingPlayer, useCasting} from '@watchclub/core/playback-sessions/
 import {NOTHING_SHOWN, type ShownChoices} from '@watchclub/core/problem-reports/problem-reports';
 import {useEventListener} from 'expo';
 import {Redirect, router} from 'expo-router';
-import {useVideoPlayer, type VideoPlayer, type VideoPlayerStatus, VideoView} from 'expo-video';
+import {
+  type SubtitleTrack,
+  useVideoPlayer,
+  type VideoPlayer,
+  type VideoPlayerStatus,
+  VideoView,
+} from 'expo-video';
 import type {TFunction} from 'i18next';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -196,17 +202,35 @@ function Stream({
     startWhenReady(status);
   });
 
-  // The video can be ready before the Player listens to it
-  useEffect(() => {
+  // Android's player starts on the stream's default Audio Track but not on its default subtitles,
+  // so the Player picks them itself
+  const pickDefaultSubtitles = useEffectEvent((subtitleTracks: SubtitleTrack[]) => {
+    pickedSubtitlesForReload.current = reloadCount;
+    player.subtitleTrack = subtitleTracks.find(track => track.isDefault) ?? null;
+  });
+
+  // The video can load, and be ready, before the Player listens to it. The iPhone's player can be
+  // ready before it knows the subtitles: the event below then comes later
+  const catchUpWithPlayer = useEffectEvent(() => {
+    const subtitleTracks = player.availableSubtitleTracks;
+    const knowsSubtitles = subtitleTracks.length > 0 || stream.textTracks.length === 0;
+    if (player.status === 'readyToPlay' && knowsSubtitles) {
+      pickDefaultSubtitles(subtitleTracks);
+    }
     startWhenReady(player.status);
+  });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each player, not each render
+  useEffect(() => {
+    catchUpWithPlayer();
   }, [player]);
 
-  // Android's player starts on the stream's default Audio Track but not on its default subtitles,
-  // so the Player picks them itself. The event comes once per load, even for a video without
-  // subtitles: what the User picks then stays, while a reload starts on the default again
-  useEventListener(player, 'sourceLoad', ({availableSubtitleTracks}) => {
-    pickedSubtitlesForReload.current = reloadCount;
-    player.subtitleTrack = availableSubtitleTracks.find(track => track.isDefault) ?? null;
+  // The event comes once per load, even for a video without subtitles: what the User picks then
+  // stays, while a reload starts on the default again. The iPhone's player also sends it for a load
+  // that failed, without a duration, once its reload has started
+  useEventListener(player, 'sourceLoad', ({availableSubtitleTracks, duration}) => {
+    if (duration > 0) {
+      pickDefaultSubtitles(availableSubtitleTracks);
+    }
   });
 
   useEventListener(player, 'timeUpdate', ({currentTime}) => {
