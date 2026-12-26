@@ -74,15 +74,26 @@ function SubmitButton({children}: {children: string}) {
  */
 function FormEditScreen({
   saveLabel,
+  requiresChange = false,
   children,
 }: {
   /** The label of the button that submits, when it does more than save, such as Recommend */
   saveLabel?: string;
+  /**
+   * Whether the button is also disabled while the form's values are its default ones, for a form
+   * that edits something that exists
+   */
+  requiresChange?: boolean;
   /** Returns the `FieldGroup.Section`s that edit the form, given whether it's submitting */
   children: (isSubmitting: boolean) => ReactNode;
 }) {
   const form = useFormContext();
   const isSubmitting = useSelector(form.atom, state => state.isSubmitting);
+  // Read only when required, as it compares every value deeply
+  const lacksRequiredChange = useSelector(
+    form.atom,
+    state => requiresChange && state.isDefaultValue,
+  );
   return (
     <EditScreen
       saveLabel={saveLabel}
@@ -93,7 +104,7 @@ function FormEditScreen({
           throw new Error("the form wasn't submitted");
         }
       }}
-      isSaving={isSubmitting}
+      canSave={!isSubmitting && !lacksRequiredChange}
     >
       {children(isSubmitting)}
     </EditScreen>

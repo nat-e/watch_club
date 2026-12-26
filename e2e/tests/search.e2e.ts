@@ -3,7 +3,6 @@ import {test} from '../fixtures.ts';
 
 test('searching finds a Movie, in the Library or not, and opens its page', async ({
   signedIn: _,
-  device,
   openSection,
   platform,
   screen,
@@ -31,10 +30,6 @@ test('searching finds a Movie, in the Library or not, and opens its page', async
   const notInLibrary = screen.getByRole(resultRole, /^Nosferatu,? Movie\W+1922/);
   await expect(notInLibrary).toBeVisible();
   await screen.getByRole(platform === 'web' ? 'button' : 'checkbox', 'On WatchClub').tap();
-  if (platform === 'ios') {
-    // The keyboard covers the message, in the middle of the screen
-    await device.dismissKeyboard();
-  }
   await expect(screen.getByText(/^We didn't find anything for/)).toBeVisible();
   await expect(notInLibrary).not.toBeVisible();
 

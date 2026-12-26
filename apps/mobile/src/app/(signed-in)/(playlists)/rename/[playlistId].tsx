@@ -27,7 +27,7 @@ function RenameForm({playlist}: {playlist: Playlist}) {
     <form.AppForm>
       <form.Field name="name">
         {field => (
-          <form.EditScreen>
+          <form.EditScreen requiresChange>
             {isSubmitting => (
               <FieldGroup.Section>
                 <TextInput
