@@ -25,13 +25,7 @@ export const Route = createFileRoute('/_shell/browse')({
   // Links may leave out any of it
   validateSearch: (search: Partial<BrowseQuery> & SearchSchemaInput): BrowseQuery =>
     parseBrowseQuery(search),
-  search: {
-    middlewares: [
-      stripSearchParams(DEFAULT_BROWSE_QUERY),
-      // The router keeps the parameters it doesn't know, such as the `pages` of older links
-      ({search, next}) => parseBrowseQuery({...next(search)}),
-    ],
-  },
+  search: {middlewares: [stripSearchParams(DEFAULT_BROWSE_QUERY)]},
   loaderDeps: ({search}) => search,
   // The pages in the cache as they are, which Browse then reloads, or the first one. The choices of
   // its filters too, which tell whether it offers More, though Browse shows without them
