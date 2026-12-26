@@ -201,7 +201,7 @@ describe('watchersOfContent', () => {
 
   /** Returns how to word the section in the language. */
   function words(language: 'en-US' | 'fr-FR') {
-    const i18n = createI18n(language, 'test', {'en-US': {}, 'fr-FR': {}});
+    const i18n = createI18n(language);
     return {t: i18n.getFixedT(language, 'core'), language, now};
   }
 

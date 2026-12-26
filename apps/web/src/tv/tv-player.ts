@@ -19,7 +19,11 @@ const START_TOLERANCE_SECONDS = 1;
  * The word for a Part without a name, before its number. The TV only needs this one, so its code
  * leaves out the translations of the apps
  */
-const PART_BY_LOCALE: Record<Locale, string> = {'en-US': 'Part', 'fr-FR': 'Partie'};
+const PART_BY_LOCALE: Record<Locale, string> = {
+  'en-US': 'Part',
+  'fr-FR': 'Partie',
+  'pl-PL': 'Część',
+};
 
 /** The TV's player, until `dispose`. */
 export interface TvPlayer {

@@ -325,6 +325,7 @@ mod tests {
         assert_eq!(language(None, "French").as_deref(), Some("fr"));
         assert_eq!(language(None, "Français").as_deref(), Some("fr"));
         assert_eq!(language(None, "Deutsch").as_deref(), Some("de"));
+        assert_eq!(language(None, "Polski").as_deref(), Some("pl"));
         assert_eq!(language(Some("und"), "Spanish").as_deref(), Some("es"));
         assert_eq!(language(None, "Greek").as_deref(), Some("el"));
         assert_eq!(language(None, "Norwegian Bokmål").as_deref(), Some("nb"));

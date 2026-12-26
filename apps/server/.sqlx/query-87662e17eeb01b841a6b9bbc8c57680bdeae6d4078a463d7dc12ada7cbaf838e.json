@@ -269,7 +269,8 @@
             "kind": {
               "Enum": [
                 "en-US",
-                "fr-FR"
+                "fr-FR",
+                "pl-PL"
               ]
             }
           }

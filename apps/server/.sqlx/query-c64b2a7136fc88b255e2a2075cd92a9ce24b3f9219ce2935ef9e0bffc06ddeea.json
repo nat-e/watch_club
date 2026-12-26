@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        INSERT INTO text_tracks (\n            media_file_id, subtitle_file_id, stream_index, codec, language, is_default, is_forced,\n            is_sdh\n        )\n        VALUES ($1, $2, 0, 'subrip', 'en', false, false, false)\n        RETURNING id\n        ",
+  "query": "\n        INSERT INTO text_tracks (\n            media_file_id, subtitle_file_id, stream_index, codec, language, is_default, is_forced,\n            is_sdh\n        )\n        VALUES ($1, $2, 0, 'subrip', $3, false, false, false)\n        RETURNING id\n        ",
   "describe": {
     "columns": [
       {
@@ -18,12 +18,13 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Uuid"
+        "Uuid",
+        "Text"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "c44506e93b6f80edc15a0fc905acfcb632d03abbc4b1f2f2a3d85d91fdb4b95f"
+  "hash": "c64b2a7136fc88b255e2a2075cd92a9ce24b3f9219ce2935ef9e0bffc06ddeea"
 }

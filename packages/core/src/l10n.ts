@@ -8,6 +8,7 @@ import {createInstance, type i18n, type ResourceLanguage, type TFunction} from '
 import {useTranslation} from 'react-i18next';
 import enUs from './l10n/en-us';
 import frFr from './l10n/fr-fr';
+import plPl from './l10n/pl-pl';
 
 declare module 'i18next' {
   interface CustomTypeOptions {
@@ -23,7 +24,7 @@ declare module 'i18next' {
 /** The messages of a namespace in each Locale. */
 export type Messages = Record<Locale, Record<string, unknown>>;
 
-const SHARED_MESSAGES: Messages = {'en-US': enUs, 'fr-FR': frFr};
+const SHARED_MESSAGES: Messages = {'en-US': enUs, 'fr-FR': frFr, 'pl-PL': plPl};
 
 /** The Locale every translation is checked against, and the one users get by default. */
 const SOURCE_LOCALE: Locale = 'en-US';
@@ -49,23 +50,33 @@ export function negotiateLocale(languages: readonly string[]): Locale {
   return SOURCE_LOCALE;
 }
 
+/** Returns i18next translating the shared messages into the Locale. */
+export function createI18n(locale: Locale): i18n;
 /**
  * Returns i18next translating an app into the Locale, from the shared messages and the app's own
  * namespace.
  */
-export function createI18n(locale: Locale, namespace: string, messages: Messages): i18n {
+export function createI18n(locale: Locale, namespace: string, messages: Messages): i18n;
+export function createI18n(locale: Locale, namespace?: string, messages?: Messages): i18n {
+  const messagesByNamespace = new Map<string, Messages>([['core', SHARED_MESSAGES]]);
+  if (namespace !== undefined && messages !== undefined) {
+    messagesByNamespace.set(namespace, messages);
+  }
+
   const instance = createInstance();
   instance.init({
     lng: locale,
     fallbackLng: SOURCE_LOCALE,
     resources: Object.fromEntries(
       LOCALES.map(each => {
-        const namespaces: ResourceLanguage = {core: SHARED_MESSAGES[each]};
-        namespaces[namespace] = messages[each];
-        return [each, namespaces];
+        const resources: ResourceLanguage = {};
+        for (const [name, translations] of messagesByNamespace) {
+          resources[name] = translations[each];
+        }
+        return [each, resources];
       }),
     ),
-    ns: ['core', namespace],
+    ns: [...messagesByNamespace.keys()],
     enableSelector: 'strict',
     // React escapes the text it shows
     interpolation: {escapeValue: false},
@@ -177,5 +188,9 @@ function flagEmoji(country: string): string {
 /** Returns the name of each Locale in the app's language, for Users to pick theirs. */
 export function useLocaleNames(): Record<Locale, string> {
   const {t} = useTranslation('core');
-  return {'en-US': t($ => $.core.settings.englishUs), 'fr-FR': t($ => $.core.settings.french)};
+  return {
+    'en-US': t($ => $.core.settings.englishUs),
+    'fr-FR': t($ => $.core.settings.french),
+    'pl-PL': t($ => $.core.settings.polish),
+  };
 }

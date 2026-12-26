@@ -12057,7 +12057,8 @@
         "enum": [
           "original",
           "en",
-          "fr"
+          "fr",
+          "pl"
         ]
       },
       "AudioTrack": {
@@ -16184,7 +16185,8 @@
         "description": "A language and country preference.",
         "enum": [
           "en-US",
-          "fr-FR"
+          "fr-FR",
+          "pl-PL"
         ]
       },
       "LoginRequestError": {
@@ -19703,7 +19705,8 @@
         "description": "A language a User can choose for audio and subtitles, as its ISO 639-1 code.",
         "enum": [
           "en",
-          "fr"
+          "fr",
+          "pl"
         ]
       },
       "TvMessage": {

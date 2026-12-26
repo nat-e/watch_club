@@ -47,7 +47,7 @@ A language and country preference.
 A **User**’s personal choices that shape their WatchClub experience.
 
 **Track Language**:
-A language a **User** can choose for audio and subtitles: English or French.
+A language a **User** can choose for audio and subtitles: English, French or Polish.
 
 **Preferred Audio Language**:
 The language a **User** wants to hear: the original language of the **Content**, or a **Track Language**.

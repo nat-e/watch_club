@@ -33,6 +33,7 @@ impl UserPreferences {
         let language = match locale {
             Locale::EnUs => TrackLanguage::En,
             Locale::FrFr => TrackLanguage::Fr,
+            Locale::PlPl => TrackLanguage::Pl,
         };
         Self {
             locale,
@@ -54,17 +55,21 @@ pub enum Locale {
     #[serde(rename = "fr-FR")]
     #[sqlx(rename = "fr-FR")]
     FrFr,
+    #[serde(rename = "pl-PL")]
+    #[sqlx(rename = "pl-PL")]
+    PlPl,
 }
 
 impl Locale {
     /// Every Locale
-    pub const ALL: [Self; 2] = [Self::EnUs, Self::FrFr];
+    pub const ALL: [Self; 3] = [Self::EnUs, Self::FrFr, Self::PlPl];
 
     /// Returns its BCP 47 language tag, such as `en-US`.
     pub const fn language_tag(self) -> &'static str {
         match self {
             Self::EnUs => "en-US",
             Self::FrFr => "fr-FR",
+            Self::PlPl => "pl-PL",
         }
     }
 
@@ -73,6 +78,7 @@ impl Locale {
         match self {
             Self::EnUs => "en",
             Self::FrFr => "fr",
+            Self::PlPl => "pl",
         }
     }
 
@@ -81,6 +87,7 @@ impl Locale {
         match self {
             Self::EnUs => "US",
             Self::FrFr => "FR",
+            Self::PlPl => "PL",
         }
     }
 }
@@ -94,17 +101,19 @@ impl Locale {
 pub enum TrackLanguage {
     En,
     Fr,
+    Pl,
 }
 
 impl TrackLanguage {
     /// Every language a User can choose
-    pub const ALL: [Self; 2] = [Self::En, Self::Fr];
+    pub const ALL: [Self; 3] = [Self::En, Self::Fr, Self::Pl];
 
     /// Returns its ISO 639-1 code, such as `en`.
     pub const fn code(self) -> &'static str {
         match self {
             Self::En => "en",
             Self::Fr => "fr",
+            Self::Pl => "pl",
         }
     }
 }
@@ -117,6 +126,7 @@ pub enum AudioLanguage {
     Original,
     En,
     Fr,
+    Pl,
 }
 
 impl AudioLanguage {
@@ -126,6 +136,7 @@ impl AudioLanguage {
             Self::Original => None,
             Self::En => Some(TrackLanguage::En),
             Self::Fr => Some(TrackLanguage::Fr),
+            Self::Pl => Some(TrackLanguage::Pl),
         }
     }
 }

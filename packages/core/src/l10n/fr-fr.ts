@@ -400,7 +400,9 @@ export default {
     tvShowCount_one: '{{count}} série',
     tvShowCount_many: '{{count}} séries',
     tvShowCount_other: '{{count}} séries',
-    willLoseIt: 'Elle disparaîtra aussi pour {{names}}.',
+    willLoseIt_one: 'Elle disparaîtra aussi pour {{names}}.',
+    willLoseIt_many: 'Elle disparaîtra aussi pour {{names}}.',
+    willLoseIt_other: 'Elle disparaîtra aussi pour {{names}}.',
     yourPlaylists: 'Tes playlists',
   },
   problemCategories: {
@@ -538,6 +540,7 @@ export default {
       "Quand l'audio est dans l'une de ces langues, seuls les sous-titres forcés s'affichent, pour les panneaux ou les répliques dans une autre langue.",
     originalLanguage: 'Langue originale',
     passwordUpdated: 'Ton mot de passe a été mis à jour',
+    polish: 'Polonais',
     preferences: 'Préférences',
     preferencesDescription: 'Choisis la langue utilisée dans {{name}}.',
     preferSdh: 'Préférer les sous-titres pour sourds et malentendants (SME)',
@@ -565,6 +568,7 @@ export default {
   trackLanguages: {
     en: 'Anglais',
     fr: 'Français',
+    pl: 'Polonais',
   },
   user: {
     instanceAdministrator: "Administrateur de l'instance",

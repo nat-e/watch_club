@@ -155,6 +155,7 @@ async fn save_subtitle_file_track(
     db: &watch_club::db::Pool,
     media_file_id: MediaFileId,
     path: &str,
+    language: &str,
 ) -> String {
     let subtitle_file_id = sqlx::query_scalar!(
         r#"
@@ -175,11 +176,12 @@ async fn save_subtitle_file_track(
             media_file_id, subtitle_file_id, stream_index, codec, language, is_default, is_forced,
             is_sdh
         )
-        VALUES ($1, $2, 0, 'subrip', 'en', false, false, false)
+        VALUES ($1, $2, 0, 'subrip', $3, false, false, false)
         RETURNING id
         "#,
         media_file_id as MediaFileId,
         subtitle_file_id,
+        language,
     )
     .fetch_one(db)
     .await
@@ -545,7 +547,7 @@ async fn streams_a_text_track_of_a_subtitle_file(db: PgPool) {
     let media_file_id = save_video(&db, video, 30).await;
     let subtitles = "1\n00:00:00,000 --> 00:00:02,000\nFrom the Subtitle File\n";
     let subtitle_file = write_subtitle_file(video, "beside", subtitles.as_bytes());
-    let track = save_subtitle_file_track(&db, media_file_id, &subtitle_file).await;
+    let track = save_subtitle_file_track(&db, media_file_id, &subtitle_file, "en").await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     let stream_url = stream_url(&mut browser, media_file_id).await;
@@ -569,7 +571,7 @@ async fn streams_a_subtitle_file_that_is_not_utf_8(db: PgPool) {
     // A French SRT in Windows-1252, as OpenSubtitles and Bazarr hand them out
     let cues = b"1\n00:00:00,000 --> 00:00:02,000\nVoil\xe0 l'\xe9t\xe9\n";
     let subtitle_file = write_subtitle_file(video, "latin1", cues);
-    let track = save_subtitle_file_track(&db, media_file_id, &subtitle_file).await;
+    let track = save_subtitle_file_track(&db, media_file_id, &subtitle_file, "fr").await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     let stream_url = stream_url(&mut browser, media_file_id).await;
@@ -585,6 +587,30 @@ async fn streams_a_subtitle_file_that_is_not_utf_8(db: PgPool) {
 }
 
 #[database_test]
+async fn streams_a_polish_subtitle_file_that_is_not_utf_8(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    let video = videos::with_subtitles();
+    let media_file_id = save_video(&db, video, 30).await;
+    // "Zażółć gęślą jaźń", which has every Polish letter but one, in Windows-1250
+    let cues = b"1\n00:00:00,000 --> 00:00:02,000\nZa\xbf\xf3\xb3\xe6 g\xea\x9cl\xb9 ja\x9f\xf1\n";
+    let subtitle_file = write_subtitle_file(video, "windows-1250", cues);
+    let track = save_subtitle_file_track(&db, media_file_id, &subtitle_file, "pl").await;
+    let mut browser = Client::new(&db).await;
+    browser.sign_in(&user).await;
+    let stream_url = stream_url(&mut browser, media_file_id).await;
+    let (stream, token) = stream_url.rsplit_once("/main.m3u8?token=").unwrap();
+
+    let segment = browser
+        .get(&format!("{stream}/subtitles/{track}/0.vtt?token={token}"))
+        .await;
+
+    assert_eq!(segment.status, StatusCode::OK, "{segment:?}");
+    let webvtt = segment.body.as_str().unwrap();
+    assert!(webvtt.contains("Zażółć gęślą jaźń"), "{webvtt}");
+}
+
+#[database_test]
 async fn cuts_a_text_track_into_two_minute_segments(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
@@ -595,7 +621,7 @@ async fn cuts_a_text_track_into_two_minute_segments(db: PgPool) {
     let cues = "1\n00:00:01,000 --> 00:00:03,000\nFirst line\n\n\
                 2\n00:04:01,000 --> 00:04:03,000\nLate line\n";
     let subtitle_file = write_subtitle_file(video, "spread", cues.as_bytes());
-    let track = save_subtitle_file_track(&db, media_file_id, &subtitle_file).await;
+    let track = save_subtitle_file_track(&db, media_file_id, &subtitle_file, "en").await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     let stream_url = stream_url(&mut browser, media_file_id).await;

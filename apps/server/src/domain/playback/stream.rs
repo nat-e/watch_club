@@ -77,7 +77,9 @@ impl PlayingStream {
                 (
                     text.path.clone(),
                     text.track.stream_index,
-                    RunOutput::Subtitles,
+                    RunOutput::Subtitles {
+                        language: text.track.language.clone(),
+                    },
                     Segments::of_subtitles(&video_segments),
                 )
             }

@@ -6,7 +6,7 @@
 import {defineConfig, recommendedAcceptedAttributes} from 'i18next-cli';
 
 export default defineConfig({
-  locales: ['en-US', 'fr-FR'],
+  locales: ['en-US', 'fr-FR', 'pl-PL'],
   extract: {
     input: ['apps/{web,mobile}/src/**/*.{ts,tsx}', 'packages/core/src/**/*.{ts,tsx}'],
     ignore: ['**/l10n/*.ts', '**/*.gen.ts', '**/*.d.ts'],

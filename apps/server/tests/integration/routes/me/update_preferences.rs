@@ -33,6 +33,27 @@ async fn saves_the_users_preferences(db: PgPool) {
 }
 
 #[database_test]
+async fn saves_polish_in_each_preference(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    let mut browser = Client::new(&db).await;
+    browser.sign_in(&user).await;
+    let polish = json!({
+        "locale": "pl-PL",
+        "audio_language": "pl",
+        "subtitle_language": "pl",
+        "languages_without_subtitles": ["pl"],
+        "prefers_sdh": false,
+    });
+
+    let response = browser.put("/api/me/preferences", polish.clone()).await;
+
+    assert_eq!(response.status, StatusCode::OK, "{response:?}");
+    assert_eq!(response.body["preferences"], polish);
+    assert_eq!(browser.get("/api/me").await.body["preferences"], polish);
+}
+
+#[database_test]
 async fn refuses_a_language_watchclub_does_not_have(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;

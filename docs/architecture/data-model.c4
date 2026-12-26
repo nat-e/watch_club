@@ -15,16 +15,16 @@ model {
       password_hash = column 'password_hash' {
         metadata { type 'text' doc 'Argon2id, with its settings and salt' }
       }
-      locale = column 'locale' { metadata { type 'locale' doc 'en-US or fr-FR' } }
+      locale = column 'locale' { metadata { type 'locale' doc 'en-US, fr-FR or pl-PL' } }
       is_instance_administrator = column 'is_instance_administrator' {
         metadata { type 'boolean' doc 'true for one User only' }
       }
-      audio_language = column 'audio_language' { metadata { type 'text' doc 'original, en or fr' } }
+      audio_language = column 'audio_language' { metadata { type 'text' doc 'original, en, fr or pl' } }
       subtitle_language = column 'subtitle_language' {
-        metadata { type 'text' doc 'en or fr, none when null' }
+        metadata { type 'text' doc 'en, fr or pl, none when null' }
       }
       languages_without_subtitles = column 'languages_without_subtitles' {
-        metadata { type 'text[]' doc 'en, fr' }
+        metadata { type 'text[]' doc 'en, fr, pl' }
       }
       prefers_sdh = column 'prefers_sdh' { metadata { type 'boolean' } }
     }

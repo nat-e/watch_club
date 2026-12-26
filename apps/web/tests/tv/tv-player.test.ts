@@ -1,4 +1,4 @@
-import type {TvPlayback, TvReport} from '@watchclub/api';
+import type {Locale, TvPlayback, TvReport} from '@watchclub/api';
 import type {PlayerManager} from 'chromecast-caf-receiver/cast.framework';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createTvPlayer, type TvPlayer} from '@/tv/tv-player';
@@ -148,12 +148,12 @@ afterEach(() => {
 });
 
 /** Has the server say to play this. */
-function say(changes: Partial<TvPlayback> = {}) {
+function say(changes: Partial<TvPlayback> = {}, locale: Locale = 'fr-FR') {
   player.follow({
     kind: 'state',
     // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
     stream_url: '/api/media-files/file/stream/main.m3u8?token=t&for_tv=true',
-    locale: 'fr-FR',
+    locale,
     playback: {...PLAYBACK, ...changes},
   });
 }
@@ -189,6 +189,12 @@ describe('createTvPlayer', () => {
       'https://watchclub.example.com/api/media-files/file/stream/main.m3u8?token=t&for_tv=true',
     );
     expect(media.metadata).toMatchObject({title: 'Corner Booth', subtitle: 'S06E15 · Partie 2'});
+  });
+
+  it('names a Part in Polish', () => {
+    say({}, 'pl-PL');
+
+    expect(lastLoad().request.media.metadata.subtitle).toBe('S06E15 · Część 2');
   });
 
   it('names a Part in English too, and by its own name', () => {

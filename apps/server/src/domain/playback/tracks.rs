@@ -496,7 +496,7 @@ fn reads(track: &TextTrack, language: &str) -> bool {
 
 /// Returns whether the two language tags are the same language, whatever their regions, such as
 /// `fr-CA` and `fr`.
-fn same_language(tag: &str, other: &str) -> bool {
+pub(super) fn same_language(tag: &str, other: &str) -> bool {
     match (language_of(tag), language_of(other)) {
         (Some(language), Some(other_language)) => language == other_language,
         // A tag ICU reads as no language, which a file's wrong metadata gives, is in none
@@ -530,6 +530,7 @@ const fn forced_name(locale: Locale) -> &'static str {
     match locale {
         Locale::EnUs => "forced",
         Locale::FrFr => "forcés",
+        Locale::PlPl => "wymuszone",
     }
 }
 
@@ -539,6 +540,7 @@ const fn sdh_name(locale: Locale) -> &'static str {
     match locale {
         Locale::EnUs => "SDH",
         Locale::FrFr => "SME",
+        Locale::PlPl => "dla niesłyszących",
     }
 }
 
@@ -558,8 +560,8 @@ fn audio_track_name(track: &AudioTrack, locale: Locale, original_language: Optio
 /// Returns the name of the language in the Locale, such as "Portuguese (Brazil)" or "Portugais
 /// (Brésil)", and CLDR's name for an unknown language when a track has none.
 ///
-/// It starts with a capital, as the Phoenix app's names do: French names a language in lower case,
-/// where the Player shows it as a label of its own.
+/// It starts with a capital, as the Phoenix app's names do: French and Polish name a language in
+/// lower case, where the Player shows it as a label of its own.
 fn language_name(language: Option<&str>, locale: Locale) -> String {
     let language_id: LanguageIdentifier = language
         .and_then(|language| language.parse().ok())
@@ -829,6 +831,7 @@ mod tests {
         assert_eq!(name(&french.track, Locale::EnUs), "Canadian French");
         // French names a language in lower case, where the Player shows it as a label of its own
         assert_eq!(name(&french.track, Locale::FrFr), "Français canadien");
+        assert_eq!(name(&french.track, Locale::PlPl), "Francuski kanadyjski");
 
         french.track.title = Some("VFQ".to_owned());
         assert_eq!(name(&french.track, Locale::EnUs), "Canadian French (VFQ)");
@@ -991,6 +994,31 @@ mod tests {
         assert_eq!(
             subtitle_names(&film, &french),
             ["Anglais", "Fran\u{e7}ais (forc\u{e9}s)"],
+        );
+    }
+
+    #[test]
+    fn offers_polish_and_names_the_kinds_of_tracks_in_polish() {
+        let film = video(
+            vec![forced(1, "en"), sdh(2, "en"), text_track(3, "pl")],
+            "en",
+        );
+        let polish = UserPreferences {
+            locale: Locale::PlPl,
+            ..subtitle_preferences(None, &[])
+        };
+
+        assert_eq!(
+            subtitle_names(&film, &polish),
+            [
+                "Angielski (dla niesłyszących)",
+                "Angielski (wymuszone)",
+                "Polski"
+            ],
+        );
+        assert_eq!(
+            subtitle_names(&film, &subtitle_preferences(None, &[])),
+            ["English (SDH)", "English (forced)", "Polish"],
         );
     }
 

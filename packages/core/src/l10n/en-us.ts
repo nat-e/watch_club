@@ -383,7 +383,8 @@ export default {
     toWatch: 'To Watch',
     tvShowCount_one: '{{count}} TV show',
     tvShowCount_other: '{{count}} TV shows',
-    willLoseIt: '{{names}} will lose it too.',
+    willLoseIt_one: '{{names}} will lose it too.',
+    willLoseIt_other: '{{names}} will lose it too.',
     yourPlaylists: 'Your playlists',
   },
   problemCategories: {
@@ -518,6 +519,7 @@ export default {
       'When the audio is in one of these languages, only forced subtitles show, for signs or lines in another language.',
     originalLanguage: 'Original language',
     passwordUpdated: 'Your password has been updated',
+    polish: 'Polish',
     preferences: 'Preferences',
     preferencesDescription: 'Choose the language used across {{name}}.',
     preferSdh: 'Prefer subtitles for the deaf and hard of hearing (SDH)',
@@ -545,6 +547,7 @@ export default {
   trackLanguages: {
     en: 'English',
     fr: 'French',
+    pl: 'Polish',
   },
   user: {
     instanceAdministrator: 'Instance administrator',

@@ -18,6 +18,8 @@ describe('negotiateLocale', () => {
     expect(negotiateLocale(['fr-CA', 'en-US'])).toBe('fr-FR');
     expect(negotiateLocale(['en-GB'])).toBe('en-US');
     expect(negotiateLocale(['fr'])).toBe('fr-FR');
+    expect(negotiateLocale(['pl'])).toBe('pl-PL');
+    expect(negotiateLocale(['pl-PL'])).toBe('pl-PL');
   });
 
   it('falls back to English for other languages', () => {
@@ -30,6 +32,7 @@ describe('createI18n', () => {
   const i18n = createI18n('fr-FR', 'test', {
     'en-US': {greeting: 'Hello {{name}}', farewell: 'Goodbye'},
     'fr-FR': {greeting: 'Bonjour {{name}}'},
+    'pl-PL': {},
   });
 
   it("translates the shared messages and the app's own", () => {
@@ -39,6 +42,16 @@ describe('createI18n', () => {
 
   it('falls back to English', () => {
     expect(i18n.t($ => $.test.farewell)).toBe('Goodbye');
+  });
+
+  it('picks the plural form Polish uses for each count', () => {
+    const polish = createI18n('pl-PL');
+
+    const seasons = [1, 2, 5, 12, 22].map(count =>
+      polish.t($ => $.core.contents.seasonCount, {count}),
+    );
+
+    expect(seasons).toEqual(['1 sezon', '2 sezony', '5 sezonów', '12 sezonów', '22 sezony']);
   });
 });
 
