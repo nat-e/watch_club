@@ -7,7 +7,8 @@ import {
 import type {ShownChoices} from '@watchclub/core/problem-reports/problem-reports';
 import {cn} from 'cn';
 import * as icons from 'lucide-react';
-import type {ReactNode} from 'react';
+import {type ReactNode, useState} from 'react';
+import {createPortal} from 'react-dom';
 import {useTranslation} from 'react-i18next';
 
 /** Shared style for icon buttons in the Player's controls overlay. */
@@ -222,10 +223,53 @@ function usePlayerMenus(renditionUrlsById: ReadonlyMap<string, string>): {
   };
 }
 
+/**
+ * A menu that a button of the top bar opens, from its `Menu.Trigger` and its `Menu.Popup`. A click
+ * outside only closes it: Video.js would let it act on what's under it too, such as pause the video.
+ */
+function TopBarMenu({children}: {children: ReactNode}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const container = videojs.useContainer();
+
+  return (
+    <videojs.Menu.Root
+      side="bottom"
+      align="end"
+      boundary="container"
+      open={isOpen}
+      onOpenChange={setIsOpen}
+      closeOnOutsideClick={false}
+    >
+      {children}
+      {isOpen &&
+        container !== null &&
+        createPortal(
+          // Over the controls and the prompts, and under the menu, which is in the browser's top layer
+          // biome-ignore lint/a11y/noStaticElementInteractions: Escape closes the menu from the keyboard
+          <div
+            role="presentation"
+            // Keeps the click from the Player's gestures, as for its other controls
+            data-interactive=""
+            className="absolute inset-0 z-50"
+            // Keeps the focus in the menu: losing it would close the menu before the click, which
+            // would then reach what's under
+            onMouseDown={event => {
+              event.preventDefault();
+            }}
+            onClick={() => {
+              setIsOpen(false);
+            }}
+          />,
+          container,
+        )}
+    </videojs.Menu.Root>
+  );
+}
+
 /** One standalone top-bar menu on wide screens (Quality, Audio, or Subtitles). */
 function StandaloneMenu({menu}: {menu: PlayerMenu}) {
   return (
-    <videojs.Menu.Root side="bottom" align="end" boundary="container">
+    <TopBarMenu>
       <videojs.Menu.Trigger
         disabled={menu.disabled}
         className={cn(PLAYER_ICON_BUTTON_CLASS, '@max-xl/player:hidden')}
@@ -241,7 +285,7 @@ function StandaloneMenu({menu}: {menu: PlayerMenu}) {
           <MenuRadioOptions menu={menu} />
         </videojs.Menu.Content>
       </videojs.Menu.Popup>
-    </videojs.Menu.Root>
+    </TopBarMenu>
   );
 }
 
@@ -257,7 +301,7 @@ function SettingsMenu({
   const settingsLabel = t($ => $.core.player.settings);
 
   return (
-    <videojs.Menu.Root side="bottom" align="end" boundary="container">
+    <TopBarMenu>
       <videojs.Menu.Trigger
         className={cn(PLAYER_ICON_BUTTON_CLASS, '@xl/player:hidden')}
         aria-label={settingsLabel}
@@ -271,7 +315,8 @@ function SettingsMenu({
           <p className={MENU_TITLE_CLASS}>{settingsLabel}</p>
 
           {menus.map(menu => (
-            <videojs.Menu.Root key={menu.key}>
+            // Closes with the whole menu
+            <videojs.Menu.Root key={menu.key} closeOnOutsideClick={false}>
               <videojs.Menu.Trigger disabled={menu.disabled} className={MENU_ITEM_CLASS}>
                 {menu.icon}
                 <span className="flex-1 whitespace-nowrap">{menu.label}</span>
@@ -295,7 +340,7 @@ function SettingsMenu({
           </videojs.Menu.Item>
         </videojs.Menu.Content>
       </videojs.Menu.Popup>
-    </videojs.Menu.Root>
+    </TopBarMenu>
   );
 }
 
