@@ -73,7 +73,7 @@ pub struct BrowseQuery {
     pub sort: LibrarySort,
 }
 
-/// A Content in the Library, as Browse's poster shows it, with its texts in one Locale.
+/// A Content in the Library, as its poster shows it in Browse and on Home, with its texts in one Locale.
 #[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
 pub struct LibraryContent {
     pub id: ContentId,
