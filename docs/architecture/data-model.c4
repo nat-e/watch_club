@@ -13,7 +13,10 @@ model {
         metadata { type 'uuid' doc 'names the file of their Profile Picture, none when null' }
       }
       password_hash = column 'password_hash' {
-        metadata { type 'text' doc 'Argon2id, with its settings and salt' }
+        metadata {
+          type 'text'
+          doc 'Argon2id, with its settings and salt, or bcrypt from the Elixir app until the User signs in or changes their password'
+        }
       }
       locale = column 'locale' { metadata { type 'locale' doc 'en-US, fr-FR or pl-PL' } }
       is_instance_administrator = column 'is_instance_administrator' {

@@ -139,13 +139,22 @@ mod sign_in_with_a_bcrypt_hash {
     }
 
     #[database_test]
-    async fn accepts_spaces_around_the_password_as_the_elixir_app_did(db: PgPool) {
+    async fn refuses_a_space_around_the_password_and_keeps_the_hash(db: PgPool) {
         let db = watch_club::db::instrument(db);
-        create_user_with_hash(&db, BCRYPT_2B_HASH).await;
-        let password_with_spaces = format!(" {PASSWORD} ");
+        let user = create_user_with_hash(&db, BCRYPT_2B_HASH).await;
 
-        sign_in(&db, &password_with_spaces).await.unwrap();
-        sign_in(&db, &password_with_spaces).await.unwrap();
+        for password in [format!(" {PASSWORD}"), format!("{PASSWORD} ")] {
+            let signed_in = sign_in(&db, &password).await;
+
+            assert!(
+                matches!(signed_in, Err(SignInError::WrongCredentials)),
+                "{signed_in:?}"
+            );
+            assert_eq!(
+                support::saved_password_hash(&db, user.id).await,
+                BCRYPT_2B_HASH
+            );
+        }
     }
 
     #[database_test]

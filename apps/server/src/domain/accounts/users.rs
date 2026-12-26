@@ -3,8 +3,7 @@
 //!
 //! Rare races are accepted rather than prevented with row locks: a device that signs in with the
 //! old password while it changes, in the moment the server checks it, keeps its session, and a
-//! change of a password can fail at the same instant as its reset, or as the sign-in that replaces
-//! its bcrypt hash.
+//! change of a password can fail at the same instant as another update of it, such as its reset.
 
 use std::fmt;
 
@@ -354,7 +353,7 @@ pub(super) async fn check_credentials(
         return Ok(None);
     };
 
-    if !password_matches(password.clone(), row.password_hash.clone()).await {
+    if !password_matches(&password, &row.password_hash).await {
         return Ok(None);
     }
     if is_bcrypt_hash(&row.password_hash) {
@@ -376,8 +375,9 @@ pub(super) async fn check_credentials(
 
 /// Returns whether the hash is one of the Elixir app's, which hashed passwords with bcrypt.
 //
-// TODO: remove this function, its uses, `replace_bcrypt_hash` and the `bcrypt` crate once no
-// `password_hash` that starts with `$2` is left
+// TODO: once no `password_hash` that starts with `$2` is left, remove this function and its uses,
+// `replace_bcrypt_hash`, the `bcrypt` crate, the tests of bcrypt hashes, and what the documentation
+// of `check_credentials` and of the column in `docs/architecture/data-model.c4` says of them
 fn is_bcrypt_hash(password_hash: &str) -> bool {
     password_hash.starts_with("$2")
 }
@@ -413,7 +413,7 @@ async fn replace_bcrypt_hash(
         Ok(_) => {}
         Err(error) => tracing::event!(
             name: "accounts.password.rehash_failed",
-            Level::ERROR,
+            Level::WARN,
             user.id = %user_id,
             exception.message = %error,
             "failed to replace a User's bcrypt hash",
@@ -450,7 +450,7 @@ pub async fn change_password(
     .fetch_one(db)
     .await
     .context("failed to find a User's password")?;
-    if !password_matches(current_password, password_hash.clone()).await {
+    if !password_matches(&current_password, &password_hash).await {
         tracing::event!(
             name: "accounts.password.change_refused",
             Level::WARN,
@@ -637,13 +637,15 @@ pub async fn reset_password(
 
 /// Returns whether the password is the one `password_hash` was made from, which takes a moment on
 /// purpose.
-async fn password_matches(password: SecretString, password_hash: String) -> bool {
+async fn password_matches(password: &SecretString, password_hash: &str) -> bool {
+    // The work can outlive the request, so it takes its own copies
+    let password = password.clone();
+    let password_hash = password_hash.to_owned();
     hash_slowly(move || {
         let password = password.expose_secret();
         if is_bcrypt_hash(&password_hash) {
-            // As the Elixir app did: without the spaces around it, and only its first 72 bytes, which
-            // `verify` sees to
-            bcrypt::verify(password.trim(), &password_hash).unwrap_or(false)
+            // Reads only the password's first 72 bytes, as the Elixir app did
+            bcrypt::verify(password, &password_hash).unwrap_or(false)
         } else {
             password_auth::verify_password(password, &password_hash).is_ok()
         }
