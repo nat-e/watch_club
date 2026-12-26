@@ -1,20 +1,24 @@
 /**
- * What's new in the Library: the Content that joined it last, in rows, as Home shows it in both
- * apps.
+ * The latest Content to join the Library, in rows, as Home shows it in both apps.
  */
 import {type QueryClient, queryOptions, useQuery} from '@tanstack/react-query';
-import * as api from '@watchclub/api';
+import {
+  type LibraryContent,
+  listNewContents,
+  listNewContentsQueryKey,
+  type NewContents,
+} from '@watchclub/api';
 import type {TFunction} from 'i18next';
 import {useTranslation} from 'react-i18next';
 import {useInstanceName} from '../instance';
 
 /** The query of the latest Content to join the Library, the last added first in each list. */
 export const newInLibraryQuery = queryOptions({
-  queryKey: api.listNewContentsQueryKey(),
+  queryKey: listNewContentsQueryKey(),
   // The generated one would ask the Instance's address in the key, which the mobile app only sets
   // once this module loaded
   queryFn: async ({signal}) => {
-    const {data} = await api.listNewContents({signal, throwOnError: true});
+    const {data} = await listNewContents({signal, throwOnError: true});
     return data;
   },
 });
@@ -29,14 +33,14 @@ export async function reloadNewInLibrary(queryClient: QueryClient): Promise<void
 
 /** A row of what's new in the Library. */
 export interface NewInLibraryRow {
-  id: keyof api.NewContents;
+  id: keyof NewContents;
   /** Its heading, such as "New sports events" */
   title: string;
   /** The last added first, never empty */
-  contents: api.LibraryContent[];
+  contents: LibraryContent[];
 }
 
-/** What's new in the Library, as Home shows it. */
+/** The rows of what's new in the Library on Home, and how loading them goes. */
 export interface NewInLibrary {
   /** The progress of loading it: it loads when Home opens */
   status: 'loading' | 'failed' | 'done';
@@ -62,7 +66,7 @@ export function useNewInLibrary(): NewInLibrary {
 
 /** Returns the rows of what's new that have Content, in Home's order. */
 export function newInLibraryRows(
-  newContents: api.NewContents,
+  newContents: NewContents,
   instanceName: string,
   t: TFunction<'core'>,
 ): NewInLibraryRow[] {
