@@ -77,7 +77,7 @@ afterEach(() => {
 
 function sessionOn(screenId: string): PlaybackSession {
   // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-  return {screen_id: screenId, tv: null};
+  return {screen_id: screenId, tv: null, player: null};
 }
 
 function playerShows({isPaused}: {isPaused: boolean}) {

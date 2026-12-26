@@ -50,7 +50,7 @@ model {
 
       api = component 'API' {
         technology 'axum, utoipa, server-sent events, WebSocket'
-        description 'JSON API for the clients, described in OpenAPI, the changes stream they listen to, and the socket of TVs'
+        description 'JSON API for the clients, described in OpenAPI, the changes stream they listen to, and the sockets of TVs and web Players'
         link ../../apps/server/src/routes.rs 'Code'
       }
 
@@ -143,6 +143,10 @@ model {
   watchclub.mobile -> watchclub.server.api 'listens to the changes stream of' {
     technology 'Server-sent events'
     description 'Reloads what a change names, while the app is open'
+  }
+  watchclub.web -> watchclub.server.api 'says what its Player shows to, and follows the Remote through' {
+    technology 'WebSocket'
+    description 'While a Player is open. Session cookie'
   }
 
   watchclub.web -> watchclub.tv 'casts to' {

@@ -10,11 +10,11 @@ use watch_club::{
 };
 use watch_club_test_macros::database_test;
 
-use crate::support::{self, Client, FakeTv, TvServer};
+use crate::support::{self, Client, FakeScreen, ScreenServer};
 
 /// A User who plays two Episodes, the first of which they cast.
 struct Casting {
-    server: TvServer,
+    server: ScreenServer,
     browser: Client,
     /// The first Episode's
     stream_url: String,
@@ -58,7 +58,7 @@ impl Casting {
         assert_eq!(cast.status, StatusCode::OK, "{cast:?}");
 
         Self {
-            server: TvServer::start(context).await,
+            server: ScreenServer::start(context).await,
             browser,
             stream_url,
             media_file_ids,
@@ -66,7 +66,7 @@ impl Casting {
         }
     }
 
-    async fn connect_tv(&self) -> FakeTv {
+    async fn connect_tv(&self) -> FakeScreen {
         self.server.connect_tv(&self.token).await
     }
 

@@ -1,4 +1,4 @@
-/** The controls of what the TV plays, which the Remote and the TV bar lay out. */
+/** The controls of what the Screen plays, which the Remote and the TV bar lay out. */
 import type {Image} from '@watchclub/api';
 import {formatPosition, SKIP_SECONDS} from '@watchclub/core/playback/player';
 import type {Thumbnail} from '@watchclub/core/playback/thumbnails';
@@ -69,7 +69,7 @@ export function SkipButton({remote, direction}: {remote: Remote; direction: 'bac
 }
 
 /**
- * The seek bar, over the time played and the time left. A drag only moves the TV once it ends: its
+ * The seek bar, over the time played and the time left. A drag only moves the Screen once it ends: its
  * parent keeps where it is meanwhile, for the picture to show the scene there.
  */
 export function SeekBar({

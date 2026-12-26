@@ -2,12 +2,13 @@ import {MutationObserver, QueryObserver} from '@tanstack/react-query';
 import {client, type PlaybackMedia, type ProblemReport} from '@watchclub/api';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {createI18n} from '../../src/l10n';
+import type {RemoteChoices} from '../../src/playback-sessions/remote';
 import {
   archiveProblemReportMutation,
-  type PlayingOnTv,
+  type PlayingOnScreen,
   problemReportDetails,
   problemReportsQuery,
-  reportedPlaybackOnTv,
+  reportedPlaybackOnScreen,
 } from '../../src/problem-reports/problem-reports';
 import {createQueryClient} from '../../src/query-client';
 
@@ -50,12 +51,17 @@ const REPORT: ProblemReport = {
 };
 // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
 
-describe('reportedPlaybackOnTv', () => {
+describe('reportedPlaybackOnScreen', () => {
   const pick = () => undefined;
-  const remote: PlayingOnTv = {
+  const offeredQuality: RemoteChoices = {
+    options: [{id: '720p', label: '720p'}],
+    selectedId: '720p',
+    pick,
+  };
+  const remote: PlayingOnScreen = {
     mediaFileId: 'file',
     positionSeconds: 61.5,
-    tvName: 'Living Room',
+    screenName: 'Living Room',
     audio: {options: [{id: 'en', label: 'English'}], selectedId: 'en', pick},
     subtitles: {
       options: [
@@ -65,11 +71,11 @@ describe('reportedPlaybackOnTv', () => {
       selectedId: null,
       pick,
     },
-    quality: {options: [{id: '720p', label: '720p'}], selectedId: '720p', pick},
+    quality: offeredQuality,
   };
 
-  it('names what the TV plays, no subtitles included', () => {
-    expect(reportedPlaybackOnTv(remote)).toEqual({
+  it('names what the Screen plays, no subtitles included', () => {
+    expect(reportedPlaybackOnScreen(remote)).toEqual({
       mediaFileId: 'file',
       positionSeconds: 61.5,
       audio: 'English',
@@ -80,12 +86,16 @@ describe('reportedPlaybackOnTv', () => {
   });
 
   it('leaves out the audio of a video without sound, and a choice it has no name for', () => {
-    const quality = {...remote.quality, selectedId: '480p'};
+    const quality = {...offeredQuality, selectedId: '480p'};
 
-    const playback = reportedPlaybackOnTv({...remote, audio: null, quality});
+    const playback = reportedPlaybackOnScreen({...remote, audio: null, quality});
 
     expect(playback.audio).toBeNull();
     expect(playback.quality).toBeNull();
+  });
+
+  it('leaves out the Quality of a Player in a browser', () => {
+    expect(reportedPlaybackOnScreen({...remote, quality: null}).quality).toBeNull();
   });
 });
 

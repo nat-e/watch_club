@@ -2,12 +2,12 @@
  * The TV's player: plays what the server says with Google's framework (CAF), which draws the titles,
  * the picture and the loading, and reports what it does.
  */
-import type {Locale, TrackChoice, TvPlayback, TvReport} from '@watchclub/api';
+import type {Locale, ScreenPlayback, TrackChoice, TvMessage, TvReport} from '@watchclub/api';
 import {mediaSubtitle} from '@watchclub/core/playback/titles';
 import type {PlayerManager} from 'chromecast-caf-receiver/cast.framework';
 import type {ErrorEvent, MediaFinishedEvent} from 'chromecast-caf-receiver/cast.framework.events';
 import type {LoadRequestData, Track} from 'chromecast-caf-receiver/cast.framework.messages';
-import type {TvInstruction} from '@/tv/connection';
+import type {Instruction} from '@/lib/screen-connection';
 
 /** The time between two reports of the TV's position, paused or not */
 const REPORT_EVERY_MS = 10_000;
@@ -27,12 +27,12 @@ const PART_BY_LOCALE: Record<Locale, string> = {
 
 /** The TV's player, until `dispose`. */
 export interface TvPlayer {
-  follow: (instruction: Exclude<TvInstruction, {kind: 'stop'}>) => void;
+  follow: (instruction: Instruction<TvMessage>) => void;
   dispose: () => void;
 }
 
 /** The server's instruction to play a video. */
-type PlayInstruction = Extract<TvInstruction, {kind: 'state'}>;
+type PlayInstruction = Extract<TvMessage, {kind: 'state'}>;
 
 /** The place a video plays from, in the Media File. */
 interface Place {
@@ -59,7 +59,7 @@ export function createTvPlayer(
 ): TvPlayer {
   const {DetailedErrorCode, EndedReason, ErrorSeverity, EventType} = cast.framework.events;
   const {PlayerState} = cast.framework.messages;
-  let playback: TvPlayback | null = null;
+  let playback: ScreenPlayback | null = null;
   let video: Video | null = null;
 
   /** Plays what the server says, which it repeats when the TV connects again. */
@@ -241,7 +241,7 @@ export function createTvPlayer(
 }
 
 /** Returns whether both have the same Text Tracks, in the same order, whatever their names. */
-function hasSameTextTracks(last: TvPlayback, next: TvPlayback): boolean {
+function hasSameTextTracks(last: ScreenPlayback, next: ScreenPlayback): boolean {
   return (
     last.text_tracks.length === next.text_tracks.length &&
     last.text_tracks.every((track, index) => track.id === next.text_tracks[index]?.id)

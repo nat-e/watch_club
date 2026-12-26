@@ -9,7 +9,7 @@ import {PositionLine} from '@/components/playback/position-line';
 import {PlayOrPauseButton, VideoPicture} from '@/components/playback-sessions/tv-controls';
 
 /**
- * The TV bar: what the TV plays, with Play or Pause, over every tab while the User is on a TV. It
+ * The TV bar: what the Screen that the Remote controls plays, with Play or Pause, over every tab. It
  * opens the Remote.
  */
 export function TvBar() {
@@ -22,14 +22,16 @@ export function TvBar() {
     return null;
   }
 
-  const {tvName, isPaused, titles, image} = remote;
-  const tvLine = isPaused ? t($ => $.core.remote.pausedOnTv, {tv: tvName}) : tvName;
+  const {screenName, isOnTv, isPaused, titles, image} = remote;
+  const screenLine = isPaused
+    ? t($ => $.core.remote.pausedOnScreen, {screen: screenName})
+    : screenName;
   return (
     <View className="flex-row items-center gap-related px-group">
       <Pressable
         accessibilityRole="button"
         // Without the symbol's name
-        accessibilityLabel={[titles.oneLine, tvLine].join(', ')}
+        accessibilityLabel={[titles.oneLine, screenLine].join(', ')}
         accessibilityHint={t($ => $.core.remote.open)}
         onPress={() => {
           router.push('/remote');
@@ -49,9 +51,17 @@ export function TvBar() {
             {titles.oneLine}
           </Text>
           <View className="flex-row items-center gap-tight">
-            <SymbolView name={{ios: 'tv', android: 'cast'}} tintColor={mutedForeground} size={14} />
+            <SymbolView
+              name={
+                isOnTv
+                  ? {ios: 'tv', android: 'cast'}
+                  : {ios: 'desktopcomputer', android: 'computer'}
+              }
+              tintColor={mutedForeground}
+              size={14}
+            />
             <Text numberOfLines={1} className="shrink text-xs text-muted-foreground">
-              {tvLine}
+              {screenLine}
             </Text>
           </View>
         </View>

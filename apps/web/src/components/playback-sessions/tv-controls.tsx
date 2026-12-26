@@ -1,4 +1,4 @@
-/** The controls of what the TV plays, which the Remote and the TV bar lay out. */
+/** The controls of what the Screen plays, which the Remote and the TV bar lay out. */
 import {Slider} from '@base-ui/react/slider';
 import type {Image} from '@watchclub/api';
 import {formatPosition, SKIP_SECONDS} from '@watchclub/core/playback/player';
@@ -88,7 +88,7 @@ function SkipButton({
 
 /**
  * The seek bar, with the time played and the time left: under it when `stacked`, as the Remote has
- * it, and at its ends when `inline`. A drag only moves the TV once it ends: its parent keeps where it
+ * it, and at its ends when `inline`. A drag only moves the Screen once it ends: its parent keeps where it
  * is meanwhile, for the picture to show the scene there.
  */
 export function SeekBar({
@@ -151,7 +151,7 @@ export function SeekBar({
 }
 
 /**
- * The picture of what the TV plays, or the scene at the position the User drags to, once the server
+ * The picture of what the Screen plays, or the scene at the position the User drags to, once the server
  * made its Thumbnail.
  */
 export function RemotePicture({

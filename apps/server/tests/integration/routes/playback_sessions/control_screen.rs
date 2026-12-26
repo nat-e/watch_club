@@ -8,7 +8,7 @@ use crate::support::{self, Client};
 const PATH: &str = "/api/me/playback-session/commands";
 
 #[database_test]
-async fn answers_a_user_who_isnt_on_a_tv(db: PgPool) {
+async fn answers_a_user_without_a_connected_screen(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let ada = support::create_user(&db, "ada").await;
     let mut browser = Client::new(&db).await;
@@ -22,7 +22,7 @@ async fn answers_a_user_who_isnt_on_a_tv(db: PgPool) {
     let up_next = browser.get("/api/me/playback-session/up-next").await;
 
     assert_eq!(refused.status, StatusCode::CONFLICT, "{refused:?}");
-    assert_eq!(refused.body["code"], "not_on_tv");
+    assert_eq!(refused.body["code"], "no_screen");
     assert_eq!(unknown.status, StatusCode::BAD_REQUEST, "{unknown:?}");
     assert_eq!(nowhere.status, StatusCode::BAD_REQUEST, "{nowhere:?}");
     assert_eq!(nowhere.body["code"], "invalid_request");

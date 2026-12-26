@@ -27,6 +27,16 @@ pub(super) enum SavedSession {
     Tv(SavedTv),
 }
 
+impl SavedSession {
+    /// Returns the ID of the Screen that holds it.
+    pub(super) const fn screen_id(&self) -> ScreenId {
+        match self {
+            Self::Player(screen_id) => *screen_id,
+            Self::Tv(tv) => tv.screen_id,
+        }
+    }
+}
+
 /// The TV that holds a Playback Session, with what it plays.
 pub(super) struct SavedTv {
     pub(super) screen_id: ScreenId,
@@ -34,8 +44,8 @@ pub(super) struct SavedTv {
     pub(super) playing: NowPlaying,
 }
 
-/// What a TV plays. The server decides all of it but the position and the pause, which the TV
-/// reports.
+/// What a Screen plays. For a TV, the server decides all of it but the position and the pause, which
+/// the TV reports. A Player reports it all.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct NowPlaying {
     pub(super) media_file_id: MediaFileId,
@@ -111,8 +121,9 @@ pub(super) async fn read_session(
     Ok(Some(session))
 }
 
-/// Returns whether the User's Playback Session is on this Screen.
-pub(super) async fn is_on_screen(
+/// Returns whether the User's Playback Session is in this Player. It never is in one that gives a TV's
+/// ID.
+pub(super) async fn is_on_player(
     db: &Pool,
     user_id: UserId,
     screen_id: ScreenId,
@@ -120,7 +131,9 @@ pub(super) async fn is_on_screen(
     sqlx::query_scalar!(
         r#"
         SELECT EXISTS (
-            SELECT FROM playback_sessions WHERE user_id = $1 AND screen_id = $2
+            SELECT
+            FROM playback_sessions
+            WHERE user_id = $1 AND screen_id = $2 AND tv_name IS NULL
         ) AS "exists!"
         "#,
         user_id as UserId,
@@ -129,7 +142,7 @@ pub(super) async fn is_on_screen(
     .with_operation("SELECT", "playback_sessions")
     .fetch_one(db)
     .await
-    .context("failed to find the Screen of a User's Playback Session")
+    .context("failed to find the Player of a User's Playback Session")
 }
 
 /// Moves the User's Playback Session to the Player, starting it when they have none. Returns

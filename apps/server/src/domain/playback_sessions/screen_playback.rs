@@ -1,12 +1,15 @@
-//! What a TV plays: how the Remote and the TV show it, and how the server has it play something
-//! else.
+//! What a connected Screen plays: how the Remote and the TV show it, and how the server has a TV play
+//! something else.
 
 use std::time::Duration;
 
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use super::store::{self, SavedSession, SavedTv};
+use super::{
+    ScreenId,
+    store::{self, NowPlaying, SavedSession, SavedTv},
+};
 use crate::{
     AppContext,
     db::Pool,
@@ -21,11 +24,11 @@ use crate::{
     },
 };
 
-/// What a TV plays, with its texts in the User's Locale.
+/// What a TV, or a Player in a browser, plays, with its texts in the User's Locale.
 #[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
-pub struct TvPlayback {
-    /// As Google Cast names it, such as Living Room
-    pub tv_name: String,
+pub struct ScreenPlayback {
+    /// The TV as Google Cast names it, such as Living Room, or the browser, such as Chrome on Mac
+    pub screen_name: String,
     pub content: PlaybackContent,
     /// The Media it holds, in watching order: two for a file of two Episodes
     pub media: Vec<PlaybackMedia>,
@@ -36,7 +39,7 @@ pub struct TvPlayback {
     #[schema(required = true)]
     pub image: Option<Image>,
     pub duration_seconds: f64,
-    /// Where the TV is in the Media File at the time of the answer: it goes on from there unless
+    /// Where the Screen is in the Media File at the time of the answer: it goes on from there unless
     /// it's paused
     pub position_seconds: f64,
     pub is_paused: bool,
@@ -50,11 +53,34 @@ pub struct TvPlayback {
     /// The one showing, or null without subtitles
     #[schema(required = true)]
     pub text_track_id: Option<TrackId>,
-    /// The best first
+    /// Those that a TV plays, the best first. The User can't pick one for a Player
     pub qualities: Vec<QualityChoice>,
     /// The name of the one the User picked, or null for Auto, as when this Media File lacks it
     #[schema(required = true)]
     pub quality: Option<String>,
+}
+
+/// The Screen that the User's Remote controls, with what it plays.
+pub(super) enum ControlledScreen {
+    Tv(SavedTv),
+    Player(ConnectedPlayer),
+}
+
+/// A connected Player in a browser, with what it plays.
+pub(super) struct ConnectedPlayer {
+    pub(super) screen_id: ScreenId,
+    pub(super) screen_name: String,
+    pub(super) playing: NowPlaying,
+}
+
+impl ControlledScreen {
+    /// Returns the Media File that the Screen plays.
+    pub(super) const fn media_file_id(&self) -> MediaFileId {
+        match self {
+            Self::Tv(tv) => tv.playing.media_file_id,
+            Self::Player(player) => player.playing.media_file_id,
+        }
+    }
 }
 
 /// What became of having a TV play a Media File.
@@ -74,21 +100,65 @@ pub(super) async fn read_connected_tv(
     context: &AppContext,
     user_id: UserId,
 ) -> anyhow::Result<Option<SavedTv>> {
-    Ok(match store::read_session(&context.db, user_id).await? {
-        Some(SavedSession::Tv(tv)) if context.connected_tvs.is_connected(user_id, tv.screen_id) => {
-            Some(tv)
-        }
+    Ok(match read_controlled_screen(context, user_id).await? {
+        Some(ControlledScreen::Tv(tv)) => Some(tv),
         _ => None,
     })
 }
 
-/// Returns what the TV plays, or None when its Media File is gone, or no longer holds a Media.
+/// Returns the Screen that the User's Remote controls, or None: they have no Playback Session, or it
+/// plays on a Screen that isn't connected, as in the mobile app.
+pub(super) async fn read_controlled_screen(
+    context: &AppContext,
+    user_id: UserId,
+) -> anyhow::Result<Option<ControlledScreen>> {
+    let session = store::read_session(&context.db, user_id).await?;
+    Ok(session.and_then(|session| controlled_screen(context, user_id, session)))
+}
+
+/// Returns the Screen of this Playback Session as the Remote controls it, or None while it isn't
+/// connected.
+pub(super) fn controlled_screen(
+    context: &AppContext,
+    user_id: UserId,
+    session: SavedSession,
+) -> Option<ControlledScreen> {
+    let screens = &context.connected_screens;
+    match session {
+        SavedSession::Tv(tv) => screens
+            .is_tv_connected(user_id, tv.screen_id)
+            .then_some(ControlledScreen::Tv(tv)),
+        SavedSession::Player(screen_id) => {
+            let report = screens.last_player_report(user_id, screen_id)?;
+            let shown = report.shown;
+            let played_since = if shown.is_paused {
+                Duration::ZERO
+            } else {
+                report.reported_at.elapsed()
+            };
+            Some(ControlledScreen::Player(ConnectedPlayer {
+                screen_id,
+                screen_name: report.screen_name,
+                playing: NowPlaying {
+                    media_file_id: shown.media_file_id,
+                    tracks: shown.tracks.unwrap_or_default(),
+                    quality: shown.quality,
+                    position: shown.position.saturating_add(played_since),
+                    is_paused: shown.is_paused,
+                },
+            }))
+        }
+    }
+}
+
+/// Returns what the Screen of this name plays, or None when its Media File is gone, or no longer holds
+/// a Media.
 pub(super) async fn describe(
     db: &Pool,
     user: &CurrentUser,
-    tv: SavedTv,
-) -> anyhow::Result<Option<TvPlayback>> {
-    let playing = tv.playing;
+    screen_name: String,
+    playing: NowPlaying,
+) -> anyhow::Result<Option<ScreenPlayback>> {
     let media_file =
         playback::get_media_file_to_play(db, playing.media_file_id, user.preferences.locale)
             .await?;
@@ -104,8 +174,8 @@ pub(super) async fn describe(
         .text_track_id
         .and_then(|track_id| choices.text_track_choice(track_id));
     let quality = playing.quality.filter(|name| choices.has_quality(name));
-    Ok(Some(TvPlayback {
-        tv_name: tv.tv_name,
+    Ok(Some(ScreenPlayback {
+        screen_name,
         content: media_file.content,
         media: media_file.media,
         media_file_id: media_file.media_file_id,
@@ -127,7 +197,7 @@ pub(super) async fn describe(
 /// same languages, else it starts on the User's preferred tracks.
 ///
 /// With `ended_media_file_id`, it only follows that one.
-pub(super) async fn start(
+pub(super) async fn start_on_tv(
     db: &Pool,
     user: &CurrentUser,
     tv: &SavedTv,

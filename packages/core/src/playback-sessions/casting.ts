@@ -35,7 +35,7 @@ export interface TvLink {
 
 /** The Player that casts, as its app controls it. */
 export interface CastingPlayer {
-  /** Returns what it shows now, which the TV goes on from */
+  /** Returns what it shows now */
   snapshot: () => PlayerSnapshot;
   pause: () => void;
   play: () => void;
@@ -43,13 +43,16 @@ export interface CastingPlayer {
 
 /** The tracks and the Quality that a Player plays. */
 export interface PlayingStreams {
-  /** Null when the Player can't tell, which starts the TV on the User's preferred tracks */
+  /**
+   * Null when the Player can't tell. A TV then starts on the User's preferred tracks, and the web
+   * Player doesn't report to the Remote yet
+   */
   tracks: PlayingTracks | null;
   /** The name of the Quality the User picked, such as `720p`, or null for Auto */
   quality: string | null;
 }
 
-/** The state of a Player as its User casts. */
+/** The state of a Player, for a TV to go on from as its User casts, or for the Remote to show. */
 export interface PlayerSnapshot extends PlayingStreams {
   positionSeconds: number;
   isPaused: boolean;

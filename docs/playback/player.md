@@ -31,6 +31,8 @@ Home shows every User who else is watching something now, and what: a Movie, a S
 
 A User watches on one screen at a time, a Player or [a TV](casting.md). When they play something in another Player, on another device or in another tab, the first one stops and says "Playing somewhere else". To watch there again, they press Play again, and it starts where they stopped on the other.
 
+While they watch in a browser, their other devices show a bar with its name, such as Chrome on Mac, and control it with [the Remote](casting.md#the-remote). **Watch here**, on the Remote, moves the video to the device in their hand, at the same second.
+
 ## What plays
 
 The Player plays one file at a time. When it ends, the Player plays the next Part, such as a UFC event's Main Card after its Prelims, then the next Episode that the file didn't hold: after a file of Episodes 1 and 2 comes Episode 3. After the last, or when that Episode isn't in the Library, it closes. A file that follows, or that previous and next open, always starts at its beginning, even when the User had stopped in the middle of it.
@@ -55,7 +57,7 @@ On the web and on a phone, a button skips the intro or the recap of a Movie or a
 
 Each file starts with the Audio Track in the User's Preferred Audio Language, else in the Content's original language, else the file's default. The Player skips commentaries and audio descriptions unless the file has nothing else, and counts an Audio Track without a language as in the original language. The User can switch to any Audio Track.
 
-The next Part or Episode goes on in the same audio language, and with subtitles in the same language or none. When it doesn't have that language, it starts with the User's preferences, as when they open the Player again.
+The next Part or Episode goes on in the same audio language, and with subtitles in the same language or none, also when the User picks it on [the Remote](casting.md#the-remote). When it doesn't have that language, it starts with the User's preferences, as when they open the Player again.
 
 Every Audio Track plays in stereo.
 
@@ -72,4 +74,5 @@ When an error stops the video, the Player reloads it once from where it stopped,
 - Choosing a quality in the mobile app
 - Skipping intros and recaps, and counting down to the next Episode, on a TV
 - Reporting a problem in a TV's own app
+- Controlling the mobile app's Player from another device
 - Watch parties

@@ -26,7 +26,7 @@ async fn returns_the_screen_of_the_users_own_session(db: PgPool) {
     assert_eq!(for_ada.status, StatusCode::OK, "{for_ada:?}");
     assert_eq!(
         for_ada.body,
-        json!({ "screen_id": support::PHONE, "tv": null })
+        json!({ "screen_id": support::PHONE, "tv": null, "player": null })
     );
     assert_eq!(for_grace.status, StatusCode::OK, "{for_grace:?}");
     assert_eq!(for_grace.body, Value::Null);

@@ -18,10 +18,12 @@ mod password_reset;
 mod play_state;
 mod playback;
 mod playback_sessions;
+mod player_socket;
 mod playlists;
 mod problem_reports;
 mod profile_pictures;
 mod requests;
+mod screen_socket;
 mod search;
 mod sources;
 mod tv;
@@ -66,6 +68,7 @@ pub(crate) fn routes() -> OpenApiRouter<AppContext> {
         .merge(play_state::routes())
         .merge(playback::routes())
         .merge(playback_sessions::routes())
+        .merge(player_socket::routes())
         .merge(playlists::routes())
         .merge(problem_reports::routes())
         .merge(profile_pictures::routes())

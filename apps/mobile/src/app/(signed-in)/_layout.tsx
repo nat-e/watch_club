@@ -1,6 +1,6 @@
 import {useQuery} from '@tanstack/react-query';
 import {unreadCountQuery} from '@watchclub/core/conversations/conversations';
-import {useIsOnTv} from '@watchclub/core/playback-sessions/playback-session';
+import {useHasRemote} from '@watchclub/core/playback-sessions/playback-session';
 import {sharedUnseenCountQuery} from '@watchclub/core/playlists/playlists';
 import {unseenCountQuery} from '@watchclub/core/requests/requests';
 import {NativeTabs} from 'expo-router/native-tabs';
@@ -20,7 +20,7 @@ const HAS_TAB_BAR_ACCESSORY =
  * symbols, SF Symbols on iOS and Material Symbols on Android. Each section stacks its screens under
  * a header with their name. Playlists counts the Shared Unseen Playlists, Inbox the Conversations
  * with unread Messages, and You holds the pages that have no tab, such as My Requests, whose Unseen
- * Content Requests it counts. The TV bar shows over the tabs while the User is on a TV. A screen can
+ * Content Requests it counts. The TV bar shows over the tabs while the Remote has a Screen to control. A screen can
  * hide the tab bar, and the TV bar with it, with `useHiddenTabBar`.
  */
 export default function SignedInLayout() {
@@ -32,8 +32,8 @@ export default function SignedInLayout() {
     '--color-selected',
   ]).map(value => String(value));
   const [isTabBarHidden, setIsTabBarHidden] = useState(false);
-  const isOnTv = useIsOnTv();
-  const hasTvBar = isOnTv && !isTabBarHidden;
+  const hasRemote = useHasRemote();
+  const hasTvBar = hasRemote && !isTabBarHidden;
   const hasDockedTvBar = hasTvBar && !HAS_TAB_BAR_ACCESSORY;
   const tabBar = useMemo(
     () => ({setIsHidden: setIsTabBarHidden, hasDockedTvBar}),

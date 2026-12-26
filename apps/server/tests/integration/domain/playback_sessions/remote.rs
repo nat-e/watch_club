@@ -20,8 +20,8 @@ use watch_club::{
         library::{media_files::MediaFileId, tracks::TrackId},
         playback::{self, MarkerKind, StartFrom},
         playback_sessions::{
-            self, ControlTvError, PlayedOn, PlayerSnapshot, RemoteCommand, TvConnection,
-            TvPlayback, TvReport, TvSignal,
+            self, ControlScreenError, PlayedOn, PlayerSnapshot, RemoteCommand, ScreenPlayback,
+            TvConnection, TvReport, TvSignal,
         },
         watch_progress,
     },
@@ -115,8 +115,8 @@ impl OnTv {
         }
     }
 
-    async fn control(&self, command: RemoteCommand) -> Result<(), ControlTvError> {
-        playback_sessions::control_tv(&self.context, &self.user, command).await
+    async fn control(&self, command: RemoteCommand) -> Result<(), ControlScreenError> {
+        playback_sessions::control_screen(&self.context, &self.user, command).await
     }
 
     /// Presses Play on the Media File, from the laptop.
@@ -180,7 +180,7 @@ impl OnTv {
     }
 
     /// Returns what the Remote shows, or None when the User isn't on a TV.
-    async fn shown_on_remote(&self) -> Option<TvPlayback> {
+    async fn shown_on_remote(&self) -> Option<ScreenPlayback> {
         playback_sessions::get_playback_session(&self.context, &self.user)
             .await
             .unwrap()
@@ -229,7 +229,7 @@ async fn hands_play_pause_and_seek_to_the_tv_of_the_user_only(db: PgPool) {
     let grace = support::create_user(&db, "grace").await;
 
     let by_grace =
-        playback_sessions::control_tv(&on_tv.context, &grace, RemoteCommand::Pause).await;
+        playback_sessions::control_screen(&on_tv.context, &grace, RemoteCommand::Pause).await;
     on_tv.control(RemoteCommand::Pause).await.unwrap();
     let position = Duration::from_millis(90_500);
     on_tv
@@ -238,7 +238,7 @@ async fn hands_play_pause_and_seek_to_the_tv_of_the_user_only(db: PgPool) {
         .unwrap();
     on_tv.control(RemoteCommand::Play).await.unwrap();
 
-    assert!(matches!(by_grace, Err(ControlTvError::NotOnTv)));
+    assert!(matches!(by_grace, Err(ControlScreenError::NoScreen)));
     let seen_by_grace = playback_sessions::get_playback_session(&on_tv.context, &grace).await;
     assert_eq!(seen_by_grace.unwrap(), None);
     for told in [TvSignal::Pause, TvSignal::Seek { position }, TvSignal::Play] {
@@ -518,7 +518,7 @@ async fn picks_the_choice_in_place_of_a_text_track_it_replaced(db: PgPool) {
             })
             .await;
         assert!(
-            matches!(refused, Err(ControlTvError::NotAvailable)),
+            matches!(refused, Err(ControlScreenError::NotAvailable)),
             "{refused:?}"
         );
     }
@@ -573,12 +573,12 @@ async fn refuses_what_the_file_playing_doesnt_have(db: PgPool) {
     ] {
         let refused = on_tv.control(command).await;
         assert!(
-            matches!(refused, Err(ControlTvError::NotAvailable)),
+            matches!(refused, Err(ControlScreenError::NotAvailable)),
             "{refused:?}"
         );
     }
     assert_eq!(
-        on_tv.shown_on_remote().await.unwrap().tv_name,
+        on_tv.shown_on_remote().await.unwrap().screen_name,
         "Living Room"
     );
 }
@@ -620,7 +620,10 @@ async fn ends_on_stop_casting_for_good(db: PgPool) {
         .await;
     assert_eq!(on_tv.shown_on_remote().await, None);
     let again = on_tv.control(RemoteCommand::StopCasting).await;
-    assert!(matches!(again, Err(ControlTvError::NotOnTv)), "{again:?}");
+    assert!(
+        matches!(again, Err(ControlScreenError::NoScreen)),
+        "{again:?}"
+    );
 }
 
 #[database_test]

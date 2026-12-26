@@ -100,9 +100,12 @@ mod routes {
         mod stream;
         mod thumbnails;
     }
+    mod player {
+        mod connect;
+    }
     mod playback_sessions {
         mod cast;
-        mod control_tv;
+        mod control_screen;
         mod get;
         mod list_watching_now;
         mod play;

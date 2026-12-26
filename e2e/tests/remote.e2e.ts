@@ -1,4 +1,5 @@
 import {expect} from 'e2e';
+import {stopInEpisode} from '../api.ts';
 import {type TvCast, test} from '../fixtures.ts';
 
 /** The TMDB ID of BBS: The Documentary, whose Episodes 5 and 6 the dev catalog has */
@@ -59,4 +60,38 @@ test('Play plays on the TV that the User is on, and opens the Remote', async ({
     await screen.getByLabel('Close the Remote').first().tap();
     await expect(play).toBeVisible();
   }).toPass();
+});
+
+test('The Remote controls the browser that the User watches in, then goes on here', async ({
+  signedIn: _,
+  openSection,
+  platform,
+  playInBrowser,
+  screen,
+}) => {
+  const bar = screen.getByRole(
+    platform === 'web' ? 'link' : 'button',
+    /BBS: The Documentary.*Firefox on Linux/,
+  );
+  // Its video lasts 4 minutes
+  const episode = await stopInEpisode(TV_SHOW_TMDB_ID, /* episodeNumber= */ 5, /* seconds= */ 10);
+  await openSection('Browse');
+
+  // The app is already open: nothing reloads it
+  const player = await playInBrowser({
+    browserName: 'Firefox on Linux',
+    tvShowTmdbId: TV_SHOW_TMDB_ID,
+    episodeNumber: 5,
+    positionSeconds: 120,
+  });
+  await bar.tap();
+  await expect(screen.getByText('Artscene').first()).toBeVisible();
+  await screen.getByRole('button', 'Pause').tap();
+  await expect(screen.getByRole('button', 'Play')).toBeVisible();
+
+  await screen.getByRole('button', 'Watch here').tap();
+  await expect.poll(player.hasStopped).toBe(true);
+  // Half the video, plus the 10 seconds that a Player reports its position after
+  await expect.poll(episode.watchedPercent, {timeout: 60_000}).toBeGreaterThan(50);
+  expect(await episode.watchedPercent()).toBeLessThan(65);
 });

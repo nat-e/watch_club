@@ -48,8 +48,8 @@ pub struct AppContext {
     pub http_client: api_client::HttpClient,
     /// The changes the domains publish, which the apps' streams read
     pub changes: changes::Changes,
-    /// The TVs that play the Users' Playback Sessions, which their Remotes control
-    pub connected_tvs: domain::playback_sessions::ConnectedTvs,
+    /// The TVs and the Players that play the Users' Playback Sessions, which their Remotes control
+    pub connected_screens: domain::playback_sessions::ConnectedScreens,
     /// The Users who are watching something, which Home shows to the others
     pub watching_now: domain::playback_sessions::WatchingNow,
     /// Cancelled when the server stops, which ends the downloads in progress
@@ -99,7 +99,7 @@ impl AppContext {
                 shutdown.clone(),
             ),
             http_client,
-            connected_tvs: domain::playback_sessions::ConnectedTvs::default(),
+            connected_screens: domain::playback_sessions::ConnectedScreens::default(),
             watching_now: domain::playback_sessions::WatchingNow::new(
                 changes.clone(),
                 shutdown.clone(),

@@ -1,6 +1,6 @@
 /**
- * The Remote: what the TV plays, and controlling it from any of the User's devices. The TV bar shows
- * the same, on every other screen.
+ * The Remote: what the User's TV, or their Player in a browser, plays, and controlling it from any of
+ * their devices. The TV bar shows the same, on every other screen.
  */
 import {
   keepPreviousData,
@@ -11,7 +11,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import {
-  controlTvMutation,
+  controlScreenMutation,
   hasCode,
   type Image,
   listUpNext,
@@ -19,7 +19,7 @@ import {
   type PlaybackMedia,
   type PlaybackPart,
   type RemoteCommand,
-  type TvPlayback,
+  type ScreenPlayback,
 } from '@watchclub/api';
 import type {TFunction} from 'i18next';
 import {useEffect, useState} from 'react';
@@ -28,36 +28,47 @@ import {useFormatRuntime} from '../contents/content';
 import {episodeCode, episodesCode} from '../contents/episode-code';
 import {type Thumbnail, useThumbnails} from '../playback/thumbnails';
 import {mediaSubtitle} from '../playback/titles';
-import {playbackSessionQuery, reloadPlaybackSession, tvPlaybackQuery} from './playback-session';
+import {
+  playbackSessionQuery,
+  reloadPlaybackSession,
+  remotePlayback,
+  remotePlaybackQuery,
+  useIsOnTv,
+} from './playback-session';
 
-/** The Remote and the TV bar's view of what the TV plays, and its controls. */
+/** The Remote and the TV bar's view of what the Screen plays, and its controls. */
 export interface Remote {
-  /** The one the TV plays */
+  /** The one the Screen plays */
   mediaFileId: string;
-  /** As Google Cast names it, such as Living Room */
-  tvName: string;
+  /** The TV's name, such as Living Room, or the browser's, such as Chrome on Mac */
+  screenName: string;
+  /** Whether the Screen is a TV, which the User can stop casting to, rather than a Player in a browser */
+  isOnTv: boolean;
   isPaused: boolean;
   titles: PlayingTitles;
   /** The Media's picture, else its Content's */
   image: Image | null;
   /** The video's, which show while the User drags the seek bar: none until the server made them */
   thumbnails: Thumbnail[];
-  /** The TV's position in the video now: it moves on by itself between the TV's reports */
+  /** The Screen's position in the video, every second: it moves on by itself between its reports */
   positionSeconds: number;
+  /** Returns its position at this instant, for a Player of this device to go on from */
+  currentPosition: () => number;
   durationSeconds: number;
   /** Null for a video without sound */
   audio: RemoteChoices | null;
   subtitles: RemoteChoices;
-  quality: RemoteChoices;
+  /** Null for a Player in a browser, where only its own menu picks one */
+  quality: RemoteChoices | null;
   playOrPause: () => void;
-  /** Moves the TV by some seconds, back when they're negative */
+  /** Moves the Screen by some seconds, back when they're negative */
   skip: (seconds: number) => void;
   seek: (positionSeconds: number) => void;
   /** Returns the message that says the cast stopped, or null when that failed */
   stopCasting: () => Promise<string | null>;
 }
 
-/** The titles of what a TV plays. */
+/** The titles of what a Screen plays. */
 interface PlayingTitles {
   /**
    * The titles of the TV Show Episodes, such as "Make It Pay · FidoNet" for a file of two, or the
@@ -73,10 +84,10 @@ interface PlayingTitles {
   oneLine: string;
 }
 
-/** The choices of audio, subtitles or Quality, of which the TV plays one. */
+/** The choices of audio, subtitles or Quality, of which the Screen plays one. */
 export interface RemoteChoices {
   options: RemoteChoice[];
-  /** The one the TV plays */
+  /** The one the Screen plays */
   selectedId: string | null;
   pick: (id: string | null) => void;
 }
@@ -89,11 +100,11 @@ export interface RemoteChoice {
 }
 
 /**
- * Returns the TV's position now, from the one it had at `positionAt`, in milliseconds since the
+ * Returns the Screen's position now, from the one it had at `positionAt`, in milliseconds since the
  * epoch: it went on since, unless it's paused.
  */
 export function positionNow(
-  {position_seconds, is_paused, duration_seconds}: TvPlayback,
+  {position_seconds, is_paused, duration_seconds}: ScreenPlayback,
   positionAt: number,
   now: number,
 ): number {
@@ -101,87 +112,104 @@ export function positionNow(
   return Math.min(position_seconds + secondsSince, duration_seconds);
 }
 
-/** The mutation that sends a command to the TV. */
+/** The mutation that sends a command to the Screen. */
 export const remoteCommandMutation = mutationOptions({
-  ...controlTvMutation(),
-  // Fails at once when the device is offline, rather than reach the TV once it's back
+  ...controlScreenMutation(),
+  // Fails at once when the device is offline, rather than reach the Screen once it's back
   networkMode: 'always',
-  // Shows where the User moves the TV, until the TV says where it is
+  // Shows where the User moves the Screen, until the Screen says where it is
   onMutate: ({body: command}, {client}) => {
     if (command.kind === 'seek') {
       // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
       const moved = {position_seconds: command.position_seconds};
-      client.setQueryData(playbackSessionQuery.queryKey, session =>
-        session?.tv ? {...session, tv: {...session.tv, ...moved}} : session,
+      client.setQueryData(
+        playbackSessionQuery.queryKey,
+        session =>
+          session && {
+            ...session,
+            tv: session.tv && {...session.tv, ...moved},
+            player: session.player && {...session.player, ...moved},
+          },
       );
     }
   },
-  // The Remote may show something old, as once the TV stopped, or after a seek that failed
+  // The Remote may show something old, as once the Screen stopped, or after a seek that failed
   onError: (_error, _command, _onMutateResult, {client}) => {
     void reloadPlaybackSession(client);
   },
 });
 
 /**
- * Returns the Remote of the TV that the User is on, null while they aren't on one, or undefined until
- * the API says. `onFailed` gets the message to show when a command didn't reach the TV.
+ * Returns the Remote of the TV that the User is on, or of their Player in a browser, null without
+ * either, or undefined until the API says. `onFailed` gets the message to show when a command didn't
+ * reach the Screen.
  */
 export function useRemote(onFailed: (message: string) => void): Remote | null | undefined {
   const {t} = useTranslation('core');
   const queryClient = useQueryClient();
-  const {data: tv, dataUpdatedAt: positionAt, isPending} = useQuery(tvPlaybackQuery);
-  const send = useSendToTv(onFailed);
-  const thumbnails = useThumbnails(tv?.media_file_id);
-  const now = useNow(tv?.is_paused === false);
+  const {data: playing, dataUpdatedAt: positionAt, isPending} = useQuery(remotePlaybackQuery);
+  const isOnTv = useIsOnTv();
+  const send = useSendCommand(onFailed);
+  const thumbnails = useThumbnails(playing?.media_file_id);
+  const now = useNow(playing?.is_paused === false);
 
-  if (!tv) {
+  if (!playing) {
     return isPending ? undefined : null;
   }
 
   const seek = (seconds: number) => {
-    const position = Math.min(Math.max(seconds, 0), tv.duration_seconds);
+    const position = Math.min(Math.max(seconds, 0), playing.duration_seconds);
     // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
     void send({kind: 'seek', position_seconds: position});
   };
 
+  // From the cache, as the last press may not be drawn yet
+  const currentPosition = () => {
+    const latest = queryClient.getQueryState(playbackSessionQuery.queryKey);
+    const latestPlaying = remotePlayback(latest?.data ?? null);
+    return latest && latestPlaying
+      ? positionNow(latestPlaying, latest.dataUpdatedAt, Date.now())
+      : positionNow(playing, positionAt, Date.now());
+  };
+
   return {
-    mediaFileId: tv.media_file_id,
-    tvName: tv.tv_name,
-    isPaused: tv.is_paused,
-    titles: playingTitles(tv.content.title, tv, number => t($ => $.core.player.part, {number})),
-    image: tv.image,
+    mediaFileId: playing.media_file_id,
+    screenName: playing.screen_name,
+    isOnTv,
+    isPaused: playing.is_paused,
+    titles: playingTitles(playing.content.title, playing, number =>
+      t($ => $.core.player.part, {number}),
+    ),
+    image: playing.image,
     thumbnails,
-    positionSeconds: positionNow(tv, positionAt, now),
-    durationSeconds: tv.duration_seconds,
-    audio: tv.audio_tracks.length === 0 ? null : audioChoices(tv, send),
-    subtitles: subtitlesChoices(tv, send, t),
-    quality: qualityChoices(tv, send, t),
+    positionSeconds: positionNow(playing, positionAt, now),
+    currentPosition,
+    durationSeconds: playing.duration_seconds,
+    audio: playing.audio_tracks.length === 0 ? null : audioChoices(playing, send),
+    subtitles: subtitlesChoices(playing, send, t),
+    quality: isOnTv ? qualityChoices(playing, send, t) : null,
     playOrPause: () => {
-      void send({kind: tv.is_paused ? 'play' : 'pause'});
+      void send({kind: playing.is_paused ? 'play' : 'pause'});
     },
     skip: seconds => {
-      // From the cache, as the last press may not be drawn yet
-      const latest = queryClient.getQueryState(playbackSessionQuery.queryKey);
-      if (latest?.data?.tv) {
-        seek(positionNow(latest.data.tv, latest.dataUpdatedAt, Date.now()) + seconds);
-      }
+      seek(currentPosition() + seconds);
     },
     seek,
     stopCasting: async () => {
       const hasStopped = await send({kind: 'stop_casting'});
-      return hasStopped ? t($ => $.core.remote.stoppedCasting, {tv: tv.tv_name}) : null;
+      return hasStopped ? t($ => $.core.remote.stoppedCasting, {tv: playing.screen_name}) : null;
     },
   };
 }
 
-/** Sends a command to the TV, and resolves with whether it reached it. */
-type SendToTv = (command: RemoteCommand) => Promise<boolean>;
+/** Sends a command to the Screen, and resolves with whether it reached it. */
+type SendCommand = (command: RemoteCommand) => Promise<boolean>;
 
 /**
- * Returns what sends commands to the TV. Nothing says that one came too late, as once the TV stopped:
+ * Returns what sends commands to the Screen. Nothing says that one came too late, as once it stopped:
  * the Remote then shows it.
  */
-function useSendToTv(onFailed: (message: string) => void): SendToTv {
+function useSendCommand(onFailed: (message: string) => void): SendCommand {
   const {t} = useTranslation('core');
   const {mutateAsync} = useMutation(remoteCommandMutation);
 
@@ -190,7 +218,7 @@ function useSendToTv(onFailed: (message: string) => void): SendToTv {
       await mutateAsync({body: command});
       return true;
     } catch (error) {
-      if (!hasCode(error, 'not_on_tv') && !hasCode(error, 'not_available')) {
+      if (!hasCode(error, 'no_screen') && !hasCode(error, 'not_available')) {
         onFailed(t($ => $.core.errors.somethingWentWrong));
       }
       return false;
@@ -217,10 +245,10 @@ function useNow(isRunning: boolean): number {
   return now;
 }
 
-function audioChoices(tv: TvPlayback, send: SendToTv): RemoteChoices {
+function audioChoices(playing: ScreenPlayback, send: SendCommand): RemoteChoices {
   return {
-    options: tv.audio_tracks.map(track => ({id: track.id, label: track.name})),
-    selectedId: tv.audio_track_id,
+    options: playing.audio_tracks.map(track => ({id: track.id, label: track.name})),
+    selectedId: playing.audio_track_id,
     pick: id => {
       if (id !== null) {
         // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
@@ -230,13 +258,17 @@ function audioChoices(tv: TvPlayback, send: SendToTv): RemoteChoices {
   };
 }
 
-function subtitlesChoices(tv: TvPlayback, send: SendToTv, t: TFunction<'core'>): RemoteChoices {
+function subtitlesChoices(
+  playing: ScreenPlayback,
+  send: SendCommand,
+  t: TFunction<'core'>,
+): RemoteChoices {
   return {
     options: [
       {id: null, label: t($ => $.core.player.subtitlesOff)},
-      ...tv.text_tracks.map(track => ({id: track.id, label: track.name})),
+      ...playing.text_tracks.map(track => ({id: track.id, label: track.name})),
     ],
-    selectedId: tv.text_track_id,
+    selectedId: playing.text_track_id,
     pick: id => {
       // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
       void send({kind: 'pick_subtitles', track_id: id});
@@ -246,11 +278,11 @@ function subtitlesChoices(tv: TvPlayback, send: SendToTv, t: TFunction<'core'>):
 
 /** Returns the Qualities, after Auto unless there's only one, which the TV then plays. */
 export function qualityChoices(
-  tv: TvPlayback,
-  send: SendToTv,
+  playing: ScreenPlayback,
+  send: SendCommand,
   t: TFunction<'core'>,
 ): RemoteChoices {
-  const qualities: RemoteChoice[] = tv.qualities.map(({name, height}) => ({
+  const qualities: RemoteChoice[] = playing.qualities.map(({name, height}) => ({
     id: name,
     label: name === 'original' ? t($ => $.core.player.originalWithHeight, {height}) : name,
   }));
@@ -260,7 +292,7 @@ export function qualityChoices(
     options: hasOneQuality
       ? qualities
       : [{id: null, label: t($ => $.core.player.auto)}, ...qualities],
-    selectedId: hasOneQuality ? onlyQuality.id : tv.quality,
+    selectedId: hasOneQuality ? onlyQuality.id : playing.quality,
     pick: quality => {
       void send({kind: 'pick_quality', quality});
     },
@@ -292,8 +324,8 @@ export function playingTitles(
 }
 
 /**
- * Returns the query of what plays after a Media File on the TV. Each has its own, as only another
- * Media File changes it, while the Playback Session changes with every report of the TV.
+ * Returns the query of what plays after a Media File on the Screen. Each has its own, as only another
+ * Media File changes it, while the Playback Session changes with every report of the Screen.
  */
 function upNextQuery(mediaFileId?: string) {
   return queryOptions({
@@ -308,7 +340,7 @@ function upNextQuery(mediaFileId?: string) {
   });
 }
 
-/** A video that plays after the one on the TV, which a press plays now. */
+/** A video that plays after the one on the Screen, which a press plays now. */
 export interface UpNextVideo {
   /** Its Media File's ID */
   id: string;
@@ -319,14 +351,14 @@ export interface UpNextVideo {
   play: () => void;
 }
 
-/** Returns what plays after the video on the TV: none when it stops there, and while it loads. */
+/** Returns what plays after the video on the Screen: none when it stops there, and while it loads. */
 export function useUpNext(onFailed: (message: string) => void): UpNextVideo[] {
   const {t} = useTranslation('core');
   const formatRuntime = useFormatRuntime();
-  const {data: tv} = useQuery(tvPlaybackQuery);
-  const {data: upNext} = useQuery(upNextQuery(tv?.media_file_id));
-  const send = useSendToTv(onFailed);
-  if (!tv || upNext === undefined) {
+  const {data: playing} = useQuery(remotePlaybackQuery);
+  const {data: upNext} = useQuery(upNextQuery(playing?.media_file_id));
+  const send = useSendCommand(onFailed);
+  if (!playing || upNext === undefined) {
     return [];
   }
 
@@ -336,7 +368,7 @@ export function useUpNext(onFailed: (message: string) => void): UpNextVideo[] {
     const episode = isEpisode ? mediaSubtitle(item.media, item.parts, numberedPart) : null;
     return {
       id: item.media_file_id,
-      title: playingTitles(tv.content.title, item, numberedPart).title,
+      title: playingTitles(playing.content.title, item, numberedPart).title,
       // i18next-instrument-ignore: a separator, the same in every language
       details: [episode, formatRuntime(item.duration_seconds)]
         .filter(part => part !== null)

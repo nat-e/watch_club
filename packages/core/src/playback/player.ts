@@ -35,7 +35,10 @@ export interface PlayerNavigation {
 }
 
 /** The Media File playing: how far it got, and what the Player draws of it. */
-export type PlayerPlayback =
+export type PlayerPlayback = {
+  /** The Player's own ID, the same whichever Media File it moves to */
+  screenId: string;
+} & (
   | {status: 'loading'}
   | {
       status: 'failed';
@@ -46,7 +49,8 @@ export type PlayerPlayback =
   | {status: 'onTv'}
   /** The User plays in another Player since, so this one says so and stops */
   | {status: 'playingElsewhere'}
-  | ReadyPlayback;
+  | ReadyPlayback
+);
 
 /** A Media File the Player can play, with its titles and its moves. */
 interface ReadyPlayback {
@@ -60,6 +64,8 @@ interface ReadyPlayback {
   next?: PlaybackMove;
   /** The move to the previous Media File, or undefined before the first */
   previous?: PlaybackMove;
+  /** Moves to any other Media File, such as one of Up next that the User picks on the Remote */
+  openMediaFile: (mediaFileId: string) => void;
   /** Plays what comes after the Media File that ended, or closes the Player */
   handleMediaFileEnded: () => void;
 }
@@ -132,14 +138,25 @@ export function usePlayerPlayback(
   const tracksReader = useRef<TracksReader>(null);
   const lastPlaying = useRef<LastPlaying>(null);
   const played = usePlayMediaFile(mediaFileId, () => lastPlaying.current);
+  const {screenId} = played;
   if (played.status === 'failed') {
-    return {status: 'failed', message: playFailureMessage(played.error, t)};
+    return {screenId, status: 'failed', message: playFailureMessage(played.error, t)};
   }
   if (played.status !== 'playing') {
-    return {status: played.status};
+    return {screenId, status: played.status};
   }
 
-  const {playback, screenId} = played;
+  const openMediaFile = (openedMediaFileId: string) => {
+    // Without them, as when the User moves on before the video loads, the last ones stay
+    const tracks = tracksReader.current?.() ?? null;
+    if (tracks !== null) {
+      // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+      lastPlaying.current = {media_file_id: mediaFileId, tracks};
+    }
+    navigation.openMediaFile(openedMediaFileId);
+  };
+
+  const {playback} = played;
   const numberedPart = (number: number) => t($ => $.core.player.part, {number});
   const playbackMove = (neighbor: NeighboringFile | null): PlaybackMove | undefined => {
     if (neighbor === null) {
@@ -156,13 +173,7 @@ export function usePlayerPlayback(
       : {
           name,
           play: () => {
-            // Without them, as when the User moves on before the video loads, the last ones stay
-            const tracks = tracksReader.current?.() ?? null;
-            if (tracks !== null) {
-              // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-              lastPlaying.current = {media_file_id: mediaFileId, tracks};
-            }
-            navigation.openMediaFile(neighborId);
+            openMediaFile(neighborId);
           },
           missingEpisodeMessage: null,
         };
@@ -170,6 +181,7 @@ export function usePlayerPlayback(
   const next = playbackMove(playback.next);
 
   return {
+    screenId,
     status: 'ready',
     stream: {
       mediaFileId,
@@ -186,6 +198,7 @@ export function usePlayerPlayback(
     subtitle: mediaSubtitle(playback.media, playback.parts, numberedPart),
     next,
     previous: playbackMove(playback.previous),
+    openMediaFile,
     // After the last Media File, or before a missing TV Show Episode, the Player closes
     handleMediaFileEnded: next?.play ?? navigation.close,
   };
