@@ -3,12 +3,14 @@
 
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
     time::{Duration, Instant},
 };
 
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
-use uuid::Uuid;
 
 use super::{ScreenId, casting::PlayerSnapshot, remote::RemoteCommand};
 use crate::domain::accounts::users::UserId;
@@ -49,13 +51,16 @@ struct ConnectedPlayer {
     last_report: Option<ReportedPlayer>,
 }
 
-/// Tells the connections of one Screen apart, as it can come back before its last one ends.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct ConnectionId(Uuid);
+/// Tells the connections of one Screen apart, as it can come back before its last one ends. A newer
+/// connection has a greater one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct ConnectionId(u64);
 
 impl ConnectionId {
-    fn new() -> Self {
-        Self(Uuid::new_v4())
+    /// Returns the ID of a connection that opens now.
+    pub(super) fn next() -> Self {
+        static NEXT_ID: AtomicU64 = AtomicU64::new(0);
+        Self(NEXT_ID.fetch_add(1, Ordering::Relaxed))
     }
 }
 
@@ -99,7 +104,7 @@ impl ConnectedScreens {
         screen_id: ScreenId,
     ) -> (ConnectionId, UnboundedReceiver<TvSignal>) {
         let (signals, heard_signals) = mpsc::unbounded_channel();
-        let connection_id = ConnectionId::new();
+        let connection_id = ConnectionId::next();
         let tv = ConnectedTv {
             connection_id,
             signals,
@@ -109,17 +114,25 @@ impl ConnectedScreens {
     }
 
     /// Adds the User's Player, as `connect_tv` does a TV. One that replaces its own older connection
-    /// keeps the last report, so that the Remote doesn't lose it meanwhile.
+    /// keeps the last report, so that the Remote doesn't lose it meanwhile. Returns None when a newer
+    /// connection of it is already there.
     pub(super) fn connect_player(
         &self,
         user_id: UserId,
         screen_id: ScreenId,
-    ) -> (ConnectionId, UnboundedReceiver<PlayerSignal>) {
+        connection_id: ConnectionId,
+    ) -> Option<UnboundedReceiver<PlayerSignal>> {
         let (signals, heard_signals) = mpsc::unbounded_channel();
-        let connection_id = ConnectionId::new();
         let key = (user_id, screen_id);
 
         let players = &mut self.lock().players;
+        let has_newer = players
+            .get(&key)
+            .is_some_and(|player| player.connection_id > connection_id);
+        if has_newer {
+            return None;
+        }
+
         let last_report = players.remove(&key).and_then(|player| player.last_report);
         let player = ConnectedPlayer {
             connection_id,
@@ -127,7 +140,7 @@ impl ConnectedScreens {
             last_report,
         };
         players.insert(key, player);
-        (connection_id, heard_signals)
+        Some(heard_signals)
     }
 
     /// Removes the User's TV, unless a newer connection of it replaced this one. Returns whether it

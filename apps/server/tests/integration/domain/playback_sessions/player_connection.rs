@@ -133,6 +133,23 @@ async fn stays_on_the_remote_as_it_connects_again(db: PgPool) {
 }
 
 #[database_test]
+async fn keeps_its_newer_connection_when_the_older_one_opens_late(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let on_laptop = OnLaptop::new(&db).await;
+
+    // It still waits for the database as the Player, which gave up on it, connects again
+    let mut older = Box::pin(on_laptop.connect());
+    assert!((&mut older).now_or_never().is_none());
+    let mut newer = on_laptop.connect().await.unwrap();
+    let older = older.await;
+
+    assert!(older.is_none());
+    assert_eq!(newer.next_signal().now_or_never(), None);
+    assert!(newer.handle_report(on_laptop.report()).await.unwrap());
+    assert!(on_laptop.player_on_remote().await.is_some());
+}
+
+#[database_test]
 async fn follows_no_report_once_it_lost_the_session_or_signed_out(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let on_laptop = OnLaptop::new(&db).await;

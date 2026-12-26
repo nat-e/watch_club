@@ -50,7 +50,8 @@ pub struct PlayerConnection {
 }
 
 impl PlayerConnection {
-    /// Connects the Player, or returns None when it isn't the User's Screen.
+    /// Connects the Player, or returns None when it isn't the User's Screen, or when it already
+    /// connected again meanwhile.
     #[tracing::instrument(skip_all)]
     pub async fn open(
         context: AppContext,
@@ -58,12 +59,20 @@ impl PlayerConnection {
         user_id: UserId,
         screen_id: ScreenId,
     ) -> anyhow::Result<Option<Self>> {
-        // First, so that a Player that can't connect never takes the place of another connection
+        // Before the wait for the database, which can let a newer connection of the Player pass
+        let connection_id = ConnectionId::next();
+
+        // A Player that can't connect never takes the place of another connection
         if !holds_session(&context, session_id, user_id, screen_id).await? {
             return Ok(None);
         }
 
-        let (connection_id, signals) = context.connected_screens.connect_player(user_id, screen_id);
+        let signals = context
+            .connected_screens
+            .connect_player(user_id, screen_id, connection_id);
+        let Some(signals) = signals else {
+            return Ok(None);
+        };
         let connection = Self {
             context,
             session_id,
