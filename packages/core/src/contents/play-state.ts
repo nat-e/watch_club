@@ -1,6 +1,6 @@
 /**
- * The play state: whether the User can play a Content, how far they got in it and what they watch
- * next, which its Play or Request button and its poster show in both apps.
+ * The play state: whether the User can play a Content, or download it for a Book, how far they got in it and what they watch
+ * next, which its main button and its poster show in both apps.
  */
 import {AsyncBatcher} from '@tanstack/pacer';
 import {type QueryClient, queryOptions, useQuery} from '@tanstack/react-query';
@@ -32,7 +32,7 @@ export function playStateQuery(contentId: string) {
   });
 }
 
-/** A Content that a Play button names. */
+/** A Content that a Play or Download button names. */
 export interface PlayableContent {
   id: string;
   title: string;
@@ -46,7 +46,7 @@ interface PlayLabels {
   episode: string | null;
   /**
    * The action: "Play", or "Play S01E04" for a TV Show, "Resume" in place of "Play" when the User
-   * stopped in the middle, each with "on TV" while they're on one, or "Read" for a Book
+   * stopped in the middle, each with "on TV" while they're on one
    */
   label: string;
   /** The action and the Content's title, for a button that shows only its icon */
@@ -60,18 +60,46 @@ export function usePlayLabel(): string {
   return t($ => $.core.contents.play, {context: isOnTv ? 'onTv' : undefined});
 }
 
-/** Play the Content, or Read it for a Book. */
+/** What a Content's main button offers once it's in the Library. */
+export type LibraryOffer = PlayOffer | DownloadOffer;
+
+/** Play the Content. */
 export interface PlayOffer extends PlayLabels {
   kind: 'play';
-  /** Whether the Content is a Book, which Users read, for the button's icon */
-  isBook: boolean;
   /**
-   * The Media that a press plays: what the User watches next. Null for a Book, which Users read
-   * instead, and for a Media that isn't in the Library, so the button shows as disabled.
+   * The Media that a press plays: what the User watches next. Null when it isn't in the Library, so
+   * the button shows as disabled.
    */
   mediaId: string | null;
   /** The reason Play can't open the Media, which isn't in the Library, or null when it can */
   missingMessage: string | null;
+}
+
+/** Download a Book, as the apps can't open one. */
+export interface DownloadOffer {
+  kind: 'download';
+  /** The action, "Download" */
+  label: string;
+  /** The action and the Book's title, for a button that shows only its icon */
+  labelWithTitle: string;
+  /**
+   * The Ebook that a press downloads. Null when it isn't in the Library, so the button shows as
+   * disabled.
+   */
+  mediaId: string | null;
+}
+
+/**
+ * Returns the offer of the main button of a Content in the Library: Download for a Book, or Play for
+ * another, which plays `nextMedia`.
+ */
+export function useLibraryOffer(
+  content: PlayableContent,
+  nextMedia: api.NextMedia | null,
+): LibraryOffer {
+  const {t} = useTranslation('core');
+  const playOffer = usePlayOffer(content, nextMedia);
+  return content.content_type === 'book' ? buildDownloadOffer(content, nextMedia, t) : playOffer;
 }
 
 /** Returns the offer of the button that plays `nextMedia`, which the User watches next. */
@@ -82,14 +110,27 @@ export function usePlayOffer(content: PlayableContent, nextMedia: api.NextMedia 
 }
 
 /**
- * Returns Play once what the User watches next in the Content is in the Library, or null until then,
- * such as for a TV Show whose first Episodes are still on the way, and for a Book, which Users can't
- * read yet.
+ * Returns Play once what the User watches next in the Content is in the Library, or Download once a
+ * Book is. Null until then, such as for a TV Show whose first Episodes are still on the way.
  */
-export function useReadyPlayOffer(content: PlayableContent): PlayOffer | null {
+export function useReadyOffer(content: PlayableContent): LibraryOffer | null {
   const {data: playState} = useQuery(playStateQuery(content.id));
-  const playOffer = usePlayOffer(content, playState?.watch_progress.next_media ?? null);
-  return playOffer.mediaId === null ? null : playOffer;
+  const offer = useLibraryOffer(content, playState?.watch_progress.next_media ?? null);
+  return offer.mediaId === null ? null : offer;
+}
+
+/** Returns the offer of the button that downloads the Book, whose `nextMedia` is its Ebook. */
+export function buildDownloadOffer(
+  {title}: PlayableContent,
+  nextMedia: api.NextMedia | null,
+  t: TFunction<'core'>,
+): DownloadOffer {
+  return {
+    kind: 'download',
+    label: t($ => $.core.downloads.download),
+    labelWithTitle: t($ => $.core.downloads.downloadContent, {title}),
+    mediaId: nextMedia?.is_in_library === true ? nextMedia.id : null,
+  };
 }
 
 /** Returns the offer of the button that plays `nextMedia`, on the User's TV when they're on one. */
@@ -103,7 +144,6 @@ export function buildPlayOffer(
   const isInLibrary = nextMedia?.is_in_library === true;
   return {
     kind: 'play',
-    isBook: content.content_type === 'book',
     ...labels,
     mediaId: isInLibrary ? nextMedia.id : null,
     missingMessage:
@@ -132,20 +172,12 @@ function missingMessage(
 
 /** Returns the names of the button that plays `nextMedia`, which the User watches next. */
 function playLabels(
-  {title, content_type}: PlayableContent,
+  {title}: PlayableContent,
   nextMedia: api.NextMedia | null,
   isOnTv: boolean,
   t: TFunction<'core'>,
 ): PlayLabels {
   const context = isOnTv ? 'onTv' : undefined;
-  if (content_type === 'book') {
-    return {
-      episode: null,
-      label: t($ => $.core.contents.read),
-      labelWithTitle: t($ => $.core.contents.readContent, {title}),
-    };
-  }
-
   const canResume = nextMedia?.can_resume === true;
   if (nextMedia && nextMedia.number_in_group !== null) {
     const episode = episodeCode(nextMedia);

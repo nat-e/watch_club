@@ -1,6 +1,6 @@
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 import type {ReadyRequest, RequestedContent, RequestOnTheWay} from '@watchclub/api';
-import {useReadyPlayOffer} from '@watchclub/core/contents/play-state';
+import {useReadyOffer} from '@watchclub/core/contents/play-state';
 import {
   markRequestsSeen,
   stopNotificationsMutation,
@@ -172,12 +172,12 @@ function OnTheWay({requests}: {requests: RequestOnTheWay[]}) {
 }
 
 /**
- * Play, over the poster at the start of a row of On the way, once what the User watches next is in
- * the Library.
+ * Play, or Download for a Book, over the poster at the start of a row of On the way, once what the
+ * User watches next is in the Library.
  */
 function PlayOverPoster({content}: {content: RequestedContent}) {
-  const playOffer = useReadyPlayOffer(content);
-  if (playOffer === null) {
+  const offer = useReadyOffer(content);
+  if (offer === null) {
     return null;
   }
   return (
@@ -186,7 +186,7 @@ function PlayOverPoster({content}: {content: RequestedContent}) {
       className="absolute inset-y-0 left-4 items-center justify-center"
       style={{width: ON_THE_WAY_POSTER_WIDTH}}
     >
-      <OfferCircle offer={playOffer} />
+      <OfferCircle offer={offer} />
     </View>
   );
 }

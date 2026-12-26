@@ -3,6 +3,7 @@ import {type ContentType, client, type NextMedia, type PlayState} from '@watchcl
 import openApiDocument from '@watchclub/api/openapi.json' with {type: 'json'};
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {
+  buildDownloadOffer,
   buildPlayOffer,
   MAX_CONTENTS_PER_CALL,
   type PlayableContent,
@@ -124,15 +125,44 @@ describe('playStateQuery', () => {
   });
 });
 
-describe('buildPlayOffer', () => {
-  const t = createI18n('en-US').getFixedT('en-US', 'core');
+const t = createI18n('en-US').getFixedT('en-US', 'core');
 
-  /** Returns the Content Comet, of this type. */
-  function comet(contentType: ContentType): PlayableContent {
+/** Returns the Content Comet, of this type. */
+function comet(contentType: ContentType): PlayableContent {
+  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+  return {id: 'comet', title: 'Comet', content_type: contentType};
+}
+
+describe('buildDownloadOffer', () => {
+  const ebook: NextMedia = {
+    // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+    id: 'ebook',
+    group_number: null,
+    number_in_group: null,
+    is_in_library: true,
+    can_resume: false,
+    // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+  };
+
+  it('downloads the Ebook of a Book in the Library', () => {
+    expect(buildDownloadOffer(comet('book'), ebook, t)).toEqual({
+      kind: 'download',
+      label: 'Download',
+      labelWithTitle: 'Download Comet',
+      mediaId: 'ebook',
+    });
+  });
+
+  it('has nothing to download until the play state loads, and outside the Library', () => {
     // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-    return {id: 'comet', title: 'Comet', content_type: contentType};
-  }
+    const missingEbook: NextMedia = {...ebook, is_in_library: false};
 
+    expect(buildDownloadOffer(comet('book'), /* nextMedia= */ null, t).mediaId).toBeNull();
+    expect(buildDownloadOffer(comet('book'), missingEbook, t).mediaId).toBeNull();
+  });
+});
+
+describe('buildPlayOffer', () => {
   /** Returns the fourth Episode of season 1, which the User watches next. */
   function nextEpisode({isInLibrary}: {isInLibrary: boolean}): NextMedia {
     return {
@@ -171,12 +201,6 @@ describe('buildPlayOffer', () => {
 
     expect(offer.mediaId).toBeNull();
     expect(offer.missingMessage).toContain('S01E04');
-  });
-
-  it("has nothing to play for a Book, which Users can't read yet", () => {
-    const offer = buildPlayOffer(comet('book'), /* nextMedia= */ null, /* isOnTv= */ false, t);
-
-    expect(offer).toMatchObject({mediaId: null, isBook: true, label: 'Read', missingMessage: null});
   });
 
   it('has nothing to play until the play state loads', () => {

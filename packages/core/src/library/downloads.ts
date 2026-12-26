@@ -1,7 +1,7 @@
 /**
- * The downloads of a Media: a press on Download asks for its files, then downloads the only one, or
- * opens a pop-up where the User picks among several. Each app's `DownloadButton` draws both, and
- * hands the URL to a browser.
+ * The downloads of a Media, whose files are videos, or ebooks for a Book: a press on Download asks
+ * for them, then downloads the only one, or opens a pop-up where the User picks among several. Each
+ * app's `DownloadButton` draws both, and hands the URL to a browser.
  */
 import {mutationOptions, queryOptions, useMutation, useQuery} from '@tanstack/react-query';
 import {
@@ -15,10 +15,10 @@ import {
 import type {TFunction} from 'i18next';
 import {useTranslation} from 'react-i18next';
 import {playStateQuery} from '../contents/play-state';
+import {ebookFileDetails, type FileDetails, videoFileDetails} from './file-details';
 import {partNames} from './part-names';
-import {type VideoFileDetails, videoFileDetails} from './video-details';
 
-/** A Content whose page can offer Download. */
+/** A Content whose page can offer Download beside its main button. */
 interface DownloadableContent {
   id: string;
   // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
@@ -26,8 +26,8 @@ interface DownloadableContent {
 }
 
 /**
- * Returns the Media that Download on the Content's page downloads, or null when it has none to
- * offer.
+ * Returns the Media that Download downloads beside the main button of the Content's page, or null
+ * when it has none to offer.
  */
 export function useDownloadableMediaId(content: DownloadableContent): string | null {
   const {data: playState} = useQuery(playStateQuery(content.id));
@@ -36,7 +36,7 @@ export function useDownloadableMediaId(content: DownloadableContent): string | n
 
 /**
  * Returns the one Media of a Movie or a Sports Event once it's in the Library, else null. A TV Show's
- * Episodes each have their own Download, and Users can't download a Book yet.
+ * Episodes each have their own Download, and Download is a Book's main button.
  */
 export function downloadableMediaId(
   contentType: ContentType,
@@ -126,7 +126,7 @@ export function useDownloadPress(
 }
 
 /** A file that the pop-up offers. */
-export interface DownloadOption extends VideoFileDetails {
+export interface DownloadOption extends FileDetails {
   mediaFileId: string;
   /** The Parts it holds, such as "Prelims, Part 2", or empty when every file holds the same one */
   partNames: string;
@@ -170,7 +170,9 @@ export function downloadOption(
   t: TFunction<'core'>,
 ): DownloadOption {
   return {
-    ...videoFileDetails(download, language),
+    ...(download.kind === 'ebook'
+      ? ebookFileDetails(download, language)
+      : videoFileDetails(download, language)),
     mediaFileId: download.media_file_id,
     partNames: partNames(download.parts, number => t($ => $.core.player.part, {number})),
     url: apiUrl(download.download_url),
@@ -179,8 +181,8 @@ export function downloadOption(
 
 /** Returns the message that says why nothing downloads, from the API's error. */
 export function downloadFailureMessage(error: unknown, t: TFunction<'core'>): string {
-  // Anything but a video we don't have is worth trying again
+  // Anything but a file we don't have is worth trying again
   return hasCode(error, 'not_in_library')
-    ? t($ => $.core.player.notFound)
+    ? t($ => $.core.downloads.notFound)
     : t($ => $.core.downloads.failed);
 }

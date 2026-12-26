@@ -96,8 +96,6 @@ export default {
     playEpisodeOfContent_onTv: 'Odtwórz {{episode}} na telewizorze: {{title}}',
     playNextEpisode: 'Odtwórz {{episode}}',
     playNextEpisode_onTv: 'Odtwórz {{episode}} na telewizorze',
-    read: 'Czytaj',
-    readContent: 'Czytaj: {{title}}',
     request: 'Poproś',
     requestContent: 'Poproś: {{title}}',
     requestFailed: 'Nie udało się wysłać prośby. Spróbuj ponownie za chwilę.',
@@ -170,8 +168,10 @@ export default {
   downloads: {
     chooseFile: 'Wybierz plik',
     download: 'Pobierz',
+    downloadContent: 'Pobierz: {{title}}',
     downloadEpisode: 'Pobierz odcinek {{number}}',
     failed: 'Nie udało nam się rozpocząć pobierania. Spróbuj ponownie za chwilę.',
+    notFound: 'Nie udało nam się znaleźć tego pliku.',
   },
   episodes: {
     notOutYet: 'Jeszcze przed premierą',

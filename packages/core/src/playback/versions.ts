@@ -7,7 +7,7 @@ import {listVersionsOptions} from '@watchclub/api';
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {usePlayLabel} from '../contents/play-state';
-import {type VideoFileDetails, videoFileDetails} from '../library/video-details';
+import {type FileDetails, videoFileDetails} from '../library/file-details';
 import {playFailureMessage} from './play-failure';
 
 /**
@@ -84,7 +84,7 @@ export function usePlayPress(
 }
 
 /** A Version that the pop-up offers. */
-export interface VersionOption extends VideoFileDetails {
+export interface VersionOption extends FileDetails {
   mediaFileId: string;
 }
 

@@ -5,7 +5,7 @@ import {ActivityIndicator, Pressable, ScrollView, View} from 'react-native';
 import {useCSSVariable} from 'uniwind';
 import {StatusScreen} from '@/components/layouts/status-screen';
 import {useOpenDownload} from '@/components/library/download-button';
-import {VideoFileSummary} from '@/components/library/video-file-summary';
+import {FileSummary} from '@/components/library/file-summary';
 
 /**
  * The files of a Media to download. Pressing one downloads it in the phone's browser and leaves the
@@ -69,7 +69,7 @@ function DownloadLink({option, onPress}: {option: DownloadOption; onPress: () =>
           size={20}
         />
       </View>
-      <VideoFileSummary details={option} partNames={option.partNames} />
+      <FileSummary details={option} partNames={option.partNames} />
     </Pressable>
   );
 }

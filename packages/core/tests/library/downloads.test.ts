@@ -13,6 +13,7 @@ import {createQueryClient} from '../../src/query-client';
 
 // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
 const PRELIMS: Download = {
+  kind: 'video',
   media_file_id: 'prelims',
   parts: [
     {number: 1, name: 'Prelims'},
@@ -24,6 +25,15 @@ const PRELIMS: Download = {
   size: 4_200_000_000,
   audio_languages: ['en'],
   download_url: '/api/media-files/prelims/download?token=abc',
+};
+const EPUB: Download = {
+  kind: 'ebook',
+  media_file_id: 'epub',
+  parts: [],
+  file_name: 'Example Book.epub',
+  format: 'epub',
+  size: 1_300_000,
+  download_url: '/api/media-files/epub/download?token=abc',
 };
 const MOVIE: NextMedia = {
   id: 'movie',
@@ -51,12 +61,12 @@ describe('downloadableMediaId', () => {
     expect(downloadableMediaId('sports_event', MOVIE)).toBe('movie');
   });
 
-  it('is null outside the Library, until it loads, and for a TV Show and a Book', () => {
+  it('is null outside the Library, until it loads, and where Download shows elsewhere', () => {
     // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
     expect(downloadableMediaId('movie', {...MOVIE, is_in_library: false})).toBeNull();
     expect(downloadableMediaId('movie', null)).toBeNull();
     expect(downloadableMediaId('tv_show', MOVIE)).toBeNull();
-    expect(downloadableMediaId('book', null)).toBeNull();
+    expect(downloadableMediaId('book', MOVIE)).toBeNull();
   });
 });
 
@@ -106,6 +116,16 @@ describe('downloadOption', () => {
     });
   });
 
+  it('tells an ebook from the others by its format and its size', () => {
+    expect(downloadOption(EPUB, 'en-US', t)).toMatchObject({
+      partNames: '',
+      name: 'EPUB',
+      size: '1.3 MB',
+      audioLanguages: '',
+      fileName: 'Example Book.epub',
+    });
+  });
+
   it("keeps the server's own path in the web app, which has no other Instance", () => {
     client.setConfig({baseUrl: undefined});
 
@@ -119,8 +139,8 @@ describe('downloadOption', () => {
 describe('downloadFailureMessage', () => {
   it('only suggests to try again when it can help', () => {
     expect(
-      downloadFailureMessage(new ApiError({code: 'not_in_library', message: 'No such video'}), t),
-    ).toBe("We couldn't find this video.");
+      downloadFailureMessage(new ApiError({code: 'not_in_library', message: 'No such file'}), t),
+    ).toBe("We couldn't find this file.");
     expect(downloadFailureMessage(new TypeError('Failed to fetch'), t)).toBe(
       "We couldn't start the download. Try again in a moment.",
     );
