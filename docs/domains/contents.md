@@ -21,7 +21,7 @@ sequenceDiagram
 
 ## Open a Content page
 
-A User opens the page of a Movie, a TV Show, a Sports Event or a Book. The first time anyone opens it, the server saves it from its Metadata Provider; when it was saved over a day ago, the page shows it at once, and a job saves it again later.
+A User opens the page of a Movie, a TV Show, a Sports Event or a Book. The first time anyone opens it, the server saves it from its Metadata Provider; when it was saved over a day ago, the page shows it at once, and a job saves it again later: one job, however many Users open the page before it ends.
 
 ```mermaid
 sequenceDiagram
@@ -35,7 +35,7 @@ sequenceDiagram
   Web->>Server: GET /api/contents/{content_type}/{external_id}
   Server->>Database: finds the saved Content, in the User's Locale
   alt saved over a day ago
-    Server->>Database: queues a job that saves it again
+    Server->>Database: queues a job that saves it again, unless the same one waits or runs
   else not saved
     Server->>Providers: fetches it
     Server->>Database: saves it, with its Media, and reads it back in the User's Locale

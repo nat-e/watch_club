@@ -385,7 +385,8 @@ pub async fn search(
 
 /// Returns the Content in the Locale, or None when its Metadata Provider doesn't know it. The first
 /// time someone opens it, it's saved from its Metadata Provider first. When it was saved over a day
-/// ago, it's returned at once, and a job saves it again for the next views.
+/// ago, it's returned at once, and a job saves it again for the next views, unless one already waits
+/// or runs.
 #[tracing::instrument(
     skip_all,
     fields(

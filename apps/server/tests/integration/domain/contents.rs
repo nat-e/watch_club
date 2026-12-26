@@ -203,6 +203,56 @@ async fn get_by_external_id_queues_a_refresh_of_a_content_saved_over_a_day_ago(d
 }
 
 #[database_test]
+async fn get_by_external_id_queues_one_refresh_per_stale_content(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    tmdb.answer_fixtures().await;
+    let context = support::app_context_with(&db, tmdb.metadata_providers()).await;
+    let view = async |external_content_id| {
+        contents::get_by_external_id(&context, external_content_id, Locale::EnUs)
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    for external_content_id in [adelie(), cinder_cove()] {
+        let saved = view(external_content_id).await;
+        make_stale(&db, saved.id).await;
+    }
+
+    for _ in 0..3 {
+        view(adelie()).await;
+    }
+    assert_eq!(queued_refreshes(&db).await, 1);
+
+    view(cinder_cove()).await;
+    assert_eq!(queued_refreshes(&db).await, 2);
+}
+
+#[database_test]
+async fn get_by_external_id_queues_a_refresh_again_once_the_last_one_ran(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    tmdb.answer_fixtures().await;
+    let context = support::app_context_with(&db, tmdb.metadata_providers()).await;
+    let view = async || {
+        contents::get_by_external_id(&context, adelie(), Locale::EnUs)
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    let saved = view().await;
+    make_stale(&db, saved.id).await;
+    view().await;
+    jobs::run_due_jobs_until_idle(&context).await.unwrap();
+    assert_eq!(queued_refreshes(&db).await, 0);
+
+    make_stale(&db, saved.id).await;
+    view().await;
+
+    assert_eq!(queued_refreshes(&db).await, 1);
+}
+
+#[database_test]
 async fn get_by_external_id_returns_a_saved_content_when_tmdb_is_down(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
