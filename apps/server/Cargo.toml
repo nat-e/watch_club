@@ -42,6 +42,8 @@ anyhow = "1.0.104"
 axum = { version = "0.8.9", features = ["macros", "ws"] }
 axum-extra = { version = "0.12.6", features = ["cookie", "query", "typed-header"] }
 base64 = "0.23.1"
+# Checks the passwords that the Elixir app hashed, until their Users sign in
+bcrypt = "0.19.3"
 croner = { version = "4.0.3", default-features = false, features = ["jiff"] }
 # Jellyfin's naming rules, which read a file's title, year and IDs with lookarounds that the regex
 # crate doesn't support

@@ -3,7 +3,8 @@
 //!
 //! Rare races are accepted rather than prevented with row locks: a device that signs in with the
 //! old password while it changes, in the moment the server checks it, keeps its session, and a
-//! change and a reset of the same password at the same instant can fail.
+//! change of a password can fail at the same instant as its reset, or as the sign-in that replaces
+//! its bcrypt hash.
 
 use std::fmt;
 
@@ -188,7 +189,7 @@ impl Password {
     /// Returns the password's hash, with its algorithm, settings and a random salt, which takes a
     /// moment on purpose.
     pub(super) async fn hash(self) -> String {
-        hash_slowly(move || password_auth::generate_hash(self.0.expose_secret())).await
+        hash_password(self.0).await
     }
 }
 
@@ -326,7 +327,8 @@ pub async fn delete(context: &AppContext, user_id: UserId) -> Result<(), DeleteU
 }
 
 /// Returns the User whose username and password these are, or None. Takes about as long either
-/// way.
+/// way, except for a User who still has a bcrypt hash, which this replaces once their password is
+/// right.
 pub(super) async fn check_credentials(
     db: &Pool,
     username: &str,
@@ -348,12 +350,15 @@ pub(super) async fn check_credentials(
     else {
         // Hashes the password all the same, which takes as long as checking it, so the time to
         // answer doesn't tell which usernames exist
-        hash_slowly(move || password_auth::generate_hash(password.expose_secret())).await;
+        hash_password(password).await;
         return Ok(None);
     };
 
-    if !password_matches(password, row.password_hash).await {
+    if !password_matches(password.clone(), row.password_hash.clone()).await {
         return Ok(None);
+    }
+    if is_bcrypt_hash(&row.password_hash) {
+        replace_bcrypt_hash(db, row.id, password, &row.password_hash).await;
     }
 
     Ok(Some(CurrentUser::from(UserRow {
@@ -367,6 +372,53 @@ pub(super) async fn check_credentials(
         prefers_sdh: row.prefers_sdh,
         is_instance_administrator: row.is_instance_administrator,
     })))
+}
+
+/// Returns whether the hash is one of the Elixir app's, which hashed passwords with bcrypt.
+//
+// TODO: remove this function, its uses, `replace_bcrypt_hash` and the `bcrypt` crate once no
+// `password_hash` that starts with `$2` is left
+fn is_bcrypt_hash(password_hash: &str) -> bool {
+    password_hash.starts_with("$2")
+}
+
+/// Saves an Argon2 hash of the User's password in place of `bcrypt_hash`, which it was just checked
+/// against. A failure is only logged, as the User can still sign in: their next sign-in tries again.
+async fn replace_bcrypt_hash(
+    db: &Pool,
+    user_id: UserId,
+    password: SecretString,
+    bcrypt_hash: &str,
+) {
+    let new_password_hash = hash_password(password).await;
+
+    // Only while the password is still the one checked, rather than one changed or reset meanwhile
+    let replaced = sqlx::query!(
+        "UPDATE users SET password_hash = $2 WHERE id = $1 AND password_hash = $3",
+        user_id as UserId,
+        new_password_hash,
+        bcrypt_hash,
+    )
+    .with_operation("UPDATE", "users")
+    .execute(db)
+    .await;
+
+    match replaced {
+        Ok(result) if result.rows_affected() > 0 => tracing::event!(
+            name: "accounts.password.rehashed",
+            Level::INFO,
+            user.id = %user_id,
+            "replaced a User's bcrypt hash",
+        ),
+        Ok(_) => {}
+        Err(error) => tracing::event!(
+            name: "accounts.password.rehash_failed",
+            Level::ERROR,
+            user.id = %user_id,
+            exception.message = %error,
+            "failed to replace a User's bcrypt hash",
+        ),
+    }
 }
 
 /// The reason a User's password didn't change.
@@ -587,9 +639,21 @@ pub async fn reset_password(
 /// purpose.
 async fn password_matches(password: SecretString, password_hash: String) -> bool {
     hash_slowly(move || {
-        password_auth::verify_password(password.expose_secret(), &password_hash).is_ok()
+        let password = password.expose_secret();
+        if is_bcrypt_hash(&password_hash) {
+            // As the Elixir app did: without the spaces around it, and only its first 72 bytes, which
+            // `verify` sees to
+            bcrypt::verify(password.trim(), &password_hash).unwrap_or(false)
+        } else {
+            password_auth::verify_password(password, &password_hash).is_ok()
+        }
     })
     .await
+}
+
+/// Returns the password's Argon2 hash, which takes a moment on purpose.
+async fn hash_password(password: SecretString) -> String {
+    hash_slowly(move || password_auth::generate_hash(password.expose_secret())).await
 }
 
 /// The slots for hashing passwords. Hashing one takes a CPU core and about 19 MiB for a moment,

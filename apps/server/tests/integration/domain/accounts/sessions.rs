@@ -3,11 +3,11 @@ use sqlx::PgPool;
 use watch_club::db::Pool;
 use watch_club::domain::accounts::{
     sessions::{self, SessionToken, SignInError},
-    users::CurrentUser,
+    users::{CurrentUser, UserId},
 };
 use watch_club_test_macros::database_test;
 
-use crate::support::{self, PASSWORD};
+use crate::support::{self, BCRYPT_2A_HASH, BCRYPT_2B_HASH, PASSWORD};
 
 /// Signs the User in with `PASSWORD`, and returns the token of the session it starts.
 async fn new_session(db: &Pool, user: &CurrentUser) -> SessionToken {
@@ -28,6 +28,7 @@ mod sign_in {
     async fn signs_in_the_user_with_this_password(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "ada").await;
+        let password_hash = support::saved_password_hash(&db, user.id).await;
 
         let (signed_in, token) =
             sessions::sign_in(&support::app_context(&db).await, " ada ", PASSWORD.into())
@@ -35,6 +36,10 @@ mod sign_in {
                 .unwrap();
 
         assert_eq!(signed_in, user);
+        assert_eq!(
+            support::saved_password_hash(&db, user.id).await,
+            password_hash
+        );
         let current_user = sessions::get_current_user(&db, &token).await.unwrap();
         assert_eq!(current_user, Some(user));
     }
@@ -77,6 +82,131 @@ mod sign_in {
         assert!(
             matches!(signed_in, Err(SignInError::WrongCredentials)),
             "{signed_in:?}"
+        );
+    }
+}
+
+mod sign_in_with_a_bcrypt_hash {
+    use super::*;
+
+    /// Creates the User `ada`, whose password has this hash.
+    async fn create_user_with_hash(db: &Pool, password_hash: &str) -> CurrentUser {
+        let user = support::create_user(db, "ada").await;
+        support::set_password_hash(db, user.id, password_hash).await;
+        user
+    }
+
+    /// Signs `ada` in with the password.
+    async fn sign_in(db: &Pool, password: &str) -> Result<(), SignInError> {
+        sessions::sign_in(&support::app_context(db).await, "ada", password.into())
+            .await
+            .map(|_| ())
+    }
+
+    #[database_test]
+    async fn replaces_it_with_an_argon2_hash_of_the_same_password(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let user = support::create_user(&db, "ada").await;
+
+        for bcrypt_hash in [BCRYPT_2A_HASH, BCRYPT_2B_HASH] {
+            support::set_password_hash(&db, user.id, bcrypt_hash).await;
+
+            sign_in(&db, PASSWORD).await.unwrap();
+
+            let new_hash = support::saved_password_hash(&db, user.id).await;
+            assert!(new_hash.starts_with("$argon2"), "{new_hash}");
+            sign_in(&db, PASSWORD).await.unwrap();
+            assert_eq!(support::saved_password_hash(&db, user.id).await, new_hash);
+        }
+    }
+
+    #[database_test]
+    async fn accepts_a_password_over_72_bytes(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let user = support::create_user(&db, "ada").await;
+        let long_password = ["long password"; 6].join(" ");
+
+        // Made by `bcrypt_elixir` too
+        for bcrypt_hash in [
+            "$2a$04$uFLK0conXCiS3tC2sd0lFOByEfvQBCXA3T78az38Ar7tbXjU/bJnq",
+            "$2b$04$5BaRpT6WVQrSsO.wy.lQqOEJGRUZySsxn0DYzShyp3BP/onXKo3vu",
+        ] {
+            support::set_password_hash(&db, user.id, bcrypt_hash).await;
+
+            sign_in(&db, &long_password).await.unwrap();
+            sign_in(&db, &long_password).await.unwrap();
+        }
+    }
+
+    #[database_test]
+    async fn accepts_spaces_around_the_password_as_the_elixir_app_did(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        create_user_with_hash(&db, BCRYPT_2B_HASH).await;
+        let password_with_spaces = format!(" {PASSWORD} ");
+
+        sign_in(&db, &password_with_spaces).await.unwrap();
+        sign_in(&db, &password_with_spaces).await.unwrap();
+    }
+
+    #[database_test]
+    async fn keeps_it_for_a_wrong_password(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let user = create_user_with_hash(&db, BCRYPT_2B_HASH).await;
+
+        let signed_in = sign_in(&db, "wrong password").await;
+
+        assert!(
+            matches!(signed_in, Err(SignInError::WrongCredentials)),
+            "{signed_in:?}"
+        );
+        assert_eq!(
+            support::saved_password_hash(&db, user.id).await,
+            BCRYPT_2B_HASH
+        );
+    }
+
+    #[database_test]
+    async fn never_overwrites_a_password_changed_meanwhile(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let user = create_user_with_hash(&db, BCRYPT_2B_HASH).await;
+        let changed_hash = password_auth::generate_hash("new password");
+        let mut transaction = db.begin().await.unwrap();
+        sqlx::query!(
+            "UPDATE users SET password_hash = $2 WHERE id = $1",
+            user.id as UserId,
+            changed_hash,
+        )
+        .execute(&mut transaction)
+        .await
+        .unwrap();
+
+        // The sign-in checks the old password, then waits for the change to save its new hash
+        let (signed_in, ()) = tokio::join!(sign_in(&db, PASSWORD), async {
+            support::wait_for_a_blocked_query(&db).await;
+            transaction.commit().await.unwrap();
+        });
+
+        signed_in.unwrap();
+        assert_eq!(
+            support::saved_password_hash(&db, user.id).await,
+            changed_hash
+        );
+    }
+
+    #[database_test]
+    async fn signs_in_even_when_the_new_hash_is_not_saved(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let user = create_user_with_hash(&db, BCRYPT_2B_HASH).await;
+        sqlx::query("ALTER TABLE users ADD CHECK (password_hash LIKE '$2%')")
+            .execute(&db)
+            .await
+            .unwrap();
+
+        sign_in(&db, PASSWORD).await.unwrap();
+
+        assert_eq!(
+            support::saved_password_hash(&db, user.id).await,
+            BCRYPT_2B_HASH
         );
     }
 }
