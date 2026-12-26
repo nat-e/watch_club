@@ -183,7 +183,6 @@ export default {
   },
   search: {
     closeSearch: 'Fermer la recherche',
-    inLibrary: 'Sur {{name}}',
     seeAll: 'Voir tous les résultats pour « {{query}} »',
   },
   settings: {

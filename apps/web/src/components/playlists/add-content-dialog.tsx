@@ -1,5 +1,5 @@
 import type {Playlist, SearchResult} from '@watchclub/api';
-import {DEFAULT_SEARCH_SCOPE, useSearch, useTypedQuery} from '@watchclub/core/contents/search';
+import {DEFAULT_SEARCH_FILTERS, useSearch, useTypedQuery} from '@watchclub/core/contents/search';
 import {type HoldToggle, useSearchResultToggles} from '@watchclub/core/playlists/playlists';
 import {usePlaylistName} from '@watchclub/core/playlists/words';
 import {CircleCheckIcon, CirclePlusIcon, SearchIcon} from 'lucide-react';
@@ -7,8 +7,8 @@ import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
 import {
+  SearchFilterChips,
   SearchResultSummary,
-  SearchScopes,
   SearchStatus,
 } from '@/components/contents/search-results';
 import {LoadMore} from '@/components/load-more';
@@ -58,13 +58,13 @@ export function AddContentDialog({
   );
 }
 
-/** The search, in a scope, whose results each add or remove their Content. */
+/** The search, with its filters, whose results each add or remove their Content. */
 function ContentSearch({playlistId}: {playlistId: string}) {
   const {t} = useTranslation('core');
   const [text, setText] = useState('');
-  const [scope, setScope] = useState(DEFAULT_SEARCH_SCOPE);
+  const [filters, setFilters] = useState(DEFAULT_SEARCH_FILTERS);
   const query = useTypedQuery(text);
-  const search = useSearch(query, scope);
+  const search = useSearch(query, filters);
   const toggles = useSearchResultToggles(playlistId, search.results, message => {
     toast.error(message);
   });
@@ -89,13 +89,12 @@ function ContentSearch({playlistId}: {playlistId: string}) {
           />
         </InputGroup>
         <div className="flex">
-          <SearchScopes scope={scope} onScopeChange={setScope} />
+          <SearchFilterChips filters={filters} onFiltersChange={setFilters} />
         </div>
       </div>
       <div className="-mx-2 min-h-0 flex-1 overflow-y-auto px-2">
         <SearchStatus
           status={search.status}
-          scope={scope}
           query={query.trim()}
           count={search.results.length}
           retry={search.retry}
@@ -119,7 +118,7 @@ function ContentSearch({playlistId}: {playlistId: string}) {
         {/* Anew for each search, whose first pages load as the previous one's did */}
         {search.hasMore && (
           <LoadMore
-            key={`${scope}/${query}`}
+            key={`${filters.scope}/${filters.inLibrary}/${query}`}
             loadMore={search.loadMore}
             loadedPages={search.loadedPages}
           />

@@ -527,9 +527,11 @@ export default {
   search: {
     failed: 'Wyszukiwanie nie powiodło się.',
     hint_books: 'Znajdź dowolną książkę.',
+    hint_inLibrary: 'Znajdź coś, co już jest w klubie {{name}}.',
     hint_moviesAndTvShows:
       'Znajdź dowolny film lub serial, nawet taki, którego jeszcze nie ma w klubie {{name}}.',
     hint_sportsEvents: 'Znajdź dowolne wydarzenie sportowe.',
+    inLibrary: 'W klubie {{name}}',
     noResults: 'Brak wyników',
     nothingFound: 'Nic nie znaleźliśmy dla zapytania „{{query}}”.',
     resultCount_one: '{{count}} wynik',

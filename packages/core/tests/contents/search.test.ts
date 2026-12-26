@@ -1,10 +1,19 @@
 import {InfiniteQueryObserver} from '@tanstack/react-query';
 import {client, type SearchResult, type SearchResults} from '@watchclub/api';
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {searchQuery, searchResultDetails} from '../../src/contents/search';
+import {
+  DEFAULT_SEARCH_FILTERS,
+  parseSearchFilters,
+  type SearchFilters,
+  searchQuery,
+  searchResultDetails,
+} from '../../src/contents/search';
 import {createQueryClient} from '../../src/query-client';
 
 client.setConfig({baseUrl: 'https://watchclub.example.com'});
+
+/** The filters that keep Books, in the Library or not */
+const BOOKS: SearchFilters = {scope: 'books', inLibrary: false};
 
 /** Returns a search result for the Movie with this External ID. */
 function movie(externalId: number): SearchResult {
@@ -44,10 +53,7 @@ describe('searchQuery', () => {
       '2': {results: [movie(2), movie(3)], next_page: null},
     });
     // biome-ignore-end lint/style/useNamingConvention: the API uses snake_case field names
-    const observer = new InfiniteQueryObserver(
-      createQueryClient(),
-      searchQuery(' adélie ', 'books'),
-    );
+    const observer = new InfiniteQueryObserver(createQueryClient(), searchQuery(' adélie ', BOOKS));
     const unsubscribe = observer.subscribe(() => undefined);
 
     await vi.waitFor(() => {
@@ -64,7 +70,44 @@ describe('searchQuery', () => {
   });
 
   it("doesn't search for a blank query", () => {
-    expect(searchQuery('  ', 'books').enabled).toBe(false);
+    expect(searchQuery('  ', BOOKS).enabled).toBe(false);
+  });
+
+  it('asks for the Content in the Library when the filter is on, and caches it apart', async () => {
+    const urls: URL[] = [];
+    vi.stubGlobal('fetch', (request: Request) => {
+      const url = new URL(request.url);
+      urls.push(url);
+      const results = url.searchParams.get('in_library') === 'true' ? [movie(1)] : [];
+      // biome-ignore lint/style/useNamingConvention: the API uses snake_case field names
+      return Promise.resolve(Response.json({results, next_page: null}));
+    });
+    const queryClient = createQueryClient();
+    const everywhere = searchQuery('adélie', BOOKS);
+    const inLibrary = searchQuery('adélie', {...BOOKS, inLibrary: true});
+
+    await queryClient.fetchInfiniteQuery(everywhere);
+    await queryClient.fetchInfiniteQuery(inLibrary);
+
+    expect(urls.map(url => url.searchParams.get('in_library'))).toEqual(['false', 'true']);
+    expect(queryClient.getQueryData(everywhere.queryKey)?.pages[0]?.results).toEqual([]);
+    expect(queryClient.getQueryData(inLibrary.queryKey)?.pages[0]?.results).toEqual([movie(1)]);
+  });
+});
+
+describe('parseSearchFilters', () => {
+  it("reads a URL's text", () => {
+    const filters: SearchFilters = {scope: 'sports_events', inLibrary: true};
+
+    expect(parseSearchFilters({scope: 'sports_events', inLibrary: 'true'})).toEqual(filters);
+    expect(parseSearchFilters({scope: 'sports_events', inLibrary: true})).toEqual(filters);
+  });
+
+  it("falls back to the defaults for what's missing or can't be a filter", () => {
+    expect(parseSearchFilters({})).toEqual(DEFAULT_SEARCH_FILTERS);
+    expect(parseSearchFilters({scope: 'podcasts', inLibrary: 'yes'})).toEqual(
+      DEFAULT_SEARCH_FILTERS,
+    );
   });
 });
 

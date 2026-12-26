@@ -303,8 +303,6 @@ export interface MatchSearch {
   setText: (text: string) => void;
   /** The text searched for, once the User paused typing */
   query: string;
-  /** The scope the search looks in */
-  scope: api.SearchScope;
   /** The Content of the file's Media Type that matches the query */
   search: Search;
 }
@@ -314,12 +312,12 @@ export function useMatchSearch(mediaFile: api.MediaFile): MatchSearch {
   const [text, setText] = useState(() => mediaFile.content?.title ?? fileTitle(mediaFile.path));
   const query = useTypedQuery(text);
   const {scope, contentType} = MATCH_SEARCHES[mediaFile.media_type];
-  const search = useSearch(query, scope);
+  // Not only in the Library, which the file's Content may not be in yet
+  const search = useSearch(query, {scope, inLibrary: false});
   return {
     text,
     setText,
     query,
-    scope,
     // A search for Movies also finds TV Shows
     search: {
       ...search,

@@ -5,6 +5,7 @@ mod metadata {
     mod sportarr;
     mod tmdb;
 }
+mod search_in_library;
 
 use std::num::NonZeroU32;
 

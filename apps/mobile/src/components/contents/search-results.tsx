@@ -1,13 +1,15 @@
 import {Button} from '@expo/ui';
-import type {SearchResult, SearchScope} from '@watchclub/api';
+import type {SearchResult} from '@watchclub/api';
 import {useContentTypeNames} from '@watchclub/core/contents/content';
 import {
   SEARCH_SCOPES,
   type Search,
+  type SearchFilters,
   searchResultDetails,
   useSearchHint,
   useSearchScopeNames,
 } from '@watchclub/core/contents/search';
+import {useInstanceName} from '@watchclub/core/instance';
 import {type NativeStackNavigationProp, useNavigation} from 'expo-router';
 import {type ReactElement, type ReactNode, type RefObject, useEffect, useRef} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -21,6 +23,7 @@ import {
   View,
 } from 'react-native';
 import type {SearchBarCommands} from 'react-native-screens';
+import {Chip} from '@/components/chip';
 import {ChoiceChips} from '@/components/choice-chips';
 import {openContentScreen} from '@/components/contents/content-screen';
 import {Poster} from '@/components/contents/poster';
@@ -48,23 +51,23 @@ export function useSearchBarFocusedOnOpen(): RefObject<SearchBarCommands | null>
 }
 
 /**
- * The scopes a search can look in, then its results, which load more as the User scrolls, or what
+ * The filters of a search, then its results, which load more as the User scrolls, or what
  * shows in their place: a hint before typing, a spinner, an error or no results. Each result opens
  * its Content's screen, unless `renderResult` draws it otherwise, such as to add it to a Playlist.
  */
 export function SearchResults({
   search,
   query,
-  scope,
-  onScopeChange,
+  filters,
+  onFiltersChange,
   hint,
   renderResult = result => <SearchResultLink result={result} />,
 }: {
   search: Search;
   query: string;
-  scope: SearchScope;
-  onScopeChange: (scope: SearchScope) => void;
-  /** The hint before the User types, in place of the scope's, which says what the search is for */
+  filters: SearchFilters;
+  onFiltersChange: (filters: SearchFilters) => void;
+  /** The hint before the User types, in place of the filters', which says what the search is for */
   hint?: string;
   /** Draws a result, such as a `SearchResultRow` that acts on it */
   renderResult?: (result: SearchResult) => ReactElement;
@@ -77,8 +80,12 @@ export function SearchResults({
       onEndReached={search.loadMore}
       // A screen ahead, so the next page is there before the User reaches the end
       onEndReachedThreshold={1}
-      ListHeaderComponent={<SearchScopes scope={scope} onScopeChange={onScopeChange} />}
-      ListEmptyComponent={<SearchStatus search={search} scope={scope} query={query} hint={hint} />}
+      ListHeaderComponent={
+        <SearchFilterChips filters={filters} onFiltersChange={onFiltersChange} />
+      }
+      ListEmptyComponent={
+        <SearchStatus search={search} filters={filters} query={query} hint={hint} />
+      }
       contentContainerClassName="grow py-2"
       // Under the translucent header of iOS
       contentInsetAdjustmentBehavior="automatic"
@@ -89,25 +96,42 @@ export function SearchResults({
 }
 
 /**
- * The pills that pick the scope a search looks in, one per Metadata Provider, as their results
- * can't share one list.
+ * The chips that filter a search: the scopes it can look in, one per Metadata Provider, as their
+ * results can't share one list, then the one that keeps only the Library's Content. That one has its
+ * own row, as a phone's screen has no room for it after the scopes, where Users would have to scroll
+ * to find it.
  */
-function SearchScopes({
-  scope,
-  onScopeChange,
+function SearchFilterChips({
+  filters,
+  onFiltersChange,
 }: {
-  scope: SearchScope;
-  onScopeChange: (scope: SearchScope) => void;
+  filters: SearchFilters;
+  onFiltersChange: (filters: SearchFilters) => void;
 }) {
   const {t} = useTranslation('core');
   const scopeNames = useSearchScopeNames();
+  const instanceName = useInstanceName();
   return (
-    <ChoiceChips
-      label={t($ => $.core.search.scope)}
-      options={SEARCH_SCOPES.map(option => ({value: option, label: scopeNames[option]}))}
-      value={scope}
-      onChange={onScopeChange}
-    />
+    <View>
+      <ChoiceChips
+        label={t($ => $.core.search.scope)}
+        options={SEARCH_SCOPES.map(option => ({value: option, label: scopeNames[option]}))}
+        value={filters.scope}
+        onChange={scope => {
+          onFiltersChange({...filters, scope});
+        }}
+      />
+      <View className="flex-row px-4 pb-2">
+        <Chip
+          role="checkbox"
+          label={t($ => $.core.search.inLibrary, {name: instanceName})}
+          isOn={filters.inLibrary}
+          onPress={() => {
+            onFiltersChange({...filters, inLibrary: !filters.inLibrary});
+          }}
+        />
+      </View>
+    </View>
   );
 }
 
@@ -172,27 +196,27 @@ export function SearchResultRow({
 
 /**
  * The hint, spinner, error or no results that a search shows in place of its results. The hint is
- * the scope's, unless `hint` replaces it.
+ * the filters', unless `hint` replaces it.
  */
 function SearchStatus({
   search,
-  scope,
+  filters,
   query,
   hint,
 }: {
   search: Search;
-  scope: SearchScope;
+  filters: SearchFilters;
   query: string;
   hint?: string;
 }) {
   const {t} = useTranslation('core');
-  const scopeHint = useSearchHint(scope);
+  const filtersHint = useSearchHint(filters);
   const failed = t($ => $.core.search.failed);
   useAnnouncement(search.status === 'failed' ? failed : undefined);
 
   switch (search.status) {
     case 'idle':
-      return <Message text={hint ?? scopeHint} />;
+      return <Message text={hint ?? filtersHint} />;
     case 'loading':
       return (
         <View className="grow items-center justify-center p-6">

@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO content_credits (content_id, position, kind, name, external_ids)\n            VALUES ($1, $2, $3, $4, '{}')\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        {
+          "Custom": {
+            "name": "credit_kind",
+            "kind": {
+              "Enum": [
+                "director",
+                "actor",
+                "author",
+                "illustrator",
+                "narrator",
+                "artist",
+                "league"
+              ]
+            }
+          }
+        },
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fa83d18dd589efb3878ff79721ba9ee67ff1cb76617b857ec35550babf534ce4"
+}
