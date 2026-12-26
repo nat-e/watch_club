@@ -558,6 +558,9 @@ model {
       priority = column 'priority' { metadata { type 'smallint' doc '0 runs first, to 9' } }
       attempt = column 'attempt' { metadata { type 'smallint' } }
       max_attempts = column 'max_attempts' { metadata { type 'smallint' } }
+      is_unique = column 'is_unique' {
+        metadata { type 'boolean' doc 'if true, only one with its kind and args waits or runs' }
+      }
       run_at = column 'run_at' { metadata { type 'timestamptz' } }
       attempted_at = column 'attempted_at' { metadata { type 'timestamptz' } }
       finished_at = column 'finished_at' { metadata { type 'timestamptz' } }

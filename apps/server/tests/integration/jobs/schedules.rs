@@ -3,7 +3,10 @@
 
 use sqlx::PgPool;
 use watch_club::db::Pool;
-use watch_club::jobs;
+use watch_club::{
+    domain::accounts::jobs::DeleteExpiredSessions,
+    jobs::{self, JobId},
+};
 use watch_club_test_macros::database_test;
 
 use crate::support;
@@ -172,12 +175,49 @@ mod run_due_jobs_until_idle {
         jobs::run_due_jobs_until_idle(&support::app_context(&db).await)
             .await
             .unwrap();
-        // The last run waits for a retry
+        let last_run = jobs::enqueue(&db, DeleteExpiredSessions {})
+            .await
+            .unwrap()
+            .unwrap();
+        // It waits for a retry, in an hour
         sqlx::query!(
             r#"
-            INSERT INTO jobs (queue, kind, max_attempts, run_at)
-            VALUES ('default', 'delete_expired_sessions', 3, now() + interval '1 hour')
-            "#
+            UPDATE jobs
+            SET run_at = now() + interval '1 hour', attempt = 1, attempted_at = now()
+            WHERE id = $1
+            "#,
+            last_run as JobId,
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        set_next_run_from_now(&db, "-1 minute").await;
+
+        jobs::run_due_jobs_until_idle(&support::app_context(&db).await)
+            .await
+            .unwrap();
+
+        assert_eq!(job_kinds(&db).await, ["delete_expired_sessions"]);
+        assert!(runs_next_on_the_coming_sunday(&db).await);
+    }
+
+    #[database_test]
+    async fn skips_a_run_while_the_last_one_runs(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        jobs::run_due_jobs_until_idle(&support::app_context(&db).await)
+            .await
+            .unwrap();
+        let last_run = jobs::enqueue(&db, DeleteExpiredSessions {})
+            .await
+            .unwrap()
+            .unwrap();
+        sqlx::query!(
+            r#"
+            UPDATE jobs
+            SET state = 'executing', attempt = 1, attempted_at = now()
+            WHERE id = $1
+            "#,
+            last_run as JobId,
         )
         .execute(&db)
         .await

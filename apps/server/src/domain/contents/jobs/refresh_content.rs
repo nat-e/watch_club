@@ -17,6 +17,8 @@ pub struct RefreshContent {
 
 impl Job for RefreshContent {
     const KIND: &'static str = "refresh_content";
+    /// One fetch of the Content is enough, however many views ask for it
+    const UNIQUE: bool = true;
 
     async fn run(self, context: &AppContext) -> Result<(), JobError> {
         contents::refresh_from_metadata_provider(context, self.content_id).await?;
