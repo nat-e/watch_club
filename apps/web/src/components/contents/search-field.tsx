@@ -66,6 +66,7 @@ export function SearchField() {
   }
   const [open, setOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const fieldRef = useRef<HTMLDivElement>(null);
   const query = useTypedQuery(text);
   const search = useSearch(query, filters);
   const hint = useSearchHint(filters);
@@ -99,7 +100,7 @@ export function SearchField() {
       // Keeps the page behind the full screen still, and out of reach
       modal={isMobile}
     >
-      <search className="min-w-0 flex-1 md:flex-none">
+      <search className="min-w-0 flex-1 md:max-w-128">
         <form
           autoComplete="off"
           onSubmit={event => {
@@ -107,7 +108,10 @@ export function SearchField() {
             openSearchPage();
           }}
         >
-          <InputGroup className="max-md:rounded-full max-md:border-transparent max-md:bg-muted md:w-56 lg:w-72">
+          <InputGroup
+            ref={fieldRef}
+            className="max-md:rounded-full max-md:border-transparent max-md:bg-muted"
+          >
             <InputGroupAddon>
               {open && isMobile ? (
                 <InputGroupButton
@@ -141,6 +145,8 @@ export function SearchField() {
       </search>
       <Autocomplete.Portal>
         <Autocomplete.Positioner
+          // The whole field, as the input alone starts after the icon
+          anchor={fieldRef}
           side="bottom"
           align="end"
           sideOffset={8}
@@ -148,7 +154,7 @@ export function SearchField() {
         >
           <Autocomplete.Popup
             aria-label={t($ => $.core.search.results)}
-            className="flex w-[min(32rem,var(--available-width))] flex-col overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 max-md:size-full max-md:rounded-none max-md:bg-background max-md:shadow-none max-md:ring-0"
+            className="flex w-(--anchor-width) flex-col overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 max-md:size-full max-md:rounded-none max-md:bg-background max-md:shadow-none max-md:ring-0"
           >
             <div className="flex border-b border-border-subtle p-2 max-md:px-page">
               <SearchFilterChips filters={filters} onFiltersChange={setFilters} />
