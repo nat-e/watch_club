@@ -268,6 +268,18 @@ A **Media File**'s own video, as its file holds it.
 **Thumbnail**:
 A small picture of a moment of a **Media File**'s video, which the seek bars show where the **User** points or drags. WatchClub makes one every 5 seconds, from the nearest **Keyframe**, ahead of playing.
 
+**Marker**:
+A part of a **Media File**'s video that WatchClub finds: its **Intro**, its **Recap** or its **Credits**.
+
+**Intro**:
+The opening sequence that the **TV Show Episodes** of a **TV Show** share, or a **Movie**'s.
+
+**Recap**:
+The summary of earlier **TV Show Episodes** at the start of one.
+
+**Credits**:
+The list of names at the end of a video.
+
 **Text Track Choice**:
 A **Text Track** a **User** can pick in the **Player**. The **Player** offers one per language and region among the **Track Languages** and the **Content**'s original language, and the **Forced Text Track** of each.
 
@@ -290,6 +302,9 @@ The **Text Track** a **Media File** starts with, from its **User**'s **User Pref
 - Audio plays in stereo, from any **Audio Track**
 - A **Media File** starts with its **Preferred Audio Track** and **Preferred Text Track**. The **User** can switch to any **Audio Track** or **Text Track Choice**, or turn subtitles off, until the **Media File** ends
 - The **Preferred Audio Track** is in the **Preferred Audio Language**, else in the **Content**'s original language, else the file's default **Audio Track**. It's never a commentary or an audio description unless the file has nothing else. An **Audio Track** without a language counts as in the **Content**'s original language
+- A **Media File** has at most one **Intro**, one **Recap** and one **Credits**. They come from its named chapters, else, for an **Intro** or **Credits**, from the audio that the **TV Show Episodes** of a season share. A **Sports Event** has none
+- An **Intro** and a **Recap** end in the first half of the video. **Credits** start in its second half, and end in its last minute. When in doubt, WatchClub gives none
+- On the web and on phones, the **Player** offers to skip the **Intro** or the **Recap** while it plays
 - A **Text Track Choice** is a regular **Text Track** when its language and region have one, else an **SDH Text Track**, and the other way around for a **User** with **Prefer SDH**. A picture-based **Text Track**, and one whose language its file leaves out, are never choices
 - The **Preferred Text Track** is the **Text Track Choice** in the **Preferred Subtitle Language**, unless the audio is in one of the **Languages Without Subtitles**. Otherwise, it's the **Forced Text Track** in the **Preferred Subtitle Language**, else the one in the audio's language, else none
 - Of several **Text Track Choices** in that language, such as French and Canadian French, the **Preferred Text Track** is the one in the region of the **User**'s **Locale**, else the one without a region, else the first

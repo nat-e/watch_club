@@ -2,8 +2,9 @@
 //! folders: real ones, as imports read them with ffprobe.
 
 use std::{
+    f64::consts::TAU,
     fmt::Write,
-    fs,
+    fs::{self, File, OpenOptions},
     path::{Path, PathBuf},
     process::{self, Command},
     sync::LazyLock,
@@ -162,6 +163,136 @@ pub fn two_sheets_mkv() -> &'static Path {
 /// Returns the path of the same video in HDR10, 10 seconds long.
 pub fn hdr_mkv() -> &'static Path {
     &HDR_MKV
+}
+
+/// What a video that `write_scored` makes holds, for the tests of Markers.
+#[derive(Default)]
+pub struct Score<'a> {
+    /// The melodies its audio plays in turn, each with its length in seconds. The same number is the
+    /// same melody, and 0 is silence. The video lasts as long as its audio, or 2 minutes without any
+    pub melodies: &'a [(u32, u32)],
+    /// How long after the video its audio starts, in seconds
+    pub audio_delay: u32,
+    /// The titles of its chapters, each with its start and end in seconds
+    pub chapters: &'a [(&'a str, u32, u32)],
+}
+
+/// Writes a small Matroska video at the path, which plays this score.
+pub fn write_scored(path: &Path, score: &Score) {
+    const SAMPLE_RATE: u32 = 11_025;
+    let folder = tempfile::tempdir().unwrap();
+
+    let samples: Vec<u8> = score
+        .melodies
+        .iter()
+        .flat_map(|&(melody, seconds)| {
+            (0..seconds * SAMPLE_RATE).map(move |sample| {
+                let time = f64::from(sample) / f64::from(SAMPLE_RATE);
+                // Below half of the loudest, which leaves the encoder some room
+                #[expect(clippy::cast_possible_truncation)]
+                let sample = (note_frequency(melody, sample / (SAMPLE_RATE / 4))
+                    .map_or(0.0, |frequency| (TAU * frequency * time).sin())
+                    * 15_000.0) as i16;
+                sample
+            })
+        })
+        .flat_map(i16::to_le_bytes)
+        .collect();
+    let audio = folder.path().join("audio.raw");
+    fs::write(&audio, samples).unwrap();
+
+    let mut metadata = ";FFMETADATA1\n".to_owned();
+    for (title, start, end) in score.chapters {
+        writeln!(
+            metadata,
+            "[CHAPTER]\nTIMEBASE=1/1\nSTART={start}\nEND={end}\ntitle={title}"
+        )
+        .unwrap();
+    }
+    let chapters = folder.path().join("chapters.txt");
+    fs::write(&chapters, metadata).unwrap();
+
+    let audio_seconds: u32 = score.melodies.iter().map(|(_, seconds)| seconds).sum();
+    let seconds = if audio_seconds == 0 {
+        120
+    } else {
+        audio_seconds + score.audio_delay
+    };
+    let mut command = Command::new("ffmpeg");
+    command
+        .args([
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+        ])
+        .arg(format!("testsrc2=size=64x48:rate=2:duration={seconds}"))
+        .args(["-f", "ffmetadata", "-i"])
+        .arg(&chapters);
+    if audio_seconds > 0 {
+        command
+            .args(["-f", "s16le", "-ar", &SAMPLE_RATE.to_string(), "-ac", "1"])
+            .arg("-i")
+            .arg(&audio)
+            .args(["-map", "2:a", "-c:a", "aac", "-af"])
+            .arg(format!("asetpts=PTS+{}/TB", score.audio_delay));
+    }
+    let output = command
+        .args([
+            "-map",
+            "0:v",
+            "-c:v",
+            "mpeg4",
+            "-g",
+            "10",
+            "-map_chapters",
+            "1",
+        ])
+        .arg(path)
+        .output()
+        .expect("ffmpeg runs, as mise installs it");
+    assert!(
+        output.status.success(),
+        "ffmpeg failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+/// Returns the frequency of a note of the melody, which seems random, or None for silence.
+fn note_frequency(melody: u32, note: u32) -> Option<f64> {
+    if melody == 0 {
+        return None;
+    }
+    let mut hash = (u64::from(melody) << 32) | u64::from(note);
+    hash = (hash ^ (hash >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    hash = (hash ^ (hash >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    let semitones = u32::try_from((hash ^ (hash >> 31)) % 36).unwrap();
+    Some(110.0 * (f64::from(semitones) / 12.0).exp2())
+}
+
+/// Replaces the file with a pipe that says nothing, so that a program goes on reading it until the
+/// file returned, which holds the pipe open, is dropped.
+pub fn replace_with_silent_pipe(path: &Path) -> File {
+    fs::remove_file(path).unwrap();
+    assert!(Command::new("mkfifo").arg(path).status().unwrap().success());
+    OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path)
+        .unwrap()
+}
+
+/// Returns whether a process has this text in its command, which holds no regex.
+pub fn is_in_a_running_command(text: &str) -> bool {
+    Command::new("pgrep")
+        .args(["-f", text])
+        .output()
+        .unwrap()
+        .status
+        .success()
 }
 
 /// Returns an SRT subtitle file's text, with this number of lines, one a second.

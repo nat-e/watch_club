@@ -14,6 +14,8 @@ export function SeekBar({mediaFileId}: {mediaFileId: string}) {
   // while the fill and thumb follow the pointer continuously.
   return (
     <TimeSlider.Root
+      // Hides the Player's skip button while the Thumbnail takes its place
+      data-seek-bar=""
       step={SKIP_SECONDS}
       changeThrottle={2147483647}
       className="group/timeline relative flex h-10 w-full cursor-pointer touch-none items-center outline-none"

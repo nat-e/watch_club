@@ -7,7 +7,9 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::{
-    GetPlaybackError, read_videos,
+    GetPlaybackError,
+    markers::{self, Marker},
+    read_videos,
     store::{self, MediaRow},
     versions::{self, Video},
 };
@@ -70,6 +72,8 @@ pub struct Playback {
     pub playing: MediaFileToPlay,
     /// Where it starts
     pub start: Duration,
+    /// Those of the Media File playing, by start
+    pub markers: Vec<Marker>,
     /// The one that Previous goes to
     pub previous: Option<NeighboringFile>,
     /// The one that Next and the end of the video go to
@@ -135,6 +139,7 @@ pub async fn get_playback(
         }
         StartFrom::Beginning => None,
     };
+    let markers = markers::read_markers(&mut snapshot, media_file_id).await?;
     snapshot
         .commit()
         .await
@@ -152,6 +157,7 @@ pub async fn get_playback(
     Ok(Playback {
         playing: titles.media_file_to_play(&playing.video)?,
         start,
+        markers,
         previous: videos
             .before(playing, previous_media_id)
             .map(|previous| titles.neighboring_file(&previous.video)),

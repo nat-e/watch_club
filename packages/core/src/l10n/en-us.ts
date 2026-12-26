@@ -281,6 +281,8 @@ export default {
     quality: 'Quality',
     seek: 'Seek',
     settings: 'Settings',
+    skipIntro: 'Skip intro',
+    skipRecap: 'Skip recap',
     subtitles: 'Subtitles',
     subtitlesOff: 'Off',
   },

@@ -39,7 +39,7 @@ use watch_club::{
         },
         conversations::{self, ConversationId, MessageText},
         library::media_files::MediaFileId,
-        playback::{Streams, Thumbnails},
+        playback::{MarkerSearch, Streams, Thumbnails},
         playback_sessions::ConnectedTvs,
         sources::{
             self, SourceId,
@@ -139,6 +139,7 @@ pub async fn app_context_with(db: &Pool, metadata_providers: MetadataProviders) 
         profile_picture_files: ProfilePictureFiles::in_data_folder(&temporary_folder()),
         streams: streams(db),
         thumbnails: Thumbnails::in_data_folder(&temporary_folder(), CancellationToken::new()),
+        marker_search: MarkerSearch::in_data_folder(&temporary_folder(), CancellationToken::new()),
         http_client: http_client(),
         changes: Changes::new(CancellationToken::new()),
         connected_tvs: ConnectedTvs::default(),

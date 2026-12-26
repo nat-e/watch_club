@@ -21,8 +21,8 @@ use crate::{
         accounts::{sessions::SessionId, users::CurrentUser},
         library::media_files::MediaFileId,
         playback::{
-            NeighboringFile, Playback, PlaybackContent, PlaybackMedia, PlaybackPart, StartFrom,
-            StreamTarget,
+            Marker, MarkerKind, NeighboringFile, Playback, PlaybackContent, PlaybackMedia,
+            PlaybackPart, StartFrom, StreamTarget,
         },
         playback_sessions::{
             self, ControlTvError, PlaybackSession, PlayerReportError, PlayerSnapshot,
@@ -270,6 +270,8 @@ struct PlaybackResponse {
     parts: Vec<PlaybackPart>,
     /// Where it starts: 0 from the beginning, else where the User stopped in it, if they did
     start_seconds: f64,
+    /// The parts of its video that WatchClub found, by start, then by end: at most one of each kind
+    markers: Vec<MarkerResponse>,
     /// The one that Previous goes to
     #[schema(required = true)]
     previous: Option<NeighboringFile>,
@@ -278,11 +280,32 @@ struct PlaybackResponse {
     next: Option<NeighboringFile>,
 }
 
+/// A part of a video that WatchClub found, such as its Intro.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = Marker)]
+struct MarkerResponse {
+    kind: MarkerKind,
+    start_seconds: f64,
+    /// The first second after it
+    end_seconds: f64,
+}
+
+impl From<Marker> for MarkerResponse {
+    fn from(marker: Marker) -> Self {
+        Self {
+            kind: marker.kind,
+            start_seconds: marker.start.as_secs_f64(),
+            end_seconds: marker.end.as_secs_f64(),
+        }
+    }
+}
+
 impl PlaybackResponse {
     fn new(playback: Playback, encryption_key: &EncryptionKey, session_id: SessionId) -> Self {
         let Playback {
             playing,
             start,
+            markers,
             previous,
             next,
         } = playback;
@@ -298,6 +321,7 @@ impl PlaybackResponse {
             media: playing.media,
             parts: playing.parts,
             start_seconds: start.as_secs_f64(),
+            markers: markers.into_iter().map(MarkerResponse::from).collect(),
             previous,
             next,
         }
