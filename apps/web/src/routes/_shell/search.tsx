@@ -1,4 +1,9 @@
-import {createFileRoute, Link, stripSearchParams} from '@tanstack/react-router';
+import {
+  createFileRoute,
+  Link,
+  type SearchSchemaInput,
+  stripSearchParams,
+} from '@tanstack/react-router';
 import {
   DEFAULT_SEARCH_FILTERS,
   parseSearchFilters,
@@ -17,12 +22,18 @@ import {
 import {Page} from '@/components/layouts/page';
 import {LoadMore} from '@/components/load-more';
 
+/** The search page's URL: the query and its filters. */
+interface SearchPageSearch extends SearchFilters {
+  query: string;
+}
+
 /**
  * Every result of a search with its filters, which loads more as the User scrolls. The search field
  * opens it, and stays in the bar to search again. The URL leaves out the default filters.
  */
 export const Route = createFileRoute('/_shell/search')({
-  validateSearch: (search: Record<string, unknown>): {query: string} & SearchFilters => ({
+  // Links may leave out any of it
+  validateSearch: (search: Partial<SearchPageSearch> & SearchSchemaInput): SearchPageSearch => ({
     query: typeof search.query === 'string' ? search.query.trim() : '',
     ...parseSearchFilters(search),
   }),

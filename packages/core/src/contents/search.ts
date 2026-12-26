@@ -18,7 +18,7 @@ export const SEARCH_SCOPES: readonly SearchScope[] = [
   'books',
 ];
 
-/** What a search keeps: the Content of one scope, and only the Library's when `inLibrary` is on. */
+/** The filters of a search: one scope, and only the Library's Content when `inLibrary` is on. */
 export interface SearchFilters {
   scope: SearchScope;
   inLibrary: boolean;

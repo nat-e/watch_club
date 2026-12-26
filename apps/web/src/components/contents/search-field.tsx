@@ -3,6 +3,7 @@ import {Link, useMatch, useNavigate} from '@tanstack/react-router';
 import type {SearchResult} from '@watchclub/api';
 import {
   DEFAULT_SEARCH_FILTERS,
+  type SearchFilters,
   useSearch,
   useSearchHint,
   useTypedQuery,
@@ -48,19 +49,20 @@ export function SearchField() {
   const searchPage = useMatch({from: '/_shell/search', shouldThrow: false});
   const pageQuery = searchPage?.search.query ?? '';
   const {scope, inLibrary} = searchPage?.search ?? DEFAULT_SEARCH_FILTERS;
+  const pageFilters: SearchFilters = {scope, inLibrary};
   const [text, setText] = useState(pageQuery);
-  const [filters, setFilters] = useState({scope, inLibrary});
+  const [filters, setFilters] = useState(pageFilters);
   // The field follows the search page's query and filters when its URL changes, and keeps what the
   // User types and picks in between
-  const [shownPageSearch, setShownPageSearch] = useState({query: pageQuery, scope, inLibrary});
+  const [shownPageSearch, setShownPageSearch] = useState({query: pageQuery, ...pageFilters});
   if (
     pageQuery !== shownPageSearch.query ||
     scope !== shownPageSearch.scope ||
     inLibrary !== shownPageSearch.inLibrary
   ) {
-    setShownPageSearch({query: pageQuery, scope, inLibrary});
+    setShownPageSearch({query: pageQuery, ...pageFilters});
     setText(pageQuery);
-    setFilters({scope, inLibrary});
+    setFilters(pageFilters);
   }
   const [open, setOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
