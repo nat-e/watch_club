@@ -21,12 +21,9 @@ import type {Session, SessionStore} from '@/session-store';
 const SESSION_USER_QUERY = queryOptions({...currentUserQuery, retry: false});
 
 /**
- * Returns the query for the Instance, whose name the signed-in screens show, tried once like the
- * User's. Its key holds the Instance's URL, so it's created once the API client has it.
+ * The query for the Instance, whose name the signed-in screens show, tried once like the User's.
  */
-function sessionInstanceQuery() {
-  return queryOptions({...getInstanceOptions(), retry: false});
-}
+const SESSION_INSTANCE_QUERY = queryOptions({...getInstanceOptions(), retry: false});
 
 /** The Session, the signed-in User, and whether the app can reach the Instance. */
 interface SessionState {
@@ -63,7 +60,7 @@ export function SessionProvider({store, children}: {store: SessionStore; childre
   });
   // At the same time as the User, rather than once the app knows them
   const {data: instance, errorUpdateCount: instanceErrorCount} = useQuery({
-    ...sessionInstanceQuery(),
+    ...SESSION_INSTANCE_QUERY,
     enabled: hasToken,
   });
   // The Instance refused the token: the session ended, while the app was closed or since
@@ -110,7 +107,7 @@ export function useSessionStore(): SessionStore {
 export function useRetrySession(): {retry: () => void; isRetrying: boolean} {
   // Disabled, so they only ask when the User does
   const userQuery = useQuery({...SESSION_USER_QUERY, enabled: false});
-  const instanceQuery = useQuery({...sessionInstanceQuery(), enabled: false});
+  const instanceQuery = useQuery({...SESSION_INSTANCE_QUERY, enabled: false});
   return {
     retry: () => {
       void userQuery.refetch();

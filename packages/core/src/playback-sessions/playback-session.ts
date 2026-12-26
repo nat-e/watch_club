@@ -10,8 +10,7 @@ import {
   useQuery,
 } from '@tanstack/react-query';
 import {
-  getPlaybackSession,
-  getPlaybackSessionQueryKey,
+  getPlaybackSessionOptions,
   type Playback,
   type PlaybackSession,
   playMutation,
@@ -23,13 +22,7 @@ import {useEffect, useRef, useState} from 'react';
  * when it's old.
  */
 export const playbackSessionQuery = queryOptions({
-  queryKey: getPlaybackSessionQueryKey(),
-  // The generated one would ask the Instance's address in the key, which the mobile app only sets
-  // once this module loaded
-  queryFn: async ({signal}) => {
-    const {data} = await getPlaybackSession({signal, throwOnError: true});
-    return data;
-  },
+  ...getPlaybackSessionOptions(),
   staleTime: Number.POSITIVE_INFINITY,
 });
 

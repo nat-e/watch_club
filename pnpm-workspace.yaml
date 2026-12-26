@@ -54,6 +54,10 @@ allowBuilds:
   "@swc/core": false
 
 patchedDependencies:
+  # Leaves the Instance's address out of the generated query keys. A query created as its module loads
+  # kept having none, as the mobile app only learns the address later, and its requests failed.
+  # TODO: drop once Hey API has an option for it, see https://github.com/hey-api/hey-api/issues/2040
+  "@hey-api/openapi-ts@0.99.0": patches/@hey-api__openapi-ts@0.99.0.patch
   # Builds the iOS app with Xcode 26.2 and newer, whose Swift rejected a pointer it sends to the
   # JavaScript thread.
   # TODO: drop once Expo releases https://github.com/expo/expo/pull/54073
