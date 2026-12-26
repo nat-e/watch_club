@@ -102,7 +102,7 @@ function Spotlight({
       className={cn(
         '@container relative isolate -mx-page -mt-page-y flex items-end overflow-hidden px-page pt-section pb-cluster',
         // Only as tall as its text when there's no picture to show
-        (content.backdrop ?? content.poster) && 'min-h-[min(60svh,34rem)]',
+        (content.backdrop ?? content.poster) && 'min-h-[min(45svh,28rem)]',
       )}
     >
       <div aria-hidden="true" className="absolute inset-0 -z-10">

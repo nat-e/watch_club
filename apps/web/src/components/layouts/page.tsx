@@ -39,12 +39,15 @@ export function PageBar({
 export function Page({
   title,
   actions,
+  toolbar,
   width = 'panel',
   children,
 }: {
   title: string;
   /** The controls at the end of the bar */
   actions?: ReactNode;
+  /** The controls of what the page shows, in the first row of its column, close to the bar */
+  toolbar?: ReactNode;
   /**
    * `panel`: a centered column, for forms and lists. `full`: the whole width, for a grid of posters,
    * such as Browse's
@@ -59,9 +62,11 @@ export function Page({
       <div
         className={cn(
           'mx-auto grid w-full flex-1 grid-cols-1 content-start gap-6 px-page py-page-y',
+          toolbar && 'pt-group',
           width === 'panel' && 'max-w-panel',
         )}
       >
+        {toolbar}
         {children}
       </div>
     </>

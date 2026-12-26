@@ -32,15 +32,18 @@ function SearchPage() {
   const search = useSearch(query, scope);
 
   return (
-    <Page title={t($ => $.core.search.search)} actions={<SearchField />}>
-      <div className="flex">
+    <Page
+      title={t($ => $.core.search.search)}
+      actions={<SearchField />}
+      toolbar={
         <SearchScopes
           scope={scope}
           onScopeChange={newScope => {
             void navigate({search: {query, scope: newScope}, replace: true});
           }}
         />
-      </div>
+      }
+    >
       <div>
         <SearchStatus
           status={search.status}
