@@ -220,29 +220,6 @@ function ConnectionStep({
 }
 
 /**
- * Returns whether the app still has the Source's profiles, under the same names, and its root
- * folder. Otherwise, the second step starts with other choices than the saved ones.
- */
-function appHasSavedChoices(
-  source: ServarrSource,
-  app: {
-    qualityProfiles: QualityProfile[];
-    rootFolders: string[];
-    metadataProfiles: MetadataProfile[] | null;
-  },
-): boolean {
-  const isAmong = (
-    saved: QualityProfile | MetadataProfile,
-    profiles: Array<QualityProfile | MetadataProfile>,
-  ) => profiles.some(({id, name}) => id === saved.id && name === saved.name);
-  return (
-    isAmong(source.quality_profile, app.qualityProfiles) &&
-    app.rootFolders.includes(source.root_folder_path) &&
-    (source.type !== 'chaptarr' || isAmong(source.metadata_profile, app.metadataProfiles ?? []))
-  );
-}
-
-/**
  * The second step: the quality profile and root folder of the Source's requests, among the app's,
  * Chaptarr's metadata profile, and where WatchClub sees the root folder.
  */
@@ -270,36 +247,32 @@ function ProfilesAndRootFolderStep({
   const {t} = useTranslation(['web', 'core']);
   const save = useMutation(saveSourceMutation);
   const errorMessages = useErrorMessages();
-  // The Source's quality profile and root folder when the app still has them, or else its first
-  // ones
-  const profileIds = qualityProfiles.map(profile => profile.id);
-  const savedProfileId = source?.quality_profile.id;
-  const qualityProfileId =
-    savedProfileId !== undefined && profileIds.includes(savedProfileId)
-      ? savedProfileId
-      : (profileIds[0] ?? null);
-  const savedRootFolder = source?.root_folder_path;
-  const rootFolderPath =
-    savedRootFolder !== undefined && rootFolders.includes(savedRootFolder)
-      ? savedRootFolder
-      : (rootFolders[0] ?? null);
-  const metadataProfileIds = (metadataProfiles ?? []).map(profile => profile.id);
-  const savedMetadataProfileId =
-    source?.type === 'chaptarr' ? source.metadata_profile.id : undefined;
-  const metadataProfileId =
-    savedMetadataProfileId !== undefined && metadataProfileIds.includes(savedMetadataProfileId)
-      ? savedMetadataProfileId
-      : (metadataProfileIds[0] ?? null);
+  // The Source's choices when the app still has them, or else the app's first ones
+  const savedMetadataProfile = source?.type === 'chaptarr' ? source.metadata_profile : undefined;
+  const startingQualityProfile =
+    qualityProfiles.find(({id}) => id === source?.quality_profile.id) ?? qualityProfiles[0];
+  const startingRootFolder =
+    rootFolders.find(path => path === source?.root_folder_path) ?? rootFolders[0];
+  const startingMetadataProfile =
+    metadataProfiles?.find(({id}) => id === savedMetadataProfile?.id) ?? metadataProfiles?.[0];
+
+  // The names count too: WatchClub shows the saved ones, which only a save refreshes after the app
+  // renamed a profile
   const startsAsSaved =
     source !== undefined &&
     credentials.url === source.url &&
     apiKeyToSend(credentials) === null &&
-    appHasSavedChoices(source, {qualityProfiles, rootFolders, metadataProfiles});
+    startingQualityProfile?.id === source.quality_profile.id &&
+    startingQualityProfile.name === source.quality_profile.name &&
+    startingRootFolder === source.root_folder_path &&
+    startingMetadataProfile?.id === savedMetadataProfile?.id &&
+    startingMetadataProfile?.name === savedMetadataProfile?.name;
+
   const form = useAppForm({
     defaultValues: {
-      qualityProfileId,
-      rootFolderPath,
-      metadataProfileId,
+      qualityProfileId: startingQualityProfile?.id ?? null,
+      rootFolderPath: startingRootFolder ?? null,
+      metadataProfileId: startingMetadataProfile?.id ?? null,
       localRootFolderPath: source?.local_root_folder_path ?? '',
     },
     validators: [
