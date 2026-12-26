@@ -353,8 +353,8 @@ async fn fetch_movie_asks_for_everything_in_every_locales_language_at_once() {
             "append_to_response",
             "translations,images,videos,credits,external_ids",
         ))
-        .and(query_param("include_image_language", "en,fr,null"))
-        .and(query_param("include_video_language", "en,fr"))
+        .and(query_param("include_image_language", "en,fr,pl,null"))
+        .and(query_param("include_video_language", "en,fr,pl"))
         .respond_with(ResponseTemplate::new(200).set_body_json(fixture("movie_details")))
         .expect(1)
         .mount(&tmdb.server)
@@ -550,6 +550,10 @@ async fn fetch_tv_show_returns_its_episodes_with_their_texts_in_each_locale() {
                 Language::new("fr", Some("FR".to_owned())),
                 "Gardez les lampes allumées".to_owned()
             ),
+            (
+                Language::new("pl", Some("PL".to_owned())),
+                "Niech płoną lampy".to_owned()
+            ),
         ]
     );
 }
@@ -575,6 +579,8 @@ async fn fetch_tv_show_asks_for_the_seasons_it_didnt_guess_20_at_a_time_in_each_
         ("en-US", 36..=37),
         ("fr-FR", 1..=20),
         ("fr-FR", 21..=37),
+        ("pl-PL", 1..=20),
+        ("pl-PL", 21..=37),
     ] {
         Mock::given(method("GET"))
             .and(path("/tv/9000004"))
@@ -615,6 +621,10 @@ async fn fetch_tv_show_leaves_out_the_titles_tmdb_makes_up_for_untranslated_epis
     french["season/1"]["episodes"][0]["overview"] = json!("");
     tmdb.answer_in("/tv/9000004", Locale::EnUs, details).await;
     tmdb.answer_in("/tv/9000004", Locale::FrFr, french).await;
+    let mut polish = appended_seasons(1..=1);
+    polish["season/1"]["episodes"][0]["name"] = json!("Odcinek 1");
+    polish["season/1"]["episodes"][0]["overview"] = json!("");
+    tmdb.answer_in("/tv/9000004", Locale::PlPl, polish).await;
 
     let tv_show = tmdb
         .client()
@@ -641,8 +651,10 @@ async fn fetch_tv_show_takes_tmdbs_runtime_of_0_as_unknown() {
     let mut details = tv_show(1..=1, 1..=1);
     details["season/1"]["episodes"][0]["runtime"] = json!(0);
     tmdb.answer_in("/tv/9000004", Locale::EnUs, details).await;
-    tmdb.answer_in("/tv/9000004", Locale::FrFr, appended_seasons(1..=1))
-        .await;
+    for locale in [Locale::FrFr, Locale::PlPl] {
+        tmdb.answer_in("/tv/9000004", locale, appended_seasons(1..=1))
+            .await;
+    }
 
     let tv_show = tmdb
         .client()

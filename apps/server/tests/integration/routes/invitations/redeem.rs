@@ -28,6 +28,31 @@ async fn creates_the_user_and_signs_them_in(db: PgPool) {
 }
 
 #[database_test]
+async fn gives_a_polish_user_polish_subtitles_except_over_polish_audio(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    support::create_invitation(&db, "FRIENDS", None).await;
+    let mut account = redemption("FRIENDS", "ada");
+    account["locale"] = json!("pl-PL");
+
+    let response = Client::new(&db)
+        .await
+        .post("/api/invitations/redeem", account)
+        .await;
+
+    assert_eq!(response.status, StatusCode::CREATED, "{response:?}");
+    assert_eq!(
+        response.body["preferences"],
+        json!({
+            "locale": "pl-PL",
+            "audio_language": "original",
+            "subtitle_language": "pl",
+            "languages_without_subtitles": ["pl"],
+            "prefers_sdh": false,
+        })
+    );
+}
+
+#[database_test]
 async fn stops_at_the_max_uses(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let admin = support::create_instance_administrator(&db).await;

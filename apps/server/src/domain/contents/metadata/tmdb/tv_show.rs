@@ -142,13 +142,20 @@ fn episodes(seasons_by_locale: Vec<(Locale, Vec<Season>)>) -> Vec<MediaMetadata>
 }
 
 /// Whether a TV Show Episode's title is the one TMDB makes up when it has none in the request's
-/// language, such as `Épisode 3`.
+/// language, such as `Épisode 3`. It's in that language or in English.
 fn is_untitled(title: &str, episode_number: i32) -> bool {
-    [
-        format!("Episode {episode_number}"),
-        format!("Épisode {episode_number}"),
-    ]
-    .contains(&title.to_owned())
+    Locale::ALL
+        .into_iter()
+        .any(|locale| title == format!("{} {episode_number}", made_up_title_word(locale)))
+}
+
+/// Returns the word that TMDB puts before an Episode's number to make up its title in the Locale.
+const fn made_up_title_word(locale: Locale) -> &'static str {
+    match locale {
+        Locale::EnUs => "Episode",
+        Locale::FrFr => "Épisode",
+        Locale::PlPl => "Odcinek",
+    }
 }
 
 /// A season in a TV Show's details.

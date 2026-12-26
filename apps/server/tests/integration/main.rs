@@ -30,6 +30,7 @@ mod domain {
     mod watch_progress;
 }
 mod jobs;
+mod migrations;
 mod routes {
     mod activity_feed {
         mod list;

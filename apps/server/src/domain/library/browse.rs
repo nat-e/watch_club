@@ -131,8 +131,8 @@ pub async fn browse(
     let limit = i64::try_from(PAGE_SIZE + 1).expect("a page's size fits in an i64");
 
     // Each order's key is a column of `library` and `after`, and its comparison finds the
-    // Contents past `after`. Titles compare in Unicode's root collation, which English and French
-    // share
+    // Contents past `after`. Titles compare in Unicode's root collation, the same for every Locale:
+    // it suits English and French, and sorts the Polish "Ł" with "L" rather than after it
     let rows = sqlx::query!(
         r#"
         WITH library AS (

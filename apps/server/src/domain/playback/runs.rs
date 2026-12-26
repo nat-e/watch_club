@@ -112,7 +112,10 @@ pub(super) struct RunTarget {
 pub(super) enum RunOutput {
     Fmp4(Fmp4Output),
     /// One Text Track, in WebVTT
-    Subtitles,
+    Subtitles {
+        /// Its language as a BCP 47 tag, which says how to read a file that isn't in UTF-8
+        language: Option<String>,
+    },
 }
 
 /// What an fMP4 run makes of the video or audio track it reads.
@@ -134,7 +137,7 @@ impl RunOutput {
     pub(super) const fn kind(&self) -> StreamKind {
         match self {
             Self::Fmp4(output) => output.kind(),
-            Self::Subtitles => StreamKind::Subtitles,
+            Self::Subtitles { .. } => StreamKind::Subtitles,
         }
     }
 
@@ -142,7 +145,7 @@ impl RunOutput {
     const fn format(&self) -> SegmentFormat {
         match self {
             Self::Fmp4(_) => SegmentFormat::Fmp4,
-            Self::Subtitles => SegmentFormat::WebVtt,
+            Self::Subtitles { .. } => SegmentFormat::WebVtt,
         }
     }
 }
@@ -475,7 +478,7 @@ impl RunPlan {
     fn first_segment(&self) -> usize {
         match &self.target.output {
             RunOutput::Fmp4(output) => self.fmp4(output).first_segment(),
-            RunOutput::Subtitles => self.segment,
+            RunOutput::Subtitles { .. } => self.segment,
         }
     }
 
@@ -484,7 +487,7 @@ impl RunPlan {
     fn last_segment(&self) -> usize {
         match &self.target.output {
             RunOutput::Fmp4(output) => self.fmp4(output).last_segment(),
-            RunOutput::Subtitles => self.segment,
+            RunOutput::Subtitles { .. } => self.segment,
         }
     }
 }
@@ -566,7 +569,9 @@ async fn make_segments(
 
     let result = match &plan.target.output {
         RunOutput::Fmp4(output) => read_fmp4_segments(&plan.fmp4(output), &folder, progress).await,
-        RunOutput::Subtitles => make_subtitle_segment(plan, &folder, progress).await,
+        RunOutput::Subtitles { language } => {
+            make_subtitle_segment(plan, language.as_deref(), &folder, progress).await
+        }
     };
 
     // Whatever happened, what ffmpeg wrote is either in the stream's folder or of no use
@@ -574,16 +579,18 @@ async fn make_segments(
     result
 }
 
-/// Converts the run's one subtitle segment to WebVTT, writes it into the run's folder, and moves
+/// Converts the run's one subtitle segment, in this language, to WebVTT, writes it into the run's folder, and moves
 /// it into the stream's folder.
 async fn make_subtitle_segment(
     plan: &RunPlan,
+    language: Option<&str>,
     folder: &Path,
     progress: &watch::Sender<RunProgress>,
 ) -> anyhow::Result<()> {
     let stretch = subtitles::SubtitleStretch {
         file: &plan.target.file,
         stream_index: plan.target.stream_index,
+        language,
         start: plan.target.segments.start(plan.segment).unwrap_or_default(),
         end: plan.target.segments.end(plan.segment),
         time_offset: STREAM_TIME_OFFSET,
@@ -1011,7 +1018,7 @@ mod tests {
 
     /// The plan of a run that makes this segment of a Text Track cut here.
     fn subtitle_plan_of(segments: Segments, segment: usize) -> RunPlan {
-        plan_of(segments, segment, RunOutput::Subtitles)
+        plan_of(segments, segment, RunOutput::Subtitles { language: None })
     }
 
     fn plan_of(segments: Segments, segment: usize, output: RunOutput) -> RunPlan {

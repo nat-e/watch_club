@@ -1,0 +1,88 @@
+{
+  "id": 9000002,
+  "original_language": "en",
+  "origin_country": ["US"],
+  "overview": "Historia sztormu, który na pięć nocy odciął małą wyspę od świata, i ludzi, którzy nie pozwolili zgasnąć jej światłom.",
+  "poster_path": "/cinder-cove-poster-en.jpg",
+  "backdrop_path": "/cinder-cove-backdrop.jpg",
+  "vote_average": 7.4,
+  "vote_count": 2310,
+  "genres": [
+    {
+      "id": 18,
+      "name": "Dramat"
+    }
+  ],
+  "production_countries": [
+    {
+      "iso_3166_1": "GB",
+      "name": "United Kingdom"
+    },
+    {
+      "iso_3166_1": "US",
+      "name": "United States of America"
+    }
+  ],
+  "name": "Cinder Cove",
+  "original_name": "Cinder Cove",
+  "first_air_date": "2017-03-07",
+  "seasons": [
+    {
+      "season_number": 1,
+      "episode_count": 5,
+      "name": "Miniserial"
+    }
+  ],
+  "season/1": {
+    "season_number": 1,
+    "air_date": "2017-03-07",
+    "name": "Miniserial",
+    "episodes": [
+      {
+        "episode_number": 1,
+        "season_number": 1,
+        "name": "2:34:56",
+        "overview": "Sztorm dociera do Cinder Cove w środku nocy. Załoga portu liczy łodzie i jednej brakuje.",
+        "air_date": "2017-03-07",
+        "runtime": 52,
+        "still_path": "/cinder-cove-s01e01.jpg"
+      },
+      {
+        "episode_number": 2,
+        "season_number": 1,
+        "name": "Niech płoną lampy",
+        "overview": "Bruno Sorley wysyła Victora Haldena do latarni. Una Brandt rozumie, że niebezpieczeństwo jest blisko.",
+        "air_date": "2017-03-14",
+        "runtime": 57,
+        "still_path": "/cinder-cove-s01e02.jpg"
+      },
+      {
+        "episode_number": 3,
+        "season_number": 1,
+        "name": "Odcinek 3",
+        "overview": "",
+        "air_date": "2017-03-21",
+        "runtime": 49,
+        "still_path": "/cinder-cove-s01e03.jpg"
+      },
+      {
+        "episode_number": 4,
+        "season_number": 1,
+        "name": "Cierpliwość całej wyspy",
+        "overview": "Victor Halden i Bruno Sorley chcą użyć latawców, żeby przeciągnąć linę nad cieśniną, a Una Brandt szuka osoby, która przecięła kabel.",
+        "air_date": "2017-03-28",
+        "runtime": 55,
+        "still_path": "/cinder-cove-s01e04.jpg"
+      },
+      {
+        "episode_number": 5,
+        "season_number": 1,
+        "name": "Ostatni prom",
+        "overview": "Victor Halden, Bruno Sorley i Una Brandt ryzykują, żeby ujawnić całą prawdę o sztormie.",
+        "air_date": "2017-04-04",
+        "runtime": 63,
+        "still_path": "/cinder-cove-s01e05.jpg"
+      }
+    ]
+  }
+}

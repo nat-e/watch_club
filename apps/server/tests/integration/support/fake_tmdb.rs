@@ -67,6 +67,8 @@ impl FakeTmdb {
             .await;
         self.answer_in(&tv_show_path, Locale::FrFr, fixture("tv_seasons_fr"))
             .await;
+        self.answer_in(&tv_show_path, Locale::PlPl, fixture("tv_seasons_pl"))
+            .await;
     }
 
     /// Returns a client of this TMDB.

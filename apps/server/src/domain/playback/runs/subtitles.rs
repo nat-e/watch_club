@@ -9,6 +9,8 @@ use std::{ffi::OsString, path::Path, process::Stdio};
 use anyhow::Context;
 use tokio::process::Command;
 
+use crate::domain::{accounts::preferences::TrackLanguage, playback::tracks};
+
 /// How many units of its 90 kHz clock a second holds, which a WebVTT segment's timestamp map
 /// counts the video's times in
 const TIMESTAMP_CLOCK_RATE: f64 = 90_000.0;
@@ -16,16 +18,14 @@ const TIMESTAMP_CLOCK_RATE: f64 = 90_000.0;
 /// The name ffmpeg writes the converted cues under, before the server adds their timestamp map
 const CONVERTED_CUES: &str = "converted.vtt";
 
-/// The encoding a Text Track is read in when its text isn't UTF-8, which ffmpeg refuses: what the
-/// French SRTs of OpenSubtitles and Bazarr are usually written in
-const FALLBACK_CHARSET: &str = "windows-1252";
-
 /// One stretch of a Text Track to convert into a WebVTT segment.
 pub(super) struct SubtitleStretch<'a> {
     /// The video, or the Subtitle File the Text Track is in
     pub(super) file: &'a Path,
     /// The track's place among the file's streams
     pub(super) stream_index: i32,
+    /// The track's language as a BCP 47 tag, when its file says it
+    pub(super) language: Option<&'a str>,
     /// When the stretch starts and ends, in seconds from the file's first frame
     pub(super) start: f64,
     pub(super) end: f64,
@@ -36,8 +36,8 @@ pub(super) struct SubtitleStretch<'a> {
 /// Converts the stretch of the Text Track into the text of a WebVTT segment, with the timestamp
 /// map a player needs.
 ///
-/// Writes ffmpeg's temporary output inside `work_folder`. Reads the text as Windows-1252 when
-/// ffmpeg refuses it as UTF-8.
+/// Writes ffmpeg's temporary output inside `work_folder`. Reads the text in the usual
+/// encoding of its language when ffmpeg refuses it as UTF-8.
 pub(super) async fn convert(
     stretch: &SubtitleStretch<'_>,
     work_folder: &Path,
@@ -51,19 +51,31 @@ pub(super) async fn convert(
     Ok(webvtt_segment(&cues, stretch.time_offset))
 }
 
-/// Converts the stretch, reading its text as Windows-1252 when it isn't valid UTF-8, which ffmpeg
-/// refuses to convert.
+/// Converts the stretch, reading its text in its language's `fallback_charset` when it isn't valid
+/// UTF-8, which ffmpeg refuses to convert.
 ///
 /// A conversion that fails both ways reports its first error, which says what went wrong: the
-/// second only says the text isn't Windows-1252 either.
+/// second only says the text isn't in the other encoding either.
 async fn convert_with_fallback(stretch: &SubtitleStretch<'_>, output: &Path) -> anyhow::Result<()> {
     let Err(error) = convert_read_as(stretch, output, None).await else {
         return Ok(());
     };
 
-    convert_read_as(stretch, output, Some(FALLBACK_CHARSET))
+    convert_read_as(stretch, output, Some(fallback_charset(stretch.language)))
         .await
         .map_err(|_| error)
+}
+
+/// Returns the encoding a Text Track in this language is read in when its text isn't UTF-8: what
+/// the SRTs of OpenSubtitles and Bazarr in this language are usually written in.
+fn fallback_charset(language: Option<&str>) -> &'static str {
+    let is_polish =
+        language.is_some_and(|language| tracks::same_language(language, TrackLanguage::Pl.code()));
+    if is_polish {
+        "windows-1250"
+    } else {
+        "windows-1252"
+    }
 }
 
 /// Runs ffmpeg over the stretch of the Text Track, reading its text in this encoding, or in UTF-8
@@ -154,6 +166,7 @@ mod tests {
         SubtitleStretch {
             file: Path::new("/movies/film.fr.srt"),
             stream_index: 0,
+            language: Some("fr"),
             start,
             end,
             time_offset: 10.0,
@@ -197,17 +210,25 @@ mod tests {
         let arguments = written(&conversion_arguments(
             &stretch,
             Path::new("/cache/cues.vtt"),
-            Some(FALLBACK_CHARSET),
+            Some("windows-1252"),
         ));
 
         assert_eq!(
             value_of(&arguments, "-sub_charenc").as_deref(),
-            Some(FALLBACK_CHARSET),
+            Some("windows-1252"),
         );
         // ffmpeg reads the encoding of a file as it opens it
         let charset = arguments.iter().position(|a| a == "-sub_charenc").unwrap();
         let input = arguments.iter().position(|a| a == "-i").unwrap();
         assert!(charset < input, "{arguments:?}");
+    }
+
+    #[test]
+    fn falls_back_on_the_usual_encoding_of_the_language() {
+        assert_eq!(fallback_charset(Some("pl")), "windows-1250");
+        assert_eq!(fallback_charset(Some("pl-PL")), "windows-1250");
+        assert_eq!(fallback_charset(Some("fr-CA")), "windows-1252");
+        assert_eq!(fallback_charset(None), "windows-1252");
     }
 
     #[test]

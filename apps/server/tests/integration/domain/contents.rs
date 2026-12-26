@@ -390,6 +390,33 @@ async fn list_media_lists_the_episodes_in_order_with_their_texts_in_the_locale(d
 }
 
 #[database_test]
+async fn list_media_titles_an_episode_in_english_when_tmdb_has_no_polish_title(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let tmdb = FakeTmdb::start().await;
+    tmdb.answer_fixtures().await;
+    let tv_show = contents::get_by_external_id(
+        &support::app_context_with(&db, tmdb.metadata_providers()).await,
+        cinder_cove(),
+        Locale::PlPl,
+    )
+    .await
+    .unwrap()
+    .unwrap();
+
+    let polish = contents::list_media(&db, tv_show.id, Locale::PlPl)
+        .await
+        .unwrap();
+
+    let english = contents::list_media(&db, tv_show.id, Locale::EnUs)
+        .await
+        .unwrap();
+    assert_eq!(polish[1].title.as_deref(), Some("Niech płoną lampy"));
+    // TMDB calls it "Odcinek 3"
+    assert!(polish[2].title.is_some());
+    assert_eq!(polish[2].title, english[2].title);
+}
+
+#[database_test]
 async fn refresh_saves_what_changed_and_deletes_the_episodes_tmdb_no_longer_lists(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let tmdb = FakeTmdb::start().await;
@@ -411,17 +438,23 @@ async fn refresh_saves_what_changed_and_deletes_the_episodes_tmdb_no_longer_list
         .as_array_mut()
         .unwrap()
         .truncate(3);
-    let mut french = fixture("tv_seasons_fr");
-    french["season/1"]["episodes"]
-        .as_array_mut()
-        .unwrap()
-        .truncate(3);
+    let [french, polish] = ["tv_seasons_fr", "tv_seasons_pl"].map(|name| {
+        let mut seasons = fixture(name);
+        seasons["season/1"]["episodes"]
+            .as_array_mut()
+            .unwrap()
+            .truncate(3);
+        seasons
+    });
     let refreshed_tmdb = FakeTmdb::start().await;
     refreshed_tmdb
         .answer_in("/tv/9000002", Locale::EnUs, details)
         .await;
     refreshed_tmdb
         .answer_in("/tv/9000002", Locale::FrFr, french)
+        .await;
+    refreshed_tmdb
+        .answer_in("/tv/9000002", Locale::PlPl, polish)
         .await;
     let context = support::app_context_with(&db, refreshed_tmdb.metadata_providers()).await;
     contents::get_by_external_id(&context, cinder_cove(), Locale::EnUs)
