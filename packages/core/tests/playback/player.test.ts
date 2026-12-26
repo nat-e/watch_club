@@ -111,11 +111,11 @@ describe('playingTracksByName', () => {
     );
   });
 
-  it("can't tell while the player names no Audio Track, unless the video has no sound", () => {
-    const names = {audio: null, subtitles: 'English'};
-
-    expect(playingTracksByName(stream, names)).toBeNull();
-    expect(playingTracksByName({...stream, audioTracks: []}, names)).toEqual(ids(null, 'text-en'));
+  it("keeps the subtitles, or Off, when the player can't name the Audio Track", () => {
+    expect(playingTracksByName(stream, {audio: null, subtitles: 'English'})).toEqual(
+      ids(null, 'text-en'),
+    );
+    expect(playingTracksByName(stream, {audio: null, subtitles: null})).toEqual(ids(null, null));
   });
 });
 

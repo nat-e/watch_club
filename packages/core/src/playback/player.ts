@@ -65,13 +65,19 @@ interface ReadyPlayback {
 }
 
 /**
- * Returns the tracks that the video plays, or null when its player can't tell, such as while it
- * loads.
+ * A function that returns the tracks that the video plays, or null when its player can't tell, such
+ * as while it loads.
  */
-export type TracksReader = () => PlayingTracks | null;
+type TracksReader = () => PlayingTracks | null;
+
+/** The tracks that the player of a stream offers, with the names it gives them. */
+export interface StreamTracks {
+  audioTracks: TrackChoice[];
+  textTracks: TrackChoice[];
+}
 
 /** The stream of a Media File the Player can play. */
-export interface ReadyStream {
+export interface ReadyStream extends StreamTracks {
   /**
    * Its master playlist, with a stream token that changes each time the Player opens a Media File, so
    * each app keys its player on it
@@ -85,10 +91,7 @@ export interface ReadyStream {
   startAt: number;
   /** The parts of its video that WatchClub found, by start, such as its Intro */
   markers: Marker[];
-  /** The tracks its player offers, with the names it gives them */
-  audioTracks: TrackChoice[];
-  textTracks: TrackChoice[];
-  /** Where `useStreamPlayback` puts what reads its tracks, for the next Media File to go on in them */
+  /** The reader of the tracks it plays, from `useStreamPlayback`, for the next Media File to go on in them */
   tracksReader: RefObject<TracksReader | null>;
   /** The Content it's from, whose Watch Progress it moves */
   contentId: string;
@@ -128,7 +131,7 @@ export function usePlayerPlayback(
   const {t} = useTranslation('core');
   const tracksReader = useRef<TracksReader>(null);
   const lastPlaying = useRef<LastPlaying>(null);
-  const played = usePlayMediaFile(mediaFileId, lastPlaying);
+  const played = usePlayMediaFile(mediaFileId, () => lastPlaying.current);
   if (played.status === 'failed') {
     return {status: 'failed', message: playFailureMessage(played.error, t)};
   }
@@ -207,18 +210,16 @@ export function neighboringFileName(
 }
 
 /**
- * Returns the tracks of the stream that play, from their names, or null while its player names none
- * of its Audio Tracks. For a player that doesn't know their IDs.
+ * Returns the tracks of the stream that play, from their names, for a player that doesn't know their
+ * IDs. A track it can't name is null, such as an Audio Track without a language on iOS: the server
+ * then picks the next Media File's.
  */
 export function playingTracksByName(
-  {audioTracks, textTracks}: Pick<ReadyStream, 'audioTracks' | 'textTracks'>,
+  {audioTracks, textTracks}: StreamTracks,
   /** The names of the tracks that play, or null without */
   {audio, subtitles}: {audio: string | null; subtitles: string | null},
-): PlayingTracks | null {
+): PlayingTracks {
   const audioTrack = audioTracks.find(track => track.name === audio);
-  if (audioTrack === undefined && audioTracks.length > 0) {
-    return null;
-  }
   const textTrack = textTracks.find(track => track.name === subtitles);
   // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
   return {audio_track_id: audioTrack?.id ?? null, text_track_id: textTrack?.id ?? null};

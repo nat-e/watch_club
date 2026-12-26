@@ -228,7 +228,8 @@ struct MasterPlaylistParams {
     quality: Option<String>,
     /// The Media File that the Player played before this one, whose languages it goes on in
     last_media_file_id: Option<MediaFileId>,
-    /// The Audio Track that the last Media File played, or none for a video without sound
+    /// The Audio Track that the last Media File played, or none for a video without sound,
+    /// or when its player can't tell
     last_audio_track_id: Option<TrackId>,
     /// The Text Track that the last Media File showed, or none without subtitles
     last_text_track_id: Option<TrackId>,

@@ -7099,7 +7099,7 @@
           {
             "name": "last_audio_track_id",
             "in": "query",
-            "description": "The Audio Track that the last Media File played, or none for a video without sound",
+            "description": "The Audio Track that the last Media File played, or none for a video without sound,\nor when its player can't tell",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/TrackId"
@@ -17797,7 +17797,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/TrackId",
-                "description": "Null for a video without sound"
+                "description": "Null for a video without sound, or when its player can't tell"
               },
               {
                 "type": "null"

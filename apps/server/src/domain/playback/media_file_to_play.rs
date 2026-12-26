@@ -166,7 +166,7 @@ pub async fn get_playback(
         .commit()
         .await
         .context("failed to end the snapshot of what a Player plays")?;
-    let choices = stream_choices::get_stream_choices(db, media_file_id, preferences)
+    let tracks = stream_choices::list_track_choices(db, media_file_id, preferences)
         .await?
         .ok_or(GetPlaybackError::NotInLibrary)?;
 
@@ -183,8 +183,8 @@ pub async fn get_playback(
         playing: titles.media_file_to_play(&playing.video)?,
         start,
         markers,
-        audio_tracks: choices.audio_tracks,
-        text_tracks: choices.text_tracks,
+        audio_tracks: tracks.audio,
+        text_tracks: tracks.text,
         previous: videos
             .before(playing, previous_media_id)
             .map(|previous| titles.neighboring_file(&previous.video)),

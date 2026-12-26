@@ -43,14 +43,12 @@ pub(super) struct PlayerTrack {
     pub(super) name: String,
     /// Its language as a BCP 47 tag, such as `pt-BR`, or none when its file leaves it out
     pub(super) language: Option<String>,
-    /// Whether the Media File starts with it
-    pub(super) is_default: bool,
 }
 
 /// The tracks a Media File plays, or starts with.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct PlayingTracks {
-    /// Null for a video without sound
+    /// Null for a video without sound, or when its player can't tell
     #[schema(required = true)]
     pub audio_track_id: Option<TrackId>,
     /// One of its Text Track Choices, or null without subtitles
@@ -59,13 +57,8 @@ pub struct PlayingTracks {
 }
 
 /// Returns what the Player offers the User for the Media File: its Audio Tracks, in the file's
-/// order, and its Text Track Choices, in alphabetical order, each named in the User's Locale, with
-/// the ones it starts with marked.
-pub(super) fn player_tracks(
-    video: &SavedVideo,
-    preferences: &UserPreferences,
-    first_tracks: PlayingTracks,
-) -> PlayerTracks {
+/// order, and its Text Track Choices, in alphabetical order, each named in the User's Locale.
+pub(super) fn player_tracks(video: &SavedVideo, preferences: &UserPreferences) -> PlayerTracks {
     let original_language = video.original_language.as_deref();
 
     let mut audio: Vec<PlayerTrack> = video
@@ -75,7 +68,6 @@ pub(super) fn player_tracks(
             id: track.id,
             name: audio_track_name(&track.track, preferences.locale, original_language),
             language: track.track.language.clone(),
-            is_default: first_tracks.audio_track_id == Some(track.id),
         })
         .collect();
     number_repeated_names(&mut audio);
@@ -87,7 +79,6 @@ pub(super) fn player_tracks(
                 id: track.id,
                 name: text_track_name(&track.track, preferences.locale),
                 language: track.track.language.clone(),
-                is_default: first_tracks.text_track_id == Some(track.id),
             })
             .collect();
     subtitles.sort_by(|track, other| track.name.cmp(&other.name));
@@ -731,7 +722,7 @@ mod tests {
 
     /// The names of the subtitles the Player's menu offers, in the order it shows them.
     fn subtitle_names(video: &SavedVideo, preferences: &UserPreferences) -> Vec<String> {
-        player_tracks(video, preferences, preferred_tracks(video, preferences))
+        player_tracks(video, preferences)
             .subtitles
             .into_iter()
             .map(|track| track.name)
@@ -740,10 +731,11 @@ mod tests {
 
     /// The name of the subtitles the Media File starts with, or None when it starts with none.
     fn default_subtitles(video: &SavedVideo, preferences: &UserPreferences) -> Option<String> {
-        player_tracks(video, preferences, preferred_tracks(video, preferences))
+        let default_id = preferred_tracks(video, preferences).text_track_id?;
+        player_tracks(video, preferences)
             .subtitles
             .into_iter()
-            .find(|track| track.is_default)
+            .find(|track| track.id == default_id)
             .map(|track| track.name)
     }
 
@@ -1130,11 +1122,7 @@ mod tests {
             track(4, Some("en")),
         ];
 
-        let tracks = player_tracks(
-            &film,
-            &preferences(AudioLanguage::Original),
-            PlayingTracks::default(),
-        );
+        let tracks = player_tracks(&film, &preferences(AudioLanguage::Original));
 
         let names: Vec<_> = tracks.audio.iter().map(|track| &track.name).collect();
         assert_eq!(names, ["English", "English 2", "French", "English 3"]);
@@ -1216,6 +1204,27 @@ mod tests {
         );
         // Turned off, whatever the User prefers
         assert_eq!(after(None), (audio, None));
+    }
+
+    #[test]
+    fn keeps_the_subtitles_when_the_player_cannot_tell_the_audio() {
+        let first = episode(1, &["fr"], &[("fr", false)]);
+        let second = episode(1000, &["fr", "en"], &[("en", false), ("fr", false)]);
+        let last_tracks = PlayingTracks {
+            audio_track_id: None,
+            text_track_id: Some(first.text_tracks[0].id),
+        };
+        let preferences = subtitle_preferences(Some(TrackLanguage::En), &[]);
+
+        let tracks = tracks_after(&first, last_tracks, &second, &preferences);
+
+        assert_eq!(
+            tracks,
+            PlayingTracks {
+                audio_track_id: Some(second.audio_tracks[1].id),
+                text_track_id: Some(second.text_tracks[1].id),
+            },
+        );
     }
 
     #[test]

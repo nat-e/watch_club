@@ -1,9 +1,8 @@
 import {Button} from '@expo/ui';
-import type {ProblemCategory} from '@watchclub/api';
+import type {PlayingTracks, ProblemCategory} from '@watchclub/api';
 import {useAutomaticNext} from '@watchclub/core/playback/next-countdown';
 import {
   type PlaybackMove,
-  playingTracksByName,
   type ReadyStream,
   usePlayerPlayback,
   useStreamPlayback,
@@ -21,7 +20,7 @@ import {toast} from 'sonner-native';
 import {Host} from '@/components/host';
 import {StatusScreen} from '@/components/layouts/status-screen';
 import {PlayerControls, PlayerCover} from '@/components/playback/player-controls';
-import {playingTrackNames} from '@/components/playback/tracks';
+import {playingTrackNames, playingTracksOfLoad} from '@/components/playback/tracks';
 import {NATIVE_CAST_SENDER} from '@/components/playback-sessions/cast-sender';
 import {deviceDescription} from '@/components/problem-reports/device-description';
 import {openReportProblem} from '@/components/problem-reports/report-problem-route';
@@ -133,7 +132,7 @@ function Stream({
     // Says where the video is every second, which it only does when asked for an interval
     video.timeUpdateEventInterval = 1;
   });
-  // The load of this stream whose subtitles the Player picked, by its `reloadCount`
+  // The last load of this stream whose subtitles the Player picked, by its `reloadCount`
   const pickedSubtitlesForReload = useRef<number | null>(null);
   const {
     reloadCount,
@@ -143,12 +142,12 @@ function Stream({
     handleTimeUpdate,
     savePosition,
     handleError,
-  } = useStreamPlayback(stream, () => {
-    // Until then, it would say that they're off
-    const hasPickedSubtitles =
-      pickedSubtitlesForReload.current !== null || stream.textTracks.length === 0;
-    return hasPickedSubtitles ? playingTracksByName(stream, playingTrackNames(player)) : null;
-  });
+  } = useStreamPlayback(stream, (): PlayingTracks | null =>
+    playingTracksOfLoad(stream, player, {
+      reloadCount,
+      pickedReload: pickedSubtitlesForReload.current,
+    }),
+  );
   const {t} = useTranslation('core');
   // Here rather than in the prompt, so that Cancel survives a reload and a cast that fails
   const automaticNext = useAutomaticNext({
@@ -203,13 +202,9 @@ function Stream({
   }, [player]);
 
   // Android's player starts on the stream's default Audio Track but not on its default subtitles,
-  // so the Player picks them itself, once per load of this stream (`Stream` remounts per stream, so
-  // `reloadCount` identifies each load): what the User picks then stays, while a reload starts on
-  // the default again
-  useEventListener(player, 'availableSubtitleTracksChange', ({availableSubtitleTracks}) => {
-    if (pickedSubtitlesForReload.current === reloadCount) {
-      return;
-    }
+  // so the Player picks them itself. The event comes once per load, even for a video without
+  // subtitles: what the User picks then stays, while a reload starts on the default again
+  useEventListener(player, 'sourceLoad', ({availableSubtitleTracks}) => {
     pickedSubtitlesForReload.current = reloadCount;
     player.subtitleTrack = availableSubtitleTracks.find(track => track.isDefault) ?? null;
   });
@@ -401,7 +396,8 @@ function castingPlayer(
       positionSeconds: position(),
       // While the video loads, it isn't playing, even when the User didn't pause it
       isPaused: hasEnded || (player.status === 'readyToPlay' && !player.playing),
-      // expo-video names the tracks that play, but the API wants their IDs. It always plays in Auto
+      // The TV starts with the User's preferred tracks, not with those that play here. The phone
+      // always plays in Auto
       tracks: null,
       quality: null,
     }),
