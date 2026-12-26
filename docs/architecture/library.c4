@@ -1,6 +1,6 @@
 // Library: the Media Files that Sources bring, with their tracks, their Keyframes and the Parts of
-// Media they hold, which the Media Browser lists and fixes and Users download, and Browse, where Users
-// look through the Content they bring.
+// Media they hold, which the Media Browser lists and fixes and Users download, Browse, where Users
+// look through the Content they bring, and the latest of it, which Home shows.
 model {
   extend watchclub.server.domains {
     library = component 'Library' {
