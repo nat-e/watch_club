@@ -279,12 +279,15 @@ pub async fn search_in_library(
                     SELECT FROM media_in_library i WHERE i.content_id = c.id
                 )
         ),
+        -- Cut to the page here, so that only its Contents are read below
         found AS (
             SELECT t.content_id, min(length(t.title)) AS title_length
             FROM library_title t
             CROSS JOIN query q
             WHERE ' ' || t.title LIKE ALL (q.patterns)
             GROUP BY t.content_id
+            ORDER BY title_length, t.content_id
+            LIMIT $4 OFFSET $5
         )
         SELECT c.content_type, c.main_external_id, l.title, c.release_date, l.poster,
             -- As at sportarr.net, whose search has no overviews
@@ -301,7 +304,6 @@ pub async fn search_in_library(
         JOIN contents c ON c.id = found.content_id
         JOIN content_localizations l ON l.content_id = c.id AND l.locale = $3
         ORDER BY found.title_length, c.id
-        LIMIT $4 OFFSET $5
         "#,
         query,
         scope.content_types() as &[ContentType],
