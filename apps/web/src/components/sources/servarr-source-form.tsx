@@ -220,6 +220,29 @@ function ConnectionStep({
 }
 
 /**
+ * Returns whether the app still has the Source's profiles, under the same names, and its root
+ * folder. Otherwise, the second step starts with other choices than the saved ones.
+ */
+function appHasSavedChoices(
+  source: ServarrSource,
+  app: {
+    qualityProfiles: QualityProfile[];
+    rootFolders: string[];
+    metadataProfiles: MetadataProfile[] | null;
+  },
+): boolean {
+  const isAmong = (
+    saved: QualityProfile | MetadataProfile,
+    profiles: Array<QualityProfile | MetadataProfile>,
+  ) => profiles.some(({id, name}) => id === saved.id && name === saved.name);
+  return (
+    isAmong(source.quality_profile, app.qualityProfiles) &&
+    app.rootFolders.includes(source.root_folder_path) &&
+    (source.type !== 'chaptarr' || isAmong(source.metadata_profile, app.metadataProfiles ?? []))
+  );
+}
+
+/**
  * The second step: the quality profile and root folder of the Source's requests, among the app's,
  * Chaptarr's metadata profile, and where WatchClub sees the root folder.
  */
@@ -267,6 +290,11 @@ function ProfilesAndRootFolderStep({
     savedMetadataProfileId !== undefined && metadataProfileIds.includes(savedMetadataProfileId)
       ? savedMetadataProfileId
       : (metadataProfileIds[0] ?? null);
+  const startsAsSaved =
+    source !== undefined &&
+    credentials.url === source.url &&
+    apiKeyToSend(credentials) === null &&
+    appHasSavedChoices(source, {qualityProfiles, rootFolders, metadataProfiles});
   const form = useAppForm({
     defaultValues: {
       qualityProfileId,
@@ -424,7 +452,7 @@ function ProfilesAndRootFolderStep({
               <ArrowLeftIcon />
               {t($ => $.core.controls.back)}
             </Button>
-            <form.SubmitButton>
+            <form.SubmitButton requiresChange={startsAsSaved}>
               {source === undefined
                 ? t($ => $.web.sources.servarrForm.add)
                 : t($ => $.web.sources.servarrForm.save)}
