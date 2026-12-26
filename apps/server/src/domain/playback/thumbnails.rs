@@ -25,10 +25,7 @@ use std::{
 };
 
 use anyhow::Context;
-use tokio::{
-    process::Command,
-    time::{self, Instant},
-};
+use tokio::time::{self, Instant};
 use tokio_util::sync::CancellationToken;
 use tracing::Level;
 use uuid::{Uuid, fmt::Hyphenated};
@@ -43,7 +40,10 @@ use crate::{
         media_files::{self, MediaFileId, SavedVideo, VideoVersion},
         tracks::VideoTrack,
     },
-    utils::filesystem::{create_folder, delete_folder, subfolder_names},
+    utils::{
+        filesystem::{create_folder, delete_folder, subfolder_names},
+        processes::lowest_priority_command,
+    },
 };
 
 /// How the Thumbnails are made, which goes up whenever that changes, so that they're all made again
@@ -258,9 +258,7 @@ impl Thumbnails {
 
     /// Runs ffmpeg on the video, which writes its sheets in the folder.
     async fn write_sheets(&self, video: &SavedVideo, folder: &Path) -> anyhow::Result<Outcome> {
-        // At the lowest priority, so that the server and its streams go first
-        let mut ffmpeg = Command::new("nice")
-            .args(["-n", "19", "ffmpeg"])
+        let mut ffmpeg = lowest_priority_command("ffmpeg")
             .args(ffmpeg_arguments(video))
             // It writes its sheets there. Given in its arguments, a `%` in the path would count as
             // part of the sheets' names

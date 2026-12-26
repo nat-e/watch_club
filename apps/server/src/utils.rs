@@ -4,4 +4,5 @@
 
 pub mod encryption;
 pub mod filesystem;
+pub(crate) mod processes;
 pub(crate) mod time;
