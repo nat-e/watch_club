@@ -61,6 +61,12 @@
   [role="radio"]:not([aria-disabled="true"]) {
     cursor: pointer;
   }
+  /* What Base UI lays over the page while a menu or a select is open, so that a click outside only
+     closes it: as high as our popups, or the page's own layers, such as the sidebar, would stay above
+     it and get the click */
+  [role="presentation"][data-base-ui-inert] {
+    z-index: 50;
+  }
   /* Raises the browser's caption box above the Player's bottom bar when the controls show */
   [data-player-container] video::-webkit-media-text-track-container {
     z-index: 20;

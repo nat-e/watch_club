@@ -10,7 +10,7 @@ For each language, the Player lists a regular track, else an SDH track, such as 
 
 ## The default
 
-Each file starts with:
+The file that the User plays starts with:
 
 1. The subtitles in the User's Preferred Subtitle Language, unless the audio is in one of their Languages Without Subtitles.
 2. Otherwise, the forced track in their Preferred Subtitle Language, else the one in the audio's language.
@@ -18,7 +18,7 @@ Each file starts with:
 
 When a language has several regions, such as French and Canadian French, the Player starts with the one of the User's country, else the one without a region.
 
-A User who wants French subtitles, but none for French audio, watches an English film with French subtitles, and a French film with French forced subtitles when it has them. The User can pick other subtitles, or turn them off, until the file ends.
+A User who wants French subtitles, but none for French audio, watches an English film with French subtitles, and a French film with French forced subtitles when it has them. The User can pick other subtitles, or turn them off, and [the next Part or Episode](player.md#audio) keeps their choice.
 
 ## Import
 

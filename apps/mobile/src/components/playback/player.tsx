@@ -1,5 +1,5 @@
 import {Button} from '@expo/ui';
-import type {ProblemCategory} from '@watchclub/api';
+import type {PlayingTracks, ProblemCategory} from '@watchclub/api';
 import {useAutomaticNext} from '@watchclub/core/playback/next-countdown';
 import {
   type PlaybackMove,
@@ -11,7 +11,13 @@ import {type CastingPlayer, useCasting} from '@watchclub/core/playback-sessions/
 import {NOTHING_SHOWN, type ShownChoices} from '@watchclub/core/problem-reports/problem-reports';
 import {useEventListener} from 'expo';
 import {Redirect, router} from 'expo-router';
-import {useVideoPlayer, type VideoPlayer, type VideoPlayerStatus, VideoView} from 'expo-video';
+import {
+  type SubtitleTrack,
+  useVideoPlayer,
+  type VideoPlayer,
+  type VideoPlayerStatus,
+  VideoView,
+} from 'expo-video';
 import type {TFunction} from 'i18next';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -20,7 +26,7 @@ import {toast} from 'sonner-native';
 import {Host} from '@/components/host';
 import {StatusScreen} from '@/components/layouts/status-screen';
 import {PlayerControls, PlayerCover} from '@/components/playback/player-controls';
-import {playingAudioTrack, trackLabel} from '@/components/playback/tracks';
+import {playingTrackNames, playingTracksOfLoad} from '@/components/playback/tracks';
 import {NATIVE_CAST_SENDER} from '@/components/playback-sessions/cast-sender';
 import {deviceDescription} from '@/components/problem-reports/device-description';
 import {openReportProblem} from '@/components/problem-reports/report-problem-route';
@@ -128,6 +134,12 @@ function Stream({
   onClose: () => void;
   onEnded: () => void;
 }) {
+  const player = useVideoPlayer(stream.url, video => {
+    // Says where the video is every second, which it only does when asked for an interval
+    video.timeUpdateEventInterval = 1;
+  });
+  // The last load of this stream whose subtitles the Player picked, by its `reloadCount`
+  const pickedSubtitlesForReload = useRef<number | null>(null);
   const {
     reloadCount,
     startAt,
@@ -136,7 +148,12 @@ function Stream({
     handleTimeUpdate,
     savePosition,
     handleError,
-  } = useStreamPlayback(stream);
+  } = useStreamPlayback(stream, (): PlayingTracks | null =>
+    playingTracksOfLoad(stream, player, {
+      reloadCount,
+      pickedReload: pickedSubtitlesForReload.current,
+    }),
+  );
   const {t} = useTranslation('core');
   // Here rather than in the prompt, so that Cancel survives a reload and a cast that fails
   const automaticNext = useAutomaticNext({
@@ -149,11 +166,6 @@ function Stream({
   const [hasEnded, setHasEnded] = useState(false);
   // The position the controls show, every second
   const [positionSeconds, setPositionSeconds] = useState(startAt);
-
-  const player = useVideoPlayer(stream.url, video => {
-    // Says where the video is every second, which it only does when asked for an interval
-    video.timeUpdateEventInterval = 1;
-  });
 
   // The second the Player moved the video to, until it's there: it can first say where it still is
   const movingTo = useRef<number | null>(null);
@@ -190,22 +202,35 @@ function Stream({
     startWhenReady(status);
   });
 
-  // The video can be ready before the Player listens to it
-  useEffect(() => {
+  // Android's player starts on the stream's default Audio Track but not on its default subtitles,
+  // so the Player picks them itself
+  const pickDefaultSubtitles = useEffectEvent((subtitleTracks: SubtitleTrack[]) => {
+    pickedSubtitlesForReload.current = reloadCount;
+    player.subtitleTrack = subtitleTracks.find(track => track.isDefault) ?? null;
+  });
+
+  // The video can load, and be ready, before the Player listens to it. The iPhone's player can be
+  // ready before it knows the subtitles: the event below then comes later
+  const catchUpWithPlayer = useEffectEvent(() => {
+    const subtitleTracks = player.availableSubtitleTracks;
+    const knowsSubtitles = subtitleTracks.length > 0 || stream.textTracks.length === 0;
+    if (player.status === 'readyToPlay' && knowsSubtitles) {
+      pickDefaultSubtitles(subtitleTracks);
+    }
     startWhenReady(player.status);
+  });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each player, not each render
+  useEffect(() => {
+    catchUpWithPlayer();
   }, [player]);
 
-  // Android's player starts on the stream's default Audio Track but not on its default subtitles,
-  // so the Player picks them itself, once per load of this stream (`Stream` remounts per stream, so
-  // `reloadCount` identifies each load): what the User picks then stays, while a reload starts on
-  // the default again
-  const pickedSubtitlesForReload = useRef<number | null>(null);
-  useEventListener(player, 'availableSubtitleTracksChange', ({availableSubtitleTracks}) => {
-    if (pickedSubtitlesForReload.current === reloadCount) {
-      return;
+  // The event comes once per load, even for a video without subtitles: what the User picks then
+  // stays, while a reload starts on the default again. The iPhone's player also sends it for a load
+  // that failed, without a duration, once its reload has started
+  useEventListener(player, 'sourceLoad', ({availableSubtitleTracks, duration}) => {
+    if (duration > 0) {
+      pickDefaultSubtitles(availableSubtitleTracks);
     }
-    pickedSubtitlesForReload.current = reloadCount;
-    player.subtitleTrack = availableSubtitleTracks.find(track => track.isDefault) ?? null;
   });
 
   useEventListener(player, 'timeUpdate', ({currentTime}) => {
@@ -359,13 +384,11 @@ function Stream({
 
 /** Returns the names of what plays, as the track sheet shows them. It always plays in Auto. */
 function shownChoices(player: VideoPlayer, t: TFunction<'core'>): ShownChoices {
-  const audioTrack = playingAudioTrack(player);
+  const {audio, subtitles} = playingTrackNames(player);
   const height = player.videoTrack?.size.height;
   return {
-    audio: audioTrack && trackLabel(audioTrack),
-    subtitles: player.subtitleTrack
-      ? trackLabel(player.subtitleTrack)
-      : t($ => $.core.player.subtitlesOff),
+    audio,
+    subtitles: subtitles ?? t($ => $.core.player.subtitlesOff),
     quality: height ? t($ => $.core.player.autoWithHeight, {height}) : t($ => $.core.player.auto),
   };
 }
@@ -397,7 +420,8 @@ function castingPlayer(
       positionSeconds: position(),
       // While the video loads, it isn't playing, even when the User didn't pause it
       isPaused: hasEnded || (player.status === 'readyToPlay' && !player.playing),
-      // expo-video names the tracks that play, but the API wants their IDs. It always plays in Auto
+      // The TV starts with the User's preferred tracks, not with those that play here. The phone
+      // always plays in Auto
       tracks: null,
       quality: null,
     }),

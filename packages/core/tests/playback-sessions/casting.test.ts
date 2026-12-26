@@ -16,6 +16,9 @@ const STREAM: ReadyStream = {
   mediaFileId: 'file',
   startAt: 0,
   markers: [],
+  audioTracks: [],
+  textTracks: [],
+  tracksReader: {current: null},
   contentId: 'content',
   screenId: 'this-player',
 };

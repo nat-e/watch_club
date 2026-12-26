@@ -44,7 +44,9 @@ Only the Player knows whether it opened or moved, so it says so: the first file 
 
 Of several files that can come next, the server takes the closest to the one playing, so a TV Show stays in the Version the User picked, or follows what the Library has. The rules are in one place, `playback/versions.rs`, which saving a position reads too, to count how far the User is in a Media in several files.
 
-A TV follows the same rules: to list what [plays next](playback-sessions.md#control-the-tv), the server goes from each file to the one a Player would play after it. It also picks the tracks each file starts with: those in the languages of the last one, in the same Content, else the User's preferred ones. A TV's master playlist leaves out the Qualities whose codecs it can't name, which Google's player would take for H.264, and lists the one the User picked alone, as that player can't be told to switch.
+The server also picks the tracks each file starts with: those in the languages of the last one, in the same Content, else the User's preferred ones. Nothing saves what the User picked: the Player sends the tracks of the last file with each move, and the server adds them to the stream URL, for the master playlist to mark the defaults from them.
+
+A TV follows the same rules: to list what [plays next](playback-sessions.md#control-the-tv), the server goes from each file to the one a Player would play after it. A TV's master playlist leaves out the Qualities whose codecs it can't name, which Google's player would take for H.264, and lists the one the User picked alone, as that player can't be told to switch.
 
 ```mermaid
 sequenceDiagram
@@ -58,8 +60,10 @@ sequenceDiagram
   Server->>Database: reads the Episodes around it, and their Media Files
   Server-->>App: the Media File, and the ones before and after it
   Note over App: the countdown or the Media File ends, or the User asks for the next one
-  App->>Server: PUT /api/me/playback-session, with the next Media File, from the beginning
+  App->>Server: PUT /api/me/playback-session, with the next Media File, from the beginning, and the tracks that played
   Server-->>App: the Media File, and the ones before and after it
+  App->>Server: GET …/stream/main.m3u8?token=…, with the tracks that played
+  Server-->>App: the tracks, with those in the same languages as the defaults
 ```
 
 ## Make the segments a player asks for

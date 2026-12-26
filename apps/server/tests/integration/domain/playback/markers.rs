@@ -17,7 +17,7 @@ use watch_club::{
     AppContext,
     db::Pool,
     domain::{
-        accounts::{jobs::DeleteExpiredSessions, preferences::Locale, users::CurrentUser},
+        accounts::{jobs::DeleteExpiredSessions, users::CurrentUser},
         contents::{ContentId, ContentType, MediaId, MediaType},
         library::media_files::{self, ImportScope, MediaFileId},
         playback::{
@@ -166,7 +166,7 @@ impl Instance {
             self.user.id,
             id,
             StartFrom::Beginning,
-            Locale::EnUs,
+            &self.user.preferences,
         )
         .await
         .unwrap()

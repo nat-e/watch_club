@@ -53,7 +53,9 @@ On the web and on a phone, a button skips the intro or the recap of a Movie or a
 
 ## Audio
 
-Each file starts with the Audio Track in the User's Preferred Audio Language, else in the Content's original language, else the file's default. The Player skips commentaries and audio descriptions unless the file has nothing else, and counts an Audio Track without a language as in the original language. The User can switch to any Audio Track until the file ends.
+Each file starts with the Audio Track in the User's Preferred Audio Language, else in the Content's original language, else the file's default. The Player skips commentaries and audio descriptions unless the file has nothing else, and counts an Audio Track without a language as in the original language. The User can switch to any Audio Track.
+
+The next Part or Episode goes on in the same audio language, and with subtitles in the same language or none. When it doesn't have that language, it starts with the User's preferences, as when they open the Player again.
 
 Every Audio Track plays in stereo.
 
@@ -70,5 +72,4 @@ When an error stops the video, the Player reloads it once from where it stopped,
 - Choosing a quality in the mobile app
 - Skipping intros and recaps, and counting down to the next Episode, on a TV
 - Reporting a problem in a TV's own app
-- Keeping the User's audio and subtitles for the next Episode
 - Watch parties
