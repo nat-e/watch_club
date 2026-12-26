@@ -4,7 +4,7 @@
  * checks the translations against the code, with the settings in `i18next.config.ts`.
  */
 import type {Locale} from '@watchclub/api';
-import {createInstance, type i18n, type ResourceLanguage} from 'i18next';
+import {createInstance, type i18n, type ResourceLanguage, type TFunction} from 'i18next';
 import {useTranslation} from 'react-i18next';
 import enUs from './l10n/en-us';
 import frFr from './l10n/fr-fr';
@@ -105,6 +105,27 @@ export function formatRelativeTime(time: string, language: string, now = Date.no
  */
 export function formatTimeAgo(time: string, language: string, now = Date.now()): string {
   return formatRelativeTime(time, language, Math.max(now, Date.parse(time)));
+}
+
+/** Returns a function that writes a list in the app's language, as `formatList` does. */
+export function useFormatList(): (items: readonly string[]) => string {
+  const {t} = useTranslation('core');
+  return items => formatList(items, t);
+}
+
+/**
+ * Returns the items as a list, in the language that `t` translates into: "lea and vinz", or
+ * "bastou, lea, and vinz".
+ */
+export function formatList(items: readonly string[], t: TFunction<'core'>): string {
+  const last = items.at(-1) ?? '';
+  if (items.length < 2) {
+    return last;
+  }
+  const first = items.slice(0, -1).join(', ');
+  return items.length === 2
+    ? t($ => $.core.lists.two, {first, last})
+    : t($ => $.core.lists.threeOrMore, {first, last});
 }
 
 /** A language, as the apps show it: its name and a flag. */

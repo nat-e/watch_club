@@ -1,9 +1,11 @@
 import {QueryClient} from '@tanstack/react-query';
 import {afterEach, describe, expect, it, vi} from 'vitest';
+import {activityFeedQuery} from '../src/activity-feed/activity-feed';
 import {listenToChanges} from '../src/changes';
 import {playStateQuery} from '../src/contents/play-state';
 import {forYouQuery} from '../src/home/for-you';
 import {playbackSessionQuery} from '../src/playback-sessions/playback-session';
+import {watchingNowQuery} from '../src/playback-sessions/watching-now';
 import {myRequestsQuery, unseenCountQuery} from '../src/requests/requests';
 import {
   continueWatchingQuery,
@@ -133,6 +135,8 @@ function markLoaded(queryClient: QueryClient): void {
   queryClient.setQueryData(unseenCountQuery.queryKey, {count: 0});
   queryClient.setQueryData(continueWatchingQuery.queryKey, []);
   queryClient.setQueryData(forYouQuery.queryKey, []);
+  queryClient.setQueryData(watchingNowQuery.queryKey, []);
+  queryClient.setQueryData(activityFeedQuery.queryKey, {pages: [], pageParams: []});
 }
 
 describe('listenToChanges', () => {
@@ -199,6 +203,30 @@ describe('listenToChanges', () => {
       expect(isReloading(queryClient, playbackSessionQuery.queryKey)).toBe(true);
     });
     expect(isReloading(queryClient, myRequestsQuery.queryKey)).toBe(false);
+  });
+
+  it.each([
+    {kind: 'watching_now', reloaded: watchingNowQuery.queryKey},
+    {kind: 'activity_feed', reloaded: activityFeedQuery.queryKey},
+  ])('reloads only its own query on a $kind change', async ({kind, reloaded}) => {
+    const api = fakeChangesApi();
+    const queryClient = clientWithRequests();
+    listen(queryClient);
+    const stream = await api.nextStream();
+    await vi.waitFor(() => {
+      expect(isReloading(queryClient, reloaded)).toBe(true);
+    });
+    markLoaded(queryClient);
+
+    stream.send(`data: {"kind":"${kind}"}\n\n`);
+
+    await vi.waitFor(() => {
+      expect(isReloading(queryClient, reloaded)).toBe(true);
+    });
+    const reloading = queryClient.getQueryCache().findAll({
+      predicate: query => query.state.isInvalidated,
+    });
+    expect(reloading.map(query => query.queryKey)).toEqual([reloaded]);
   });
 
   it('reloads every query each time the stream opens, as the app may have missed changes', async () => {

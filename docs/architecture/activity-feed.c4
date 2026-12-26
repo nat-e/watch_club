@@ -1,0 +1,10 @@
+// Activity Feed: what the Users finished playing lately, which every User sees on Home.
+model {
+  extend watchclub.server.domains {
+    activityFeed = component 'Activity Feed' {
+      description 'What the Users finished playing lately, grouped by evening, which every User sees'
+      link ../../apps/server/src/domain/activity_feed.rs 'Server code'
+      link ../../packages/core/src/activity-feed 'Apps code'
+    }
+  }
+}

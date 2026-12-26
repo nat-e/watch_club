@@ -142,6 +142,14 @@
 'audio_track_id' = "::watch_club::domain::library::tracks::TrackId"
 'text_track_id' = "::watch_club::domain::library::tracks::TrackId"
 
+[macros.table-overrides.'feed_entries']
+'id' = "::watch_club::domain::activity_feed::FeedEntryId"
+'user_id' = "::watch_club::domain::accounts::users::UserId"
+
+[macros.table-overrides.'feed_events']
+'feed_entry_id' = "::watch_club::domain::activity_feed::FeedEntryId"
+'media_id' = "::watch_club::domain::contents::MediaId"
+
 [macros.table-overrides.'marker_searches']
 'media_file_id' = "::watch_club::domain::library::media_files::MediaFileId"
 'compared_content_id' = "::watch_club::domain::contents::ContentId"

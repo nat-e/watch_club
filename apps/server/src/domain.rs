@@ -5,6 +5,7 @@
 //! has its own error type, whose `Internal` variant holds the others.
 
 pub mod accounts;
+pub mod activity_feed;
 pub mod contents;
 pub mod conversations;
 pub mod library;

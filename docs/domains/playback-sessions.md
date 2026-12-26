@@ -2,7 +2,7 @@
 
 Playback Sessions says what each User is watching now, on one Screen at a time: a Player or a TV. Players play through it, and only the Screen saves where the User is. Both play one Media File at a time, and [Playback](playback.md) names the next one. A Player moves to it by itself, while the server moves a TV, and hands it what the Remote asks. It saves one row per User, without a history: what they watched is in [Watch Progress](watch-progress.md). The [glossary](../glossary.md#playback-sessions) has its terms and rules.
 
-The row says what a TV plays, and the server's memory which TVs are connected. A User is on a TV while the one in their row is connected.
+The row says what a TV plays, and the server's memory which TVs are connected. A User is on a TV while the one in their row is connected. The server's memory also has who is [Watching Now](#watching-now).
 
 ## Play on another device
 
@@ -99,4 +99,28 @@ sequenceDiagram
     Server->>Database: ends the session
     Server-->>TV: stop
   end
+```
+
+## Watching Now
+
+Home shows each User what the others are playing. The table can't say it: a Player's row has no Media File, and stays after the Player closes. So the server remembers what each Screen last saved a position in, and when, in memory, and a restart only empties the list until the next ones, within about 10 seconds. A User leaves one minute after their last position: closing the Player, a crash and a lost network all look the same. The apps only read the list again when it changes.
+
+```mermaid
+sequenceDiagram
+  participant Remy as Remy's Player or TV
+  participant Server
+  participant Database
+  participant Lea as Lea's Home
+
+  loop every 10 seconds of video
+    Remy->>Server: its position
+    Server->>Database: saves it
+  end
+  Server-)Lea: a change, at the first position and at each new Media File
+  Lea->>Server: GET /api/watching-now
+  Server->>Database: reads the User, the Content and the Episodes
+  Server-->>Lea: what Remy watches, but not where he is in it
+  Note over Remy,Server: a minute without a position
+  Server-)Lea: a change
+  Lea->>Server: GET /api/watching-now
 ```

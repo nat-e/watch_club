@@ -1,0 +1,143 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT u.id AS user_id, u.username, u.profile_picture_id, c.id AS content_id,\n            c.content_type, c.main_external_id, l.title, l.poster,\n            playing.media AS \"media!: Json<Vec<MediaNumbers>>\"\n        FROM unnest($1::uuid[], $2::uuid[]) WITH ORDINALITY AS w (user_id, media_file_id, place)\n        JOIN users u ON u.id = w.user_id\n        CROSS JOIN LATERAL (\n            SELECT m.content_id,\n                json_agg(json_build_object(\n                    'group_number', m.group_number, 'number_in_group', m.number_in_group\n                ) ORDER BY o.watching_order) AS media\n            FROM (\n                -- A file can hold several Parts of a Media\n                SELECT DISTINCT p.media_id\n                FROM media_file_parts f\n                JOIN media_parts p ON p.id = f.media_part_id\n                WHERE f.media_file_id = w.media_file_id\n            ) held\n            JOIN media m ON m.id = held.media_id\n            JOIN media_in_watching_order o ON o.media_id = m.id\n            GROUP BY m.content_id\n        ) playing\n        JOIN contents c ON c.id = playing.content_id\n        JOIN content_localizations l ON l.content_id = c.id AND l.locale = $3\n        ORDER BY w.place\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "username",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "profile_picture_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "profile_picture_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "content_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "content_type",
+        "type_info": {
+          "Custom": {
+            "name": "content_type",
+            "kind": {
+              "Enum": [
+                "movie",
+                "tv_show",
+                "sports_event",
+                "book"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "content_type"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "main_external_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "main_external_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "content_localizations",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "poster",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "content_localizations",
+            "name": "poster"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "media!: Json<Vec<MediaNumbers>>",
+        "type_info": "Json",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "UuidArray",
+        {
+          "Custom": {
+            "name": "locale",
+            "kind": {
+              "Enum": [
+                "en-US",
+                "fr-FR"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "3407550b3fc2449ac4a937a194f03f79e4c55e30656383ded75a2b594b8f6eb9"
+}

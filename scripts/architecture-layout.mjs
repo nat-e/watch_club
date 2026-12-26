@@ -29,6 +29,7 @@ const DOMAINS = [
   'conversations',
   'playlists',
   'requests',
+  'activityFeed',
   'watchProgress',
   'library',
   'playback',

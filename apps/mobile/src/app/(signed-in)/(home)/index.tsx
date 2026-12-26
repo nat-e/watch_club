@@ -1,21 +1,27 @@
 import {Button} from '@expo/ui';
+import {useActivityFeed} from '@watchclub/core/activity-feed/activity-feed';
+import {useWatchingNow} from '@watchclub/core/playback-sessions/watching-now';
 import {
   type ContinueWatching,
   useContinueWatching,
 } from '@watchclub/core/watch-progress/watch-progress';
 import {useTranslation} from 'react-i18next';
 import {ActivityIndicator, ScrollView, View} from 'react-native';
+import {ActivityFeedSection} from '@/components/activity-feed/activity-feed';
 import {ForYouSection} from '@/components/home/for-you';
 import {Message} from '@/components/message';
+import {WatchingNowSection} from '@/components/playback-sessions/watching-now';
 import {ContinueWatchingSections} from '@/components/watch-progress/continue-watching';
 
 /**
- * Home, where signed-in Users land: what's up next for them, then what was addressed to them. Each
- * loads and fails on its own.
+ * Home, where signed-in Users land: what's up next for them, then what was addressed to them, and
+ * what the others are up to. Each loads and fails on its own.
  */
 export default function Home() {
   const continueWatching = useContinueWatching();
   const hasSpotlight = continueWatching.items.length > 0;
+  const watchingNow = useWatchingNow();
+  const feed = useActivityFeed();
   return (
     <ScrollView
       // Under the translucent header of iOS
@@ -25,6 +31,8 @@ export default function Home() {
     >
       <ContinueWatchingContent continueWatching={continueWatching} />
       <ForYouSection />
+      <WatchingNowSection rows={watchingNow} />
+      <ActivityFeedSection feed={feed} />
     </ScrollView>
   );
 }

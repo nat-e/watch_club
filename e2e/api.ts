@@ -48,6 +48,37 @@ export async function markMovieNotWatched(movieTmdbId: string): Promise<void> {
 
 /** Creates a User with this username, who marks the Movie with this TMDB ID as watched. */
 export async function watchMovieAsNewUser(movieTmdbId: string, username: string): Promise<void> {
+  await markMovie(movieTmdbId, /* isWatched= */ true, await createUser(username));
+}
+
+/** An Episode that another User is playing. */
+interface PlayingEpisode {
+  /** Plays it to its end */
+  finish: () => Promise<void>;
+}
+
+/**
+ * Creates a User with this username, who starts playing an Episode of season 1 of the TV Show with
+ * this TMDB ID.
+ */
+export async function playEpisodeAsNewUser(
+  tvShowTmdbId: string,
+  episodeNumber: number,
+  username: string,
+): Promise<PlayingEpisode> {
+  const token = await createUser(username);
+  const {episodeId} = await findEpisode(tvShowTmdbId, episodeNumber, token);
+  const version = await suggestedVersion(episodeId, token);
+  await stopAt(version, /* seconds= */ 1, token);
+  return {
+    finish: async () => {
+      await stopAt(version, /* seconds= */ 86_400, token);
+    },
+  };
+}
+
+/** Creates a User with this username, and returns their session's token. */
+async function createUser(username: string): Promise<string> {
   const adminToken = await signIn(ADMIN);
   // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
   const invitation = await call('POST', '/api/invitations', {max_uses: 1}, adminToken);
@@ -58,7 +89,7 @@ export async function watchMovieAsNewUser(movieTmdbId: string, username: string)
   const credentials = {username, password: ADMIN.password};
   const account = {...credentials, code: invitation.code, locale: 'en-US'};
   await call('POST', '/api/invitations/redeem', account);
-  await markMovie(movieTmdbId, /* isWatched= */ true, await signIn(credentials));
+  return signIn(credentials);
 }
 
 /** Marks the Movie with this TMDB ID as watched, or not, by the User whose session's token it is. */

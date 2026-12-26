@@ -5,7 +5,7 @@
 import type * as api from '@watchclub/api';
 import {useTranslation} from 'react-i18next';
 import {useContentTypeNames} from '../contents/content';
-import {useNameList} from '../conversations/words';
+import {useFormatList} from '../l10n';
 import type {ShareChoice, UserShareChoice} from './playlists';
 
 /**
@@ -47,7 +47,7 @@ export function useContentCounts(): (counts: readonly api.ContentTypeCount[]) =>
  */
 export function useSharingLine(): (playlist: api.Playlist, currentUserId: string) => string {
   const {t} = useTranslation('core');
-  const nameList = useNameList();
+  const formatList = useFormatList();
   return (playlist, currentUserId) => {
     if (playlist.owner.id !== currentUserId) {
       return t($ => $.core.playlists.ownersPlaylist, {name: playlist.owner.username});
@@ -56,7 +56,7 @@ export function useSharingLine(): (playlist: api.Playlist, currentUserId: string
       return t($ => $.core.playlists.private);
     }
     const names = playlist.shared_with.map(share => share.user.username);
-    return t($ => $.core.playlists.sharedWithNames, {names: nameList(names)});
+    return t($ => $.core.playlists.sharedWithNames, {names: formatList(names)});
   };
 }
 
@@ -71,14 +71,14 @@ export interface SharedWith {
 /** Returns the Users a Playlist is shared with, for its header: none while it's private. */
 export function useSharedWith(): (playlist: api.Playlist, currentUserId: string) => SharedWith {
   const {t} = useTranslation('core');
-  const nameList = useNameList();
+  const formatList = useFormatList();
   return (playlist, currentUserId) => {
     const users = playlist.shared_with
       .map(share => share.user)
       .sort(
         (first, second) => Number(first.id === currentUserId) - Number(second.id === currentUserId),
       );
-    const names = nameList(
+    const names = formatList(
       users.map(user =>
         user.id === currentUserId ? t($ => $.core.conversations.you) : user.username,
       ),
@@ -93,7 +93,7 @@ export function useSharedWith(): (playlist: api.Playlist, currentUserId: string)
  */
 export function useDeleteConfirmation(): (playlist: api.Playlist) => string {
   const {t} = useTranslation('core');
-  const nameList = useNameList();
+  const formatList = useFormatList();
   const playlistName = usePlaylistName();
   return playlist => {
     const confirmation = t($ => $.core.playlists.deleteConfirmation, {
@@ -102,7 +102,7 @@ export function useDeleteConfirmation(): (playlist: api.Playlist) => string {
     if (playlist.shared_with.length === 0) {
       return confirmation;
     }
-    const names = nameList(playlist.shared_with.map(share => share.user.username));
+    const names = formatList(playlist.shared_with.map(share => share.user.username));
     return `${confirmation} ${t($ => $.core.playlists.willLoseIt, {names})}`;
   };
 }
@@ -171,7 +171,7 @@ export function useShareOptions(): ShareOption[] {
  */
 export function useShareSummary(): (choices: readonly UserShareChoice[]) => string {
   const {t} = useTranslation('core');
-  const nameList = useNameList();
+  const formatList = useFormatList();
   return choices => {
     const namesOf = (access: api.PlaylistAccess) =>
       choices.filter(({choice}) => choice === access).map(({user}) => user.username);
@@ -183,12 +183,12 @@ export function useShareSummary(): (choices: readonly UserShareChoice[]) => stri
     const sentences: string[] = [];
     if (editors.length > 0) {
       sentences.push(
-        t($ => $.core.playlists.canEditNames, {count: editors.length, names: nameList(editors)}),
+        t($ => $.core.playlists.canEditNames, {count: editors.length, names: formatList(editors)}),
       );
     }
     if (viewers.length > 0) {
       sentences.push(
-        t($ => $.core.playlists.canViewNames, {count: viewers.length, names: nameList(viewers)}),
+        t($ => $.core.playlists.canViewNames, {count: viewers.length, names: formatList(viewers)}),
       );
     }
     return sentences.join(' ');
