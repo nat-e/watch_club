@@ -13,7 +13,7 @@ use super::{ContentType, ExternalContentId, Image, metadata::MetadataProviders};
 use crate::{db::Pool, domain::accounts::preferences::Locale};
 
 /// The most results a page of a search in the Library holds
-const SEARCH_PAGE_SIZE: usize = 20;
+const PAGE_SIZE: usize = 20;
 
 /// The Content Types a search looks for, each at the Metadata Provider of its types.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, ToSchema)]
@@ -103,7 +103,7 @@ pub async fn search_in_library(
     page: NonZeroU32,
     locale: Locale,
 ) -> anyhow::Result<SearchResults> {
-    let page_size = i64::try_from(SEARCH_PAGE_SIZE).expect("a page's size fits in an i64");
+    let page_size = i64::try_from(PAGE_SIZE).expect("a page's size fits in an i64");
     let offset = i64::from(page.get() - 1) * page_size;
     // One more than a page, which tells whether there's a next page
     let limit = page_size + 1;
@@ -181,10 +181,10 @@ pub async fn search_in_library(
     .await
     .context("failed to search the Library")?;
 
-    let has_next_page = rows.len() > SEARCH_PAGE_SIZE;
+    let has_next_page = rows.len() > PAGE_SIZE;
     let results = rows
         .into_iter()
-        .take(SEARCH_PAGE_SIZE)
+        .take(PAGE_SIZE)
         .map(|row| {
             Ok(SearchResult {
                 external_content_id: ExternalContentId::from_saved(
