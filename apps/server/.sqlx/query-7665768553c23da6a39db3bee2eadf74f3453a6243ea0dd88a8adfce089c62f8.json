@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            INSERT INTO jobs (queue, kind, args, priority, max_attempts)\n            VALUES ($1, $2, $3, $4, $5)\n            RETURNING id\n            ",
+  "query": "\n            INSERT INTO jobs (queue, kind, args, priority, max_attempts, is_unique)\n            VALUES ($1, $2, $3, $4, $5, $6)\n            ON CONFLICT (kind, args) WHERE is_unique AND state IN ('available', 'executing')\n            DO NOTHING\n            RETURNING id\n            ",
   "describe": {
     "columns": [
       {
@@ -21,12 +21,13 @@
         "Text",
         "Jsonb",
         "Int2",
-        "Int2"
+        "Int2",
+        "Bool"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "cce06932a668fdb9ee965dee45003e32cbf6124c8e1afbdd85cb6b237ae51d70"
+  "hash": "7665768553c23da6a39db3bee2eadf74f3453a6243ea0dd88a8adfce089c62f8"
 }

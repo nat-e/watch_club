@@ -56,9 +56,20 @@ pub trait Job: Serialize + DeserializeOwned {
     /// arguments, such as `0 3 * * SUN`, or `*/10 * * * * *` with seconds first. None for a job that
     /// only runs when something queues it.
     ///
-    /// A run is skipped while a job of this kind waits, for its first attempt or a retry, or runs:
-    /// the schedule then moves on to its next time.
+    /// A job with a schedule must be `UNIQUE`: a run is skipped while the last one waits or runs, and
+    /// the schedule moves on to its next time.
     const SCHEDULE: Option<&'static str> = None;
+    /// Whether queuing the job does nothing while the same one, of its kind and with the same
+    /// arguments, waits, for its first attempt or a retry, or runs. By default, only the jobs with
+    /// a `SCHEDULE` are.
+    ///
+    /// What changes while the job runs doesn't queue it again, so leave out a job that must run
+    /// once more for it.
+    ///
+    /// Postgres indexes the arguments, so keep them under about 2.7 KB, and always the same in JSON:
+    /// no unordered collections, such as a `HashSet`. Give a new optional field
+    /// `skip_serializing_if = "Option::is_none"`, so that a job still matches those queued before.
+    const UNIQUE: bool = Self::SCHEDULE.is_some();
 
     /// Does the job's work.
     fn run(self, context: &AppContext) -> impl Future<Output = Result<(), JobError>> + Send;
@@ -196,6 +207,8 @@ fn schedules() -> serde_json::Result<BTreeMap<&'static str, (&'static str, NewJo
 
 fn scheduled<J: Job + Default>()
 -> Option<serde_json::Result<(&'static str, (&'static str, NewJob))>> {
+    const { assert!(J::UNIQUE, "a job with a schedule must be unique") };
+
     let cron = J::SCHEDULE?;
     Some(NewJob::of(&J::default()).map(|job| (J::KIND, (cron, job))))
 }
@@ -208,6 +221,7 @@ struct NewJob {
     queue: Queue,
     priority: i16,
     max_attempts: i16,
+    is_unique: bool,
 }
 
 impl NewJob {
@@ -218,44 +232,19 @@ impl NewJob {
             queue: J::QUEUE,
             priority: J::PRIORITY,
             max_attempts: J::MAX_ATTEMPTS,
+            is_unique: J::UNIQUE,
         })
     }
 
-    async fn insert(self, db: impl PgExecutor<'_>) -> anyhow::Result<JobId> {
-        let id = sqlx::query_scalar!(
-            r#"
-            INSERT INTO jobs (queue, kind, args, priority, max_attempts)
-            VALUES ($1, $2, $3, $4, $5)
-            RETURNING id
-            "#,
-            self.queue as Queue,
-            self.kind,
-            self.args,
-            self.priority,
-            self.max_attempts,
-        )
-        .fetch_one(db)
-        .await
-        .with_context(|| format!("failed to queue a {} job", self.kind))?;
-        Ok(id)
-    }
-
-    /// Inserts the job, unless a job of its kind waits, for its first attempt or a retry, or runs.
-    /// Returns the ID of the job it inserted.
-    async fn insert_unless_unfinished(
-        self,
-        db: impl PgExecutor<'_>,
-    ) -> anyhow::Result<Option<JobId>> {
-        // Each state in its own condition, so that the query reads the partial indexes of available
-        // and running jobs, not the finished ones
+    /// Inserts the job and returns its ID, or None when it's unique and the same one waits or runs.
+    async fn insert(self, db: impl PgExecutor<'_>) -> anyhow::Result<Option<JobId>> {
+        // The conflict's condition is the one of the index `jobs_unique_unfinished`
         sqlx::query_scalar!(
             r#"
-            INSERT INTO jobs (queue, kind, args, priority, max_attempts)
-            SELECT $1, $2, $3, $4, $5
-            WHERE NOT EXISTS (
-                SELECT FROM jobs
-                WHERE kind = $2 AND (state = 'available' OR state = 'executing')
-            )
+            INSERT INTO jobs (queue, kind, args, priority, max_attempts, is_unique)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            ON CONFLICT (kind, args) WHERE is_unique AND state IN ('available', 'executing')
+            DO NOTHING
             RETURNING id
             "#,
             self.queue as Queue,
@@ -263,6 +252,7 @@ impl NewJob {
             self.args,
             self.priority,
             self.max_attempts,
+            self.is_unique,
         )
         .fetch_optional(db)
         .await
@@ -280,21 +270,12 @@ struct ClaimedJob {
     max_attempts: i16,
 }
 
-/// Queues the job to run as soon as its queue has room. In a transaction, the job is only queued
-/// if the transaction commits.
-pub async fn enqueue<J: Job>(db: impl PgExecutor<'_>, job: J) -> anyhow::Result<JobId> {
+/// Queues the job to run as soon as its queue has room, and returns its ID, or None when it's
+/// unique and the same one waits or runs. In a transaction, the job is only queued if the
+/// transaction commits.
+pub async fn enqueue<J: Job>(db: impl PgExecutor<'_>, job: J) -> anyhow::Result<Option<JobId>> {
     let new_job = NewJob::of(&job).context("failed to serialize a job")?;
     new_job.insert(db).await
-}
-
-/// Queues the job as `enqueue` does, unless a job of its kind waits, for its first attempt or a
-/// retry, or runs. Returns the ID of the job it queued. Two calls at once can both queue theirs.
-pub async fn enqueue_unless_unfinished<J: Job>(
-    db: impl PgExecutor<'_>,
-    job: J,
-) -> anyhow::Result<Option<JobId>> {
-    let new_job = NewJob::of(&job).context("failed to serialize a job")?;
-    new_job.insert_unless_unfinished(db).await
 }
 
 /// Cancels the job if it's waiting in its queue, for its first attempt or a retry, and returns

@@ -106,9 +106,17 @@ async fn skips_the_apps_that_refuse_the_api_key(db: PgPool) {
 async fn adds_nothing_the_second_time(db: PgPool) {
     let repository = repository_with_catalog();
     let radarr = FakeServarr::radarr_with_api_key(CATALOG_RADARR_API_KEY).await;
-    run_seed(&db, repository.path(), &radarr.url()).await;
 
-    run_seed(&db, repository.path(), &radarr.url()).await;
+    let first = run_seed(&db, repository.path(), &radarr.url()).await;
+    let second = run_seed(&db, repository.path(), &radarr.url()).await;
 
+    assert!(
+        first.contains("Queued an import of every Source, which the server runs"),
+        "{first}"
+    );
+    assert!(
+        second.contains("An import of every Source already waits or runs"),
+        "{second}"
+    );
     assert_eq!(seeded_counts(&db).await, (1, 5, 1));
 }

@@ -4,17 +4,22 @@
 use sqlx::PgPool;
 use watch_club::db::Pool;
 use watch_club::{
-    domain::accounts::jobs::DeleteExpiredSessions,
+    domain::contents::jobs::RefreshContent,
     jobs::{self, JobId, JobState},
 };
 use watch_club_test_macros::database_test;
 
-use super::job_state;
+use super::{job_state, unknown_content_id};
 use crate::support;
 
-/// Queues a job that runs at once.
+/// Queues a job that runs at once and completes: the refresh of a Content that doesn't exist, another
+/// one each time, since the job is unique.
 async fn enqueue(db: &Pool) -> JobId {
-    jobs::enqueue(db, DeleteExpiredSessions {}).await.unwrap()
+    let content_id = unknown_content_id();
+    jobs::enqueue(db, RefreshContent { content_id })
+        .await
+        .unwrap()
+        .unwrap()
 }
 
 mod run_due_jobs_until_idle {
