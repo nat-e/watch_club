@@ -3,8 +3,7 @@ import * as videojs from '@videojs/react';
 import {I18nProvider} from '@videojs/react/i18n';
 import {type HlsJsAdapter, HlsJsVideo} from '@videojs/react/media/hlsjs-video';
 import {VideoPlayer} from '@videojs/react/video';
-import type {Marker} from '@watchclub/api';
-import {useSkipButton} from '@watchclub/core/playback/markers';
+import {useAutomaticNext} from '@watchclub/core/playback/next-countdown';
 import {
   type PlaybackMove,
   type ReadyStream,
@@ -25,6 +24,7 @@ import {type ReactNode, useEffect, useId, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
 import {PLAYER_ICON_BUTTON_CLASS, PlayerTopBarActions} from '@/components/playback/menus';
+import {PlayerPrompts} from '@/components/playback/player-prompts';
 import {SeekBar} from '@/components/playback/seek-bar';
 import {CHROME_CAST_SENDER} from '@/components/playback-sessions/cast-sender';
 import {Button, buttonVariants} from '@/components/ui/button';
@@ -123,6 +123,9 @@ function Stream({
     savePosition,
     handleError,
   } = useStreamPlayback(stream);
+  // Here rather than in the prompt, so that Cancel survives a reload and a cast that fails
+  const automaticNext = useAutomaticNext({next, handleMediaFileEnded: onEnded, savePosition});
+  const [isUsingSeekBar, setIsUsingSeekBar] = useState(false);
   const [adapter, setAdapter] = useState<HlsJsAdapter | null>(null);
   const renditionUrlsById = useStreamQualities(adapter);
   const casting = useCasting(
@@ -174,14 +177,16 @@ function Stream({
               onTimeUpdate={event => {
                 handleTimeUpdate(event.currentTarget.currentTime);
               }}
-              onPause={savePosition}
+              onPause={() => {
+                savePosition();
+              }}
               onLoadedMetadata={event => {
                 // Without hls.js, the browser plays HLS itself and starts at 0
                 if (adapter?.engine === null) {
                   event.currentTarget.currentTime = startAt;
                 }
               }}
-              onEnded={onEnded}
+              onEnded={automaticNext.handleEnded}
             />
 
             <videojs.BufferingIndicator
@@ -222,9 +227,9 @@ function Stream({
                   next={next}
                   renditionUrlsById={renditionUrlsById}
                   onCast={casting.cast}
+                  onSeekBarUseChange={setIsUsingSeekBar}
                   onClose={onClose}
                 />
-                <SkipButton markers={stream.markers} />
               </>
             ) : (
               <CastConnecting
@@ -232,6 +237,12 @@ function Stream({
                 onCancel={casting.connecting.cancel}
               />
             )}
+
+            <PlayerPrompts
+              markers={stream.markers}
+              automaticNext={automaticNext}
+              isHidden={isUsingSeekBar || casting.connecting !== null}
+            />
           </videojs.Container>
 
           <PlaybackErrors onError={handleError} />
@@ -386,6 +397,7 @@ function PlayerControls({
   next,
   renditionUrlsById,
   onCast,
+  onSeekBarUseChange,
   onClose,
 }: {
   mediaFileId: string;
@@ -396,6 +408,8 @@ function PlayerControls({
   renditionUrlsById: ReadonlyMap<string, string>;
   /** Casts to a TV, or null where this browser can't */
   onCast: (() => void) | null;
+  /** Takes whether the User points at the seek bar or drags it */
+  onSeekBarUseChange: (isUsed: boolean) => void;
   onClose: () => void;
 }) {
   return (
@@ -444,7 +458,7 @@ function PlayerControls({
           data-interactive=""
           className="flex h-24 flex-col gap-related px-group group-data-visible/controls:pointer-events-auto"
         >
-          <SeekBar mediaFileId={mediaFileId} />
+          <SeekBar mediaFileId={mediaFileId} onInteractingChange={onSeekBarUseChange} />
 
           <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-related">
             {previous !== undefined ? (
@@ -472,34 +486,6 @@ function PlayerControls({
         </footer>
       </videojs.Controls.Group>
     </videojs.Controls.Root>
-  );
-}
-
-/**
- * The button that skips the Intro or the Recap, while it plays, whether the controls show or not. It
- * leaves its place to the Thumbnail of the seek bar.
- */
-function SkipButton({markers}: {markers: Marker[]}) {
-  const time = videojs.usePlayer(videojs.selectTime);
-  const button = useSkipButton(markers, time?.currentTime ?? 0);
-  // No duration until the video loads, when it can't move yet
-  if (button === null || time === undefined || !(time.duration > 0)) {
-    return null;
-  }
-
-  return (
-    <Button
-      variant="secondary"
-      // A tap on the video pauses it, but not one here
-      data-interactive=""
-      onClick={() => {
-        void time.seek(button.skipTo);
-      }}
-      className="absolute right-group bottom-28 z-40 group-has-[[data-seek-bar]:is([data-pointing],[data-dragging])]/player:invisible"
-    >
-      <icons.SkipForwardIcon />
-      {button.label}
-    </Button>
   );
 }
 
