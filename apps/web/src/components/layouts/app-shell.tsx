@@ -1,5 +1,5 @@
 import {useMutation, useQuery, useQueryClient, useSuspenseQuery} from '@tanstack/react-query';
-import {Link, type LinkProps, useLocation, useRouter} from '@tanstack/react-router';
+import {Link, type LinkProps, useMatchRoute, useRouter} from '@tanstack/react-router';
 import {type CurrentUser, logoutMutation} from '@watchclub/api';
 import {currentUserQuery, forgetCurrentUser} from '@watchclub/core/accounts/current-user';
 import {unreadCountQuery} from '@watchclub/core/conversations/conversations';
@@ -152,9 +152,6 @@ function AppSidebar({user}: {user: CurrentUser}) {
   );
 }
 
-/** The attributes of the current section's link, which the sidebar's style and screen readers use. */
-const ACTIVE_SECTION_PROPS = {'data-active': '', 'aria-current': 'page'} as const;
-
 /**
  * The link to one of the app's sections, highlighted on its page, the pages under it and those of
  * `alsoActiveOn`, with the number of new things there, which `countLabel` tells screen readers,
@@ -176,23 +173,24 @@ function SectionLink({
   count?: number;
   countLabel?: string;
 }) {
-  // The router's `Link` only matches its own path
-  const isAlsoActive = useLocation({
-    select: ({pathname}) => alsoActiveOn.some(route => route === pathname),
-  });
+  const matchRoute = useMatchRoute();
+  const isActive = [to, ...alsoActiveOn].some(
+    // Every path starts with Home's, though no page is under Home
+    route => matchRoute({to: route, fuzzy: route !== '/', includeSearch: false}) !== false,
+  );
 
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
+        isActive={isActive}
         // Taller for fingers. The current section's text and icon stand out from the others'
         className="h-9 font-semibold text-muted-foreground pointer-coarse:h-11 hover:text-foreground data-active:bg-selected data-active:font-semibold data-active:text-foreground data-active:hover:bg-selected [&_svg]:text-subtle-foreground data-active:[&_svg]:text-muted-foreground"
         render={
           <Link
             to={to}
-            // Every path starts with Home's, though no page is under Home
+            // Else Home's link says it's the current page on every page
             activeOptions={{exact: to === '/'}}
-            activeProps={ACTIVE_SECTION_PROPS}
-            {...(isAlsoActive && ACTIVE_SECTION_PROPS)}
+            aria-current={isActive ? 'page' : undefined}
           />
         }
       >
