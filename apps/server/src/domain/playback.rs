@@ -57,7 +57,7 @@ use self::{
 };
 use crate::{
     AppContext,
-    db::{Pool, Transaction},
+    db::{self, Pool, Transaction},
     domain::{
         accounts::{preferences::UserPreferences, users::UserId},
         contents::MediaId,
@@ -169,7 +169,7 @@ pub async fn list_versions(
     user_id: UserId,
     media_id: MediaId,
 ) -> Result<Vec<Version>, GetPlaybackError> {
-    let mut snapshot = store::begin_snapshot(db).await?;
+    let mut snapshot = db::begin_snapshot(db).await?;
     let videos = store::read_videos_of_media(&mut snapshot, &[media_id]).await?;
     if videos.is_empty() {
         return Err(GetPlaybackError::NotInLibrary);
@@ -244,7 +244,7 @@ pub async fn record_position(
             .filter_map(position_in)
             .collect()
     } else {
-        let mut snapshot = store::begin_snapshot(&context.db).await?;
+        let mut snapshot = db::begin_snapshot(&context.db).await?;
         let videos = read_videos(&mut snapshot, &playing.media_ids()).await?;
         snapshot
             .commit()

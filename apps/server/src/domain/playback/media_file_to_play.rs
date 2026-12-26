@@ -12,7 +12,7 @@ use super::{
     versions::{self, Video},
 };
 use crate::{
-    db::{Pool, Transaction},
+    db::{self, Pool, Transaction},
     domain::{
         accounts::{preferences::Locale, users::UserId},
         contents::{ContentId, ExternalContentId, Image, MediaId},
@@ -112,7 +112,7 @@ pub async fn get_playback(
     start_from: StartFrom,
     locale: Locale,
 ) -> Result<Playback, GetPlaybackError> {
-    let mut snapshot = store::begin_snapshot(db).await?;
+    let mut snapshot = db::begin_snapshot(db).await?;
     let playing_media_ids = store::read_media_in_video(&mut snapshot, media_file_id).await?;
     if playing_media_ids.is_empty() {
         return Err(GetPlaybackError::NotInLibrary);
@@ -170,7 +170,7 @@ pub async fn get_media_file_to_play(
     media_file_id: MediaFileId,
     locale: Locale,
 ) -> anyhow::Result<Option<MediaFileToPlay>> {
-    let mut snapshot = store::begin_snapshot(db).await?;
+    let mut snapshot = db::begin_snapshot(db).await?;
     let media_file = read_media_file_to_play(&mut snapshot, media_file_id, locale).await?;
     snapshot
         .commit()
@@ -203,7 +203,7 @@ pub async fn list_next_media_files(
     locale: Locale,
     limit: usize,
 ) -> anyhow::Result<Vec<MediaFileToPlay>> {
-    let mut snapshot = store::begin_snapshot(db).await?;
+    let mut snapshot = db::begin_snapshot(db).await?;
     let mut next_media_files = Vec::new();
     let mut playing_id = media_file_id;
 
@@ -232,7 +232,7 @@ pub async fn get_next_media_file_id(
     db: &Pool,
     media_file_id: MediaFileId,
 ) -> anyhow::Result<Option<MediaFileId>> {
-    let mut snapshot = store::begin_snapshot(db).await?;
+    let mut snapshot = db::begin_snapshot(db).await?;
     let next_id = read_next_media_file_id(&mut snapshot, media_file_id).await?;
     snapshot
         .commit()
