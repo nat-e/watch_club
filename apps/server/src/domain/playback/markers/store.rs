@@ -6,13 +6,13 @@ use std::time::Duration;
 use anyhow::Context;
 use sqlx_otel::QueryAnnotateExt;
 
-use super::{Marker, MarkerKind, MarkerSource};
+use super::{Marker, MarkerKind, MarkerSource, VideoFindings};
 use crate::{
     db::{AnnotatedExecutor, Pool, Transaction},
     domain::{
         contents::{ContentId, MediaId},
         library::media_files::{MediaFileId, VideoVersion},
-        playback::RETRY_AFTER,
+        playback::RETRY_UNREADABLE_AFTER,
     },
 };
 
@@ -85,7 +85,7 @@ pub(super) async fn list_videos(db: &Pool) -> anyhow::Result<Vec<LibraryVideo>> 
         WHERE f.duration IS NOT NULL
         ORDER BY first.number_in_group, first.number, f.id
         "#,
-        RETRY_AFTER.as_secs_f64(),
+        RETRY_UNREADABLE_AFTER.as_secs_f64(),
     )
     .with_operation("SELECT", "media_files")
     .fetch_all(db)
@@ -113,8 +113,8 @@ pub(super) async fn list_videos(db: &Pool) -> anyhow::Result<Vec<LibraryVideo>> 
     Ok(videos.collect())
 }
 
-/// Returns the videos of the season with a current search, in the order of their first Part. A video
-/// across two seasons is in the one of its first Part.
+/// Returns the videos of the season whose file didn't change since their search, in the order of their
+/// first Part. A video across two seasons is in the one of its first Part.
 pub(super) async fn list_season_episodes(
     db: &Pool,
     season: Season,
@@ -206,9 +206,7 @@ pub(super) async fn list_ids_with_fingerprints(db: &Pool) -> anyhow::Result<Vec<
 pub(super) async fn save_search(
     db: &Pool,
     version: &VideoVersion,
-    has_fingerprints: bool,
-    is_unreadable: bool,
-    chapter_markers: &[Marker],
+    findings: &VideoFindings,
 ) -> anyhow::Result<bool> {
     let mut transaction = db.begin().await.context("failed to start a transaction")?;
     let saved = sqlx::query!(
@@ -227,8 +225,8 @@ pub(super) async fn save_search(
         version.media_file_id as MediaFileId,
         version.size,
         jiff_sqlx::Timestamp::from(version.modified_at),
-        has_fingerprints,
-        is_unreadable,
+        findings.fingerprints.is_some(),
+        findings.is_unreadable,
     )
     .with_operation("INSERT", "marker_searches")
     .execute(&mut transaction)
@@ -250,7 +248,7 @@ pub(super) async fn save_search(
         &mut transaction,
         version.media_file_id,
         MarkerSource::Chapter,
-        chapter_markers,
+        &findings.chapter_markers,
     )
     .await?;
     transaction

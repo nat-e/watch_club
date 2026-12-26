@@ -117,14 +117,17 @@ struct VideoGroup {
 }
 
 /// What a video says of its Markers.
+struct VideoFindings {
+    chapter_markers: Vec<Marker>,
+    /// None for a Movie, and for an Episode without audio, or whose audio can't be read
+    fingerprints: Option<Fingerprints>,
+    /// Whether its chapters or its audio can't be read
+    is_unreadable: bool,
+}
+
+/// How the reading of a video went.
 enum VideoReading {
-    Read {
-        chapter_markers: Vec<Marker>,
-        /// None for a Movie, and for an Episode without audio, or whose audio can't be read
-        fingerprints: Option<Fingerprints>,
-        /// Whether its chapters or its audio can't be read
-        is_unreadable: bool,
-    },
+    Read(VideoFindings),
     /// The file doesn't open: the next run tries it again
     NotOpened(io::Error),
 }
@@ -224,12 +227,8 @@ impl MarkerSearch {
         let Some(reading) = reading.await else {
             return Ok(ControlFlow::Break(()));
         };
-        let (chapter_markers, fingerprints, is_unreadable) = match reading? {
-            VideoReading::Read {
-                chapter_markers,
-                fingerprints,
-                is_unreadable,
-            } => (chapter_markers, fingerprints, is_unreadable),
+        let findings = match reading? {
+            VideoReading::Read(findings) => findings,
             VideoReading::NotOpened(error) => {
                 run.not_opened.push(error);
                 return Ok(ControlFlow::Continue(()));
@@ -238,23 +237,15 @@ impl MarkerSearch {
 
         // Before the search is saved, so that a current one never comes with an older file's
         let id = video.version.media_file_id;
-        if let Some(fingerprints) = &fingerprints {
+        if let Some(fingerprints) = &findings.fingerprints {
             self.fingerprints.write(id, fingerprints).await?;
         }
-        let is_saved = store::save_search(
-            db,
-            &video.version,
-            fingerprints.is_some(),
-            is_unreadable,
-            &chapter_markers,
-        )
-        .await?;
-        if is_saved {
-            if fingerprints.is_none() {
+        if store::save_search(db, &video.version, &findings).await? {
+            if findings.fingerprints.is_none() {
                 self.fingerprints.delete(id).await?;
             }
             run.searched_count += 1;
-            run.count_found(MarkerSource::Chapter, &chapter_markers);
+            run.count_found(MarkerSource::Chapter, &findings.chapter_markers);
         }
         Ok(ControlFlow::Continue(()))
     }
@@ -479,11 +470,11 @@ async fn read_video(video: &SavedVideo, is_episode: bool) -> anyhow::Result<Vide
         Err(ReadError::Internal(error)) => return Err(error),
     };
     if !is_episode {
-        return Ok(VideoReading::Read {
+        return Ok(VideoReading::Read(VideoFindings {
             chapter_markers,
             fingerprints: None,
             is_unreadable,
-        });
+        }));
     }
 
     let fingerprints = match Fingerprints::read(video).await {
@@ -496,11 +487,11 @@ async fn read_video(video: &SavedVideo, is_episode: bool) -> anyhow::Result<Vide
         Err(ReadError::NotOpened(error)) => return Ok(VideoReading::NotOpened(error)),
         Err(ReadError::Internal(error)) => return Err(error),
     };
-    Ok(VideoReading::Read {
+    Ok(VideoReading::Read(VideoFindings {
         chapter_markers,
         fingerprints,
         is_unreadable,
-    })
+    }))
 }
 
 fn log_unreadable(version: &VideoVersion, reason: &str) {

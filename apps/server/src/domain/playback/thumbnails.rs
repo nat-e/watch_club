@@ -34,7 +34,7 @@ use tracing::Level;
 use uuid::{Uuid, fmt::Hyphenated};
 
 use super::{
-    RETRY_AFTER, StreamError, StreamFile,
+    RETRY_UNREADABLE_AFTER, StreamError, StreamFile,
     runs::{last_error_lines, read_if_present},
 };
 use crate::{
@@ -381,7 +381,9 @@ fn is_expired_mark(folder: &Path) -> anyhow::Result<bool> {
             return Ok(false);
         }
         let marked_at = fs::metadata(folder)?.modified()?;
-        Ok(marked_at.elapsed().is_ok_and(|age| age > RETRY_AFTER))
+        Ok(marked_at
+            .elapsed()
+            .is_ok_and(|age| age > RETRY_UNREADABLE_AFTER))
     };
     read().with_context(|| format!("failed to read {}", folder.display()))
 }
