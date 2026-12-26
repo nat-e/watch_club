@@ -12,6 +12,7 @@ use crate::{
     domain::{
         contents::{ContentId, MediaId},
         library::media_files::{MediaFileId, VideoVersion},
+        playback::RETRY_AFTER,
     },
 };
 
@@ -29,11 +30,12 @@ pub(super) struct LibraryVideo {
     pub(super) version: VideoVersion,
     /// The one of its first Episode, or None for a Movie
     pub(super) season: Option<Season>,
-    /// None until this version of its file is searched
+    /// None until this version of its file is searched, and once a search that couldn't read it is
+    /// over a day old
     pub(super) search: Option<CurrentSearch>,
 }
 
-/// The search of a file that didn't change since.
+/// A search that still counts, so its video isn't searched again.
 #[derive(Debug)]
 pub(super) struct CurrentSearch {
     /// The one it was last compared in
@@ -79,9 +81,11 @@ pub(super) async fn list_videos(db: &Pool) -> anyhow::Result<Vec<LibraryVideo>> 
         JOIN media_files f ON f.id = first.media_file_id
         LEFT JOIN marker_searches s
             ON s.media_file_id = f.id AND s.size = f.size AND s.modified_at = f.modified_at
+            AND (s.unreadable_at IS NULL OR s.unreadable_at >= now() - make_interval(secs => $1))
         WHERE f.duration IS NOT NULL
         ORDER BY first.number_in_group, first.number, f.id
         "#,
+        RETRY_AFTER.as_secs_f64(),
     )
     .with_operation("SELECT", "media_files")
     .fetch_all(db)
@@ -196,31 +200,35 @@ pub(super) async fn list_ids_with_fingerprints(db: &Pool) -> anyhow::Result<Vec<
 }
 
 /// Saves that this version of the video was searched, with the Markers of its chapters, in place of
-/// what the last search found: its season then has to be compared again. Returns whether it did: not
-/// when the file changed or was deleted meanwhile.
+/// what the last search found: its season then has to be compared again. An unreadable video is
+/// searched again after a day. Returns whether it did: not when the file changed or was deleted
+/// meanwhile.
 pub(super) async fn save_search(
     db: &Pool,
     version: &VideoVersion,
     has_fingerprints: bool,
+    is_unreadable: bool,
     chapter_markers: &[Marker],
 ) -> anyhow::Result<bool> {
     let mut transaction = db.begin().await.context("failed to start a transaction")?;
     let saved = sqlx::query!(
         r#"
-        INSERT INTO marker_searches (media_file_id, size, modified_at, has_fingerprints)
-        SELECT id, size, modified_at, $4
+        INSERT INTO marker_searches
+            (media_file_id, size, modified_at, has_fingerprints, unreadable_at)
+        SELECT id, size, modified_at, $4, CASE WHEN $5 THEN now() END
         FROM media_files
         WHERE id = $1 AND size = $2 AND modified_at = $3
         FOR KEY SHARE
         ON CONFLICT (media_file_id) DO UPDATE
         SET size = excluded.size, modified_at = excluded.modified_at,
-            has_fingerprints = excluded.has_fingerprints, compared_content_id = NULL,
-            compared_season = NULL
+            has_fingerprints = excluded.has_fingerprints, unreadable_at = excluded.unreadable_at,
+            compared_content_id = NULL, compared_season = NULL
         "#,
         version.media_file_id as MediaFileId,
         version.size,
         jiff_sqlx::Timestamp::from(version.modified_at),
         has_fingerprints,
+        is_unreadable,
     )
     .with_operation("INSERT", "marker_searches")
     .execute(&mut transaction)
@@ -304,11 +312,12 @@ pub(super) async fn save_comparison(
     Ok(true)
 }
 
-/// Saves that the audio of this version of the video can't be read, though it once was.
+/// Saves that the audio of this version of the video can't be read, though it once was: the video is
+/// searched again after a day.
 pub(super) async fn forget_fingerprints(db: &Pool, version: &VideoVersion) -> anyhow::Result<()> {
     sqlx::query!(
         r#"
-        UPDATE marker_searches SET has_fingerprints = false
+        UPDATE marker_searches SET has_fingerprints = false, unreadable_at = now()
         WHERE media_file_id = $1 AND size = $2 AND modified_at = $3
         "#,
         version.media_file_id as MediaFileId,

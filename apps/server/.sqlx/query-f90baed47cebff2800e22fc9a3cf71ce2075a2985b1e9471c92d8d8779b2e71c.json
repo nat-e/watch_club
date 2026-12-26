@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        -- A file across two seasons is in the one of its first Part\n        WITH first_parts AS (\n            SELECT DISTINCT ON (fp.media_file_id) fp.media_file_id, m.content_id, m.group_number,\n                m.number_in_group, p.number\n            FROM media_file_parts fp\n            JOIN media_parts p ON p.id = fp.media_part_id\n            JOIN media m ON m.id = p.media_id\n            JOIN media_in_watching_order o ON o.media_id = m.id\n            WHERE m.media_type IN ('movie', 'tv_show_episode')\n            ORDER BY fp.media_file_id, o.watching_order, p.number\n        )\n        SELECT f.id AS \"media_file_id: MediaFileId\", f.size, f.modified_at,\n            first.content_id, first.group_number AS season_number,\n            s.media_file_id IS NOT NULL AS \"is_searched!\",\n            s.compared_content_id AS \"compared_content_id?: ContentId\",\n            s.compared_season AS \"compared_season?\"\n        FROM first_parts first\n        JOIN media_files f ON f.id = first.media_file_id\n        LEFT JOIN marker_searches s\n            ON s.media_file_id = f.id AND s.size = f.size AND s.modified_at = f.modified_at\n        WHERE f.duration IS NOT NULL\n        ORDER BY first.number_in_group, first.number, f.id\n        ",
+  "query": "\n        -- A file across two seasons is in the one of its first Part\n        WITH first_parts AS (\n            SELECT DISTINCT ON (fp.media_file_id) fp.media_file_id, m.content_id, m.group_number,\n                m.number_in_group, p.number\n            FROM media_file_parts fp\n            JOIN media_parts p ON p.id = fp.media_part_id\n            JOIN media m ON m.id = p.media_id\n            JOIN media_in_watching_order o ON o.media_id = m.id\n            WHERE m.media_type IN ('movie', 'tv_show_episode')\n            ORDER BY fp.media_file_id, o.watching_order, p.number\n        )\n        SELECT f.id AS \"media_file_id: MediaFileId\", f.size, f.modified_at,\n            first.content_id, first.group_number AS season_number,\n            s.media_file_id IS NOT NULL AS \"is_searched!\",\n            s.compared_content_id AS \"compared_content_id?: ContentId\",\n            s.compared_season AS \"compared_season?\"\n        FROM first_parts first\n        JOIN media_files f ON f.id = first.media_file_id\n        LEFT JOIN marker_searches s\n            ON s.media_file_id = f.id AND s.size = f.size AND s.modified_at = f.modified_at\n            AND (s.unreadable_at IS NULL OR s.unreadable_at >= now() - make_interval(secs => $1))\n        WHERE f.duration IS NOT NULL\n        ORDER BY first.number_in_group, first.number, f.id\n        ",
   "describe": {
     "columns": [
       {
@@ -88,7 +88,9 @@
       }
     ],
     "parameters": {
-      "Left": []
+      "Left": [
+        "Float8"
+      ]
     },
     "nullable": [
       false,
@@ -101,5 +103,5 @@
       true
     ]
   },
-  "hash": "cb358e5728b8bfbedb895165ecc401ef5089ef60af23609c37e350b9842f1924"
+  "hash": "f90baed47cebff2800e22fc9a3cf71ce2075a2985b1e9471c92d8d8779b2e71c"
 }
