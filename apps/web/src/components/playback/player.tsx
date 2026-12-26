@@ -3,6 +3,8 @@ import * as videojs from '@videojs/react';
 import {I18nProvider} from '@videojs/react/i18n';
 import {type HlsJsAdapter, HlsJsVideo} from '@videojs/react/media/hlsjs-video';
 import {VideoPlayer} from '@videojs/react/video';
+import type {Marker} from '@watchclub/api';
+import {useSkipButton} from '@watchclub/core/playback/markers';
 import {
   type PlaybackMove,
   type ReadyStream,
@@ -222,6 +224,7 @@ function Stream({
                   onCast={casting.cast}
                   onClose={onClose}
                 />
+                <SkipButton markers={stream.markers} />
               </>
             ) : (
               <CastConnecting
@@ -469,6 +472,34 @@ function PlayerControls({
         </footer>
       </videojs.Controls.Group>
     </videojs.Controls.Root>
+  );
+}
+
+/**
+ * The button that skips the Intro or the Recap, while it plays, whether the controls show or not. It
+ * leaves its place to the Thumbnail of the seek bar.
+ */
+function SkipButton({markers}: {markers: Marker[]}) {
+  const time = videojs.usePlayer(videojs.selectTime);
+  const button = useSkipButton(markers, time?.currentTime ?? 0);
+  // No duration until the video loads, when it can't move yet
+  if (button === null || time === undefined || !(time.duration > 0)) {
+    return null;
+  }
+
+  return (
+    <Button
+      variant="secondary"
+      // A tap on the video pauses it, but not one here
+      data-interactive=""
+      onClick={() => {
+        void time.seek(button.skipTo);
+      }}
+      className="absolute right-group bottom-28 z-40 group-has-[[data-seek-bar]:is([data-pointing],[data-dragging])]/player:invisible"
+    >
+      <icons.SkipForwardIcon />
+      {button.label}
+    </Button>
   );
 }
 

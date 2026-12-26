@@ -288,6 +288,8 @@ export default {
     quality: 'Qualité',
     seek: 'Position',
     settings: 'Paramètres',
+    skipIntro: "Passer l'intro",
+    skipRecap: 'Passer le récapitulatif',
     subtitles: 'Sous-titres',
     subtitlesOff: 'Désactivés',
   },

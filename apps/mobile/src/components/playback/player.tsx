@@ -269,6 +269,7 @@ function Stream({
             key={reloadCount}
             player={player}
             mediaFileId={stream.mediaFileId}
+            markers={stream.markers}
             title={title}
             subtitle={subtitle}
             previous={previous}
