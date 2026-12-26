@@ -5,6 +5,8 @@
 //! Episodes that come out, without anything to update. What a User watches next only depends on
 //! what they watched: when it isn't in the Library, `is_in_library` says so, and Play waits for it.
 //!
+//! `record` tells `activity_feed` of each Media a User finishes playing.
+//!
 //! `playback` calls `record` as a Media plays, `last_played` to resume it, and
 //! `last_media_file_of_content` to suggest a Version: it knows the Media Files, and this domain what a
 //! position in them means.
@@ -16,6 +18,7 @@ use std::{collections::HashMap, time::Duration};
 use anyhow::Context;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
+use sqlx::PgExecutor;
 use sqlx_otel::QueryAnnotateExt;
 use utoipa::ToSchema;
 
@@ -25,6 +28,7 @@ use crate::{
     db::{Pool, Transaction},
     domain::{
         accounts::users::{UserId, UserSummary},
+        activity_feed,
         contents::{ContentId, MediaId},
         library::media_files::MediaFileId,
     },
@@ -476,13 +480,74 @@ pub async fn last_media_file_of_content(
 ///
 /// The User's apps reload the Content's progress when a Media starts, passes 10% or is Watched, or
 /// when the Content comes back, rather than at each position, as the Player reports one every 10
-/// seconds.
+/// seconds. A Media that the User just finished joins the Activity Feed, which everyone's apps then
+/// reload.
 #[tracing::instrument(skip_all, fields(media.count = positions.len()))]
 pub async fn record(
     context: &AppContext,
     user_id: UserId,
     positions: &[MediaPosition],
 ) -> anyhow::Result<()> {
+    let db = &context.db;
+    // Most positions finish nothing, and need no transaction
+    let can_finish_media = positions.iter().any(MediaPosition::is_watched);
+    let (changed_content_ids, has_feed_changed) = if can_finish_media {
+        // Together, as a lost Feed Event would never come back: only the first position past
+        // 90%, or in the Credits, finishes the Media
+        let mut transaction = db.begin().await.context("failed to start a transaction")?;
+        let saved = save_positions(
+            transaction.with_operation("INSERT", "watch_progress"),
+            user_id,
+            positions,
+        )
+        .await?;
+        let has_feed_changed =
+            activity_feed::add_finished_media(&mut transaction, user_id, &saved.finished_media_ids)
+                .await?;
+        transaction
+            .commit()
+            .await
+            .context("failed to save the Media a User finished")?;
+        (saved.changed_content_ids, has_feed_changed)
+    } else {
+        let saved = save_positions(
+            db.with_operation("INSERT", "watch_progress"),
+            user_id,
+            positions,
+        )
+        .await?;
+        (saved.changed_content_ids, false)
+    };
+
+    for content_id in changed_content_ids {
+        context.changes.publish(
+            Change::WatchProgress { content_id },
+            Audience::User(user_id),
+        );
+    }
+    if has_feed_changed {
+        context
+            .changes
+            .publish(Change::ActivityFeed, Audience::Everyone);
+    }
+    Ok(())
+}
+
+/// What saving a User's positions changed.
+struct SavedPositions {
+    /// The Contents whose progress the User's apps have to reload
+    changed_content_ids: Vec<ContentId>,
+    /// The Media that these positions finished, rather than those that already were
+    finished_media_ids: Vec<MediaId>,
+}
+
+/// Does `record`'s work in `watch_progress`. The caller names the query with `with_operation` on what
+/// it passes, the pool or its transaction: naming it here would need to know which it is.
+async fn save_positions(
+    db: impl PgExecutor<'_>,
+    user_id: UserId,
+    positions: &[MediaPosition],
+) -> anyhow::Result<SavedPositions> {
     let mut media_ids = Vec::with_capacity(positions.len());
     let mut media_file_ids = Vec::with_capacity(positions.len());
     let mut are_watched = Vec::with_capacity(positions.len());
@@ -503,7 +568,7 @@ pub async fn record(
         resume_seconds.push(unfinished.map(|it| it.resume_point.position.as_secs_f64()));
     }
 
-    let changed_content_ids = sqlx::query_scalar!(
+    let rows = sqlx::query!(
         r#"
         WITH saved AS (
             INSERT INTO watch_progress AS w (
@@ -541,10 +606,17 @@ pub async fn record(
                         old.position * 100 < old.duration * $9::integer
                         AND new.position * 100 >= new.duration * $9::integer
                     )
-                    AS is_worth_a_reload
+                    AS is_worth_a_reload,
+                -- The next ones, during the end credits, find it without a position
+                new.position IS NULL AND (old.media_id IS NULL OR old.position IS NOT NULL)
+                    AS is_finished
         ),
         saved_contents AS (
-            SELECT m.content_id, bool_or(saved.is_worth_a_reload) AS is_worth_a_reload
+            SELECT m.content_id,
+                -- Null for a Media that had no position and still has none
+                coalesce(bool_or(saved.is_worth_a_reload), false) AS is_worth_a_reload,
+                coalesce(array_agg(m.id) FILTER (WHERE saved.is_finished), '{}')
+                    AS finished_media_ids
             FROM saved
             JOIN media m ON m.id = saved.media_id
             GROUP BY m.content_id
@@ -555,10 +627,12 @@ pub async fn record(
             WHERE h.user_id = $1 AND h.content_id = s.content_id
             RETURNING h.content_id
         )
-        SELECT s.content_id
+        SELECT s.content_id,
+            s.is_worth_a_reload
+                OR EXISTS (SELECT FROM brought_back b WHERE b.content_id = s.content_id)
+                AS "has_changed!",
+            s.finished_media_ids AS "finished_media_ids!: Vec<MediaId>"
         FROM saved_contents s
-        WHERE s.is_worth_a_reload
-            OR EXISTS (SELECT FROM brought_back b WHERE b.content_id = s.content_id)
         "#,
         user_id as UserId,
         &media_ids as &[MediaId],
@@ -570,18 +644,21 @@ pub async fn record(
         &resume_seconds as &[Option<f64>],
         i32::from(MIN_PERCENT_TO_COUNT),
     )
-    .with_operation("INSERT", "watch_progress")
-    .fetch_all(&context.db)
+    .fetch_all(db)
     .await
     .context("failed to save a User's position in Media")?;
 
-    for content_id in changed_content_ids {
-        context.changes.publish(
-            Change::WatchProgress { content_id },
-            Audience::User(user_id),
-        );
-    }
-    Ok(())
+    Ok(SavedPositions {
+        changed_content_ids: rows
+            .iter()
+            .filter(|row| row.has_changed)
+            .map(|row| row.content_id)
+            .collect(),
+        finished_media_ids: rows
+            .into_iter()
+            .flat_map(|row| row.finished_media_ids)
+            .collect(),
+    })
 }
 
 /// Marks what the scope names in the Content as watched by the User, or as not watched, which

@@ -1,6 +1,7 @@
 //! The app's routes: the JSON API under `/api`, which the web and mobile apps call, and the web app
 //! on every other path.
 
+mod activity_feed;
 mod auth;
 mod changes;
 mod contents;
@@ -47,6 +48,7 @@ pub(crate) fn routes() -> OpenApiRouter<AppContext> {
     let api = OpenApiRouter::new()
         .merge(instance::routes())
         .merge(auth::routes())
+        .merge(activity_feed::routes())
         .merge(me::routes())
         .merge(users::routes())
         .merge(invitations::routes())

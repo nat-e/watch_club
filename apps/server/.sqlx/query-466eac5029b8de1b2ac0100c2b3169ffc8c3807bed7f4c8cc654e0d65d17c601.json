@@ -1,0 +1,104 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH page AS (\n            SELECT e.id, e.user_id, e.latest_at\n            FROM feed_entries e\n            -- Infinity, after every entry, rather than an OR, so the index ranges on both columns\n            WHERE (e.latest_at, e.id) < (coalesce($1::timestamptz, 'infinity'), $2::uuid)\n                AND EXISTS (SELECT FROM feed_events v WHERE v.feed_entry_id = e.id)\n            ORDER BY e.latest_at DESC, e.id DESC\n            LIMIT $3\n        )\n        SELECT p.id, p.latest_at, u.id AS user_id, u.username, u.profile_picture_id,\n            finished.content_count AS \"content_count!\",\n            finished.contents AS \"contents!: Json<Vec<FinishedContent>>\"\n        FROM page p\n        JOIN users u ON u.id = p.user_id\n        CROSS JOIN LATERAL (\n            WITH by_content AS (\n                SELECT m.content_id,\n                    row_number() OVER (ORDER BY max(v.inserted_at) DESC, m.content_id DESC) AS place,\n                    count(*) OVER () AS content_count,\n                    json_agg(json_build_object(\n                        'group_number', m.group_number, 'number_in_group', m.number_in_group\n                    ) ORDER BY o.watching_order) AS media\n                FROM feed_events v\n                JOIN media m ON m.id = v.media_id\n                JOIN media_in_watching_order o ON o.media_id = m.id\n                WHERE v.feed_entry_id = p.id\n                GROUP BY m.content_id\n            )\n            SELECT max(by_content.content_count) AS content_count,\n                json_agg(json_build_object(\n                    'id', c.id, 'content_type', c.content_type,\n                    'main_external_id', c.main_external_id, 'title', l.title, 'poster', l.poster,\n                    'media', by_content.media\n                ) ORDER BY by_content.place) AS contents\n            FROM by_content\n            JOIN contents c ON c.id = by_content.content_id\n            JOIN content_localizations l ON l.content_id = c.id AND l.locale = $5\n            WHERE by_content.place <= $4\n        ) finished\n        ORDER BY p.latest_at DESC, p.id DESC\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "feed_entries",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "latest_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "feed_entries",
+            "name": "latest_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "username",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "profile_picture_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "profile_picture_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "content_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "contents!: Json<Vec<FinishedContent>>",
+        "type_info": "Json",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Uuid",
+        "Int8",
+        "Int8",
+        {
+          "Custom": {
+            "name": "locale",
+            "kind": {
+              "Enum": [
+                "en-US",
+                "fr-FR"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "466eac5029b8de1b2ac0100c2b3169ffc8c3807bed7f4c8cc654e0d65d17c601"
+}

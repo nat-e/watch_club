@@ -361,6 +361,25 @@ model {
       content_id = column 'content_id' { metadata { type 'uuid, primary key, foreign key' } }
     }
 
+    // Activity Feed
+    feed_entries = table 'feed_entries' {
+      metadata { domain 'activity_feed' doc 'What a User finished playing in one go, such as an evening of Episodes: one line of the feed' }
+      id = column 'id' { metadata { type 'uuid, primary key' } }
+      user_id = column 'user_id' { metadata { type 'uuid, foreign key' } }
+      started_at = column 'started_at' {
+        metadata { type 'timestamptz' doc 'when its first event came: it takes others in for 12 hours after it' }
+      }
+      latest_at = column 'latest_at' {
+        metadata { type 'timestamptz' doc 'when its latest event came, which orders the feed' }
+      }
+    }
+
+    feed_events = table 'feed_events' {
+      metadata { domain 'activity_feed' doc 'A Media that a User finished playing, once per entry' }
+      feed_entry_id = column 'feed_entry_id' { metadata { type 'uuid, primary key, foreign key' } }
+      media_id = column 'media_id' { metadata { type 'uuid, primary key, foreign key' } }
+    }
+
     // Playback
     marker_searches = table 'marker_searches' {
       metadata { domain 'playback' doc 'The last search for the Markers of a Media File, current while its file stays the same' }
@@ -602,6 +621,9 @@ model {
   watchclub.database.watched_contents.content_id -> watchclub.database.contents.id
   watchclub.database.hidden_from_continue_watching.user_id -> watchclub.database.users.id
   watchclub.database.hidden_from_continue_watching.content_id -> watchclub.database.contents.id
+  watchclub.database.feed_entries.user_id -> watchclub.database.users.id
+  watchclub.database.feed_events.feed_entry_id -> watchclub.database.feed_entries.id
+  watchclub.database.feed_events.media_id -> watchclub.database.media.id
   watchclub.database.marker_searches.media_file_id -> watchclub.database.media_files.id
   watchclub.database.markers.media_file_id -> watchclub.database.marker_searches.media_file_id
   watchclub.database.playback_sessions.user_id -> watchclub.database.users.id

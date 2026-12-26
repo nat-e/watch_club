@@ -5,9 +5,11 @@
 import type {QueryClient, QueryKey} from '@tanstack/react-query';
 import type {Change} from '@watchclub/api';
 import {EventSource, type FetchLike} from 'eventsource';
+import {activityFeedQuery} from './activity-feed/activity-feed';
 import {forYouQuery} from './home/for-you';
 import {keepConnected} from './keep-connected';
 import {playbackSessionQuery} from './playback-sessions/playback-session';
+import {watchingNowQuery} from './playback-sessions/watching-now';
 import {queryKeysShowingAvailability} from './requests/requests';
 import {queryKeysShowingWatchProgress} from './watch-progress/watch-progress';
 
@@ -65,6 +67,10 @@ function queryKeysShowingChange(change: Change): QueryKey[] {
       return queryKeysShowingWatchProgress(change.content_id);
     case 'playback_session':
       return [playbackSessionQuery.queryKey];
+    case 'watching_now':
+      return [watchingNowQuery.queryKey];
+    case 'activity_feed':
+      return [activityFeedQuery.queryKey];
   }
   // A kind this version of the app doesn't know yet
   return [];

@@ -13,6 +13,9 @@
 //! The table says what plays, and `ConnectedTvs`, in memory, which TVs are there to play it. A User
 //! is on a TV when one holds their session and is connected.
 //!
+//! `WatchingNow`, also in memory, says who is watching something, from the positions that the Screens
+//! save.
+//!
 //! `playback` knows what a Media File holds, what follows it, and what a position in it means: this
 //! domain only says which Screen plays it.
 
@@ -23,6 +26,7 @@ mod remote;
 mod store;
 mod tv_connection;
 mod tv_playback;
+mod watching_now;
 
 use std::time::Duration;
 
@@ -36,6 +40,7 @@ pub use self::{
     remote::{ControlTvError, RemoteCommand, UpNextItem, control_tv, list_up_next},
     tv_connection::{OpenTvError, TvConnection, TvReport, TvState},
     tv_playback::TvPlayback,
+    watching_now::{UserWatchingNow, WatchingNow, WatchingNowContent, list_watching_now},
 };
 use self::{store::SavedSession, tv_playback::StartOutcome};
 use crate::{
@@ -147,7 +152,7 @@ pub async fn play(
 }
 
 /// Saves where the User is in the Media File that this Player plays, in their Watch Progress, as
-/// long as their Playback Session is on this Screen.
+/// long as their Playback Session is on this Screen. They're then Watching Now.
 #[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
 pub async fn record_position(
     context: &AppContext,
@@ -163,6 +168,7 @@ pub async fn record_position(
     }
 
     playback::record_position(context, user_id, media_file_id, position).await?;
+    context.watching_now.report(user_id, media_file_id);
     Ok(())
 }
 

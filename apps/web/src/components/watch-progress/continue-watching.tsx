@@ -7,7 +7,7 @@ import {
 } from '@watchclub/core/watch-progress/watch-progress';
 import {cn} from 'cn';
 import {EyeOffIcon, LoaderCircleIcon, PlayIcon} from 'lucide-react';
-import {useId, useRef} from 'react';
+import {type ReactNode, type RefObject, useId, useRef} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
 import {contentLink} from '@/components/contents/content-page';
@@ -16,23 +16,51 @@ import {WatchedPercentBar} from '@/components/contents/watched-percent-bar';
 import {PlayButton} from '@/components/playback/play-button';
 import {OfferButton} from '@/components/requests/play-or-request-button';
 import {ScrollRow} from '@/components/scroll-row';
+import {SectionFailed} from '@/components/something-went-wrong';
 import {Button} from '@/components/ui/button';
 
 /**
- * The User's Continue Watching on Home, as in the Phoenix app: the latest in the spotlight, and the
- * others in Up next. Nothing when it's empty.
- *
- * Both show the Content's backdrop, never an Episode's still, which could spoil it.
+ * The User's Continue Watching on Home: the latest in the spotlight, or an error when it fails to
+ * load. `children` places Up next among the rest of Home: null when no other item follows.
  */
-export function ContinueWatchingSections({continueWatching}: {continueWatching: ContinueWatching}) {
-  const container = useRef<HTMLDivElement>(null);
-  const {items, hide} = continueWatching;
-  const [latest, ...upNext] = items;
+export function ContinueWatchingSections({
+  continueWatching,
+  children,
+}: {
+  continueWatching: ContinueWatching;
+  children: (upNext: ReactNode) => ReactNode;
+}) {
+  const {focusTarget, hideItem} = useHideItem(continueWatching);
+  const [latest, ...upNext] = continueWatching.items;
 
-  /** Hides the item, and tells the User once it's saved, or that it failed. */
+  return (
+    <div
+      ref={focusTarget}
+      tabIndex={-1}
+      className="@container flex min-w-0 flex-col gap-6 outline-none"
+    >
+      {continueWatching.status === 'failed' && <SectionFailed retry={continueWatching.retry} />}
+      {latest && <Spotlight item={latest} onHide={hideItem} />}
+      {children(upNext.length > 0 ? <UpNext items={upNext} onHide={hideItem} /> : null)}
+    </div>
+  );
+}
+
+/** The action that hides the items of Continue Watching. */
+interface HideItem {
+  /** The element that holds the items, which takes the keyboard's focus once one is hidden */
+  focusTarget: RefObject<HTMLDivElement | null>;
+  /** Hides the item, and tells the User once it's saved, or that it failed */
+  hideItem: (item: ContinueWatchingItem) => void;
+}
+
+/** Returns the action that hides the items, in the spotlight and in Up next. */
+function useHideItem({hide}: ContinueWatching): HideItem {
+  const focusTarget = useRef<HTMLDivElement>(null);
+
   function hideItem(item: ContinueWatchingItem) {
     // The item leaves with its button, which would lose the keyboard's focus
-    container.current?.focus({preventScroll: true});
+    focusTarget.current?.focus({preventScroll: true});
     void hide(item).then(message => {
       if (message === null) {
         return;
@@ -45,31 +73,23 @@ export function ContinueWatchingSections({continueWatching}: {continueWatching: 
     });
   }
 
-  return (
-    <div
-      ref={container}
-      tabIndex={-1}
-      // Keeps the focus once it's empty, out of the page's flow so that it leaves no gap there
-      className="flex min-w-0 flex-col gap-6 outline-none empty:absolute"
-    >
-      {latest && (
-        <Spotlight
-          item={latest}
-          onHide={() => {
-            hideItem(latest);
-          }}
-        />
-      )}
-      {upNext.length > 0 && <UpNext items={upNext} onHide={hideItem} />}
-    </div>
-  );
+  return {focusTarget, hideItem};
 }
 
 /**
- * The latest item, on its backdrop from edge to edge, which fades on the left and at the bottom so
- * that the text stays readable. Without a backdrop, its blurred poster.
+ * The latest item of Continue Watching on Home, as in the Phoenix app, on its backdrop from edge to
+ * edge, which fades on the left and at the bottom so that the text stays readable. Without a
+ * backdrop, its blurred poster.
+ *
+ * It shows the Content's backdrop, never an Episode's still, which could spoil it, as Up next does.
  */
-function Spotlight({item, onHide}: {item: ContinueWatchingItem; onHide: () => void}) {
+function Spotlight({
+  item,
+  onHide,
+}: {
+  item: ContinueWatchingItem;
+  onHide: (item: ContinueWatchingItem) => void;
+}) {
   const {t} = useTranslation('core');
   const {play, watched, timeLeft} = useContinueWatchingCard(item);
   const labelId = useId();
@@ -139,7 +159,9 @@ function Spotlight({item, onHide}: {item: ContinueWatchingItem; onHide: () => vo
             variant="overlay"
             size="lg"
             aria-label={t($ => $.core.home.hideContent, {title: content.title})}
-            onClick={onHide}
+            onClick={() => {
+              onHide(item);
+            }}
           >
             <EyeOffIcon />
             {t($ => $.core.home.hide)}
@@ -150,7 +172,7 @@ function Spotlight({item, onHide}: {item: ContinueWatchingItem; onHide: () => vo
   );
 }
 
-/** The items after the latest, in a row that scrolls sideways. */
+/** The items of Continue Watching after the latest, in a row that scrolls sideways. */
 function UpNext({
   items,
   onHide,

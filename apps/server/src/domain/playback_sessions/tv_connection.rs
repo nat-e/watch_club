@@ -200,7 +200,8 @@ impl TvConnection {
         }
     }
 
-    /// Saves where the TV is, and the User's Watch Progress when it moved.
+    /// Saves where the TV is, and the User's Watch Progress when it moved. They're then Watching Now,
+    /// unless it's paused.
     async fn save_position(
         &self,
         media_file_id: MediaFileId,
@@ -221,7 +222,13 @@ impl TvConnection {
         };
 
         if changes.has_moved {
-            self.save_progress(media_file_id, position).await?;
+            let is_saved = self.save_progress(media_file_id, position).await?;
+            // A TV that seeks while it's paused moves too
+            if is_saved && !is_paused {
+                self.context
+                    .watching_now
+                    .report(self.user_id, media_file_id);
+            }
         }
         if changes.has_moved || changes.has_paused_or_resumed {
             self.context
@@ -277,16 +284,18 @@ impl TvConnection {
         Ok(())
     }
 
-    /// Saves the User's Watch Progress. A Media File that no longer holds a Media has none.
+    /// Saves the User's Watch Progress, and returns whether it did: a Media File that no longer
+    /// holds a Media has none.
     async fn save_progress(
         &self,
         media_file_id: MediaFileId,
         position: Duration,
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<bool> {
         let saved =
             playback::record_position(&self.context, self.user_id, media_file_id, position).await;
         match saved {
-            Ok(()) | Err(playback::RecordPositionError::NotFound) => Ok(()),
+            Ok(()) => Ok(true),
+            Err(playback::RecordPositionError::NotFound) => Ok(false),
             Err(playback::RecordPositionError::Internal(error)) => Err(error),
         }
     }

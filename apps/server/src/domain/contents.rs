@@ -332,6 +332,17 @@ pub struct Media {
     pub is_in_library: bool,
 }
 
+/// Where a Media sits in its Content: a TV Show Episode's season and number, or nulls.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct MediaNumbers {
+    /// A TV Show Episode's season
+    #[schema(required = true)]
+    pub group_number: Option<i32>,
+    /// A TV Show Episode's number in its season
+    #[schema(required = true)]
+    pub number_in_group: Option<i32>,
+}
+
 /// A Content that matches a search, with its texts in the User's language when its Metadata
 /// Provider has them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
