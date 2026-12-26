@@ -16172,7 +16172,8 @@
               "poster",
               "release_date",
               "rating",
-              "original_language"
+              "original_language",
+              "recommenders"
             ],
             "properties": {
               "id": {
@@ -16203,6 +16204,13 @@
                 "format": "float",
                 "description": "The average of its votes out of 10, to one decimal, or null when too few people voted"
               },
+              "recommenders": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/UserSummary"
+                },
+                "description": "The other Users who recommended it to the User, the latest recommendation first"
+              },
               "release_date": {
                 "type": [
                   "string",
@@ -16217,7 +16225,7 @@
             }
           }
         ],
-        "description": "A Content in the Library, as its poster shows it, with its texts in one Locale."
+        "description": "A Content in the Library, as its poster shows it to the signed-in User, with its texts in one\nLocale."
       },
       "LibraryPage": {
         "type": "object",
@@ -16230,7 +16238,7 @@
           "contents": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PosterContent"
+              "$ref": "#/components/schemas/LibraryContent"
             }
           },
           "next_after": {
@@ -16993,19 +17001,19 @@
           "books": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PosterContent"
+              "$ref": "#/components/schemas/LibraryContent"
             }
           },
           "movies_and_tv_shows": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PosterContent"
+              "$ref": "#/components/schemas/LibraryContent"
             }
           },
           "sports_events": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PosterContent"
+              "$ref": "#/components/schemas/LibraryContent"
             }
           }
         }
@@ -17971,29 +17979,6 @@
           }
         ],
         "description": "The failures of a request to post a Message."
-      },
-      "PosterContent": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/LibraryContent"
-          },
-          {
-            "type": "object",
-            "required": [
-              "recommenders"
-            ],
-            "properties": {
-              "recommenders": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/UserSummary"
-                },
-                "description": "The latest recommendation first"
-              }
-            }
-          }
-        ],
-        "description": "A Content of the Library, with who recommended it to the signed-in User."
       },
       "ProblemCategory": {
         "type": "string",

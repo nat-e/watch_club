@@ -1,4 +1,4 @@
-import type {PosterContent} from '@watchclub/api';
+import type {LibraryContent} from '@watchclub/api';
 import {useRecommendersLabel} from '@watchclub/core/conversations/words';
 import {useWatchBadge, type WatchBadge} from '@watchclub/core/watch-progress/watch-progress';
 import {Pressable, Text, View} from 'react-native';
@@ -16,7 +16,7 @@ const MAX_RECOMMENDER_AVATARS = 3;
  * under it, which opens its screen. Its Play or Request button sits on the poster, with the avatars
  * of who recommended it to the User, and its badge once they started it, as on the web app's.
  */
-export function LibraryPoster({content, width}: {content: PosterContent; width: number}) {
+export function LibraryPoster({content, width}: {content: LibraryContent; width: number}) {
   const {recommenders} = content;
   const recommendersLabel = useRecommendersLabel(recommenders);
   const watchBadge = useWatchBadge(content);

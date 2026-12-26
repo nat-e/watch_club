@@ -1,4 +1,4 @@
-import type {PosterContent} from '@watchclub/api';
+import type {LibraryContent} from '@watchclub/api';
 import {posterDetails} from '@watchclub/core/contents/content';
 import {useWatchBadge} from '@watchclub/core/watch-progress/watch-progress';
 import {useTranslation} from 'react-i18next';
@@ -10,7 +10,7 @@ import {PlayOrRequestButton} from '@/components/requests/play-or-request-button'
  * its badge, its details and its Play or Request button. `width` is the widest it shows, in pixels,
  * which picks the size of its image.
  */
-export function LibraryPoster({content, width}: {content: PosterContent; width: number}) {
+export function LibraryPoster({content, width}: {content: LibraryContent; width: number}) {
   const {i18n} = useTranslation('core');
   const watchBadge = useWatchBadge(content);
   return (
