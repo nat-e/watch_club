@@ -131,18 +131,17 @@ pub async fn list_downloadable_files(
     let mut ranked_files: Vec<_> = held_files
         .into_iter()
         .filter_map(|(media_file_id, file)| {
-            let (quality_rank, details) = match file.ebook_format {
-                Some(format) => (None, DownloadDetails::Ebook { format }),
-                None => {
-                    let summary = video_summaries.remove(&media_file_id)?;
-                    let quality_rank = summary.quality_rank();
-                    let details = DownloadDetails::Video {
-                        definition: summary.definition,
-                        is_hdr: summary.is_hdr,
-                        audio_languages: summary.audio_languages,
-                    };
-                    (Some(quality_rank), details)
-                }
+            let (quality_rank, details) = if let Some(format) = file.ebook_format {
+                (None, DownloadDetails::Ebook { format })
+            } else {
+                let summary = video_summaries.remove(&media_file_id)?;
+                let quality_rank = summary.quality_rank();
+                let details = DownloadDetails::Video {
+                    definition: summary.definition,
+                    is_hdr: summary.is_hdr,
+                    audio_languages: summary.audio_languages,
+                };
+                (Some(quality_rank), details)
             };
             let downloadable_file = DownloadableFile {
                 media_file_id,
