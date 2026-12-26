@@ -111,9 +111,11 @@ function Screens() {
           {/* Over the Player, which would otherwise turn to portrait behind it, or over the Remote */}
           <Stack.Screen
             name="report-problem/[mediaFileId]"
-            options={({navigation}) => ({
+            options={({navigation, route}) => ({
               ...SHEET_OPTIONS,
-              orientation: isOverPlayer(navigation.getState()) ? turningOrientation : orientation,
+              orientation: isOverPlayer(route.key, navigation.getState())
+                ? turningOrientation
+                : orientation,
             })}
           />
         </Stack.Protected>
@@ -131,9 +133,15 @@ function useIsPhone(): boolean {
   return !Platform.isTV && Math.min(width, height) < MIN_TABLET_SIDE;
 }
 
-/** Returns whether the screen on top opened over the Player. */
-function isOverPlayer({routes}: {routes: Array<{name: string}>}): boolean {
-  return routes.at(-2)?.name === 'watch/[mediaFileId]';
+/** Returns whether the screen with this key is over the Player, or is about to open over it. */
+function isOverPlayer(
+  routeKey: string,
+  {routes}: {routes: Array<{key: string; name: string}>},
+): boolean {
+  // The first time the screen draws, the navigator doesn't list it yet: it opens over the last one
+  const index = routes.findIndex(({key}) => key === routeKey);
+  const routeBelow = index === -1 ? routes.at(-1) : routes[index - 1];
+  return routeBelow?.name === 'watch/[mediaFileId]';
 }
 
 /** Returns the app's colors as a theme for the navigators' headers and screens. */
