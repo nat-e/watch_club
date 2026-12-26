@@ -323,7 +323,7 @@ function InvitationForm({
           )}
         </form.Field>
         <form.FormError />
-        <form.SubmitButton className="w-full">
+        <form.SubmitButton className="w-full" requiresChange={invitation !== null}>
           {invitation === null ? t($ => $.web.invitations.create) : t($ => $.web.invitations.save)}
         </form.SubmitButton>
       </form.Form>
