@@ -1,3 +1,4 @@
+import {Icon} from '@expo/ui';
 import type {LibraryOffer} from '@watchclub/core/contents/play-state';
 import {
   type OfferAction,
@@ -15,13 +16,24 @@ import {toast} from 'sonner-native';
 import {useCSSVariable} from 'uniwind';
 import {DownloadButton} from '@/components/library/download-button';
 import {MainButton} from '@/components/main-button';
+import {PLAY_ICON, PlaySymbol} from '@/components/play-symbol';
 import {PlayButton} from '@/components/playback/play-button';
 import {RequestStatusSymbol} from '@/components/requests/request-status';
 
 /** The circle that posters and rows show, in points, the ring around it, and the symbol inside it */
-const CIRCLE_SIZE = 44;
+const CIRCLE_SIZE = 48;
 const RING_WIDTH = 3;
-const SYMBOL_SIZE = 20;
+const SYMBOL_SIZE = 24;
+
+/** The symbols of Request and Download, for the platform's own button. Download's is a file's */
+const REQUEST_ICON = Icon.select({
+  ios: 'arrow.down',
+  android: import('@expo/material-symbols/download.xml'),
+});
+const DOWNLOAD_ICON = Icon.select({
+  ios: 'arrow.down.doc',
+  android: import('@expo/material-symbols/file_save.xml'),
+});
 
 /**
  * A Content's main action on its screen and in its Conversations: Play once it's in the Library, or
@@ -61,6 +73,7 @@ export function OfferButton({offer}: {offer: LibraryOffer | RequestOffer}) {
         render={({onPress, isLoading}) => (
           <MainButton
             label={isLoading ? t($ => $.core.contents.loading) : offer.label}
+            symbol={offerIcon(offer)}
             onPress={onPress}
           />
         )}
@@ -70,6 +83,18 @@ export function OfferButton({offer}: {offer: LibraryOffer | RequestOffer}) {
       )}
     </View>
   );
+}
+
+/** Returns the symbol of Play, Download or Request, for the platform's own button. */
+function offerIcon(offer: LibraryOffer | RequestOffer) {
+  switch (offer.kind) {
+    case 'play':
+      return PLAY_ICON;
+    case 'download':
+      return DOWNLOAD_ICON;
+    case 'request':
+      return REQUEST_ICON;
+  }
 }
 
 /**
@@ -170,7 +195,8 @@ function CircleButton({
       accessibilityLabel={offer.labelWithTitle}
       accessibilityState={{busy: isLoading}}
       onPress={onPress}
-      className="rounded-full active:opacity-70"
+      // The outline shows that a TV's remote is on it
+      className="rounded-full active:opacity-70 focus:outline-2 focus:outline-offset-2 focus:outline-ring"
     >
       <ActionCircle offer={offer} hasAction isLoading={isLoading} />
     </Pressable>
@@ -210,22 +236,23 @@ function ActionCircle({
   );
 }
 
-/** Play, Download or Request, as the platform's symbol. */
+/** Play, Download or Request, as a symbol. */
 function ActionSymbol({offer, color}: {offer: LibraryOffer | RequestOffer; color: string}) {
-  /** Returns the symbol of the offer's action, on each platform. */
-  function symbolName() {
-    switch (offer.kind) {
-      case 'play':
-        return {ios: 'play.fill', android: 'play_arrow'} as const;
-      // As a file, unlike a request
-      case 'download':
-        return {ios: 'arrow.down.doc', android: 'file_save'} as const;
-      case 'request':
-        return {ios: 'arrow.down', android: 'download'} as const;
-    }
+  if (offer.kind === 'play') {
+    return <PlaySymbol color={color} size={SYMBOL_SIZE} />;
   }
-
-  return <SymbolView name={symbolName()} tintColor={color} size={SYMBOL_SIZE} />;
+  return (
+    <SymbolView
+      name={
+        offer.kind === 'download'
+          ? // As a file, unlike a request
+            {ios: 'arrow.down.doc', android: 'file_save'}
+          : {ios: 'arrow.down', android: 'download'}
+      }
+      tintColor={color}
+      size={SYMBOL_SIZE}
+    />
+  );
 }
 
 /** Requests the Content, and tells the User that it's on its way or that it failed. */

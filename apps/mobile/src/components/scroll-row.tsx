@@ -1,9 +1,11 @@
+import {hideRevealedPoster} from '@watchclub/core/contents/poster-reveal';
 import {type ReactNode, useRef, useState} from 'react';
 import {ScrollView, type ScrollViewProps, View} from 'react-native';
 
 /**
  * A row of items that scrolls sideways, without a scrollbar, on the screen's background. Each edge
- * fades while there's more to scroll that way, as on the web app.
+ * fades while there's more to scroll that way, as on the web app. A scroll hides the poster that a
+ * tap revealed.
  */
 export function ScrollRow({
   children,
@@ -31,6 +33,7 @@ export function ScrollRow({
         showsHorizontalScrollIndicator={false}
         scrollEventThrottle={16}
         onScroll={event => {
+          hideRevealedPoster();
           update({offset: event.nativeEvent.contentOffset.x});
         }}
         onLayout={event => {

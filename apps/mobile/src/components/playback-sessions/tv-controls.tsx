@@ -8,16 +8,16 @@ import {useTranslation} from 'react-i18next';
 import {Pressable, Text, View} from 'react-native';
 import {useCSSVariable} from 'uniwind';
 import {SizedImage} from '@/components/contents/sized-image';
+import {PlayOrPauseSymbol} from '@/components/play-symbol';
 import {SeekSlider} from '@/components/playback/seek-slider';
 import {ThumbnailImage} from '@/components/playback/thumbnail';
 
 /** Play or Pause: filled on the Remote, and only its symbol on the TV bar. */
 export function PlayOrPauseButton({remote, isLarge}: {remote: Remote; isLarge: boolean}) {
   const {t} = useTranslation('core');
-  const [foreground, primaryForeground] = useCSSVariable([
-    '--color-foreground',
-    '--color-primary-foreground',
-  ]).map(value => String(value));
+  const symbolColor = String(
+    useCSSVariable(isLarge ? '--color-primary-foreground' : '--color-foreground'),
+  );
   const {isPaused, playOrPause} = remote;
 
   return (
@@ -31,15 +31,7 @@ export function PlayOrPauseButton({remote, isLarge}: {remote: Remote; isLarge: b
           : 'size-touch-target active:bg-pressed'
       }`}
     >
-      <SymbolView
-        name={
-          isPaused
-            ? {ios: 'play.fill', android: 'play_arrow'}
-            : {ios: 'pause.fill', android: 'pause'}
-        }
-        tintColor={isLarge ? primaryForeground : foreground}
-        size={isLarge ? 32 : 24}
-      />
+      <PlayOrPauseSymbol isPaused={isPaused} color={symbolColor} size={isLarge ? 32 : 24} />
     </Pressable>
   );
 }

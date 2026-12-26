@@ -17,6 +17,7 @@
     "./contents/episode-code": "./src/contents/episode-code.ts",
     "./contents/media": "./src/contents/media.ts",
     "./contents/play-state": "./src/contents/play-state.ts",
+    "./contents/poster-reveal": "./src/contents/poster-reveal.ts",
     "./contents/search": "./src/contents/search.ts",
     "./contents/tmdb": "./src/contents/tmdb.ts",
     "./conversations/conversations": "./src/conversations/conversations.ts",

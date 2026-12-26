@@ -234,6 +234,7 @@ The WatchClub interface where the **Instance Administrator** looks through every
 - Not watched, a filter of **Browse**, hides what the **User** has **Watched**, and keeps what they haven't started or are in the middle of. A **Content** they finish while it's on stays until the list loads again
 - Recommended by friends, a filter of **Browse**, keeps only what other **Users** recommended to the **User**, deleted **Users** included
 - In **Browse** and on **Home**, a **Content**'s poster shows who recommended it to the **User**, except deleted **Users**
+- A **Content**'s poster shows its title and its Play or Request button once the **User** points at it, or on a first tap on a touch screen, where the next tap plays, requests or opens the **Content**
 - A **Content** joins the **Library** when a **Media File** first holds a **Part** of one of its **Media**. Its later **Media Files**, such as new **TV Show Episodes** or a better file, don't make it new again
 - A **Media** is in the **Library** when a **Media File** holds one of its **Parts**
 - A **Media** can exist without a **Media File**, such as a **TV Show Episode** that isn't out yet
