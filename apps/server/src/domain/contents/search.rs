@@ -112,18 +112,18 @@ pub async fn search_in_library(
     // lowercase, without accents, with a space in place of what separates them. Its collation knows
     // the letters of every alphabet, unlike the database's own when its locale is C.
     //
-    // The patterns need no escaping, as only letters and digits are left in a word. A query without
-    // words has null patterns, which match nothing
+    // The words come from `unnest`: Postgres expects 1,000 of them from `string_to_table`, and in a large
+    // Library it then spends longer compiling the query than running it
     let rows = sqlx::query!(
         r#"
-        WITH query AS (
-            SELECT array_agg('% ' || word || '%') AS patterns
-            FROM string_to_table(
+        WITH query_word AS (
+            SELECT word
+            FROM unnest(string_to_array(
                 regexp_replace(
                     lower(unaccent($1) COLLATE "und-x-icu"), '[^[:alnum:]]+', ' ', 'g'
                 ),
                 ' '
-            ) AS word
+            )) AS word
             WHERE word <> ''
         ),
         library_title AS (
@@ -146,8 +146,10 @@ pub async fn search_in_library(
         found AS (
             SELECT t.content_id, min(length(t.title)) AS title_length
             FROM library_title t
-            CROSS JOIN query q
-            WHERE ' ' || t.title LIKE ALL (q.patterns)
+            WHERE EXISTS (SELECT FROM query_word)
+                AND NOT EXISTS (
+                    SELECT FROM query_word q WHERE strpos(' ' || t.title, ' ' || q.word) = 0
+                )
             GROUP BY t.content_id
             ORDER BY title_length, t.content_id
             LIMIT $4 OFFSET $5
