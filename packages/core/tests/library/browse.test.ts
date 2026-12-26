@@ -1,5 +1,5 @@
 import {hashKey, InfiniteQueryObserver} from '@tanstack/react-query';
-import {client, type LibraryContent, type LibraryPage} from '@watchclub/api';
+import {client, type LibraryPage, type PosterContent} from '@watchclub/api';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {
   type BrowseQuery,
@@ -18,7 +18,7 @@ import {createQueryClient} from '../../src/query-client';
 client.setConfig({baseUrl: 'https://watchclub.example.com'});
 
 /** Returns the Movie with this ID, as Browse lists it. */
-function movie(id: string): LibraryContent {
+function movie(id: string): PosterContent {
   return {
     id,
     // biome-ignore-start lint/style/useNamingConvention: the API uses snake_case field names
@@ -29,6 +29,7 @@ function movie(id: string): LibraryContent {
     release_date: null,
     rating: null,
     original_language: null,
+    recommenders: [],
     // biome-ignore-end lint/style/useNamingConvention: the API uses snake_case field names
   };
 }

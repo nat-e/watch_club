@@ -1,5 +1,5 @@
 //! Conversations, through `domain::conversations`: recommending a Content, the Inbox, reading a
-//! Conversation, posting in it and moving the read marker.
+//! Conversation, posting in it, moving the read marker, and who recommended a Content.
 
 use sqlx::PgPool;
 use watch_club::{
@@ -491,6 +491,138 @@ mod read_marker {
         );
         assert_eq!(unread_count(&db, &remy).await, 0);
         assert_eq!(unread_count(&db, &ada).await, 1);
+    }
+}
+
+mod recommenders_by_content {
+    use std::collections::HashMap;
+
+    use super::*;
+
+    /// Returns who recommended the Content to the User, the latest recommendation first.
+    async fn recommenders(
+        db: &Pool,
+        user: &CurrentUser,
+        content_id: ContentId,
+    ) -> Vec<UserSummary> {
+        conversations::recommenders_by_content(db, user.id, &[content_id])
+            .await
+            .unwrap()
+            .remove(&content_id)
+            .unwrap_or_default()
+    }
+
+    #[database_test]
+    async fn lists_the_latest_recommendation_first_whatever_the_replies_since(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let ada = support::create_user(&db, "ada").await;
+        let remy = support::create_user(&db, "remy").await;
+        let zoe = support::create_user(&db, "zoe").await;
+        let content_id = create_adelie(&db).await;
+        let first = support::recommend_content(&db, &remy, content_id, &[&ada], None).await;
+        support::recommend_content(&db, &zoe, content_id, &[&ada], None).await;
+
+        post(&db, &remy, first, "Seen it yet?").await;
+
+        assert_eq!(
+            recommenders(&db, &ada, content_id).await,
+            vec![summary(&zoe), summary(&remy)]
+        );
+    }
+
+    #[database_test]
+    async fn lists_a_user_who_recommended_it_twice_once_at_their_latest(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let ada = support::create_user(&db, "ada").await;
+        let remy = support::create_user(&db, "remy").await;
+        let zoe = support::create_user(&db, "zoe").await;
+        let content_id = create_adelie(&db).await;
+
+        support::recommend_content(&db, &remy, content_id, &[&ada], None).await;
+        support::recommend_content(&db, &zoe, content_id, &[&ada], None).await;
+        support::recommend_content(&db, &remy, content_id, &[&ada], None).await;
+
+        assert_eq!(
+            recommenders(&db, &ada, content_id).await,
+            vec![summary(&remy), summary(&zoe)]
+        );
+    }
+
+    #[database_test]
+    async fn leaves_out_the_users_own_recommendations(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let ada = support::create_user(&db, "ada").await;
+        let remy = support::create_user(&db, "remy").await;
+        let content_id = create_adelie(&db).await;
+        let conversation_id =
+            support::recommend_content(&db, &ada, content_id, &[&remy], None).await;
+
+        // A reply isn't a recommendation
+        post(&db, &remy, conversation_id, "Loved it").await;
+
+        assert_eq!(recommenders(&db, &ada, content_id).await, vec![]);
+    }
+
+    #[database_test]
+    async fn leaves_out_recommendations_between_other_users(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let ada = support::create_user(&db, "ada").await;
+        let remy = support::create_user(&db, "remy").await;
+        let zoe = support::create_user(&db, "zoe").await;
+        let content_id = create_adelie(&db).await;
+
+        support::recommend_content(&db, &remy, content_id, &[&zoe], None).await;
+
+        assert_eq!(recommenders(&db, &ada, content_id).await, vec![]);
+    }
+
+    #[database_test]
+    async fn leaves_out_deleted_users(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let ada = support::create_user(&db, "ada").await;
+        let remy = support::create_user(&db, "remy").await;
+        let zoe = support::create_user(&db, "zoe").await;
+        let content_id = create_adelie(&db).await;
+        support::recommend_content(&db, &remy, content_id, &[&ada], None).await;
+        support::recommend_content(&db, &zoe, content_id, &[&ada], None).await;
+
+        users::delete(&support::app_context(&db).await, zoe.id)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            recommenders(&db, &ada, content_id).await,
+            vec![summary(&remy)]
+        );
+    }
+
+    #[database_test]
+    async fn tells_the_contents_apart(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let ada = support::create_user(&db, "ada").await;
+        let remy = support::create_user(&db, "remy").await;
+        let zoe = support::create_user(&db, "zoe").await;
+        let adelie = create_adelie(&db).await;
+        let brambles =
+            support::create_content(&db, ContentType::Movie, "9000002", "Brambles", None).await;
+        let corvee =
+            support::create_content(&db, ContentType::Movie, "9000003", "Corvée", None).await;
+        support::recommend_content(&db, &remy, adelie, &[&ada], None).await;
+        support::recommend_content(&db, &zoe, brambles, &[&ada], None).await;
+        // Not asked about
+        support::recommend_content(&db, &zoe, corvee, &[&ada], None).await;
+
+        let recommenders = conversations::recommenders_by_content(&db, ada.id, &[adelie, brambles])
+            .await
+            .unwrap();
+
+        assert_eq!(
+            recommenders,
+            HashMap::from([
+                (adelie, vec![summary(&remy)]),
+                (brambles, vec![summary(&zoe)]),
+            ])
+        );
     }
 }
 

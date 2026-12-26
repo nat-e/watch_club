@@ -3,10 +3,10 @@
  */
 import {type QueryClient, queryOptions, useQuery} from '@tanstack/react-query';
 import {
-  type LibraryContent,
   listNewContents,
   listNewContentsQueryKey,
   type NewContents,
+  type PosterContent,
 } from '@watchclub/api';
 import type {TFunction} from 'i18next';
 import {useTranslation} from 'react-i18next';
@@ -37,7 +37,7 @@ export interface NewInLibraryRow {
   /** Its heading, such as "New sports events" */
   title: string;
   /** The last added first, never empty */
-  contents: LibraryContent[];
+  contents: PosterContent[];
 }
 
 /** The rows of what's new in the Library on Home, and how loading them goes. */

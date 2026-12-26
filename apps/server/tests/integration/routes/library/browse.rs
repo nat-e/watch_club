@@ -2,7 +2,10 @@ use axum::http::StatusCode;
 use serde_json::json;
 use sqlx::PgPool;
 use watch_club::domain::{
-    accounts::preferences::{self, Locale, UserPreferences},
+    accounts::{
+        preferences::{self, Locale, UserPreferences},
+        users,
+    },
     contents::{ContentId, ContentType},
     watch_progress::{self, WatchedScope},
 };
@@ -87,6 +90,7 @@ async fn returns_a_page_of_the_library_in_the_users_locale(db: PgPool) {
                     "release_date": "2003-10-08",
                     "rating": 7.9,
                     "original_language": "fr",
+                    "recommenders": [],
                 },
                 {
                     "id": adelie,
@@ -97,6 +101,7 @@ async fn returns_a_page_of_the_library_in_the_users_locale(db: PgPool) {
                     "release_date": "2003-10-08",
                     "rating": 7.9,
                     "original_language": "fr",
+                    "recommenders": [],
                 },
             ],
             "next_after": null,
@@ -181,6 +186,56 @@ async fn keeps_only_what_was_recommended_to_the_signed_in_user_when_asked(db: Pg
         assert_eq!(response.status, StatusCode::OK, "{response:?}");
         assert_eq!(response.body["contents"].as_array().unwrap().len(), 2);
     }
+}
+
+#[database_test]
+async fn says_who_recommended_each_content_to_the_signed_in_user(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let ada = support::create_user(&db, "ada").await;
+    let grace = support::create_user(&db, "grace").await;
+    let remy = support::create_user(&db, "remy").await;
+    let adelie = add_movie(&db, "9000001", "Adélie", "comedy").await;
+    let brambles = add_movie(&db, "9000006", "Brambles", "drama").await;
+    add_movie(&db, "9000010", "Mulberry Crossing", "thriller").await;
+    support::recommend_content(&db, &grace, adelie, &[&ada], None).await;
+    support::recommend_content(&db, &remy, adelie, &[&ada], None).await;
+    support::recommend_content(&db, &grace, brambles, &[&ada, &remy], None).await;
+    let mut browser = Client::new(&db).await;
+    browser.sign_in(&ada).await;
+
+    let response = browser
+        .get("/api/library?content_type=movie&sort=title")
+        .await;
+
+    assert_eq!(response.status, StatusCode::OK, "{response:?}");
+    let grace = json!({"id": grace.id, "username": "grace", "profile_picture_id": null});
+    let remy = json!({"id": remy.id, "username": "remy", "profile_picture_id": null});
+    let contents = &response.body["contents"];
+    assert_eq!(contents[0]["recommenders"], json!([remy, grace]));
+    assert_eq!(contents[1]["recommenders"], json!([grace]));
+    assert_eq!(contents[2]["recommenders"], json!([]));
+}
+
+#[database_test]
+async fn keeps_what_only_a_deleted_user_recommended_without_recommenders(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let ada = support::create_user(&db, "ada").await;
+    let grace = support::create_user(&db, "grace").await;
+    let adelie = add_movie(&db, "9000001", "Adélie", "comedy").await;
+    support::recommend_content(&db, &grace, adelie, &[&ada], None).await;
+    users::delete(&support::app_context(&db).await, grace.id)
+        .await
+        .unwrap();
+    let mut browser = Client::new(&db).await;
+    browser.sign_in(&ada).await;
+
+    let response = browser
+        .get("/api/library?content_type=movie&recommended=true")
+        .await;
+
+    assert_eq!(response.status, StatusCode::OK, "{response:?}");
+    assert_eq!(response.body["contents"][0]["title"], "Adélie");
+    assert_eq!(response.body["contents"][0]["recommenders"], json!([]));
 }
 
 #[database_test]

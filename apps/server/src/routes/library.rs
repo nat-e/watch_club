@@ -1,5 +1,6 @@
 //! Browse, where Users look through the Library, and what's new in it, which Home shows, with how
-//! the API takes and sends them.
+//! the API takes and sends them. It puts what `library` and `conversations` answer side by side, so
+//! that neither depends on the other.
 
 use axum::extract::State;
 use serde::{Deserialize, Serialize};
@@ -10,9 +11,10 @@ use crate::{
     AppContext,
     db::Pool,
     domain::{
-        accounts::users::CurrentUser,
+        accounts::users::{CurrentUser, UserId, UserSummary},
         contents::{ContentId, ContentType, Genre},
-        library::{self, BrowseQuery, FilterChoices, LibraryContent, LibraryPage, LibrarySort},
+        conversations,
+        library::{self, BrowseQuery, FilterChoices, LibraryContent, LibrarySort},
     },
     error::ApiError,
     routes::{Json, Query},
@@ -37,20 +39,64 @@ pub(super) fn routes() -> OpenApiRouter<AppContext> {
 #[openapi(components(schemas(LibrarySort)))]
 struct LibrarySchemas;
 
+/// A Content of the Library, with who recommended it to the signed-in User.
+#[derive(Serialize, ToSchema)]
+struct PosterContent {
+    #[serde(flatten)]
+    content: LibraryContent,
+    /// The latest recommendation first
+    recommenders: Vec<UserSummary>,
+}
+
+/// Returns the lists with who recommended each Content to the User, which one query reads for all
+/// of them.
+async fn add_recommenders<const LIST_COUNT: usize>(
+    db: &Pool,
+    user_id: UserId,
+    lists: [Vec<LibraryContent>; LIST_COUNT],
+) -> anyhow::Result<[Vec<PosterContent>; LIST_COUNT]> {
+    let content_ids: Vec<ContentId> = lists.iter().flatten().map(|content| content.id).collect();
+    let mut recommenders_by_content =
+        conversations::recommenders_by_content(db, user_id, &content_ids).await?;
+
+    Ok(lists.map(|contents| {
+        contents
+            .into_iter()
+            .map(|content| PosterContent {
+                recommenders: recommenders_by_content
+                    .remove(&content.id)
+                    .unwrap_or_default(),
+                content,
+            })
+            .collect()
+    }))
+}
+
+/// A page of the Library, as posters show it to the signed-in User: 40 Contents at most.
+#[derive(Serialize, ToSchema)]
+#[schema(as = LibraryPage)]
+struct LibraryPageResponse {
+    contents: Vec<PosterContent>,
+    /// The `after` of the next page, which is this page's last Content, or null on the last page
+    #[schema(required = true)]
+    next_after: Option<ContentId>,
+}
+
 /// Returns a page of Browse: the Library's Content of the Content Type that matches every filter, in
-/// the sort's order, with their texts in the signed-in User's Locale.
+/// the sort's order, with their texts in the signed-in User's Locale, and who recommended each to
+/// them.
 #[utoipa::path(
     get,
     path = "/library",
     params(BrowseParams),
-    responses((status = OK, body = LibraryPage)),
+    responses((status = OK, body = LibraryPageResponse)),
     security(("session_cookie" = []), ("session_token" = [])),
 )]
 async fn browse(
     State(db): State<Pool>,
     current_user: CurrentUser,
     Query(params): Query<BrowseParams>,
-) -> Result<Json<LibraryPage>, ApiError> {
+) -> Result<Json<LibraryPageResponse>, ApiError> {
     let query = BrowseQuery {
         content_type: params.content_type,
         genres: params.genres,
@@ -63,7 +109,12 @@ async fn browse(
     };
     let locale = current_user.preferences.locale;
     let page = library::browse(&db, &query, params.after, locale).await?;
-    Ok(Json(page))
+    let [contents] = add_recommenders(&db, current_user.id, [page.contents]).await?;
+
+    Ok(Json(LibraryPageResponse {
+        contents,
+        next_after: page.next_after,
+    }))
 }
 
 /// What Browse shows, and the Content its page starts after. A filter left out keeps everything,
@@ -127,13 +178,13 @@ struct FilterChoicesParams {
 #[derive(Serialize, ToSchema)]
 #[schema(as = NewContents)]
 struct NewContentsResponse {
-    movies_and_tv_shows: Vec<LibraryContent>,
-    sports_events: Vec<LibraryContent>,
-    books: Vec<LibraryContent>,
+    movies_and_tv_shows: Vec<PosterContent>,
+    sports_events: Vec<PosterContent>,
+    books: Vec<PosterContent>,
 }
 
 /// Returns the latest Contents to join the Library, the last added first, 12 at most in each list,
-/// with their texts in the signed-in User's Locale.
+/// with their texts in the signed-in User's Locale, and who recommended each to them.
 #[utoipa::path(
     get,
     path = "/library/new",
@@ -149,9 +200,17 @@ async fn list_new_contents(
         library::latest_added_contents(&db, content_types, locale, MAX_NEW_CONTENTS_PER_LIST).await
     };
 
+    let new_contents = [
+        latest(&[ContentType::Movie, ContentType::TvShow]).await?,
+        latest(&[ContentType::SportsEvent]).await?,
+        latest(&[ContentType::Book]).await?,
+    ];
+    let [movies_and_tv_shows, sports_events, books] =
+        add_recommenders(&db, current_user.id, new_contents).await?;
+
     Ok(Json(NewContentsResponse {
-        movies_and_tv_shows: latest(&[ContentType::Movie, ContentType::TvShow]).await?,
-        sports_events: latest(&[ContentType::SportsEvent]).await?,
-        books: latest(&[ContentType::Book]).await?,
+        movies_and_tv_shows,
+        sports_events,
+        books,
     }))
 }

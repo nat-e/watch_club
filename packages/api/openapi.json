@@ -3979,7 +3979,7 @@
     },
     "/api/library": {
       "get": {
-        "summary": "Returns a page of Browse: the Library's Content of the Content Type that matches every filter, in\nthe sort's order, with their texts in the signed-in User's Locale.",
+        "summary": "Returns a page of Browse: the Library's Content of the Content Type that matches every filter, in\nthe sort's order, with their texts in the signed-in User's Locale, and who recommended each to\nthem.",
         "operationId": "browse",
         "parameters": [
           {
@@ -4290,7 +4290,7 @@
     },
     "/api/library/new": {
       "get": {
-        "summary": "Returns the latest Contents to join the Library, the last added first, 12 at most in each list,\nwith their texts in the signed-in User's Locale.",
+        "summary": "Returns the latest Contents to join the Library, the last added first, 12 at most in each list,\nwith their texts in the signed-in User's Locale, and who recommended each to them.",
         "operationId": "list_new_contents",
         "responses": {
           "200": {
@@ -16221,7 +16221,7 @@
       },
       "LibraryPage": {
         "type": "object",
-        "description": "A page of Browse: 40 Contents at most.",
+        "description": "A page of the Library, as posters show it to the signed-in User: 40 Contents at most.",
         "required": [
           "contents",
           "next_after"
@@ -16230,7 +16230,7 @@
           "contents": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/LibraryContent"
+              "$ref": "#/components/schemas/PosterContent"
             }
           },
           "next_after": {
@@ -16993,19 +16993,19 @@
           "books": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/LibraryContent"
+              "$ref": "#/components/schemas/PosterContent"
             }
           },
           "movies_and_tv_shows": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/LibraryContent"
+              "$ref": "#/components/schemas/PosterContent"
             }
           },
           "sports_events": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/LibraryContent"
+              "$ref": "#/components/schemas/PosterContent"
             }
           }
         }
@@ -17971,6 +17971,29 @@
           }
         ],
         "description": "The failures of a request to post a Message."
+      },
+      "PosterContent": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/LibraryContent"
+          },
+          {
+            "type": "object",
+            "required": [
+              "recommenders"
+            ],
+            "properties": {
+              "recommenders": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/UserSummary"
+                },
+                "description": "The latest recommendation first"
+              }
+            }
+          }
+        ],
+        "description": "A Content of the Library, with who recommended it to the signed-in User."
       },
       "ProblemCategory": {
         "type": "string",

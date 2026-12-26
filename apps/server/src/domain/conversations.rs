@@ -6,7 +6,7 @@
 //! the Messages after a marker are unread. Unread counts are worked out when they're read.
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fmt::{self, Display, Formatter},
 };
 
@@ -483,6 +483,60 @@ pub async fn latest_received_recommendations(
         })
         .collect();
     Ok(recommendations)
+}
+
+/// Returns the other Users who recommended each of the Contents to the User, each once, the latest
+/// recommendation first. Deleted Users, and Contents nobody recommended to them, are left out.
+#[tracing::instrument(skip_all)]
+pub async fn recommenders_by_content(
+    db: &Pool,
+    user_id: UserId,
+    content_ids: &[ContentId],
+) -> anyhow::Result<HashMap<ContentId, Vec<UserSummary>>> {
+    // Only the Conversations the User is in, whose first Message is the recommendation. A deleted
+    // User's has no author, which leaves it out
+    let rows = sqlx::query!(
+        r#"
+        WITH latest_recommendations AS (
+            SELECT DISTINCT ON (cv.content_id, recommendation.author_id)
+                cv.content_id, recommendation.author_id, recommendation.id
+            FROM conversations cv
+            JOIN participants p ON p.conversation_id = cv.id AND p.user_id = $1
+            CROSS JOIN LATERAL (
+                SELECT id, author_id
+                FROM messages
+                WHERE conversation_id = cv.id
+                ORDER BY id
+                LIMIT 1
+            ) recommendation
+            WHERE cv.content_id = ANY($2) AND recommendation.author_id <> $1
+            ORDER BY cv.content_id, recommendation.author_id, recommendation.id DESC
+        )
+        SELECT r.content_id, u.id, u.username, u.profile_picture_id
+        FROM latest_recommendations r
+        JOIN users u ON u.id = r.author_id
+        ORDER BY r.id DESC
+        "#,
+        user_id as UserId,
+        content_ids as &[ContentId],
+    )
+    .with_operation("SELECT", "conversations")
+    .fetch_all(db)
+    .await
+    .context("failed to read who recommended some Contents to a User")?;
+
+    let mut recommenders_by_content: HashMap<ContentId, Vec<UserSummary>> = HashMap::new();
+    for row in rows {
+        recommenders_by_content
+            .entry(row.content_id)
+            .or_default()
+            .push(UserSummary {
+                id: row.id,
+                username: row.username,
+                profile_picture_id: row.profile_picture_id,
+            });
+    }
+    Ok(recommenders_by_content)
 }
 
 /// Returns the number of the User's Conversations with Messages they haven't read.

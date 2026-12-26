@@ -1,4 +1,4 @@
-import {client, type LibraryContent, type NewContents} from '@watchclub/api';
+import {client, type NewContents, type PosterContent} from '@watchclub/api';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {createI18n} from '../../src/l10n';
 import {newInLibraryQuery, newInLibraryRows} from '../../src/library/new-in-library';
@@ -8,7 +8,7 @@ import {createQueryClient} from '../../src/query-client';
 const EMPTY_LIBRARY: NewContents = {movies_and_tv_shows: [], sports_events: [], books: []};
 
 /** Returns a Content with this title. */
-function content(contentType: LibraryContent['content_type'], title: string): LibraryContent {
+function content(contentType: PosterContent['content_type'], title: string): PosterContent {
   return {
     id: title,
     // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
@@ -19,6 +19,7 @@ function content(contentType: LibraryContent['content_type'], title: string): Li
     release_date: null,
     rating: null,
     original_language: null,
+    recommenders: [],
     // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
   };
 }
