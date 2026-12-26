@@ -86,7 +86,8 @@ export function SearchResults({
       ListEmptyComponent={
         <SearchStatus search={search} filters={filters} query={query} hint={hint} />
       }
-      contentContainerClassName="grow py-2"
+      // Doesn't grow to the screen's height, which would center the messages under iOS's keyboard
+      contentContainerClassName="py-2"
       // Under the translucent header of iOS
       contentInsetAdjustmentBehavior="automatic"
       keyboardDismissMode="on-drag"
@@ -195,8 +196,8 @@ export function SearchResultRow({
 }
 
 /**
- * The hint, spinner, error or no results that a search shows in place of its results. The hint is
- * the filters', unless `hint` replaces it.
+ * The hint, spinner, error or no results that a search shows in place of its results, right under
+ * the filters. The hint is the filters', unless `hint` replaces it.
  */
 function SearchStatus({
   search,
@@ -219,7 +220,7 @@ function SearchStatus({
       return <Message text={hint ?? filtersHint} />;
     case 'loading':
       return (
-        <View className="grow items-center justify-center p-6">
+        <View className="items-center p-6">
           <ActivityIndicator accessibilityLabel={t($ => $.core.search.searching)} />
         </View>
       );
