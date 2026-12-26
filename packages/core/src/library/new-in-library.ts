@@ -2,26 +2,13 @@
  * The latest Content to join the Library, in rows, as Home shows it in both apps.
  */
 import {type QueryClient, queryOptions, useQuery} from '@tanstack/react-query';
-import {
-  type LibraryContent,
-  listNewContents,
-  listNewContentsQueryKey,
-  type NewContents,
-} from '@watchclub/api';
+import {type LibraryContent, listNewContentsOptions, type NewContents} from '@watchclub/api';
 import type {TFunction} from 'i18next';
 import {useTranslation} from 'react-i18next';
 import {useInstanceName} from '../instance';
 
 /** The query of the latest Content to join the Library, the last added first in each list. */
-export const newInLibraryQuery = queryOptions({
-  queryKey: listNewContentsQueryKey(),
-  // The generated one would ask the Instance's address in the key, which the mobile app only sets
-  // once this module loaded
-  queryFn: async ({signal}) => {
-    const {data} = await listNewContents({signal, throwOnError: true});
-    return data;
-  },
-});
+export const newInLibraryQuery = queryOptions(listNewContentsOptions());
 
 /**
  * Reloads what's new in the Library, as when Home comes back into view in the mobile app, whose

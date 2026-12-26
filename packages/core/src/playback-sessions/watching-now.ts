@@ -9,15 +9,7 @@ import {episodesCode} from '../contents/episode-code';
  * The query of the other Users Watching Now, the last to start first. The changes stream says when
  * it's old.
  */
-export const watchingNowQuery = queryOptions({
-  queryKey: api.listWatchingNowQueryKey(),
-  // The generated one would ask the Instance's address in the key, which the mobile app only sets
-  // once this module loaded
-  queryFn: async ({signal}) => {
-    const {data} = await api.listWatchingNow({signal, throwOnError: true});
-    return data;
-  },
-});
+export const watchingNowQuery = queryOptions(api.listWatchingNowOptions());
 
 /** A User Watching Now, as their row shows them, beside the title of what they watch. */
 export interface WatchingNowRow {

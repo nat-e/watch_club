@@ -64,6 +64,7 @@ describe('newInLibraryRows', () => {
 });
 
 describe('newInLibraryQuery', () => {
+  // As in the mobile app, which learns the address once its modules loaded
   it('asks the Instance whose address was set after the module loaded', async () => {
     client.setConfig({baseUrl: 'https://watchclub.example.com'});
     const urls: string[] = [];

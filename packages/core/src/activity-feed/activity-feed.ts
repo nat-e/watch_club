@@ -22,8 +22,6 @@ const FIRST_PAGE_AFTER = null as string | null;
  */
 export const activityFeedQuery = infiniteQueryOptions({
   queryKey: api.listActivityFeedInfiniteQueryKey(),
-  // The generated one would ask the Instance's address in the key, which the mobile app only sets
-  // once this module loaded
   queryFn: async ({pageParam, signal}) => {
     const {data} = await api.listActivityFeed({
       query: {after: pageParam ?? undefined},

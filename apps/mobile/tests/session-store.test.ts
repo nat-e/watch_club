@@ -1,6 +1,7 @@
 import {QueryClient} from '@tanstack/react-query';
 import {type CurrentUser, getInstanceOptions, type Instance} from '@watchclub/api';
 import {currentUserQuery} from '@watchclub/core/accounts/current-user';
+import {myRequestsQuery} from '@watchclub/core/requests/requests';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {SessionStore} from '@/session-store';
 
@@ -54,6 +55,8 @@ const KFLIX: Instance = {
 };
 // biome-ignore-end lint/style/useNamingConvention: the API uses snake_case field names
 
+const OTHER_NAME = 'Movie Night';
+
 /** A request the API received: its URL and the session token it sent, if any. */
 interface Received {
   url: string;
@@ -94,7 +97,7 @@ function fakeApi({down = false, password = 'passw0rd'} = {}): Received[] {
       case '/api/auth/logout':
         return new Response(null, {status: 204});
       case '/api/instance':
-        return Response.json(KFLIX);
+        return Response.json(url.origin === OTHER_INSTANCE ? {...KFLIX, name: OTHER_NAME} : KFLIX);
       default:
         return Response.json({code: 'not_found', message: 'Not found'}, {status: 404});
     }
@@ -203,6 +206,64 @@ describe('SessionStore', () => {
     expect(received.at(-1)).toEqual({url: `${OTHER_INSTANCE}/api/auth/logout`, token: 'token-2'});
     bundle.origin = INSTANCE;
     expect((await startApp()).getSession()).toEqual({instanceUrl: INSTANCE, token: null});
+  });
+
+  it('shows nothing from the last Instance after signing out and in to another one', async () => {
+    fakeApi();
+    const queryClient = new QueryClient();
+    const store = await signedIn(queryClient);
+    // biome-ignore lint/style/useNamingConvention: the API uses snake_case field names
+    queryClient.setQueryData(myRequestsQuery.queryKey, {on_the_way: [], ready: []});
+
+    await store.signOut();
+    await store.signIn(OTHER_INSTANCE, {username: 'alice', password: 'passw0rd'});
+
+    const cachedKeys = queryClient
+      .getQueryCache()
+      .getAll()
+      .map(query => query.queryKey);
+    expect(cachedKeys).toEqual([currentUserQuery.queryKey, getInstanceOptions().queryKey]);
+    expect(queryClient.getQueryData(getInstanceOptions().queryKey)?.name).toBe(OTHER_NAME);
+  });
+
+  it("doesn't take the last Instance's late answer for the one signed in to", async () => {
+    fakeApi();
+    const queryClient = new QueryClient();
+    const store = await signedIn(queryClient);
+    await store.signOut();
+    // Asked while the session ended, and still without an answer when the User signs in
+    const lateAnswer = Promise.withResolvers<Instance>();
+    void queryClient.prefetchQuery({...getInstanceOptions(), queryFn: () => lateAnswer.promise});
+
+    const signIn = store.signIn(OTHER_INSTANCE, {username: 'alice', password: 'passw0rd'});
+    // Before awaiting the sign-in, which would hang if it waited for the last Instance's answer
+    await vi.waitFor(() => {
+      expect(queryClient.getQueryData(getInstanceOptions().queryKey)?.name).toBe(OTHER_NAME);
+    });
+    await signIn;
+
+    lateAnswer.resolve(KFLIX);
+    // Runs once everything waiting for the late answer has: the request itself may never settle
+    await new Promise(resolve => setImmediate(resolve));
+    expect(queryClient.getQueryData(getInstanceOptions().queryKey)?.name).toBe(OTHER_NAME);
+  });
+
+  it("forgets the last Instance's name when the other one doesn't give its own", async () => {
+    fakeApi();
+    const queryClient = new QueryClient();
+    const store = await signedIn(queryClient);
+    // The Instance refused the token, so the app didn't sign out itself
+    await store.forgetToken();
+    const answer = globalThis.fetch;
+    vi.stubGlobal('fetch', (request: Request) =>
+      request.url === `${OTHER_INSTANCE}/api/instance`
+        ? Promise.reject(new TypeError('Failed to fetch'))
+        : answer(request),
+    );
+
+    await store.signIn(OTHER_INSTANCE, {username: 'alice', password: 'passw0rd'});
+
+    expect(queryClient.getQueryData(getInstanceOptions().queryKey)).toBeUndefined();
   });
 
   it("never sends an Instance's token to the dev server", async () => {
