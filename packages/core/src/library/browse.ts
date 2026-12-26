@@ -148,6 +148,12 @@ export function parseBrowseQuery(values: Record<string, unknown>): BrowseQuery {
   };
 }
 
+/**
+ * The time Browse's pages stay in the cache once no screen shows them, in milliseconds: 4 hours, so
+ * that coming back after a film lands on the same poster
+ */
+const UNUSED_PAGES_KEPT_MS = 4 * 60 * 60 * 1000;
+
 /** The Content the first page starts after: none */
 const FIRST_PAGE_AFTER: string | null = null;
 
@@ -184,8 +190,7 @@ export function libraryQuery(query: BrowseQuery) {
     },
     initialPageParam: FIRST_PAGE_AFTER,
     getNextPageParam: lastPage => lastPage.next_after,
-    // Coming back from a Content shows the pages again, even after hours of watching it
-    gcTime: Number.POSITIVE_INFINITY,
+    gcTime: UNUSED_PAGES_KEPT_MS,
     select: data => ({
       contents: uniqueContents(data.pages.flatMap(page => page.contents)),
       pages: data.pages.length,
