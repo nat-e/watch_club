@@ -61,7 +61,7 @@ const ERROR_LINES: usize = 10;
 
 /// How the segments are made, which goes up whenever that changes, so that a server never serves
 /// the segments an older WatchClub left in the cache folder
-pub(super) const FORMAT_VERSION: u32 = 5;
+pub(super) const FORMAT_VERSION: u32 = 6;
 
 /// The margin that keeps a Keyframe on the right side of a cut, in seconds: less than a frame
 const CUT_MARGIN: f64 = 0.001;
