@@ -10,6 +10,7 @@ import {PlayIcon} from 'lucide-react';
 import {type ReactNode, type Ref, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
+import {VideoFileSummary} from '@/components/library/video-file-summary';
 import {Button} from '@/components/ui/button';
 import {Dialog, DialogContent, DialogHeader, DialogTitle} from '@/components/ui/dialog';
 import {RadioGroup} from '@/components/ui/radio-group';
@@ -118,23 +119,15 @@ function VersionPicker({
 
 /** A Version to select, with what tells it from the others. */
 function VersionRadio({option}: {option: VersionOption}) {
-  const {mediaFileId, name, size, audioLanguages, fileName} = option;
   return (
     <Radio.Root
-      value={mediaFileId}
+      value={option.mediaFileId}
       className="group flex cursor-pointer items-center gap-3 rounded-control border px-4 py-3 text-left outline-none hover:bg-accent focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring data-checked:border-primary data-checked:bg-secondary"
     >
       <span className="grid size-4 shrink-0 place-items-center rounded-full border border-input group-data-checked:border-primary">
         <Radio.Indicator className="size-2 rounded-full bg-primary" />
       </span>
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="flex items-baseline justify-between gap-2">
-          <span className="font-semibold">{name}</span>
-          <span className="text-sm text-muted-foreground tabular-nums">{size}</span>
-        </span>
-        {audioLanguages !== '' && <span className="text-sm">{audioLanguages}</span>}
-        <span className="text-xs wrap-anywhere text-muted-foreground">{fileName}</span>
-      </span>
+      <VideoFileSummary details={option} />
     </Radio.Root>
   );
 }

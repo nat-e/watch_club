@@ -6825,6 +6825,150 @@
         ]
       }
     },
+    "/api/media-files/{media_file_id}/download": {
+      "get": {
+        "summary": "Sends the Media File's video as it is on disk, for a browser to save under its own name. A\n`Range` resumes an interrupted download, and `HEAD` gives the headers alone.",
+        "operationId": "download_media_file",
+        "parameters": [
+          {
+            "name": "media_file_id",
+            "in": "path",
+            "description": "The Media File's ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MediaFileId"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "description": "The stream token of the Download's `download_url`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "description": "The bytes to send, such as `bytes=1000-`. Several ranges send the whole file",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Range",
+            "in": "header",
+            "description": "The `ETag` or `Last-Modified` that the file must still have for `Range` to apply. Otherwise, the whole file is sent",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The whole file, with the type of its format",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary",
+                  "description": "The bytes of a file."
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "The bytes that `Range` asks for",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary",
+                  "description": "The bytes of a file."
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The file is still the one that `If-None-Match` or `If-Modified-Since` names"
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token isn't this Media File's, or its session ended"
+          },
+          "404": {
+            "description": "There's no such video, or its file is gone from disk",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_DownloadRequestError"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The file doesn't match `If-Match` or `If-Unmodified-Since`"
+          },
+          "416": {
+            "description": "The file ends before the `Range`"
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/media-files/{media_file_id}/stream/main.m3u8": {
       "get": {
         "summary": "Returns the User's master playlist of the Media File: the Qualities, Audio Tracks and Text\nTrack Choices their player can play, named in their Locale, with their Preferred Audio Track\nand Preferred Text Track as the defaults.",
@@ -7135,6 +7279,133 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody_PlayRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
+    "/api/media/{media_id}/downloads": {
+      "get": {
+        "summary": "Returns the videos that hold a Part of the Media, one at least, by Part, then the best ones\nfirst. With several, the app asks which one to download.",
+        "operationId": "list_downloads",
+        "parameters": [
+          {
+            "name": "media_id",
+            "in": "path",
+            "description": "The Media's ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MediaId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Download"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The Media isn't in the Library, or no video holds it, as for a Book",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_DownloadRequestError"
                 }
               }
             }
@@ -12523,6 +12794,100 @@
         ],
         "description": "The failures of a request to delete a User."
       },
+      "Download": {
+        "type": "object",
+        "description": "A video to download, with what tells it from the others that hold the Media.",
+        "required": [
+          "media_file_id",
+          "parts",
+          "file_name",
+          "definition",
+          "is_hdr",
+          "size",
+          "audio_languages",
+          "download_url"
+        ],
+        "properties": {
+          "audio_languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Each once, in the file's order, as BCP 47 tags such as `fr-CA`, without commentaries and\naudio descriptions"
+          },
+          "definition": {
+            "$ref": "#/components/schemas/Definition"
+          },
+          "download_url": {
+            "type": "string",
+            "description": "The path to download it from, with a stream token that works while the session lasts"
+          },
+          "file_name": {
+            "type": "string",
+            "description": "Without its folders"
+          },
+          "is_hdr": {
+            "type": "boolean",
+            "description": "In any HDR format, such as HDR10 or Dolby Vision"
+          },
+          "media_file_id": {
+            "$ref": "#/components/schemas/MediaFileId"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DownloadPart"
+            },
+            "description": "The Parts of the Media it holds, in order, or none when the Library has only one Part of it"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "In bytes"
+          }
+        }
+      },
+      "DownloadPart": {
+        "type": "object",
+        "description": "A Part of a Media that a downloadable video holds.",
+        "required": [
+          "number",
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Such as Prelims, or null when nothing names it"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its place among the Parts of its Media, from 1"
+          }
+        }
+      },
+      "DownloadRequestError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_in_library"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The failures of a request about downloads: a Media's list of them, or a Media File's."
+      },
       "EpisodeCounts": {
         "type": "object",
         "description": "How many of a TV Show's episodes have aired, and how many of those have Media Files.",
@@ -13157,6 +13522,42 @@
               }
             ],
             "description": "The failures of a request to delete a User."
+          },
+          {
+            "type": "object",
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "The failure in English, for developers rather than users"
+              }
+            }
+          }
+        ],
+        "description": "The body of every error response: the error's `code` and details, and a message."
+      },
+      "ErrorBody_DownloadRequestError": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "not_in_library"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "The failures of a request about downloads: a Media's list of them, or a Media File's."
           },
           {
             "type": "object",

@@ -15,7 +15,7 @@ use utoipa::ToSchema;
 
 use super::MediaFileId;
 use crate::{
-    db::{Pool, Transaction},
+    db::{self, Pool, Transaction},
     domain::{
         accounts::preferences::Locale,
         contents::{ContentId, ExternalContentId, Image, MediaId, MediaType},
@@ -176,15 +176,10 @@ pub async fn list(
     locale: Locale,
 ) -> anyhow::Result<MediaFilePage> {
     let words: Vec<&str> = query.search.split_whitespace().collect();
-    let mut transaction = db.begin().await.context("failed to start a transaction")?;
 
     // One snapshot for the counts, the page and its Parts and tracks, which a match by hand or an
     // import could otherwise change in between
-    sqlx::query!("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-        .with_operation("SET", "transaction")
-        .execute(&mut transaction)
-        .await
-        .context("failed to take a snapshot of the Media Files")?;
+    let mut transaction = db::begin_snapshot(db).await?;
     // Plans for the filters and sort at hand: a plan for any of them, which Postgres keeps for a
     // statement it prepared often, can't use the indexes that some of them can
     sqlx::query!("SET LOCAL plan_cache_mode = force_custom_plan")

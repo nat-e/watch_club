@@ -3,11 +3,10 @@
  * a pop-up where the User picks one of several. Each app's `PlayButton` draws both.
  */
 import {mutationOptions, queryOptions, useMutation, useQuery} from '@tanstack/react-query';
-import {listVersionsOptions, type Version} from '@watchclub/api';
+import {listVersionsOptions} from '@watchclub/api';
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {languageLabel} from '../l10n';
-import {definitionName, eachLanguageOnce, formatSize} from '../library/video-details';
+import {type VideoFileDetails, videoFileDetails} from '../library/video-details';
 import {useIsOnTv} from '../playback-sessions/playback-session';
 import {playFailureMessage} from './play-failure';
 
@@ -84,39 +83,8 @@ export function usePlayPress(
   };
 }
 
-/** The details that tell a Version from the others, as the app's language writes them. */
-export interface VersionDetails {
-  /** Its Definition, with HDR, such as "4K HDR" */
-  name: string;
-  /** Such as "English, French", or empty when its file doesn't say */
-  audioLanguages: string;
-  /** Such as "48.2 GB" */
-  size: string;
-  fileName: string;
-}
-
-/** Returns the details of a Version, in `language`, such as `fr-FR`. */
-export function versionDetails(version: Version, language: string): VersionDetails {
-  const definition = definitionName(version.definition);
-  const audioLanguages = eachLanguageOnce(
-    version.audio_languages.map(code => languageLabel(code, language)),
-  );
-  return {
-    // i18next-instrument-ignore: HDR has the same name in every language
-    name: version.is_hdr ? `${definition} HDR` : definition,
-    audioLanguages: capitalized(audioLanguages.map(({name}) => name).join(', '), language),
-    size: formatSize(version.size, language),
-    fileName: version.file_name,
-  };
-}
-
-/** Returns the text with a capital, which French doesn't give its languages. */
-function capitalized(text: string, language: string): string {
-  return text.charAt(0).toLocaleUpperCase(language) + text.slice(1);
-}
-
 /** A Version that the pop-up offers. */
-export interface VersionOption extends VersionDetails {
+export interface VersionOption extends VideoFileDetails {
   mediaFileId: string;
 }
 
@@ -166,7 +134,7 @@ export function useVersionChoice(mediaId: string): VersionChoice {
     status: 'ready',
     options: versions.map(version => ({
       mediaFileId: version.media_file_id,
-      ...versionDetails(version, i18n.language),
+      ...videoFileDetails(version, i18n.language),
     })),
     selectedId: selected.media_file_id,
     select: setPickedId,

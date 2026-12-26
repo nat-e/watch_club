@@ -8,6 +8,16 @@ export * from './generated';
 export * from './generated/@tanstack/react-query.gen';
 export {client};
 
+/**
+ * Returns the URL that opens an API path, such as a stream's, without this client: a whole URL in the
+ * mobile app, whose players, pictures and links need one, and the path itself in the web app, which is
+ * on the API's origin.
+ */
+export function apiUrl(path: string): string {
+  const instanceUrl = client.getConfig().baseUrl;
+  return instanceUrl === undefined ? path : new URL(path, instanceUrl).toString();
+}
+
 /** The body of every error the API sends: a code that says which failure it is, and a message. */
 interface ErrorBody {
   code: string;

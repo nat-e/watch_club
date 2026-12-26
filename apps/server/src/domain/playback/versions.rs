@@ -148,14 +148,7 @@ impl Videos {
         last_played: Option<(MediaFileId, &VideoSummary)>,
     ) -> Vec<&SummarizedVideo> {
         let mut versions = self.versions(media_id, resume_part_number);
-        versions.sort_by_key(|it| {
-            (
-                Reverse(it.summary.definition),
-                Reverse(it.summary.is_hdr),
-                Reverse(it.summary.bit_rate),
-                it.video.id,
-            )
-        });
+        versions.sort_by_key(|it| (Reverse(it.summary.quality_rank()), it.video.id));
 
         let suggested_id = last_played.and_then(|(last_id, last_summary)| {
             let is_a_version = versions.iter().any(|it| it.video.id == last_id);

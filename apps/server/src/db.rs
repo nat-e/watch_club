@@ -1,8 +1,9 @@
 //! The app's Postgres database: the pool of connections to it, which runs the migrations, traces
 //! each query and reports its connections in metrics.
 
+use anyhow::Context;
 use sqlx::{PgExecutor, PgPool, Postgres, postgres::PgPoolOptions};
-use sqlx_otel::{Annotated, AnnotatedMut, PoolBuilder};
+use sqlx_otel::{Annotated, AnnotatedMut, PoolBuilder, QueryAnnotateExt};
 
 /// The pool of connections to the app's database. Each query gets a span, with OpenTelemetry's
 /// database conventions: name it with `.with_operation("SELECT", "users")`, from
@@ -36,6 +37,18 @@ impl<'a> AnnotatedExecutor<'a> for &'a mut Transaction {
     fn with_operation(self, operation: &str, table: &str) -> Self::Annotated {
         Transaction::with_operation(self, operation, table)
     }
+}
+
+/// Starts a read-only `REPEATABLE READ` transaction: all its reads see the database as it was at the
+/// first one, whatever other transactions write meanwhile.
+pub async fn begin_snapshot(db: &Pool) -> anyhow::Result<Transaction> {
+    let mut transaction = db.begin().await.context("failed to start a transaction")?;
+    sqlx::query!("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        .with_operation("SET", "transaction")
+        .execute(&mut transaction)
+        .await
+        .context("failed to take a snapshot of the database")?;
+    Ok(transaction)
 }
 
 /// Connects to the app's database, runs its pending migrations, and reports the pool's connections
