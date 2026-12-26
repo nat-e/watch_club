@@ -113,7 +113,7 @@ impl WatchingNow {
 
         self.publish_change();
         if is_new {
-            tokio::spawn(self.clone().remove_once_silent(user_id));
+            tokio::spawn(self.clone().remove_once_silent(user_id, now + TIME_TO_STAY));
         }
     }
 
@@ -134,10 +134,9 @@ impl WatchingNow {
             .collect()
     }
 
-    /// Waits until the User's Screen has been silent for a minute, then removes them. Each User who
-    /// appears has one such task, until they leave.
-    async fn remove_once_silent(self, user_id: UserId) {
-        let mut leaves_at = Instant::now() + TIME_TO_STAY;
+    /// Waits until the User's Screen has been silent for a minute, then removes them: at `leaves_at`,
+    /// unless it reports again. Each User who appears has one such task, until they leave.
+    async fn remove_once_silent(self, user_id: UserId, mut leaves_at: Instant) {
         loop {
             tokio::select! {
                 () = self.shutdown.cancelled() => return,

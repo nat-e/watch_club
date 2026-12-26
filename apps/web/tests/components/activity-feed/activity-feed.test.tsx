@@ -28,7 +28,7 @@ function sentence(contentList: string, isYours = false): string {
 describe('FeedSentence', () => {
   it("names who watched what, or says that it's the User's own", () => {
     expect(sentence('Example Movie')).toBe('remy watched Example Movie');
-    expect(sentence('Example Movie', true)).toBe('You watched Example Movie');
+    expect(sentence('Example Movie', /* isYours= */ true)).toBe('You watched Example Movie');
   });
 
   it('shows a title with `<` or `&` as it is', () => {

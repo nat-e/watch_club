@@ -109,14 +109,14 @@ describe('activityFeedQuery', () => {
     // It moved up between both pages
     const secondAgain: FeedEntry = {...second, contents: [finished('Example Movie')]};
     // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
-    const pages: Record<string, FeedPage> = {
-      '': {entries: [first, second], next_after: 'cursor'},
-      cursor: {entries: [secondAgain, third], next_after: null},
-    };
+    const pages = new Map<string, FeedPage>([
+      ['', {entries: [first, second], next_after: 'cursor'}],
+      ['cursor', {entries: [secondAgain, third], next_after: null}],
+    ]);
     // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
     vi.stubGlobal('fetch', (request: Request) => {
       const after = new URL(request.url).searchParams.get('after') ?? '';
-      return Promise.resolve(Response.json(pages[after]));
+      return Promise.resolve(Response.json(pages.get(after)));
     });
     const observer = new InfiniteQueryObserver(createQueryClient(), activityFeedQuery);
     const unsubscribe = observer.subscribe(() => undefined);

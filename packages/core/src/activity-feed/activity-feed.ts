@@ -7,14 +7,14 @@ import type {TFunction} from 'i18next';
 import {useTranslation} from 'react-i18next';
 import {useCurrentUser} from '../accounts/current-user';
 import {episodesCode} from '../contents/episode-code';
-import {nameList} from '../conversations/words';
-import {formatTimeAgo} from '../l10n';
+import {formatList, formatTimeAgo} from '../l10n';
 
 /** The most Contents an entry names */
 const MAX_NAMED_CONTENTS = 4;
 
-/** The cursor that stands for the top of the feed, where the first page starts */
-const TOP: string = '';
+/** The cursor the first page of the feed starts after: none */
+// biome-ignore lint/nursery/noUnsafeTypeAssertion: widens null, as TypeScript narrows an annotated constant to it
+const FIRST_PAGE_AFTER = null as string | null;
 
 /**
  * The query of the Activity Feed, the latest entry first, loaded 8 at a time. The changes stream
@@ -26,30 +26,30 @@ export const activityFeedQuery = infiniteQueryOptions({
   // once this module loaded
   queryFn: async ({pageParam, signal}) => {
     const {data} = await api.listActivityFeed({
-      query: {after: pageParam === TOP ? undefined : pageParam},
+      query: {after: pageParam ?? undefined},
       signal,
       throwOnError: true,
     });
     return data;
   },
-  initialPageParam: TOP,
+  initialPageParam: FIRST_PAGE_AFTER,
   getNextPageParam: lastPage => lastPage.next_after,
   select: data => uniqueEntries(data.pages.flatMap(page => page.entries)),
 });
 
-/** What a User finished in one go, as a line of the Activity Feed shows it. */
+/** A line of the Activity Feed: the Contents a User finished in one go. */
 export interface FeedEntryRow {
   id: string;
   user: api.UserSummary;
   /** Whether it's the User's own, which reads "You watched" */
   isYours: boolean;
-  /** Such as "Example Movie, Night Shift S01E02, Corner Booth, and 2 more" */
+  /** The names of the Contents, such as "Example Movie, Night Shift S01E02, Corner Booth, and 2 more" */
   contentList: string;
   /** The Contents it names, whose posters show: 4 at most */
   contents: api.FeedContent[];
   /** The number of Contents left out, 0 when they all show */
   moreCount: number;
-  /** When they finished the last of it, such as "2 hours ago" */
+  /** The time since they finished the last of it, such as "2 hours ago" */
   time: string;
 }
 
@@ -57,6 +57,8 @@ export interface FeedEntryRow {
 export interface ActivityFeed {
   /** The progress of loading the first page */
   status: 'loading' | 'failed' | 'done';
+  /** Whether Home shows it: once it has entries, or when it failed to load */
+  isVisible: boolean;
   /** The entries of the pages loaded so far, the latest first */
   entries: FeedEntryRow[];
   /** Whether more pages are left to load */
@@ -84,11 +86,14 @@ export function useActivityFeed(): ActivityFeed {
     await feed.fetchNextPage({cancelRefetch: false});
   }
 
+  const status = feed.data ? 'done' : feed.isError ? 'failed' : 'loading';
+  const entries = (feed.data ?? []).map(entry =>
+    feedEntryRow(entry, userId, {t, language: i18n.language}),
+  );
   return {
-    status: feed.data ? 'done' : feed.isError ? 'failed' : 'loading',
-    entries: (feed.data ?? []).map(entry =>
-      feedEntryRow(entry, userId, {t, language: i18n.language}),
-    ),
+    status,
+    isVisible: status === 'failed' || entries.length > 0,
+    entries,
     hasMore: feed.hasNextPage,
     isLoadingMore: feed.isFetchingNextPage,
     loadMoreFailed: feed.isFetchNextPageError,
@@ -123,7 +128,7 @@ export function feedEntryRow(
     id: entry.id,
     user: entry.user,
     isYours: entry.user.id === userId,
-    contentList: nameList(names, t),
+    contentList: formatList(names, t),
     contents,
     moreCount,
     time: formatTimeAgo(entry.latest_at, language, now),

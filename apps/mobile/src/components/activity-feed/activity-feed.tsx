@@ -9,16 +9,20 @@ import {Host} from '@/components/host';
 import {Message} from '@/components/message';
 import {useAnnouncement} from '@/components/text';
 
-/** How wide an entry's posters are, in points: they all fit on the narrowest phones */
+/** The width of an entry's posters, in points: they all fit on the narrowest phones */
 const POSTER_WIDTH = 48;
 
 /**
  * The Activity Feed on Home, as on the web app: a line for each thing the Users did, the latest
  * first, then Show more. It doesn't load more as the User scrolls, so that they can reach the end of
- * Home.
+ * Home. Nothing while the feed has nothing to show.
  */
 export function ActivityFeedSection({feed}: {feed: ActivityFeed}) {
   const {t} = useTranslation('core');
+  if (!feed.isVisible) {
+    return null;
+  }
+
   return (
     <View className="gap-4">
       <Text accessibilityRole="header" className="px-4 font-heading text-xl text-foreground">
@@ -87,8 +91,8 @@ function FeedEntry({entry}: {entry: FeedEntryRow}) {
 }
 
 /**
- * "remy watched Example Movie and Night Shift S01E02", or "You watched …" for the User's own. Inside
- * a `Text`.
+ * The sentence of an entry, inside a `Text`: "remy watched Example Movie and Night Shift S01E02", or
+ * "You watched …" for the User's own.
  */
 function FeedSentence({entry}: {entry: FeedEntryRow}) {
   const {t} = useTranslation('core');

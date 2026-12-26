@@ -19,8 +19,8 @@ import * as api from '@watchclub/api';
 import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useCurrentUser} from '../accounts/current-user';
+import {useFormatList} from '../l10n';
 import {layOutThread, type Thread} from './thread';
-import {useNameList} from './words';
 
 /** The most characters a Message's text has, without the spaces around it */
 export const MESSAGE_MAX_LENGTH = 2_000;
@@ -235,7 +235,7 @@ export function useRecommendFormOptions(
   onRecommended: (confirmation: string) => void,
 ) {
   const {t} = useTranslation('core');
-  const nameList = useNameList();
+  const formatList = useFormatList();
   const {data: recipients = []} = useQuery(recipientsQuery);
   const recommend = useMutation(recommendationMutation);
   const defaultValues: RecommendFormValues = {recipientIds: [], text: ''};
@@ -281,7 +281,7 @@ export function useRecommendFormOptions(
       const names = recipients
         .filter(recipient => value.recipientIds.includes(recipient.id))
         .map(recipient => recipient.username);
-      onRecommended(t($ => $.core.recommend.recommended, {names: nameList(names)}));
+      onRecommended(t($ => $.core.recommend.recommended, {names: formatList(names)}));
       return null;
     },
   });

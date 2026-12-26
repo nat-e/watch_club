@@ -325,7 +325,7 @@ A **User** whose **Screen** saved a position in the last minute, with what it pl
 - **Play** makes the **Player** the **Screen** of the **User**'s **Playback Session**. It stays the same **Screen** when it moves to another **Media File**. While a **TV** is the **Screen**, **Play** plays on the **TV** instead, and changes nothing when the **TV** already plays that **Media File**
 - A **Player** that is no longer the **Screen** stops, and tells the **User** that they're watching somewhere else. It never takes the **Playback Session** back by itself: the **User** has to **Play** again
 - Only the **Screen** saves the **User**'s **Watch Progress**
-- A **User** is **Watching Now** from the first position their **Screen** saves until one minute after the last. A paused **TV** saves none
+- A **User** is **Watching Now** from the first position their **Screen** saves until one minute after the last. A paused **TV** doesn't count
 - A **User** can **Cast** from the **Player** in Chrome, and in the mobile app on a phone. Until the **TV** takes over, within 30 seconds, the **Player** stays the **Screen**
 - A **Cast** keeps the position of the **Player** and, from Chrome, its audio, its subtitles and its **Quality**. From the mobile app, it starts with the **Preferred Audio Track** and the **Preferred Text Track**, in Auto
 - The **TV** plays on its own: the device that cast can close WatchClub. Signing out on that device stops the **TV**

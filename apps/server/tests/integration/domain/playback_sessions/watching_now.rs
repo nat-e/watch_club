@@ -61,7 +61,7 @@ async fn names_seen_by(context: &AppContext, user: &CurrentUser) -> Vec<String> 
 /// database's timeouts would otherwise run out at once.
 async fn skip(duration: Duration) {
     time::pause();
-    time::advance(duration).await;
+    time::sleep(duration).await;
     task::yield_now().await;
     time::resume();
 }

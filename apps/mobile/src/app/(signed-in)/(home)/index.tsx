@@ -31,8 +31,8 @@ export default function Home() {
     >
       <ContinueWatchingContent continueWatching={continueWatching} />
       <ForYouSection />
-      {watchingNow.length > 0 && <WatchingNowSection rows={watchingNow} />}
-      {(feed.status === 'failed' || feed.entries.length > 0) && <ActivityFeedSection feed={feed} />}
+      <WatchingNowSection rows={watchingNow} />
+      <ActivityFeedSection feed={feed} />
     </ScrollView>
   );
 }

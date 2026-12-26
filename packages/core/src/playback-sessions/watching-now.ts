@@ -23,7 +23,7 @@ export const watchingNowQuery = queryOptions({
 export interface WatchingNowRow {
   user: api.UserSummary;
   content: api.WatchingNowContent;
-  /** Such as "remy" or "remy · S01E02" */
+  /** The User's name, and the Episode they watch if any, such as "remy" or "remy · S01E02" */
   details: string;
 }
 

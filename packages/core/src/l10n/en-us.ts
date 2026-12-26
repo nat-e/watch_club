@@ -137,8 +137,6 @@ export default {
     deletedUser: 'Deleted user',
     message: 'Message',
     messagePlaceholder: 'Message…',
-    nameListOfMore: '{{first}}, and {{last}}',
-    nameListOfTwo: '{{first}} and {{last}}',
     'new': 'New',
     notFound: "We couldn't find this conversation.",
     previewOfAuthor: '{{name}}: {{text}}',
@@ -232,6 +230,10 @@ export default {
     title: 'Inbox',
     unreadCount_one: '{{count}} unread conversation',
     unreadCount_other: '{{count}} unread conversations',
+  },
+  lists: {
+    threeOrMore: '{{first}}, and {{last}}',
+    two: '{{first}} and {{last}}',
   },
   myRequests: {
     browse: 'Browse',

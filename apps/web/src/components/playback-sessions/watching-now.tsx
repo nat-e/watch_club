@@ -8,11 +8,15 @@ import {Poster} from '@/components/contents/poster';
 
 /**
  * The other Users Watching Now on Home, as in the Phoenix app: a row each, which opens what they
- * watch.
+ * watch. Nothing when there are none.
  */
 export function WatchingNowSection({rows}: {rows: readonly WatchingNowRow[]}) {
   const {t} = useTranslation('core');
   const headingId = useId();
+  if (rows.length === 0) {
+    return null;
+  }
+
   return (
     <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-2">
       <h2 id={headingId} className="font-heading text-xl font-semibold">

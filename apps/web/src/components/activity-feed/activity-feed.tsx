@@ -11,11 +11,15 @@ import {Button} from '@/components/ui/button';
 /**
  * The Activity Feed on Home, as in the Phoenix app: a line for each thing the Users did, the latest
  * first, then Show more. It doesn't load more as the User scrolls, so that they can reach the end of
- * Home.
+ * Home. Nothing while the feed has nothing to show.
  */
 export function ActivityFeedSection({feed}: {feed: ActivityFeed}) {
   const {t} = useTranslation('core');
   const headingId = useId();
+  if (!feed.isVisible) {
+    return null;
+  }
+
   return (
     <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-4">
       <h2 id={headingId} className="font-heading text-xl font-semibold">
@@ -73,7 +77,10 @@ function FeedEntry({entry}: {entry: FeedEntryRow}) {
   );
 }
 
-/** "remy watched Example Movie and Night Shift S01E02", or "You watched …" for the User's own. */
+/**
+ * The sentence of an entry: "remy watched Example Movie and Night Shift S01E02", or "You watched …"
+ * for the User's own.
+ */
 export function FeedSentence({entry}: {entry: FeedEntryRow}) {
   const {t} = useTranslation('core');
   const emphasis = <span className="font-semibold text-foreground" />;

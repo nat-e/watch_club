@@ -5,9 +5,16 @@ import {UserAvatar} from '@/components/accounts/user-avatar';
 import {openContentScreen} from '@/components/contents/content-screen';
 import {Poster} from '@/components/contents/poster';
 
-/** The other Users Watching Now on Home, as on the web app: a row each, which opens what they watch. */
+/**
+ * The other Users Watching Now on Home, as on the web app: a row each, which opens what they watch.
+ * Nothing when there are none.
+ */
 export function WatchingNowSection({rows}: {rows: readonly WatchingNowRow[]}) {
   const {t} = useTranslation('core');
+  if (rows.length === 0) {
+    return null;
+  }
+
   return (
     <View className="gap-1">
       <Text accessibilityRole="header" className="px-4 font-heading text-xl text-foreground">

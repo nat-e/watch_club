@@ -1,6 +1,6 @@
 # Activity Feed
 
-The Activity Feed shows every User what the others finished playing lately. It saves an event for each Media a User finishes, grouped by evening into entries, so that a binge makes one line. It doesn't know about playback: [Watch Progress](watch-progress.md) tells it when a User finishes a Media. The [glossary](../glossary.md#activity-feed) has its terms and rules.
+The Activity Feed shows every User what the Users finished playing lately. It saves an event for each Media a User finishes, grouped by evening into entries, so that a binge makes one line. It doesn't know about playback: [Watch Progress](watch-progress.md) tells it when a User finishes a Media. The [glossary](../glossary.md#activity-feed) has its terms and rules.
 
 ## Add what a User finished
 

@@ -10,7 +10,7 @@ use std::{
 };
 
 use anyhow::Context;
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use base64::{Engine, display::Base64Display, engine::general_purpose::URL_SAFE_NO_PAD};
 use jiff::Timestamp;
 use jiff_sqlx::ToSqlx as _;
 use serde::{Deserialize, Serialize};
@@ -99,7 +99,7 @@ pub struct ParseFeedCursorError;
 impl Display for FeedCursor {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         let place = format!("{}/{}", self.latest_at, self.entry_id.0);
-        formatter.write_str(&URL_SAFE_NO_PAD.encode(place))
+        Base64Display::new(place.as_bytes(), &URL_SAFE_NO_PAD).fmt(formatter)
     }
 }
 
@@ -164,15 +164,10 @@ pub async fn list(
         FROM page p
         JOIN users u ON u.id = p.user_id
         CROSS JOIN LATERAL (
-            SELECT count(*) AS content_count,
-                json_agg(json_build_object(
-                    'id', c.id, 'content_type', c.content_type,
-                    'main_external_id', c.main_external_id, 'title', l.title, 'poster', l.poster,
-                    'media', by_content.media
-                ) ORDER BY by_content.place) FILTER (WHERE by_content.place <= $4) AS contents
-            FROM (
+            WITH by_content AS (
                 SELECT m.content_id,
                     row_number() OVER (ORDER BY max(v.inserted_at) DESC, m.content_id DESC) AS place,
+                    count(*) OVER () AS content_count,
                     json_agg(json_build_object(
                         'group_number', m.group_number, 'number_in_group', m.number_in_group
                     ) ORDER BY o.watching_order) AS media
@@ -181,9 +176,17 @@ pub async fn list(
                 JOIN media_in_watching_order o ON o.media_id = m.id
                 WHERE v.feed_entry_id = p.id
                 GROUP BY m.content_id
-            ) by_content
+            )
+            SELECT max(by_content.content_count) AS content_count,
+                json_agg(json_build_object(
+                    'id', c.id, 'content_type', c.content_type,
+                    'main_external_id', c.main_external_id, 'title', l.title, 'poster', l.poster,
+                    'media', by_content.media
+                ) ORDER BY by_content.place) AS contents
+            FROM by_content
             JOIN contents c ON c.id = by_content.content_id
             JOIN content_localizations l ON l.content_id = c.id AND l.locale = $5
+            WHERE by_content.place <= $4
         ) finished
         ORDER BY p.latest_at DESC, p.id DESC
         "#,
@@ -273,7 +276,7 @@ pub async fn add_finished_media(
         -- A new entry is already at this time
         moved_up AS (
             UPDATE feed_entries
-            SET latest_at = now()
+            SET latest_at = greatest(latest_at, now())
             WHERE id IN (SELECT feed_entry_id FROM added)
         )
         SELECT EXISTS (SELECT FROM added) AS "has_added!"

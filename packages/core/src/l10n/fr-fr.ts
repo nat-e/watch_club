@@ -139,8 +139,6 @@ export default {
     deletedUser: 'Utilisateur supprimé',
     message: 'Message',
     messagePlaceholder: 'Message…',
-    nameListOfMore: '{{first}} et {{last}}',
-    nameListOfTwo: '{{first}} et {{last}}',
     'new': 'Nouveau',
     notFound: "On n'a pas trouvé cette conversation.",
     previewOfAuthor: '{{name}} : {{text}}',
@@ -238,6 +236,10 @@ export default {
     unreadCount_one: '{{count}} conversation non lue',
     unreadCount_many: '{{count}} conversations non lues',
     unreadCount_other: '{{count}} conversations non lues',
+  },
+  lists: {
+    threeOrMore: '{{first}} et {{last}}',
+    two: '{{first}} et {{last}}',
   },
   myRequests: {
     browse: 'Parcourir',

@@ -103,7 +103,7 @@ sequenceDiagram
 
 ## Watching Now
 
-Home shows each User what the others are playing. The table can't say it: a Player's row has no Media File, and stays after the Player closes. So the server remembers the last position each Screen saved, in memory, and a restart only empties the list until the next ones, within about 10 seconds. A User leaves one minute after their last position: closing the Player, a crash and a lost network all look the same. The apps only read the list again when it changes.
+Home shows each User what the others are playing. The table can't say it: a Player's row has no Media File, and stays after the Player closes. So the server remembers what each Screen last saved a position in, and when, in memory, and a restart only empties the list until the next ones, within about 10 seconds. A User leaves one minute after their last position: closing the Player, a crash and a lost network all look the same. The apps only read the list again when it changes.
 
 ```mermaid
 sequenceDiagram
