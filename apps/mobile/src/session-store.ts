@@ -75,6 +75,9 @@ export class SessionStore {
     // token, and the User and the Instance before the listeners, so the app doesn't wait for the
     // API. Tried once, as the app says at once when it can't reach the Instance
     configureClient(instanceUrl, data.token);
+    // Without the answers and requests the last session left, which may be another Instance's: a
+    // refused token leaves some, and so does a request sent as the session ended
+    await forgetCurrentUser(this.queryClient);
     await setCurrentUser(this.queryClient, data.user);
     await this.queryClient.prefetchQuery({...getInstanceOptions(), retry: false});
     this.update(instanceUrl, data.token);
