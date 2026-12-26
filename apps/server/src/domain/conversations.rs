@@ -487,12 +487,17 @@ pub async fn latest_received_recommendations(
 
 /// Returns the other Users who recommended each of the Contents to the User, each once, the latest
 /// recommendation first. Deleted Users, and Contents nobody recommended to them, are left out.
-#[tracing::instrument(skip_all)]
+#[tracing::instrument(skip_all, fields(content.count = content_ids.len()))]
 pub async fn recommenders_by_content(
     db: &Pool,
     user_id: UserId,
     content_ids: &[ContentId],
 ) -> anyhow::Result<HashMap<ContentId, Vec<UserSummary>>> {
+    // A page of the Library can be empty
+    if content_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+
     // Only the Conversations the User is in, whose first Message is the recommendation. A deleted
     // User's has no author, which leaves it out
     let rows = sqlx::query!(
