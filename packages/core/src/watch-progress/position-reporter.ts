@@ -15,7 +15,10 @@ const MIN_MOVE_SECONDS = 1;
 export interface PositionReporter {
   /** Returns the video's last position, in seconds, or the one it starts at until it plays */
   position: () => number;
-  /** Takes the video's position, in seconds, and saves it every 10 seconds of video */
+  /**
+   * Takes the video's position, in seconds, and saves it every 10 seconds of video, and as its Credits
+   * start, which makes the Media Watched
+   */
   handleTimeUpdate: (seconds: number) => void;
   /** Saves the position unless it barely moved, and resolves once it reached the API, or failed */
   savePosition: () => Promise<void>;
@@ -28,6 +31,8 @@ interface ReportedVideo {
   mediaFileId: string;
   /** The second it starts at */
   startAt: number;
+  /** The second its Credits start at, or undefined when WatchClub didn't find them */
+  creditsStart?: number;
 }
 
 /**
@@ -35,7 +40,7 @@ interface ReportedVideo {
  * refuses a report because the User plays in another Player.
  */
 export function createPositionReporter(
-  {screenId, mediaFileId, startAt}: ReportedVideo,
+  {screenId, mediaFileId, startAt, creditsStart = Infinity}: ReportedVideo,
   onPlayingElsewhere: () => void,
 ): PositionReporter {
   let position = startAt;
@@ -44,6 +49,16 @@ export function createPositionReporter(
 
   function hasMovedBy(seconds: number): boolean {
     return Math.abs(position - reportedPosition) >= seconds;
+  }
+
+  /** Returns whether the video reached its Credits since the last report. */
+  function hasReachedCredits(): boolean {
+    return reportedPosition < creditsStart && position >= creditsStart;
+  }
+
+  /** Returns whether the last report is too far from the position to resume or finish the Media with. */
+  function isWorthReporting(): boolean {
+    return hasReachedCredits() || hasMovedBy(MIN_MOVE_SECONDS);
   }
 
   /**
@@ -71,12 +86,12 @@ export function createPositionReporter(
         onPlayingElsewhere();
         break;
       }
-    } while (hasMovedBy(MIN_MOVE_SECONDS));
+    } while (isWorthReporting());
     sending = null;
   }
 
   function savePosition(): Promise<void> {
-    if (sending === null && hasMovedBy(MIN_MOVE_SECONDS)) {
+    if (sending === null && isWorthReporting()) {
       sending = sendLatestPosition();
     }
     return sending ?? Promise.resolve();
@@ -89,7 +104,7 @@ export function createPositionReporter(
       if (seconds > 0) {
         position = seconds;
       }
-      if (hasMovedBy(REPORT_EVERY_SECONDS)) {
+      if (hasReachedCredits() || hasMovedBy(REPORT_EVERY_SECONDS)) {
         void savePosition();
       }
     },

@@ -18,8 +18,8 @@ use watch_club::{
         contents::{ContentId, ContentType, MediaId, MediaType},
         library::media_files::{self, MediaFileId},
         playback::{
-            self, GetPlaybackError, LastPlaying, NeighboringFile, Playback, PlayingTracks,
-            RecordPositionError, StartFrom,
+            self, GetPlaybackError, LastPlaying, MarkerKind, NeighboringFile, Playback,
+            PlayingTracks, RecordPositionError, StartFrom,
         },
         playback_sessions,
         sources::SourceId,
@@ -374,6 +374,148 @@ async fn suggests_the_best_version_once_the_last_file_played_is_deleted(db: PgPo
 
     assert_eq!(suggested_first, [in_720p, in_4k, in_sd]);
     assert_eq!(versions(&db, &ada, media_id).await, [in_4k, in_sd]);
+}
+
+/// Returns the User's progress in a Media of the Content they started.
+async fn progress_in(
+    db: &Pool,
+    user: &CurrentUser,
+    content_id: ContentId,
+    media_id: MediaId,
+) -> MediaWatchProgress {
+    watch_progress::progress_by_media(db, user.id, content_id)
+        .await
+        .unwrap()[&media_id]
+}
+
+const WATCHED: MediaWatchProgress = MediaWatchProgress {
+    is_watched: true,
+    percent: None,
+};
+
+const fn stopped_at(percent: u8) -> MediaWatchProgress {
+    MediaWatchProgress {
+        is_watched: false,
+        percent: Some(percent),
+    }
+}
+
+#[database_test]
+async fn is_watched_from_the_start_of_its_credits(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let context = support::app_context(&db).await;
+    let ada = support::create_user(&db, "ada").await;
+    let (tv_show, episodes) = create_tv_show(&db, 1).await;
+    let media_file_id = add_video(&db, MediaType::TvShowEpisode, &episodes).await;
+    // At 80% of its 2 hours
+    let (just_before, credits_start) = (Duration::from_millis(5_759_999), minutes(96));
+    let markers = [
+        (MarkerKind::Intro, 0.0, 60.0),
+        (MarkerKind::Credits, 5760.0, 7200.0),
+    ];
+    support::create_markers(&db, media_file_id, &markers).await;
+    let progress_at = async |position| {
+        play(&context, &ada, media_file_id, position).await;
+        progress_in(&db, &ada, tv_show, episodes[0]).await
+    };
+
+    assert_eq!(progress_at(just_before).await, stopped_at(79));
+    assert_eq!(progress_at(credits_start).await, WATCHED);
+    assert_eq!(progress_at(minutes(100)).await, WATCHED);
+}
+
+#[database_test]
+async fn is_watched_from_90_percent_without_credits_or_before_them(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let context = support::app_context(&db).await;
+    let ada = support::create_user(&db, "ada").await;
+    let (tv_show, episodes) = create_tv_show(&db, 2).await;
+    let without_credits = add_video(&db, MediaType::TvShowEpisode, &episodes[..1]).await;
+    let with_late_credits = add_video(&db, MediaType::TvShowEpisode, &episodes[1..]).await;
+    // At 95% of its 2 hours
+    support::create_markers(
+        &db,
+        with_late_credits,
+        &[(MarkerKind::Credits, 6840.0, 7200.0)],
+    )
+    .await;
+
+    for (media_file_id, episode) in [
+        (without_credits, episodes[0]),
+        (with_late_credits, episodes[1]),
+    ] {
+        play(&context, &ada, media_file_id, minutes(107)).await;
+        let before = progress_in(&db, &ada, tv_show, episode).await;
+        play(&context, &ada, media_file_id, minutes(108)).await;
+        let from_90_percent = progress_in(&db, &ada, tv_show, episode).await;
+
+        assert_eq!(before, stopped_at(89));
+        assert_eq!(from_90_percent, WATCHED);
+    }
+}
+
+#[database_test]
+async fn only_counts_the_credits_of_the_last_file_of_a_media(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let context = support::app_context(&db).await;
+    let ada = support::create_user(&db, "ada").await;
+    let (movie, media_id, media_files) =
+        create_in_library(&db, ContentType::Movie, MediaType::Movie, 2).await;
+    for &media_file_id in &media_files {
+        support::create_markers(&db, media_file_id, &[(MarkerKind::Credits, 5400.0, 7200.0)]).await;
+    }
+    let progress_at = async |media_file_id, position| {
+        play(&context, &ada, media_file_id, position).await;
+        progress_in(&db, &ada, movie, media_id).await
+    };
+
+    assert_eq!(
+        progress_at(media_files[0], minutes(96)).await,
+        stopped_at(40)
+    );
+    // Its end is the beginning of the second
+    assert_eq!(
+        progress_at(media_files[0], minutes(120)).await,
+        stopped_at(50)
+    );
+    assert_eq!(progress_at(media_files[1], minutes(90)).await, WATCHED);
+}
+
+#[database_test]
+async fn makes_both_episodes_of_a_file_watched_from_its_credits(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let context = support::app_context(&db).await;
+    let ada = support::create_user(&db, "ada").await;
+    let (tv_show, episodes) = create_tv_show(&db, 2).await;
+    let media_file_id = add_video(&db, MediaType::TvShowEpisode, &episodes).await;
+    support::create_markers(&db, media_file_id, &[(MarkerKind::Credits, 5760.0, 7200.0)]).await;
+
+    play(&context, &ada, media_file_id, minutes(96)).await;
+
+    for episode in episodes {
+        assert_eq!(progress_in(&db, &ada, tv_show, episode).await, WATCHED);
+    }
+}
+
+#[database_test]
+async fn ignores_the_credits_of_a_file_that_changed_since_its_search(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let context = support::app_context(&db).await;
+    let ada = support::create_user(&db, "ada").await;
+    let (movie, media_id, media_file_id) = create_movie(&db).await;
+    support::create_markers(&db, media_file_id, &[(MarkerKind::Credits, 5760.0, 7200.0)]).await;
+    sqlx::query!(
+        "UPDATE media_files SET size = size + 1 WHERE id = $1",
+        media_file_id as MediaFileId,
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    play(&context, &ada, media_file_id, minutes(96)).await;
+
+    let progress = progress_in(&db, &ada, movie, media_id).await;
+    assert_eq!(progress, stopped_at(80));
 }
 
 #[database_test]

@@ -104,8 +104,8 @@ async fn play(
 }
 
 /// Saves how far the signed-in User is in the Media File this Player plays, which counts for each
-/// Media it holds. From 90% of a Media, it's watched, and its position clears. Only the Screen of
-/// their Playback Session saves it: a Player they left for another one can't.
+/// Media it holds. From 90% of a Media, or from its Credits, it's watched, and its position clears.
+/// Only the Screen of their Playback Session saves it: a Player they left for another one can't.
 #[utoipa::path(
     put,
     path = "/me/playback-session/position",

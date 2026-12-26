@@ -6,6 +6,7 @@ use watch_club::{
     domain::{
         contents::{ContentType, MediaType},
         library::media_files::MediaFileId,
+        playback::MarkerKind,
     },
 };
 use watch_club_test_macros::database_test;
@@ -83,24 +84,12 @@ async fn answers_with_the_markers_by_start(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
     let (first, second_and_third) = create_tv_show(&db).await;
-    sqlx::query!(
-        r#"
-        WITH search AS (
-            INSERT INTO marker_searches (media_file_id, size, modified_at, has_fingerprints)
-            SELECT id, size, modified_at, true FROM media_files WHERE id = $1
-            RETURNING media_file_id
-        )
-        INSERT INTO markers (media_file_id, kind, source, start_seconds, end_seconds)
-        SELECT media_file_id, kind::marker_kind, 'chapter', start_seconds, end_seconds
-        FROM search, (VALUES
-            ('credits', 7000, 7200), ('intro', 60.5, 120), ('recap', 0, 60.5)
-        ) AS found (kind, start_seconds, end_seconds)
-        "#,
-        first as MediaFileId,
-    )
-    .execute(&db)
-    .await
-    .unwrap();
+    let markers = [
+        (MarkerKind::Credits, 7000.0, 7200.0),
+        (MarkerKind::Intro, 60.5, 120.0),
+        (MarkerKind::Recap, 0.0, 60.5),
+    ];
+    support::create_markers(&db, first, &markers).await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 

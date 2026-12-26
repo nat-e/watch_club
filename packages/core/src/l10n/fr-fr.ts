@@ -294,6 +294,7 @@ export default {
     backSeconds: 'Reculer de {{seconds}} secondes',
     chooseVersion: 'Choisis une version',
     forwardSeconds: 'Avancer de {{seconds}} secondes',
+    nextStarting: '{{name}} commence dans quelques secondes',
     notFound: "On n'a pas trouvé cette vidéo.",
     original: 'Original',
     originalWithHeight: 'Original ({{height}}p)',

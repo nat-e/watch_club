@@ -31,10 +31,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** Returns the reporter of a video that starts at this second. */
-function reporterFrom(startAt: number): PositionReporter {
+/** Returns the reporter of a video that starts at this second, and its Credits at the other. */
+function reporterFrom(startAt: number, creditsStart?: number): PositionReporter {
   return createPositionReporter(
-    {screenId: 'screen', mediaFileId: 'file', startAt},
+    {screenId: 'screen', mediaFileId: 'file', startAt, creditsStart},
     handlePlayingElsewhere,
   );
 }
@@ -74,6 +74,42 @@ describe('createPositionReporter', () => {
     await reporter.savePosition();
 
     expect(received).toEqual([4]);
+  });
+
+  it('saves the start of the Credits at once, however little the video moved', async () => {
+    const reporter = reporterFrom(0, 220);
+
+    reporter.handleTimeUpdate(219.5);
+    await reporter.savePosition();
+    reporter.handleTimeUpdate(219.9);
+    await reporter.savePosition();
+    expect(received).toEqual([219.5]);
+    reporter.handleTimeUpdate(220.1);
+    await vi.waitUntil(() => received.length === 2);
+    reporter.handleTimeUpdate(220.4);
+    await reporter.savePosition();
+
+    expect(received).toEqual([219.5, 220.1]);
+  });
+
+  it('saves the start of the Credits after the report on its way', async () => {
+    let answerFirst: (response: Response) => void = () => undefined;
+    answer = () =>
+      new Promise(resolve => {
+        answerFirst = resolve;
+      });
+    const reporter = reporterFrom(0, 220);
+
+    reporter.handleTimeUpdate(219.5);
+    await vi.waitUntil(() => received.length === 1);
+    reporter.handleTimeUpdate(220.1);
+    // As the Player does once it moved on
+    const saved = reporter.savePosition();
+    answer = async () => new Response(null, {status: 204});
+    answerFirst(new Response(null, {status: 204}));
+    await saved;
+
+    expect(received).toEqual([219.5, 220.1]);
   });
 
   it('sends one report at a time, then only the latest position', async () => {

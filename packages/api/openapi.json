@@ -5158,7 +5158,7 @@
     },
     "/api/me/playback-session/position": {
       "put": {
-        "summary": "Saves how far the signed-in User is in the Media File this Player plays, which counts for each\nMedia it holds. From 90% of a Media, it's watched, and its position clears. Only the Screen of\ntheir Playback Session saves it: a Player they left for another one can't.",
+        "summary": "Saves how far the signed-in User is in the Media File this Player plays, which counts for each\nMedia it holds. From 90% of a Media, or from its Credits, it's watched, and its position clears.\nOnly the Screen of their Playback Session saves it: a Player they left for another one can't.",
         "operationId": "record_position",
         "requestBody": {
           "content": {

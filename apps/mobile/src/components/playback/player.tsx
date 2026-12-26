@@ -1,4 +1,5 @@
 import {Button} from '@expo/ui';
+import {useAutomaticNext} from '@watchclub/core/playback/next-countdown';
 import {
   type PlaybackMove,
   type ReadyStream,
@@ -130,6 +131,15 @@ function Stream({
     savePosition,
     handleError,
   } = useStreamPlayback(stream);
+  // Here rather than in the prompt, so that Cancel survives a reload and a cast that fails
+  const automaticNext = useAutomaticNext({
+    next,
+    handleMediaFileEnded: onEnded,
+    handleTimeUpdate,
+    savePosition,
+  });
+  // Whether the video stays on its last picture, as the User canceled what comes next
+  const [hasEnded, setHasEnded] = useState(false);
   // The position the controls show, every second
   const [positionSeconds, setPositionSeconds] = useState(startAt);
 
@@ -212,7 +222,13 @@ function Stream({
     };
   }, [savePosition]);
 
-  useEventListener(player, 'playToEnd', onEnded);
+  useEventListener(player, 'playToEnd', () => {
+    if (automaticNext.handleEnded()) {
+      // Android's player still wants to play, and would after a jump back
+      player.pause();
+      setHasEnded(true);
+    }
+  });
 
   // A reload plays the stream again from where it stopped, which an error gets one of
   useEffect(() => {
@@ -227,7 +243,7 @@ function Stream({
   const casting = useCasting(
     NATIVE_CAST_SENDER,
     stream,
-    castingPlayer(player, position),
+    castingPlayer(player, position, hasEnded),
     message => {
       toast.error(message);
     },
@@ -275,7 +291,13 @@ function Stream({
             previous={previous}
             next={next}
             positionSeconds={positionSeconds}
+            hasEnded={hasEnded}
+            automaticNext={automaticNext}
             onSeek={seconds => {
+              // Forward stops at the end, where the video still has nothing left to play
+              if (seconds < player.duration) {
+                setHasEnded(false);
+              }
               movingTo.current = seconds;
               player.currentTime = seconds;
               // At once, as the video only says so once it plays from there
@@ -308,12 +330,16 @@ function CastConnecting({label, onCancel}: {label: string; onCancel: () => void}
 }
 
 /** Returns the video for casting to control it, and to read what it shows. */
-function castingPlayer(player: VideoPlayer, position: () => number): CastingPlayer {
+function castingPlayer(
+  player: VideoPlayer,
+  position: () => number,
+  hasEnded: boolean,
+): CastingPlayer {
   return {
     snapshot: () => ({
       positionSeconds: position(),
       // While the video loads, it isn't playing, even when the User didn't pause it
-      isPaused: player.status === 'readyToPlay' && !player.playing,
+      isPaused: hasEnded || (player.status === 'readyToPlay' && !player.playing),
       // expo-video names the tracks that play, but the API wants their IDs. It always plays in Auto
       tracks: null,
       quality: null,
