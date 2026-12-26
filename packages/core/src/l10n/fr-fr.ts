@@ -505,9 +505,11 @@ export default {
   search: {
     failed: "La recherche n'a pas fonctionné.",
     hint_books: 'Cherche parmi tous les livres.',
+    hint_inLibrary: 'Cherche parmi ce qui est déjà sur {{name}}.',
     hint_moviesAndTvShows:
       'Cherche parmi tous les films et séries, même ceux qui ne sont pas encore sur {{name}}.',
     hint_sportsEvents: 'Cherche parmi tous les événements sportifs.',
+    inLibrary: 'Sur {{name}}',
     noResults: 'Aucun résultat',
     nothingFound: "On n'a rien trouvé pour « {{query}} ».",
     resultCount_one: '{{count}} résultat',

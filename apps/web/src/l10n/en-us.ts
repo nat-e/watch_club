@@ -178,7 +178,6 @@ export default {
   },
   search: {
     closeSearch: 'Close search',
-    inLibrary: 'On {{name}}',
     seeAll: 'See all results for “{{query}}”',
   },
   settings: {

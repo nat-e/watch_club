@@ -1,5 +1,5 @@
 import type {SearchResult} from '@watchclub/api';
-import {DEFAULT_SEARCH_SCOPE, useSearch, useTypedQuery} from '@watchclub/core/contents/search';
+import {DEFAULT_SEARCH_FILTERS, useSearch, useTypedQuery} from '@watchclub/core/contents/search';
 import {
   type HoldToggle,
   usePlaylist,
@@ -32,9 +32,9 @@ export default function AddToPlaylist() {
   const playlistName = usePlaylistName();
   const searchBar = useSearchBarFocusedOnOpen();
   const [text, setText] = useState('');
-  const [scope, setScope] = useState(DEFAULT_SEARCH_SCOPE);
+  const [filters, setFilters] = useState(DEFAULT_SEARCH_FILTERS);
   const query = useTypedQuery(text);
-  const search = useSearch(query, scope);
+  const search = useSearch(query, filters);
   const toggles = useSearchResultToggles(playlistId, search.results, message => {
     toast.error(message);
   });
@@ -58,8 +58,8 @@ export default function AddToPlaylist() {
       <SearchResults
         search={search}
         query={query.trim()}
-        scope={scope}
-        onScopeChange={setScope}
+        filters={filters}
+        onFiltersChange={setFilters}
         hint={t($ => $.core.playlists.searchHint)}
         renderResult={result => (
           <ResultToggle

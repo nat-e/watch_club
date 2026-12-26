@@ -1,6 +1,6 @@
 /**
  * Content search: the Movies and TV Shows, the Sports Events, or the Books, that match what a User
- * types, as both apps show them.
+ * types, in the Library or not, as both apps show them.
  */
 import {infiniteQueryOptions, useInfiniteQuery} from '@tanstack/react-query';
 import {type SearchResult, type SearchScope, searchInfiniteOptions} from '@watchclub/api';
@@ -18,23 +18,39 @@ export const SEARCH_SCOPES: readonly SearchScope[] = [
   'books',
 ];
 
-/** The scope a search starts with */
-export const DEFAULT_SEARCH_SCOPE: SearchScope = 'movies_and_tv_shows';
+/** What a search keeps: the Content of one scope, and only the Library's when `inLibrary` is on. */
+export interface SearchFilters {
+  scope: SearchScope;
+  inLibrary: boolean;
+}
 
-/** Returns whether `value` is a search scope, such as one read from a URL. */
-export function isSearchScope(value: unknown): value is SearchScope {
-  return SEARCH_SCOPES.some(scope => scope === value);
+/** The filters a search starts with: Movies and TV Shows, in the Library or not */
+export const DEFAULT_SEARCH_FILTERS: SearchFilters = {
+  scope: 'movies_and_tv_shows',
+  inLibrary: false,
+};
+
+/**
+ * Returns the filters that loosely typed values describe, such as a URL's text. What they leave out
+ * is as in `DEFAULT_SEARCH_FILTERS`.
+ */
+export function parseSearchFilters(values: Record<string, unknown>): SearchFilters {
+  return {
+    scope: SEARCH_SCOPES.find(scope => scope === values.scope) ?? DEFAULT_SEARCH_FILTERS.scope,
+    inLibrary: values.inLibrary === true || values.inLibrary === 'true',
+  };
 }
 
 /**
- * Returns the query of a search's results in a scope, loaded page by page, which every screen that
- * shows them shares. It doesn't run for a blank query. A result shows once, though a Metadata
- * Provider can send it again on a later page when its ranking changes in between.
+ * Returns the query of a search's results, loaded page by page, which every screen that shows them
+ * shares. It doesn't run for a blank query. A result shows once, though it can come again on a
+ * later page when the ranking changes in between.
  */
-export function searchQuery(query: string, scope: SearchScope) {
+export function searchQuery(query: string, {scope, inLibrary}: SearchFilters) {
   const trimmed = query.trim();
   return infiniteQueryOptions({
-    ...searchInfiniteOptions({query: {query: trimmed, scope}}),
+    // biome-ignore lint/style/useNamingConvention: the API's parameters are snake_case
+    ...searchInfiniteOptions({query: {query: trimmed, scope, in_library: inLibrary}}),
     initialPageParam: 1,
     getNextPageParam: lastPage => lastPage.next_page,
     select: data => ({
@@ -73,9 +89,9 @@ export interface Search {
   retry: () => void;
 }
 
-/** Returns the search for `query` in `scope`, such as the ones of the search page's URL. */
-export function useSearch(query: string, scope: SearchScope): Search {
-  const search = useInfiniteQuery(searchQuery(query, scope));
+/** Returns the search for `query` with the filters, such as the ones of the search page's URL. */
+export function useSearch(query: string, filters: SearchFilters): Search {
+  const search = useInfiniteQuery(searchQuery(query, filters));
   const {fetchNextPage} = search;
   // Leaves a page that's loading as it is, rather than loading it again
   const loadMore = useCallback(() => {
@@ -107,12 +123,13 @@ export function useSearchScopeNames(): Record<SearchScope, string> {
   };
 }
 
-/**
- * Returns the hint a search in `scope` shows before the User types, in the app's language.
- */
-export function useSearchHint(scope: SearchScope): string {
+/** Returns the hint a search with the filters shows before the User types, in the app's language. */
+export function useSearchHint({scope, inLibrary}: SearchFilters): string {
   const {t} = useTranslation('core');
   const instanceName = useInstanceName();
+  if (inLibrary) {
+    return t($ => $.core.search.hint, {context: 'inLibrary', name: instanceName});
+  }
   switch (scope) {
     case 'movies_and_tv_shows':
       return t($ => $.core.search.hint, {context: 'moviesAndTvShows', name: instanceName});

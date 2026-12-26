@@ -1,53 +1,59 @@
 import {createFileRoute, Link, stripSearchParams} from '@tanstack/react-router';
-import type {SearchScope} from '@watchclub/api';
-import {DEFAULT_SEARCH_SCOPE, isSearchScope, useSearch} from '@watchclub/core/contents/search';
+import {
+  DEFAULT_SEARCH_FILTERS,
+  parseSearchFilters,
+  type SearchFilters,
+  useSearch,
+  useSearchHint,
+} from '@watchclub/core/contents/search';
 import {useTranslation} from 'react-i18next';
 import {contentLink} from '@/components/contents/content-page';
 import {SearchField} from '@/components/contents/search-field';
 import {
+  SearchFilterChips,
   SearchResultSummary,
-  SearchScopes,
   SearchStatus,
 } from '@/components/contents/search-results';
 import {Page} from '@/components/layouts/page';
 import {LoadMore} from '@/components/load-more';
 
 /**
- * Every result of a search in a scope, which loads more as the User scrolls. The search field opens
- * it, and stays in the bar to search again. The URL leaves out the default scope.
+ * Every result of a search with its filters, which loads more as the User scrolls. The search field
+ * opens it, and stays in the bar to search again. The URL leaves out the default filters.
  */
 export const Route = createFileRoute('/_shell/search')({
-  validateSearch: (search: Record<string, unknown>): {query: string; scope: SearchScope} => ({
+  validateSearch: (search: Record<string, unknown>): {query: string} & SearchFilters => ({
     query: typeof search.query === 'string' ? search.query.trim() : '',
-    scope: isSearchScope(search.scope) ? search.scope : DEFAULT_SEARCH_SCOPE,
+    ...parseSearchFilters(search),
   }),
-  search: {middlewares: [stripSearchParams({scope: DEFAULT_SEARCH_SCOPE})]},
+  search: {middlewares: [stripSearchParams(DEFAULT_SEARCH_FILTERS)]},
   component: SearchPage,
 });
 
 function SearchPage() {
   const {t} = useTranslation('core');
-  const {query, scope} = Route.useSearch();
+  const {query, ...filters} = Route.useSearch();
   const navigate = Route.useNavigate();
-  const search = useSearch(query, scope);
+  const search = useSearch(query, filters);
+  const hint = useSearchHint(filters);
 
   return (
     <Page title={t($ => $.core.search.search)} actions={<SearchField />}>
       <div className="flex">
-        <SearchScopes
-          scope={scope}
-          onScopeChange={newScope => {
-            void navigate({search: {query, scope: newScope}, replace: true});
+        <SearchFilterChips
+          filters={filters}
+          onFiltersChange={newFilters => {
+            void navigate({search: {query, ...newFilters}, replace: true});
           }}
         />
       </div>
       <div>
         <SearchStatus
           status={search.status}
-          scope={scope}
           query={query}
           count={search.results.length}
           retry={search.retry}
+          hint={hint}
         />
         <ul className="flex flex-col gap-1">
           {search.results.map(result => (
@@ -64,7 +70,7 @@ function SearchPage() {
         {/* Anew for each search, whose first pages load as the previous one's did */}
         {search.hasMore && (
           <LoadMore
-            key={`${scope}/${query}`}
+            key={`${filters.scope}/${filters.inLibrary}/${query}`}
             loadMore={search.loadMore}
             loadedPages={search.loadedPages}
           />

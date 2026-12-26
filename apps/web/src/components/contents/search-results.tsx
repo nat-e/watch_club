@@ -4,9 +4,9 @@ import type {SearchResult, SearchScope} from '@watchclub/api';
 import {useContentTypeNames} from '@watchclub/core/contents/content';
 import {
   SEARCH_SCOPES,
+  type SearchFilters,
   type SearchStatus as Status,
   searchResultDetails,
-  useSearchHint,
   useSearchScopeNames,
 } from '@watchclub/core/contents/search';
 import {useInstanceName} from '@watchclub/core/instance';
@@ -90,20 +90,18 @@ export function SearchResultSummary({
  */
 export function SearchStatus({
   status,
-  scope,
   query,
   count,
   retry,
   hint,
 }: {
   status: Status;
-  scope: SearchScope;
   query: string;
   /** The number of results shown */
   count: number;
   retry: () => void;
-  /** The hint before typing, the scope's by default */
-  hint?: string;
+  /** The hint before typing, which says what the search is for */
+  hint: string;
 }) {
   const {t} = useTranslation('core');
   return (
@@ -113,14 +111,7 @@ export function SearchStatus({
         {status === 'failed' && t($ => $.core.search.failed)}
         {status === 'done' && t($ => $.core.search.resultCount, {count})}
       </p>
-      <StatusBody
-        status={status}
-        scope={scope}
-        query={query}
-        count={count}
-        retry={retry}
-        hint={hint}
-      />
+      <StatusBody status={status} query={query} count={count} retry={retry} hint={hint} />
     </>
   );
 }
@@ -128,28 +119,21 @@ export function SearchStatus({
 /** The hint, loading rows, error or no results that show in place of the results. */
 function StatusBody({
   status,
-  scope,
   query,
   count,
   retry,
   hint,
 }: {
   status: Status;
-  scope: SearchScope;
   query: string;
   count: number;
   retry: () => void;
-  hint?: string;
+  hint: string;
 }) {
   const {t} = useTranslation('core');
-  const scopeHint = useSearchHint(scope);
   switch (status) {
     case 'idle':
-      return (
-        <p className="p-6 text-center text-sm text-balance text-muted-foreground">
-          {hint ?? scopeHint}
-        </p>
-      );
+      return <p className="p-6 text-center text-sm text-balance text-muted-foreground">{hint}</p>;
     case 'loading':
       return (
         <div className="flex flex-col" aria-hidden="true">
@@ -194,32 +178,33 @@ function StatusBody({
 }
 
 /**
- * The scopes a search can look in, one per Metadata Provider, as their results can't share one
- * list. Then the filter that keeps only the Library's Content.
+ * The chips that filter a search: the scopes it can look in, one per Metadata Provider, as their
+ * results can't share one list, then the one that keeps only the Library's Content.
  */
-export function SearchScopes({
-  scope,
-  onScopeChange,
+export function SearchFilterChips({
+  filters,
+  onFiltersChange,
 }: {
-  scope: SearchScope;
-  onScopeChange: (scope: SearchScope) => void;
+  filters: SearchFilters;
+  onFiltersChange: (filters: SearchFilters) => void;
 }) {
   const {t} = useTranslation('core');
+  const instanceName = useInstanceName();
   const scopeNames = useSearchScopeNames();
   return (
     <div className="flex flex-1 flex-wrap items-center gap-2">
       <RadioGroup
         aria-label={t($ => $.core.search.scope)}
-        value={scope}
-        onValueChange={newScope => {
-          onScopeChange(newScope);
+        value={filters.scope}
+        onValueChange={scope => {
+          onFiltersChange({...filters, scope});
         }}
         className="flex items-center gap-2"
       >
         {SEARCH_SCOPES.map(option => {
           const Icon = SEARCH_SCOPE_ICONS[option];
           return (
-            // A chip, like the Library filter's toggle beside. `cn` lets the chip's classes
+            // A chip, like the Library's toggle beside. `cn` lets the chip's classes
             // replace the toggle's defaults, as `Toggle` does
             <Radio.Root
               key={option}
@@ -232,19 +217,18 @@ export function SearchScopes({
           );
         })}
       </RadioGroup>
-      <InLibraryFilter />
+      <Toggle
+        variant="chip"
+        size="sm"
+        pressed={filters.inLibrary}
+        onPressedChange={inLibrary => {
+          onFiltersChange({...filters, inLibrary});
+        }}
+        className="ml-auto"
+      >
+        <LibraryIcon />
+        {t($ => $.core.search.inLibrary, {name: instanceName})}
+      </Toggle>
     </div>
-  );
-}
-
-/** The filter that keeps only the Library's Content, disabled until search covers the Library. */
-function InLibraryFilter() {
-  const {t} = useTranslation('web');
-  const instanceName = useInstanceName();
-  return (
-    <Toggle variant="chip" size="sm" disabled className="ml-auto">
-      <LibraryIcon />
-      {t($ => $.web.search.inLibrary, {name: instanceName})}
-    </Toggle>
   );
 }

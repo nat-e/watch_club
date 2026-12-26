@@ -108,7 +108,7 @@ function ContentSearch({
   onPick: (result: SearchResult) => void;
 }) {
   const {t} = useTranslation(['web', 'core']);
-  const {text, setText, query, scope, search} = matchSearch;
+  const {text, setText, query, search} = matchSearch;
   const texts = useMatchSearchTexts();
   return (
     <>
@@ -131,7 +131,6 @@ function ContentSearch({
       <div className="-mx-2 min-h-0 flex-1 overflow-y-auto px-2">
         <SearchStatus
           status={search.status}
-          scope={scope}
           query={query}
           count={search.results.length}
           retry={search.retry}

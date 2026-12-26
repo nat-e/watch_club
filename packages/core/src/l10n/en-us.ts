@@ -486,8 +486,10 @@ export default {
   search: {
     failed: "The search didn't work.",
     hint_books: 'Find any book.',
+    hint_inLibrary: "Find something that's already on {{name}}.",
     hint_moviesAndTvShows: "Find any movie or TV show, even ones that aren't on {{name}} yet.",
     hint_sportsEvents: 'Find any sports event.',
+    inLibrary: 'On {{name}}',
     noResults: 'No results',
     nothingFound: "We didn't find anything for “{{query}}”.",
     resultCount_one: '{{count}} result',
