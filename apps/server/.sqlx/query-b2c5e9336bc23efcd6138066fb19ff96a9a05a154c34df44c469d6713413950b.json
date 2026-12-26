@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE content_localizations\n            SET title = 'La Comète de papier'\n            WHERE content_id = $1 AND locale = 'fr-FR'\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b2c5e9336bc23efcd6138066fb19ff96a9a05a154c34df44c469d6713413950b"
+}

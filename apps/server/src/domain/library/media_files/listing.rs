@@ -30,7 +30,8 @@ const PAGE_SIZE: u32 = 20;
 /// What the Media Browser lists: the Media Files that match every filter, in the sort's order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MediaFileQuery {
-    /// Keeps the files whose path has every word, in any order and any case. Blank keeps them all
+    /// Keeps the files that have every word in their path or their Content's title in the Locale,
+    /// in any order, whatever the case and accents. Blank keeps them all
     pub search: String,
     /// Keeps the Source's files
     pub source_id: Option<SourceId>,
@@ -188,22 +189,41 @@ pub async fn list(
         .await
         .context("failed to plan the Media Files' queries")?;
 
-    // Both counts at once, as the Unmatched filter is the only one they don't share
+    // Both counts at once, as the Unmatched filter is the only one they don't share. The words, paths
+    // and titles compare in lowercase and without accents. Their collation knows the letters of every
+    // alphabet, unlike the database's own when its locale is C.
+    //
+    // MATERIALIZED prepares the words once, not again for each file, and the check of `cardinality`
+    // spares a blank search the lookup of the words and titles
     let counts = sqlx::query!(
         r#"
+        WITH query_word AS MATERIALIZED (
+            SELECT lower(unaccent(word) COLLATE "und-x-icu") AS word
+            FROM unnest($2::text[]) AS word
+        )
         SELECT count(*) AS "total!",
             count(*) FILTER (
                 WHERE NOT EXISTS (SELECT FROM media_file_parts p WHERE p.media_file_id = f.id)
             ) AS "unmatched!"
         FROM media_files f
         WHERE ($1::uuid IS NULL OR f.source_id = $1)
-            AND NOT EXISTS (
-                SELECT FROM unnest($2::text[]) AS word
-                WHERE strpos(lower(f.path), lower(word)) = 0
-            )
+            AND (cardinality($2::text[]) = 0 OR NOT EXISTS (
+                SELECT FROM query_word q
+                WHERE strpos(lower(unaccent(f.path) COLLATE "und-x-icu"), q.word) = 0
+                    AND NOT EXISTS (
+                        SELECT FROM media_file_parts fp
+                        JOIN media_parts p ON p.id = fp.media_part_id
+                        JOIN media m ON m.id = p.media_id
+                        JOIN content_localizations l
+                            ON l.content_id = m.content_id AND l.locale = $3
+                        WHERE fp.media_file_id = f.id
+                            AND strpos(lower(unaccent(l.title) COLLATE "und-x-icu"), q.word) > 0
+                    )
+            ))
         "#,
         query.source_id as Option<SourceId>,
         &words as &[&str],
+        locale as Locale,
     )
     .with_operation("SELECT", "media_files")
     .fetch_one(&mut transaction)
@@ -219,7 +239,11 @@ pub async fn list(
     let page_count = u32::try_from(total_count.cast_unsigned().div_ceil(u64::from(PAGE_SIZE)))
         .context("the Media Files' pages don't fit in a u32")?;
     let page = page.get().min(page_count.max(1));
-    let media_files = read_page(&mut transaction, query, &words, page, locale).await?;
+    let media_files = if total_count == 0 {
+        Vec::new()
+    } else {
+        read_page(&mut transaction, query, &words, page, locale).await?
+    };
     transaction
         .commit()
         .await
@@ -234,8 +258,8 @@ pub async fn list(
     })
 }
 
-/// Returns the page of the Media Files that match the query, whose paths have every word, with
-/// their Parts and tracks.
+/// Returns the page of the Media Files that match the query, whose search is split into `words`,
+/// with their Parts and tracks.
 async fn read_page(
     transaction: &mut Transaction,
     query: &MediaFileQuery,
@@ -250,7 +274,11 @@ async fn read_page(
     // in Browse
     let rows = sqlx::query!(
         r#"
-        WITH listed AS (
+        WITH query_word AS MATERIALIZED (
+            SELECT lower(unaccent(word) COLLATE "und-x-icu") AS word
+            FROM unnest($2::text[]) AS word
+        ),
+        listed AS (
             SELECT f.id, f.source_id, f.path, f.size, f.format, f.duration, f.bit_rate,
                 held.content_id, l.title, l.poster,
                 coalesce(l.title, substring(f.path FROM '[^/]*$')) COLLATE "und-x-icu"
@@ -267,10 +295,15 @@ async fn read_page(
             LEFT JOIN content_localizations l
                 ON l.content_id = held.content_id AND l.locale = $4
             WHERE ($1::uuid IS NULL OR f.source_id = $1)
-                AND NOT EXISTS (
-                    SELECT FROM unnest($2::text[]) AS word
-                    WHERE strpos(lower(f.path), lower(word)) = 0
-                )
+                -- The same match as the count's, on the title joined above
+                AND (cardinality($2::text[]) = 0 OR NOT EXISTS (
+                    SELECT FROM query_word q
+                    WHERE strpos(lower(unaccent(f.path) COLLATE "und-x-icu"), q.word) = 0
+                        -- An Unmatched file has no title to find the word in
+                        AND coalesce(
+                            strpos(lower(unaccent(l.title) COLLATE "und-x-icu"), q.word), 0
+                        ) = 0
+                ))
                 AND (NOT $3 OR held.content_id IS NULL)
         )
         SELECT f.id AS "id!: MediaFileId", f.source_id AS "source_id!: SourceId",
@@ -306,9 +339,6 @@ async fn read_page(
     .await
     .context("failed to read a page of the Media Files")?;
 
-    if rows.is_empty() {
-        return Ok(Vec::new());
-    }
     let file_ids: Vec<MediaFileId> = rows.iter().map(|row| row.id).collect();
     let mut parts = read_parts(transaction, &file_ids, locale).await?;
     let mut tracks_by_file = read_tracks(transaction, &file_ids).await?;

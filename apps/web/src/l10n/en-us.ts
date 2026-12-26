@@ -114,7 +114,7 @@ export default {
     searchHint_movie: 'Find any movie.',
     searchHint_sportsEvent: 'Find any sports event.',
     searchHint_tvShowEpisode: 'Find any TV show.',
-    searchPlaceholder: 'Search file and folder names',
+    searchPlaceholder: 'Search file name or title',
     searchTitle_ebook: 'Book title',
     searchTitle_movie: 'Movie title',
     searchTitle_sportsEvent: 'Event title',

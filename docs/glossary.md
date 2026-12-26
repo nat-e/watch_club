@@ -226,7 +226,7 @@ A **User** saves a **Media File**'s video to their device, as it is on the serve
 The WatchClub interface where a **User** looks through the **Library**, one **Content Type** at a time.
 
 **Media Browser**:
-The WatchClub interface where the **Instance Administrator** looks through every **Media File**, finds the **Unmatched** ones, and matches them by hand or removes them.
+The WatchClub interface where the **Instance Administrator** looks through every **Media File**, plays them, finds the **Unmatched** ones, and matches them by hand or removes them.
 
 ### Rules
 
@@ -239,7 +239,7 @@ The WatchClub interface where the **Instance Administrator** looks through every
 - A **Media** can exist without a **Media File**, such as a **TV Show Episode** that isn't out yet
 - A **Media File** can hold **Parts** of several **Media**, such as a video of two **TV Show Episodes**
 - Any **User** can **Download** any video in the **Library**, except in the app on a TV. **Download** offers every **Media File** that holds a **Part** of the **Media**, and asks which when there are several
-- Only the **Instance Administrator** uses the **Media Browser**, which shows the **Media Files** of every **Source**
+- Only the **Instance Administrator** uses the **Media Browser**, which shows the **Media Files** of every **Source**, and finds them by their path or their **Content**'s title. **Play** there plays that **Media File**, unless it's **Unmatched** or an ebook
 - The **Instance Administrator** can match a **Media File** by hand to one or more **Media** of one **Content** of its **Source**'s **Media Type**, such as two **TV Show Episodes**: it then holds the first **Part** of each, in place of its **Parts**
 - A **Media Import** only matches new files: a **Media File** keeps its **Parts**, those matched by hand included, or stays **Unmatched**, until the **Instance Administrator** matches it by hand or removes it
 - Removing a **Media File** in the **Media Browser** leaves its file on disk: the next **Media Import** of its **Source** brings it back, and matches it again

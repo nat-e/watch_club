@@ -79,7 +79,8 @@ async fn list_media_files(
 #[derive(Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 struct MediaFilesParams {
-    /// Keeps the files whose path has every word, in any order and any case
+    /// Keeps the files that have every word in their path or their Content's title in the
+    /// Instance Administrator's Locale, in any order, whatever the case and accents
     #[serde(default)]
     search: String,
     /// Keeps the Source's files

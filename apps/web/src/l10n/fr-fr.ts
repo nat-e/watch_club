@@ -117,7 +117,7 @@ export default {
     searchHint_movie: 'Cherche parmi tous les films.',
     searchHint_sportsEvent: 'Cherche parmi tous les événements sportifs.',
     searchHint_tvShowEpisode: 'Cherche parmi toutes les séries.',
-    searchPlaceholder: 'Rechercher un nom de fichier ou de dossier',
+    searchPlaceholder: 'Rechercher un nom de fichier ou un titre',
     searchTitle_ebook: 'Titre du livre',
     searchTitle_movie: 'Titre du film',
     searchTitle_sportsEvent: "Titre de l'événement",

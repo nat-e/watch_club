@@ -6,8 +6,8 @@ import {mutationOptions, queryOptions, useMutation, useQuery} from '@tanstack/re
 import {listVersionsOptions} from '@watchclub/api';
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
+import {usePlayLabel} from '../contents/play-state';
 import {type VideoFileDetails, videoFileDetails} from '../library/video-details';
-import {useIsOnTv} from '../playback-sessions/playback-session';
 import {playFailureMessage} from './play-failure';
 
 /**
@@ -111,7 +111,7 @@ interface ReadyVersionChoice {
 /** Returns the choice between the Versions of the Media, from the answer to the last press on Play. */
 export function useVersionChoice(mediaId: string): VersionChoice {
   const {t, i18n} = useTranslation('core');
-  const isOnTv = useIsOnTv();
+  const playLabel = usePlayLabel();
   const {data: versions = [], error, refetch} = useQuery(versionsQuery(mediaId));
   const [pickedId, setPickedId] = useState<string>();
 
@@ -138,6 +138,6 @@ export function useVersionChoice(mediaId: string): VersionChoice {
     })),
     selectedId: selected.media_file_id,
     select: setPickedId,
-    playLabel: t($ => $.core.contents.play, {context: isOnTv ? 'onTv' : undefined}),
+    playLabel,
   };
 }

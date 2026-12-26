@@ -284,6 +284,29 @@ describe('mediaFileDetails', () => {
     expect(details.subtitleLanguages.map(language => language.name)).toEqual(['English', 'German']);
     expect(details.subtitleTracks[0]).toMatchObject({isSdh: true, isForced: false});
   });
+
+  it('can play a matched video, but not an Unmatched one or an ebook', () => {
+    const matched: MediaFile = {
+      ...mediaFile('The Paper Comet.mkv'),
+      content: {
+        id: 'content-1',
+        // biome-ignore-start lint/style/useNamingConvention: the API uses snake_case field names
+        content_type: 'movie',
+        external_id: '1',
+        title: 'The Paper Comet',
+        poster: null,
+        release_date: null,
+        // biome-ignore-end lint/style/useNamingConvention: the API uses snake_case field names
+      },
+    };
+    const unmatched: MediaFile = {...matched, content: null};
+    // biome-ignore lint/style/useNamingConvention: the API uses snake_case field names
+    const ebook: MediaFile = {...matched, media_type: 'ebook'};
+
+    expect(mediaFileDetails(matched, 'en-US').canPlay).toBe(true);
+    expect(mediaFileDetails(unmatched, 'en-US').canPlay).toBe(false);
+    expect(mediaFileDetails(ebook, 'en-US').canPlay).toBe(false);
+  });
 });
 
 /** Returns the default Video Track of a video of this size, in H.264. */

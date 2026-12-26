@@ -1,6 +1,7 @@
 /**
  * The Media Browser: the Instance Administrator looks through every Media File, Unmatched ones
- * included, a page at a time, and matches one by hand or removes it. Only the web app shows it.
+ * included, a page at a time, and plays one, matches it by hand or removes it. Only the web app shows
+ * it.
  */
 import {
   keepPreviousData,
@@ -23,7 +24,10 @@ import {definitionName, eachLanguageOnce, formatSize} from './video-details';
 
 /** The Media Browser's search and filters. An empty one keeps every file. */
 export interface MediaFileFilters {
-  /** The words that the kept files' paths all have, in any order and any case */
+  /**
+   * The words that the kept files all have in their path or their Content's title, in any order,
+   * whatever the case and accents
+   */
   search: string;
   /** The ID of the Source whose files it keeps */
   sourceId: string | null;
@@ -195,6 +199,8 @@ export interface MediaFileDetails {
   size: string;
   /** When an import first brought it in, such as "3 days ago" */
   added: string;
+  /** Whether the Player can play it: a video that isn't Unmatched */
+  canPlay: boolean;
 }
 
 /** The details the Media Browser shows of an Audio Track. */
@@ -257,6 +263,7 @@ export function mediaFileDetails(mediaFile: api.MediaFile, language: string): Me
     subtitleLanguages: eachLanguageOnce(subtitleTracks.map(track => track.language)),
     size: formatSize(mediaFile.size, language),
     added: formatTimeAgo(mediaFile.added_at, language),
+    canPlay: content !== null && mediaFile.media_type !== 'ebook',
   };
 }
 

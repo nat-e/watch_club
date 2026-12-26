@@ -53,6 +53,13 @@ interface PlayLabels {
   labelWithTitle: string;
 }
 
+/** Returns the label of a button that plays a video already chosen: "Play", or "Play on TV". */
+export function usePlayLabel(): string {
+  const {t} = useTranslation('core');
+  const isOnTv = useIsOnTv();
+  return t($ => $.core.contents.play, {context: isOnTv ? 'onTv' : undefined});
+}
+
 /** Play the Content, or Read it for a Book. */
 export interface PlayOffer extends PlayLabels {
   kind: 'play';
