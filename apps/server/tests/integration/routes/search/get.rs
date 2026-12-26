@@ -1,7 +1,10 @@
 use axum::http::StatusCode;
 use serde_json::json;
 use sqlx::PgPool;
-use watch_club::domain::accounts::preferences::{self, Locale, UserPreferences};
+use watch_club::domain::{
+    accounts::preferences::{self, Locale, UserPreferences},
+    contents::ContentType,
+};
 use watch_club_test_macros::database_test;
 use wiremock::{
     Mock, ResponseTemplate,
@@ -147,6 +150,42 @@ async fn returns_the_sports_events_on_one_page(db: PgPool) {
             "creators": ["Boxing"],
         })
     );
+}
+
+#[database_test]
+async fn returns_only_the_librarys_content_without_asking_tmdb_when_asked(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    let movie = ContentType::Movie;
+    let in_library =
+        support::create_content(&db, movie, "9000001", "Adélie", Some("2003-10-08")).await;
+    support::add_to_library(&db, in_library).await;
+    support::create_content(&db, movie, "9000002", "Adélie Returns", None).await;
+    let tmdb = FakeTmdb::start().await;
+    let mut browser = Client::with_metadata_providers(&db, tmdb.metadata_providers()).await;
+    browser.sign_in(&user).await;
+
+    let response = browser
+        .get("/api/search?query=adelie&scope=movies_and_tv_shows&in_library=true")
+        .await;
+
+    assert_eq!(response.status, StatusCode::OK, "{response:?}");
+    assert_eq!(
+        response.body,
+        json!({
+            "results": [{
+                "content_type": "movie",
+                "external_id": "9000001",
+                "title": "Adélie",
+                "date": "2003-10-08",
+                "overview": null,
+                "poster": null,
+                "creators": [],
+            }],
+            "next_page": null,
+        })
+    );
+    assert!(tmdb.server.received_requests().await.unwrap().is_empty());
 }
 
 #[database_test]

@@ -184,7 +184,6 @@ export default {
   },
   search: {
     closeSearch: 'Zamknij wyszukiwanie',
-    inLibrary: 'W klubie {{name}}',
     seeAll: 'Zobacz wszystkie wyniki dla „{{query}}”',
   },
   settings: {

@@ -6,16 +6,23 @@ Contents finds the Movies, TV Shows, Sports Events and Books that Users search f
 
 A User searches for Movies and TV Shows, Sports Events or Books, which the server looks for at the Metadata Provider of their scope. TMDB's pages also list people, so when a page has no Movies or TV Shows, the server reads the next one.
 
+A User can also keep only what's in the Library, which the server then finds in the database: each word they type must start a word of one same title, the original one or the one in any Locale. The shortest title comes first.
+
 ```mermaid
 sequenceDiagram
   actor User
   participant Web as Web app
   participant Server
+  participant Database
   participant Providers as Metadata Providers
 
   User->>Web: picks Movies and TV Shows, Sports Events or Books, and types what they look for
   Web->>Server: GET /api/search
-  Server->>Providers: searches the Metadata Provider of the scope
+  alt only what's in the Library
+    Server->>Database: finds the Library's Content of the scope by title, in the User's Locale
+  else
+    Server->>Providers: searches the Metadata Provider of the scope
+  end
   Server-->>Web: a page of results, and the next page's number, which the web app asks for when the User scrolls to the end
 ```
 

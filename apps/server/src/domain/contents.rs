@@ -10,12 +10,10 @@ pub mod jobs;
 mod localizations;
 pub mod matching;
 pub mod metadata;
+mod search;
 mod store;
 
-use std::{
-    fmt::{self, Display, Formatter},
-    num::NonZeroU32,
-};
+use std::fmt::{self, Display, Formatter};
 
 use anyhow::Context;
 use jiff::{SignedDuration, Timestamp, civil::Date};
@@ -30,11 +28,12 @@ use uuid::Uuid;
 pub use self::{
     image::{Image, ImageSource},
     localizations::{ContentTranslations, Language, MediaTranslations, Translations},
+    search::{SearchResult, SearchResults, SearchScope, search, search_in_library},
     store::list_media,
 };
 use self::{
     jobs::RefreshContent,
-    metadata::{HardcoverId, MetadataProvider, MetadataProviders, SportarrId, TmdbId},
+    metadata::{HardcoverId, MetadataProvider, SportarrId, TmdbId},
 };
 use super::accounts::preferences::Locale;
 use crate::AppContext;
@@ -164,18 +163,6 @@ pub enum CreditKind {
     Artist,
     /// The league or competition a Sports Event is part of
     League,
-}
-
-/// The Content Types a search looks for, each at the Metadata Provider of its types.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum SearchScope {
-    /// Movies and TV Shows, at TMDB
-    MoviesAndTvShows,
-    /// Sports Events, at sportarr.net
-    SportsEvents,
-    /// Books, at Hardcover
-    Books,
 }
 
 /// The External ID of a Content at the Metadata Provider of its type, with the type, as TMDB numbers
@@ -341,57 +328,6 @@ pub struct MediaNumbers {
     /// A TV Show Episode's number in its season
     #[schema(required = true)]
     pub number_in_group: Option<i32>,
-}
-
-/// A Content that matches a search, with its texts in the User's language when its Metadata
-/// Provider has them.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
-pub struct SearchResult {
-    #[serde(flatten)]
-    pub external_content_id: ExternalContentId,
-    pub title: String,
-    /// The day it came out, first aired or takes place, when its Metadata Provider knows it
-    #[schema(value_type = Option<String>, format = Date, required = true)]
-    pub date: Option<Date>,
-    #[schema(required = true)]
-    pub overview: Option<String>,
-    #[schema(required = true)]
-    pub poster: Option<Image>,
-    /// The people or organizations that make it, the most important first, such as a Book's authors
-    /// or a Sports Event's league, when its Metadata Provider says
-    pub creators: Vec<String>,
-}
-
-/// A page of a search's results.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, ToSchema)]
-pub struct SearchResults {
-    /// The results, in their Metadata Provider's order. Pages before the last can have none
-    pub results: Vec<SearchResult>,
-    /// The number of the next page, or null on the last one
-    #[schema(value_type = Option<u32>, required = true, minimum = 2)]
-    pub next_page: Option<NonZeroU32>,
-}
-
-/// Returns a page of the Content of the scope that matches the query, in their Metadata Provider's
-/// order, with their texts in the Locale's language when it has them. A blank query matches nothing.
-#[tracing::instrument(skip_all, fields(search.scope = ?scope, search.page = page))]
-pub async fn search(
-    metadata_providers: &MetadataProviders,
-    query: &str,
-    scope: SearchScope,
-    page: NonZeroU32,
-    locale: Locale,
-) -> anyhow::Result<SearchResults> {
-    let query = query.trim();
-    if query.is_empty() {
-        return Ok(SearchResults::default());
-    }
-
-    match scope {
-        SearchScope::MoviesAndTvShows => metadata_providers.tmdb.search(query, page, locale).await,
-        SearchScope::SportsEvents => metadata_providers.sportarr.search(query, page).await,
-        SearchScope::Books => metadata_providers.hardcover.search(query, page).await,
-    }
 }
 
 /// Returns the Content in the Locale, or None when its Metadata Provider doesn't know it. The first

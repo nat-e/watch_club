@@ -1,14 +1,20 @@
 import {Autocomplete} from '@base-ui/react/autocomplete';
 import {Link, useMatch, useNavigate} from '@tanstack/react-router';
 import type {SearchResult} from '@watchclub/api';
-import {DEFAULT_SEARCH_SCOPE, useSearch, useTypedQuery} from '@watchclub/core/contents/search';
+import {
+  DEFAULT_SEARCH_FILTERS,
+  type SearchFilters,
+  useSearch,
+  useSearchHint,
+  useTypedQuery,
+} from '@watchclub/core/contents/search';
 import {ArrowLeftIcon, SearchIcon} from 'lucide-react';
 import {useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {contentLink} from '@/components/contents/content-page';
 import {
+  SearchFilterChips,
   SearchResultSummary,
-  SearchScopes,
   SearchStatus,
 } from '@/components/contents/search-results';
 import {
@@ -29,9 +35,9 @@ const SEE_ALL = 'seeAll';
 type Option = SearchResult | typeof SEE_ALL;
 
 /**
- * The search field of a page's bar. While the User types, a drop-down shows the first results in
- * the scope it shows, and Enter opens the search page with all of them. Up and Down move through
- * the results. On the search page, the field shows the page's query and scope.
+ * The search field of a page's bar. While the User types, a drop-down shows the first results with
+ * the filters it shows, and Enter opens the search page with all of them. Up and Down move through
+ * the results. On the search page, the field shows the page's query and filters.
  *
  * On phones, the drop-down fills the screen below the bar, and the field's search icon becomes a
  * back arrow, which closes it.
@@ -42,21 +48,27 @@ export function SearchField() {
   const isMobile = useIsMobile();
   const searchPage = useMatch({from: '/_shell/search', shouldThrow: false});
   const pageQuery = searchPage?.search.query ?? '';
-  const pageScope = searchPage?.search.scope ?? DEFAULT_SEARCH_SCOPE;
+  const {scope, inLibrary} = searchPage?.search ?? DEFAULT_SEARCH_FILTERS;
+  const pageFilters: SearchFilters = {scope, inLibrary};
   const [text, setText] = useState(pageQuery);
-  const [scope, setScope] = useState(pageScope);
-  // The field follows the search page's query and scope when its URL changes, and keeps what the
+  const [filters, setFilters] = useState(pageFilters);
+  // The field follows the search page's query and filters when its URL changes, and keeps what the
   // User types and picks in between
-  const [shownPageSearch, setShownPageSearch] = useState({query: pageQuery, scope: pageScope});
-  if (pageQuery !== shownPageSearch.query || pageScope !== shownPageSearch.scope) {
-    setShownPageSearch({query: pageQuery, scope: pageScope});
+  const [shownPageSearch, setShownPageSearch] = useState({query: pageQuery, ...pageFilters});
+  if (
+    pageQuery !== shownPageSearch.query ||
+    scope !== shownPageSearch.scope ||
+    inLibrary !== shownPageSearch.inLibrary
+  ) {
+    setShownPageSearch({query: pageQuery, ...pageFilters});
     setText(pageQuery);
-    setScope(pageScope);
+    setFilters(pageFilters);
   }
   const [open, setOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const query = useTypedQuery(text);
-  const search = useSearch(query, scope);
+  const search = useSearch(query, filters);
+  const hint = useSearchHint(filters);
   const preview = search.results.slice(0, PREVIEW_SIZE);
   const options: Option[] = preview.length > 0 ? [...preview, SEE_ALL] : [];
 
@@ -66,7 +78,7 @@ export function SearchField() {
       return;
     }
     setOpen(false);
-    void navigate({to: '/search', search: {query: typed, scope}});
+    void navigate({to: '/search', search: {query: typed, ...filters}});
   }
 
   return (
@@ -139,15 +151,15 @@ export function SearchField() {
             className="flex w-[min(32rem,var(--available-width))] flex-col overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 max-md:size-full max-md:rounded-none max-md:bg-background max-md:shadow-none max-md:ring-0"
           >
             <div className="flex border-b border-border-subtle p-2 max-md:px-page">
-              <SearchScopes scope={scope} onScopeChange={setScope} />
+              <SearchFilterChips filters={filters} onFiltersChange={setFilters} />
             </div>
             <div className="max-h-[min(32rem,calc(var(--available-height)-3.5rem))] overflow-y-auto overscroll-contain max-md:max-h-none max-md:flex-1">
               <SearchStatus
                 status={search.status}
-                scope={scope}
                 query={query.trim()}
                 count={preview.length}
                 retry={search.retry}
+                hint={hint}
               />
               <Autocomplete.List className="flex flex-col gap-px p-2 empty:hidden max-md:px-page">
                 {(option: Option) =>
