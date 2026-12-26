@@ -11,18 +11,17 @@ import {buttonVariants} from '@/components/ui/button';
 import {Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle} from '@/components/ui/empty';
 
 /**
- * What's new in the Library on Home, as in the Phoenix app: rows of posters that scroll sideways, or
- * an invitation to request something while the Library is empty. Nothing while it loads.
+ * The rows of what's new in the Library on Home, as in the Phoenix app: posters that scroll sideways,
+ * or an invitation to request something while the Library is empty. Nothing while it loads.
  */
 export function NewInLibrarySection() {
-  const {t} = useTranslation('core');
   const {status, rows, retry} = useNewInLibrary();
 
   switch (status) {
     case 'loading':
       return null;
     case 'failed':
-      return <SectionFailed message={t($ => $.core.browse.loadFailed)} retry={retry} />;
+      return <SectionFailed retry={retry} />;
     case 'done':
       break;
   }

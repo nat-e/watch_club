@@ -12,8 +12,8 @@ import {ScrollRow} from '@/components/scroll-row';
 const POSTER_WIDTH = 112;
 
 /**
- * What's new in the Library on Home, as on the web app: rows of posters that scroll sideways, or an
- * invitation to request something while the Library is empty. Nothing while it loads.
+ * The rows of what's new in the Library on Home, as on the web app: posters that scroll sideways, or
+ * an invitation to request something while the Library is empty. Nothing while it loads.
  */
 export function NewInLibrarySection() {
   const {t} = useTranslation('core');
@@ -24,7 +24,7 @@ export function NewInLibrarySection() {
       return null;
     case 'failed':
       return (
-        <Message text={t($ => $.core.browse.loadFailed)}>
+        <Message text={t($ => $.core.errors.somethingWentWrong)}>
           <Button variant="outlined" label={t($ => $.core.controls.tryAgain)} onPress={retry} />
         </Message>
       );
