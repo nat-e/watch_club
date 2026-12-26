@@ -7,6 +7,7 @@
 import '@formatjs/intl-pluralrules/polyfill.js';
 import '@formatjs/intl-pluralrules/locale-data/en.js';
 import '@formatjs/intl-pluralrules/locale-data/fr.js';
+import '@formatjs/intl-pluralrules/locale-data/pl.js';
 // Nor Intl.Locale and Intl.DisplayNames, which a Content's original language needs, for its flag
 // and its name. Intl.Locale needs Intl.getCanonicalLocales
 import '@formatjs/intl-getcanonicallocales/polyfill.js';
@@ -14,16 +15,19 @@ import '@formatjs/intl-locale/polyfill.js';
 import '@formatjs/intl-displaynames/polyfill.js';
 import '@formatjs/intl-displaynames/locale-data/en.js';
 import '@formatjs/intl-displaynames/locale-data/fr.js';
+import '@formatjs/intl-displaynames/locale-data/pl.js';
 // Nor Intl.RelativeTimeFormat, which writes how long ago something was, such as "2 days ago"
 import '@formatjs/intl-relativetimeformat/polyfill.js';
 import '@formatjs/intl-relativetimeformat/locale-data/en.js';
 import '@formatjs/intl-relativetimeformat/locale-data/fr.js';
+import '@formatjs/intl-relativetimeformat/locale-data/pl.js';
 import {createI18n, type Messages, negotiateLocale} from '@watchclub/core/l10n';
 import {getLocales} from 'expo-localization';
 import {type ReactNode, useMemo} from 'react';
 import {I18nextProvider} from 'react-i18next';
 import enUs from '@/l10n/en-us';
 import frFr from '@/l10n/fr-fr';
+import plPl from '@/l10n/pl-pl';
 import {useSession} from '@/session';
 
 declare module 'i18next' {
@@ -32,7 +36,7 @@ declare module 'i18next' {
   }
 }
 
-const MESSAGES: Messages = {'en-US': enUs, 'fr-FR': frFr};
+const MESSAGES: Messages = {'en-US': enUs, 'fr-FR': frFr, 'pl-PL': plPl};
 
 /** The translations into the User's Locale, for the screens inside it. */
 export function Localization({children}: {children: ReactNode}) {

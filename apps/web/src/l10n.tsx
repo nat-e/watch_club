@@ -9,6 +9,7 @@ import {type ReactNode, useEffect, useMemo} from 'react';
 import {I18nextProvider} from 'react-i18next';
 import enUs from '@/l10n/en-us';
 import frFr from '@/l10n/fr-fr';
+import plPl from '@/l10n/pl-pl';
 
 declare module 'i18next' {
   interface ResourceNamespaceMap {
@@ -16,7 +17,7 @@ declare module 'i18next' {
   }
 }
 
-const MESSAGES: Messages = {'en-US': enUs, 'fr-FR': frFr};
+const MESSAGES: Messages = {'en-US': enUs, 'fr-FR': frFr, 'pl-PL': plPl};
 
 /** The translations into the User's Locale, for the pages inside it. */
 export function Localization({children}: {children: ReactNode}) {

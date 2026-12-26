@@ -73,6 +73,7 @@ export function useTrackLanguageOptions(): TrackLanguageOptions {
   const names: Record<TrackLanguage, string> = {
     en: t($ => $.core.trackLanguages.en),
     fr: t($ => $.core.trackLanguages.fr),
+    pl: t($ => $.core.trackLanguages.pl),
   };
   const languages = Object.entries(names)
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: the keys of a Record<TrackLanguage, …> are Track Languages

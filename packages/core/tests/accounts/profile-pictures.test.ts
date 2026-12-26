@@ -12,7 +12,11 @@ import enUs from '../../src/l10n/en-us';
 
 vi.mock('react-i18next', async () => {
   const {createI18n} = await import('../../src/l10n');
-  return {useTranslation: () => ({t: createI18n('en-US', 'web', {'en-US': {}, 'fr-FR': {}}).t})};
+  return {
+    useTranslation: () => ({
+      t: createI18n('en-US', 'web', {'en-US': {}, 'fr-FR': {}, 'pl-PL': {}}).t,
+    }),
+  };
 });
 
 // biome-ignore-start lint/style/useNamingConvention: the API uses snake_case field names

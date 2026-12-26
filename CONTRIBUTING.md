@@ -23,10 +23,10 @@ CI also builds the Docker image, starts it and checks that the app responds.
 
 ## Translations
 
-The apps are translated into English and French with i18next. After changing text in the code:
+The apps are translated into English, French and Polish with i18next. After changing text in the code:
 
 1. Run `pnpm fix` to add the new messages to the `l10n` files of the app, or of `packages/core` for the messages both apps share.
-2. Write their French translations.
+2. Write their French and Polish translations.
 
 ## Pull requests
 

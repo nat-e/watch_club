@@ -21,7 +21,8 @@
       "package": "club.watch.app"
     },
     "locales": {
-      "fr": "./locales/fr.json"
+      "fr": "./locales/fr.json",
+      "pl": "./locales/pl.json"
     },
     "plugins": [
       "expo-router",

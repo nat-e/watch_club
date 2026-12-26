@@ -103,7 +103,7 @@ export function useDeleteConfirmation(): (playlist: api.Playlist) => string {
       return confirmation;
     }
     const names = formatList(playlist.shared_with.map(share => share.user.username));
-    return `${confirmation} ${t($ => $.core.playlists.willLoseIt, {names})}`;
+    return `${confirmation} ${t($ => $.core.playlists.willLoseIt, {count: playlist.shared_with.length, names})}`;
   };
 }
 
