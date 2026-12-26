@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO source_requests (content_id, source_id, item_id, download_state)\n        VALUES ($1, $2, 1, 'downloaded')\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c46cabe7b520951553dbae9923086ec425316224a9f6c302981ed21b1cec33ca"
+}

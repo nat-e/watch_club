@@ -218,7 +218,7 @@ pub async fn titles_by_media_file(
     media_file_ids: &[MediaFileId],
     locale: Locale,
 ) -> anyhow::Result<HashMap<MediaFileId, MediaFileTitles>> {
-    let mut snapshot = store::begin_snapshot(db).await?;
+    let mut snapshot = db::begin_snapshot(db).await?;
     let videos = store::read_videos_by_id(&mut snapshot, media_file_ids).await?;
     let media_ids: Vec<MediaId> = videos.iter().flat_map(Video::media_ids).collect();
     let titles = MediaTitles::new(store::read_media(&mut snapshot, &media_ids, locale).await?);

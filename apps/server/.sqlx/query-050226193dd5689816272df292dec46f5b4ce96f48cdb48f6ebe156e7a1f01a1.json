@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE playback_sessions\n            SET position_updated_at = now() - make_interval(secs => $2)\n            WHERE user_id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "050226193dd5689816272df292dec46f5b4ce96f48cdb48f6ebe156e7a1f01a1"
+}

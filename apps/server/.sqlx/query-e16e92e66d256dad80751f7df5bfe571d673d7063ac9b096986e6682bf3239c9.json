@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH episode AS (\n                INSERT INTO media (content_id, media_type, group_number, number_in_group)\n                VALUES ($1, 'tv_show_episode', $2, $3)\n                RETURNING id\n            ),\n            localizations AS (\n                INSERT INTO media_localizations (media_id, locale, title)\n                SELECT episode.id, locale, $4\n                FROM episode, unnest(enum_range(NULL::locale)) AS locale\n            )\n            SELECT id FROM episode\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "media",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e16e92e66d256dad80751f7df5bfe571d673d7063ac9b096986e6682bf3239c9"
+}

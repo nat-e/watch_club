@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE contents\n        SET genres = '{comedy,romance}', original_language = 'fr'\n        WHERE id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1813e274e56d0b795497cdfb527e845a08317d28d3413a3df3dc76dab9bac749"
+}

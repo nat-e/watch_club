@@ -1,0 +1,56 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH content AS (\n            INSERT INTO contents (\n                content_type, metadata_provider, external_ids, original_title, release_date,\n                genres, metadata_refreshed_at\n            )\n            VALUES ($1, $2, jsonb_build_object($3::text, $4::text), $5, $6::text::date, '{}', now())\n            RETURNING id, content_type\n        ),\n        localizations AS (\n            INSERT INTO content_localizations (content_id, locale, title)\n            SELECT content.id, locale, $5\n            FROM content, unnest(enum_range(NULL::locale)) AS locale\n        ),\n        media AS (\n            INSERT INTO media (content_id, media_type)\n            SELECT id, CASE content_type WHEN 'book' THEN 'ebook' ELSE content_type::text END::media_type\n            FROM content\n            WHERE content_type <> 'tv_show'\n        )\n        SELECT id FROM content\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "contents",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        {
+          "Custom": {
+            "name": "content_type",
+            "kind": {
+              "Enum": [
+                "movie",
+                "tv_show",
+                "sports_event",
+                "book"
+              ]
+            }
+          }
+        },
+        {
+          "Custom": {
+            "name": "metadata_provider",
+            "kind": {
+              "Enum": [
+                "tmdb",
+                "sportarr",
+                "hardcover"
+              ]
+            }
+          }
+        },
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a86b4be0e5096489bdf3eafff85e5c19d03589ccc2a678224320c8917982a16c"
+}

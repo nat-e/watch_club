@@ -1,0 +1,57 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE contents\n        SET genres = $2, rating = $3, original_language = $4\n        WHERE id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "genre[]",
+            "kind": {
+              "Array": {
+                "Custom": {
+                  "name": "genre",
+                  "kind": {
+                    "Enum": [
+                      "action",
+                      "adventure",
+                      "animation",
+                      "comedy",
+                      "crime",
+                      "documentary",
+                      "drama",
+                      "family",
+                      "fantasy",
+                      "history",
+                      "horror",
+                      "kids",
+                      "music",
+                      "mystery",
+                      "news",
+                      "politics",
+                      "reality",
+                      "romance",
+                      "science_fiction",
+                      "soap",
+                      "talk",
+                      "thriller",
+                      "tv_movie",
+                      "war",
+                      "western"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "Float4",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cc84813aa4561984e75e450900e64a8198beec957e436e84918da665622a1c37"
+}

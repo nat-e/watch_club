@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                    SELECT EXISTS (\n                        SELECT FROM pg_stat_activity\n                        WHERE datname = current_database() AND wait_event = 'transactionid'\n                    ) AS \"is_blocked!\"\n                    ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "is_blocked!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "6e313f13a6704310d32c6725fbd7ff1ebf017fb189cf1df251de028c5f4f4d97"
+}

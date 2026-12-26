@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        DELETE FROM video_tracks t\n        USING media_files f\n        WHERE f.id = t.media_file_id AND f.source_id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "97e6d29c3f6f435ac77cb7d1b04e70c6bc92f5d8eddcb24eace7584fb78c145a"
+}
