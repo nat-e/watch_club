@@ -83,7 +83,10 @@ export interface Search {
    * Screens that load pages while the end of the list is in view watch it to load the next one
    */
   loadedPages: number;
-  /** Loads the next page, unless one is loading. The same function on every render */
+  /**
+   * Loads the next page, unless there's none or one is loading. The first page isn't a next one: it
+   * loads by itself, and `retry` loads it again. The same function until `hasMore` changes
+   */
   loadMore: () => void;
   /** Loads the first page again, after it failed */
   retry: () => void;
@@ -92,17 +95,20 @@ export interface Search {
 /** Returns the search for `query` with the filters, such as the ones of the search page's URL. */
 export function useSearch(query: string, filters: SearchFilters): Search {
   const search = useInfiniteQuery(searchQuery(query, filters));
-  const {fetchNextPage} = search;
-  // Leaves a page that's loading as it is, rather than loading it again
+  const {fetchNextPage, hasNextPage} = search;
   const loadMore = useCallback(() => {
-    void fetchNextPage({cancelRefetch: false});
-  }, [fetchNextPage]);
+    // Without any page, TanStack Query would load the first one, even for a blank query
+    if (hasNextPage) {
+      // Leaves a page that's loading as it is, rather than loading it again
+      void fetchNextPage({cancelRefetch: false});
+    }
+  }, [fetchNextPage, hasNextPage]);
   const status: SearchStatus =
     query.trim() === '' ? 'idle' : search.data ? 'done' : search.isError ? 'failed' : 'loading';
   return {
     status,
     results: search.data?.results ?? [],
-    hasMore: search.hasNextPage,
+    hasMore: hasNextPage,
     loadedPages: search.data?.pages ?? 0,
     loadMore,
     retry: () => {
