@@ -64,6 +64,8 @@ interface ReadyPlayback {
   next?: PlaybackMove;
   /** The move to the previous Media File, or undefined before the first */
   previous?: PlaybackMove;
+  /** Moves to any other Media File, such as one of Up next that the User picks on the Remote */
+  openMediaFile: (mediaFileId: string) => void;
   /** Plays what comes after the Media File that ended, or closes the Player */
   handleMediaFileEnded: () => void;
 }
@@ -144,6 +146,16 @@ export function usePlayerPlayback(
     return {screenId, status: played.status};
   }
 
+  const openMediaFile = (openedMediaFileId: string) => {
+    // Without them, as when the User moves on before the video loads, the last ones stay
+    const tracks = tracksReader.current?.() ?? null;
+    if (tracks !== null) {
+      // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+      lastPlaying.current = {media_file_id: mediaFileId, tracks};
+    }
+    navigation.openMediaFile(openedMediaFileId);
+  };
+
   const {playback} = played;
   const numberedPart = (number: number) => t($ => $.core.player.part, {number});
   const playbackMove = (neighbor: NeighboringFile | null): PlaybackMove | undefined => {
@@ -161,13 +173,7 @@ export function usePlayerPlayback(
       : {
           name,
           play: () => {
-            // Without them, as when the User moves on before the video loads, the last ones stay
-            const tracks = tracksReader.current?.() ?? null;
-            if (tracks !== null) {
-              // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-              lastPlaying.current = {media_file_id: mediaFileId, tracks};
-            }
-            navigation.openMediaFile(neighborId);
+            openMediaFile(neighborId);
           },
           missingEpisodeMessage: null,
         };
@@ -192,6 +198,7 @@ export function usePlayerPlayback(
     subtitle: mediaSubtitle(playback.media, playback.parts, numberedPart),
     next,
     previous: playbackMove(playback.previous),
+    openMediaFile,
     // After the last Media File, or before a missing TV Show Episode, the Player closes
     handleMediaFileEnded: next?.play ?? navigation.close,
   };

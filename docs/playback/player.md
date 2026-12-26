@@ -57,7 +57,7 @@ On the web and on a phone, a button skips the intro or the recap of a Movie or a
 
 Each file starts with the Audio Track in the User's Preferred Audio Language, else in the Content's original language, else the file's default. The Player skips commentaries and audio descriptions unless the file has nothing else, and counts an Audio Track without a language as in the original language. The User can switch to any Audio Track.
 
-The next Part or Episode goes on in the same audio language, and with subtitles in the same language or none. When it doesn't have that language, it starts with the User's preferences, as when they open the Player again.
+The next Part or Episode goes on in the same audio language, and with subtitles in the same language or none, also when the User picks it on [the Remote](casting.md#the-remote). When it doesn't have that language, it starts with the User's preferences, as when they open the Player again.
 
 Every Audio Track plays in stereo.
 

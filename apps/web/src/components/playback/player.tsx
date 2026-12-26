@@ -88,7 +88,7 @@ export function Player({
           subtitle={playback.subtitle}
           previous={playback.previous}
           next={playback.next}
-          onOpenMediaFile={onOpenMediaFile}
+          onOpenMediaFile={playback.openMediaFile}
           onClose={onClose}
           onEnded={playback.handleMediaFileEnded}
         />
