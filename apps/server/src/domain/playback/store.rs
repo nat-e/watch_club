@@ -101,23 +101,36 @@ pub(super) async fn read_media(
 }
 
 /// Returns the video with every Part it holds, or None when there's no such video, or when it's
-/// Unmatched. A single statement, as each viewer's Player saves a position every 10 seconds.
+/// Unmatched.
 ///
-/// Not an `async fn`: the compiler then fails to prove that its callers' futures are `Send`, as routes
-/// need them.
-// TODO: make it one once https://github.com/rust-lang/rust/issues/110338 is fixed
+/// Not an `async fn`, as `read_videos_by_id`.
 pub(super) fn read_video<'a>(
     db: impl AnnotatedExecutor<'a> + 'a,
     media_file_id: MediaFileId,
 ) -> impl Future<Output = anyhow::Result<Option<Video>>> + Send + 'a {
+    let reading_videos = read_videos_by_id(db, &[media_file_id]);
+    async move { Ok(reading_videos.await?.pop()) }
+}
+
+/// Returns the videos with these IDs, each with every Part it holds, leaving out those that are gone
+/// or Unmatched. A single statement, as each viewer's Player saves a position every 10 seconds.
+///
+/// Not an `async fn`: the compiler then fails to prove that its callers' futures are `Send`, as routes
+/// need them.
+// TODO: make it one once https://github.com/rust-lang/rust/issues/110338 is fixed
+pub(super) fn read_videos_by_id<'a, E: AnnotatedExecutor<'a> + 'a>(
+    db: E,
+    media_file_ids: &[MediaFileId],
+) -> impl Future<Output = anyhow::Result<Vec<Video>>> + Send + use<'a, E> {
     let reading_rows = sqlx::query_as!(
         HeldPartRow,
         r#"
         WITH held AS (
-            SELECT p.media_id, p.number, p.name, count(*) OVER (PARTITION BY p.media_id) AS count
+            SELECT fp.media_file_id, p.media_id, p.number, p.name,
+                count(*) OVER (PARTITION BY fp.media_file_id, p.media_id) AS count
             FROM media_file_parts fp
             JOIN media_parts p ON p.id = fp.media_part_id
-            WHERE fp.media_file_id = $1
+            WHERE fp.media_file_id = ANY($1)
         ),
         in_library AS (
             SELECT p.media_id, count(DISTINCT p.id) AS count
@@ -130,22 +143,20 @@ pub(super) fn read_video<'a>(
             extract(epoch FROM f.duration)::float8 AS "duration_seconds!",
             held.media_id, held.number, held.name,
             held.count = in_library.count AS "is_of_whole_media!"
-        FROM media_files f
-        CROSS JOIN held
+        FROM held
         JOIN in_library ON in_library.media_id = held.media_id
+        JOIN media_files f ON f.id = held.media_file_id
         JOIN media_in_watching_order o ON o.media_id = held.media_id
-        WHERE f.id = $1 AND f.duration IS NOT NULL
-        ORDER BY o.watching_order, held.number
+        WHERE f.duration IS NOT NULL
+        ORDER BY f.id, o.watching_order, held.number
         "#,
-        media_file_id as MediaFileId,
+        media_file_ids as &[MediaFileId],
     )
     .fetch_all(db.with_operation("SELECT", "media_files"));
 
     async move {
-        let rows = reading_rows
-            .await
-            .context("failed to read the video playing")?;
-        Ok(videos_from_rows(rows)?.pop())
+        let rows = reading_rows.await.context("failed to read videos by ID")?;
+        videos_from_rows(rows)
     }
 }
 

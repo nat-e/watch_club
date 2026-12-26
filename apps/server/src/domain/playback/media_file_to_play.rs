@@ -1,6 +1,6 @@
 //! The Media File that a Player or a TV plays, with what shows it, and the ones around it.
 
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 
 use anyhow::Context;
 use serde::{Deserialize, Serialize};
@@ -87,6 +87,19 @@ pub struct MediaFileToPlay {
     /// The Parts to name in its title, in watching order: none when it holds the whole of its Media
     pub parts: Vec<PlaybackPart>,
     /// The picture of its first Media, else its Content's backdrop
+    pub image: Option<Image>,
+}
+
+/// What shows a Media File, with its texts in one Locale.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub struct MediaFileTitles {
+    pub content: PlaybackContent,
+    /// The Media it holds, in watching order: two for a file of two Episodes
+    pub media: Vec<PlaybackMedia>,
+    /// The Parts to name in its title, in watching order: none when it holds the whole of its Media
+    pub parts: Vec<PlaybackPart>,
+    /// The picture of its first Media, else its Content's backdrop
+    #[schema(required = true)]
     pub image: Option<Image>,
 }
 
@@ -192,6 +205,28 @@ async fn read_media_file_to_play(
     titles.media_file_to_play(&video).map(Some)
 }
 
+/// Returns the titles of these Media Files, in the Locale, leaving out those that hold no Media.
+#[tracing::instrument(skip_all, fields(media_files.count = media_file_ids.len()))]
+pub async fn titles_by_media_file(
+    db: &Pool,
+    media_file_ids: &[MediaFileId],
+    locale: Locale,
+) -> anyhow::Result<HashMap<MediaFileId, MediaFileTitles>> {
+    let mut snapshot = store::begin_snapshot(db).await?;
+    let videos = store::read_videos_by_id(&mut snapshot, media_file_ids).await?;
+    let media_ids: Vec<MediaId> = videos.iter().flat_map(Video::media_ids).collect();
+    let titles = MediaTitles::new(store::read_media(&mut snapshot, &media_ids, locale).await?);
+    snapshot
+        .commit()
+        .await
+        .context("failed to end the snapshot of Media Files' titles")?;
+
+    videos
+        .iter()
+        .map(|video| Ok((video.id, titles.media_file_titles(video)?)))
+        .collect()
+}
+
 /// Returns the Media Files that play after this one, up to `limit`, as the Player would play them,
 /// up to the first TV Show Episode missing from the Library.
 ///
@@ -270,15 +305,30 @@ impl MediaTitles {
     }
 
     fn media_file_to_play(&self, video: &Video) -> anyhow::Result<MediaFileToPlay> {
+        let MediaFileTitles {
+            content,
+            media,
+            parts,
+            image,
+        } = self.media_file_titles(video)?;
+        Ok(MediaFileToPlay {
+            media_file_id: video.id,
+            duration: video.duration,
+            content,
+            media,
+            parts,
+            image,
+        })
+    }
+
+    fn media_file_titles(&self, video: &Video) -> anyhow::Result<MediaFileTitles> {
         let first_media = self
             .0
             .iter()
             .find(|row| row.media_id == video.parts[0].media_id)
             .context("a video's Media wasn't read")?;
 
-        Ok(MediaFileToPlay {
-            media_file_id: video.id,
-            duration: video.duration,
+        Ok(MediaFileTitles {
             content: PlaybackContent {
                 id: first_media.content_id,
                 external_content_id: first_media.external_content_id.clone(),
