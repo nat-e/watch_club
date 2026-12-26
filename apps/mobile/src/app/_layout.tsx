@@ -1,6 +1,7 @@
 import '../global.css';
 import * as sentry from '@sentry/react-native';
 import {focusManager, QueryClientProvider} from '@tanstack/react-query';
+import {hideRevealedPoster} from '@watchclub/core/contents/poster-reveal';
 import {createQueryClient} from '@watchclub/core/query-client';
 import {
   DarkTheme,
@@ -55,8 +56,9 @@ export default sentry.wrap(RootLayout);
 
 function RootLayout() {
   return (
-    // Gesture Handler's root lets the User swipe toasts away
-    <GestureHandlerRootView style={{flex: 1}}>
+    // Gesture Handler's root lets the User swipe toasts away. Any touch hides the poster that a tap
+    // revealed, but one on that poster
+    <GestureHandlerRootView style={{flex: 1}} onTouchStart={hideRevealedPoster}>
       <QueryClientProvider client={queryClient}>
         <SessionProvider store={sessionStore}>
           <Localization>

@@ -40,8 +40,8 @@ export function useContentTypeNames(): Record<ContentType, string> {
 }
 
 /**
- * The details a Content's poster shows when the User points at it, as the app's language writes
- * them, or null when the Content doesn't have them.
+ * The details a Content's poster shows when the User points at it, or first taps it, as the app's
+ * language writes them, or null when the Content doesn't have them.
  */
 export interface PosterDetails {
   /** Its original language's name, and the flag of the country that speaks it most */

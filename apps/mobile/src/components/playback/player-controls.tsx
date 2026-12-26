@@ -9,7 +9,6 @@ import {VideoAirPlayButton, type VideoPlayer} from 'expo-video';
 import {type ReactNode, useCallback, useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {
-  AccessibilityInfo,
   ActivityIndicator,
   Platform,
   Pressable,
@@ -24,6 +23,7 @@ import {SeekSlider} from '@/components/playback/seek-slider';
 import {ThumbnailImage} from '@/components/playback/thumbnail';
 import {TrackSheet} from '@/components/playback/track-sheet';
 import {CastButton} from '@/components/playback-sessions/cast-button';
+import {useIsScreenReaderOn} from '@/screen-reader';
 
 /** The time the controls stay after a touch */
 const CONTROLS_TIMEOUT_MS = 4000;
@@ -601,19 +601,4 @@ function useIsLoading(isReady: boolean): boolean {
 
   // At once when it's ready, before the state follows
   return !isReady && isLoading;
-}
-
-/** Returns whether VoiceOver or TalkBack is on. */
-function useIsScreenReaderOn(): boolean {
-  const [isOn, setIsOn] = useState(false);
-
-  useEffect(() => {
-    void AccessibilityInfo.isScreenReaderEnabled().then(setIsOn);
-    const subscription = AccessibilityInfo.addEventListener('screenReaderChanged', setIsOn);
-    return () => {
-      subscription.remove();
-    };
-  }, []);
-
-  return isOn;
 }

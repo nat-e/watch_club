@@ -175,7 +175,8 @@ function CircleButton({
       accessibilityLabel={offer.labelWithTitle}
       accessibilityState={{busy: isLoading}}
       onPress={onPress}
-      className="rounded-full active:opacity-70"
+      // The outline shows that a TV's remote is on it
+      className="rounded-full active:opacity-70 focus:outline-2 focus:outline-offset-2 focus:outline-ring"
     >
       <ActionCircle offer={offer} hasAction isLoading={isLoading} />
     </Pressable>

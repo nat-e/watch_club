@@ -53,7 +53,15 @@ test('Home shows what is new in the Library, and opens it', async ({
   await rowHeading.waitFor();
   await screen.scrollUntilVisible(newestMovie);
   // In its corner, as Play is in its middle
-  await newestMovie.tap({position: {x: 16, y: 16}});
+  const corner = {position: {x: 16, y: 16}};
+  if (platform !== 'web') {
+    // On a touch screen, the first tap shows Play, and the next one opens the Movie
+    const play = screen.getByRole('button', 'Play White Zombie');
+    await expect(play).not.toBeVisible();
+    await newestMovie.tap(corner);
+    await expect(play).toBeVisible();
+  }
+  await newestMovie.tap(corner);
 
   await expect(screenTitle('White Zombie')).toBeVisible();
 });

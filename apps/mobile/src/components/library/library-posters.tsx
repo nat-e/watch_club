@@ -70,7 +70,7 @@ export function LibraryPosters({
         <LibraryStatus library={library} query={query} onQueryChange={onQueryChange} />
       }
       columnWrapperStyle={{gap: GAP, paddingHorizontal: GAP}}
-      contentContainerClassName="grow gap-4 pb-4"
+      contentContainerClassName="grow gap-3 pb-4"
       // Under the translucent header of iOS
       contentInsetAdjustmentBehavior="automatic"
     />

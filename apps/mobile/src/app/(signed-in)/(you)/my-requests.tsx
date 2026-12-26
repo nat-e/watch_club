@@ -14,12 +14,16 @@ import {ActivityIndicator, Pressable, ScrollView, Text, View} from 'react-native
 import {toast} from 'sonner-native';
 import {useCSSVariable} from 'uniwind';
 import {openContentScreen} from '@/components/contents/content-screen';
-import {Poster, PosterOverlay} from '@/components/contents/poster';
+import {Poster} from '@/components/contents/poster';
+import {PosterCard} from '@/components/contents/poster-card';
 import {StatusScreen} from '@/components/layouts/status-screen';
 import {NewBadge} from '@/components/new-badge';
 import {OfferCircle, PlayOrRequestCircle} from '@/components/requests/play-or-request-button';
 import {RequestStatus} from '@/components/requests/request-status';
 import {ScrollRow} from '@/components/scroll-row';
+
+/** The width of the posters of Ready to watch, in points */
+const READY_POSTER_WIDTH = 112;
 
 /** The width of the posters of On the way, in points, which leaves room for Play over them */
 const ON_THE_WAY_POSTER_WIDTH = 64;
@@ -85,7 +89,7 @@ export default function MyRequests() {
 /**
  * The Completed Content Requests the User follows, as posters in a row that scrolls sideways, with
  * their Play or Request button, as in Browse. Those completed since they last opened My Requests
- * lead, with a New badge.
+ * lead, ringed, with a New badge.
  */
 function ReadyToWatch({requests}: {requests: ReadyRequest[]}) {
   const {t} = useTranslation('core');
@@ -96,35 +100,13 @@ function ReadyToWatch({requests}: {requests: ReadyRequest[]}) {
       </Text>
       <ScrollRow contentContainerClassName="gap-4 px-4">
         {requests.map(({content, is_unseen: isNew}) => (
-          <View key={content.id} className="w-28">
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={
-                isNew
-                  ? t($ => $.core.myRequests.newRequestLabel, {title: content.title})
-                  : content.title
-              }
-              onPress={() => {
-                openContentScreen(content);
-              }}
-              className="gap-2 rounded-lg focus:bg-accent"
-            >
-              <View className={isNew ? 'rounded-xl border-2 border-highlight' : undefined}>
-                <Poster image={content.poster} width={isNew ? 108 : 112} />
-                {isNew && (
-                  <NewBadge className="absolute top-related right-related">
-                    {t($ => $.core.myRequests.new)}
-                  </NewBadge>
-                )}
-              </View>
-              <Text className="text-sm font-medium text-foreground" numberOfLines={2}>
-                {content.title}
-              </Text>
-            </Pressable>
-            <PosterOverlay>
-              <PlayOrRequestCircle content={content} />
-            </PosterOverlay>
-          </View>
+          <PosterCard
+            key={content.id}
+            content={content}
+            width={READY_POSTER_WIDTH}
+            isNew={isNew}
+            action={<PlayOrRequestCircle content={content} />}
+          />
         ))}
       </ScrollRow>
     </View>

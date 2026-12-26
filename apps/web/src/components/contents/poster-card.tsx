@@ -1,11 +1,12 @@
 import {Link} from '@tanstack/react-router';
 import type {ExternalContentId, Image} from '@watchclub/api';
 import type {PosterDetails} from '@watchclub/core/contents/content';
+import {hideRevealedPoster, usePosterReveal} from '@watchclub/core/contents/poster-reveal';
 import type {PosterRecommenders} from '@watchclub/core/conversations/words';
 import type {WatchBadge} from '@watchclub/core/watch-progress/watch-progress';
 import {cn} from 'cn';
 import {StarIcon} from 'lucide-react';
-import {type ReactNode, useCallback, useEffect, useId, useState} from 'react';
+import {type ReactNode, type RefObject, useEffect, useId, useRef} from 'react';
 import {useTranslation} from 'react-i18next';
 import {UserAvatars} from '@/components/accounts/user-avatar';
 import {contentLink} from '@/components/contents/content-page';
@@ -20,47 +21,27 @@ interface PosterCardContent extends ExternalContentId {
 }
 
 /**
- * Hides the poster that a tap revealed, so that only one shows its title and its action at a time
- * on a screen that can't hover.
+ * Hides the poster that a tap revealed once the User taps outside its `card` or scrolls, while
+ * `isRevealed`.
  */
-let hideRevealedPoster: (() => void) | null = null;
-
-/** A poster that a tap reveals, and the tap that reveals it. */
-interface TapToReveal {
-  /** Whether this poster shows its title and its action */
-  isRevealed: boolean;
-  /** Reveals it, and hides the poster that a tap revealed before */
-  reveal: () => void;
-}
-
-/**
- * Reveals a poster's title and action on the first tap, where the User can't hover, and hides the
- * one another poster revealed: only one shows them at a time.
- */
-function useTapToReveal(): TapToReveal {
-  const [isRevealed, setIsRevealed] = useState(false);
-  const hide = useCallback(() => {
-    setIsRevealed(false);
-  }, []);
-
-  // A poster that leaves the screen while revealed leaves nothing to hide behind
-  useEffect(
-    () => () => {
-      if (hideRevealedPoster === hide) {
-        hideRevealedPoster = null;
+function useHideOnTapElsewhere(card: RefObject<HTMLElement | null>, isRevealed: boolean): void {
+  useEffect(() => {
+    if (!isRevealed) {
+      return;
+    }
+    const hideOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !card.current?.contains(event.target)) {
+        hideRevealedPoster();
       }
-    },
-    [hide],
-  );
-
-  return {
-    isRevealed,
-    reveal: () => {
-      hideRevealedPoster?.();
-      hideRevealedPoster = hide;
-      setIsRevealed(true);
-    },
-  };
+    };
+    // Scrolls don't bubble: the page's and its rows' are caught on their way down
+    document.addEventListener('pointerdown', hideOutside);
+    document.addEventListener('scroll', hideRevealedPoster, {capture: true});
+    return () => {
+      document.removeEventListener('pointerdown', hideOutside);
+      document.removeEventListener('scroll', hideRevealedPoster, {capture: true});
+    };
+  }, [card, isRevealed]);
 }
 
 /**
@@ -72,7 +53,7 @@ function useTapToReveal(): TapToReveal {
  * pixels, for the browser to download the smallest sharp size; its parent sets its width.
  *
  * On a screen that can't hover, the first tap on a card with an action shows them, and the next
- * one opens the Content or does the action.
+ * one opens the Content or does the action. A tap elsewhere or a scroll hides them.
  */
 export function PosterCard({
   content,
@@ -100,10 +81,12 @@ export function PosterCard({
     isNew ? newBadgeId : null,
     watchBadge ? watchBadgeId : null,
   ].filter(id => id !== null);
-  const {isRevealed, reveal} = useTapToReveal();
+  const card = useRef<HTMLDivElement>(null);
+  const {isRevealed, reveal} = usePosterReveal();
+  useHideOnTapElsewhere(card, isRevealed);
 
   return (
-    <div className="group relative" data-revealed={isRevealed ? '' : undefined}>
+    <div ref={card} className="group relative" data-revealed={isRevealed ? '' : undefined}>
       <Poster
         image={content.poster}
         width={width}
