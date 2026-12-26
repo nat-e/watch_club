@@ -163,14 +163,20 @@ pub async fn list_downloadable_files(
     Ok(ranked_files.into_iter().map(|(_, file)| file).collect())
 }
 
-/// Returns where the Media File is on disk, or None when there's no such Media File.
+/// Returns where the Media File to download is on disk, or None when it holds no Part of a Media: the
+/// URL of a download can outlive its match.
 #[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
 pub async fn get_file_path(
     db: &Pool,
     media_file_id: MediaFileId,
 ) -> anyhow::Result<Option<PathBuf>> {
     let file = sqlx::query!(
-        "SELECT source_id, path FROM media_files WHERE id = $1",
+        r#"
+        SELECT f.source_id, f.path
+        FROM media_files f
+        WHERE f.id = $1
+            AND EXISTS (SELECT FROM media_file_parts fp WHERE fp.media_file_id = f.id)
+        "#,
         media_file_id as MediaFileId,
     )
     .with_operation("SELECT", "media_files")

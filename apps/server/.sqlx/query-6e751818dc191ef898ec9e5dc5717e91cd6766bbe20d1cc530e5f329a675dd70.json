@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT source_id, path FROM media_files WHERE id = $1",
+  "query": "\n        SELECT f.source_id, f.path\n        FROM media_files f\n        WHERE f.id = $1\n            AND EXISTS (SELECT FROM media_file_parts fp WHERE fp.media_file_id = f.id)\n        ",
   "describe": {
     "columns": [
       {
@@ -36,5 +36,5 @@
       false
     ]
   },
-  "hash": "fa5ad42e68c08a5c2403cf1ac24d683a5ccd911851b86ac4d36835277d568757"
+  "hash": "6e751818dc191ef898ec9e5dc5717e91cd6766bbe20d1cc530e5f329a675dd70"
 }

@@ -9,7 +9,7 @@ import {
 import {SymbolView} from 'expo-symbols';
 import type {ReactElement} from 'react';
 import {useTranslation} from 'react-i18next';
-import {ActivityIndicator, Pressable, Text, View} from 'react-native';
+import {ActivityIndicator, Platform, Pressable, Text, View} from 'react-native';
 import {Circle, Svg} from 'react-native-svg';
 import {toast} from 'sonner-native';
 import {useCSSVariable} from 'uniwind';
@@ -38,9 +38,21 @@ export function PlayOrRequestButton({content}: {content: RequestableContent}) {
   );
 }
 
-/** The button that plays, downloads or requests a Content, disabled while it can't, which it says. */
+/** Whether the offer shows nothing: a TV has no browser to download with. */
+function isHiddenOnTv(offer: LibraryOffer | RequestOffer): boolean {
+  return Platform.isTV && offer.kind === 'download';
+}
+
+/**
+ * The button that plays, downloads or requests a Content, disabled while it can't, which it says. A
+ * TV shows no Download.
+ */
 export function OfferButton({offer}: {offer: LibraryOffer | RequestOffer}) {
   const {t} = useTranslation('core');
+  if (isHiddenOnTv(offer)) {
+    return null;
+  }
+
   const message = offer.kind === 'play' ? offer.missingMessage : null;
   return (
     <View className="w-full items-center gap-related">
@@ -62,9 +74,8 @@ export function OfferButton({offer}: {offer: LibraryOffer | RequestOffer}) {
 
 /**
  * The press on the offer, which `render` draws: Play plays the Media the API names, Download saves
- * its file, except on a TV, which shows nothing, and Request asks for the Content. It has no
- * `onPress` when there's nothing to do, such as for an Episode that isn't in the Library, or while
- * the app loads what the Content offers.
+ * its file, and Request asks for the Content. It has no `onPress` when there's nothing to do, such as
+ * for an Episode that isn't in the Library, or while the app loads what the Content offers.
  */
 function OfferPress({
   offer,
@@ -113,9 +124,12 @@ export function PlayOrRequestCircle({content}: {content: RequestableContent}) {
 /**
  * The circle that plays, downloads or requests a Content. One with nothing to do lets taps through: over
  * a poster, they open the Content, and at the end of a row, where nothing is under it, they do
- * nothing.
+ * nothing. A TV shows no Download.
  */
 export function OfferCircle({offer}: {offer: LibraryOffer | RequestOffer}) {
+  if (isHiddenOnTv(offer)) {
+    return null;
+  }
   return (
     <OfferPress
       offer={offer}

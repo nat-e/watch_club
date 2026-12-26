@@ -140,7 +140,7 @@ impl DownloadResponse {
         (status = PARTIAL_CONTENT, body = inline(Binary), content_type = "application/octet-stream", description = "The bytes that `Range` asks for"),
         (status = NOT_MODIFIED, description = "The file is still the one that `If-None-Match` or `If-Modified-Since` names"),
         (status = UNAUTHORIZED, description = "The token isn't this Media File's, or its session ended"),
-        (status = NOT_FOUND, body = ErrorBody<DownloadRequestError>, description = "There's no such Media File, or its file is gone from disk"),
+        (status = NOT_FOUND, body = ErrorBody<DownloadRequestError>, description = "No such Media File holds a Part of a Media, or its file is gone from disk"),
         (status = PRECONDITION_FAILED, description = "The file doesn't match `If-Match` or `If-Unmodified-Since`"),
         (status = RANGE_NOT_SATISFIABLE, description = "The file ends before the `Range`"),
     ),

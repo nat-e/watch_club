@@ -3,8 +3,7 @@ import {type ContentType, client, type NextMedia, type PlayState} from '@watchcl
 import openApiDocument from '@watchclub/api/openapi.json' with {type: 'json'};
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {
-  buildDownloadOffer,
-  buildPlayOffer,
+  buildLibraryOffer,
   MAX_CONTENTS_PER_CALL,
   type PlayableContent,
   playStateQuery,
@@ -133,7 +132,7 @@ function comet(contentType: ContentType): PlayableContent {
   return {id: 'comet', title: 'Comet', content_type: contentType};
 }
 
-describe('buildDownloadOffer', () => {
+describe('buildLibraryOffer for a Book', () => {
   const ebook: NextMedia = {
     // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
     id: 'ebook',
@@ -145,7 +144,7 @@ describe('buildDownloadOffer', () => {
   };
 
   it('downloads the Ebook of a Book in the Library', () => {
-    expect(buildDownloadOffer(comet('book'), ebook, t)).toEqual({
+    expect(buildLibraryOffer(comet('book'), ebook, /* isOnTv= */ false, t)).toEqual({
       kind: 'download',
       label: 'Download',
       labelWithTitle: 'Download Comet',
@@ -157,12 +156,16 @@ describe('buildDownloadOffer', () => {
     // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
     const missingEbook: NextMedia = {...ebook, is_in_library: false};
 
-    expect(buildDownloadOffer(comet('book'), /* nextMedia= */ null, t).mediaId).toBeNull();
-    expect(buildDownloadOffer(comet('book'), missingEbook, t).mediaId).toBeNull();
+    expect(
+      buildLibraryOffer(comet('book'), /* nextMedia= */ null, /* isOnTv= */ false, t).mediaId,
+    ).toBeNull();
+    expect(
+      buildLibraryOffer(comet('book'), missingEbook, /* isOnTv= */ false, t).mediaId,
+    ).toBeNull();
   });
 });
 
-describe('buildPlayOffer', () => {
+describe('buildLibraryOffer for a video', () => {
   /** Returns the fourth Episode of season 1, which the User watches next. */
   function nextEpisode({isInLibrary}: {isInLibrary: boolean}): NextMedia {
     return {
@@ -177,7 +180,7 @@ describe('buildPlayOffer', () => {
   }
 
   it("plays a TV Show once the User's next Episode is in the Library", () => {
-    const offer = buildPlayOffer(
+    const offer = buildLibraryOffer(
       comet('tv_show'),
       nextEpisode({isInLibrary: true}),
       /* isOnTv= */ false,
@@ -185,6 +188,7 @@ describe('buildPlayOffer', () => {
     );
 
     expect(offer).toMatchObject({
+      kind: 'play',
       mediaId: 'episode-4',
       label: 'Play S01E04',
       missingMessage: null,
@@ -192,19 +196,22 @@ describe('buildPlayOffer', () => {
   });
 
   it('has nothing to play while only other Episodes are in the Library, and says so', () => {
-    const offer = buildPlayOffer(
+    const offer = buildLibraryOffer(
       comet('tv_show'),
       nextEpisode({isInLibrary: false}),
       /* isOnTv= */ false,
       t,
     );
 
-    expect(offer.mediaId).toBeNull();
-    expect(offer.missingMessage).toContain('S01E04');
+    expect(offer).toMatchObject({
+      kind: 'play',
+      mediaId: null,
+      missingMessage: expect.stringContaining('S01E04'),
+    });
   });
 
   it('has nothing to play until the play state loads', () => {
-    const offer = buildPlayOffer(comet('movie'), /* nextMedia= */ null, /* isOnTv= */ false, t);
+    const offer = buildLibraryOffer(comet('movie'), /* nextMedia= */ null, /* isOnTv= */ false, t);
 
     expect(offer).toMatchObject({mediaId: null, missingMessage: null});
   });

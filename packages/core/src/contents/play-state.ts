@@ -98,8 +98,8 @@ export function useLibraryOffer(
   nextMedia: api.NextMedia | null,
 ): LibraryOffer {
   const {t} = useTranslation('core');
-  const playOffer = usePlayOffer(content, nextMedia);
-  return content.content_type === 'book' ? buildDownloadOffer(content, nextMedia, t) : playOffer;
+  const isOnTv = useIsOnTv();
+  return buildLibraryOffer(content, nextMedia, isOnTv, t);
 }
 
 /** Returns the offer of the button that plays `nextMedia`, which the User watches next. */
@@ -119,8 +119,23 @@ export function useReadyOffer(content: PlayableContent): LibraryOffer | null {
   return offer.mediaId === null ? null : offer;
 }
 
+/**
+ * Returns the offer of a Content in the Library: Download for a Book, or Play for another, on the
+ * User's TV when they're on one.
+ */
+export function buildLibraryOffer(
+  content: PlayableContent,
+  nextMedia: api.NextMedia | null,
+  isOnTv: boolean,
+  t: TFunction<'core'>,
+): LibraryOffer {
+  return content.content_type === 'book'
+    ? buildDownloadOffer(content, nextMedia, t)
+    : buildPlayOffer(content, nextMedia, isOnTv, t);
+}
+
 /** Returns the offer of the button that downloads the Book, whose `nextMedia` is its Ebook. */
-export function buildDownloadOffer(
+function buildDownloadOffer(
   {title}: PlayableContent,
   nextMedia: api.NextMedia | null,
   t: TFunction<'core'>,
@@ -134,7 +149,7 @@ export function buildDownloadOffer(
 }
 
 /** Returns the offer of the button that plays `nextMedia`, on the User's TV when they're on one. */
-export function buildPlayOffer(
+function buildPlayOffer(
   content: PlayableContent,
   nextMedia: api.NextMedia | null,
   isOnTv: boolean,

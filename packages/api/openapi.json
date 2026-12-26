@@ -7002,7 +7002,7 @@
             "description": "The token isn't this Media File's, or its session ended"
           },
           "404": {
-            "description": "There's no such Media File, or its file is gone from disk",
+            "description": "No such Media File holds a Part of a Media, or its file is gone from disk",
             "content": {
               "application/json": {
                 "schema": {

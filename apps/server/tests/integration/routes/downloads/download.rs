@@ -84,6 +84,27 @@ impl Instance {
         media_file_id
     }
 
+    /// Writes an ebook, which the Library has under this name. It holds the Movie's Part, as a
+    /// download only looks at the file.
+    async fn add_ebook(&self, name: &str) -> MediaFileId {
+        let media_file_id = self.add_file(name).await;
+        // As an import saves an ebook, which has nothing of a video
+        sqlx::query!(
+            r#"
+            WITH removed_tracks AS (DELETE FROM video_tracks WHERE media_file_id = $1)
+            UPDATE media_files
+            SET format = 'epub', duration = NULL, bit_rate = NULL, keyframe_times = NULL,
+                keyframe_bytes = NULL
+            WHERE id = $1
+            "#,
+            media_file_id as MediaFileId,
+        )
+        .execute(&self.db)
+        .await
+        .unwrap();
+        media_file_id
+    }
+
     /// Returns the URL that the Movie's list gives for the file.
     async fn download_url(&mut self, media_file_id: MediaFileId) -> String {
         let path = format!("/api/media/{}/downloads", self.media_id);
@@ -250,21 +271,7 @@ async fn refuses_a_token_that_isnt_the_files_or_whose_session_ended(db: PgPool) 
 #[database_test]
 async fn sends_an_ebook_under_its_own_name(db: PgPool) {
     let mut instance = Instance::start(db).await;
-    let media_file_id = instance.add_file("Example Book.epub").await;
-    // As an import saves an ebook, which has nothing of a video
-    sqlx::query!(
-        r#"
-        WITH removed_tracks AS (DELETE FROM video_tracks WHERE media_file_id = $1)
-        UPDATE media_files
-        SET format = 'epub', duration = NULL, bit_rate = NULL, keyframe_times = NULL,
-            keyframe_bytes = NULL
-        WHERE id = $1
-        "#,
-        media_file_id as MediaFileId,
-    )
-    .execute(&instance.db)
-    .await
-    .unwrap();
+    let media_file_id = instance.add_ebook("Example Book.epub").await;
     let url = instance.download_url(media_file_id).await;
 
     let response = instance.phone_browser().get(&url).await;
@@ -295,6 +302,29 @@ async fn answers_not_found_for_a_file_that_is_gone(db: PgPool) {
     .await
     .unwrap();
     for url in [gone_url, removed_url] {
+        let response = instance.browser.get(&url).await;
+
+        assert_eq!(response.status, StatusCode::NOT_FOUND, "{response:?}");
+        assert_eq!(response.body["code"], "not_in_library");
+    }
+}
+
+#[database_test]
+async fn answers_not_found_once_the_file_is_unmatched(db: PgPool) {
+    let mut instance = Instance::start(db).await;
+    let video = instance.add_file("Example Movie.mkv").await;
+    let ebook = instance.add_ebook("Example Book.epub").await;
+
+    for media_file_id in [video, ebook] {
+        let url = instance.download_url(media_file_id).await;
+        sqlx::query!(
+            "DELETE FROM media_file_parts WHERE media_file_id = $1",
+            media_file_id as MediaFileId,
+        )
+        .execute(&instance.db)
+        .await
+        .unwrap();
+
         let response = instance.browser.get(&url).await;
 
         assert_eq!(response.status, StatusCode::NOT_FOUND, "{response:?}");
