@@ -24,7 +24,7 @@ export function PageBar({
       )}
     >
       {leading}
-      <h1 className="truncate text-base font-semibold max-md:mr-auto max-md:not-last:shrink-0 md:flex-1">
+      <h1 className="truncate text-base font-semibold not-last:shrink-0 max-md:mr-auto md:grow">
         {title}
       </h1>
       {actions}
