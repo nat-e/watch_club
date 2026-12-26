@@ -4503,7 +4503,7 @@
         ]
       },
       "put": {
-        "summary": "Plays the Media File on the TV the signed-in User is on, else in this Player, which becomes the\nScreen of their Playback Session: their other Player stops. The answer says which Screen plays it,\nwhere the User stopped in it, and the Media Files before and after it, with its texts in the\nUser's Locale.",
+        "summary": "Plays the Media File on the TV the signed-in User is on, else in this Player, which becomes the\nScreen of their Playback Session: their other Player stops. The answer says which Screen plays it,\nwhere it starts, and the Media Files before and after it, with its texts in the User's Locale.",
         "description": "Call it when the User plays something, never to load the same thing again, as it would take the\nPlayback Session back from the Screen they moved to.",
         "operationId": "play",
         "requestBody": {
@@ -15276,7 +15276,8 @@
         "description": "The Media File to play, and the Player that asks.",
         "required": [
           "screen_id",
-          "media_file_id"
+          "media_file_id",
+          "start_from"
         ],
         "properties": {
           "media_file_id": {
@@ -15285,6 +15286,10 @@
           "screen_id": {
             "$ref": "#/components/schemas/ScreenId",
             "description": "The Player's own ID, a UUID it makes up when it opens and keeps until it closes"
+          },
+          "start_from": {
+            "$ref": "#/components/schemas/StartFrom",
+            "description": "`beginning` when the Player moves to it from another Media File, else `last_position`"
           }
         }
       },
@@ -15801,7 +15806,7 @@
           "start_seconds": {
             "type": "number",
             "format": "double",
-            "description": "Where the User stopped in it, else 0"
+            "description": "Where it starts: 0 from the beginning, else where the User stopped in it, if they did"
           },
           "stream_url": {
             "type": "string",
@@ -16822,7 +16827,7 @@
           },
           {
             "type": "object",
-            "description": "Plays an item of Up next",
+            "description": "Plays an item of Up next, from its beginning",
             "required": [
               "media_file_id",
               "kind"
@@ -17906,6 +17911,14 @@
         "type": "string",
         "format": "uuid",
         "description": "The unique ID of a Source."
+      },
+      "StartFrom": {
+        "type": "string",
+        "description": "Where a Media File starts when a Player plays it.",
+        "enum": [
+          "last_position",
+          "beginning"
+        ]
       },
       "TestSavedSourceServarrConnectionRequestError": {
         "oneOf": [

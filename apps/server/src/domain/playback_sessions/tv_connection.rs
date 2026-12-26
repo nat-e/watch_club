@@ -235,17 +235,20 @@ impl TvConnection {
         self.save_progress(ended_media_file_id, Duration::MAX)
             .await?;
 
-        let next_media_files = playback::list_next_media_files(
-            db,
-            user.id,
-            ended_media_file_id,
-            user.preferences.locale,
-            1,
-        )
-        .await?;
+        let next_media_files =
+            playback::list_next_media_files(db, ended_media_file_id, user.preferences.locale, 1)
+                .await?;
         let has_changed = match next_media_files.first() {
             Some(next) => {
-                tv_playback::start(db, user, &tv, Some(ended_media_file_id), next).await?
+                tv_playback::start(
+                    db,
+                    user,
+                    &tv,
+                    Some(ended_media_file_id),
+                    next.media_file_id,
+                    Duration::ZERO,
+                )
+                .await?
             }
             None => {
                 store::end_session(db, user.id, self.screen_id, Some(ended_media_file_id)).await?

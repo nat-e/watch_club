@@ -21,7 +21,8 @@ use crate::{
         accounts::{sessions::SessionId, users::CurrentUser},
         library::media_files::MediaFileId,
         playback::{
-            NeighboringFile, Playback, PlaybackContent, PlaybackMedia, PlaybackPart, StreamTarget,
+            NeighboringFile, Playback, PlaybackContent, PlaybackMedia, PlaybackPart, StartFrom,
+            StreamTarget,
         },
         playback_sessions::{
             self, ControlTvError, PlaybackSession, PlayerReportError, PlayerSnapshot,
@@ -63,8 +64,7 @@ async fn get_playback_session(
 
 /// Plays the Media File on the TV the signed-in User is on, else in this Player, which becomes the
 /// Screen of their Playback Session: their other Player stops. The answer says which Screen plays it,
-/// where the User stopped in it, and the Media Files before and after it, with its texts in the
-/// User's Locale.
+/// where it starts, and the Media Files before and after it, with its texts in the User's Locale.
 ///
 /// Call it when the User plays something, never to load the same thing again, as it would take the
 /// Playback Session back from the Screen they moved to.
@@ -83,9 +83,14 @@ async fn play(
     session: CurrentSession,
     Json(body): Json<PlayBody>,
 ) -> Result<Json<PlayedOnResponse>, PlayRequestError> {
-    let played_on =
-        playback_sessions::play(&context, &session.user, body.screen_id, body.media_file_id)
-            .await?;
+    let played_on = playback_sessions::play(
+        &context,
+        &session.user,
+        body.screen_id,
+        body.media_file_id,
+        body.start_from,
+    )
+    .await?;
     Ok(Json(PlayedOnResponse {
         screen_id: played_on.screen_id,
         playback: PlaybackResponse::new(
@@ -205,6 +210,8 @@ struct PlayBody {
     /// The Player's own ID, a UUID it makes up when it opens and keeps until it closes
     screen_id: ScreenId,
     media_file_id: MediaFileId,
+    /// `beginning` when the Player moves to it from another Media File, else `last_position`
+    start_from: StartFrom,
 }
 
 /// How far the User is in a Media File, as the Player that plays it reports it.
@@ -261,7 +268,7 @@ struct PlaybackResponse {
     media: Vec<PlaybackMedia>,
     /// The Parts to name in its title, in watching order: none when it holds the whole of its Media
     parts: Vec<PlaybackPart>,
-    /// Where the User stopped in it, else 0
+    /// Where it starts: 0 from the beginning, else where the User stopped in it, if they did
     start_seconds: f64,
     /// The one that Previous goes to
     #[schema(required = true)]
@@ -275,6 +282,7 @@ impl PlaybackResponse {
     fn new(playback: Playback, encryption_key: &EncryptionKey, session_id: SessionId) -> Self {
         let Playback {
             playing,
+            start,
             previous,
             next,
         } = playback;
@@ -289,7 +297,7 @@ impl PlaybackResponse {
             content: playing.content,
             media: playing.media,
             parts: playing.parts,
-            start_seconds: playing.start.as_secs_f64(),
+            start_seconds: start.as_secs_f64(),
             previous,
             next,
         }

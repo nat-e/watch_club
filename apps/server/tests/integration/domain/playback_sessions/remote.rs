@@ -17,6 +17,7 @@ use watch_club::{
         },
         contents::{ContentId, ContentType, MediaId, MediaType},
         library::media_files::MediaFileId,
+        playback::{self, StartFrom},
         playback_sessions::{
             self, ControlTvError, PlayedOn, PlayerSnapshot, RemoteCommand, TvConnection,
             TvPlayback, TvReport, TvSignal,
@@ -70,9 +71,15 @@ impl OnTv {
             media_files.push(media_file_id);
         }
 
-        playback_sessions::play(&context, &user, screen(PHONE), media_files[0])
-            .await
-            .unwrap();
+        playback_sessions::play(
+            &context,
+            &user,
+            screen(PHONE),
+            media_files[0],
+            StartFrom::LastPosition,
+        )
+        .await
+        .unwrap();
         let shown = PlayerSnapshot {
             media_file_id: media_files[0],
             position: Duration::ZERO,
@@ -108,11 +115,17 @@ impl OnTv {
         playback_sessions::control_tv(&self.context, &self.user, command).await
     }
 
-    /// Plays the Media File from the laptop.
+    /// Presses Play on the Media File, from the laptop.
     async fn play(&self, media_file_id: MediaFileId) -> PlayedOn {
-        playback_sessions::play(&self.context, &self.user, screen(LAPTOP), media_file_id)
-            .await
-            .unwrap()
+        playback_sessions::play(
+            &self.context,
+            &self.user,
+            screen(LAPTOP),
+            media_file_id,
+            StartFrom::LastPosition,
+        )
+        .await
+        .unwrap()
     }
 
     async fn report_position(&mut self, media_file_id: MediaFileId, seconds: f64, is_paused: bool) {
@@ -139,6 +152,32 @@ impl OnTv {
             .await
             .unwrap()
             .and_then(|session| session.tv)
+    }
+
+    /// Has the User stop 30 minutes into the Media File, as if they had watched it before.
+    async fn stop_halfway(&self, media_file_id: MediaFileId) {
+        let position = Duration::from_mins(30);
+        playback::record_position(&self.context, self.user.id, media_file_id, position)
+            .await
+            .unwrap();
+    }
+
+    /// Checks that the TV starts this Episode over, and that the User's progress in it, from
+    /// `stop_halfway`, stays until the TV plays it.
+    async fn assert_starts_over(&mut self, index: usize) {
+        let (episode, media_file) = (self.episodes[index], self.media_files[index]);
+
+        let state = next_state(&mut self.tv).await;
+        assert_eq!(state.media_file_id, media_file);
+        // It counts the time since the server started it
+        assert!(state.position_seconds < 60.0, "{state:?}");
+
+        // The TV reports where it starts before it plays
+        self.report_position(media_file, 0.0, false).await;
+        let db = self.context.db.clone();
+        assert_eq!(resume_second(&db, &self.user, episode).await, Some(1800));
+        self.report_position(media_file, 10.0, false).await;
+        assert_eq!(resume_second(&db, &self.user, episode).await, Some(10));
     }
 
     async fn is_watched(&self, media_id: MediaId) -> bool {
@@ -263,19 +302,39 @@ async fn plays_the_next_episode_and_stops_before_a_missing_one(db: PgPool) {
 }
 
 #[database_test]
+async fn starts_the_next_episode_over_though_its_user_stopped_in_it(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let mut on_tv = OnTv::new(&db).await;
+    on_tv.stop_halfway(on_tv.media_files[1]).await;
+
+    on_tv.report_end(on_tv.media_files[0]).await;
+
+    on_tv.assert_starts_over(1).await;
+}
+
+#[database_test]
+async fn starts_an_item_of_up_next_over_though_its_user_stopped_in_it(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let mut on_tv = OnTv::new(&db).await;
+    let picked = on_tv.media_files[2];
+    on_tv.stop_halfway(picked).await;
+
+    on_tv
+        .control(RemoteCommand::PlayMediaFile {
+            media_file_id: picked,
+        })
+        .await
+        .unwrap();
+
+    on_tv.assert_starts_over(2).await;
+}
+
+#[database_test]
 async fn plays_on_the_tv_while_the_user_is_on_it(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let mut on_tv = OnTv::new(&db).await;
     let third = on_tv.media_files[2];
-    // Where the User stopped in the third Episode
-    watch_club::domain::playback::record_position(
-        &on_tv.context,
-        on_tv.user.id,
-        third,
-        Duration::from_mins(30),
-    )
-    .await
-    .unwrap();
+    on_tv.stop_halfway(third).await;
     let mut changes = Box::pin(on_tv.context.changes.subscribe(&on_tv.user));
 
     let tv_screen_id = current_screen(&on_tv.context, &on_tv.user).await.unwrap();

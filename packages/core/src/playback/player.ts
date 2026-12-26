@@ -63,7 +63,7 @@ export interface ReadyStream {
    */
   url: string;
   mediaFileId: string;
-  /** The second it starts at: where the User stopped, else 0 */
+  /** The second it starts at: 0 once the Player moved to it, else where the User stopped, or 0 */
   startAt: number;
   /** The Content it's from, whose Watch Progress it moves */
   contentId: string;

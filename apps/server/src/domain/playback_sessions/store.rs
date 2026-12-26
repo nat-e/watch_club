@@ -16,7 +16,7 @@ use crate::{
     domain::{
         accounts::users::UserId,
         library::{media_files::MediaFileId, tracks::TrackId},
-        playback::{MediaFileToPlay, PlayingTracks},
+        playback::PlayingTracks,
     },
 };
 
@@ -228,7 +228,7 @@ pub(super) async fn was_on_tv_within(
     .context("failed to find a TV's Playback Session")
 }
 
-/// Has the TV play another Media File, from its start, keeping the Quality picked. With
+/// Has the TV play another Media File, from the position, keeping the Quality picked. With
 /// `ended_media_file_id`, only while it still plays that one. Returns false when the TV no longer
 /// holds the session, or plays something else.
 pub(super) async fn start_media_file(
@@ -236,7 +236,8 @@ pub(super) async fn start_media_file(
     user_id: UserId,
     tv: &SavedTv,
     ended_media_file_id: Option<MediaFileId>,
-    media_file: &MediaFileToPlay,
+    media_file_id: MediaFileId,
+    position: Duration,
     tracks: PlayingTracks,
 ) -> anyhow::Result<bool> {
     let started = sqlx::query!(
@@ -249,10 +250,10 @@ pub(super) async fn start_media_file(
         user_id as UserId,
         tv.screen_id as ScreenId,
         ended_media_file_id as Option<MediaFileId>,
-        media_file.media_file_id as MediaFileId,
+        media_file_id as MediaFileId,
         tracks.audio_track_id as Option<TrackId>,
         tracks.text_track_id as Option<TrackId>,
-        media_file.start.as_secs_f64(),
+        position.as_secs_f64(),
     )
     .with_operation("UPDATE", "playback_sessions")
     .execute(db)

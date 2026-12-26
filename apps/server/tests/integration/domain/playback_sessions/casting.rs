@@ -15,7 +15,7 @@ use watch_club::{
             users::{CurrentUser, UserId},
         },
         library::media_files::MediaFileId,
-        playback::{self, PlayingTracks, StreamChoices},
+        playback::{self, PlayingTracks, StartFrom, StreamChoices},
         playback_sessions::{
             self, ConnectedTvs, OpenTvError, PlayedOn, PlayerReportError, PlayerSnapshot,
             TvConnection, TvPlayback, TvTicket,
@@ -62,6 +62,7 @@ impl Cast {
             &self.user,
             screen(player),
             self.media_file_id,
+            StartFrom::LastPosition,
         )
         .await
         .unwrap()

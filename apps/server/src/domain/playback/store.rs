@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use anyhow::Context;
-use sqlx::types::Json;
+use sqlx::{PgExecutor, types::Json};
 use sqlx_otel::QueryAnnotateExt;
 
 use super::versions::{HeldPart, Video};
@@ -102,8 +102,11 @@ pub(super) async fn read_media(
 
 /// Returns the video with every Part it holds, or None when there's no such video, or when it's
 /// Unmatched. A single statement, as each viewer's Player saves a position every 10 seconds.
+///
+/// It reads from the pool or in a snapshot. `with_operation` takes no such executor, so its span
+/// has no name.
 pub(super) async fn read_video(
-    db: &Pool,
+    db: impl PgExecutor<'_>,
     media_file_id: MediaFileId,
 ) -> anyhow::Result<Option<Video>> {
     let rows = sqlx::query_as!(
@@ -135,7 +138,6 @@ pub(super) async fn read_video(
         "#,
         media_file_id as MediaFileId,
     )
-    .with_operation("SELECT", "media_files")
     .fetch_all(db)
     .await
     .context("failed to read the video playing")?;

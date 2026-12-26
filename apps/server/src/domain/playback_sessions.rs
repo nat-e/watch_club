@@ -44,7 +44,7 @@ use crate::{
     domain::{
         accounts::users::{CurrentUser, UserId},
         library::media_files::MediaFileId,
-        playback::{self, GetPlaybackError, Playback},
+        playback::{self, GetPlaybackError, Playback, StartFrom},
     },
 };
 
@@ -99,17 +99,19 @@ impl From<playback::RecordPositionError> for PlayerReportError {
 ///
 /// That Player becomes the Screen of their Playback Session, so the one that was stops. Playing
 /// again on the same Screen takes nothing from anyone, and playing what the TV already plays changes
-/// nothing.
+/// nothing, wherever it's asked to start.
 #[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
 pub async fn play(
     context: &AppContext,
     user: &CurrentUser,
     screen_id: ScreenId,
     media_file_id: MediaFileId,
+    start_from: StartFrom,
 ) -> Result<PlayedOn, GetPlaybackError> {
     // First, so that a Media File that can't play stops nothing
     let locale = user.preferences.locale;
-    let playback = playback::get_playback(&context.db, user.id, media_file_id, locale).await?;
+    let playback =
+        playback::get_playback(&context.db, user.id, media_file_id, start_from, locale).await?;
 
     if let Some(tv) = tv_playback::read_connected_tv(context, user.id).await? {
         let on_tv = PlayedOn {
@@ -119,7 +121,7 @@ pub async fn play(
         if tv.playing.media_file_id == media_file_id {
             return Ok(on_tv);
         }
-        if tv_playback::start(&context.db, user, &tv, None, &playback.playing).await? {
+        if tv_playback::start(&context.db, user, &tv, None, media_file_id, playback.start).await? {
             announce_change(context, user.id);
             return Ok(on_tv);
         }

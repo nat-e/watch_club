@@ -82,7 +82,7 @@ pub async fn prepare_cast(
         return Err(PlayerReportError::PlayingElsewhere);
     }
     let locale = user.preferences.locale;
-    playback::get_media_file_to_play(db, user.id, media_file_id, locale)
+    playback::get_media_file_to_play(db, media_file_id, locale)
         .await?
         .ok_or(PlayerReportError::NotFound)?;
     let choices = playback::get_stream_choices(db, media_file_id, &user.preferences)
