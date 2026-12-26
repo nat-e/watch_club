@@ -126,9 +126,14 @@ pub async fn play(
     start_from: StartFrom,
 ) -> Result<PlayedOn, GetPlaybackError> {
     // First, so that a Media File that can't play stops nothing
-    let locale = user.preferences.locale;
-    let playback =
-        playback::get_playback(&context.db, user.id, media_file_id, start_from, locale).await?;
+    let playback = playback::get_playback(
+        &context.db,
+        user.id,
+        media_file_id,
+        start_from,
+        &user.preferences,
+    )
+    .await?;
 
     if let Some(tv) = screen_playback::read_connected_tv(context, user.id).await? {
         let on_tv = PlayedOn {

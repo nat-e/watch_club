@@ -234,6 +234,7 @@ The WatchClub interface where the **Instance Administrator** looks through every
 - Not watched, a filter of **Browse**, hides what the **User** has **Watched**, and keeps what they haven't started or are in the middle of. A **Content** they finish while it's on stays until the list loads again
 - Recommended by friends, a filter of **Browse**, keeps only what other **Users** recommended to the **User**, deleted **Users** included
 - In **Browse** and on **Home**, a **Content**'s poster shows who recommended it to the **User**, except deleted **Users**
+- A **Content**'s poster shows its title and its Play or Request button once the **User** points at it, or on a first tap on a touch screen, where the next tap plays, requests or opens the **Content**
 - A **Content** joins the **Library** when a **Media File** first holds a **Part** of one of its **Media**. Its later **Media Files**, such as new **TV Show Episodes** or a better file, don't make it new again
 - A **Media** is in the **Library** when a **Media File** holds one of its **Parts**
 - A **Media** can exist without a **Media File**, such as a **TV Show Episode** that isn't out yet
@@ -306,7 +307,8 @@ The **Text Track** a **Media File** starts with, from its **User**'s **User Pref
 - The **Original** plays on the devices that decode it, when it's H.264, HEVC or AV1. The other **Qualities** are in H.264, each named after its height: 1080p, 720p and 480p, each one shorter and lighter than the **Qualities** above it, and one at the **Original**'s height, up to 1080p, when no device plays it as it is or it isn't H.264. A **Quality** is made only while someone plays it
 - On the web, the **Player** offers Auto and one **Quality** per height, highest first, using the **Original** when the browser decodes it and hiding the menu when only one **Quality** exists
 - Audio plays in stereo, from any **Audio Track**
-- A **Media File** starts with its **Preferred Audio Track** and **Preferred Text Track**. The **User** can switch to any **Audio Track** or **Text Track Choice**, or turn subtitles off, until the **Media File** ends
+- A **Media File** starts with its **Preferred Audio Track** and **Preferred Text Track**. The **User** can switch to any **Audio Track** or **Text Track Choice**, or turn subtitles off
+- The next **Media File** of the same **Content** that a **Player** or a **TV** moves to keeps the language of the audio and the subtitles, or no subtitles. Another **Content**, and a **Media File** without that language, start with the **Preferred Audio Track** and the **Preferred Text Track**. None of it changes the **User Preferences**, and it ends when the **Player** closes
 - The **Preferred Audio Track** is in the **Preferred Audio Language**, else in the **Content**'s original language, else the file's default **Audio Track**. It's never a commentary or an audio description unless the file has nothing else. An **Audio Track** without a language counts as in the **Content**'s original language
 - A **Media File** has at most one **Intro**, one **Recap** and one **Credits**. They come from its named chapters, else, for an **Intro** or **Credits**, from the audio that the **TV Show Episodes** of a season share. A **Sports Event** has none
 - An **Intro** and a **Recap** end in the first half of the video. **Credits** start in its second half, and end in its last minute. When in doubt, WatchClub gives none
@@ -355,7 +357,7 @@ A **User** whose **Screen** saved a position in the last minute, with what it pl
 - The **TV** plays on its own: the device that cast can close WatchClub. Signing out on that device stops the **TV**
 - A **TV** that loses its connection can come back for 2 minutes. Meanwhile, the **Remote** shows nothing, and **Play** in a **Player** takes the **Playback Session**
 - When a **Media File** ends, the **TV** plays the first one of **Up next** from its beginning, as the **Player** would, up to the first **TV Show Episode** missing from the **Library**. When there's none, the **Playback Session** ends. An item the **User** picks in **Up next** starts at its beginning too
-- On a **TV**, the next **Media File** of the same **Content** keeps the language of the audio and the subtitles, or no subtitles. Another **Content**, and a **Media File** without that language, start with the **Preferred Audio Track** and the **Preferred Text Track**. The **Quality** stays for all of them, and a **Media File** without it plays in Auto
+- On a **TV**, the **Quality** stays for the next **Media Files**, and one without it plays in Auto
 - The **Remote** controls a **Player** in a browser while it's connected. **Play** on another device still takes the **Playback Session**, and **Watch here** takes it at the same position. A **Player** in the mobile app can't be controlled
 - The **Remote** offers the **Media File**'s **Audio Tracks** and **Text Track Choices**, and on a **TV** its **Qualities**, leaving out an **Original** that **TVs** may not play
 - A **TV** follows changes to its **User**'s **Prefer SDH** and **Locale**: its subtitles stay in the same language, SDH or not as they now prefer

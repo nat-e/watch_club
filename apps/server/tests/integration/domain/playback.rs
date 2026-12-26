@@ -103,7 +103,7 @@ async fn open(db: &Pool, user: &CurrentUser, media_file_id: MediaFileId) -> Play
         user.id,
         media_file_id,
         StartFrom::LastPosition,
-        Locale::EnUs,
+        &user.preferences,
     )
     .await
     .unwrap()
@@ -657,8 +657,14 @@ async fn keeps_the_position_when_another_copy_replaces_the_file(db: PgPool) {
     let new_copy = add_video(&db, MediaType::Movie, &[media_id]).await;
 
     assert_eq!(start_of(&db, &ada, new_copy).await, minutes(30));
-    let gone =
-        playback::get_playback(&db, ada.id, replaced, StartFrom::LastPosition, Locale::EnUs).await;
+    let gone = playback::get_playback(
+        &db,
+        ada.id,
+        replaced,
+        StartFrom::LastPosition,
+        &ada.preferences,
+    )
+    .await;
     assert!(
         matches!(gone, Err(GetPlaybackError::NotInLibrary)),
         "{gone:?}"
@@ -797,7 +803,7 @@ async fn moves_to_the_beginning_of_an_episode_in_two_files_but_resumes_in_the_se
     let second_part_2 = add_video_of_height(&db, source_id, 1080, &[(episodes[1], 2)]).await;
     let third = add_video_of_height(&db, source_id, 1080, &[(episodes[2], 1)]).await;
     let start_from = async |start_from| {
-        playback::get_playback(&db, ada.id, second_part_2, start_from, Locale::EnUs)
+        playback::get_playback(&db, ada.id, second_part_2, start_from, &ada.preferences)
             .await
             .unwrap()
             .start

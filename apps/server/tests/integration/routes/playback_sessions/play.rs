@@ -196,3 +196,81 @@ async fn refuses_requests_without_a_session(db: PgPool) {
 
     assert_eq!(response.status, StatusCode::UNAUTHORIZED, "{response:?}");
 }
+
+/// Returns the names of the default Audio Track and Text Track of the master playlist that this
+/// answer to a play streams from.
+async fn default_tracks(
+    browser: &mut Client,
+    playback: &Value,
+) -> (Option<String>, Option<String>) {
+    let response = browser.get(playback["stream_url"].as_str().unwrap()).await;
+    assert_eq!(response.status, StatusCode::OK, "{response:?}");
+    let master = response.body.as_str().unwrap();
+    let default_of = |kind: &str| {
+        let line = master.lines().find(|line| {
+            line.starts_with(&format!("#EXT-X-MEDIA:TYPE={kind},")) && line.contains("DEFAULT=YES")
+        })?;
+        let (_, name) = line.split_once("NAME=\"")?;
+        Some(name.split_once('"')?.0.to_owned())
+    };
+    (default_of("AUDIO"), default_of("SUBTITLES"))
+}
+
+/// Returns the ID of the track with this name, among those of a menu.
+fn track_id(tracks: &Value, name: &str) -> Value {
+    let tracks = tracks.as_array().unwrap();
+    let track = tracks.iter().find(|track| track["name"] == name);
+    track.unwrap_or_else(|| panic!("no {name} in {tracks:?}"))["id"].clone()
+}
+
+#[database_test]
+async fn goes_on_in_the_languages_of_the_last_file_of_the_same_content(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    let (first, second) = create_tv_show(&db).await;
+    let movie =
+        support::create_content(&db, ContentType::Movie, "9000005", "Example Movie", None).await;
+    let movie_media = support::media_ids(&db, movie).await[0];
+    let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
+    let of_the_movie = support::create_media_file(&db, source_id, "Example Movie.mkv").await;
+    support::hold_part(&db, of_the_movie, movie_media, 1).await;
+    for media_file_id in [first, second, of_the_movie] {
+        support::create_tracks(&db, media_file_id, 1080, &["en", "fr"], &["en", "fr"]).await;
+    }
+    let mut browser = Client::new(&db).await;
+    browser.sign_in(&user).await;
+    let played = support::play(&mut browser, support::PHONE, first).await;
+    let playback = &played.body["playback"];
+    let preferred = default_tracks(&mut browser, playback).await;
+    assert_eq!(preferred.0.as_deref(), Some("English"));
+
+    let french_audio = track_id(&playback["audio_tracks"], "French");
+    let english_subtitles = track_id(&playback["text_tracks"], "English");
+    let french = Some("French".to_owned());
+    for (media_file_id, text_track_id, expected) in [
+        (
+            second,
+            english_subtitles.clone(),
+            (french.clone(), Some("English".to_owned())),
+        ),
+        // Turned off
+        (second, Value::Null, (french, None)),
+        // Another Content
+        (of_the_movie, english_subtitles, preferred),
+    ] {
+        let to_play = json!({
+            "screen_id": support::PHONE,
+            "media_file_id": media_file_id,
+            "start_from": "beginning",
+            "last_playing": {
+                "media_file_id": first,
+                "tracks": {"audio_track_id": french_audio, "text_track_id": text_track_id},
+            },
+        });
+        let response = browser.put("/api/me/playback-session", to_play).await;
+        assert_eq!(response.status, StatusCode::OK, "{response:?}");
+
+        let tracks = default_tracks(&mut browser, &response.body["playback"]).await;
+        assert_eq!(tracks, expected, "{media_file_id}");
+    }
+}

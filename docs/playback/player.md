@@ -7,7 +7,7 @@ Users watch Movies, TV Show Episodes and Sports Events in the Player, on the web
 - **A Movie or a Sports Event** plays from its page.
 - **A TV Show** plays from its page the Episode the User watches next, which Play names, such as Play S01E04: the one they stopped in the middle of, else the one after the last they watched, with specials after the seasons, else the first one they haven't watched, or the first one of all. While that Episode isn't in the Library, Play is disabled and says so. Each Episode in the Library also plays from the list of Episodes on the TV Show's page.
 
-A Movie, a TV Show or a Sports Event also plays from its poster in Browse and on Home, and from a recommendation in the Inbox, which open the same Media as its page.
+A Movie, a TV Show or a Sports Event also plays from its poster in Browse and on Home, and from a recommendation in the Inbox, which open the same Media as its page. The poster shows Play once the User points at it, or on a first tap on a touch screen: the next tap plays, or opens the page beside the button.
 
 When the Library has several versions of what plays, such as one in 4K and one in 1080p, Play asks which one, with the definition, the size, the audio languages and the name of each file. The one the User last played of that Movie, TV Show or Sports Event is already selected, else the closest to it, else the best one.
 
@@ -44,7 +44,7 @@ What plays next is in the closest version to the file before it, without asking:
 ## Controls
 
 - **On the web**: Back, the titles, play, seek (with 10-second jumps and keyboard shortcuts), the quality, audio and subtitle menus (folded into a Settings menu on narrow screens), mute, fullscreen, and casting to a TV, and previous and next, which name and open the previous or next Part or Episode. Next is disabled when that Episode isn't in the Library.
-- **On a phone**: the same, but the quality, mute and fullscreen, with the audio and the subtitles in one sheet, and AirPlay on an iPhone. A tap shows or hides them, and they hide after 4 seconds while the video plays.
+- **On a phone**: the same, but the quality, mute and fullscreen, with the audio and the subtitles in one sheet, and AirPlay on an iPhone. A tap shows or hides them, and they hide after 4 seconds while the video plays. The Player turns with the phone, and the rest of the app stays in portrait. On a tablet, every screen turns.
 - **On a TV's own app**: the system's controls, with its audio and subtitle menus.
 
 A flag button, in the Settings menu on narrow screens of the web, reports a problem to the Instance Administrator: the User picks what's wrong, such as the audio or the picture quality, and adds details if they want. The report has the time in the video, and the audio, the subtitles and the quality that played. The video pauses meanwhile. The Instance Administrator reads the reports in Problem reports, in the web app, plays the video at that time, and archives those they handled.
@@ -55,7 +55,9 @@ On the web and on a phone, a button skips the intro or the recap of a Movie or a
 
 ## Audio
 
-Each file starts with the Audio Track in the User's Preferred Audio Language, else in the Content's original language, else the file's default. The Player skips commentaries and audio descriptions unless the file has nothing else, and counts an Audio Track without a language as in the original language. The User can switch to any Audio Track until the file ends.
+Each file starts with the Audio Track in the User's Preferred Audio Language, else in the Content's original language, else the file's default. The Player skips commentaries and audio descriptions unless the file has nothing else, and counts an Audio Track without a language as in the original language. The User can switch to any Audio Track.
+
+The next Part or Episode goes on in the same audio language, and with subtitles in the same language or none. When it doesn't have that language, it starts with the User's preferences, as when they open the Player again.
 
 Every Audio Track plays in stereo.
 
@@ -72,6 +74,5 @@ When an error stops the video, the Player reloads it once from where it stopped,
 - Choosing a quality in the mobile app
 - Skipping intros and recaps, and counting down to the next Episode, on a TV
 - Reporting a problem in a TV's own app
-- Keeping the User's audio and subtitles for the next Episode
 - Controlling the mobile app's Player from another device
 - Watch parties

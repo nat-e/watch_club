@@ -76,7 +76,7 @@ function currentPosition(adapter: HlsJsAdapter | null): number | null {
  * Returns the tracks and the Quality that hls.js plays. It can't tell without hls.js, nor before the
  * video's metadata, as hls.js only picks the tracks once it has the playlists.
  */
-function playingStreams(adapter: HlsJsAdapter | null): PlayingStreams {
+export function playingStreams(adapter: HlsJsAdapter | null): PlayingStreams {
   const engine = adapter?.engine ?? null;
   if (adapter === null || engine === null || adapter.readyState < HTMLMediaElement.HAVE_METADATA) {
     return {tracks: null, quality: null};

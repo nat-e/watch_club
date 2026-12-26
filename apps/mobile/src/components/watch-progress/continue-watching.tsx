@@ -13,6 +13,7 @@ import {openContentScreen} from '@/components/contents/content-screen';
 import {Poster} from '@/components/contents/poster';
 import {SizedImage} from '@/components/contents/sized-image';
 import {WatchedPercentBar} from '@/components/contents/watched-percent-bar';
+import {PlaySymbol} from '@/components/play-symbol';
 import {PlayButton} from '@/components/playback/play-button';
 import {OfferButton} from '@/components/requests/play-or-request-button';
 import {ScrollRow} from '@/components/scroll-row';
@@ -253,9 +254,8 @@ function PlayPicture({
           {isLoading ? (
             <ActivityIndicator color="white" />
           ) : (
-            <SymbolView
-              name={{ios: 'play.fill', android: 'play_arrow'}}
-              tintColor={onPress === undefined ? 'rgb(255 255 255 / 40%)' : 'white'}
+            <PlaySymbol
+              color={onPress === undefined ? 'rgba(255, 255, 255, 0.4)' : 'white'}
               size={24}
             />
           )}

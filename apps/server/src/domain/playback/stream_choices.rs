@@ -1,9 +1,9 @@
-//! The tracks and Qualities that a TV offers of a Media File, and the tracks the server starts it
-//! with. A Player reads both in its master playlist, while the server chooses for a TV.
+//! The tracks and Qualities of a Media File that the User can pick, and the tracks that it starts with,
+//! in a Player as on a TV.
 
 use std::collections::HashMap;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::{
@@ -35,6 +35,13 @@ pub struct StreamChoices {
     text_track_choice_by_track: HashMap<TrackId, TrackId>,
 }
 
+/// The tracks of a Media File that the User can pick, in the order of its master playlist.
+pub(super) struct TrackChoices {
+    pub(super) audio: Vec<TrackChoice>,
+    /// Its Text Track Choices
+    pub(super) text: Vec<TrackChoice>,
+}
+
 /// A track that the User can pick.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 pub struct TrackChoice {
@@ -60,6 +67,20 @@ impl From<PlayerTrack> for TrackChoice {
     }
 }
 
+impl TrackChoices {
+    fn new(video: &SavedVideo, preferences: &UserPreferences) -> Self {
+        let tracks = tracks::player_tracks(video, preferences);
+        Self {
+            audio: tracks.audio.into_iter().map(TrackChoice::from).collect(),
+            text: tracks
+                .subtitles
+                .into_iter()
+                .map(TrackChoice::from)
+                .collect(),
+        }
+    }
+}
+
 impl StreamChoices {
     /// Returns whether the Media File has this Audio Track.
     pub fn has_audio_track(&self, track_id: TrackId) -> bool {
@@ -80,10 +101,22 @@ impl StreamChoices {
 }
 
 /// The Media File that played before another one, with its tracks.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, ToSchema)]
 pub struct LastPlaying {
     pub media_file_id: MediaFileId,
+    /// The ones it played last, which the User may have picked
     pub tracks: PlayingTracks,
+}
+
+/// Returns the tracks of the Media File that the User can pick, or None when there's no such video, or
+/// when it's Unmatched.
+pub(super) async fn list_track_choices(
+    db: &Pool,
+    media_file_id: MediaFileId,
+    preferences: &UserPreferences,
+) -> anyhow::Result<Option<TrackChoices>> {
+    let video = get_matched_video(db, media_file_id).await?;
+    Ok(video.map(|video| TrackChoices::new(&video, preferences)))
 }
 
 /// Returns the tracks and Qualities of the Media File that a TV can play, or None when there's no
@@ -97,17 +130,13 @@ pub async fn get_stream_choices(
     let Some(video) = get_matched_video(db, media_file_id).await? else {
         return Ok(None);
     };
-    let tracks = tracks::player_tracks(&video, preferences);
+    let tracks = TrackChoices::new(&video, preferences);
     let qualities = qualities::qualities_for_tv(&video);
 
     Ok(Some(StreamChoices {
-        audio_tracks: tracks.audio.into_iter().map(TrackChoice::from).collect(),
-        text_tracks: tracks
-            .subtitles
-            .into_iter()
-            .map(TrackChoice::from)
-            .collect(),
-        preferred_tracks: tracks.preferred,
+        audio_tracks: tracks.audio,
+        text_tracks: tracks.text,
+        preferred_tracks: tracks::preferred_tracks(&video, preferences),
         qualities: qualities
             .into_iter()
             .map(|quality| QualityChoice {
@@ -119,9 +148,9 @@ pub async fn get_stream_choices(
     }))
 }
 
-/// Returns the tracks the Media File starts with after another one: those in the languages it
-/// played, when both are of the same Content, else the User's preferred ones. None when there's no
-/// such video, or when it's Unmatched.
+/// Returns the tracks the Media File starts with after another one: those in the languages that one
+/// played, when both are of the same Content, else the User's preferred ones. None when there's no such
+/// video, or when it's Unmatched.
 #[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
 pub async fn choose_tracks(
     db: &Pool,
@@ -132,14 +161,29 @@ pub async fn choose_tracks(
     let Some(video) = get_matched_video(db, media_file_id).await? else {
         return Ok(None);
     };
+    let tracks = choose_first_tracks(db, &video, preferences, Some(last)).await?;
+    Ok(Some(tracks))
+}
+
+/// Returns the tracks that a Player or a TV starts the video with: those in the languages that the
+/// last Media File played, when both are of the same Content, else the User's preferred ones.
+pub(super) async fn choose_first_tracks(
+    db: &Pool,
+    video: &SavedVideo,
+    preferences: &UserPreferences,
+    last: Option<LastPlaying>,
+) -> anyhow::Result<PlayingTracks> {
+    let Some(last) = last else {
+        return Ok(tracks::preferred_tracks(video, preferences));
+    };
     let last_of_content = get_matched_video(db, last.media_file_id)
         .await?
         .filter(|last_video| last_video.content_id == video.content_id);
 
-    Ok(Some(match last_of_content {
-        Some(last_video) => tracks::tracks_after(&last_video, last.tracks, &video, preferences),
-        None => tracks::preferred_tracks(&video, preferences),
-    }))
+    Ok(match last_of_content {
+        Some(last_video) => tracks::tracks_after(&last_video, last.tracks, video, preferences),
+        None => tracks::preferred_tracks(video, preferences),
+    })
 }
 
 /// Returns the saved video, or None when there's no such video, or when it's Unmatched: it then holds

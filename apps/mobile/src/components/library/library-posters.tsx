@@ -1,5 +1,6 @@
 import {Button} from '@expo/ui';
 import type {ContentType} from '@watchclub/api';
+import {hideRevealedPoster} from '@watchclub/core/contents/poster-reveal';
 import {
   type BrowseQuery,
   changeContentType,
@@ -52,6 +53,7 @@ export function LibraryPosters({
       numColumns={columns}
       keyExtractor={content => content.id}
       renderItem={({item}) => <LibraryPoster content={item} width={posterWidth} />}
+      onScroll={hideRevealedPoster}
       onEndReached={library.loadMore}
       // A screen ahead, so the next page is there before the User reaches the end
       onEndReachedThreshold={1}
@@ -70,7 +72,7 @@ export function LibraryPosters({
         <LibraryStatus library={library} query={query} onQueryChange={onQueryChange} />
       }
       columnWrapperStyle={{gap: GAP, paddingHorizontal: GAP}}
-      contentContainerClassName="grow gap-4 pb-4"
+      contentContainerClassName="grow gap-3 pb-4"
       // Under the translucent header of iOS
       contentInsetAdjustmentBehavior="automatic"
     />

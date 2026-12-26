@@ -1,5 +1,6 @@
 import {Button} from '@expo/ui';
 import {useActivityFeed} from '@watchclub/core/activity-feed/activity-feed';
+import {hideRevealedPoster} from '@watchclub/core/contents/poster-reveal';
 import {useWatchingNow} from '@watchclub/core/playback-sessions/watching-now';
 import {
   type ContinueWatching,
@@ -25,6 +26,7 @@ export default function Home() {
   const feed = useActivityFeed();
   return (
     <ScrollView
+      onScroll={hideRevealedPoster}
       // Under the translucent header of iOS
       contentInsetAdjustmentBehavior="automatic"
       // The spotlight goes up to the header

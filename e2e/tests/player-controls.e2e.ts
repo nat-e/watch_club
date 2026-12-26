@@ -53,6 +53,42 @@ test('The Player skips the Intro of an Episode', async ({signedIn: _, button, op
   await expect.poll(episode.watchedPercent, {timeout: 10_000}).toBeGreaterThanOrEqual(25);
 });
 
+test('A click outside a menu only closes it', async ({
+  signedIn: _,
+  button,
+  openContent,
+  platform,
+  playVersion,
+  screen,
+}) => {
+  if (platform !== 'web') {
+    test.skip("The phone's menus are the system's, and sheets");
+    return;
+  }
+
+  // In the middle of what the menu covers, which a tap on the element itself would refuse
+  const position = {x: 10, y: 10};
+  await screen.getByRole('button', /^admin/).tap();
+  await screen.getByRole('menuitem', 'Settings').waitFor();
+  await screen.getByText('Browse').first().tap({position});
+  await expect(screen.getByRole('menuitem', 'Settings')).not.toBeVisible();
+  await expect(screen.getByRole('heading', 'Home')).toBeVisible();
+
+  await stopInEpisode(TV_SHOW_TMDB_ID, /* episodeNumber= */ 5, /* seconds= */ 60);
+  await openContent({title: 'BBS: The Documentary', contentType: 'TV show', year: 2005});
+  await button('Resume S01E05').tap();
+  await playVersion();
+  await screen.getByRole('button', 'Audio').tap();
+  const menuItem = screen.getByRole('menuitemradio').first();
+  await menuItem.waitFor();
+  await screen
+    .getByText('BBS: The Documentary')
+    .first()
+    .tap({position: {x: 10, y: 200}});
+  await expect(menuItem).not.toBeVisible();
+  await expect(screen.getByRole('button', 'Pause')).toBeVisible();
+});
+
 /** The time the Player takes at most to load S01E05 and play to its Credits, from 175 seconds */
 const REACH_CREDITS_TIMEOUT = 75_000;
 

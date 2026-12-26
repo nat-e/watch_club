@@ -11,12 +11,16 @@ use super::{
     markers::{self, Marker},
     read_videos,
     store::{self, MediaRow},
+    stream_choices::{self, TrackChoice},
     versions::{self, Video},
 };
 use crate::{
     db::{self, Pool, Transaction},
     domain::{
-        accounts::{preferences::Locale, users::UserId},
+        accounts::{
+            preferences::{Locale, UserPreferences},
+            users::UserId,
+        },
         contents::{ContentId, ExternalContentId, Image, MediaId},
         library::media_files::MediaFileId,
         watch_progress,
@@ -74,6 +78,10 @@ pub struct Playback {
     pub start: Duration,
     /// Those of the Media File playing, by start
     pub markers: Vec<Marker>,
+    /// The ones the User can pick, in the order of its master playlist
+    pub audio_tracks: Vec<TrackChoice>,
+    /// Its Text Track Choices, in the order of its master playlist
+    pub text_tracks: Vec<TrackChoice>,
     /// The one that Previous goes to
     pub previous: Option<NeighboringFile>,
     /// The one that Next and the end of the video go to
@@ -120,14 +128,14 @@ pub struct NeighboringFile {
 }
 
 /// Returns the Media File as a Player plays it for the User, with where it starts, the ones it moves
-/// to, and its texts in the Locale. `versions` has the rules of what comes before and after it.
+/// to, and its texts in their Locale. `versions` has the rules of what comes before and after it.
 #[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
 pub async fn get_playback(
     db: &Pool,
     user_id: UserId,
     media_file_id: MediaFileId,
     start_from: StartFrom,
-    locale: Locale,
+    preferences: &UserPreferences,
 ) -> Result<Playback, GetPlaybackError> {
     let mut snapshot = db::begin_snapshot(db).await?;
     let playing_media_ids = store::read_media_in_video(&mut snapshot, media_file_id).await?;
@@ -145,7 +153,8 @@ pub async fn get_playback(
     let videos = read_videos(&mut snapshot, &media_ids).await?;
     // They can hold other Media too, such as the Episode after the next one
     media_ids.extend(videos.iter().flat_map(Video::media_ids));
-    let titles = MediaTitles::new(store::read_media(&mut snapshot, &media_ids, locale).await?);
+    let titles =
+        MediaTitles::new(store::read_media(&mut snapshot, &media_ids, preferences.locale).await?);
     let last_played = match start_from {
         StartFrom::LastPosition => {
             watch_progress::last_played(&mut snapshot, user_id, &playing_media_ids).await?
@@ -157,6 +166,9 @@ pub async fn get_playback(
         .commit()
         .await
         .context("failed to end the snapshot of what a Player plays")?;
+    let tracks = stream_choices::list_track_choices(db, media_file_id, preferences)
+        .await?
+        .ok_or(GetPlaybackError::NotInLibrary)?;
 
     let playing = videos
         .get(media_file_id)
@@ -171,6 +183,8 @@ pub async fn get_playback(
         playing: titles.media_file_to_play(&playing.video)?,
         start,
         markers,
+        audio_tracks: tracks.audio,
+        text_tracks: tracks.text,
         previous: videos
             .before(playing, previous_media_id)
             .map(|previous| titles.neighboring_file(&previous.video)),

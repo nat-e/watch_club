@@ -1,6 +1,7 @@
 import '../global.css';
 import * as sentry from '@sentry/react-native';
 import {focusManager, QueryClientProvider} from '@tanstack/react-query';
+import {hideRevealedPoster} from '@watchclub/core/contents/poster-reveal';
 import {createQueryClient} from '@watchclub/core/query-client';
 import {
   DarkTheme,
@@ -12,7 +13,7 @@ import {
 import * as splashScreen from 'expo-splash-screen';
 import {StatusBar} from 'expo-status-bar';
 import {useEffect, useMemo} from 'react';
-import {AppState} from 'react-native';
+import {AppState, Dimensions, Platform, useWindowDimensions} from 'react-native';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {useCSSVariable} from 'uniwind';
 import {useChangesStream} from '@/changes';
@@ -50,12 +51,16 @@ const SHEET_OPTIONS: NativeStackNavigationOptions = {
   presentation: 'modal',
 };
 
+/** The shortest side of the smallest tablets, in points, as Android tells them from phones */
+const MIN_TABLET_SIDE = 600;
+
 export default sentry.wrap(RootLayout);
 
 function RootLayout() {
   return (
-    // Gesture Handler's root lets the User swipe toasts away
-    <GestureHandlerRootView style={{flex: 1}}>
+    // Gesture Handler's root lets the User swipe toasts away. Any touch hides the poster that a tap
+    // revealed, but one on that poster
+    <GestureHandlerRootView style={{flex: 1}} onTouchStart={hideRevealedPoster}>
       <QueryClientProvider client={queryClient}>
         <SessionProvider store={sessionStore}>
           <Localization>
@@ -69,9 +74,17 @@ function RootLayout() {
   );
 }
 
-/** The screens for where the User is: signing in, signed in, or unable to reach the Instance. */
+/**
+ * The screens for where the User is: signing in, signed in, or unable to reach the Instance. On a
+ * phone, they stay in portrait, but the Player and Report a problem over it, which turn with it.
+ */
 function Screens() {
   const {user, isInstanceUnreachable} = useSession();
+  const isPhone = useIsPhone();
+  // Undefined on an iPad, where 'default' leaves out upside down. Android keeps the last orientation
+  // it was given, so a phone that unfolds needs 'default' to turn again
+  const turningOrientation = Platform.OS === 'ios' && !isPhone ? undefined : 'default';
+  const orientation = isPhone ? 'portrait_up' : turningOrientation;
   useChangesStream();
 
   useEffect(() => {
@@ -80,7 +93,7 @@ function Screens() {
 
   return (
     <ThemeProvider value={useNavigationTheme()}>
-      <Stack screenOptions={{headerShown: false}}>
+      <Stack screenOptions={{headerShown: false, orientation}}>
         <Stack.Protected guard={isInstanceUnreachable}>
           <Stack.Screen name="unreachable" />
         </Stack.Protected>
@@ -89,17 +102,46 @@ function Screens() {
         </Stack.Protected>
         <Stack.Protected guard={user !== null}>
           <Stack.Screen name="(signed-in)" />
-          <Stack.Screen name="watch/[mediaFileId]" />
+          <Stack.Screen name="watch/[mediaFileId]" options={{orientation: turningOrientation}} />
           {/* Not in the Browse tab, whose sheets iOS keeps over the Player and over Home */}
           <Stack.Screen name="episodes/[contentId]" options={SHEET_OPTIONS} />
           <Stack.Screen name="choose-version/[mediaId]" options={SHEET_OPTIONS} />
           <Stack.Screen name="choose-download/[mediaId]" options={SHEET_OPTIONS} />
           <Stack.Screen name="remote" options={SHEET_OPTIONS} />
-          <Stack.Screen name="report-problem/[mediaFileId]" options={SHEET_OPTIONS} />
+          {/* Over the Player, which would otherwise turn to portrait behind it, or over the Remote */}
+          <Stack.Screen
+            name="report-problem/[mediaFileId]"
+            options={({navigation, route}) => ({
+              ...SHEET_OPTIONS,
+              orientation: isOverPlayer(navigation.getState(), route.key)
+                ? turningOrientation
+                : orientation,
+            })}
+          />
         </Stack.Protected>
       </Stack>
     </ThemeProvider>
   );
+}
+
+/** Returns whether the app runs on a phone, which a foldable is until it's unfolded. */
+function useIsPhone(): boolean {
+  // Draws again when the screen changes, such as when a phone unfolds. The window itself can be
+  // smaller than the screen, on a tablet that shows two apps
+  useWindowDimensions();
+  const {width, height} = Dimensions.get('screen');
+  return !Platform.isTV && Math.min(width, height) < MIN_TABLET_SIDE;
+}
+
+/** Returns whether the screen with this key is over the Player, or is about to open over it. */
+function isOverPlayer(
+  {routes}: {routes: Array<{key: string; name: string}>},
+  routeKey?: string,
+): boolean {
+  // The first time the screen draws, the navigator doesn't list it yet: it opens over the last one
+  const index = routes.findIndex(({key}) => key === routeKey);
+  const routeBelow = index === -1 ? routes.at(-1) : routes[index - 1];
+  return routeBelow?.name === 'watch/[mediaFileId]';
 }
 
 /** Returns the app's colors as a theme for the navigators' headers and screens. */

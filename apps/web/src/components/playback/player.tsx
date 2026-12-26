@@ -25,7 +25,7 @@ import * as icons from 'lucide-react';
 import {type ReactNode, useEffect, useId, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
-import {controlledPlayer} from '@/components/playback/controlled-player';
+import {controlledPlayer, playingStreams} from '@/components/playback/controlled-player';
 import {followEngine} from '@/components/playback/hls-engine';
 import {PLAYER_ICON_BUTTON_CLASS, PlayerTopBarActions} from '@/components/playback/menus';
 import {PlayerPrompts} from '@/components/playback/player-prompts';
@@ -143,6 +143,7 @@ function Stream({
   onEnded: () => void;
 }) {
   const {i18n} = useTranslation();
+  const [adapter, setAdapter] = useState<HlsJsAdapter | null>(null);
   const {
     reloadCount,
     startAt,
@@ -151,7 +152,7 @@ function Stream({
     handleTimeUpdate,
     savePosition,
     handleError,
-  } = useStreamPlayback(stream);
+  } = useStreamPlayback(stream, () => playingStreams(adapter).tracks);
   // Here rather than in the prompt, so that Cancel survives a reload and a cast that fails
   const automaticNext = useAutomaticNext({
     next,
@@ -160,7 +161,6 @@ function Stream({
     savePosition,
   });
   const [isUsingSeekBar, setIsUsingSeekBar] = useState(false);
-  const [adapter, setAdapter] = useState<HlsJsAdapter | null>(null);
   const renditionUrlsById = useStreamQualities(adapter);
   const player = controlledPlayer(adapter, {
     mediaFileId: stream.mediaFileId,

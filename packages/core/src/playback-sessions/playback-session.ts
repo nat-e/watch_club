@@ -11,12 +11,13 @@ import {
 } from '@tanstack/react-query';
 import {
   getPlaybackSessionOptions,
+  type LastPlaying,
   type Playback,
   type PlaybackSession,
   playMutation,
   type ScreenPlayback,
 } from '@watchclub/api';
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useEffectEvent, useRef, useState} from 'react';
 
 /**
  * The query of the User's Playback Session, or null when they have none. The changes stream says
@@ -128,14 +129,23 @@ export type PlayedMediaFile = {
  * Playing takes the Playback Session from the User's other Player. It's then a mutation, sent once
  * for each Media File, and never again by itself: a Player that lost the session would take it back when
  * the device wakes up.
+ *
+ * `readLastPlaying` returns what the Player played before it moved, whose languages the Media File goes
+ * on in, or null when it didn't move.
  */
-export function usePlayMediaFile(mediaFileId: string): PlayedMediaFile {
+export function usePlayMediaFile(
+  mediaFileId: string,
+  readLastPlaying?: () => LastPlaying | null,
+): PlayedMediaFile {
   const [screenId] = useState(createScreenId);
   const {mutate, ...play} = useMutation(playMediaFileMutation);
 
   // The effect can run twice for the first Media File, as with StrictMode, which isn't a move. Once the
   // Player moved, going back to that one is a move too
   const startState = useRef({initialMediaFileId: mediaFileId, hasMoved: false});
+
+  // Out of the effect's dependencies: a new function mustn't play the Media File again
+  const readLastPlayingNow = useEffectEvent(() => readLastPlaying?.() ?? null);
 
   useEffect(() => {
     if (mediaFileId !== startState.current.initialMediaFileId) {
@@ -147,6 +157,7 @@ export function usePlayMediaFile(mediaFileId: string): PlayedMediaFile {
         screen_id: screenId,
         media_file_id: mediaFileId,
         start_from: startState.current.hasMoved ? 'beginning' : 'last_position',
+        last_playing: readLastPlayingNow(),
         // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
       },
     });

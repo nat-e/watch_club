@@ -22,7 +22,7 @@ export function LibraryPoster({content, width}: {content: LibraryContent; width:
       details={posterDetails(content, i18n.language)}
       watchBadge={watchBadge}
       recommenders={recommenders}
-      actionButton={<PlayOrRequestButton content={content} size="poster" />}
+      action={<PlayOrRequestButton content={content} size="poster" />}
     />
   );
 }

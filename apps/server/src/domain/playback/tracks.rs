@@ -33,25 +33,22 @@ pub(super) struct PlayerTracks {
     pub(super) audio: Vec<PlayerTrack>,
     /// Its Text Track Choices, by name
     pub(super) subtitles: Vec<PlayerTrack>,
-    /// The ones the Media File starts with, which are marked as the defaults too
-    pub(super) preferred: PlayingTracks,
 }
 
 /// A track one of the Player's menus offers, as the master playlist lists it.
 pub(super) struct PlayerTrack {
     pub(super) id: TrackId,
-    /// Its name in the User's Locale, such as "French (forced)". No other track of its menu has it
+    /// Its name in the User's Locale, such as "French (forced)". No other track of its menu has it,
+    /// and the master playlist can write it as it is
     pub(super) name: String,
     /// Its language as a BCP 47 tag, such as `pt-BR`, or none when its file leaves it out
     pub(super) language: Option<String>,
-    /// Whether the Media File starts with it: its Preferred Audio Track or Preferred Text Track
-    pub(super) is_default: bool,
 }
 
 /// The tracks a Media File plays, or starts with.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct PlayingTracks {
-    /// Null for a video without sound
+    /// Null for a video without sound, or when its player can't tell
     #[schema(required = true)]
     pub audio_track_id: Option<TrackId>,
     /// One of its Text Track Choices, or null without subtitles
@@ -60,11 +57,9 @@ pub struct PlayingTracks {
 }
 
 /// Returns what the Player offers the User for the Media File: its Audio Tracks, in the file's
-/// order, and its Text Track Choices, in alphabetical order, each named in the User's Locale, with
-/// its Preferred Audio Track and Preferred Text Track marked.
+/// order, and its Text Track Choices, in alphabetical order, each named in the User's Locale.
 pub(super) fn player_tracks(video: &SavedVideo, preferences: &UserPreferences) -> PlayerTracks {
     let original_language = video.original_language.as_deref();
-    let preferred = preferred_tracks(video, preferences);
 
     let mut audio: Vec<PlayerTrack> = video
         .audio_tracks
@@ -73,7 +68,6 @@ pub(super) fn player_tracks(video: &SavedVideo, preferences: &UserPreferences) -
             id: track.id,
             name: audio_track_name(&track.track, preferences.locale, original_language),
             language: track.track.language.clone(),
-            is_default: preferred.audio_track_id == Some(track.id),
         })
         .collect();
     number_repeated_names(&mut audio);
@@ -85,17 +79,12 @@ pub(super) fn player_tracks(video: &SavedVideo, preferences: &UserPreferences) -
                 id: track.id,
                 name: text_track_name(&track.track, preferences.locale),
                 language: track.track.language.clone(),
-                is_default: preferred.text_track_id == Some(track.id),
             })
             .collect();
     subtitles.sort_by(|track, other| track.name.cmp(&other.name));
     number_repeated_names(&mut subtitles);
 
-    PlayerTracks {
-        audio,
-        subtitles,
-        preferred,
-    }
+    PlayerTracks { audio, subtitles }
 }
 
 /// Numbers the tracks of a menu that share a name, such as "English" then "English 2". HLS asks for
@@ -548,12 +537,17 @@ const fn sdh_name(locale: Locale) -> &'static str {
 /// "French (VFQ)": its language, with what its file calls it.
 ///
 /// A track without a language is named after the Content's original language, which it counts as
-/// being in.
+/// being in. The name leaves out the quotes and line breaks of the file's, which HLS can't write.
 fn audio_track_name(track: &AudioTrack, locale: Locale, original_language: Option<&str>) -> String {
     let language = language_name(track.language.as_deref().or(original_language), locale);
-    match &track.title {
-        Some(title) if !title.trim().is_empty() => format!("{language} ({})", title.trim()),
-        _ => language,
+    let title = track
+        .title
+        .as_deref()
+        .unwrap_or_default()
+        .replace(['"', '\r', '\n'], "");
+    match title.trim() {
+        "" => language,
+        title => format!("{language} ({title})"),
     }
 }
 
@@ -737,10 +731,11 @@ mod tests {
 
     /// The name of the subtitles the Media File starts with, or None when it starts with none.
     fn default_subtitles(video: &SavedVideo, preferences: &UserPreferences) -> Option<String> {
+        let default_id = preferred_tracks(video, preferences).text_track_id?;
         player_tracks(video, preferences)
             .subtitles
             .into_iter()
-            .find(|track| track.is_default)
+            .find(|track| track.id == default_id)
             .map(|track| track.name)
     }
 
@@ -835,6 +830,11 @@ mod tests {
 
         french.track.title = Some("VFQ".to_owned());
         assert_eq!(name(&french.track, Locale::EnUs), "Canadian French (VFQ)");
+        french.track.title = Some("The \"long\" cut\n".to_owned());
+        assert_eq!(
+            name(&french.track, Locale::EnUs),
+            "Canadian French (The long cut)"
+        );
     }
 
     #[test]
@@ -1204,6 +1204,27 @@ mod tests {
         );
         // Turned off, whatever the User prefers
         assert_eq!(after(None), (audio, None));
+    }
+
+    #[test]
+    fn keeps_the_subtitles_when_the_player_cannot_tell_the_audio() {
+        let first = episode(1, &["fr"], &[("fr", false)]);
+        let second = episode(1000, &["fr", "en"], &[("en", false), ("fr", false)]);
+        let last_tracks = PlayingTracks {
+            audio_track_id: None,
+            text_track_id: Some(first.text_tracks[0].id),
+        };
+        let preferences = subtitle_preferences(Some(TrackLanguage::En), &[]);
+
+        let tracks = tracks_after(&first, last_tracks, &second, &preferences);
+
+        assert_eq!(
+            tracks,
+            PlayingTracks {
+                audio_track_id: Some(second.audio_tracks[1].id),
+                text_track_id: Some(second.text_tracks[1].id),
+            },
+        );
     }
 
     #[test]
