@@ -268,6 +268,7 @@ export default {
     backSeconds: 'Back {{seconds}} seconds',
     chooseVersion: 'Choose a version',
     forwardSeconds: 'Forward {{seconds}} seconds',
+    nextStarting: '{{name}} starts in a few seconds',
     notFound: "We couldn't find this video.",
     original: 'Original',
     originalWithHeight: 'Original ({{height}}p)',

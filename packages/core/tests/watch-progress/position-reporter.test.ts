@@ -76,6 +76,40 @@ describe('createPositionReporter', () => {
     expect(received).toEqual([4]);
   });
 
+  it('saves a position that barely moved when forced to', async () => {
+    const reporter = reporterFrom(0);
+
+    reporter.handleTimeUpdate(219.5);
+    await reporter.savePosition();
+    reporter.handleTimeUpdate(220.1);
+    await reporter.savePosition();
+    expect(received).toEqual([219.5]);
+    await reporter.savePosition({force: true});
+
+    expect(received).toEqual([219.5, 220.1]);
+  });
+
+  it('saves a forced position after the report on its way', async () => {
+    let answerFirst: (response: Response) => void = () => undefined;
+    answer = () =>
+      new Promise(resolve => {
+        answerFirst = resolve;
+      });
+    const reporter = reporterFrom(0);
+
+    reporter.handleTimeUpdate(219.5);
+    await vi.waitUntil(() => received.length === 1);
+    reporter.handleTimeUpdate(220.1);
+    void reporter.savePosition({force: true});
+    // As the Player does once it moved on
+    const saved = reporter.savePosition();
+    answer = async () => new Response(null, {status: 204});
+    answerFirst(new Response(null, {status: 204}));
+    await saved;
+
+    expect(received).toEqual([219.5, 220.1]);
+  });
+
   it('sends one report at a time, then only the latest position', async () => {
     let answerFirst: (response: Response) => void = () => undefined;
     answer = () =>

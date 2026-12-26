@@ -17,8 +17,11 @@ export interface PositionReporter {
   position: () => number;
   /** Takes the video's position, in seconds, and saves it every 10 seconds of video */
   handleTimeUpdate: (seconds: number) => void;
-  /** Saves the position unless it barely moved, and resolves once it reached the API, or failed */
-  savePosition: () => Promise<void>;
+  /**
+   * Saves the position unless it barely moved, and resolves once it reached the API, or failed.
+   * `force` saves it however little it moved, such as just past the start of the Credits
+   */
+  savePosition: (options?: {force?: boolean}) => Promise<void>;
 }
 
 /** The video whose position a reporter saves. */
@@ -41,6 +44,8 @@ export function createPositionReporter(
   let position = startAt;
   let reportedPosition = startAt;
   let sending: Promise<void> | null = null;
+  /** Whether the position has to be sent however little it moved */
+  let isForced = false;
 
   function hasMovedBy(seconds: number): boolean {
     return Math.abs(position - reportedPosition) >= seconds;
@@ -52,6 +57,7 @@ export function createPositionReporter(
    */
   async function sendLatestPosition(): Promise<void> {
     do {
+      isForced = false;
       reportedPosition = position;
       const body: PlayerPosition = {
         // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
@@ -71,12 +77,17 @@ export function createPositionReporter(
         onPlayingElsewhere();
         break;
       }
-    } while (hasMovedBy(MIN_MOVE_SECONDS));
+    } while (isForced || hasMovedBy(MIN_MOVE_SECONDS));
     sending = null;
+    isForced = false;
   }
 
-  function savePosition(): Promise<void> {
-    if (sending === null && hasMovedBy(MIN_MOVE_SECONDS)) {
+  function savePosition({force = false}: {force?: boolean} = {}): Promise<void> {
+    // The report on its way can already have it
+    if (force && (sending === null || position !== reportedPosition)) {
+      isForced = true;
+    }
+    if (sending === null && (isForced || hasMovedBy(MIN_MOVE_SECONDS))) {
       sending = sendLatestPosition();
     }
     return sending ?? Promise.resolve();

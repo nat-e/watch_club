@@ -8,7 +8,7 @@ import {useCallback, useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {episodesCode} from '../contents/episode-code';
 import {reloadPlaybackSession, usePlayMediaFile} from '../playback-sessions/playback-session';
-import {createPositionReporter} from '../watch-progress/position-reporter';
+import {createPositionReporter, type PositionReporter} from '../watch-progress/position-reporter';
 import {reloadWatchProgress} from '../watch-progress/watch-progress';
 import {playFailureMessage} from './play-failure';
 import {absoluteStreamUrl} from './stream-url';
@@ -178,7 +178,7 @@ export interface StreamPlayback {
   /** Takes the video's position, in seconds, as it plays */
   handleTimeUpdate: (seconds: number) => void;
   /** Saves the video's position now, such as when it pauses or the app is hidden */
-  savePosition: () => void;
+  savePosition: PositionReporter['savePosition'];
   /** Reloads the stream once from the position it stopped at, then shows the error */
   handleError: () => void;
 }
