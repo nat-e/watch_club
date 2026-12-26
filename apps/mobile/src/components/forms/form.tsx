@@ -89,7 +89,11 @@ function FormEditScreen({
 }) {
   const form = useFormContext();
   const isSubmitting = useSelector(form.atom, state => state.isSubmitting);
-  const isUnchanged = useSelector(form.atom, state => state.isDefaultValue);
+  // Read only when required, as it compares every value deeply
+  const lacksRequiredChange = useSelector(
+    form.atom,
+    state => requiresChange && state.isDefaultValue,
+  );
   return (
     <EditScreen
       saveLabel={saveLabel}
@@ -100,7 +104,7 @@ function FormEditScreen({
           throw new Error("the form wasn't submitted");
         }
       }}
-      canSave={!isSubmitting && !(requiresChange && isUnchanged)}
+      canSave={!isSubmitting && !lacksRequiredChange}
     >
       {children(isSubmitting)}
     </EditScreen>

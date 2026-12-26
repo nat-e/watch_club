@@ -81,9 +81,13 @@ function SubmitButton({
 } & Omit<ComponentProps<typeof Button>, 'type' | 'disabled'>) {
   const form = useFormContext();
   const isSubmitting = useSelector(form.atom, state => state.isSubmitting);
-  const isUnchanged = useSelector(form.atom, state => state.isDefaultValue);
+  // Read only when required, as it compares every value deeply
+  const lacksRequiredChange = useSelector(
+    form.atom,
+    state => requiresChange && state.isDefaultValue,
+  );
   return (
-    <Button {...props} type="submit" disabled={isSubmitting || (requiresChange && isUnchanged)}>
+    <Button {...props} type="submit" disabled={isSubmitting || lacksRequiredChange}>
       {isSubmitting && pending !== undefined ? pending : children}
     </Button>
   );
