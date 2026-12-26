@@ -60,6 +60,7 @@ export function usePagedQuery<Page, Failure, Data, Key extends QueryKey, PagePar
     error,
     isError,
     isFetching,
+    isPaused,
     hasNextPage,
     isFetchingNextPage,
     isFetchNextPageError,
@@ -77,14 +78,19 @@ export function usePagedQuery<Page, Failure, Data, Key extends QueryKey, PagePar
     setRequest({queryHash});
   }, [queryHash]);
 
+  const lastRequest = useRef<NextPageRequest>(undefined);
   const progress = useRef<RequestProgress>('over');
-  // biome-ignore lint/correctness/useExhaustiveDependencies: each request starts anew
-  useEffect(() => {
-    progress.current = 'new';
-  }, [request]);
 
   useEffect(() => {
-    if (request === undefined || progress.current === 'over') {
+    if (request === undefined) {
+      return;
+    }
+    if (lastRequest.current !== request) {
+      lastRequest.current = request;
+      progress.current = 'new';
+    }
+
+    if (progress.current === 'over') {
       return;
     }
     if (request.queryHash !== queryHash || !hasNextPage) {
@@ -96,6 +102,10 @@ export function usePagedQuery<Page, Failure, Data, Key extends QueryKey, PagePar
       progress.current = isFetchingNextPage ? 'loading' : 'waiting';
       return;
     }
+    // Offline, or in the background, a load waits to try again: it isn't over
+    if (isPaused) {
+      return;
+    }
 
     const hasReloadFailed = progress.current === 'waiting' && isError;
     if (progress.current === 'loading' || hasReloadFailed) {
@@ -103,8 +113,22 @@ export function usePagedQuery<Page, Failure, Data, Key extends QueryKey, PagePar
       return;
     }
     progress.current = 'loading';
-    void fetchNextPage({cancelRefetch: false});
-  }, [request, queryHash, hasNextPage, isFetching, isFetchingNextPage, isError, fetchNextPage]);
+    void fetchNextPage({cancelRefetch: false}).then(() => {
+      // A page can come before React shows that it was loading, and this effect then doesn't run
+      if (lastRequest.current === request && progress.current === 'loading') {
+        progress.current = 'over';
+      }
+    });
+  }, [
+    request,
+    queryHash,
+    hasNextPage,
+    isFetching,
+    isPaused,
+    isFetchingNextPage,
+    isError,
+    fetchNextPage,
+  ]);
 
   return {
     data,

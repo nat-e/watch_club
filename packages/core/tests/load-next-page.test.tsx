@@ -1,5 +1,10 @@
 // @vitest-environment jsdom
-import {infiniteQueryOptions, QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {
+  infiniteQueryOptions,
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/react-query';
 import {act, useEffect} from 'react';
 import {createRoot} from 'react-dom/client';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -16,6 +21,14 @@ const TIME_STEP = 10;
 /** Loads a page of the list with this name, such as "films 2", which is also its content */
 const loadPage = vi.fn<(page: string) => Promise<string>>();
 
+/** Returns the page after `LOAD_TIME`. */
+async function loadSlowly(page: string): Promise<string> {
+  await new Promise(resolve => {
+    setTimeout(resolve, LOAD_TIME);
+  });
+  return page;
+}
+
 /** Returns the query of the pages of the list with this name. */
 function pagesQuery(name: string) {
   return infiniteQueryOptions({
@@ -28,12 +41,11 @@ function pagesQuery(name: string) {
     initialPageParam: 1,
     getNextPageParam: (_lastPage, pages) => (pages.length < PAGE_COUNT ? pages.length + 1 : null),
     select: data => data.pages,
-    retry: false,
   });
 }
 
 let queryClient: QueryClient;
-/** Closes the screens that a test left open */
+/** The functions that close the screens a test left open */
 let closeScreens: Array<() => Promise<void>>;
 
 /** Puts the first page of a list in the cache, old enough to reload once a screen shows it. */
@@ -155,14 +167,9 @@ function requestedPages(): string[] {
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers();
-  queryClient = new QueryClient();
+  queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
   closeScreens = [];
-  loadPage.mockReset().mockImplementation(async page => {
-    await new Promise(resolve => {
-      setTimeout(resolve, LOAD_TIME);
-    });
-    return page;
-  });
+  loadPage.mockReset().mockImplementation(loadSlowly);
 });
 
 afterEach(async () => {
@@ -170,6 +177,7 @@ afterEach(async () => {
     await close();
   }
   queryClient.clear();
+  onlineManager.setOnline(true);
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -273,6 +281,39 @@ describe('usePagedQuery', () => {
 
     expect(screen.list().data).toEqual(['films 1']);
     expect(requestedPages()).toEqual(['films 1']);
+  });
+
+  it('loads the next page once back online, when a reload takes its place', async () => {
+    queryClient.setDefaultOptions({queries: {retry: 1, retryDelay: 1}});
+    const screen = await openScreen('films');
+    await waitForPages();
+
+    // The connection drops while the page loads, which then waits to try again
+    loadPage.mockRejectedValueOnce(new Error('Offline'));
+    await screen.loadMore();
+    onlineManager.setOnline(false);
+    await waitForPages();
+    expect(queryClient.getQueryState(pagesQuery('films').queryKey)?.fetchStatus).toBe('paused');
+    await reload('films');
+    await act(() => {
+      onlineManager.setOnline(true);
+    });
+    await waitForPages();
+
+    expect(screen.list().data).toEqual(['films 1', 'films 2']);
+  });
+
+  it("doesn't load another page at the next reload, after one that came at once", async () => {
+    const screen = await openScreen('films');
+    await waitForPages();
+
+    loadPage.mockImplementationOnce(async page => page);
+    await screen.loadMore();
+    await waitForPages();
+    await reload('films');
+    await waitForPages();
+
+    expect(screen.list().data).toEqual(['films 1', 'films 2']);
   });
 
   it('loads nothing more once the screen closed', async () => {
