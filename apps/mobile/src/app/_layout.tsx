@@ -135,7 +135,7 @@ function useIsPhone(): boolean {
 
 /** Returns whether the screen with this key is over the Player, or is about to open over it. */
 function isOverPlayer(
-  routeKey: string,
+  routeKey: string | undefined,
   {routes}: {routes: Array<{key: string; name: string}>},
 ): boolean {
   // The first time the screen draws, the navigator doesn't list it yet: it opens over the last one
