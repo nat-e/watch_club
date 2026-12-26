@@ -26,10 +26,9 @@ use super::{
     Marker, MarkerKind,
     programs::{self, ReadError},
 };
-use crate::domain::contents::MediaId;
-
-/// The rate Chromaprint works at, in samples per second
-const SAMPLE_RATE: u32 = 11_025;
+use crate::domain::{
+    contents::MediaId, library::media_files::SavedVideo, playback::tracks::original_audio_track,
+};
 
 /// The time ffmpeg has to read the audio of one fingerprint
 const READ_TIMEOUT: Duration = Duration::from_mins(10);
@@ -89,17 +88,20 @@ struct SharedMarker {
 }
 
 impl Fingerprints {
-    /// Reads the audio of the video at the path with ffmpeg, from the stream with this index, and
-    /// returns its fingerprints.
-    pub(super) async fn read(
-        path: &Path,
-        stream_index: i32,
-        duration: Duration,
-    ) -> Result<Self, ReadError> {
-        Ok(Self {
+    /// Reads the video's audio with ffmpeg, the same for every viewer, and returns its fingerprints, or
+    /// None without an Audio Track.
+    pub(super) async fn read(video: &SavedVideo) -> Result<Option<Self>, ReadError> {
+        let original_language = video.original_language.as_deref();
+        let Some(audio_track) = original_audio_track(&video.audio_tracks, original_language) else {
+            return Ok(None);
+        };
+
+        let (path, duration) = (&video.path, video.duration);
+        let stream_index = audio_track.track.stream_index;
+        Ok(Some(Self {
             beginning: read_fingerprint(path, stream_index, Window::Beginning, duration).await?,
             end: read_fingerprint(path, stream_index, Window::End, duration).await?,
-        })
+        }))
     }
 
     fn points(&self, window: Window) -> &[u32] {
@@ -160,8 +162,8 @@ async fn read_fingerprint(
     );
     let stream = format!("0:{stream_index}");
     // `first_pts` fills with silence when the audio starts after the video: every time would be early
-    let resample = format!("aresample={SAMPLE_RATE}:async=1:first_pts=0");
-    let rate = SAMPLE_RATE.to_string();
+    let rate = CHROMAPRINT.sample_rate().to_string();
+    let resample = format!("aresample={rate}:async=1:first_pts=0");
 
     let mut arguments: Vec<&OsStr> = ["-nostdin", "-hide_banner", "-loglevel", "error"]
         .into_iter()
@@ -190,7 +192,7 @@ async fn read_fingerprint(
 /// they're too few.
 fn fingerprint_of(samples: &[i16]) -> anyhow::Result<Vec<u32>> {
     let mut fingerprinter = Fingerprinter::new(&CHROMAPRINT);
-    fingerprinter.start(SAMPLE_RATE, 1)?;
+    fingerprinter.start(CHROMAPRINT.sample_rate(), 1)?;
     fingerprinter.consume(samples);
     fingerprinter.finish();
     Ok(fingerprinter.fingerprint().to_vec())
@@ -198,16 +200,19 @@ fn fingerprint_of(samples: &[i16]) -> anyhow::Result<Vec<u32>> {
 
 /// Returns the Markers that each Episode of the season shares with others, in the Episodes' order,
 /// which is the season's: none for one without fingerprints. Returns None once `is_stopping`, which it
-/// asks before each comparison.
+/// asks before each comparison and at both ends.
 ///
-/// Each Episode gets the longest Intro and the longest Credits of all its comparisons. A kind that both
-/// Episodes have from their chapters isn't compared.
+/// Each Episode gets the longest Intro and the longest Credits of all its comparisons, except of the
+/// kinds it has from its chapters.
 pub(super) fn find_shared_markers(
     episodes: &[Episode],
     is_stopping: impl Fn() -> bool,
 ) -> Option<Vec<Vec<Marker>>> {
-    let mut markers = vec![Vec::new(); episodes.len()];
+    if is_stopping() {
+        return None;
+    }
 
+    let mut markers = vec![Vec::new(); episodes.len()];
     for window in [Window::Beginning, Window::End] {
         // With their length in points: one in seconds can differ between two videos by a rounding
         let mut longest: Vec<Option<(usize, Marker)>> = vec![None; episodes.len()];
@@ -227,8 +232,13 @@ pub(super) fn find_shared_markers(
                     return None;
                 }
                 if let Some(shared) = shared_marker(window, earlier, later) {
-                    keep_longest(earlier_index, shared.length, shared.in_earlier);
-                    keep_longest(later_index, shared.length, shared.in_later);
+                    let kind = window.marker_kind();
+                    if !earlier.chapter_kinds.contains(&kind) {
+                        keep_longest(earlier_index, shared.length, shared.in_earlier);
+                    }
+                    if !later.chapter_kinds.contains(&kind) {
+                        keep_longest(later_index, shared.length, shared.in_later);
+                    }
                 }
             }
         }
@@ -236,6 +246,10 @@ pub(super) fn find_shared_markers(
         for (episode_markers, longest) in markers.iter_mut().zip(longest) {
             episode_markers.extend(longest.map(|(_, marker)| marker));
         }
+    }
+
+    if is_stopping() {
+        return None;
     }
     Some(markers)
 }
@@ -662,22 +676,32 @@ mod tests {
         };
 
         // With one, the other still needs it
-        assert_eq!(lengths(&season(1))[1], [(MarkerKind::Intro, 30)]);
+        assert_eq!(lengths(&season(1)), [vec![], vec![(MarkerKind::Intro, 30)]]);
         assert_eq!(lengths(&season(2)), vec![[]; 2]);
     }
 
     #[test]
-    fn stops_between_two_comparisons() {
-        let episodes = [1, 2, 3].map(|number| with_intro(number, 30.0));
-        let asked_count = std::cell::Cell::new(0);
+    fn returns_nothing_whenever_it_is_stopped() {
+        let stopped_at = |episodes: &[Episode], stopping_ask: usize| {
+            let ask_count = std::cell::Cell::new(0);
+            let markers = find_shared_markers(episodes, || {
+                ask_count.set(ask_count.get() + 1);
+                ask_count.get() == stopping_ask
+            });
+            (markers, ask_count.get())
+        };
 
-        let markers = find_shared_markers(&episodes, || {
-            asked_count.set(asked_count.get() + 1);
-            asked_count.get() == 2
-        });
+        // At the start, before each of the 3 comparisons of both windows, then at the end
+        let season = [1, 2, 3].map(|number| with_intro(number, 30.0));
+        for ask in 1..=8 {
+            assert_eq!(stopped_at(&season, ask), (None, ask));
+        }
+        assert!(stopped_at(&season, 9).0.is_some());
 
-        assert_eq!(markers, None);
-        assert_eq!(asked_count.get(), 2);
+        // Without anything to compare
+        for ask in 1..=2 {
+            assert_eq!(stopped_at(&season[..1], ask), (None, ask));
+        }
     }
 
     #[test]

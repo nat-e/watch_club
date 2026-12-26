@@ -27,11 +27,8 @@ pub(super) struct Season {
 #[derive(Debug)]
 pub(super) struct LibraryVideo {
     pub(super) version: VideoVersion,
-    pub(super) duration: Duration,
     /// The one of its first Episode, or None for a Movie
     pub(super) season: Option<Season>,
-    /// Those it holds a Part of
-    pub(super) media_ids: Vec<MediaId>,
     /// None until this version of its file is searched
     pub(super) search: Option<CurrentSearch>,
 }
@@ -39,19 +36,27 @@ pub(super) struct LibraryVideo {
 /// The search of a file that didn't change since.
 #[derive(Debug)]
 pub(super) struct CurrentSearch {
-    pub(super) has_fingerprints: bool,
     /// The one it was last compared in
     pub(super) compared_season: Option<Season>,
+}
+
+/// A video of a season's TV Show Episodes whose file didn't change since its search.
+#[derive(Debug)]
+pub(super) struct SearchedEpisode {
+    pub(super) version: VideoVersion,
+    pub(super) duration: Duration,
+    /// Those it holds a Part of
+    pub(super) media_ids: Vec<MediaId>,
+    pub(super) has_fingerprints: bool,
+    /// Whether it wasn't compared with this season since its search
+    pub(super) needs_comparison: bool,
     /// The kinds of the Markers its chapters gave
     pub(super) chapter_kinds: Vec<MarkerKind>,
 }
 
-/// Returns the videos of the Movies and TV Show Episodes in the Library, or of this Content alone. They
-/// are in the order of their first Part, which sorts those of one season.
-pub(super) async fn list_videos(
-    db: &Pool,
-    content_id: Option<ContentId>,
-) -> anyhow::Result<Vec<LibraryVideo>> {
+/// Returns the videos of the Movies and TV Show Episodes in the Library, in the order of their first
+/// Part, which sorts those of one season.
+pub(super) async fn list_videos(db: &Pool) -> anyhow::Result<Vec<LibraryVideo>> {
     let rows = sqlx::query!(
         r#"
         -- A file across two seasons is in the one of its first Part
@@ -63,24 +68,13 @@ pub(super) async fn list_videos(
             JOIN media m ON m.id = p.media_id
             JOIN media_in_watching_order o ON o.media_id = m.id
             WHERE m.media_type IN ('movie', 'tv_show_episode')
-                AND ($1::uuid IS NULL OR m.content_id = $1)
             ORDER BY fp.media_file_id, o.watching_order, p.number
         )
         SELECT f.id AS "media_file_id: MediaFileId", f.size, f.modified_at,
-            extract(epoch FROM f.duration)::float8 AS "duration_seconds!",
             first.content_id, first.group_number AS season_number,
-            ARRAY(
-                SELECT DISTINCT p.media_id
-                FROM media_file_parts fp
-                JOIN media_parts p ON p.id = fp.media_part_id
-                WHERE fp.media_file_id = f.id
-            ) AS "media_ids!: Vec<MediaId>",
-            s.has_fingerprints AS "has_fingerprints?",
+            s.media_file_id IS NOT NULL AS "is_searched!",
             s.compared_content_id AS "compared_content_id?: ContentId",
-            s.compared_season AS "compared_season?",
-            ARRAY(
-                SELECT kind FROM markers WHERE media_file_id = f.id AND source = 'chapter'
-            ) AS "chapter_kinds!: Vec<MarkerKind>"
+            s.compared_season AS "compared_season?"
         FROM first_parts first
         JOIN media_files f ON f.id = first.media_file_id
         LEFT JOIN marker_searches s
@@ -88,17 +82,94 @@ pub(super) async fn list_videos(
         WHERE f.duration IS NOT NULL
         ORDER BY first.number_in_group, first.number, f.id
         "#,
-        content_id as Option<ContentId>,
     )
     .with_operation("SELECT", "media_files")
     .fetch_all(db)
     .await
     .context("failed to list the videos to search for Markers")?;
 
+    let videos = rows.into_iter().map(|row| {
+        let compared_season = row
+            .compared_content_id
+            .zip(row.compared_season)
+            .map(|(content_id, number)| Season { content_id, number });
+        LibraryVideo {
+            version: VideoVersion {
+                media_file_id: row.media_file_id,
+                size: row.size,
+                modified_at: row.modified_at.to_jiff(),
+            },
+            season: row.season_number.map(|number| Season {
+                content_id: row.content_id,
+                number,
+            }),
+            search: row.is_searched.then_some(CurrentSearch { compared_season }),
+        }
+    });
+    Ok(videos.collect())
+}
+
+/// Returns the videos of the season with a current search, in the order of their first Part. A video
+/// across two seasons is in the one of its first Part.
+pub(super) async fn list_season_episodes(
+    db: &Pool,
+    season: Season,
+) -> anyhow::Result<Vec<SearchedEpisode>> {
+    let rows = sqlx::query!(
+        r#"
+        WITH held_parts AS (
+            SELECT fp.media_file_id, p.media_id, m.group_number, m.number_in_group, p.number,
+                o.watching_order
+            FROM media m
+            JOIN media_in_watching_order o ON o.media_id = m.id
+            JOIN media_parts p ON p.media_id = m.id
+            JOIN media_file_parts fp ON fp.media_part_id = p.id
+            WHERE m.content_id = $1 AND m.media_type = 'tv_show_episode'
+        ),
+        first_parts AS (
+            SELECT DISTINCT ON (media_file_id) media_file_id, group_number, number_in_group, number
+            FROM held_parts
+            ORDER BY media_file_id, watching_order, number
+        ),
+        held_media AS (
+            SELECT media_file_id, array_agg(DISTINCT media_id) AS media_ids
+            FROM held_parts
+            GROUP BY media_file_id
+        ),
+        chapter_markers AS (
+            SELECT k.media_file_id, array_agg(k.kind) AS kinds
+            FROM first_parts first
+            JOIN markers k ON k.media_file_id = first.media_file_id
+            WHERE first.group_number = $2 AND k.source = 'chapter'
+            GROUP BY k.media_file_id
+        )
+        SELECT f.id AS "media_file_id: MediaFileId", f.size, f.modified_at,
+            extract(epoch FROM f.duration)::float8 AS "duration_seconds!",
+            held.media_ids AS "media_ids!: Vec<MediaId>",
+            s.has_fingerprints,
+            (s.compared_content_id, s.compared_season) IS DISTINCT FROM ($1, $2)
+                AS "needs_comparison!",
+            coalesce(c.kinds, '{}') AS "chapter_kinds!: Vec<MarkerKind>"
+        FROM first_parts first
+        JOIN held_media held ON held.media_file_id = first.media_file_id
+        JOIN media_files f ON f.id = first.media_file_id
+        JOIN marker_searches s
+            ON s.media_file_id = f.id AND s.size = f.size AND s.modified_at = f.modified_at
+        LEFT JOIN chapter_markers c ON c.media_file_id = f.id
+        WHERE first.group_number = $2 AND f.duration IS NOT NULL
+        ORDER BY first.number_in_group, first.number, f.id
+        "#,
+        season.content_id as ContentId,
+        season.number,
+    )
+    .with_operation("SELECT", "marker_searches")
+    .fetch_all(db)
+    .await
+    .context("failed to list the searched Episodes of a season")?;
+
     rows.into_iter()
         .map(|row| {
-            let compared_season = row.compared_content_id.zip(row.compared_season);
-            Ok(LibraryVideo {
+            Ok(SearchedEpisode {
                 version: VideoVersion {
                     media_file_id: row.media_file_id,
                     size: row.size,
@@ -106,17 +177,10 @@ pub(super) async fn list_videos(
                 },
                 duration: Duration::try_from_secs_f64(row.duration_seconds)
                     .context("a Media File's duration doesn't fit a Duration")?,
-                season: row.season_number.map(|number| Season {
-                    content_id: row.content_id,
-                    number,
-                }),
                 media_ids: row.media_ids,
-                search: row.has_fingerprints.map(|has_fingerprints| CurrentSearch {
-                    has_fingerprints,
-                    compared_season: compared_season
-                        .map(|(content_id, number)| Season { content_id, number }),
-                    chapter_kinds: row.chapter_kinds,
-                }),
+                has_fingerprints: row.has_fingerprints,
+                needs_comparison: row.needs_comparison,
+                chapter_kinds: row.chapter_kinds,
             })
         })
         .collect()
@@ -303,6 +367,10 @@ async fn insert_markers(
     source: MarkerSource,
     markers: &[Marker],
 ) -> anyhow::Result<()> {
+    if markers.is_empty() {
+        return Ok(());
+    }
+
     let kinds: Vec<MarkerKind> = markers.iter().map(|marker| marker.kind).collect();
     let starts: Vec<f64> = markers.iter().map(|it| it.start.as_secs_f64()).collect();
     let ends: Vec<f64> = markers.iter().map(|it| it.end.as_secs_f64()).collect();

@@ -99,6 +99,8 @@ pub enum Queue {
 }
 
 impl Queue {
+    /// Every queue, in the order `run_due_jobs_until_idle` runs them: the default one first, as its
+    /// imports bring the videos that the jobs of the media one read.
     const ALL: [Self; 2] = [Self::Default, Self::Media];
 
     /// Returns the number of the queue's jobs that run at once.

@@ -9,7 +9,6 @@
 
 use std::{
     collections::HashSet,
-    io,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -18,7 +17,7 @@ use anyhow::Context;
 use tokio::io::AsyncWriteExt;
 use uuid::Uuid;
 
-use super::audio::Fingerprints;
+use super::{super::runs::read_if_present, audio::Fingerprints};
 use crate::{
     domain::library::media_files::MediaFileId,
     utils::filesystem::{create_folder, delete_folder, subfolder_names},
@@ -95,9 +94,8 @@ fn is_media_file_folder(name: &str) -> bool {
 
 /// Returns the points the file holds, or None when it's missing, or ends in the middle of one.
 async fn read_points(path: &Path) -> anyhow::Result<Option<Vec<u32>>> {
-    let bytes = match tokio::fs::read(path).await {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        bytes => bytes.with_context(|| format!("failed to read {}", path.display()))?,
+    let Some(bytes) = read_if_present(path).await? else {
+        return Ok(None);
     };
     let (points, rest) = bytes.as_chunks();
     if !rest.is_empty() {

@@ -28,6 +28,11 @@ pub(super) async fn read_output(
     path: &Path,
     timeout: Duration,
 ) -> Result<Vec<u8>, ReadError> {
+    // The program fails on a file that doesn't open as on one it can't read
+    tokio::fs::File::open(path)
+        .await
+        .map_err(ReadError::NotOpened)?;
+
     // At the lowest priority, so that the server and its streams go first
     let mut running = Command::new("nice")
         .args(["-n", "19", program])

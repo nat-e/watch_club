@@ -32,7 +32,6 @@ use self::{
     programs::ReadError,
     store::{LibraryVideo, Season},
 };
-use super::tracks::original_audio_track;
 use crate::{
     db::Pool,
     domain::library::media_files::{self, SavedVideo, VideoVersion},
@@ -69,7 +68,7 @@ pub enum MarkerKind {
 /// Where a Marker comes from. A chapter's wins over one from the audio.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, sqlx::Type)]
 #[sqlx(type_name = "marker_source", rename_all = "snake_case")]
-pub enum MarkerSource {
+enum MarkerSource {
     Chapter,
     Audio,
 }
@@ -117,17 +116,21 @@ struct VideoGroup {
 }
 
 /// What a video says of its Markers.
-struct VideoReading {
-    chapter_markers: Vec<Marker>,
-    /// None for a Movie, and for an Episode without audio, or whose audio can't be read
-    fingerprints: Option<Fingerprints>,
+enum VideoReading {
+    Read {
+        chapter_markers: Vec<Marker>,
+        /// None for a Movie, and for an Episode without audio, or whose audio can't be read
+        fingerprints: Option<Fingerprints>,
+    },
+    /// The file doesn't open: the next run tries it again
+    NotOpened(io::Error),
 }
 
 /// What became of the fingerprints of an Episode that the data folder lost.
 enum Regenerated {
     Made(Fingerprints),
-    /// Its audio can't be read anymore, though its file opens
-    Unreadable,
+    /// Its file opens, but has no audio that can be read anymore
+    Unavailable,
     /// Its file changed, is gone or doesn't open: the season waits for the next run
     NotNow,
     /// The server is stopping
@@ -154,8 +157,12 @@ impl MarkerSearch {
         self.fingerprints.delete_all_but(kept_ids).await?;
 
         let mut run = Run::start();
-        for group in group_videos(store::list_videos(db, None).await?) {
-            if group.is_due() && self.search_group(db, group, &mut run).await?.is_break() {
+        let groups = group_videos(store::list_videos(db).await?);
+        for group in groups.into_iter().filter(VideoGroup::is_due) {
+            if self.has_to_stop(&run) {
+                break;
+            }
+            if self.search_group(db, group, &mut run).await?.is_break() {
                 break;
             }
         }
@@ -210,35 +217,34 @@ impl MarkerSearch {
         let reading = self
             .shutdown
             .run_until_cancelled(read_video(video, is_episode));
-        let reading = match reading.await {
-            None => return Ok(ControlFlow::Break(())),
-            Some(Ok(reading)) => reading,
-            Some(Err(ReadError::NotOpened(error))) => {
+        let Some(reading) = reading.await else {
+            return Ok(ControlFlow::Break(()));
+        };
+        let (chapter_markers, fingerprints) = match reading? {
+            VideoReading::Read {
+                chapter_markers,
+                fingerprints,
+            } => (chapter_markers, fingerprints),
+            VideoReading::NotOpened(error) => {
                 run.not_opened.push(error);
                 return Ok(ControlFlow::Continue(()));
             }
-            Some(Err(ReadError::Unreadable(reason))) => anyhow::bail!(reason),
-            Some(Err(ReadError::Internal(error))) => return Err(error),
         };
 
         // Before the search is saved, so that a current one never comes with an older file's
         let id = video.version.media_file_id;
-        if let Some(fingerprints) = &reading.fingerprints {
+        if let Some(fingerprints) = &fingerprints {
             self.fingerprints.write(id, fingerprints).await?;
         }
-        let is_saved = store::save_search(
-            db,
-            &video.version,
-            reading.fingerprints.is_some(),
-            &reading.chapter_markers,
-        )
-        .await?;
+        let is_saved =
+            store::save_search(db, &video.version, fingerprints.is_some(), &chapter_markers)
+                .await?;
         if is_saved {
-            if reading.fingerprints.is_none() {
+            if fingerprints.is_none() {
                 self.fingerprints.delete(id).await?;
             }
             run.searched_count += 1;
-            run.count_found(MarkerSource::Chapter, &reading.chapter_markers);
+            run.count_found(MarkerSource::Chapter, &chapter_markers);
         }
         Ok(ControlFlow::Continue(()))
     }
@@ -251,46 +257,48 @@ impl MarkerSearch {
         season: Season,
         run: &mut Run,
     ) -> anyhow::Result<ControlFlow<()>> {
-        // Listed again, with the searches this run just saved
-        let videos = store::list_videos(db, Some(season.content_id)).await?;
-        let mut is_due = false;
-        let mut versions = Vec::new();
-        let mut episodes = Vec::new();
-        for video in videos {
-            let Some(search) = video.search.filter(|_| video.season == Some(season)) else {
-                continue;
-            };
-            is_due |= search.compared_season != Some(season);
-            versions.push((video.version, search.has_fingerprints));
-            episodes.push(Episode {
-                duration: video.duration,
-                media_ids: video.media_ids,
-                chapter_kinds: search.chapter_kinds,
-                fingerprints: None,
-            });
+        if self.shutdown.is_cancelled() {
+            return Ok(ControlFlow::Break(()));
         }
-        if !is_due {
+        // Listed only now, with the searches this run just saved
+        let searched_episodes = store::list_season_episodes(db, season).await?;
+        if !searched_episodes.iter().any(|it| it.needs_comparison) {
             return Ok(ControlFlow::Continue(()));
         }
 
-        for ((version, has_fingerprints), episode) in versions.iter().zip(&mut episodes) {
-            if !has_fingerprints {
-                continue;
-            }
-            let kept = self.fingerprints.read(version.media_file_id).await?;
-            if kept.is_some() {
-                episode.fingerprints = kept;
-                continue;
-            }
-            if self.has_to_stop(run) {
+        let mut versions = Vec::with_capacity(searched_episodes.len());
+        let mut episodes = Vec::with_capacity(searched_episodes.len());
+        for searched in searched_episodes {
+            if self.shutdown.is_cancelled() {
                 return Ok(ControlFlow::Break(()));
             }
-            match self.regenerate_fingerprints(db, version, run).await? {
-                Regenerated::Made(fingerprints) => episode.fingerprints = Some(fingerprints),
-                Regenerated::Unreadable => {}
-                Regenerated::NotNow => return Ok(ControlFlow::Continue(())),
-                Regenerated::Stopped => return Ok(ControlFlow::Break(())),
+            let version = searched.version;
+            let mut fingerprints = None;
+            if searched.has_fingerprints {
+                fingerprints = self.fingerprints.read(version.media_file_id).await?;
+                if fingerprints.is_none() {
+                    if self.has_to_stop(run) {
+                        return Ok(ControlFlow::Break(()));
+                    }
+                    fingerprints = match self.regenerate_fingerprints(db, &version, run).await? {
+                        Regenerated::Made(fingerprints) => Some(fingerprints),
+                        Regenerated::Unavailable => None,
+                        Regenerated::NotNow => return Ok(ControlFlow::Continue(())),
+                        Regenerated::Stopped => return Ok(ControlFlow::Break(())),
+                    };
+                }
             }
+
+            versions.push(version);
+            episodes.push(Episode {
+                duration: searched.duration,
+                media_ids: searched.media_ids,
+                chapter_kinds: searched.chapter_kinds,
+                fingerprints,
+            });
+        }
+        if self.shutdown.is_cancelled() {
+            return Ok(ControlFlow::Break(()));
         }
 
         // Minutes of computing for a long season, which would hold up the async runtime
@@ -301,8 +309,11 @@ impl MarkerSearch {
         let Some(shared) = shared.await.context("comparing a season panicked")? else {
             return Ok(ControlFlow::Break(()));
         };
+        if self.shutdown.is_cancelled() {
+            return Ok(ControlFlow::Break(()));
+        }
 
-        for ((version, _), markers) in versions.iter().zip(shared) {
+        for (version, markers) in versions.iter().zip(shared) {
             if store::save_comparison(db, version, season, &markers).await? {
                 run.count_found(MarkerSource::Audio, &markers);
             }
@@ -326,28 +337,26 @@ impl MarkerSearch {
 
         let reading = self
             .shutdown
-            .run_until_cancelled(read_fingerprints(&video))
+            .run_until_cancelled(Fingerprints::read(&video))
             .await;
         match reading {
-            None => Ok(Regenerated::Stopped),
+            None => return Ok(Regenerated::Stopped),
             Some(Ok(Some(fingerprints))) => {
                 self.fingerprints.write(id, &fingerprints).await?;
-                Ok(Regenerated::Made(fingerprints))
+                return Ok(Regenerated::Made(fingerprints));
             }
+            Some(Ok(None)) => {}
+            Some(Err(ReadError::Unreadable(reason))) => log_unreadable(version, &reason),
             Some(Err(ReadError::NotOpened(error))) => {
                 run.not_opened.push(error);
-                Ok(Regenerated::NotNow)
+                return Ok(Regenerated::NotNow);
             }
-            Some(Err(ReadError::Internal(error))) => Err(error),
-            Some(no_fingerprints) => {
-                if let Err(ReadError::Unreadable(reason)) = no_fingerprints {
-                    log_unreadable(version, &reason);
-                }
-                store::forget_fingerprints(db, version).await?;
-                self.fingerprints.delete(id).await?;
-                Ok(Regenerated::Unreadable)
-            }
+            Some(Err(ReadError::Internal(error))) => return Err(error),
         }
+
+        store::forget_fingerprints(db, version).await?;
+        self.fingerprints.delete(id).await?;
+        Ok(Regenerated::Unavailable)
     }
 
     /// Returns whether the run can't start another video: it took its 25 minutes, or the server stops.
@@ -445,50 +454,38 @@ fn group_videos(videos: Vec<LibraryVideo>) -> Vec<VideoGroup> {
 }
 
 /// Reads what the video says of its Markers: its chapters, and an Episode's audio. The two fail apart:
-/// one that can't be read is logged and left out. It only fails when the file doesn't open, or when the
-/// programs that read it don't start.
-async fn read_video(video: &SavedVideo, is_episode: bool) -> Result<VideoReading, ReadError> {
-    tokio::fs::File::open(&video.path)
-        .await
-        .map_err(ReadError::NotOpened)?;
-
+/// one that can't be read is logged and left out. It only fails when the programs that read the file
+/// don't run.
+async fn read_video(video: &SavedVideo, is_episode: bool) -> anyhow::Result<VideoReading> {
     let chapter_markers = match chapters::read_markers(video).await {
+        Ok(chapter_markers) => chapter_markers,
         Err(ReadError::Unreadable(reason)) => {
             log_unreadable(&video.version, &reason);
             Vec::new()
         }
-        markers => markers?,
+        Err(ReadError::NotOpened(error)) => return Ok(VideoReading::NotOpened(error)),
+        Err(ReadError::Internal(error)) => return Err(error),
     };
-    let fingerprints = if is_episode {
-        match read_fingerprints(video).await {
-            Err(ReadError::Unreadable(reason)) => {
-                log_unreadable(&video.version, &reason);
-                None
-            }
-            fingerprints => fingerprints?,
+    if !is_episode {
+        return Ok(VideoReading::Read {
+            chapter_markers,
+            fingerprints: None,
+        });
+    }
+
+    let fingerprints = match Fingerprints::read(video).await {
+        Ok(fingerprints) => fingerprints,
+        Err(ReadError::Unreadable(reason)) => {
+            log_unreadable(&video.version, &reason);
+            None
         }
-    } else {
-        None
+        Err(ReadError::NotOpened(error)) => return Ok(VideoReading::NotOpened(error)),
+        Err(ReadError::Internal(error)) => return Err(error),
     };
-    Ok(VideoReading {
+    Ok(VideoReading::Read {
         chapter_markers,
         fingerprints,
     })
-}
-
-/// Returns the fingerprints of the video's audio, the same for every viewer, or None without an Audio
-/// Track.
-async fn read_fingerprints(video: &SavedVideo) -> Result<Option<Fingerprints>, ReadError> {
-    let track = original_audio_track(&video.audio_tracks, video.original_language.as_deref());
-    match track {
-        Some(track) => {
-            let stream_index = track.track.stream_index;
-            let fingerprints =
-                Fingerprints::read(&video.path, stream_index, video.duration).await?;
-            Ok(Some(fingerprints))
-        }
-        None => Ok(None),
-    }
 }
 
 fn log_unreadable(version: &VideoVersion, reason: &str) {

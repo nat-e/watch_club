@@ -10,6 +10,6 @@ model {
   }
 
   watchclub.server.domains.playback -> filesystem 'reads the Media Files and Subtitle Files it streams, keeps their segments for 30 minutes, and keeps Thumbnails and audio fingerprints in the data folder' {
-    technology 'file system, ffmpeg'
+    technology 'file system, ffmpeg, ffprobe'
   }
 }

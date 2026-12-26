@@ -83,6 +83,16 @@ struct ProbedChapter {
     tags: HashMap<String, String>,
 }
 
+impl ProbedChapter {
+    /// Returns its title, whose tag some files write in capitals.
+    fn title(&self) -> Option<&str> {
+        self.tags
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case("title"))
+            .map(|(_, title)| title.as_str())
+    }
+}
+
 /// A chapter of a video, from its beginning.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Chapter {
@@ -127,7 +137,7 @@ impl Probe {
             .iter()
             .filter_map(|probed| {
                 Some(Chapter {
-                    kind: probed.tags.get("title").and_then(|title| kind_of(title)),
+                    kind: probed.title().and_then(kind_of),
                     start: from_file_start(&probed.start_time)?,
                     end: from_file_start(&probed.end_time)?,
                 })
@@ -139,8 +149,9 @@ impl Probe {
     }
 }
 
-/// Returns the Markers of a video of this duration from its chapters, by start: the first plausible
-/// Intro and Recap, and the last plausible Credits, as a file of several Episodes has several of each.
+/// Returns the Markers of a video of this duration from its chapters, which are by start: the first
+/// plausible Intro, the first plausible Recap, then the last plausible Credits, as a file of several
+/// Episodes has several of each.
 fn markers(chapters: &[Chapter], duration: Duration) -> Vec<Marker> {
     // Those of one kind in a row are one Marker, such as "Opening" then "Opening Credits"
     let found: Vec<Marker> = chapters
@@ -320,6 +331,19 @@ mod tests {
             ]),
             [(MarkerKind::Credits, 950, 1000)],
         );
+    }
+
+    #[test]
+    fn reads_a_title_whatever_the_case_of_its_tag() {
+        for key in ["title", "TITLE", "Title"] {
+            let probed: ProbedChapter = serde_json::from_value(json!({
+                "start_time": "0.000000",
+                "end_time": "30.000000",
+                "tags": {"language": "eng", key: "Intro"},
+            }))
+            .unwrap();
+            assert_eq!(probed.title(), Some("Intro"), "{key}");
+        }
     }
 
     #[test]
