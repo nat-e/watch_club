@@ -34,3 +34,20 @@ test('Home shows what another User watches, then that they finished it', async (
     .tap();
   await expect(screenTitle('BBS: The Documentary')).toBeVisible();
 });
+
+test('Home shows what is new in the Library, and opens it', async ({
+  signedIn: _,
+  platform,
+  screen,
+  screenTitle,
+}) => {
+  // The last Movie that the seed's import of the dev catalog adds
+  const newestMovie = screen.getByRole(platform === 'web' ? 'link' : 'button', /^White Zombie\b/);
+
+  await screen.scrollUntilVisible(screen.getByRole('heading', 'New on WatchClub'));
+  await screen.scrollUntilVisible(newestMovie);
+  // In its corner, as Play is in its middle
+  await newestMovie.tap({position: {x: 16, y: 16}});
+
+  await expect(screenTitle('White Zombie')).toBeVisible();
+});
