@@ -1,10 +1,16 @@
-import type {AudioTrack, SubtitleTrack, VideoPlayer} from 'expo-video';
+import type {AudioTrack, SubtitleTrack} from 'expo-video';
 
 /** The Audio Tracks of a video, as its player knows them. */
 interface AudioTracks {
   /** The one picked, or null when the player doesn't say */
   audioTrack: AudioTrack | null;
   availableAudioTracks: AudioTrack[];
+}
+
+/** The tracks of a video, as its player knows them. */
+interface VideoTracks extends AudioTracks {
+  /** The one that shows, or null without subtitles */
+  subtitleTrack: SubtitleTrack | null;
 }
 
 /** Returns the Audio Track that plays, or null while the video loads, and without sound. */
@@ -17,14 +23,14 @@ export function playingAudioTrack({
 }
 
 /** Returns the names of the tracks that play, as `trackLabel` gives them, or null without. */
-export function playingTrackNames(player: VideoPlayer): {
+export function playingTrackNames(video: VideoTracks): {
   audio: string | null;
   subtitles: string | null;
 } {
-  const audioTrack = playingAudioTrack(player);
+  const audioTrack = playingAudioTrack(video);
   return {
     audio: audioTrack && trackLabel(audioTrack),
-    subtitles: player.subtitleTrack && trackLabel(player.subtitleTrack),
+    subtitles: video.subtitleTrack && trackLabel(video.subtitleTrack),
   };
 }
 
