@@ -236,11 +236,15 @@ describe('SessionStore', () => {
     void queryClient.prefetchQuery({...getInstanceOptions(), queryFn: () => lateAnswer.promise});
 
     const signIn = store.signIn(OTHER_INSTANCE, {username: 'alice', password: 'passw0rd'});
-    setTimeout(() => {
-      lateAnswer.resolve(KFLIX);
+    // Before awaiting the sign-in, which would hang if it waited for the last Instance's answer
+    await vi.waitFor(() => {
+      expect(queryClient.getQueryData(getInstanceOptions().queryKey)?.name).toBe(OTHER_NAME);
     });
     await signIn;
 
+    lateAnswer.resolve(KFLIX);
+    // Runs once everything waiting for the late answer has: the request itself may never settle
+    await new Promise(resolve => setImmediate(resolve));
     expect(queryClient.getQueryData(getInstanceOptions().queryKey)?.name).toBe(OTHER_NAME);
   });
 
