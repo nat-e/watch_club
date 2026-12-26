@@ -52,3 +52,48 @@ test('The Player skips the Intro of an Episode', async ({signedIn: _, button, op
   // Too soon for a video that only played on: it would take 15 seconds
   await expect.poll(episode.watchedPercent, {timeout: 10_000}).toBeGreaterThanOrEqual(25);
 });
+
+/** The time the Player takes at most to load S01E05 and play to its Credits, from 175 seconds */
+const REACH_CREDITS_TIMEOUT = 75_000;
+
+test('The Player counts down to the next Episode, then plays it', {timeout: 180_000}, async ({
+  signedIn: _,
+  button,
+  openContent,
+  playVersion,
+  screen,
+}) => {
+  // The Credits that its season shares can only start after 180 seconds of its 240
+  const episode = await stopInEpisode(TV_SHOW_TMDB_ID, /* episodeNumber= */ 5, /* seconds= */ 175);
+  await openContent({title: 'BBS: The Documentary', contentType: 'TV show', year: 2005});
+  await button('Resume S01E05').tap();
+  await playVersion();
+
+  await expect(button('Cancel')).toBeVisible({timeout: REACH_CREDITS_TIMEOUT});
+
+  await expect(screen.getByRole('button', 'Play S01E05')).toBeVisible({timeout: 30_000});
+  await expect.poll(episode.watchedPercent).toBeNull();
+});
+
+test('The Player stays on the Episode once the User cancels', {timeout: 240_000}, async ({
+  signedIn: _,
+  button,
+  openContent,
+  playVersion,
+  screen,
+}) => {
+  await stopInEpisode(TV_SHOW_TMDB_ID, /* episodeNumber= */ 5, /* seconds= */ 175);
+  await openContent({title: 'BBS: The Documentary', contentType: 'TV show', year: 2005});
+  await button('Resume S01E05').tap();
+  await playVersion();
+
+  const cancel = button('Cancel');
+  await expect(cancel).toBeVisible({timeout: REACH_CREDITS_TIMEOUT});
+  await cancel.tap();
+  await expect(cancel).not.toBeVisible();
+
+  // Once the video ends: until then, this button says Pause
+  await expect(screen.getByRole('button', /^(Play|Replay)$/)).toBeVisible({timeout: 90_000});
+  await screen.getByRole('button', 'Play S01E06').tap();
+  await expect(screen.getByRole('button', 'Play S01E05')).toBeVisible({timeout: 30_000});
+});
