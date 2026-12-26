@@ -6,6 +6,7 @@ import type * as api from '@watchclub/api';
 import {useTranslation} from 'react-i18next';
 import {useUserName} from '../accounts/users';
 import {useContentTypeNames, useFormatRuntime} from '../contents/content';
+import {useFormatList} from '../l10n';
 
 /**
  * Returns the details a Conversation shows about its Content: its year, its type, and a Movie's
@@ -70,21 +71,6 @@ export function correspondentOf(
   return {user, othersCount: others.filter(other => other.id !== user?.id).length};
 }
 
-/** Returns names as a list in the app's language: "lea and vinz", or "bastou, lea and vinz". */
-export function useNameList(): (names: readonly string[]) => string {
-  const {t} = useTranslation('core');
-  return names => {
-    const last = names.at(-1) ?? '';
-    if (names.length < 2) {
-      return last;
-    }
-    const first = names.slice(0, -1).join(', ');
-    return names.length === 2
-      ? t($ => $.core.conversations.nameListOfTwo, {first, last})
-      : t($ => $.core.conversations.nameListOfMore, {first, last});
-  };
-}
-
 /**
  * Returns the names of the Users the Content was recommended to, "you" for the User: "you and
  * vinz".
@@ -94,9 +80,9 @@ export function useRecipientNames(): (
   currentUserId: string,
 ) => string {
   const {t} = useTranslation('core');
-  const nameList = useNameList();
+  const formatList = useFormatList();
   return (recipients, currentUserId) =>
-    nameList(
+    formatList(
       recipients.map(recipient =>
         recipient.id === currentUserId ? t($ => $.core.conversations.you) : recipient.username,
       ),
@@ -202,12 +188,12 @@ export function useRecommendedItToYou(contentType: api.ContentType): string {
  */
 export function useRecommendSummary(): (recipients: readonly api.UserSummary[]) => string {
   const {t} = useTranslation('core');
-  const nameList = useNameList();
+  const formatList = useFormatList();
   return recipients => {
     const names = recipients.map(recipient => recipient.username);
     return names.length === 1
-      ? t($ => $.core.recommend.startsConversation, {name: nameList(names)})
-      : t($ => $.core.recommend.startsGroupConversation, {names: nameList(names)});
+      ? t($ => $.core.recommend.startsConversation, {name: formatList(names)})
+      : t($ => $.core.recommend.startsGroupConversation, {names: formatList(names)});
   };
 }
 

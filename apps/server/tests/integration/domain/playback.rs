@@ -5,7 +5,7 @@
 
 mod markers;
 
-use std::time::Duration;
+use std::{future::ready, time::Duration};
 
 use futures_util::{FutureExt as _, StreamExt as _};
 use sqlx::PgPool;
@@ -571,8 +571,13 @@ async fn tells_the_users_apps_when_a_media_starts_passes_10_percent_or_is_watche
     let ada = support::create_user(&db, "ada").await;
     let grace = support::create_user(&db, "grace").await;
     let (movie, _, media_file_id) = create_movie(&db).await;
-    let mut adas_changes = Box::pin(context.changes.subscribe(&ada));
-    let mut graces_changes = Box::pin(context.changes.subscribe(&grace));
+    // The Activity Feed tells everyone something else
+    let progress_changes = |user| {
+        let changes = context.changes.subscribe(user);
+        Box::pin(changes.filter(|change| ready(matches!(change, Change::WatchProgress { .. }))))
+    };
+    let mut adas_changes = progress_changes(&ada);
+    let mut graces_changes = progress_changes(&grace);
 
     for (position, tells) in [
         (1, true), // Starts

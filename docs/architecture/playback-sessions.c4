@@ -2,7 +2,7 @@
 model {
   extend watchclub.server.domains {
     playbackSessions = component 'Playback Sessions' {
-      description 'What each User is watching now, on the one Player or TV that saves where they are, and the TVs connected to the server'
+      description 'What each User is watching now, on the one Player or TV that saves where they are, the TVs connected to the server, and who is Watching Now'
       link ../../apps/server/src/domain/playback_sessions.rs 'Server code'
       link ../../packages/core/src/playback-sessions 'Apps code'
     }

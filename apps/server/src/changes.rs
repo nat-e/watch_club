@@ -24,8 +24,8 @@ use crate::domain::{
 /// Content, such as a Media Import that brings in a season of a TV Show
 const MAX_CHANGES_BEHIND: usize = 256;
 
-/// Something that changed, which the apps reload: its kind, and the ID of what it's about, unless the
-/// User has only one.
+/// Something that changed, which the apps reload: its kind, and the ID of what it's about, unless
+/// there's only one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Change {
@@ -35,6 +35,10 @@ pub enum Change {
     WatchProgress { content_id: ContentId },
     /// What the Remote shows of the User's Playback Session changed, or the Screen it plays on
     PlaybackSession,
+    /// Who is Watching Now changed, or what they watch
+    WatchingNow,
+    /// A User finished something, which the Activity Feed shows
+    ActivityFeed,
 }
 
 /// The Users a change concerns, which the other Users' streams leave out.

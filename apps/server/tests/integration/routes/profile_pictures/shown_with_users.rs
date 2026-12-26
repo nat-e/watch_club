@@ -147,4 +147,15 @@ async fn shows_wherever_a_user_does(db: PgPool) {
     )
     .await;
     assert_eq!(watchers[0]["user"]["profile_picture_id"], picture_id);
+
+    // What he's watching now, and finished
+    let media_id = support::add_to_library(&db, adelie).await;
+    let media_file_id = support::media_file_of(&db, media_id).await;
+    support::play(&mut remys_browser, support::PHONE, media_file_id).await;
+    support::save_position(&mut remys_browser, support::PHONE, media_file_id, 60.0).await;
+    support::save_position(&mut remys_browser, support::PHONE, media_file_id, 7_000.0).await;
+    let watching_now = get(&mut adas_browser, "/api/watching-now").await;
+    assert_eq!(watching_now[0]["user"]["profile_picture_id"], picture_id);
+    let feed = get(&mut adas_browser, "/api/activity-feed").await;
+    assert_eq!(feed["entries"][0]["user"]["profile_picture_id"], picture_id);
 }

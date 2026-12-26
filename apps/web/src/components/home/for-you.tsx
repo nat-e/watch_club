@@ -6,8 +6,7 @@ import {useTranslation} from 'react-i18next';
 import {contentLink} from '@/components/contents/content-page';
 import {Poster} from '@/components/contents/poster';
 import {ScrollRow} from '@/components/scroll-row';
-import {SomethingWentWrong} from '@/components/something-went-wrong';
-import {Button} from '@/components/ui/button';
+import {SectionFailed} from '@/components/something-went-wrong';
 
 /** The icon of what each card opens, beside the reason it's for the User */
 const TARGET_ICONS: Record<ForYouTarget['kind'], LucideIcon> = {
@@ -33,14 +32,7 @@ export function ForYouSection() {
       <h2 id={headingId} className="font-heading text-xl font-semibold">
         {t($ => $.core.home.forYou)}
       </h2>
-      {status === 'failed' && (
-        <div className="flex flex-col items-start gap-2">
-          <SomethingWentWrong />
-          <Button variant="secondary" onClick={retry}>
-            {t($ => $.core.controls.tryAgain)}
-          </Button>
-        </div>
-      )}
+      {status === 'failed' && <SectionFailed retry={retry} />}
       {status === 'done' && cards.length === 0 && (
         <p className="text-muted-foreground">{t($ => $.core.home.forYouEmpty)}</p>
       )}
