@@ -30,6 +30,9 @@ CREATE TABLE problem_reports (
         CHECK ("position" IS NULL OR "position" >= interval '0')
 );
 
+-- Lets the open and the archived reports list from the newest
+CREATE INDEX problem_reports_archived ON problem_reports ((archived_at IS NOT NULL), id);
+
 -- Let deleting a User or a Media File find their reports
 CREATE INDEX problem_reports_reporter_id ON problem_reports (reporter_id);
 CREATE INDEX problem_reports_media_file_id ON problem_reports (media_file_id);

@@ -1,6 +1,6 @@
 import type {NeighboringFile, Playback, PlaybackMedia, PlaybackPart} from '@watchclub/api';
 import {describe, expect, it} from 'vitest';
-import {formatPosition, neighboringFileName, parseStartAt} from '../../src/playback/player';
+import {formatPosition, neighboringFileName, parsePosition} from '../../src/playback/player';
 
 /** Returns an Episode of season 6, whose number identifies it. */
 function episode(number: number): PlaybackMedia {
@@ -80,7 +80,7 @@ describe('neighboringFileName', () => {
   });
 });
 
-describe('parseStartAt', () => {
+describe('parsePosition', () => {
   it.each([
     [2537, 2537],
     ['2537', 2537],
@@ -88,7 +88,7 @@ describe('parseStartAt', () => {
     ['0', 0],
     [1.5, 1.5],
   ])('reads %o as %d', (value, seconds) => {
-    expect(parseStartAt(value)).toBe(seconds);
+    expect(parsePosition(value)).toBe(seconds);
   });
 
   it.each([
@@ -104,7 +104,7 @@ describe('parseStartAt', () => {
     true,
     [5],
   ])('ignores %o', value => {
-    expect(parseStartAt(value)).toBeUndefined();
+    expect(parsePosition(value)).toBeUndefined();
   });
 });
 

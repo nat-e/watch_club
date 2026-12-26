@@ -50,6 +50,9 @@ export function RemoteControl({
 }) {
   const {t} = useTranslation('core');
   const remote = useRemote(showError);
+  // What the TV showed as the form opened. It's kept here, so the form stays, with what the User
+  // wrote, once the TV plays something else or stops
+  const [reported, setReported] = useState<ReportedPlayback | null>(null);
 
   return (
     <>
@@ -83,10 +86,24 @@ export function RemoteControl({
       ) : (
         <div className="@container">
           <div className="mx-auto flex w-full max-w-5xl flex-col gap-cluster px-page pb-page-y @3xl:flex-row @3xl:items-start @3xl:gap-section">
-            <NowPlaying remote={remote} onStopped={onStopped} />
+            <NowPlaying
+              remote={remote}
+              onStopped={onStopped}
+              onReportProblem={() => {
+                setReported(reportedPlaybackOnTv(remote));
+              }}
+            />
             <UpNextAndSettings remote={remote} />
           </div>
         </div>
+      )}
+      {reported && (
+        <ReportProblemDialog
+          playback={reported}
+          onClose={() => {
+            setReported(null);
+          }}
+        />
       )}
     </>
   );
@@ -123,12 +140,18 @@ function NothingPlaying() {
  * The picture and titles of what the TV plays, its main controls, Stop casting and Report a problem,
  * which doesn't pause the TV.
  */
-function NowPlaying({remote, onStopped}: {remote: Remote; onStopped: () => void}) {
+function NowPlaying({
+  remote,
+  onStopped,
+  onReportProblem,
+}: {
+  remote: Remote;
+  onStopped: () => void;
+  onReportProblem: () => void;
+}) {
   const {t} = useTranslation('core');
   const {tvName, titles, stopCasting} = remote;
   const [draggedTo, setDraggedTo] = useState<number | null>(null);
-  // What the TV showed as the form opened: it can play something else since
-  const [reported, setReported] = useState<ReportedPlayback | null>(null);
 
   return (
     <section
@@ -176,23 +199,13 @@ function NowPlaying({remote, onStopped}: {remote: Remote; onStopped: () => void}
         <Button
           variant="secondary"
           size="sm"
-          onClick={() => {
-            setReported(reportedPlaybackOnTv(remote));
-          }}
+          onClick={onReportProblem}
           className="pointer-coarse:min-h-touch-target"
         >
           <FlagIcon />
           {t($ => $.core.reportProblem.title)}
         </Button>
       </div>
-      {reported && (
-        <ReportProblemDialog
-          playback={reported}
-          onClose={() => {
-            setReported(null);
-          }}
-        />
-      )}
     </section>
   );
 }

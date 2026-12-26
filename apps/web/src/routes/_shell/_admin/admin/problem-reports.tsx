@@ -11,13 +11,12 @@ import {
 } from '@watchclub/core/problem-reports/problem-reports';
 import {cn} from 'cn';
 import {useTranslation} from 'react-i18next';
-import {Page} from '@/components/layouts/page';
+import {Page, PageBar} from '@/components/layouts/page';
 import {SplitView} from '@/components/layouts/split-view';
 import {
   NoProblemReports,
   OpenOrArchivedSwitch,
   ProblemReportList,
-  ProblemReportsBar,
 } from '@/components/problem-reports/problem-reports';
 import {SomethingWentWrong} from '@/components/something-went-wrong';
 import {Button} from '@/components/ui/button';
@@ -57,7 +56,11 @@ function ProblemReports() {
     return (
       <SplitView
         bar={
-          <ProblemReportsBar isArchived={isArchived} className={cn(isOpen && 'max-md:hidden')} />
+          <PageBar
+            title={t($ => $.web.problemReports.title)}
+            actions={<OpenOrArchivedSwitch isArchived={isArchived} />}
+            className={cn(isOpen && 'max-md:hidden')}
+          />
         }
         list={<ProblemReportList reports={reports} isArchived={isArchived} openId={openId} />}
         listLabel={t($ => $.web.problemReports.title)}

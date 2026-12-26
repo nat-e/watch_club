@@ -67,19 +67,17 @@ type ItemRoute = Extract<FileRouteTypes['to'], `${string}/$id`>;
 export function OpenFirstItem({
   itemRoute,
   firstItemId,
-  search,
 }: {
   itemRoute: ItemRoute;
   /** The first item's ID, once the list has one */
   firstItemId?: string;
-  /** The parameters of the list's address to keep, such as which of its items it shows */
-  search?: {archived?: boolean};
 }) {
   const navigate = useNavigate();
   // Takes no space: it only tells whether the item's place shows
   const place = useRef<HTMLDivElement>(null);
   const openItem = useEffectEvent((itemId: string) => {
-    void navigate({to: itemRoute, params: {id: itemId}, search, replace: true});
+    // Keeps the parameters of the list's address, such as which of its items it shows
+    void navigate({to: itemRoute, params: {id: itemId}, search: true, replace: true});
   });
 
   useEffect(() => {

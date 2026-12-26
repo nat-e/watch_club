@@ -8,7 +8,7 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use serde::{Deserialize, Deserializer, Serialize, de::Error as _};
+use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
 
@@ -22,6 +22,7 @@ use crate::{
         problem_reports::{
             self, ArchiveProblemReportError, NewProblemReport, ProblemCategory, ProblemComment,
             ProblemCommentTooLong, ProblemReport, ProblemReportId, ReportProblemError,
+            ReportedDevice,
         },
     },
     error::{self, ApiError, ErrorBody},
@@ -95,20 +96,8 @@ struct ProblemReportBody {
     /// As the Screen names it
     quality: Option<String>,
     /// The browser, the phone or the TV, which can't be blank
-    #[serde(deserialize_with = "deserialize_device")]
-    device: String,
-}
-
-/// Reads the name of a device, and refuses a blank one.
-fn deserialize_device<'de, D>(deserializer: D) -> Result<String, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    let device = String::deserialize(deserializer)?;
-    if device.trim().is_empty() {
-        return Err(D::Error::custom("the device is blank"));
-    }
-    Ok(device)
+    #[schema(value_type = String)]
+    device: ReportedDevice,
 }
 
 /// Returns the open or the archived Problem Reports, the newest first, with their texts in the

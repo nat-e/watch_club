@@ -1,6 +1,6 @@
 import {createFileRoute, redirect, useNavigate, useRouter} from '@tanstack/react-router';
 import {currentUserQuery} from '@watchclub/core/accounts/current-user';
-import {parseStartAt} from '@watchclub/core/playback/player';
+import {parsePosition} from '@watchclub/core/playback/player';
 import {Player} from '@/components/playback/player';
 
 /** The parameters of the Player's address. */
@@ -11,7 +11,7 @@ interface WatchSearch {
 
 /** The Player's page, which fills the window: no sidebar, no bar. */
 export const Route = createFileRoute('/watch/$id')({
-  validateSearch: (search): WatchSearch => ({t: parseStartAt(search.t)}),
+  validateSearch: (search): WatchSearch => ({t: parsePosition(search.t)}),
   beforeLoad: async ({context, location}) => {
     const user = await context.queryClient.ensureQueryData(currentUserQuery);
     if (!user) {

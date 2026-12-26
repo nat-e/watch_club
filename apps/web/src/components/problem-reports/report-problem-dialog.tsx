@@ -35,9 +35,9 @@ export function ReportProblemDialog({
   initialCategory = null,
   onClose,
 }: {
-  /** What the Screen showed as the User opened it */
+  /** The choices and the position that the Screen showed as the User opened it */
   playback: ReportedPlayback;
-  /** What's picked at first */
+  /** The category picked at first */
   initialCategory?: ProblemCategory | null;
   /** Takes the dialog away, once it's reported or when the User leaves it */
   onClose: () => void;
@@ -78,6 +78,7 @@ function ReportProblemForm({
 }) {
   const {t} = useTranslation('core');
   const detailsId = useId();
+  const errorId = useId();
   const form = useAppForm(
     useReportProblemFormOptions(playback, initialCategory, confirmation => {
       toast.success(confirmation);
@@ -105,16 +106,19 @@ function ReportProblemForm({
               <FieldLabel htmlFor={detailsId}>{t($ => $.core.reportProblem.details)}</FieldLabel>
               <Textarea
                 id={detailsId}
+                name={field.name}
                 rows={3}
                 placeholder={t($ => $.core.reportProblem.detailsPlaceholder)}
                 maxLength={PROBLEM_COMMENT_MAX_LENGTH}
                 aria-invalid={field.errors.length > 0}
+                aria-describedby={field.errors.length > 0 ? errorId : undefined}
                 value={field.value}
                 onChange={event => {
                   field.handleChange(event.target.value);
                 }}
+                onBlur={field.handleBlur}
               />
-              <FieldError errors={field.errors} />
+              <FieldError id={errorId} errors={field.errors} />
             </Field>
           )}
         </form.Field>
@@ -131,7 +135,7 @@ function ReportProblemForm({
 }
 
 /**
- * What can be wrong, as tiles of which one is picked. Other is a slim row under them, so the vaguest
+ * The kinds of problems, as tiles of which one is picked. Other is a slim row under them, so the vaguest
  * choice isn't the biggest.
  */
 function CategoryPicker({

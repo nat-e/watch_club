@@ -3,7 +3,7 @@
  * in its route, so it stays the same while the video goes on.
  */
 import type {ProblemCategory} from '@watchclub/api';
-import {parseStartAt} from '@watchclub/core/playback/player';
+import {parsePosition} from '@watchclub/core/playback/player';
 import type {ReportedPlayback} from '@watchclub/core/problem-reports/problem-reports';
 import {router, useLocalSearchParams} from 'expo-router';
 
@@ -47,7 +47,7 @@ export function useReportedProblem(): {
     playback: {
       mediaFileId: params.mediaFileId,
       device: params.device,
-      positionSeconds: parseStartAt(params.t) ?? null,
+      positionSeconds: parsePosition(params.t) ?? null,
       audio: params.audio ?? null,
       subtitles: params.subtitles ?? null,
       quality: params.quality ?? null,

@@ -2,8 +2,8 @@ import {createFileRoute, Outlet, useParams} from '@tanstack/react-router';
 import {inboxQuery, useInbox} from '@watchclub/core/conversations/conversations';
 import {cn} from 'cn';
 import {useTranslation} from 'react-i18next';
-import {ConversationList, EmptyInbox, InboxBar} from '@/components/conversations/inbox';
-import {Page} from '@/components/layouts/page';
+import {ConversationList, EmptyInbox} from '@/components/conversations/inbox';
+import {Page, PageBar} from '@/components/layouts/page';
 import {SplitView} from '@/components/layouts/split-view';
 import {SomethingWentWrong} from '@/components/something-went-wrong';
 import {Button} from '@/components/ui/button';
@@ -47,7 +47,7 @@ function Inbox() {
 
   return (
     <SplitView
-      bar={<InboxBar className={cn(isOpen && 'max-md:hidden')} />}
+      bar={<PageBar title={t($ => $.core.inbox.title)} className={cn(isOpen && 'max-md:hidden')} />}
       list={<ConversationList conversations={inbox.conversations} openId={openId} />}
       listLabel={t($ => $.core.conversations.title)}
       isOpen={isOpen}

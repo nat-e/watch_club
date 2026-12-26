@@ -19,23 +19,6 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '@/components/ui/empty';
-import {SidebarTrigger} from '@/components/ui/sidebar';
-
-/** The Inbox's bar, as `Page` draws it: on phones, its button slides the sidebar in. */
-export function InboxBar({className}: {className?: string}) {
-  const {t} = useTranslation('core');
-  return (
-    <header
-      className={cn(
-        'sticky top-0 z-10 flex h-16 shrink-0 items-center gap-2 border-b bg-background px-page',
-        className,
-      )}
-    >
-      <SidebarTrigger className="md:hidden" />
-      <h1 className="truncate text-base font-semibold md:flex-1">{t($ => $.core.inbox.title)}</h1>
-    </header>
-  );
-}
 
 /** The Inbox while the User has no Conversations: what it's for, and Browse. */
 export function EmptyInbox() {

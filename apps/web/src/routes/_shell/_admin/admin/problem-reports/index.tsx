@@ -13,11 +13,5 @@ export const Route = createFileRoute('/_shell/_admin/admin/problem-reports/')({
 function OpenNewestReport() {
   const {archived: isArchived} = Route.useSearch();
   const {reports} = useProblemReports(isArchived);
-  return (
-    <OpenFirstItem
-      itemRoute="/admin/problem-reports/$id"
-      firstItemId={reports[0]?.id}
-      search={{archived: isArchived}}
-    />
-  );
+  return <OpenFirstItem itemRoute="/admin/problem-reports/$id" firstItemId={reports[0]?.id} />;
 }

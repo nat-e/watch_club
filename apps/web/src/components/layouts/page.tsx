@@ -2,6 +2,36 @@ import {cn} from 'cn';
 import type {ReactNode} from 'react';
 import {SidebarTrigger} from '@/components/ui/sidebar';
 
+/** The bar of a page, which stays at its top: its title and its `actions`. */
+export function PageBar({
+  title,
+  actions,
+  leading = <SidebarTrigger className="md:hidden" />,
+  className,
+}: {
+  title: string;
+  /** The controls at the end of the bar */
+  actions?: ReactNode;
+  /** The button before the title: on phones, it slides the sidebar in, unless it's another one */
+  leading?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <header
+      className={cn(
+        'sticky top-0 z-10 flex h-16 shrink-0 items-center gap-2 border-b bg-background px-page',
+        className,
+      )}
+    >
+      {leading}
+      <h1 className="truncate text-base font-semibold max-md:mr-auto max-md:not-last:shrink-0 md:flex-1">
+        {title}
+      </h1>
+      {actions}
+    </header>
+  );
+}
+
 /**
  * A page for signed-in Users: a bar with its title and its `actions`, such as the search field, then
  * its content. On phones, the bar's button slides the sidebar in.
@@ -24,13 +54,7 @@ export function Page({
 }) {
   return (
     <>
-      <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center gap-2 border-b bg-background px-page">
-        <SidebarTrigger className="md:hidden" />
-        <h1 className="truncate text-base font-semibold max-md:not-last:shrink-0 md:flex-1">
-          {title}
-        </h1>
-        {actions}
-      </header>
+      <PageBar title={title} actions={actions} />
       {/* One column, so a long line of text can't widen the page past the screen */}
       <div
         className={cn(

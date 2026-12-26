@@ -92,6 +92,40 @@ pub struct ProblemCommentTooLong {
     pub max: usize,
 }
 
+/// The name of what plays the video: the browser, the phone or the TV. Never blank, without the spaces
+/// around it.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "String")]
+pub struct ReportedDevice(String);
+
+impl ReportedDevice {
+    /// Trims the name, and refuses a blank one.
+    pub fn parse(name: &str) -> Result<Self, BlankReportedDevice> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(BlankReportedDevice);
+        }
+        Ok(Self(name.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for ReportedDevice {
+    type Error = BlankReportedDevice;
+
+    fn try_from(name: String) -> Result<Self, Self::Error> {
+        Self::parse(&name)
+    }
+}
+
+/// The name of the device is blank.
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+#[error("the device is blank")]
+pub struct BlankReportedDevice;
+
 /// A problem to report, with what the Screen showed: None for what it didn't know.
 #[derive(Clone, Debug)]
 pub struct NewProblemReport {
@@ -105,8 +139,7 @@ pub struct NewProblemReport {
     /// The Text Track's name, or the name of having none, such as Off
     pub subtitles: Option<String>,
     pub quality: Option<String>,
-    /// The browser, the phone or the TV, never blank
-    pub device: String,
+    pub device: ReportedDevice,
 }
 
 /// A Problem Report, as the Instance Administrator reads it.
@@ -197,6 +230,9 @@ pub async fn report_problem(
         FROM media_files
         -- Only a video has a duration
         WHERE id = $2 AND duration IS NOT NULL
+        -- Waits for a Media Import that deletes it, and then finds no file, rather than break the
+        -- reference
+        FOR KEY SHARE
         RETURNING id
         "#,
         reporter_id as UserId,
@@ -207,7 +243,7 @@ pub async fn report_problem(
         shown_name(audio.as_deref()),
         shown_name(subtitles.as_deref()),
         shown_name(quality.as_deref()),
-        device.trim(),
+        device.as_str(),
     )
     .with_operation("INSERT", "problem_reports")
     .fetch_optional(db)

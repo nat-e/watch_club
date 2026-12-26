@@ -26,7 +26,7 @@ export function choiceRows<T>({options, value, onChange, disabled = false}: Choi
                   selected,
                   () => {
                     // The rows follow `value`, and the caller shows the failure
-                    onChange(option.value).catch(() => undefined);
+                    Promise.resolve(onChange(option.value)).catch(() => undefined);
                   },
                   'radioButton',
                 ),

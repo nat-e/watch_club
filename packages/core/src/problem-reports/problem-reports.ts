@@ -12,7 +12,7 @@ import type {TFunction} from 'i18next';
 import {useTranslation} from 'react-i18next';
 import {formatTimeAgo} from '../l10n';
 import {formatPosition} from '../playback/player';
-import {playingTitles, type Remote, type RemoteChoices} from '../playback-sessions/remote';
+import {playingTitles, type RemoteChoices} from '../playback-sessions/remote';
 
 /** The most characters a report's details have, without the spaces around them */
 export const PROBLEM_COMMENT_MAX_LENGTH = 1_000;
@@ -29,7 +29,7 @@ export interface ShownChoices {
 export const NOTHING_SHOWN: ShownChoices = {audio: null, subtitles: null, quality: null};
 
 /**
- * What a Screen shows as the User reports a problem. It doesn't change once the form opened, even
+ * The choices and the position that a Screen shows as the User reports a problem. It doesn't change once the form opened, even
  * when the video goes on.
  */
 export interface ReportedPlayback extends ShownChoices {
@@ -40,13 +40,19 @@ export interface ReportedPlayback extends ShownChoices {
   device: string;
 }
 
+/** The part of the Remote that a report keeps. */
+export interface PlayingOnTv {
+  mediaFileId: string;
+  tvName: string;
+  positionSeconds: number;
+  /** Null for a video without sound */
+  audio: RemoteChoices | null;
+  subtitles: RemoteChoices;
+  quality: RemoteChoices;
+}
+
 /** Returns what the TV shows now, from the Remote. */
-export function reportedPlaybackOnTv(
-  remote: Pick<
-    Remote,
-    'mediaFileId' | 'positionSeconds' | 'audio' | 'subtitles' | 'quality' | 'tvName'
-  >,
-): ReportedPlayback {
+export function reportedPlaybackOnTv(remote: PlayingOnTv): ReportedPlayback {
   return {
     mediaFileId: remote.mediaFileId,
     positionSeconds: remote.positionSeconds,
@@ -61,13 +67,13 @@ function selectedLabel({options, selectedId}: RemoteChoices): string | null {
   return options.find(option => option.id === selectedId)?.label ?? null;
 }
 
-/** What's wrong with a video, as the User picks it. */
+/** A kind of problem with a video, with its name for the User. */
 export interface NamedProblemCategory {
   category: api.ProblemCategory;
   name: string;
 }
 
-/** What can be wrong with a video, in the order to show it: the vaguest last */
+/** The kinds of problems with a video, in the order to show them: the vaguest last */
 const PROBLEM_CATEGORIES: readonly api.ProblemCategory[] = [
   'audio',
   'subtitles',
@@ -136,7 +142,8 @@ export function useReportProblemFormOptions(
           if (value.category === null) {
             errors.fields.category = pickCategory;
           }
-          if (value.comment.trim().length > PROBLEM_COMMENT_MAX_LENGTH) {
+          // Counts the characters as the server does: `length` counts most emoji as 2
+          if ([...value.comment.trim()].length > PROBLEM_COMMENT_MAX_LENGTH) {
             errors.fields.comment = commentTooLong;
           }
           return errors;
@@ -245,9 +252,9 @@ export interface ProblemReportDetails {
   categoryName: string;
   /** When it was reported, such as "2 hours ago" */
   reportedAt: string;
-  /** Plays the video at that moment, or null when the time isn't known or it can't play */
+  /** The link that plays the video at that moment, or null when its time isn't known or it can't play */
   playAt: {mediaFileId: string; seconds: number; label: string} | null;
-  /** What's known of the report, in the order to show it */
+  /** The facts known of the report, in the order to show them */
   facts: ProblemReportFact[];
 }
 

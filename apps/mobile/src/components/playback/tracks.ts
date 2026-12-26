@@ -1,10 +1,17 @@
-import type {AudioTrack, SubtitleTrack, VideoPlayer} from 'expo-video';
+import type {AudioTrack, SubtitleTrack} from 'expo-video';
+
+/** The Audio Tracks of a video, as its player knows them. */
+interface AudioTracks {
+  /** The one picked, or null when the player doesn't say */
+  audioTrack: AudioTrack | null;
+  availableAudioTracks: AudioTrack[];
+}
 
 /** Returns the Audio Track that plays, or null while the video loads, and without sound. */
 export function playingAudioTrack({
   audioTrack,
   availableAudioTracks,
-}: Pick<VideoPlayer, 'audioTrack' | 'availableAudioTracks'>): AudioTrack | null {
+}: AudioTracks): AudioTrack | null {
   // Android says nothing of the Audio Track it started on: the stream's default
   return audioTrack ?? availableAudioTracks.find(track => track.isDefault) ?? null;
 }

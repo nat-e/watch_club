@@ -1,7 +1,7 @@
 import {Radio} from '@base-ui/react/radio';
 import {RadioGroup} from '@base-ui/react/radio-group';
 import {Link, useNavigate} from '@tanstack/react-router';
-import type {ProblemReport} from '@watchclub/api';
+import type {ProblemCategory, ProblemReport} from '@watchclub/api';
 import {useProblemReportDetails} from '@watchclub/core/problem-reports/problem-reports';
 import {cn} from 'cn';
 import {ArchiveIcon, ArrowLeftIcon, FlagIcon, PlayIcon} from 'lucide-react';
@@ -11,33 +11,7 @@ import {VideoPicture} from '@/components/playback-sessions/tv-controls';
 import {PROBLEM_CATEGORY_ICONS} from '@/components/problem-reports/problem-category-icons';
 import {Button, buttonVariants} from '@/components/ui/button';
 import {Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle} from '@/components/ui/empty';
-import {SidebarTrigger} from '@/components/ui/sidebar';
 import {toggleVariants} from '@/components/ui/toggle';
-
-/** The bar of the Problem reports page, as `Page` draws it, with the switch. */
-export function ProblemReportsBar({
-  isArchived,
-  className,
-}: {
-  isArchived: boolean;
-  className?: string;
-}) {
-  const {t} = useTranslation('web');
-  return (
-    <header
-      className={cn(
-        'sticky top-0 z-10 flex h-16 shrink-0 items-center gap-2 border-b bg-background px-page',
-        className,
-      )}
-    >
-      <SidebarTrigger className="md:hidden" />
-      <h1 className="truncate text-base font-semibold max-md:mr-auto md:flex-1">
-        {t($ => $.web.problemReports.title)}
-      </h1>
-      <OpenOrArchivedSwitch isArchived={isArchived} />
-    </header>
-  );
-}
 
 /** The switch between the open and the archived reports, which leaves the report that's open. */
 export function OpenOrArchivedSwitch({isArchived}: {isArchived: boolean}) {
@@ -120,7 +94,7 @@ function ProblemReportRow({
   isArchived: boolean;
   isSelected: boolean;
 }) {
-  const {title, subtitle, image, reportedAt} = useProblemReportDetails(report);
+  const {title, subtitle, image, categoryName, reportedAt} = useProblemReportDetails(report);
   return (
     <Link
       to="/admin/problem-reports/$id"
@@ -139,7 +113,7 @@ function ProblemReportRow({
           <span className="truncate text-xs text-muted-foreground">{subtitle}</span>
         )}
         <span className="flex items-center gap-related text-muted-foreground">
-          <Category report={report} className="flex-1" />
+          <Category category={report.category} name={categoryName} className="flex-1" />
           <span className="flex min-w-0 max-w-1/2 items-center gap-tight text-xs">
             <UserAvatar user={report.reported_by} />
             <span className="truncate">{report.reported_by.username}</span>
@@ -150,14 +124,21 @@ function ProblemReportRow({
   );
 }
 
-/** What's wrong, as its icon and its name. */
-function Category({report, className}: {report: ProblemReport; className?: string}) {
-  const {categoryName} = useProblemReportDetails(report);
-  const Icon = PROBLEM_CATEGORY_ICONS[report.category];
+/** The icon and the name of what's wrong. */
+function Category({
+  category,
+  name,
+  className,
+}: {
+  category: ProblemCategory;
+  name: string;
+  className?: string;
+}) {
+  const Icon = PROBLEM_CATEGORY_ICONS[category];
   return (
     <span className={cn('flex min-w-0 items-center gap-related', className)}>
       <Icon className="size-4 shrink-0 text-muted-foreground" />
-      <span className="truncate">{categoryName}</span>
+      <span className="truncate">{name}</span>
     </span>
   );
 }
@@ -176,7 +157,7 @@ export function ProblemReportView({
   onArchive: () => void;
 }) {
   const {t} = useTranslation('web');
-  const {title, subtitle, image, playAt, facts} = useProblemReportDetails(report);
+  const {title, subtitle, image, categoryName, playAt, facts} = useProblemReportDetails(report);
 
   return (
     <section
@@ -212,7 +193,7 @@ export function ProblemReportView({
       </header>
 
       <div className="flex max-w-readable flex-col gap-tight">
-        <Category report={report} className="font-semibold" />
+        <Category category={report.category} name={categoryName} className="font-semibold" />
         {report.comment !== null && (
           <p className="whitespace-pre-line text-muted-foreground wrap-anywhere">
             {report.comment}

@@ -160,7 +160,7 @@ function PillButton({
   onPress,
 }: {
   label: string;
-  /** What screen readers say, when it says more than the label */
+  /** The name that screen readers say, when it says more than the label */
   accessibilityLabel?: string;
   symbol: SymbolViewProps['name'];
   onPress: () => void;

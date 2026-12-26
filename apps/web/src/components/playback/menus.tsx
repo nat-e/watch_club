@@ -41,8 +41,6 @@ interface PlayerMenu {
   value: string;
   selectedLabel: string;
   disabled: boolean;
-  /** Whether there's nothing to choose, as with only one Quality */
-  hidden: boolean;
   options: PlayerMenuOption[];
   onSelect?: (value: string) => void;
 }
@@ -65,10 +63,9 @@ export function PlayerTopBarActions({
   onReportProblem: (shown: ShownChoices) => void;
 }) {
   const {t} = useTranslation('core');
-  const allMenus = usePlayerMenus(renditionUrlsById);
-  const menus = allMenus.filter(menu => !menu.hidden);
+  const {menus, shown} = usePlayerMenus(renditionUrlsById);
   const reportProblem = () => {
-    onReportProblem(shownChoices(allMenus));
+    onReportProblem(shown);
   };
 
   return (
@@ -117,23 +114,15 @@ export function PlayerTopBarActions({
   );
 }
 
-/** Returns what the menus show as selected, null for a menu that shows nothing yet. */
-function shownChoices(menus: readonly PlayerMenu[]): ShownChoices {
-  const selectedLabel = (key: PlayerMenu['key']) =>
-    menus.find(menu => menu.key === key)?.selectedLabel || null;
-  return {
-    audio: selectedLabel('audio'),
-    subtitles: selectedLabel('subtitles'),
-    quality: selectedLabel('quality'),
-  };
-}
-
 /**
- * Returns the Player menus (Quality, hidden unless more than one exists, plus Audio and Subtitles
- * always, disabled when empty), applying WatchClub's Quality ordering/labels and localized Subtitles
- * "Off" label.
+ * Returns the Player menus (Quality when more than one exists, plus Audio and Subtitles always,
+ * disabled when empty), applying WatchClub's Quality ordering/labels and localized Subtitles "Off"
+ * label. `shown` has the names of what plays, the only Quality included.
  */
-function usePlayerMenus(renditionUrlsById: ReadonlyMap<string, string>): PlayerMenu[] {
+function usePlayerMenus(renditionUrlsById: ReadonlyMap<string, string>): {
+  menus: PlayerMenu[];
+  shown: ShownChoices;
+} {
   const {t} = useTranslation('core');
   const quality = videojs.useQualityOptions();
   const qualityState = videojs.usePlayer(videojs.selectQuality);
@@ -141,6 +130,7 @@ function usePlayerMenus(renditionUrlsById: ReadonlyMap<string, string>): PlayerM
   const subtitles = videojs.useCaptionsOptions();
 
   const menus: PlayerMenu[] = [];
+  let shownQuality: string | null = null;
 
   if (quality !== null) {
     const qualityLabels: QualityLabels = {
@@ -163,33 +153,36 @@ function usePlayerMenus(renditionUrlsById: ReadonlyMap<string, string>): PlayerM
       activeHeight: qualityState?.activeVideoRendition?.height,
       labels: qualityLabels,
     });
+    shownQuality = builtQualityMenu.selectedLabel || null;
 
-    menus.push({
-      key: 'quality',
-      label: t($ => $.core.player.quality),
-      icon: <icons.SettingsIcon />,
-      value: quality.value,
-      selectedLabel: builtQualityMenu.selectedLabel,
-      disabled: quality.disabled,
-      hidden: quality.hidden,
-      options: builtQualityMenu.options.map(option => ({
-        value: option.id ?? 'auto',
-        label: option.label,
-      })),
-      onSelect: quality.setValue,
-    });
+    // Video.js hides it when there's nothing to choose, as with only one Quality
+    if (!quality.hidden) {
+      menus.push({
+        key: 'quality',
+        label: t($ => $.core.player.quality),
+        icon: <icons.SettingsIcon />,
+        value: quality.value,
+        selectedLabel: builtQualityMenu.selectedLabel,
+        disabled: quality.disabled,
+        options: builtQualityMenu.options.map(option => ({
+          value: option.id ?? 'auto',
+          label: option.label,
+        })),
+        onSelect: quality.setValue,
+      });
+    }
   }
 
   // Video.js hides Audio when only one track exists; keep it openable so the User still sees its language
   const audioOptions = audio?.options ?? [];
+  const audioLabel = audio?.selectedLabel ?? '';
   menus.push({
     key: 'audio',
     label: t($ => $.core.player.audio),
     icon: <icons.LanguagesIcon />,
     value: audio?.value ?? '',
-    selectedLabel: audio?.selectedLabel ?? '',
+    selectedLabel: audioLabel,
     disabled: audio === null || audioOptions.length === 0,
-    hidden: false,
     options: audioOptions.map(option => ({
       value: option.value,
       label: option.label,
@@ -202,18 +195,18 @@ function usePlayerMenus(renditionUrlsById: ReadonlyMap<string, string>): PlayerM
   const subtitleOptions = subtitles?.options ?? [];
   const hasSubtitles = subtitleOptions.length > 1;
   const subtitlesOffLabel = t($ => $.core.player.subtitlesOff);
+  const subtitlesLabel = !hasSubtitles
+    ? ''
+    : subtitles?.value === 'off'
+      ? subtitlesOffLabel
+      : (subtitles?.selectedLabel ?? '');
   menus.push({
     key: 'subtitles',
     label: t($ => $.core.player.subtitles),
     icon: <icons.CaptionsIcon />,
     value: subtitles?.value ?? 'off',
-    selectedLabel: !hasSubtitles
-      ? ''
-      : subtitles?.value === 'off'
-        ? subtitlesOffLabel
-        : (subtitles?.selectedLabel ?? ''),
+    selectedLabel: subtitlesLabel,
     disabled: subtitles === null || !hasSubtitles,
-    hidden: false,
     options: subtitleOptions.map(option => ({
       value: option.value,
       label: option.value === 'off' ? subtitlesOffLabel : option.label,
@@ -222,7 +215,11 @@ function usePlayerMenus(renditionUrlsById: ReadonlyMap<string, string>): PlayerM
     onSelect: subtitles?.setValue,
   });
 
-  return menus;
+  return {
+    menus,
+    // A menu that shows nothing yet has a blank label
+    shown: {audio: audioLabel || null, subtitles: subtitlesLabel || null, quality: shownQuality},
+  };
 }
 
 /** One standalone top-bar menu on wide screens (Quality, Audio, or Subtitles). */

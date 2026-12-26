@@ -16,8 +16,9 @@ export interface Choice<T> {
   label: string;
   options: ReadonlyArray<{value: T; label: string; symbol?: RowSymbol}>;
   value: T | null;
-  /** Saves the option picked, and rejects when that fails, which the caller shows */
-  onChange: (value: T) => Promise<unknown>;
+  /** Takes the option picked. When saving it fails, it rejects, and the caller shows the failure */
+  // biome-ignore lint/suspicious/noConfusingVoidType: a caller that saves nothing returns nothing
+  onChange: (value: T) => void | Promise<unknown>;
   disabled?: boolean;
 }
 
@@ -44,7 +45,7 @@ function InlinePicker<T>({label, options, value, onChange, disabled = false}: Ch
       onSelectionChange={(index: number) => {
         const picked = options[index];
         if (picked) {
-          onChange(picked.value).catch(() => {
+          Promise.resolve(onChange(picked.value)).catch(() => {
             setFailures(count => count + 1);
           });
         }

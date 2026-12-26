@@ -3,11 +3,8 @@
 mod runner;
 mod schedules;
 
-use std::time::Duration;
-
 use futures_util::future::join_all;
 use sqlx::PgPool;
-use tokio::time;
 use uuid::Uuid;
 use watch_club::db::Pool;
 use watch_club::{
@@ -147,32 +144,6 @@ mod enqueue_a_unique_job {
         .unwrap();
     }
 
-    /// Returns once a query of the test's database waits for another transaction to end.
-    async fn wait_for_a_blocked_query(db: &Pool) {
-        let blocked = async {
-            loop {
-                let is_blocked = sqlx::query_scalar!(
-                    r#"
-                    SELECT EXISTS (
-                        SELECT FROM pg_stat_activity
-                        WHERE datname = current_database() AND wait_event = 'transactionid'
-                    ) AS "is_blocked!"
-                    "#
-                )
-                .fetch_one(db)
-                .await
-                .unwrap();
-                if is_blocked {
-                    return;
-                }
-                time::sleep(Duration::from_millis(10)).await;
-            }
-        };
-        time::timeout(Duration::from_secs(10), blocked)
-            .await
-            .expect("a query waits for another transaction");
-    }
-
     #[database_test]
     async fn queues_it_once_while_it_waits_or_runs(db: PgPool) {
         let db = watch_club::db::instrument(db);
@@ -275,7 +246,7 @@ mod enqueue_a_unique_job {
             .unwrap();
 
         let (second, ()) = tokio::join!(jobs::enqueue(&db, RefreshContent { content_id }), async {
-            wait_for_a_blocked_query(&db).await;
+            support::wait_for_a_blocked_query(&db).await;
             transaction.commit().await.unwrap();
         });
 
@@ -294,7 +265,7 @@ mod enqueue_a_unique_job {
             .unwrap();
 
         let (second, ()) = tokio::join!(jobs::enqueue(&db, RefreshContent { content_id }), async {
-            wait_for_a_blocked_query(&db).await;
+            support::wait_for_a_blocked_query(&db).await;
             transaction.rollback().await.unwrap();
         });
 

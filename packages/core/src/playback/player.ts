@@ -241,10 +241,10 @@ export function useStreamPlayback({
 }
 
 /**
- * Returns the second to start a video at, from a URL's parameter, or undefined when it isn't one,
- * such as a negative number.
+ * Returns the position in a video, in seconds, that a URL's parameter gives, or undefined when it
+ * isn't one, such as a negative number.
  */
-export function parseStartAt(value: unknown): number | undefined {
+export function parsePosition(value: unknown): number | undefined {
   // `Number` would take a blank text as 0
   const isText = typeof value === 'string' && value.trim() !== '';
   if (typeof value !== 'number' && !isText) {

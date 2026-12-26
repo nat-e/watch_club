@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        INSERT INTO problem_reports (\n            reporter_id, media_file_id, category, comment, position, audio, subtitles, quality,\n            device\n        )\n        SELECT $1, id, $3, $4,\n            -- `least` alone would replace a null with the duration\n            CASE WHEN $5::float8 IS NOT NULL\n                THEN make_interval(secs => least($5, extract(epoch FROM duration)::float8))\n            END,\n            $6, $7, $8, $9\n        FROM media_files\n        -- Only a video has a duration\n        WHERE id = $2 AND duration IS NOT NULL\n        RETURNING id\n        ",
+  "query": "\n        INSERT INTO problem_reports (\n            reporter_id, media_file_id, category, comment, position, audio, subtitles, quality,\n            device\n        )\n        SELECT $1, id, $3, $4,\n            -- `least` alone would replace a null with the duration\n            CASE WHEN $5::float8 IS NOT NULL\n                THEN make_interval(secs => least($5, extract(epoch FROM duration)::float8))\n            END,\n            $6, $7, $8, $9\n        FROM media_files\n        -- Only a video has a duration\n        WHERE id = $2 AND duration IS NOT NULL\n        -- Waits for a Media Import that deletes it, and then finds no file, rather than break the\n        -- reference\n        FOR KEY SHARE\n        RETURNING id\n        ",
   "describe": {
     "columns": [
       {
@@ -47,5 +47,5 @@
       false
     ]
   },
-  "hash": "c84255a75cbe6b1b0a00a4e5eca2a1ccec510c323d217cd3db8a910817723f08"
+  "hash": "5685ecc1db391da21fd22373f40d2daada9cf101f29958235554189571f2f3e5"
 }

@@ -4,6 +4,7 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {createI18n} from '../../src/l10n';
 import {
   archiveProblemReportMutation,
+  type PlayingOnTv,
   problemReportDetails,
   problemReportsQuery,
   reportedPlaybackOnTv,
@@ -51,7 +52,7 @@ const REPORT: ProblemReport = {
 
 describe('reportedPlaybackOnTv', () => {
   const pick = () => undefined;
-  const remote = {
+  const remote: PlayingOnTv = {
     mediaFileId: 'file',
     positionSeconds: 61.5,
     tvName: 'Living Room',
@@ -165,8 +166,8 @@ describe('archiveProblemReportMutation', () => {
       return Response.json(wantsArchived === isArchived ? [REPORT] : []);
     });
     const queryClient = createQueryClient();
-    const open = new QueryObserver(queryClient, problemReportsQuery(false));
-    const archived = new QueryObserver(queryClient, problemReportsQuery(true));
+    const open = new QueryObserver(queryClient, problemReportsQuery(/* isArchived= */ false));
+    const archived = new QueryObserver(queryClient, problemReportsQuery(/* isArchived= */ true));
     open.subscribe(() => undefined);
     archived.subscribe(() => undefined);
     await vi.waitFor(() => {

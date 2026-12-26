@@ -14,8 +14,8 @@ use watch_club::{
         contents::{ContentType, MediaId, MediaType},
         library::media_files::MediaFileId,
         problem_reports::{
-            self, NewProblemReport, ProblemCategory, ProblemComment, ProblemReport,
-            ReportProblemError,
+            self, BlankReportedDevice, NewProblemReport, ProblemCategory, ProblemComment,
+            ProblemReport, ReportProblemError, ReportedDevice,
         },
     },
 };
@@ -49,7 +49,7 @@ fn problem_with(media_file_id: MediaFileId) -> NewProblemReport {
         audio: None,
         subtitles: None,
         quality: None,
-        device: "Example Browser".to_owned(),
+        device: ReportedDevice::parse("Example Browser").unwrap(),
     }
 }
 
@@ -90,6 +90,17 @@ mod problem_comment {
     }
 }
 
+mod reported_device {
+    use super::*;
+
+    #[test]
+    fn trims_the_name_and_refuses_a_blank_one() {
+        let device = ReportedDevice::parse(" Example Browser \n").unwrap();
+        assert_eq!(device.as_str(), "Example Browser");
+        assert_eq!(ReportedDevice::parse(" \n "), Err(BlankReportedDevice));
+    }
+}
+
 mod report_problem {
     use super::*;
 
@@ -106,7 +117,7 @@ mod report_problem {
             audio: Some(" English ".to_owned()),
             subtitles: Some("Off".to_owned()),
             quality: Some("Auto (720p)".to_owned()),
-            device: " Example Browser ".to_owned(),
+            device: ReportedDevice::parse(" Example Browser ").unwrap(),
             ..problem_with(media_file_id)
         };
         report(&db, &ada, problem).await;
@@ -182,6 +193,34 @@ mod report_problem {
             ));
         }
         assert_eq!(open_reports(&db).await, vec![]);
+    }
+
+    #[database_test]
+    async fn refuses_a_media_file_that_is_being_deleted(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let ada = support::create_user(&db, "ada").await;
+        let (_, media_file_id) = create_movie(&db).await;
+        let mut deletion = db.begin().await.unwrap();
+        sqlx::query!(
+            "DELETE FROM media_files WHERE id = $1",
+            media_file_id as MediaFileId,
+        )
+        .execute(&mut deletion)
+        .await
+        .unwrap();
+
+        let (reported, ()) = tokio::join!(
+            problem_reports::report_problem(&db, ada.id, problem_with(media_file_id)),
+            async {
+                support::wait_for_a_blocked_query(&db).await;
+                deletion.commit().await.unwrap();
+            },
+        );
+
+        assert!(matches!(
+            reported,
+            Err(ReportProblemError::MediaFileNotFound)
+        ));
     }
 }
 
@@ -384,11 +423,8 @@ mod deletion {
         report(&db, &ada, problem).await;
 
         // As reading the file again does
-        for table in ["audio_tracks", "text_tracks"] {
-            sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table}")))
-                .execute(&db)
-                .await
-                .unwrap();
+        for delete_tracks in ["DELETE FROM audio_tracks", "DELETE FROM text_tracks"] {
+            sqlx::query(delete_tracks).execute(&db).await.unwrap();
         }
 
         let report = &open_reports(&db).await[0];

@@ -155,7 +155,10 @@ function Stream({
   const [report, setReport] = useState<OpenReport | null>(null);
   // Whether the video stays paused since the User reported a problem, even one that loads meanwhile
   const [staysPaused, setStaysPaused] = useState(false);
-  const reportProblem = (shown: ShownChoices, initialCategory: OpenReport['initialCategory']) => {
+  const reportProblem = (
+    shown: ShownChoices,
+    initialCategory: OpenReport['initialCategory'] = null,
+  ) => {
     const showsVideo = (adapter?.readyState ?? 0) >= HTMLMediaElement.HAVE_METADATA;
     adapter?.pause();
     setStaysPaused(true);
@@ -278,7 +281,7 @@ function Stream({
                     renditionUrlsById={renditionUrlsById}
                     onCast={casting.cast}
                     onReportProblem={shown => {
-                      reportProblem(shown, null);
+                      reportProblem(shown);
                     }}
                     onClose={onClose}
                   />

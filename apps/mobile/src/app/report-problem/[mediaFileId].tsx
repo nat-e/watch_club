@@ -48,7 +48,7 @@ export default function ReportProblem() {
                         })),
                         value: categoryField.value,
                         disabled: isSubmitting,
-                        onChange: async category => {
+                        onChange: category => {
                           categoryField.handleChange(category);
                         },
                       })}
@@ -64,9 +64,10 @@ export default function ReportProblem() {
                         accessibilityLabel={t($ => $.core.reportProblem.details)}
                         placeholder={t($ => $.core.reportProblem.detailsPlaceholder)}
                         multiline
+                        maxLength={PROBLEM_COMMENT_MAX_LENGTH}
                         editable={!isSubmitting}
                         onChangeText={text => {
-                          commentField.handleChange(text.slice(0, PROBLEM_COMMENT_MAX_LENGTH));
+                          commentField.handleChange(text);
                         }}
                       />
                       <FieldGroup.SectionFooter>

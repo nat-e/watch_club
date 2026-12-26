@@ -249,7 +249,7 @@ function Stream({
     },
   );
 
-  const reportProblem = (shown: ShownChoices, initialCategory: ProblemCategory | null) => {
+  const reportProblem = (shown: ShownChoices, initialCategory: ProblemCategory | null = null) => {
     staysPaused.current = true;
     player.pause();
     openReportProblem(
@@ -325,7 +325,7 @@ function Stream({
             }}
             onCast={casting.cast}
             onReportProblem={() => {
-              reportProblem(hasLoaded.current ? shownChoices(player, t) : NOTHING_SHOWN, null);
+              reportProblem(hasLoaded.current ? shownChoices(player, t) : NOTHING_SHOWN);
             }}
             onClose={onClose}
           />
