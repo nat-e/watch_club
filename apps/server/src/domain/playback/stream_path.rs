@@ -6,7 +6,7 @@
 //! video/{video_track}/{quality}/init.mp4      its header, then {n}.m4s for its segments
 //! audio/{audio_track}.m3u8                    an Audio Track's media playlist
 //! audio/{audio_track}/init.mp4                its header, then {n}.m4s for its segments
-//! subtitles/{text_track}.m3u8                 a Text Track Choice's media playlist
+//! subtitles/{text_track}.m3u8                 a Text Track's media playlist
 //! subtitles/{text_track}/{n}.vtt              its segments, which need no header
 //! ```
 //!

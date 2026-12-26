@@ -242,6 +242,8 @@ struct UserPreferencesBody {
     subtitle_language: Option<TrackLanguage>,
     /// The audio languages in which the User watches videos without subtitles
     languages_without_subtitles: BTreeSet<TrackLanguage>,
+    /// Whether the User wants the SDH Text Track of each language that has one
+    prefers_sdh: bool,
 }
 
 impl From<UserPreferences> for UserPreferencesBody {
@@ -251,6 +253,7 @@ impl From<UserPreferences> for UserPreferencesBody {
             audio_language: preferences.audio_language,
             subtitle_language: preferences.subtitle_language,
             languages_without_subtitles: preferences.languages_without_subtitles,
+            prefers_sdh: preferences.prefers_sdh,
         }
     }
 }
@@ -262,6 +265,7 @@ impl From<UserPreferencesBody> for UserPreferences {
             audio_language: body.audio_language,
             subtitle_language: body.subtitle_language,
             languages_without_subtitles: body.languages_without_subtitles,
+            prefers_sdh: body.prefers_sdh,
         }
     }
 }

@@ -1,7 +1,7 @@
 //! The tracks a Media File offers in the Player: its Audio Tracks and its Text Track Choices,
 //! which ones it starts with, and how the master playlist names them in the User's Locale.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use icu_locale::{
     LanguageIdentifier,
@@ -78,15 +78,16 @@ pub(super) fn player_tracks(video: &SavedVideo, preferences: &UserPreferences) -
         .collect();
     number_repeated_names(&mut audio);
 
-    let mut subtitles: Vec<PlayerTrack> = text_track_choices(&video.text_tracks, original_language)
-        .into_iter()
-        .map(|track| PlayerTrack {
-            id: track.id,
-            name: text_track_name(&track.track, preferences.locale),
-            language: track.track.language.clone(),
-            is_default: preferred.text_track_id == Some(track.id),
-        })
-        .collect();
+    let mut subtitles: Vec<PlayerTrack> =
+        text_track_choices(&video.text_tracks, original_language, preferences)
+            .into_iter()
+            .map(|track| PlayerTrack {
+                id: track.id,
+                name: text_track_name(&track.track, preferences.locale),
+                language: track.track.language.clone(),
+                is_default: preferred.text_track_id == Some(track.id),
+            })
+            .collect();
     subtitles.sort_by(|track, other| track.name.cmp(&other.name));
     number_repeated_names(&mut subtitles);
 
@@ -118,7 +119,7 @@ pub(super) fn preferred_tracks(video: &SavedVideo, preferences: &UserPreferences
     let original_language = video.original_language.as_deref();
     let audio = preferred_audio_track(&video.audio_tracks, preferences, original_language);
     let text = preferred_text_track(
-        &text_track_choices(&video.text_tracks, original_language),
+        &text_track_choices(&video.text_tracks, original_language, preferences),
         preferences,
         audio_track_language(audio.map(|audio| &audio.track), original_language),
     );
@@ -147,7 +148,7 @@ pub(super) fn tracks_after(
         .and_then(|last| audio_track_like(&last.track, &video.audio_tracks, original_language))
         .or_else(|| preferred_audio_track(&video.audio_tracks, preferences, original_language));
 
-    let choices = text_track_choices(&video.text_tracks, original_language);
+    let choices = text_track_choices(&video.text_tracks, original_language, preferences);
     let text = last_tracks.text_track_id.and_then(|last_text_track_id| {
         last_video
             .text_tracks
@@ -290,15 +291,15 @@ fn audio_track_language<'a>(
 /// language, and the Forced Text Track of each.
 ///
 /// A choice is a regular Text Track when its language and region have one, else an SDH Text Track,
-/// which also describes sounds. A picture-based Text Track is never a choice, as only OCR could
-/// show it, and neither is one without a language, as nothing says what it reads.
-pub(super) fn text_track_choices<'a>(
+/// which also describes sounds, and the other way around for a User with Prefer SDH.
+fn text_track_choices<'a>(
     tracks: &'a [SavedTextTrack],
     original_language: Option<&str>,
+    preferences: &UserPreferences,
 ) -> Vec<&'a SavedTextTrack> {
     let offered: Vec<&SavedTextTrack> = tracks
         .iter()
-        .filter(|saved| is_text(&saved.track) && is_offered(&saved.track, original_language))
+        .filter(|saved| is_streamable(&saved.track, original_language))
         .collect();
 
     let mut chosen = Vec::new();
@@ -312,19 +313,54 @@ pub(super) fn text_track_choices<'a>(
         let sdh = track_where(|track| !track.is_forced && track.is_sdh);
         let forced = track_where(|track| track.is_forced);
 
-        // A regular Text Track reads better than an SDH one, which also describes sounds
-        chosen.extend(
-            regular
-                .or(sdh)
-                .into_iter()
-                .chain(forced)
-                .map(|saved| saved.id),
-        );
+        let full = if preferences.prefers_sdh {
+            sdh.or(regular)
+        } else {
+            regular.or(sdh)
+        };
+        chosen.extend(full.into_iter().chain(forced).map(|saved| saved.id));
     }
 
     tracks
         .iter()
         .filter(|saved| chosen.contains(&saved.id))
+        .collect()
+}
+
+/// Returns the Text Track with this ID when the Player can stream it: its subtitles are text, in a
+/// language the Player offers. It may be the Text Track Choice of other Users only.
+pub(super) fn find_streamable_text_track(
+    video: &SavedVideo,
+    track_id: TrackId,
+) -> Option<&SavedTextTrack> {
+    let original_language = video.original_language.as_deref();
+    video
+        .text_tracks
+        .iter()
+        .find(|saved| saved.id == track_id && is_streamable(&saved.track, original_language))
+}
+
+/// Returns, for each Text Track of the video that the Player can stream, the Text Track Choice that
+/// shows in its place: itself when it's one, else the one of the same kind, forced or not, in the
+/// exact same language and region.
+pub(super) fn text_track_choice_by_track(
+    video: &SavedVideo,
+    preferences: &UserPreferences,
+) -> HashMap<TrackId, TrackId> {
+    let original_language = video.original_language.as_deref();
+    let choices = text_track_choices(&video.text_tracks, original_language, preferences);
+
+    video
+        .text_tracks
+        .iter()
+        .filter(|saved| is_streamable(&saved.track, original_language))
+        .filter_map(|saved| {
+            let choice = choices.iter().find(|choice| {
+                choice.track.language == saved.track.language
+                    && choice.track.is_forced == saved.track.is_forced
+            })?;
+            Some((saved.id, choice.id))
+        })
         .collect()
 }
 
@@ -408,6 +444,12 @@ fn region_of(tag: &str) -> Option<Region> {
     tag.parse::<LanguageIdentifier>()
         .ok()
         .and_then(|tag| tag.region)
+}
+
+/// Returns whether the Player can stream the Text Track: its subtitles are text, in a language the
+/// Player offers. The Text Track Choices of every User are among these.
+fn is_streamable(track: &TextTrack, original_language: Option<&str>) -> bool {
+    is_text(track) && is_offered(track, original_language)
 }
 
 /// Returns whether the Player can show the Text Track: its subtitles are text, not pictures.
@@ -618,6 +660,7 @@ mod tests {
             audio_language,
             subtitle_language: None,
             languages_without_subtitles: BTreeSet::new(),
+            prefers_sdh: false,
         }
     }
 
@@ -631,6 +674,14 @@ mod tests {
             subtitle_language,
             languages_without_subtitles: without_subtitles.iter().copied().collect(),
             ..preferences(AudioLanguage::Original)
+        }
+    }
+
+    /// The same preferences, of a User who has Prefer SDH.
+    fn prefers_sdh(preferences: UserPreferences) -> UserPreferences {
+        UserPreferences {
+            prefers_sdh: true,
+            ..preferences
         }
     }
 
@@ -835,6 +886,98 @@ mod tests {
     }
 
     #[test]
+    fn offers_the_sdh_track_first_to_a_user_who_prefers_sdh() {
+        let both = video(vec![text_track(1, "en"), sdh(2, "en")], "en");
+        let only_regular = video(vec![text_track(1, "en")], "en");
+        let only_sdh = video(vec![sdh(1, "en")], "en");
+        let regular_first = subtitle_preferences(None, &[]);
+        let sdh_first = prefers_sdh(regular_first.clone());
+
+        assert_eq!(subtitle_names(&both, &regular_first), ["English"]);
+        assert_eq!(subtitle_names(&both, &sdh_first), ["English (SDH)"]);
+        for preferences in [regular_first, sdh_first] {
+            assert_eq!(subtitle_names(&only_regular, &preferences), ["English"]);
+            assert_eq!(subtitle_names(&only_sdh, &preferences), ["English (SDH)"]);
+        }
+    }
+
+    #[test]
+    fn starts_with_the_sdh_track_unless_the_audio_needs_no_subtitles() {
+        let film = video(vec![text_track(1, "en"), sdh(2, "en")], "en");
+        let english = Some(TrackLanguage::En);
+
+        let over_english = prefers_sdh(subtitle_preferences(english, &[]));
+        let not_over_english = prefers_sdh(subtitle_preferences(english, &[TrackLanguage::En]));
+
+        assert_eq!(
+            default_subtitles(&film, &over_english).as_deref(),
+            Some("English (SDH)"),
+        );
+        assert_eq!(default_subtitles(&film, &not_over_english), None);
+    }
+
+    #[test]
+    fn keeps_the_forced_track_for_a_user_who_prefers_sdh() {
+        let film = video(
+            vec![text_track(1, "fr"), sdh(2, "fr"), forced(3, "fr")],
+            "fr",
+        );
+        let french = subtitle_preferences(Some(TrackLanguage::Fr), &[TrackLanguage::Fr]);
+        let preferences = prefers_sdh(french);
+
+        assert_eq!(
+            subtitle_names(&film, &preferences),
+            ["French (SDH)", "French (forced)"],
+        );
+        assert_eq!(
+            default_subtitles(&film, &preferences).as_deref(),
+            Some("French (forced)"),
+        );
+    }
+
+    #[test]
+    fn shows_the_choice_in_place_of_each_track_it_can_stream() {
+        let mut pictures = text_track(6, "en");
+        pictures.track.codec = "hdmv_pgs_subtitle".to_owned();
+        let film = video(
+            vec![
+                text_track(1, "en"),
+                sdh(2, "en"),
+                forced(3, "en"),
+                // Another region, which has no SDH track
+                text_track(4, "en-GB"),
+                text_track(5, "es"),
+                pictures,
+            ],
+            "en",
+        );
+        let id = |stream_index: usize| film.text_tracks[stream_index - 1].id;
+
+        let regular_first = text_track_choice_by_track(&film, &subtitle_preferences(None, &[]));
+        let sdh_first =
+            text_track_choice_by_track(&film, &prefers_sdh(subtitle_preferences(None, &[])));
+
+        assert_eq!(
+            regular_first,
+            HashMap::from([
+                (id(1), id(1)),
+                (id(2), id(1)),
+                (id(3), id(3)),
+                (id(4), id(4)),
+            ]),
+        );
+        assert_eq!(
+            sdh_first,
+            HashMap::from([
+                (id(1), id(2)),
+                (id(2), id(2)),
+                (id(3), id(3)),
+                (id(4), id(4)),
+            ]),
+        );
+    }
+
+    #[test]
     fn offers_a_forced_track_beside_its_language() {
         let film = video(vec![text_track(1, "en"), forced(2, "fr")], "en");
         let french = UserPreferences {
@@ -1033,6 +1176,22 @@ mod tests {
         );
         // Turned off, whatever the User prefers
         assert_eq!(after(None), (audio, None));
+    }
+
+    #[test]
+    fn goes_on_with_sdh_subtitles_for_a_user_who_prefers_sdh() {
+        let first = episode(1, &["en"], &[("en", false)]);
+        let mut second = episode(1000, &["en"], &[("en", false), ("en", false)]);
+        second.text_tracks[1].track.is_sdh = true;
+        let last_tracks = PlayingTracks {
+            audio_track_id: Some(first.audio_tracks[0].id),
+            text_track_id: Some(first.text_tracks[0].id),
+        };
+        let preferences = prefers_sdh(subtitle_preferences(None, &[]));
+
+        let tracks = tracks_after(&first, last_tracks, &second, &preferences);
+
+        assert_eq!(tracks.text_track_id, Some(second.text_tracks[1].id));
     }
 
     #[test]

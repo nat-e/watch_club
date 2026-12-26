@@ -25,6 +25,7 @@ async fn returns_the_signed_in_user(db: PgPool) {
                 "audio_language": "original",
                 "subtitle_language": "en",
                 "languages_without_subtitles": ["en"],
+                "prefers_sdh": false,
             },
             "is_instance_administrator": false,
         })

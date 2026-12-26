@@ -26,6 +26,7 @@ model {
       languages_without_subtitles = column 'languages_without_subtitles' {
         metadata { type 'text[]' doc 'en, fr' }
       }
+      prefers_sdh = column 'prefers_sdh' { metadata { type 'boolean' } }
     }
 
     sessions = table 'sessions' {

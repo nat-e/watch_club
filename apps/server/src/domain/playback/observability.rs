@@ -28,7 +28,7 @@ static RUNS: LazyLock<UpDownCounter<i64>> = LazyLock::new(|| {
 });
 
 /// What a stream makes, which its traces and metrics name: the Media File's own video, the video
-/// re-encoded in H.264, one of its Audio Tracks, or one of its Text Track Choices.
+/// re-encoded in H.264, one of its Audio Tracks, or one of its Text Tracks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum StreamKind {
     Original,

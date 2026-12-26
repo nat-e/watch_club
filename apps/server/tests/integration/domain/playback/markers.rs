@@ -21,7 +21,7 @@ use watch_club::{
         contents::{ContentId, ContentType, MediaId, MediaType},
         library::media_files::{self, ImportScope, MediaFileId},
         playback::{
-            self, MarkerKind, MarkerSearch, Thumbnails,
+            self, MarkerKind, MarkerSearch, StartFrom, Thumbnails,
             jobs::{FindMarkers, MakeThumbnails},
         },
         sources::{self, SourceId, media_imports},
@@ -158,13 +158,19 @@ impl Instance {
     /// Returns the Markers the Player gets, each with its start and end, to the nearest second.
     async fn markers(&self, id: MediaFileId) -> Vec<(MarkerKind, u64, u64)> {
         let seconds = |time: Duration| (time + Duration::from_millis(500)).as_secs();
-        playback::get_playback(self.db(), self.user.id, id, Locale::EnUs)
-            .await
-            .unwrap()
-            .markers
-            .into_iter()
-            .map(|marker| (marker.kind, seconds(marker.start), seconds(marker.end)))
-            .collect()
+        playback::get_playback(
+            self.db(),
+            self.user.id,
+            id,
+            StartFrom::Beginning,
+            Locale::EnUs,
+        )
+        .await
+        .unwrap()
+        .markers
+        .into_iter()
+        .map(|marker| (marker.kind, seconds(marker.start), seconds(marker.end)))
+        .collect()
     }
 
     /// Returns whether the Player gets an Intro at about these seconds: a point of a fingerprint covers

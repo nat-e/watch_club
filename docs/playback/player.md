@@ -29,7 +29,7 @@ A User watches on one screen at a time, a Player or [a TV](casting.md). When the
 
 ## What plays
 
-The Player plays one file at a time. When it ends, the Player plays the next Part, such as a UFC event's Main Card after its Prelims, then the next Episode that the file didn't hold: after a file of Episodes 1 and 2 comes Episode 3. After the last, or when that Episode isn't in the Library, it closes.
+The Player plays one file at a time. When it ends, the Player plays the next Part, such as a UFC event's Main Card after its Prelims, then the next Episode that the file didn't hold: after a file of Episodes 1 and 2 comes Episode 3. After the last, or when that Episode isn't in the Library, it closes. A file that follows, or that previous and next open, always starts at its beginning, even when the User had stopped in the middle of it.
 
 What plays next is in the closest version to the file before it, without asking: the closest definition, then HDR or not, then the same Source, then the closest bit rate. So a TV Show stays in 1080p, or goes on in what the next Episode has.
 

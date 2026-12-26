@@ -11,6 +11,7 @@ fn preferences() -> Value {
         "audio_language": "en",
         "subtitle_language": null,
         "languages_without_subtitles": ["en", "fr"],
+        "prefers_sdh": true,
     })
 }
 
@@ -54,17 +55,20 @@ async fn refuses_a_language_watchclub_does_not_have(db: PgPool) {
 }
 
 #[database_test]
-async fn refuses_preferences_without_the_subtitles(db: PgPool) {
+async fn refuses_preferences_without_one_that_has_no_default(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
-    let mut body = preferences();
-    body.as_object_mut().unwrap().remove("subtitle_language");
 
-    let response = browser.put("/api/me/preferences", body).await;
+    for field in ["subtitle_language", "prefers_sdh"] {
+        let mut body = preferences();
+        body.as_object_mut().unwrap().remove(field);
 
-    assert_eq!(response.status, StatusCode::BAD_REQUEST);
+        let response = browser.put("/api/me/preferences", body).await;
+
+        assert_eq!(response.status, StatusCode::BAD_REQUEST, "{field}");
+    }
 }
 
 #[database_test]

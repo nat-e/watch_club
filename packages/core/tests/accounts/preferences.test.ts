@@ -14,6 +14,7 @@ const ALICE: CurrentUser = {
     audio_language: 'original',
     subtitle_language: 'en',
     languages_without_subtitles: ['en'],
+    prefers_sdh: false,
   },
   username: 'alice',
 };
