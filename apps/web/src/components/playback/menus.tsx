@@ -4,6 +4,7 @@ import {
   type QualityLevel,
   qualityMenu,
 } from '@watchclub/core/playback/qualities';
+import type {ShownChoices} from '@watchclub/core/problem-reports/problem-reports';
 import {cn} from 'cn';
 import * as icons from 'lucide-react';
 import type {ReactNode} from 'react';
@@ -40,32 +41,51 @@ interface PlayerMenu {
   value: string;
   selectedLabel: string;
   disabled: boolean;
+  /** Whether there's nothing to choose, as with only one Quality */
+  hidden: boolean;
   options: PlayerMenuOption[];
   onSelect?: (value: string) => void;
 }
 
 /**
- * The right-hand controls of the Player's top bar: Quality (when more than one exists), Audio,
- * and Subtitles menus on wide screens (greyed out when a track menu has no tracks), Mute on
- * pointer devices, casting where the browser can, Fullscreen, and a Settings menu folding those
- * menus into submenus on narrow screens.
+ * The right-hand controls of the Player's top bar: Quality (when more than one exists), Audio and
+ * Subtitles menus and Report a problem on wide screens (a track menu without tracks is greyed out),
+ * Mute on pointer devices, casting where the browser can, Fullscreen, and a Settings menu folding
+ * those menus into submenus, with Report a problem, on narrow screens.
  */
 export function PlayerTopBarActions({
   renditionUrlsById,
   onCast,
+  onReportProblem,
 }: {
   renditionUrlsById: ReadonlyMap<string, string>;
   /** Casts to a TV, or null where this browser can't */
   onCast: (() => void) | null;
+  /** Reports a problem, with what the menus show now */
+  onReportProblem: (shown: ShownChoices) => void;
 }) {
   const {t} = useTranslation('core');
-  const menus = usePlayerMenus(renditionUrlsById);
+  const allMenus = usePlayerMenus(renditionUrlsById);
+  const menus = allMenus.filter(menu => !menu.hidden);
+  const reportProblem = () => {
+    onReportProblem(shownChoices(allMenus));
+  };
 
   return (
     <div className="flex shrink-0 items-center gap-tight">
       {menus.map(menu => (
         <StandaloneMenu key={menu.key} menu={menu} />
       ))}
+
+      <button
+        type="button"
+        onClick={reportProblem}
+        aria-label={t($ => $.core.reportProblem.title)}
+        title={t($ => $.core.reportProblem.title)}
+        className={cn(PLAYER_ICON_BUTTON_CLASS, '@max-xl/player:hidden')}
+      >
+        <icons.FlagIcon />
+      </button>
 
       {/* Phones use their hardware volume buttons */}
       <videojs.MuteButton
@@ -92,14 +112,25 @@ export function PlayerTopBarActions({
         <icons.MinimizeIcon className="hidden group-data-fullscreen/fullscreen:block" />
       </videojs.FullscreenButton>
 
-      <SettingsMenu menus={menus} />
+      <SettingsMenu menus={menus} onReportProblem={reportProblem} />
     </div>
   );
 }
 
+/** Returns what the menus show as selected, null for a menu that shows nothing yet. */
+function shownChoices(menus: readonly PlayerMenu[]): ShownChoices {
+  const selectedLabel = (key: PlayerMenu['key']) =>
+    menus.find(menu => menu.key === key)?.selectedLabel || null;
+  return {
+    audio: selectedLabel('audio'),
+    subtitles: selectedLabel('subtitles'),
+    quality: selectedLabel('quality'),
+  };
+}
+
 /**
- * Returns the Player menus (Quality when more than one exists, plus Audio and Subtitles always,
- * disabled when empty), applying WatchClub's Quality ordering/labels and localized Subtitles
+ * Returns the Player menus (Quality, hidden unless more than one exists, plus Audio and Subtitles
+ * always, disabled when empty), applying WatchClub's Quality ordering/labels and localized Subtitles
  * "Off" label.
  */
 function usePlayerMenus(renditionUrlsById: ReadonlyMap<string, string>): PlayerMenu[] {
@@ -111,7 +142,7 @@ function usePlayerMenus(renditionUrlsById: ReadonlyMap<string, string>): PlayerM
 
   const menus: PlayerMenu[] = [];
 
-  if (quality !== null && !quality.hidden) {
+  if (quality !== null) {
     const qualityLabels: QualityLabels = {
       auto: t($ => $.core.player.auto),
       autoWithHeight: height => t($ => $.core.player.autoWithHeight, {height}),
@@ -140,6 +171,7 @@ function usePlayerMenus(renditionUrlsById: ReadonlyMap<string, string>): PlayerM
       value: quality.value,
       selectedLabel: builtQualityMenu.selectedLabel,
       disabled: quality.disabled,
+      hidden: quality.hidden,
       options: builtQualityMenu.options.map(option => ({
         value: option.id ?? 'auto',
         label: option.label,
@@ -157,6 +189,7 @@ function usePlayerMenus(renditionUrlsById: ReadonlyMap<string, string>): PlayerM
     value: audio?.value ?? '',
     selectedLabel: audio?.selectedLabel ?? '',
     disabled: audio === null || audioOptions.length === 0,
+    hidden: false,
     options: audioOptions.map(option => ({
       value: option.value,
       label: option.label,
@@ -180,6 +213,7 @@ function usePlayerMenus(renditionUrlsById: ReadonlyMap<string, string>): PlayerM
         ? subtitlesOffLabel
         : (subtitles?.selectedLabel ?? ''),
     disabled: subtitles === null || !hasSubtitles,
+    hidden: false,
     options: subtitleOptions.map(option => ({
       value: option.value,
       label: option.value === 'off' ? subtitlesOffLabel : option.label,
@@ -214,8 +248,14 @@ function StandaloneMenu({menu}: {menu: PlayerMenu}) {
   );
 }
 
-/** Narrow-screen Settings menu folding the Player menus into submenus. */
-function SettingsMenu({menus}: {menus: readonly PlayerMenu[]}) {
+/** Narrow-screen Settings menu folding the Player menus into submenus, with Report a problem. */
+function SettingsMenu({
+  menus,
+  onReportProblem,
+}: {
+  menus: readonly PlayerMenu[];
+  onReportProblem: () => void;
+}) {
   const {t} = useTranslation('core');
   const settingsLabel = t($ => $.core.player.settings);
 
@@ -251,6 +291,11 @@ function SettingsMenu({menus}: {menus: readonly PlayerMenu[]}) {
               </videojs.Menu.Content>
             </videojs.Menu.Root>
           ))}
+
+          <videojs.Menu.Item onSelect={onReportProblem} className={MENU_ITEM_CLASS}>
+            <icons.FlagIcon />
+            <span className="flex-1 whitespace-nowrap">{t($ => $.core.reportProblem.title)}</span>
+          </videojs.Menu.Item>
         </videojs.Menu.Content>
       </videojs.Menu.Popup>
     </videojs.Menu.Root>

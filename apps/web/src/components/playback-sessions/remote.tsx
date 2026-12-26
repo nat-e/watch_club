@@ -8,8 +8,12 @@ import {
   useRemote,
   useUpNext,
 } from '@watchclub/core/playback-sessions/remote';
+import {
+  type ReportedPlayback,
+  reportedPlaybackOnTv,
+} from '@watchclub/core/problem-reports/problem-reports';
 import {cn} from 'cn';
-import {CastIcon, ChevronDownIcon, CircleStopIcon} from 'lucide-react';
+import {CastIcon, ChevronDownIcon, CircleStopIcon, FlagIcon} from 'lucide-react';
 import {type ReactNode, useId, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
@@ -19,6 +23,7 @@ import {
   TransportButtons,
   VideoPicture,
 } from '@/components/playback-sessions/tv-controls';
+import {ReportProblemDialog} from '@/components/problem-reports/report-problem-dialog';
 import {Button, buttonVariants} from '@/components/ui/button';
 import {
   Empty,
@@ -114,11 +119,16 @@ function NothingPlaying() {
   );
 }
 
-/** The picture and titles of what the TV plays, its main controls and Stop casting. */
+/**
+ * The picture and titles of what the TV plays, its main controls, Stop casting and Report a problem,
+ * which doesn't pause the TV.
+ */
 function NowPlaying({remote, onStopped}: {remote: Remote; onStopped: () => void}) {
   const {t} = useTranslation('core');
   const {tvName, titles, stopCasting} = remote;
   const [draggedTo, setDraggedTo] = useState<number | null>(null);
+  // What the TV showed as the form opened: it can play something else since
+  const [reported, setReported] = useState<ReportedPlayback | null>(null);
 
   return (
     <section
@@ -145,23 +155,44 @@ function NowPlaying({remote, onStopped}: {remote: Remote; onStopped: () => void}
       <div className="flex items-center justify-center gap-cluster">
         <TransportButtons remote={remote} size="large" />
       </div>
-      <Button
-        variant="secondary"
-        size="sm"
-        aria-label={t($ => $.core.remote.stopCastingTo, {tv: tvName})}
-        onClick={() => {
-          void stopCasting().then(message => {
-            if (message !== null) {
-              toast.success(message);
-              onStopped();
-            }
-          });
-        }}
-        className="self-center pointer-coarse:min-h-touch-target"
-      >
-        <CircleStopIcon />
-        {t($ => $.core.remote.stopCasting)}
-      </Button>
+      <div className="flex flex-wrap justify-center gap-related">
+        <Button
+          variant="secondary"
+          size="sm"
+          aria-label={t($ => $.core.remote.stopCastingTo, {tv: tvName})}
+          onClick={() => {
+            void stopCasting().then(message => {
+              if (message !== null) {
+                toast.success(message);
+                onStopped();
+              }
+            });
+          }}
+          className="pointer-coarse:min-h-touch-target"
+        >
+          <CircleStopIcon />
+          {t($ => $.core.remote.stopCasting)}
+        </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => {
+            setReported(reportedPlaybackOnTv(remote));
+          }}
+          className="pointer-coarse:min-h-touch-target"
+        >
+          <FlagIcon />
+          {t($ => $.core.reportProblem.title)}
+        </Button>
+      </div>
+      {reported && (
+        <ReportProblemDialog
+          playback={reported}
+          onClose={() => {
+            setReported(null);
+          }}
+        />
+      )}
     </section>
   );
 }
