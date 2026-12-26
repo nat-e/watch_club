@@ -19,6 +19,7 @@ function content(contentType: LibraryContent['content_type'], title: string): Li
     release_date: null,
     rating: null,
     original_language: null,
+    recommenders: [],
     // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
   };
 }

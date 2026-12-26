@@ -74,11 +74,10 @@ pub struct BrowseQuery {
 }
 
 /// A page of Browse: 40 Contents at most.
-#[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct LibraryPage {
     pub contents: Vec<LibraryContent>,
-    /// The `after` of the next page, which is this page's last Content, or null on the last page
-    #[schema(required = true)]
+    /// The `after` of the next page, which is this page's last Content, or None on the last page
     pub next_after: Option<ContentId>,
 }
 

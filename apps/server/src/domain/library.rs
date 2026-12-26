@@ -13,10 +13,8 @@ pub mod tracks;
 
 use anyhow::Context;
 use jiff::civil::Date;
-use serde::Serialize;
 use sqlx::types::Json;
 use sqlx_otel::QueryAnnotateExt;
-use utoipa::ToSchema;
 
 pub use self::browse::{
     BrowseQuery, FilterChoices, LibraryPage, LibrarySort, browse, filter_choices,
@@ -30,22 +28,17 @@ use crate::{
 };
 
 /// A Content in the Library, as its poster shows it, with its texts in one Locale.
-#[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct LibraryContent {
     pub id: ContentId,
-    #[serde(flatten)]
     pub external_content_id: ExternalContentId,
     pub title: String,
-    #[schema(required = true)]
     pub poster: Option<Image>,
     /// The day it came out, first aired or takes place
-    #[schema(value_type = Option<String>, format = Date, required = true)]
     pub release_date: Option<Date>,
-    /// The average of its votes out of 10, to one decimal, or null when too few people voted
-    #[schema(required = true)]
+    /// The average of its votes out of 10, to one decimal, or None when too few people voted
     pub rating: Option<f32>,
     /// Its original language, as an ISO 639-1 code such as `fr`
-    #[schema(required = true)]
     pub original_language: Option<String>,
 }
 

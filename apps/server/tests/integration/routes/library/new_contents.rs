@@ -138,6 +138,34 @@ async fn returns_the_texts_in_the_users_locale(db: PgPool) {
 }
 
 #[database_test]
+async fn says_who_recommended_the_contents_of_each_list_to_the_user(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let ada = support::create_user(&db, "ada").await;
+    let grace = support::create_user(&db, "grace").await;
+    let remy = support::create_user(&db, "remy").await;
+    let adelie = add(&db, ContentType::Movie, "9000001", "Adélie").await;
+    let harbor_cup = add(&db, ContentType::SportsEvent, "9000002", "Harbor Cup").await;
+    let sandglass = add(&db, ContentType::Book, "9000003", "Sandglass").await;
+    add(&db, ContentType::Book, "9000004", "Tidewater").await;
+    support::recommend_content(&db, &grace, adelie, &[&ada], None).await;
+    support::recommend_content(&db, &remy, harbor_cup, &[&ada], None).await;
+    support::recommend_content(&db, &grace, sandglass, &[&ada], None).await;
+    let mut browser = Client::new(&db).await;
+    browser.sign_in(&ada).await;
+
+    let response = browser.get("/api/library/new").await;
+
+    assert_eq!(response.status, StatusCode::OK, "{response:?}");
+    let grace = json!({"id": grace.id, "username": "grace", "profile_picture_id": null});
+    let remy = json!({"id": remy.id, "username": "remy", "profile_picture_id": null});
+    let recommenders = |list: &str, index: usize| &response.body[list][index]["recommenders"];
+    assert_eq!(recommenders("movies_and_tv_shows", 0), &json!([grace]));
+    assert_eq!(recommenders("sports_events", 0), &json!([remy]));
+    assert_eq!(recommenders("books", 0), &json!([]));
+    assert_eq!(recommenders("books", 1), &json!([grace]));
+}
+
+#[database_test]
 async fn returns_empty_lists_when_the_library_is_empty(db: PgPool) {
     let db = watch_club::db::instrument(db);
 

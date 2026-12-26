@@ -29,6 +29,7 @@ function movie(id: string): LibraryContent {
     release_date: null,
     rating: null,
     original_language: null,
+    recommenders: [],
     // biome-ignore-end lint/style/useNamingConvention: the API uses snake_case field names
   };
 }

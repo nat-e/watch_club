@@ -49,7 +49,8 @@ test('Home shows what is new in the Library, and opens it', async ({
   // The last Movie that the seed's import of the dev catalog adds
   const newestMovie = screen.getByRole(platform === 'web' ? 'link' : 'button', /^White Zombie\b/);
 
-  await screen.scrollUntilVisible(rowHeading);
+  // Scrolling while Home loads would go past the row as it shows
+  await rowHeading.waitFor();
   await screen.scrollUntilVisible(newestMovie);
   // In its corner, as Play is in its middle
   await newestMovie.tap({position: {x: 16, y: 16}});
