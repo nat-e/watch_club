@@ -85,7 +85,7 @@ async fn seed_instance_administrator(context: &AppContext) -> anyhow::Result<()>
 /// and queues it again every 15 minutes. Queues nothing while one waits or runs, such as the last
 /// seed's.
 async fn queue_catalog_imports(db: &Pool) -> anyhow::Result<()> {
-    match jobs::enqueue_unless_unfinished(db, QueueMediaImports {}).await? {
+    match jobs::enqueue(db, QueueMediaImports {}).await? {
         Some(_) => println!("Queued an import of every Source, which the server runs"),
         None => println!("An import of every Source already waits or runs"),
     }

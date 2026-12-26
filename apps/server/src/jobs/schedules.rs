@@ -66,9 +66,10 @@ pub(super) async fn sync_schedules(db: &Pool) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Queues the job of each schedule whose next run has come, unless a job of its kind waits or
-/// runs, and moves the schedule to its next run after now. The next run comes from the stored cron
-/// expression, which a server with newer code may have changed.
+/// Queues the job of each schedule whose next run has come, and moves the schedule to its next run
+/// after now. Scheduled jobs are `UNIQUE`, so nothing is queued while the last run waits or runs.
+/// The next run comes from the stored cron expression, which a server with newer code may have
+/// changed.
 ///
 /// A job that takes longer than its schedule's interval, such as one that runs every 30 seconds
 /// and waits for a slow app, then runs again once it's done, rather than piling up.
@@ -93,7 +94,7 @@ pub(super) async fn enqueue_due(db: &Pool) -> anyhow::Result<()> {
         let Some((_, job)) = schedules.remove(row.name.as_str()) else {
             continue;
         };
-        job.insert_unless_unfinished(&mut transaction).await?;
+        job.insert(&mut transaction).await?;
         let next_run = next_run_after(&row.cron, row.now.to_jiff())?;
         sqlx::query!(
             "UPDATE job_schedules SET next_run_at = $2 WHERE name = $1",

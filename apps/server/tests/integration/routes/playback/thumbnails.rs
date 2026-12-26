@@ -106,7 +106,7 @@ impl Instance {
     /// Runs the job that makes the missing Thumbnails, and returns the state it ends in.
     async fn make_thumbnails(&self) -> JobState {
         let db = &self.context.db;
-        let id = jobs::enqueue(db, MakeThumbnails {}).await.unwrap();
+        let id = jobs::enqueue(db, MakeThumbnails {}).await.unwrap().unwrap();
         jobs::run_due_jobs_until_idle(&self.context).await.unwrap();
         sqlx::query_scalar!("SELECT state FROM jobs WHERE id = $1", id as jobs::JobId)
             .fetch_one(db)
