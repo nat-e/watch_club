@@ -2,12 +2,11 @@
  * The TV's player: plays what the server says with Google's framework (CAF), which draws the titles,
  * the picture and the loading, and reports what it does.
  */
-import type {Locale, ScreenPlayback, TrackChoice, TvReport} from '@watchclub/api';
+import type {Locale, ScreenPlayback, TrackChoice, TvMessage, TvReport} from '@watchclub/api';
 import {mediaSubtitle} from '@watchclub/core/playback/titles';
 import type {PlayerManager} from 'chromecast-caf-receiver/cast.framework';
 import type {ErrorEvent, MediaFinishedEvent} from 'chromecast-caf-receiver/cast.framework.events';
 import type {LoadRequestData, Track} from 'chromecast-caf-receiver/cast.framework.messages';
-import type {TvInstruction} from '@/tv/connection';
 
 /** The time between two reports of the TV's position, paused or not */
 const REPORT_EVERY_MS = 10_000;
@@ -24,6 +23,9 @@ const PART_BY_LOCALE: Record<Locale, string> = {
   'fr-FR': 'Partie',
   'pl-PL': 'Część',
 };
+
+/** An instruction of the server to the TV. The connection answers its pings by itself. */
+export type TvInstruction = Exclude<TvMessage, {kind: 'ping'}>;
 
 /** The TV's player, until `dispose`. */
 export interface TvPlayer {

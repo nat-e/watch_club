@@ -4,10 +4,11 @@
  * defines `WatchClubTv`, with the two functions the page calls. Every Instance shares the page:
  * they, and the message they take, can't change.
  */
+import type {TvReport} from '@watchclub/api';
 import type {CastMessage} from '@watchclub/core/playback-sessions/cast-app';
 import type {CastReceiverContext} from 'chromecast-caf-receiver/cast.framework';
-import {connect} from '@/tv/connection';
-import {createTvPlayer} from '@/tv/tv-player';
+import {connectScreen} from '@/lib/screen-connection';
+import {createTvPlayer, type TvInstruction} from '@/tv/tv-player';
 
 /** Stops what `start` started, or null while nothing plays. */
 let stopCurrent: (() => void) | null = null;
@@ -19,13 +20,19 @@ export function start(context: CastReceiverContext, {origin, token}: CastMessage
   const player = createTvPlayer(context.getPlayerManager(), origin, report => {
     connection.send(report);
   });
-  const connection = connect(origin, token, message => {
-    if (message.kind === 'stop') {
-      context.stop();
-    } else {
-      player.follow(message);
-    }
-  });
+  const connection = connectScreen<TvInstruction, TvReport>(
+    origin,
+    `/api/tv?token=${encodeURIComponent(token)}`,
+    {
+      onInstruction: instruction => {
+        if (instruction.kind === 'stop') {
+          context.stop();
+        } else {
+          player.follow(instruction);
+        }
+      },
+    },
+  );
 
   stopCurrent = () => {
     connection.close();

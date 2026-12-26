@@ -33,6 +33,11 @@ import {PLAYER_ICON_BUTTON_CLASS, PlayerTopBarActions} from '@/components/playba
 import {PlayerPrompts} from '@/components/playback/player-prompts';
 import {SeekBar} from '@/components/playback/seek-bar';
 import {CHROME_CAST_SENDER} from '@/components/playback-sessions/cast-sender';
+import {
+  type PlayerConnection,
+  usePlayerConnection,
+  useRemoteControl,
+} from '@/components/playback-sessions/player-connection';
 import {ReportProblemDialog} from '@/components/problem-reports/report-problem-dialog';
 import {Button, buttonVariants} from '@/components/ui/button';
 import {
@@ -49,7 +54,8 @@ import {
  * Phoenix-style auto-hiding controls with Quality, Audio, and Subtitles menus, keyboard shortcuts,
  * and previous/next Episode or Part navigation. When an error stops playback, it reloads the stream
  * once from where it stopped, then shows the error. Once the User plays in another Player, it stops
- * and says so. It opens the Remote once they cast to a TV, or when they're already on one.
+ * and says so. It opens the Remote once they cast to a TV, or when they're already on one. The Remote
+ * on their other devices controls it.
  */
 export function Player({
   mediaFileId,
@@ -70,6 +76,7 @@ export function Player({
     {openMediaFile: onOpenMediaFile, close: onClose},
     startAt,
   );
+  const connection = usePlayerConnection(playback);
 
   return (
     <main className="relative h-dvh w-full overflow-hidden bg-black text-white">
@@ -78,10 +85,12 @@ export function Player({
         <Stream
           key={playback.stream.url}
           stream={playback.stream}
+          connection={connection}
           title={playback.title}
           subtitle={playback.subtitle}
           previous={playback.previous}
           next={playback.next}
+          onOpenMediaFile={onOpenMediaFile}
           onClose={onClose}
           onEnded={playback.handleMediaFileEnded}
         />
@@ -115,18 +124,23 @@ interface OpenReport {
  */
 function Stream({
   stream,
+  connection,
   title,
   subtitle,
   previous,
   next,
+  onOpenMediaFile,
   onClose,
   onEnded,
 }: {
   stream: ReadyStream;
+  /** The Player's, which outlives the stream */
+  connection: PlayerConnection;
   title: string;
   subtitle: string | null;
   previous?: PlaybackMove;
   next?: PlaybackMove;
+  onOpenMediaFile: (mediaFileId: string) => void;
   onClose: () => void;
   onEnded: () => void;
 }) {
@@ -150,14 +164,16 @@ function Stream({
   const [isUsingSeekBar, setIsUsingSeekBar] = useState(false);
   const [adapter, setAdapter] = useState<HlsJsAdapter | null>(null);
   const renditionUrlsById = useStreamQualities(adapter);
-  const casting = useCasting(
-    CHROME_CAST_SENDER,
-    stream,
-    castingPlayer(adapter, position),
-    message => {
-      toast.error(message);
-    },
-  );
+  const player = castingPlayer(adapter, position);
+  const casting = useCasting(CHROME_CAST_SENDER, stream, player, message => {
+    toast.error(message);
+  });
+  useRemoteControl(connection, adapter, player, stream.mediaFileId, onOpenMediaFile);
+  useEffect(() => {
+    if (errorMessage !== null) {
+      connection.close();
+    }
+  }, [connection, errorMessage]);
 
   // Whether any load of the stream got to the video, from when on its position means something
   const hasLoaded = useRef(false);
@@ -351,9 +367,9 @@ function playingStreams(adapter: HlsJsAdapter | null): PlayingStreams {
     return {tracks: null, quality: null};
   }
 
-  // Video.js hides the subtitles once they're Off, and leaves hls.js on the last ones
-  const hasSubtitles = Array.from(adapter.textTracks ?? []).some(track => track.mode === 'showing');
-  const subtitles = hasSubtitles ? engine.subtitleTracks[engine.subtitleTrack] : undefined;
+  // hls.js stays on the last subtitles once Video.js hides them, and for an instant as others show
+  const shownTrack = Array.from(adapter.textTracks ?? []).find(track => track.mode === 'showing');
+  const subtitles = engine.subtitleTracks.find(track => track.name === shownTrack?.label);
   return {
     tracks: {
       // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
