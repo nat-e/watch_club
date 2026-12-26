@@ -15,6 +15,7 @@ import {SizedImage} from '@/components/contents/sized-image';
 import {WatchedPercentBar} from '@/components/contents/watched-percent-bar';
 import {WatchedSymbol} from '@/components/contents/watched-symbol';
 import {StatusScreen} from '@/components/layouts/status-screen';
+import {CAN_DOWNLOAD, DownloadButton} from '@/components/library/download-button';
 import {PlayButton} from '@/components/playback/play-button';
 
 /** A TV Show's Episodes, of the season the User picks, the first one at first. */
@@ -154,8 +155,8 @@ function WatchedCircle({isWatched, isDisabled}: {isWatched: boolean; isDisabled:
 /**
  * A TV Show Episode: its still, with how far the User got, its number, title, runtime and when it
  * comes out, and the watched check once it's out. An Episode in the Library plays when the row is
- * pressed, and shows Play over its still. The still is grey before it comes out. Its overview would
- * crowd the list.
+ * pressed, shows Play over its still, and has Download under its check. The still is grey before it
+ * comes out. Its overview would crowd the list.
  */
 function EpisodeRow({tvShowId, episode}: {tvShowId: string; episode: Media}) {
   const details = useEpisodeDetails(episode);
@@ -218,12 +219,43 @@ function EpisodeRow({tvShowId, episode}: {tvShowId: string; episode: Media}) {
       ) : (
         summary()
       )}
-      {/* Its place stays, so the rows' texts line up */}
-      {details.isOut ? (
-        <EpisodeCheck tvShowId={tvShowId} episode={episode} />
-      ) : (
-        <View className="size-12" />
-      )}
+      {/* As wide without its buttons, so the rows' texts line up */}
+      <View className="w-12">
+        {details.isOut && <EpisodeCheck tvShowId={tvShowId} episode={episode} />}
+        {CAN_DOWNLOAD && details.canPlay && (
+          <EpisodeDownload mediaId={episode.id} number={details.number} />
+        )}
+      </View>
     </View>
+  );
+}
+
+/** The icon that downloads the Episode with this number in its season, as large as a finger needs. */
+function EpisodeDownload({mediaId, number}: {mediaId: string; number: number}) {
+  const {t} = useTranslation('core');
+  const mutedForeground = String(useCSSVariable('--color-muted-foreground'));
+  return (
+    <DownloadButton
+      mediaId={mediaId}
+      render={({press, isLoading}) => (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t($ => $.core.downloads.downloadEpisode, {number})}
+          accessibilityState={{busy: isLoading}}
+          onPress={press}
+          className="size-12 items-center justify-center rounded-full active:bg-pressed focus:bg-accent"
+        >
+          {isLoading ? (
+            <ActivityIndicator color={mutedForeground} />
+          ) : (
+            <SymbolView
+              name={{ios: 'arrow.down.circle', android: 'download'}}
+              tintColor={mutedForeground}
+              size={22}
+            />
+          )}
+        </Pressable>
+      )}
+    />
   );
 }
