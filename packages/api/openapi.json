@@ -15492,6 +15492,38 @@
         ],
         "description": "The failures of a request to mark a Content as watched or not."
       },
+      "Marker": {
+        "type": "object",
+        "description": "A part of a video that WatchClub found, such as its Intro.",
+        "required": [
+          "kind",
+          "start_seconds",
+          "end_seconds"
+        ],
+        "properties": {
+          "end_seconds": {
+            "type": "number",
+            "format": "double",
+            "description": "The first second after it"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MarkerKind"
+          },
+          "start_seconds": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "MarkerKind": {
+        "type": "string",
+        "description": "The kind of a Marker.",
+        "enum": [
+          "intro",
+          "recap",
+          "credits"
+        ]
+      },
       "MatchMediaFileRequestError": {
         "oneOf": [
           {
@@ -16438,12 +16470,20 @@
           "media",
           "parts",
           "start_seconds",
+          "markers",
           "previous",
           "next"
         ],
         "properties": {
           "content": {
             "$ref": "#/components/schemas/PlaybackContent"
+          },
+          "markers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Marker"
+            },
+            "description": "The parts of its video that WatchClub found, by start, then by end: at most one of each kind"
           },
           "media": {
             "type": "array",

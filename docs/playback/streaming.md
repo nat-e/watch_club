@@ -41,6 +41,14 @@ Making them reads each file once, one at a time and at the lowest priority: abou
 
 They go in the `thumbnails` folder of `DATA_DIR`, which the Docker image keeps in `/data`: mount a volume there, or WatchClub makes them all again each time you update it. You don't need to back up that folder.
 
+## Intros, recaps and credits
+
+WatchClub also finds where the intro, the recap and the credits of each Movie and Episode are, one video at a time and at the lowest priority. It takes turns with the Thumbnails.
+
+For an Episode, it reads up to 16 minutes of the file, once: about 1 GB for a 1080p one. A large Library can take a day or more. A new Episode is then compared with its season without reading the other files again.
+
+What it needs for that goes in the `fingerprints` folder of `DATA_DIR`, about 31 KB per Episode. You don't need to back up that folder either.
+
 ## Not supported yet
 
 - Picture subtitles, such as PGS and VobSub, which come from Blu-rays and DVDs

@@ -15,6 +15,7 @@ const STREAM: ReadyStream = {
   url: 'https://watchclub.example.com/api/media-files/file/stream/main.m3u8?token=t',
   mediaFileId: 'file',
   startAt: 0,
+  markers: [],
   contentId: 'content',
   screenId: 'this-player',
 };

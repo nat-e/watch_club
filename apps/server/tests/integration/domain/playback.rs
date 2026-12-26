@@ -1,6 +1,9 @@
 //! What plays, through `domain::playback`: the Versions of a Media, what comes before and after a
 //! Media File, the position it saves as one plays, where it then starts, and what
-//! `domain::watch_progress` makes of it. Every video plays for 2 hours.
+//! `domain::watch_progress` makes of it. Every video plays for 2 hours. `markers` has the tests of what
+//! the videos hold.
+
+mod markers;
 
 use std::time::Duration;
 

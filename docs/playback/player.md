@@ -41,6 +41,8 @@ What plays next is in the closest version to the file before it, without asking:
 
 Pointing at the seek bar, or dragging along it, shows a small picture of the scene there. The apps on TVs don't have them. WatchClub makes these Thumbnails ahead, one every 5 seconds: a new video gets them within minutes, once those before it are done. Until then, the seek bar only shows the time.
 
+On the web and on a phone, a button skips the intro or the recap of a Movie or an Episode while it plays, whether the controls show or not. WatchClub finds them ahead, from the names of the file's chapters, else, for an intro, from the audio that the Episodes of a season share. So an Episode alone in its season only has the intro its chapters name.
+
 ## Audio
 
 Each file starts with the Audio Track in the User's Preferred Audio Language, else in the Content's original language, else the file's default. The Player skips commentaries and audio descriptions unless the file has nothing else, and counts an Audio Track without a language as in the original language. The User can switch to any Audio Track until the file ends.
@@ -58,6 +60,6 @@ When an error stops the video, the Player reloads it once from where it stopped,
 ## Not supported yet
 
 - Choosing a quality in the mobile app
-- Skipping intros
+- Skipping intros and recaps on a TV
 - Keeping the User's audio and subtitles for the next Episode, and counting down to it
 - Downloads and watch parties

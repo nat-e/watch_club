@@ -3,7 +3,7 @@
  * draw it and leave the rules here.
  */
 import {useQueryClient} from '@tanstack/react-query';
-import type {NeighboringFile, Playback} from '@watchclub/api';
+import type {Marker, NeighboringFile, Playback} from '@watchclub/api';
 import {useCallback, useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {episodesCode} from '../contents/episode-code';
@@ -65,6 +65,8 @@ export interface ReadyStream {
   mediaFileId: string;
   /** The second it starts at: 0 once the Player moved to it, else where the User stopped, or 0 */
   startAt: number;
+  /** The parts of its video that WatchClub found, by start, such as its Intro */
+  markers: Marker[];
   /** The Content it's from, whose Watch Progress it moves */
   contentId: string;
   /** The Player's own ID, which it saves the position with */
@@ -132,6 +134,7 @@ export function usePlayerPlayback(
       mediaFileId,
       url: absoluteStreamUrl(playback.stream_url),
       startAt: playback.start_seconds,
+      markers: playback.markers,
       contentId: playback.content.id,
       screenId,
     },

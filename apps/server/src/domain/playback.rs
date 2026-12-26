@@ -13,11 +13,13 @@
 //! the first time a player asks for them, about 2 minutes at a time, into the cache folder.
 //!
 //! `Thumbnails` are the small pictures of a video that the seek bars show, which a job makes ahead of
-//! playing.
+//! playing. `MarkerSearch` finds the Markers of a video, such as its Intro, in another job: the Player
+//! offers to skip some.
 
 mod audio;
 mod bit_rates;
 pub mod jobs;
+mod markers;
 mod media_file_to_play;
 mod observability;
 mod playlists;
@@ -40,6 +42,7 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 pub use self::{
+    markers::{Marker, MarkerKind, MarkerSearch},
     media_file_to_play::{
         MediaFileTitles, MediaFileToPlay, NeighboringFile, Playback, PlaybackContent,
         PlaybackMedia, PlaybackPart, StartFrom, get_media_file_to_play, get_next_media_file_id,

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     AppContext,
-    jobs::{Job, JobError},
+    jobs::{Job, JobError, Queue},
 };
 
 /// A look for the videos without Thumbnails, which makes them, one video at a time: the next look
@@ -16,6 +16,8 @@ pub struct MakeThumbnails {}
 
 impl Job for MakeThumbnails {
     const KIND: &'static str = "make_thumbnails";
+    /// Takes turns with the search for Markers, which reads the same disks
+    const QUEUE: Queue = Queue::Media;
     const SCHEDULE: Option<&'static str> = Some("*/5 * * * *");
     /// A run starts videos for 25 minutes, and the last one can take 30 more
     const TIMEOUT: Duration = Duration::from_mins(59);

@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO markers (media_file_id, source, kind, start_seconds, end_seconds)\n        SELECT $1, $2, *\n        FROM unnest($3::marker_kind[], $4::double precision[], $5::double precision[])\n        ON CONFLICT (media_file_id, kind) DO NOTHING\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "marker_source",
+            "kind": {
+              "Enum": [
+                "chapter",
+                "audio"
+              ]
+            }
+          }
+        },
+        {
+          "Custom": {
+            "name": "marker_kind[]",
+            "kind": {
+              "Array": {
+                "Custom": {
+                  "name": "marker_kind",
+                  "kind": {
+                    "Enum": [
+                      "intro",
+                      "recap",
+                      "credits"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "Float8Array",
+        "Float8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0f40212992fc97897c9024090a51071e32ee3a9522c2e9bf003d5aabc3a4e097"
+}

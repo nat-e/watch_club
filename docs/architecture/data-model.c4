@@ -361,6 +361,30 @@ model {
       content_id = column 'content_id' { metadata { type 'uuid, primary key, foreign key' } }
     }
 
+    // Playback
+    marker_searches = table 'marker_searches' {
+      metadata { domain 'playback' doc 'The last search for the Markers of a Media File, current while its file stays the same' }
+      media_file_id = column 'media_file_id' { metadata { type 'uuid, primary key, foreign key' } }
+      size_ = column 'size' { metadata { type 'bigint' doc 'of the file searched' } }
+      modified_at = column 'modified_at' { metadata { type 'timestamptz' doc 'of the file searched' } }
+      has_fingerprints = column 'has_fingerprints' {
+        metadata { type 'boolean' doc 'whether the data folder has those of its audio' }
+      }
+      compared_content_id = column 'compared_content_id' {
+        metadata { type 'uuid' doc 'the TV Show it was last compared in' }
+      }
+      compared_season = column 'compared_season' { metadata { type 'integer' doc 'its season' } }
+    }
+
+    markers = table 'markers' {
+      metadata { domain 'playback' doc 'The Intro, the Recap and the Credits that a search found' }
+      media_file_id = column 'media_file_id' { metadata { type 'uuid, primary key, foreign key' } }
+      kind_ = column 'kind' { metadata { type 'marker_kind, primary key' doc 'intro, recap or credits' } }
+      source_ = column 'source' { metadata { type 'marker_source' doc 'chapter or audio' } }
+      start_seconds = column 'start_seconds' { metadata { type 'double precision' } }
+      end_seconds = column 'end_seconds' { metadata { type 'double precision' } }
+    }
+
     // Playback Sessions
     playback_sessions = table 'playback_sessions' {
       metadata { domain 'playback_sessions' doc 'The Screen each User watches on, none until they play something' }
@@ -602,6 +626,8 @@ model {
   watchclub.database.watched_contents.content_id -> watchclub.database.contents.id
   watchclub.database.hidden_from_continue_watching.user_id -> watchclub.database.users.id
   watchclub.database.hidden_from_continue_watching.content_id -> watchclub.database.contents.id
+  watchclub.database.marker_searches.media_file_id -> watchclub.database.media_files.id
+  watchclub.database.markers.media_file_id -> watchclub.database.marker_searches.media_file_id
   watchclub.database.playback_sessions.user_id -> watchclub.database.users.id
   watchclub.database.playback_sessions.media_file_id -> watchclub.database.media_files.id
   watchclub.database.playback_sessions.audio_track_id -> watchclub.database.audio_tracks.id

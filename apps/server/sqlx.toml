@@ -18,6 +18,7 @@
 'hdr_format' = "::watch_club::domain::library::tracks::HdrFormat"
 'download_state' = "::watch_club::domain::requests::DownloadStateKind"
 'playlist_access' = "::watch_club::domain::playlists::PlaylistAccess"
+'marker_kind' = "::watch_club::domain::playback::MarkerKind"
 'problem_category' = "::watch_club::domain::problem_reports::ProblemCategory"
 
 [macros.table-overrides.'users']
@@ -140,6 +141,13 @@
 'media_file_id' = "::watch_club::domain::library::media_files::MediaFileId"
 'audio_track_id' = "::watch_club::domain::library::tracks::TrackId"
 'text_track_id' = "::watch_club::domain::library::tracks::TrackId"
+
+[macros.table-overrides.'marker_searches']
+'media_file_id' = "::watch_club::domain::library::media_files::MediaFileId"
+'compared_content_id' = "::watch_club::domain::contents::ContentId"
+
+[macros.table-overrides.'markers']
+'media_file_id' = "::watch_club::domain::library::media_files::MediaFileId"
 
 [macros.table-overrides.'problem_reports']
 'id' = "::watch_club::domain::problem_reports::ProblemReportId"
