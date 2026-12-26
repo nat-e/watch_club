@@ -47,14 +47,16 @@ pub struct AppContext {
     pub changes: changes::Changes,
     /// The TVs that play the Users' Playback Sessions, which their Remotes control
     pub connected_tvs: domain::playback_sessions::ConnectedTvs,
+    /// The Users who are watching something, which Home shows to the others
+    pub watching_now: domain::playback_sessions::WatchingNow,
 }
 
 impl AppContext {
     /// Builds the context from the host's settings, with the database and the connections to other
     /// services it shares, and the streams its caller opened.
     ///
-    /// The changes streams it hands out and the runs that make Thumbnails end when `shutdown` is
-    /// cancelled, so that the server stops rather than wait for them.
+    /// The changes streams it hands out, the runs that make Thumbnails and the tasks of `watching_now`
+    /// end when `shutdown` is cancelled, so that the server stops rather than wait for them.
     pub fn new(
         config: config::Config,
         db: db::Pool,
@@ -67,6 +69,7 @@ impl AppContext {
             &config.tmdb_api_token,
             &config.hardcover_api_token,
         )?;
+        let changes = changes::Changes::new(shutdown.clone());
         Ok(Self {
             db,
             apps_sentry: AppsSentry {
@@ -86,8 +89,9 @@ impl AppContext {
                 shutdown.clone(),
             ),
             http_client,
-            changes: changes::Changes::new(shutdown),
             connected_tvs: domain::playback_sessions::ConnectedTvs::default(),
+            watching_now: domain::playback_sessions::WatchingNow::new(changes.clone(), shutdown),
+            changes,
         })
     }
 }

@@ -3,6 +3,7 @@
 
 mod casting;
 mod remote;
+mod watching_now;
 
 use std::time::Duration;
 

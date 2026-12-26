@@ -1,5 +1,6 @@
 //! Playback Sessions: playing a Media File in one of the signed-in User's Players or on the TV they're
-//! on, saving how far they are in it, casting it, and controlling the TV from the Remote.
+//! on, saving how far they are in it, casting it, controlling the TV from the Remote, and listing the
+//! other Users Watching Now.
 //!
 //! `tv` has the other end: the socket that a TV connects to.
 
@@ -25,7 +26,7 @@ use crate::{
         },
         playback_sessions::{
             self, ControlTvError, PlaybackSession, PlayerReportError, PlayerSnapshot,
-            RemoteCommand, ScreenId, UpNextItem,
+            RemoteCommand, ScreenId, UpNextItem, UserWatchingNow,
         },
     },
     error::{self, ApiError, ErrorBody},
@@ -43,6 +44,7 @@ pub(super) fn routes() -> OpenApiRouter<AppContext> {
         .routes(routes!(cast))
         .routes(routes!(control_tv))
         .routes(routes!(list_up_next))
+        .routes(routes!(list_watching_now))
 }
 
 /// Returns the signed-in User's Playback Session: the Screen that what they're watching plays on,
@@ -196,6 +198,23 @@ async fn list_up_next(
 ) -> Result<Json<Vec<UpNextItem>>, ApiError> {
     let items = playback_sessions::list_up_next(&context, &current_user).await?;
     Ok(Json(items))
+}
+
+/// Returns the other Users Watching Now, the last to start first, with what each plays, in the
+/// signed-in User's Locale. A User is in it until a minute after the last position their Screen
+/// saved.
+#[utoipa::path(
+    get,
+    path = "/watching-now",
+    responses((status = OK, body = Vec<UserWatchingNow>)),
+    security(("session_cookie" = []), ("session_token" = [])),
+)]
+async fn list_watching_now(
+    State(context): State<AppContext>,
+    current_user: CurrentUser,
+) -> Result<Json<Vec<UserWatchingNow>>, ApiError> {
+    let users = playback_sessions::list_watching_now(&context, &current_user).await?;
+    Ok(Json(users))
 }
 
 /// The Media File to play, and the Player that asks.

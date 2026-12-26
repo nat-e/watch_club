@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE content_localizations\n        SET title = 'Série exemple', poster = $2\n        WHERE content_id = $1 AND locale = 'fr-FR'\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "89d1239759b4766659690ff0b0947acf3fdf81646e7107ac51189fad274ec444"
+}

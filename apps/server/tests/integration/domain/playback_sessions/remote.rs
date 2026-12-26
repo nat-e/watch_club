@@ -469,3 +469,43 @@ async fn stops_at_the_next_report_once_its_user_is_deleted(db: PgPool) {
         .expect("the TV is told nothing");
     assert_eq!(told, None);
 }
+
+#[database_test]
+async fn is_watching_now_while_the_tv_plays_on(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let mut on_tv = OnTv::new(&db).await;
+    let grace = support::create_user(&db, "grace").await;
+    let first = on_tv.media_files[0];
+    let context = on_tv.context.clone();
+    let seen_count = async || {
+        playback_sessions::list_watching_now(&context, &grace)
+            .await
+            .unwrap()
+            .len()
+    };
+
+    let once_connected = seen_count().await;
+    // It seeks while it's paused, then says so again
+    on_tv.report_position(first, 60.0, true).await;
+    on_tv.report_position(first, 60.0, true).await;
+    let while_paused = seen_count().await;
+    on_tv.report_position(first, 70.0, false).await;
+
+    assert_eq!(once_connected, 0);
+    assert_eq!(while_paused, 0);
+    assert_eq!(seen_count().await, 1);
+}
+
+#[database_test]
+async fn isnt_watching_now_when_the_tv_only_says_a_video_ended(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let mut on_tv = OnTv::new(&db).await;
+    let grace = support::create_user(&db, "grace").await;
+
+    on_tv.report_end(on_tv.media_files[0]).await;
+
+    let seen = playback_sessions::list_watching_now(&on_tv.context, &grace)
+        .await
+        .unwrap();
+    assert_eq!(seen, []);
+}
