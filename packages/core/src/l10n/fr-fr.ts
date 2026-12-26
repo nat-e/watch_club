@@ -161,6 +161,12 @@ export default {
     you: 'toi',
     youRecommendedItTo: 'Ta recommandation à <recipients>{{recipients}}</recipients>',
   },
+  downloads: {
+    chooseFile: 'Choisis un fichier',
+    download: 'Télécharger',
+    downloadEpisode: "Télécharger l'épisode {{number}}",
+    failed: "On n'a pas pu lancer le téléchargement. Réessaie dans un instant.",
+  },
   episodes: {
     notOutYet: 'Pas encore sorti',
     outOn: 'Sort le {{date}}',

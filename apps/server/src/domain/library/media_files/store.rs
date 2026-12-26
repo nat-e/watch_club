@@ -22,7 +22,7 @@ use uuid::Uuid;
 use super::{MediaFileId, disk::FileStamp};
 use crate::{
     AppContext,
-    db::{Pool, Transaction},
+    db::{self, Pool, Transaction},
     domain::{
         contents::{ContentId, MediaId, MediaType, matching::MatchedPart},
         library::tracks::{
@@ -1354,12 +1354,7 @@ pub async fn get_video(
     db: &Pool,
     media_file_id: MediaFileId,
 ) -> anyhow::Result<Option<SavedVideo>> {
-    let mut transaction = db.begin().await.context("failed to start a transaction")?;
-    sqlx::query!("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-        .with_operation("SET", "transaction")
-        .execute(&mut transaction)
-        .await
-        .context("failed to take a snapshot of the Media File's video")?;
+    let mut transaction = db::begin_snapshot(db).await?;
 
     let file = sqlx::query!(
         r#"

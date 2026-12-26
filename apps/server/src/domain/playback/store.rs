@@ -9,7 +9,7 @@ use sqlx_otel::QueryAnnotateExt;
 
 use super::versions::{HeldPart, Video};
 use crate::{
-    db::{AnnotatedExecutor, Pool, Transaction},
+    db::{AnnotatedExecutor, Transaction},
     domain::{
         accounts::preferences::Locale,
         contents::{ContentId, ExternalContentId, Image, MediaId},
@@ -38,19 +38,6 @@ struct HeldPartRow {
     number: i32,
     name: Option<String>,
     is_of_whole_media: bool,
-}
-
-/// Starts the transaction that several reads share, so that they all see the same database: an
-/// import could otherwise add a Media File between them, and the videos would disagree with the
-/// Episodes around.
-pub(super) async fn begin_snapshot(db: &Pool) -> anyhow::Result<Transaction> {
-    let mut transaction = db.begin().await.context("failed to start a transaction")?;
-    sqlx::query!("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-        .with_operation("SET", "transaction")
-        .execute(&mut transaction)
-        .await
-        .context("failed to take a snapshot of what the Player plays")?;
-    Ok(transaction)
 }
 
 /// Returns the Media with these IDs, with their Content, in the Locale and in watching order.

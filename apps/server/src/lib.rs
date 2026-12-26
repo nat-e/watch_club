@@ -52,15 +52,17 @@ pub struct AppContext {
     pub connected_tvs: domain::playback_sessions::ConnectedTvs,
     /// The Users who are watching something, which Home shows to the others
     pub watching_now: domain::playback_sessions::WatchingNow,
+    /// Cancelled when the server stops, which ends the downloads in progress
+    pub shutdown: CancellationToken,
 }
 
 impl AppContext {
     /// Builds the context from the host's settings, with the database and the connections to other
     /// services it shares, and the streams its caller opened.
     ///
-    /// The changes streams it hands out, the runs that make Thumbnails and find Markers, and the tasks
-    /// of `watching_now` end when `shutdown` is cancelled, so that the server stops rather than wait
-    /// for them.
+    /// The changes streams it hands out, the runs that make Thumbnails and find Markers, the tasks of
+    /// `watching_now` and the downloads end when `shutdown` is cancelled, so that the server stops
+    /// rather than wait for them.
     pub fn new(
         config: config::Config,
         db: db::Pool,
@@ -98,8 +100,12 @@ impl AppContext {
             ),
             http_client,
             connected_tvs: domain::playback_sessions::ConnectedTvs::default(),
-            watching_now: domain::playback_sessions::WatchingNow::new(changes.clone(), shutdown),
+            watching_now: domain::playback_sessions::WatchingNow::new(
+                changes.clone(),
+                shutdown.clone(),
+            ),
             changes,
+            shutdown,
         })
     }
 }

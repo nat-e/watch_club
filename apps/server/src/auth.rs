@@ -2,8 +2,9 @@
 //! the `session` cookie, which this module sets and clears; the mobile apps send it in an
 //! `Authorization: Bearer` header.
 //!
-//! Players send neither with the files of a stream, so their URLs carry a stream token instead:
-//! the session's ID and the Media File's, sealed with the Instance's encryption key. A TV isn't
+//! Players send neither with the files of a stream, nor does a phone's browser with a download, so
+//! their URLs carry a stream token instead: the session's ID and the Media File's, sealed with the
+//! Instance's encryption key. A TV isn't
 //! signed in either: it connects with a TV token, which seals the ticket the cast gave it.
 
 use std::{convert::Infallible, future};
@@ -126,7 +127,7 @@ where
 }
 
 /// Returns a stream token for the session and the Media File: their IDs, sealed with the
-/// encryption key, which every player, `AirPlay` and Chromecast can send in a URL.
+/// encryption key, which every player, `AirPlay`, Chromecast and browser can send in a URL.
 pub(crate) fn mint_stream_token(
     key: &EncryptionKey,
     session_id: SessionId,
@@ -138,8 +139,8 @@ pub(crate) fn mint_stream_token(
     URL_SAFE_NO_PAD.encode(key.seal(SealedAs::StreamToken, &ids))
 }
 
-/// A stream request, which carries its token in its query string rather than a cookie or a header:
-/// the signed-in User it was minted for, the Media File it asks for, and the token itself, which
+/// A request for a Media File's stream or its download, which carries its token in its query string
+/// rather than a cookie or a header: the signed-in User it was minted for, the Media File it asks for, and the token itself, which
 /// the playlists write into the URLs they answer with.
 ///
 /// A request without a token, or whose path names no Media File, fails with the API's 400, as any
@@ -159,8 +160,8 @@ where
     type Rejection = Response;
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Response> {
-        // Players show their own error, so a token a stream request can't be served with answers
-        // without a body
+        // Players and browsers show their own error, so a token a stream request can't be served
+        // with answers without a body
         let unauthorized = || StatusCode::UNAUTHORIZED.into_response();
 
         let query = Query::<StreamTokenQuery>::from_request_parts(parts, state)
@@ -194,7 +195,7 @@ struct StreamTokenQuery {
     token: String,
 }
 
-/// The Media File a stream request asks for, which every stream path names first.
+/// The Media File a stream request asks for, which its path names first.
 #[derive(Deserialize)]
 struct StreamMediaFile {
     media_file_id: MediaFileId,

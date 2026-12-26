@@ -69,4 +69,4 @@ When an error stops the video, the Player reloads it once from where it stopped,
 - Skipping intros and recaps on a TV
 - Reporting a problem in a TV's own app
 - Keeping the User's audio and subtitles for the next Episode, and counting down to it
-- Downloads and watch parties
+- Watch parties

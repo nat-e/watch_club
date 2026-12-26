@@ -1,8 +1,9 @@
 import {useVersionChoice, type VersionOption} from '@watchclub/core/playback/versions';
 import {useTranslation} from 'react-i18next';
-import {ActivityIndicator, Pressable, ScrollView, Text, View} from 'react-native';
+import {ActivityIndicator, Pressable, ScrollView, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {StatusScreen} from '@/components/layouts/status-screen';
+import {VideoFileSummary} from '@/components/library/video-file-summary';
 import {MainButton} from '@/components/main-button';
 
 /**
@@ -80,7 +81,6 @@ function VersionRadio({
   isSelected: boolean;
   onSelect: () => void;
 }) {
-  const {name, size, audioLanguages, fileName} = option;
   return (
     <Pressable
       accessibilityRole="radio"
@@ -97,14 +97,7 @@ function VersionRadio({
       >
         {isSelected && <View className="size-2.5 rounded-full bg-primary" />}
       </View>
-      <View className="flex-1">
-        <View className="flex-row items-baseline justify-between gap-2">
-          <Text className="text-base font-semibold text-foreground">{name}</Text>
-          <Text className="text-sm text-muted-foreground">{size}</Text>
-        </View>
-        {audioLanguages !== '' && <Text className="text-sm text-foreground">{audioLanguages}</Text>}
-        <Text className="text-xs text-muted-foreground">{fileName}</Text>
-      </View>
+      <VideoFileSummary details={option} />
     </Pressable>
   );
 }

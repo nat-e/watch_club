@@ -22,6 +22,12 @@ The Player streams a video in pieces of about 6 seconds. Without re-encoding a v
 
 WatchClub skips the rare video without an index.
 
+## Download
+
+Any User can download a Movie, a Sports Event or a TV Show Episode in the Library, from its page, on the web and on phones and tablets. They get the video as it is on the server, under its own name, without the Subtitle Files next to it. When the Library has several files of it, such as one in 4K and one in 1080p, or a UFC event's Prelims and Main Card, Download asks which one.
+
+A phone downloads in its browser, so the download goes on outside the app. An interrupted download can resume, until the User signs out.
+
 ## Changes
 
 WatchClub reads a video again when its size or modification time changes, and when the Instance Administrator imports all of a Source's files. It reads a new or changed Subtitle File without reading its video.
