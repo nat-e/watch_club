@@ -3,8 +3,16 @@
  * draw it and leave the rules here.
  */
 import {useQueryClient} from '@tanstack/react-query';
-import {apiUrl, type Marker, type NeighboringFile, type Playback} from '@watchclub/api';
-import {useCallback, useEffect, useState} from 'react';
+import {
+  apiUrl,
+  type LastPlaying,
+  type Marker,
+  type NeighboringFile,
+  type Playback,
+  type PlayingTracks,
+  type TrackChoice,
+} from '@watchclub/api';
+import {type RefObject, useCallback, useEffect, useImperativeHandle, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {episodesCode} from '../contents/episode-code';
 import {partNames} from '../library/part-names';
@@ -56,6 +64,12 @@ interface ReadyPlayback {
   handleMediaFileEnded: () => void;
 }
 
+/**
+ * Returns the tracks that the video plays, or null when its player can't tell, such as while it
+ * loads.
+ */
+export type TracksReader = () => PlayingTracks | null;
+
 /** The stream of a Media File the Player can play. */
 export interface ReadyStream {
   /**
@@ -71,6 +85,11 @@ export interface ReadyStream {
   startAt: number;
   /** The parts of its video that WatchClub found, by start, such as its Intro */
   markers: Marker[];
+  /** The tracks its player offers, with the names it gives them */
+  audioTracks: TrackChoice[];
+  textTracks: TrackChoice[];
+  /** Where `useStreamPlayback` puts what reads its tracks, for the next Media File to go on in them */
+  tracksReader: RefObject<TracksReader | null>;
   /** The Content it's from, whose Watch Progress it moves */
   contentId: string;
   /** The Player's own ID, which it saves the position with */
@@ -97,6 +116,9 @@ export interface PlaybackMove {
  *
  * With `startAt`, such as the second of a Problem Report, the Media File starts there, even at 0,
  * rather than where the User stopped.
+ *
+ * The Media Files the Player moves to go on in the languages of the tracks that played, until it
+ * closes. The server picks their tracks.
  */
 export function usePlayerPlayback(
   mediaFileId: string,
@@ -104,7 +126,9 @@ export function usePlayerPlayback(
   startAt?: number,
 ): PlayerPlayback {
   const {t} = useTranslation('core');
-  const played = usePlayMediaFile(mediaFileId);
+  const tracksReader = useRef<TracksReader>(null);
+  const lastPlaying = useRef<LastPlaying>(null);
+  const played = usePlayMediaFile(mediaFileId, lastPlaying);
   if (played.status === 'failed') {
     return {status: 'failed', message: playFailureMessage(played.error, t)};
   }
@@ -129,6 +153,12 @@ export function usePlayerPlayback(
       : {
           name,
           play: () => {
+            // Without them, as when the User moves on before the video loads, the last ones stay
+            const tracks = tracksReader.current?.() ?? null;
+            if (tracks !== null) {
+              // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+              lastPlaying.current = {media_file_id: mediaFileId, tracks};
+            }
             navigation.openMediaFile(neighborId);
           },
           missingEpisodeMessage: null,
@@ -143,6 +173,9 @@ export function usePlayerPlayback(
       url: apiUrl(playback.stream_url),
       startAt: startAt ?? playback.start_seconds,
       markers: playback.markers,
+      audioTracks: playback.audio_tracks,
+      textTracks: playback.text_tracks,
+      tracksReader,
       contentId: playback.content.id,
       screenId,
     },
@@ -173,6 +206,24 @@ export function neighboringFileName(
   return episodesCode(media) ?? playing.content.title;
 }
 
+/**
+ * Returns the tracks of the stream that play, from their names, or null while its player names none
+ * of its Audio Tracks. For a player that doesn't know their IDs.
+ */
+export function playingTracksByName(
+  {audioTracks, textTracks}: Pick<ReadyStream, 'audioTracks' | 'textTracks'>,
+  /** The names of the tracks that play, or null without */
+  {audio, subtitles}: {audio: string | null; subtitles: string | null},
+): PlayingTracks | null {
+  const audioTrack = audioTracks.find(track => track.name === audio);
+  if (audioTrack === undefined && audioTracks.length > 0) {
+    return null;
+  }
+  const textTrack = textTracks.find(track => track.name === subtitles);
+  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+  return {audio_track_id: audioTrack?.id ?? null, text_track_id: textTrack?.id ?? null};
+}
+
 /** The stream as it plays, from `useStreamPlayback`. */
 export interface StreamPlayback {
   /** The number of times an error made the Player reload the stream: 0, then 1 */
@@ -195,15 +246,14 @@ export interface StreamPlayback {
  * Returns what the Player does as a stream plays, until the calling component unmounts. It saves
  * the User's position, then reloads what shows their progress once they leave. When an error stops
  * the video, it reloads the stream once, then shows the error. The app tells it what its player
- * does, and reloads that player when `reloadCount` goes up.
+ * does, and reloads that player when `reloadCount` goes up. `readTracks` reads the tracks of that
+ * player.
  */
-export function useStreamPlayback({
-  mediaFileId,
-  startAt,
-  markers,
-  contentId,
-  screenId,
-}: ReadyStream): StreamPlayback {
+export function useStreamPlayback(
+  {mediaFileId, startAt, markers, tracksReader, contentId, screenId}: ReadyStream,
+  readTracks: TracksReader,
+): StreamPlayback {
+  useImperativeHandle(tracksReader, () => readTracks);
   const {t} = useTranslation('core');
   const queryClient = useQueryClient();
   // It holds the video's position, which changes too often to draw

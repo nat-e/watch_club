@@ -1,4 +1,4 @@
-import type {AudioTrack, SubtitleTrack} from 'expo-video';
+import type {AudioTrack, SubtitleTrack, VideoPlayer} from 'expo-video';
 
 /** The Audio Tracks of a video, as its player knows them. */
 interface AudioTracks {
@@ -14,6 +14,18 @@ export function playingAudioTrack({
 }: AudioTracks): AudioTrack | null {
   // Android says nothing of the Audio Track it started on: the stream's default
   return audioTrack ?? availableAudioTracks.find(track => track.isDefault) ?? null;
+}
+
+/** Returns the names of the tracks that play, as `trackLabel` gives them, or null without. */
+export function playingTrackNames(player: VideoPlayer): {
+  audio: string | null;
+  subtitles: string | null;
+} {
+  const audioTrack = playingAudioTrack(player);
+  return {
+    audio: audioTrack && trackLabel(audioTrack),
+    subtitles: player.subtitleTrack && trackLabel(player.subtitleTrack),
+  };
 }
 
 /** Returns the track's name in the stream, in the User's language, else the platform's name for it. */

@@ -3,6 +3,7 @@ import type {ProblemCategory} from '@watchclub/api';
 import {useAutomaticNext} from '@watchclub/core/playback/next-countdown';
 import {
   type PlaybackMove,
+  playingTracksByName,
   type ReadyStream,
   usePlayerPlayback,
   useStreamPlayback,
@@ -20,7 +21,7 @@ import {toast} from 'sonner-native';
 import {Host} from '@/components/host';
 import {StatusScreen} from '@/components/layouts/status-screen';
 import {PlayerControls, PlayerCover} from '@/components/playback/player-controls';
-import {playingAudioTrack, trackLabel} from '@/components/playback/tracks';
+import {playingTrackNames} from '@/components/playback/tracks';
 import {NATIVE_CAST_SENDER} from '@/components/playback-sessions/cast-sender';
 import {deviceDescription} from '@/components/problem-reports/device-description';
 import {openReportProblem} from '@/components/problem-reports/report-problem-route';
@@ -128,6 +129,12 @@ function Stream({
   onClose: () => void;
   onEnded: () => void;
 }) {
+  const player = useVideoPlayer(stream.url, video => {
+    // Says where the video is every second, which it only does when asked for an interval
+    video.timeUpdateEventInterval = 1;
+  });
+  // The load of this stream whose subtitles the Player picked, by its `reloadCount`
+  const pickedSubtitlesForReload = useRef<number | null>(null);
   const {
     reloadCount,
     startAt,
@@ -136,7 +143,12 @@ function Stream({
     handleTimeUpdate,
     savePosition,
     handleError,
-  } = useStreamPlayback(stream);
+  } = useStreamPlayback(stream, () => {
+    // Until then, it would say that they're off
+    const hasPickedSubtitles =
+      pickedSubtitlesForReload.current !== null || stream.textTracks.length === 0;
+    return hasPickedSubtitles ? playingTracksByName(stream, playingTrackNames(player)) : null;
+  });
   const {t} = useTranslation('core');
   // Here rather than in the prompt, so that Cancel survives a reload and a cast that fails
   const automaticNext = useAutomaticNext({
@@ -149,11 +161,6 @@ function Stream({
   const [hasEnded, setHasEnded] = useState(false);
   // The position the controls show, every second
   const [positionSeconds, setPositionSeconds] = useState(startAt);
-
-  const player = useVideoPlayer(stream.url, video => {
-    // Says where the video is every second, which it only does when asked for an interval
-    video.timeUpdateEventInterval = 1;
-  });
 
   // The second the Player moved the video to, until it's there: it can first say where it still is
   const movingTo = useRef<number | null>(null);
@@ -199,7 +206,6 @@ function Stream({
   // so the Player picks them itself, once per load of this stream (`Stream` remounts per stream, so
   // `reloadCount` identifies each load): what the User picks then stays, while a reload starts on
   // the default again
-  const pickedSubtitlesForReload = useRef<number | null>(null);
   useEventListener(player, 'availableSubtitleTracksChange', ({availableSubtitleTracks}) => {
     if (pickedSubtitlesForReload.current === reloadCount) {
       return;
@@ -359,13 +365,11 @@ function Stream({
 
 /** Returns the names of what plays, as the track sheet shows them. It always plays in Auto. */
 function shownChoices(player: VideoPlayer, t: TFunction<'core'>): ShownChoices {
-  const audioTrack = playingAudioTrack(player);
+  const {audio, subtitles} = playingTrackNames(player);
   const height = player.videoTrack?.size.height;
   return {
-    audio: audioTrack && trackLabel(audioTrack),
-    subtitles: player.subtitleTrack
-      ? trackLabel(player.subtitleTrack)
-      : t($ => $.core.player.subtitlesOff),
+    audio,
+    subtitles: subtitles ?? t($ => $.core.player.subtitlesOff),
     quality: height ? t($ => $.core.player.autoWithHeight, {height}) : t($ => $.core.player.auto),
   };
 }

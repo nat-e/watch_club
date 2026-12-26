@@ -22,8 +22,8 @@ use crate::{
         accounts::{sessions::SessionId, users::CurrentUser},
         library::media_files::MediaFileId,
         playback::{
-            Marker, MarkerKind, NeighboringFile, Playback, PlaybackContent, PlaybackMedia,
-            PlaybackPart, StartFrom, StreamTarget,
+            LastPlaying, Marker, MarkerKind, NeighboringFile, Playback, PlaybackContent,
+            PlaybackMedia, PlaybackPart, StartFrom, StreamTarget, TrackChoice,
         },
         playback_sessions::{
             self, ControlTvError, PlaybackSession, PlayerReportError, PlayerSnapshot,
@@ -97,6 +97,7 @@ async fn play(
         screen_id: played_on.screen_id,
         playback: PlaybackResponse::new(
             played_on.playback,
+            body.last_playing,
             &context.encryption_key,
             session.token.id(),
         ),
@@ -231,6 +232,9 @@ struct PlayBody {
     media_file_id: MediaFileId,
     /// `beginning` when the Player moves to it from another Media File, else `last_position`
     start_from: StartFrom,
+    /// What the Player played before, when it moves to this one: of the same Content, it goes on in
+    /// the same languages. Else, or without it, it starts with the User's preferred tracks
+    last_playing: Option<LastPlaying>,
 }
 
 /// How far the User is in a Media File, as the Player that plays it reports it.
@@ -291,6 +295,10 @@ struct PlaybackResponse {
     start_seconds: f64,
     /// The parts of its video that WatchClub found, by start, then by end: at most one of each kind
     markers: Vec<MarkerResponse>,
+    /// The Audio Tracks of its master playlist, with the same names, to tell the ID of the one playing
+    audio_tracks: Vec<TrackChoice>,
+    /// The Text Track Choices of its master playlist, with the same names
+    text_tracks: Vec<TrackChoice>,
     /// The one that Previous goes to
     #[schema(required = true)]
     previous: Option<NeighboringFile>,
@@ -320,11 +328,18 @@ impl From<Marker> for MarkerResponse {
 }
 
 impl PlaybackResponse {
-    fn new(playback: Playback, encryption_key: &EncryptionKey, session_id: SessionId) -> Self {
+    fn new(
+        playback: Playback,
+        last_playing: Option<LastPlaying>,
+        encryption_key: &EncryptionKey,
+        session_id: SessionId,
+    ) -> Self {
         let Playback {
             playing,
             start,
             markers,
+            audio_tracks,
+            text_tracks,
             previous,
             next,
         } = playback;
@@ -334,13 +349,15 @@ impl PlaybackResponse {
                 encryption_key,
                 session_id,
                 playing.media_file_id,
-                StreamTarget::Player,
+                StreamTarget::Player { last: last_playing },
             ),
             content: playing.content,
             media: playing.media,
             parts: playing.parts,
             start_seconds: start.as_secs_f64(),
             markers: markers.into_iter().map(MarkerResponse::from).collect(),
+            audio_tracks,
+            text_tracks,
             previous,
             next,
         }

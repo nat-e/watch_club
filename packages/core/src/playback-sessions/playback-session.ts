@@ -11,11 +11,12 @@ import {
 } from '@tanstack/react-query';
 import {
   getPlaybackSessionOptions,
+  type LastPlaying,
   type Playback,
   type PlaybackSession,
   playMutation,
 } from '@watchclub/api';
-import {useEffect, useRef, useState} from 'react';
+import {type RefObject, useEffect, useRef, useState} from 'react';
 
 /**
  * The query of the User's Playback Session, or null when they have none. The changes stream says
@@ -99,8 +100,13 @@ export type PlayedMediaFile =
  * Playing takes the Playback Session from the User's other Player. It's then a mutation, sent once
  * for each Media File, and never again by itself: a Player that lost the session would take it back when
  * the device wakes up.
+ *
+ * `lastPlaying` has what the Player played before it moved, whose languages the Media File goes on in.
  */
-export function usePlayMediaFile(mediaFileId: string): PlayedMediaFile {
+export function usePlayMediaFile(
+  mediaFileId: string,
+  lastPlaying: RefObject<LastPlaying | null>,
+): PlayedMediaFile {
   const [screenId] = useState(createScreenId);
   const {mutate, ...play} = useMutation(playMediaFileMutation);
 
@@ -118,10 +124,11 @@ export function usePlayMediaFile(mediaFileId: string): PlayedMediaFile {
         screen_id: screenId,
         media_file_id: mediaFileId,
         start_from: startState.current.hasMoved ? 'beginning' : 'last_position',
+        last_playing: lastPlaying.current,
         // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
       },
     });
-  }, [mutate, screenId, mediaFileId]);
+  }, [mutate, screenId, mediaFileId, lastPlaying]);
 
   // Until the effect runs, the mutation still has the answer about the last Media File
   const isAboutThisFile = play.variables?.body.media_file_id === mediaFileId;

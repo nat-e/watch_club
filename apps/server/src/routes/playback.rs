@@ -20,9 +20,10 @@ use crate::{
     domain::{
         accounts::{sessions::SessionId, users::CurrentUser},
         contents::MediaId,
-        library::media_files::MediaFileId,
+        library::{media_files::MediaFileId, tracks::TrackId},
         playback::{
-            self, GetPlaybackError, StreamError, StreamFile, StreamTarget, Streams, Version,
+            self, GetPlaybackError, LastPlaying, PlayingTracks, StreamError, StreamFile,
+            StreamTarget, Streams, Version,
         },
     },
     error::{self, ApiError, ErrorBody},
@@ -126,7 +127,23 @@ pub(super) fn stream_url(
     let url = format!("/api/media-files/{media_file_id}/stream/main.m3u8?token={token}");
     // `MasterPlaylistParams` reads them back
     match target {
-        StreamTarget::Player => url,
+        StreamTarget::Player { last: None } => url,
+        StreamTarget::Player { last: Some(last) } => {
+            let PlayingTracks {
+                audio_track_id,
+                text_track_id,
+            } = last.tracks;
+            let audio = audio_track_id
+                .map(|track_id| format!("&last_audio_track_id={track_id}"))
+                .unwrap_or_default();
+            let text = text_track_id
+                .map(|track_id| format!("&last_text_track_id={track_id}"))
+                .unwrap_or_default();
+            format!(
+                "{url}&last_media_file_id={}{audio}{text}",
+                last.media_file_id
+            )
+        }
         StreamTarget::Tv { quality_name: None } => format!("{url}&for_tv=true"),
         StreamTarget::Tv {
             quality_name: Some(quality_name),
@@ -151,8 +168,9 @@ fn thumbnail_sheet_urls(
 }
 
 /// Returns the User's master playlist of the Media File: the Qualities, Audio Tracks and Text
-/// Track Choices their player can play, named in their Locale, with their Preferred Audio Track
-/// and Preferred Text Track as the defaults.
+/// Track Choices their player can play, named in their Locale. The defaults are the tracks in the
+/// languages of the last Media File, when it's of the same Content, else their Preferred Audio Track
+/// and Preferred Text Track.
 #[utoipa::path(
     get,
     path = "/media-files/{media_file_id}/stream/main.m3u8",
@@ -177,7 +195,15 @@ async fn get_master_playlist(
             quality_name: params.quality.as_deref(),
         }
     } else {
-        StreamTarget::Player
+        StreamTarget::Player {
+            last: params.last_media_file_id.map(|media_file_id| LastPlaying {
+                media_file_id,
+                tracks: PlayingTracks {
+                    audio_track_id: params.last_audio_track_id,
+                    text_track_id: params.last_text_track_id,
+                },
+            }),
+        }
     };
     let playlist = playback::get_master_playlist(
         &db,
@@ -190,7 +216,7 @@ async fn get_master_playlist(
     Ok(StreamResponse(playlist))
 }
 
-/// The Qualities a master playlist lists: all of them by default.
+/// Where a master playlist plays: in a Player by default, which lists all the Qualities.
 #[derive(Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 struct MasterPlaylistParams {
@@ -200,6 +226,12 @@ struct MasterPlaylistParams {
     /// The one Quality to list on a TV, such as `720p`. When the Media File doesn't have it, the
     /// playlist lists them all
     quality: Option<String>,
+    /// The Media File that the Player played before this one, whose languages it goes on in
+    last_media_file_id: Option<MediaFileId>,
+    /// The Audio Track that the last Media File played, or none for a video without sound
+    last_audio_track_id: Option<TrackId>,
+    /// The Text Track that the last Media File showed, or none without subtitles
+    last_text_track_id: Option<TrackId>,
 }
 
 /// Returns a file of the Media File's stream that every viewer shares: a media playlist, the header

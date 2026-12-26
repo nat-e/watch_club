@@ -4,7 +4,7 @@
 //! Media File at a time: `get_playback` gives the Player where to start it, from the position that
 //! `record_position` saves as it plays, and the ones before and after it, as `versions` has the
 //! rules. `get_media_file_to_play` and `list_next_media_files` describe what a TV plays, whose
-//! tracks and Qualities `stream_choices` gives, and `get_next_media_file_id` says what it moves to.
+//! tracks and Qualities `stream_choices` gives, with the tracks that a file starts with, and `get_next_media_file_id` says what it moves to.
 //! `titles_by_media_file` names Media Files that don't play, such as those of Problem Reports.
 //!
 //! A player reads the file's streams: `get_master_playlist` gives the User the Qualities, Audio
@@ -125,13 +125,15 @@ pub struct StreamFile {
     pub content_type: &'static str,
 }
 
-/// Where a master playlist plays, which decides the Qualities it lists.
+/// Where a master playlist plays, which decides the Qualities it lists, and its default tracks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StreamTarget<'a> {
-    /// A Player, which plays the one its User picks among them all
-    Player,
+    /// A Player, which plays the one its User picks among them all. It starts in the languages of the
+    /// Media File it played before this one, if any
+    Player { last: Option<LastPlaying> },
     /// A TV, which can't be told to play one of several: its playlist lists the one with this name
-    /// alone. Without it, or when the Media File lacks it, it lists all those a TV is offered
+    /// alone. Without it, or when the Media File lacks it, it lists all those a TV is offered. The
+    /// server tells the TV which tracks to play
     Tv { quality_name: Option<&'a str> },
 }
 
@@ -298,8 +300,8 @@ pub async fn record_position(
 }
 
 /// Returns the User's master playlist of the Media File: the Qualities its target plays, its Audio
-/// Tracks and its Text Track Choices, named in their Locale, with their Preferred Audio Track and
-/// Preferred Text Track as the defaults.
+/// Tracks and its Text Track Choices, named in their Locale, with the ones it starts with as the
+/// defaults.
 ///
 /// Every URL it writes carries the stream token, which the player sends back with its next
 /// requests.
@@ -314,8 +316,13 @@ pub async fn get_master_playlist(
     let video = media_files::get_video(db, media_file_id)
         .await?
         .ok_or(StreamError::NotFound)?;
+    let last = match target {
+        StreamTarget::Player { last } => last,
+        StreamTarget::Tv { .. } => None,
+    };
+    let first_tracks = stream_choices::first_tracks(db, &video, preferences, last).await?;
     let qualities = match target {
-        StreamTarget::Player => qualities::qualities(&video),
+        StreamTarget::Player { .. } => qualities::qualities(&video),
         StreamTarget::Tv { quality_name } => {
             let picked_name = quality_name.and_then(QualityName::parse);
             let offered = qualities::qualities_for_tv(&video);
@@ -333,6 +340,7 @@ pub async fn get_master_playlist(
         &video,
         &qualities,
         preferences,
+        first_tracks,
         stream_token,
     )))
 }

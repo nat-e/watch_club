@@ -1,6 +1,11 @@
 import type {NeighboringFile, Playback, PlaybackMedia, PlaybackPart} from '@watchclub/api';
 import {describe, expect, it} from 'vitest';
-import {formatPosition, neighboringFileName, parsePosition} from '../../src/playback/player';
+import {
+  formatPosition,
+  neighboringFileName,
+  parsePosition,
+  playingTracksByName,
+} from '../../src/playback/player';
 
 /** Returns an Episode of season 6, whose number identifies it. */
 function episode(number: number): PlaybackMedia {
@@ -24,6 +29,8 @@ function playing(media: PlaybackMedia[]): Playback {
     parts: [],
     start_seconds: 0,
     markers: [],
+    audio_tracks: [],
+    text_tracks: [],
     previous: null,
     next: null,
     // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
@@ -77,6 +84,38 @@ describe('neighboringFileName', () => {
     expect(neighboringFileName(neighbor([movie]), playing([movie]), numberedPart)).toBe(
       'Corner Booth',
     );
+  });
+});
+
+describe('playingTracksByName', () => {
+  const stream = {
+    audioTracks: [
+      {id: 'audio-en', name: 'English'},
+      {id: 'audio-en-2', name: 'English 2'},
+    ],
+    textTracks: [{id: 'text-en', name: 'English'}],
+  };
+  const ids = (audio: string | null, text: string | null) => ({
+    // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+    audio_track_id: audio,
+    text_track_id: text,
+    // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+  });
+
+  it('finds the tracks of each kind', () => {
+    expect(playingTracksByName(stream, {audio: 'English 2', subtitles: 'English'})).toEqual(
+      ids('audio-en-2', 'text-en'),
+    );
+    expect(playingTracksByName(stream, {audio: 'English', subtitles: null})).toEqual(
+      ids('audio-en', null),
+    );
+  });
+
+  it("can't tell while the player names no Audio Track, unless the video has no sound", () => {
+    const names = {audio: null, subtitles: 'English'};
+
+    expect(playingTracksByName(stream, names)).toBeNull();
+    expect(playingTracksByName({...stream, audioTracks: []}, names)).toEqual(ids(null, 'text-en'));
   });
 });
 

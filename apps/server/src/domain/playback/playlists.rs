@@ -13,7 +13,7 @@ use super::{
     qualities::Quality,
     segments::Segments,
     stream_path::StreamId,
-    tracks::{self, PlayerTrack},
+    tracks::{self, PlayerTrack, PlayingTracks},
 };
 use crate::domain::{accounts::preferences::UserPreferences, library::media_files::SavedVideo};
 
@@ -28,16 +28,16 @@ const SUBTITLES_GROUP: &str = "subtitles";
 const SEGMENT_LINES_LENGTH: usize = 80;
 
 /// Returns the User's master playlist of the Media File: its Qualities, Audio Tracks and Text
-/// Track Choices, named in their Locale, with their Preferred Audio Track and Preferred Text Track
-/// as the defaults.
+/// Track Choices, named in their Locale, with the ones it starts with as the defaults.
 pub(super) fn master_playlist(
     video: &SavedVideo,
     qualities: &[Quality],
     preferences: &UserPreferences,
+    first_tracks: PlayingTracks,
     stream_token: &str,
 ) -> String {
     let mut playlist = String::from("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n");
-    let tracks = tracks::player_tracks(video, preferences);
+    let tracks = tracks::player_tracks(video, preferences, first_tracks);
 
     for track in &tracks.audio {
         let _ = writeln!(
@@ -159,13 +159,13 @@ fn track_attributes(track: &PlayerTrack) -> String {
     let language = track
         .language
         .as_deref()
-        .map(|language| format!(",LANGUAGE=\"{}\"", attribute_text(language)))
+        .map(|language| format!(",LANGUAGE=\"{}\"", language.replace(['"', '\r', '\n'], "")))
         .unwrap_or_default();
     let default = if track.is_default { "YES" } else { "NO" };
 
     format!(
         "NAME=\"{}\"{language},DEFAULT={default},AUTOSELECT={default}",
-        attribute_text(&track.name),
+        track.name,
     )
 }
 
@@ -173,9 +173,4 @@ fn track_attributes(track: &PlayerTrack) -> String {
 /// player must send back.
 fn url(path: &str, stream_token: &str) -> String {
     format!("{path}?token={stream_token}")
-}
-
-/// Returns the text without the quotes and line breaks that would break the attribute it goes in.
-fn attribute_text(text: &str) -> String {
-    text.replace(['"', '\r', '\n'], "")
 }

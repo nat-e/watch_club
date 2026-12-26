@@ -131,6 +131,7 @@ function Stream({
   onEnded: () => void;
 }) {
   const {i18n} = useTranslation();
+  const [adapter, setAdapter] = useState<HlsJsAdapter | null>(null);
   const {
     reloadCount,
     startAt,
@@ -139,7 +140,7 @@ function Stream({
     handleTimeUpdate,
     savePosition,
     handleError,
-  } = useStreamPlayback(stream);
+  } = useStreamPlayback(stream, () => playingStreams(adapter).tracks);
   // Here rather than in the prompt, so that Cancel survives a reload and a cast that fails
   const automaticNext = useAutomaticNext({
     next,
@@ -148,7 +149,6 @@ function Stream({
     savePosition,
   });
   const [isUsingSeekBar, setIsUsingSeekBar] = useState(false);
-  const [adapter, setAdapter] = useState<HlsJsAdapter | null>(null);
   const renditionUrlsById = useStreamQualities(adapter);
   const casting = useCasting(
     CHROME_CAST_SENDER,

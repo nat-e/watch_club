@@ -7048,7 +7048,7 @@
     },
     "/api/media-files/{media_file_id}/stream/main.m3u8": {
       "get": {
-        "summary": "Returns the User's master playlist of the Media File: the Qualities, Audio Tracks and Text\nTrack Choices their player can play, named in their Locale, with their Preferred Audio Track\nand Preferred Text Track as the defaults.",
+        "summary": "Returns the User's master playlist of the Media File: the Qualities, Audio Tracks and Text\nTrack Choices their player can play, named in their Locale. The defaults are the tracks in the\nlanguages of the last Media File, when it's of the same Content, else their Preferred Audio Track\nand Preferred Text Track.",
         "operationId": "get_master_playlist",
         "parameters": [
           {
@@ -7085,6 +7085,33 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "last_media_file_id",
+            "in": "query",
+            "description": "The Media File that the Player played before this one, whose languages it goes on in",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/MediaFileId"
+            }
+          },
+          {
+            "name": "last_audio_track_id",
+            "in": "query",
+            "description": "The Audio Track that the last Media File played, or none for a video without sound",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/TrackId"
+            }
+          },
+          {
+            "name": "last_text_track_id",
+            "in": "query",
+            "description": "The Text Track that the last Media File showed, or none without subtitles",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/TrackId"
             }
           }
         ],
@@ -16213,6 +16240,23 @@
           }
         }
       },
+      "LastPlaying": {
+        "type": "object",
+        "description": "The Media File that played before another one, with its tracks.",
+        "required": [
+          "media_file_id",
+          "tracks"
+        ],
+        "properties": {
+          "media_file_id": {
+            "$ref": "#/components/schemas/MediaFileId"
+          },
+          "tracks": {
+            "$ref": "#/components/schemas/PlayingTracks",
+            "description": "The ones it played last, which the User may have picked"
+          }
+        }
+      },
       "LibraryContent": {
         "allOf": [
           {
@@ -16809,6 +16853,17 @@
           "start_from"
         ],
         "properties": {
+          "last_playing": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LastPlaying",
+                "description": "What the Player played before, when it moves to this one: of the same Content, it goes on in\nthe same languages. Else, or without it, it starts with the User's preferred tracks"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "media_file_id": {
             "$ref": "#/components/schemas/MediaFileId"
           },
@@ -17400,10 +17455,19 @@
           "parts",
           "start_seconds",
           "markers",
+          "audio_tracks",
+          "text_tracks",
           "previous",
           "next"
         ],
         "properties": {
+          "audio_tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackChoice"
+            },
+            "description": "The Audio Tracks of its master playlist, with the same names, to tell the ID of the one playing"
+          },
           "content": {
             "$ref": "#/components/schemas/PlaybackContent"
           },
@@ -17461,6 +17525,13 @@
           "stream_url": {
             "type": "string",
             "description": "Its master playlist, with a token that works while the User's session lasts"
+          },
+          "text_tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackChoice"
+            },
+            "description": "The Text Track Choices of its master playlist, with the same names"
           }
         }
       },
