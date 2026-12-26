@@ -61,7 +61,7 @@ const ERROR_LINES: usize = 10;
 
 /// How the segments are made, which goes up whenever that changes, so that a server never serves
 /// the segments an older WatchClub left in the cache folder
-pub(super) const FORMAT_VERSION: u32 = 5;
+pub(super) const FORMAT_VERSION: u32 = 6;
 
 /// The margin that keeps a Keyframe on the right side of a cut, in seconds: less than a frame
 const CUT_MARGIN: f64 = 0.001;
@@ -587,12 +587,13 @@ async fn make_subtitle_segment(
     folder: &Path,
     progress: &watch::Sender<RunProgress>,
 ) -> anyhow::Result<()> {
+    let line_starts = plan.target.segments.line_starts(plan.segment);
     let stretch = subtitles::SubtitleStretch {
         file: &plan.target.file,
         stream_index: plan.target.stream_index,
         language,
-        start: plan.target.segments.start(plan.segment).unwrap_or_default(),
-        end: plan.target.segments.end(plan.segment),
+        start: line_starts.start,
+        end: line_starts.end,
         time_offset: STREAM_TIME_OFFSET,
     };
     let webvtt = subtitles::convert(&stretch, folder).await?;

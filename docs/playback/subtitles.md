@@ -36,4 +36,5 @@ Within 15 minutes, the next import reads a new or changed Subtitle File without 
 
 - Picture subtitles, such as PGS and VobSub
 - Subtitle styles: subtitles show as plain text
+- Showing the current line after every seek: subtitles load in 2-minute parts, so a line that began in the part before may not show
 - Downloading missing subtitles
