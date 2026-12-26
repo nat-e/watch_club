@@ -1,9 +1,10 @@
 import {useMutation} from '@tanstack/react-query';
+import {Link} from '@tanstack/react-router';
 import type {MediaFile} from '@watchclub/api';
 import type {LanguageLabel} from '@watchclub/core/l10n';
 // Through the module, as the panel below has the same name as the details it shows
 import * as mediaFiles from '@watchclub/core/library/media-files';
-import {FileSearchIcon, Trash2Icon, XIcon} from 'lucide-react';
+import {FileSearchIcon, PlayIcon, Trash2Icon, XIcon} from 'lucide-react';
 import {type ReactNode, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {MEDIA_TYPE_ICONS} from '@/components/contents/content-type-icons';
@@ -12,11 +13,11 @@ import {MatchMediaFileDialog} from '@/components/library/match-media-file-dialog
 import {MediaFilePoster} from '@/components/library/media-file-poster';
 import {useMediaTypeNames} from '@/components/sources/texts';
 import {Badge} from '@/components/ui/badge';
-import {Button} from '@/components/ui/button';
+import {Button, buttonVariants} from '@/components/ui/button';
 
 /**
  * The Media File selected beside the Media Browser's list, as in the Phoenix app: what it holds,
- * the buttons that match it by hand or remove it, then a video's tracks, and its file.
+ * the buttons that play it, match it by hand or remove it, then a video's tracks, and its file.
  */
 export function MediaFileDetails({
   mediaFile,
@@ -31,6 +32,7 @@ export function MediaFileDetails({
   const [isRemoving, setIsRemoving] = useState(false);
   const removeMediaFile = useMutation(mediaFiles.mediaFileRemovalMutation);
   const details = mediaFiles.mediaFileDetails(mediaFile, i18n.language);
+  const playLabel = mediaFiles.useMediaFilePlayLabel(mediaFile);
   const isVideo = mediaFile.media_type !== 'ebook';
   const MediaTypeIcon = MEDIA_TYPE_ICONS[mediaFile.media_type];
 
@@ -76,6 +78,12 @@ export function MediaFileDetails({
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
+          {playLabel !== null && (
+            <Link to="/watch/$id" params={{id: mediaFile.id}} className={buttonVariants()}>
+              <PlayIcon />
+              {playLabel}
+            </Link>
+          )}
           <Button
             variant="secondary"
             onClick={() => {

@@ -13,8 +13,19 @@ import {
   parseMediaBrowserQuery,
   sortBy,
   sortDirection,
+  useMediaFilePlayLabel,
 } from '../../src/library/media-files';
+import {useIsOnTv} from '../../src/playback-sessions/playback-session';
 import {createQueryClient} from '../../src/query-client';
+
+vi.mock('react-i18next', async () => {
+  const {createI18n} = await import('../../src/l10n');
+  return {useTranslation: () => createI18n('en-US')};
+});
+
+vi.mock('../../src/playback-sessions/playback-session', () => ({
+  useIsOnTv: vi.fn(() => false),
+}));
 
 client.setConfig({baseUrl: 'https://watchclub.example.com'});
 
@@ -283,6 +294,35 @@ describe('mediaFileDetails', () => {
     expect(details.audioLanguages.map(language => language.name)).toEqual(['Canadian French']);
     expect(details.subtitleLanguages.map(language => language.name)).toEqual(['English', 'German']);
     expect(details.subtitleTracks[0]).toMatchObject({isSdh: true, isForced: false});
+  });
+});
+
+describe('useMediaFilePlayLabel', () => {
+  const matched: MediaFile = {
+    ...mediaFile('The Paper Comet.mkv'),
+    content: {
+      id: 'content-1',
+      // biome-ignore-start lint/style/useNamingConvention: the API uses snake_case field names
+      content_type: 'movie',
+      external_id: '1',
+      title: 'The Paper Comet',
+      poster: null,
+      release_date: null,
+      // biome-ignore-end lint/style/useNamingConvention: the API uses snake_case field names
+    },
+  };
+
+  it('is Play for a matched video, on the TV while the User is on one', () => {
+    expect(useMediaFilePlayLabel(matched)).toBe('Play');
+
+    vi.mocked(useIsOnTv).mockReturnValueOnce(true);
+    expect(useMediaFilePlayLabel(matched)).toBe('Play on TV');
+  });
+
+  it("is null for an Unmatched video and an ebook, which the Player can't play", () => {
+    expect(useMediaFilePlayLabel({...matched, content: null})).toBeNull();
+    // biome-ignore lint/style/useNamingConvention: the API uses snake_case field names
+    expect(useMediaFilePlayLabel({...matched, media_type: 'ebook'})).toBeNull();
   });
 });
 
