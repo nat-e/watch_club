@@ -4288,6 +4288,83 @@
         ]
       }
     },
+    "/api/library/new": {
+      "get": {
+        "summary": "Returns the latest Contents to join the Library, the last added first, 12 at most in each list,\nwith their texts in the signed-in User's Locale.",
+        "operationId": "list_new_contents",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewContents"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
     "/api/me": {
       "get": {
         "summary": "Returns the signed-in User.",
@@ -16149,7 +16226,7 @@
             }
           }
         ],
-        "description": "A Content in the Library, as Browse's poster shows it, with its texts in one Locale."
+        "description": "A Content in the Library, as its poster shows it, with its texts in one Locale."
       },
       "LibraryPage": {
         "type": "object",
@@ -16910,6 +16987,35 @@
               "$ref": "#/components/schemas/PlaybackPart"
             },
             "description": "The Parts to name in its title, in watching order: none when it holds the whole of its Media"
+          }
+        }
+      },
+      "NewContents": {
+        "type": "object",
+        "description": "What's new in the Library, as Home shows it.",
+        "required": [
+          "movies_and_tv_shows",
+          "sports_events",
+          "books"
+        ],
+        "properties": {
+          "books": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryContent"
+            }
+          },
+          "movies_and_tv_shows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryContent"
+            }
+          },
+          "sports_events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryContent"
+            }
           }
         }
       },

@@ -382,12 +382,15 @@ model {
 
     // Playback
     marker_searches = table 'marker_searches' {
-      metadata { domain 'playback' doc 'The last search for the Markers of a Media File, current while its file stays the same' }
+      metadata { domain 'playback' doc 'The last search for the Markers of a Media File, current while its file stays the same, or for a day when it could not read it' }
       media_file_id = column 'media_file_id' { metadata { type 'uuid, primary key, foreign key' } }
       size_ = column 'size' { metadata { type 'bigint' doc 'of the file searched' } }
       modified_at = column 'modified_at' { metadata { type 'timestamptz' doc 'of the file searched' } }
       has_fingerprints = column 'has_fingerprints' {
         metadata { type 'boolean' doc 'whether the data folder has those of its audio' }
+      }
+      unreadable_at = column 'unreadable_at' {
+        metadata { type 'timestamptz' doc 'when it could not read the video, which is searched again a day later' }
       }
       compared_content_id = column 'compared_content_id' {
         metadata { type 'uuid' doc 'the TV Show it was last compared in' }

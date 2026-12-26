@@ -1,13 +1,10 @@
-import type {ContentType, LibraryContent} from '@watchclub/api';
-import {posterDetails} from '@watchclub/core/contents/content';
+import type {ContentType} from '@watchclub/api';
 import {type Library, useEmptyLibraryText} from '@watchclub/core/library/browse';
-import {useWatchBadge} from '@watchclub/core/watch-progress/watch-progress';
 import {FunnelXIcon, TriangleAlertIcon} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
 import {CONTENT_TYPE_ICONS} from '@/components/contents/content-type-icons';
-import {PosterCard} from '@/components/contents/poster-card';
+import {LibraryPoster} from '@/components/library/library-poster';
 import {LoadMore} from '@/components/load-more';
-import {PlayOrRequestButton} from '@/components/requests/play-or-request-button';
 import {Button} from '@/components/ui/button';
 import {Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle} from '@/components/ui/empty';
 import {Skeleton} from '@/components/ui/skeleton';
@@ -81,7 +78,7 @@ export function LibraryPosters({
       <ul className={GRID_CLASSES}>
         {library.contents.map(content => (
           <li key={content.id}>
-            <LibraryPoster content={content} />
+            <LibraryPoster content={content} width={POSTER_WIDTH} />
           </li>
         ))}
       </ul>
@@ -89,21 +86,6 @@ export function LibraryPosters({
         <LoadMore loadMore={library.loadMore} loadedPages={library.loadedPages} />
       )}
     </div>
-  );
-}
-
-/** A Content's poster in Browse, with its badge, its details and its Play or Request button. */
-function LibraryPoster({content}: {content: LibraryContent}) {
-  const {i18n} = useTranslation('core');
-  const watchBadge = useWatchBadge(content);
-  return (
-    <PosterCard
-      content={content}
-      width={POSTER_WIDTH}
-      details={posterDetails(content, i18n.language)}
-      watchBadge={watchBadge}
-      actionButton={<PlayOrRequestButton content={content} size="poster" />}
-    />
   );
 }
 

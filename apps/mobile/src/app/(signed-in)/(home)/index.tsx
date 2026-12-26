@@ -9,13 +9,14 @@ import {useTranslation} from 'react-i18next';
 import {ActivityIndicator, ScrollView, View} from 'react-native';
 import {ActivityFeedSection} from '@/components/activity-feed/activity-feed';
 import {ForYouSection} from '@/components/home/for-you';
+import {NewInLibrarySection} from '@/components/library/new-in-library';
 import {Message} from '@/components/message';
 import {WatchingNowSection} from '@/components/playback-sessions/watching-now';
 import {ContinueWatchingSections} from '@/components/watch-progress/continue-watching';
 
 /**
- * Home, where signed-in Users land: what's up next for them, then what was addressed to them, and
- * what the others are up to. Each loads and fails on its own.
+ * Home, where signed-in Users land: what's up next for them, then what was addressed to them,
+ * what's new in the Library, and what the others are up to. Each loads and fails on its own.
  */
 export default function Home() {
   const continueWatching = useContinueWatching();
@@ -31,6 +32,7 @@ export default function Home() {
     >
       <ContinueWatchingContent continueWatching={continueWatching} />
       <ForYouSection />
+      <NewInLibrarySection />
       <WatchingNowSection rows={watchingNow} />
       <ActivityFeedSection feed={feed} />
     </ScrollView>

@@ -13,7 +13,8 @@ pub(super) enum ReadError {
     /// The file doesn't open, as when a NAS is offline: the next run tries it again
     #[error("the file doesn't open")]
     NotOpened(#[source] io::Error),
-    /// The file opens but can't be read, with why: trying again gives the same until it changes
+    /// The file opens but can't be read, with why, such as a program that took too long: it's tried
+    /// again after a day
     #[error("{0}")]
     Unreadable(String),
     #[error(transparent)]

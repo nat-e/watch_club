@@ -79,6 +79,7 @@ mod routes {
     mod library {
         mod browse;
         mod filter_choices;
+        mod new_contents;
     }
     mod me {
         mod change_password;

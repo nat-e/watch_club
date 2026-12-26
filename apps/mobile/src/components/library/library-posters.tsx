@@ -1,5 +1,5 @@
 import {Button} from '@expo/ui';
-import type {ContentType, LibraryContent} from '@watchclub/api';
+import type {ContentType} from '@watchclub/api';
 import {
   type BrowseQuery,
   changeContentType,
@@ -11,23 +11,12 @@ import {
   useLibraryContentTypeNames,
   useNotWatchedLabel,
 } from '@watchclub/core/library/browse';
-import {useWatchBadge, type WatchBadge} from '@watchclub/core/watch-progress/watch-progress';
 import {useTranslation} from 'react-i18next';
-import {
-  ActivityIndicator,
-  FlatList,
-  Pressable,
-  Text,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import {ActivityIndicator, FlatList, useWindowDimensions, View} from 'react-native';
 import {Chip} from '@/components/chip';
 import {ChoiceChips} from '@/components/choice-chips';
-import {openContentScreen} from '@/components/contents/content-screen';
-import {Poster, PosterOverlay} from '@/components/contents/poster';
-import {WatchBadgeSymbol} from '@/components/contents/watch-badge-symbol';
+import {LibraryPoster} from '@/components/library/library-poster';
 import {Message} from '@/components/message';
-import {PlayOrRequestCircle} from '@/components/requests/play-or-request-button';
 import {useAnnouncement} from '@/components/text';
 
 /** The space around and between the posters, in points */
@@ -62,7 +51,7 @@ export function LibraryPosters({
       data={library.contents}
       numColumns={columns}
       keyExtractor={content => content.id}
-      renderItem={({item}) => <PosterTile content={item} width={posterWidth} />}
+      renderItem={({item}) => <LibraryPoster content={item} width={posterWidth} />}
       onEndReached={library.loadMore}
       // A screen ahead, so the next page is there before the User reaches the end
       onEndReachedThreshold={1}
@@ -143,54 +132,6 @@ function QuickFilters({
           onQueryChange({...query, recommended: !query.recommended});
         }}
       />
-    </View>
-  );
-}
-
-/**
- * A Content's poster, `width` points wide, with its title under it, which opens its screen. Its
- * Play or Request button sits on the poster, and its badge once the User started it, as on Browse's
- * cards on the web.
- */
-function PosterTile({content, width}: {content: LibraryContent; width: number}) {
-  const watchBadge = useWatchBadge(content);
-  return (
-    <View style={{width}} className="gap-1">
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={content.title}
-        accessibilityValue={watchBadge ? {text: watchBadge.label} : undefined}
-        onPress={() => {
-          openContentScreen(content);
-        }}
-        className="rounded-lg active:opacity-70 focus:bg-accent"
-      >
-        <Poster image={content.poster} width={width} />
-      </Pressable>
-      <PosterOverlay>
-        <PlayOrRequestCircle content={content} />
-      </PosterOverlay>
-      {watchBadge && <PosterWatchBadge badge={watchBadge} />}
-      <Text className="text-xs text-muted-foreground" numberOfLines={1}>
-        {content.title}
-      </Text>
-    </View>
-  );
-}
-
-/**
- * A check over the poster of a Content the User watched, or a half circle on one in progress. The
- * poster reads its label, and takes its taps.
- */
-function PosterWatchBadge({badge}: {badge: WatchBadge}) {
-  return (
-    <View
-      pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      className="absolute top-1.5 right-1.5 size-6 items-center justify-center rounded-full bg-black/80"
-    >
-      <WatchBadgeSymbol isWatched={badge.isWatched} size={14} />
     </View>
   );
 }

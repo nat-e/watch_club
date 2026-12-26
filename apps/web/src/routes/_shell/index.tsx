@@ -1,6 +1,7 @@
 import {createFileRoute} from '@tanstack/react-router';
 import {activityFeedQuery, useActivityFeed} from '@watchclub/core/activity-feed/activity-feed';
 import {forYouQuery} from '@watchclub/core/home/for-you';
+import {newInLibraryQuery} from '@watchclub/core/library/new-in-library';
 import {useWatchingNow, watchingNowQuery} from '@watchclub/core/playback-sessions/watching-now';
 import {
   continueWatchingQuery,
@@ -11,18 +12,21 @@ import {useTranslation} from 'react-i18next';
 import {ActivityFeedSection} from '@/components/activity-feed/activity-feed';
 import {ForYouSection} from '@/components/home/for-you';
 import {Page} from '@/components/layouts/page';
+import {NewInLibrarySection} from '@/components/library/new-in-library';
 import {WatchingNowSection} from '@/components/playback-sessions/watching-now';
 import {ContinueWatchingSections} from '@/components/watch-progress/continue-watching';
 
 /**
- * Home, where signed-in Users land: what's up next for them, then what was addressed to them, and
- * what the others are up to. Each fails on its own.
+ * Home, where signed-in Users land: what's up next for them, then what was addressed to them,
+ * what's new in the Library, and what the others are up to. Each fails on its own.
  */
 export const Route = createFileRoute('/_shell/')({
   loader: async ({context}) => {
     const {queryClient} = context;
-    // Home opens without waiting for For You, which shows below the rest once it loads
+    // Home opens without waiting for For You and what's new in the Library, which show below the rest
+    // once they load
     void queryClient.prefetchQuery(forYouQuery);
+    void queryClient.prefetchQuery(newInLibraryQuery);
     // The last two decide whether Home has a second column, which would otherwise shrink the first
     // one after it shows
     await Promise.all([
@@ -55,6 +59,7 @@ function Home() {
             <div className="flex min-w-0 flex-col gap-6">
               {upNext}
               <ForYouSection />
+              <NewInLibrarySection />
             </div>
             {hasOthers && (
               <div className="flex min-w-0 flex-col gap-6">

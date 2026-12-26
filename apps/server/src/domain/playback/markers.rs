@@ -7,8 +7,10 @@
 //!
 //! The database keeps what was searched, for which version of each file. A new video, a changed file
 //! and a match to another season are then the same case: a search that isn't there, or that wasn't
-//! compared with its season. The data folder keeps the audio's fingerprints, so that a new Episode is
-//! compared with its season without reading the other files again.
+//! compared with its season. A search that couldn't read its video only counts for a day, then the
+//! video is read again: until that works, what was found stays. The data folder keeps the audio's
+//! fingerprints, so that a new Episode is compared with its season without reading the other files
+//! again.
 
 mod audio;
 mod chapters;
@@ -116,12 +118,17 @@ struct VideoGroup {
 }
 
 /// What a video says of its Markers.
+struct VideoFindings {
+    chapter_markers: Vec<Marker>,
+    /// None for a Movie, and for an Episode without audio, or whose audio can't be read
+    fingerprints: Option<Fingerprints>,
+    /// Whether its chapters or its audio can't be read
+    is_unreadable: bool,
+}
+
+/// How the reading of a video went.
 enum VideoReading {
-    Read {
-        chapter_markers: Vec<Marker>,
-        /// None for a Movie, and for an Episode without audio, or whose audio can't be read
-        fingerprints: Option<Fingerprints>,
-    },
+    Read(VideoFindings),
     /// The file doesn't open: the next run tries it again
     NotOpened(io::Error),
 }
@@ -147,8 +154,9 @@ impl MarkerSearch {
         }
     }
 
-    /// Finds the Markers of the videos not searched yet, or that changed since, and compares again
-    /// the seasons they're in. It starts with the Movie or the season that was last added to.
+    /// Finds the Markers of the videos not searched yet, that changed since, or that couldn't be read
+    /// over a day ago, and compares again the seasons they're in. It starts with the Movie or the
+    /// season that was last added to.
     ///
     /// It stops starting videos after 25 minutes, and leaves the rest to the next run. Two runs
     /// can't share a data folder at once.
@@ -200,7 +208,8 @@ impl MarkerSearch {
     }
 
     /// Reads the video, and saves its search with the Markers of its chapters. A file that doesn't open
-    /// is left for the next run. Breaks when the server stops, without saving anything.
+    /// is left for the next run, and one that still can't be read keeps its last search for another
+    /// day. Breaks when the server stops, without saving anything.
     #[tracing::instrument(
         name = "playback.markers.search",
         skip_all,
@@ -220,31 +229,30 @@ impl MarkerSearch {
         let Some(reading) = reading.await else {
             return Ok(ControlFlow::Break(()));
         };
-        let (chapter_markers, fingerprints) = match reading? {
-            VideoReading::Read {
-                chapter_markers,
-                fingerprints,
-            } => (chapter_markers, fingerprints),
+        let findings = match reading? {
+            VideoReading::Read(findings) => findings,
             VideoReading::NotOpened(error) => {
                 run.not_opened.push(error);
                 return Ok(ControlFlow::Continue(()));
             }
         };
 
+        // An earlier search of the same file may have found more than this partial reading
+        if findings.is_unreadable && store::postpone_retry(db, &video.version).await? {
+            return Ok(ControlFlow::Continue(()));
+        }
+
         // Before the search is saved, so that a current one never comes with an older file's
         let id = video.version.media_file_id;
-        if let Some(fingerprints) = &fingerprints {
+        if let Some(fingerprints) = &findings.fingerprints {
             self.fingerprints.write(id, fingerprints).await?;
         }
-        let is_saved =
-            store::save_search(db, &video.version, fingerprints.is_some(), &chapter_markers)
-                .await?;
-        if is_saved {
-            if fingerprints.is_none() {
+        if store::save_search(db, &video.version, &findings).await? {
+            if findings.fingerprints.is_none() {
                 self.fingerprints.delete(id).await?;
             }
             run.searched_count += 1;
-            run.count_found(MarkerSource::Chapter, &chapter_markers);
+            run.count_found(MarkerSource::Chapter, &findings.chapter_markers);
         }
         Ok(ControlFlow::Continue(()))
     }
@@ -457,35 +465,40 @@ fn group_videos(videos: Vec<LibraryVideo>) -> Vec<VideoGroup> {
 /// one that can't be read is logged and left out. It only fails when the programs that read the file
 /// don't run.
 async fn read_video(video: &SavedVideo, is_episode: bool) -> anyhow::Result<VideoReading> {
+    let mut is_unreadable = false;
     let chapter_markers = match chapters::read_markers(video).await {
         Ok(chapter_markers) => chapter_markers,
         Err(ReadError::Unreadable(reason)) => {
             log_unreadable(&video.version, &reason);
+            is_unreadable = true;
             Vec::new()
         }
         Err(ReadError::NotOpened(error)) => return Ok(VideoReading::NotOpened(error)),
         Err(ReadError::Internal(error)) => return Err(error),
     };
     if !is_episode {
-        return Ok(VideoReading::Read {
+        return Ok(VideoReading::Read(VideoFindings {
             chapter_markers,
             fingerprints: None,
-        });
+            is_unreadable,
+        }));
     }
 
     let fingerprints = match Fingerprints::read(video).await {
         Ok(fingerprints) => fingerprints,
         Err(ReadError::Unreadable(reason)) => {
             log_unreadable(&video.version, &reason);
+            is_unreadable = true;
             None
         }
         Err(ReadError::NotOpened(error)) => return Ok(VideoReading::NotOpened(error)),
         Err(ReadError::Internal(error)) => return Err(error),
     };
-    Ok(VideoReading::Read {
+    Ok(VideoReading::Read(VideoFindings {
         chapter_markers,
         fingerprints,
-    })
+        is_unreadable,
+    }))
 }
 
 fn log_unreadable(version: &VideoVersion, reason: &str) {
@@ -494,7 +507,7 @@ fn log_unreadable(version: &VideoVersion, reason: &str) {
         Level::WARN,
         media_file.id = %version.media_file_id,
         exception.message = %reason,
-        "couldn't read a video to find its Markers, which waits until its file changes",
+        "couldn't read a video to find its Markers, which waits a day",
     );
 }
 

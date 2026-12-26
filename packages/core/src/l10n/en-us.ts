@@ -205,6 +205,9 @@ export default {
   home: {
     activity: 'Activity',
     continueWatching: 'Continue watching',
+    emptyLibrary: 'Nothing on {{name}} yet',
+    emptyLibraryDescription:
+      "Request the movies, TV shows, sports events and books you'd like. We'll look for them and add them here for everyone.",
     finishedEpisodes_one: '{{title}} ({{count}} episode)',
     finishedEpisodes_other: '{{title}} ({{count}} episodes)',
     forYou: 'For you',
@@ -215,6 +218,9 @@ export default {
     hideContent: 'Hide {{title}}',
     moreContents_one: '{{count}} more',
     moreContents_other: '{{count}} more',
+    newBooks: 'New books',
+    newInLibrary: 'New on {{name}}',
+    newSportsEvents: 'New sports events',
     notStarted: 'Not started',
     requestReady_book: 'Your book is ready',
     requestReady_movie: 'Your movie is ready',
