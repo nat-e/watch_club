@@ -84,7 +84,7 @@ async fn connect_player(
 /// Returns whether the browser says that a page of another origin sent the request, such as of a
 /// sibling subdomain, whose requests carry the session cookie too.
 ///
-/// Chrome doesn't send the header for WebSockets. What protects the socket there is the
+/// Chrome doesn't send the header as it opens a WebSocket. What protects the socket there is the
 /// `SameSite=Strict` cookie, which other sites' requests don't carry, and the Player's random
 /// `screen_id`, without which the socket only gets a `stop`.
 fn is_from_another_origin(headers: &HeaderMap) -> bool {
