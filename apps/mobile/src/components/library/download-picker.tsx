@@ -61,11 +61,14 @@ function DownloadLink({option, onPress}: {option: DownloadOption; onPress: () =>
       onPress={onPress}
       className="flex-row items-center gap-3 rounded-control border border-border px-4 py-3 active:bg-pressed focus:border-ring"
     >
-      <SymbolView
-        name={{ios: 'arrow.down.circle', android: 'download'}}
-        tintColor={String(mutedForeground)}
-        size={20}
-      />
+      {/* An iPhone's screen reader would start each file with the symbol's name */}
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <SymbolView
+          name={{ios: 'arrow.down.circle', android: 'download'}}
+          tintColor={String(mutedForeground)}
+          size={20}
+        />
+      </View>
       <VideoFileSummary details={option} partNames={option.partNames} />
     </Pressable>
   );
