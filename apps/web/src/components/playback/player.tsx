@@ -12,12 +12,8 @@ import {
   usePlayerPlayback,
   useStreamPlayback,
 } from '@watchclub/core/playback/player';
-import {duplicateQualityIndices, playlistName} from '@watchclub/core/playback/qualities';
-import {
-  type CastingPlayer,
-  type PlayingStreams,
-  useCasting,
-} from '@watchclub/core/playback-sessions/casting';
+import {duplicateQualityIndices} from '@watchclub/core/playback/qualities';
+import {useCasting} from '@watchclub/core/playback-sessions/casting';
 import {
   NOTHING_SHOWN,
   type ReportedPlayback,
@@ -29,6 +25,8 @@ import * as icons from 'lucide-react';
 import {type ReactNode, useEffect, useId, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
+import {controlledPlayer} from '@/components/playback/controlled-player';
+import {followEngine} from '@/components/playback/hls-engine';
 import {PLAYER_ICON_BUTTON_CLASS, PlayerTopBarActions} from '@/components/playback/menus';
 import {PlayerPrompts} from '@/components/playback/player-prompts';
 import {SeekBar} from '@/components/playback/seek-bar';
@@ -164,11 +162,15 @@ function Stream({
   const [isUsingSeekBar, setIsUsingSeekBar] = useState(false);
   const [adapter, setAdapter] = useState<HlsJsAdapter | null>(null);
   const renditionUrlsById = useStreamQualities(adapter);
-  const player = castingPlayer(adapter, position);
+  const player = controlledPlayer(adapter, {
+    mediaFileId: stream.mediaFileId,
+    lastPosition: position,
+    openMediaFile: onOpenMediaFile,
+  });
   const casting = useCasting(CHROME_CAST_SENDER, stream, player, message => {
     toast.error(message);
   });
-  useRemoteControl(connection, adapter, player, stream.mediaFileId, onOpenMediaFile);
+  useRemoteControl(connection, adapter, player);
   useEffect(() => {
     if (errorMessage !== null) {
       connection.close();
@@ -339,49 +341,6 @@ function Stream({
   );
 }
 
-/** Returns the video for casting to control it, and to read what it shows, from what hls.js plays. */
-function castingPlayer(adapter: HlsJsAdapter | null, position: () => number): CastingPlayer {
-  return {
-    snapshot: () => ({
-      positionSeconds: position(),
-      isPaused: adapter?.paused ?? true,
-      ...playingStreams(adapter),
-    }),
-    pause: () => {
-      adapter?.pause();
-    },
-    play: () => {
-      // The browser can refuse, and the video then stays paused
-      adapter?.play().catch(() => undefined);
-    },
-  };
-}
-
-/**
- * Returns the tracks and the Quality that hls.js plays. It can't tell without hls.js, nor before the
- * video's metadata, as hls.js only picks the tracks once it has the playlists.
- */
-function playingStreams(adapter: HlsJsAdapter | null): PlayingStreams {
-  const engine = adapter?.engine ?? null;
-  if (adapter === null || engine === null || adapter.readyState < HTMLMediaElement.HAVE_METADATA) {
-    return {tracks: null, quality: null};
-  }
-
-  // hls.js stays on the last subtitles once Video.js hides them, and for an instant as others show
-  const shownTrack = Array.from(adapter.textTracks ?? []).find(track => track.mode === 'showing');
-  const subtitles = engine.subtitleTracks.find(track => track.name === shownTrack?.label);
-  return {
-    tracks: {
-      // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
-      audio_track_id: playlistName(engine.audioTracks[engine.audioTrack]?.url),
-      text_track_id: playlistName(subtitles?.url),
-      // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
-    },
-    // No level for Auto, where hls.js gives -1
-    quality: playlistName(engine.levels[engine.manualLevel]?.url[0]),
-  };
-}
-
 /**
  * Deduplicates same-height re-encoded hls.js levels when the Original is playable in this
  * browser, and tracks each remaining rendition ID's media playlist URL so the Quality menu can
@@ -398,78 +357,44 @@ function useStreamQualities(adapter: HlsJsAdapter | null): ReadonlyMap<string, s
       return;
     }
 
-    let attachedEngine: Hls | null = null;
-
-    const recordUrls = (engine: Hls) => {
-      // @videojs/hlsjs-video identifies each videoRendition by its stringified hls.js level index.
-      const nextUrls = new Map<string, string>();
-      for (const [index, level] of engine.levels.entries()) {
-        const url = level.url[0];
-        if (url !== undefined) {
-          nextUrls.set(String(index), url);
+    return followEngine(adapter, engine => {
+      const recordUrls = () => {
+        // @videojs/hlsjs-video identifies each videoRendition by its stringified hls.js level index.
+        const nextUrls = new Map<string, string>();
+        for (const [index, level] of engine.levels.entries()) {
+          const url = level.url[0];
+          if (url !== undefined) {
+            nextUrls.set(String(index), url);
+          }
         }
-      }
-      setRenditionUrlsById(nextUrls);
-    };
+        setRenditionUrlsById(nextUrls);
+      };
 
-    const handleManifestParsed = () => {
-      if (attachedEngine === null) {
-        return;
-      }
+      const handleManifestParsed = () => {
+        const duplicateIndices = duplicateQualityIndices(
+          engine.levels.map(level => ({
+            url: level.url[0],
+            height: level.height,
+            hasKnownCodec: level.videoCodec !== undefined && level.videoCodec !== '',
+          })),
+        );
+        for (const index of duplicateIndices) {
+          engine.removeLevel(index);
+        }
+        recordUrls();
+      };
 
-      const duplicateIndices = duplicateQualityIndices(
-        attachedEngine.levels.map(level => ({
-          url: level.url[0],
-          height: level.height,
-          hasKnownCodec: level.videoCodec !== undefined && level.videoCodec !== '',
-        })),
-      );
-      for (const index of duplicateIndices) {
-        attachedEngine.removeLevel(index);
-      }
-      recordUrls(attachedEngine);
-    };
-
-    const handleLevelsUpdated = () => {
-      if (attachedEngine !== null) {
-        recordUrls(attachedEngine);
-      }
-    };
-
-    const detachEngine = () => {
-      if (attachedEngine === null) {
-        return;
-      }
-      attachedEngine.off(Hls.Events.MANIFEST_PARSED, handleManifestParsed);
-      attachedEngine.off(Hls.Events.LEVELS_UPDATED, handleLevelsUpdated);
-      attachedEngine = null;
-    };
-
-    const attachEngine = () => {
-      const engine = adapter.engine;
-      if (engine === attachedEngine) {
-        return;
-      }
-      detachEngine();
-      if (engine === null) {
-        return;
-      }
-
-      attachedEngine = engine;
       engine.on(Hls.Events.MANIFEST_PARSED, handleManifestParsed);
-      engine.on(Hls.Events.LEVELS_UPDATED, handleLevelsUpdated);
+      engine.on(Hls.Events.LEVELS_UPDATED, recordUrls);
       if (engine.levels.length > 0) {
         handleManifestParsed();
       }
-    };
 
-    attachEngine();
-    adapter.addEventListener('loadstart', attachEngine);
-
-    return () => {
-      adapter.removeEventListener('loadstart', attachEngine);
-      detachEngine();
-    };
+      return () => {
+        engine.off(Hls.Events.MANIFEST_PARSED, handleManifestParsed);
+        engine.off(Hls.Events.LEVELS_UPDATED, recordUrls);
+      };
+    });
   }, [adapter]);
 
   return renditionUrlsById;

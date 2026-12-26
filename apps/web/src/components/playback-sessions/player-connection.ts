@@ -6,30 +6,19 @@ import {useQueryClient} from '@tanstack/react-query';
 import type {HlsJsAdapter} from '@videojs/react/media/hlsjs-video';
 import type {PlayerMessage, PlayerReport, RemoteCommand} from '@watchclub/api';
 import type {PlayerPlayback} from '@watchclub/core/playback/player';
-import {playlistName} from '@watchclub/core/playback/qualities';
-import type {CastingPlayer} from '@watchclub/core/playback-sessions/casting';
 import {forgetClosedPlayer} from '@watchclub/core/playback-sessions/playback-session';
 import Hls from 'hls.js';
 import type {TFunction} from 'i18next';
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
+import type {ControlledPlayer} from '@/components/playback/controlled-player';
+import {followEngine} from '@/components/playback/hls-engine';
 import {parseBrowserName} from '@/lib/browser-name';
 import {connectScreen, type ScreenConnection} from '@/lib/screen-connection';
 
-/** The Player as the Remote controls it. */
-export interface ControlledPlayer extends CastingPlayer {
-  mediaFileId: string;
-  seek: (positionSeconds: number) => void;
-  pickAudio: (trackId: string) => void;
-  /** Null turns them off */
-  pickSubtitles: (trackId: string | null) => void;
-  /** Moves the Player to another Media File, such as one of Up next */
-  openMediaFile: (mediaFileId: string) => void;
-}
-
 /** The connection of a Player, which stays the same from one Media File to the next. */
 export interface PlayerConnection {
-  /** Has the commands go to this player, and `report` read it, in place of the last one */
+  /** Sends the commands to this player, and has `report` read it, in place of the last one */
   control: (player: ControlledPlayer) => void;
   /**
    * Tells the server what the Player shows now. The first time, it connects. It does nothing while
@@ -73,17 +62,18 @@ export function createPlayerConnection(screenId: string, screenName: string): Pl
       return;
     }
     // While it connects, it drops the report, and `onConnected` reads a new one
-    connection ??= connectScreen<Exclude<PlayerMessage, {kind: 'ping'}>, PlayerReport>(
+    connection ??= connectScreen<PlayerMessage, PlayerReport>(
       window.location.origin,
       `/api/player?screen_id=${screenId}`,
       {
         onConnected: report,
-        onInstruction: instruction => {
-          if (instruction.kind === 'stop') {
-            isStopped = true;
-          } else if (player !== null) {
-            followCommand(player, instruction.command);
+        onInstruction: ({command}) => {
+          if (player !== null) {
+            followCommand(player, command);
           }
+        },
+        onStopped: () => {
+          isStopped = true;
         },
       },
     );
@@ -164,99 +154,51 @@ function thisBrowserName(t: TFunction<'core'>): string {
 }
 
 /**
- * Has the Remote control the video of a Media File, and show it each time it plays, pauses, seeks or
- * changes tracks. In between, the Remote moves its position on by itself.
+ * Has the Remote control the Player, and show it each time its video plays, pauses, seeks or changes
+ * tracks. In between, the Remote moves its position on by itself.
  */
 export function useRemoteControl(
   connection: PlayerConnection,
   adapter: HlsJsAdapter | null,
-  player: CastingPlayer,
-  mediaFileId: string,
-  openMediaFile: (mediaFileId: string) => void,
+  player: ControlledPlayer,
 ): void {
-  // The video that moved to where it starts. Until then, it says it's at 0
-  const startedAdapter = useRef<HlsJsAdapter>(null);
-
   // At each render, as the player reads what the last one drew
   useEffect(() => {
-    connection.control({
-      ...player,
-      snapshot: () => {
-        const shown = player.snapshot();
-        return adapter !== null && adapter === startedAdapter.current
-          ? {...shown, positionSeconds: adapter.currentTime}
-          : shown;
-      },
-      mediaFileId,
-      seek: positionSeconds => {
-        if (adapter !== null) {
-          adapter.currentTime = positionSeconds;
-        }
-      },
-      pickAudio: trackId => {
-        pickAudio(adapter, trackId);
-      },
-      pickSubtitles: trackId => {
-        pickSubtitles(adapter, trackId);
-      },
-      openMediaFile,
-    });
+    connection.control(player);
   });
 
-  useEffect(() => {
-    if (adapter === null) {
-      return;
-    }
+  useEffect(
+    () => (adapter === null ? undefined : onPlayerChange(adapter, connection.report)),
+    [connection, adapter],
+  );
+}
 
-    const {report} = connection;
-    const reportStarted = () => {
-      startedAdapter.current = adapter;
-      report();
-    };
-    // Only then does the browser play the video by itself, or refuse to: until it does, the video says
-    // it's paused
-    const reportLoaded = () => {
-      // hls.js didn't exist yet as this effect ran
-      adapter.engine?.on(Hls.Events.AUDIO_TRACK_SWITCHING, report);
-      report();
-    };
-    adapter.addEventListener('canplaythrough', reportLoaded, {once: true});
-    adapter.addEventListener('playing', reportStarted);
-    adapter.addEventListener('seeked', reportStarted);
-    adapter.addEventListener('pause', report);
-    const {textTracks} = adapter;
-    textTracks?.addEventListener('change', report);
-
+/**
+ * Calls `onChange` once the video can play, then each time it plays, pauses, seeks or changes tracks.
+ * Returns the function that ends it.
+ */
+export function onPlayerChange(adapter: HlsJsAdapter, onChange: () => void): () => void {
+  // By `canplaythrough`, the browser played the video by itself, or refused to: until then, the video
+  // says it's paused
+  adapter.addEventListener('canplaythrough', onChange, {once: true});
+  adapter.addEventListener('playing', onChange);
+  adapter.addEventListener('seeked', onChange);
+  adapter.addEventListener('pause', onChange);
+  const {textTracks} = adapter;
+  textTracks?.addEventListener('change', onChange);
+  const unfollowEngine = followEngine(adapter, engine => {
+    engine.on(Hls.Events.AUDIO_TRACK_SWITCHING, onChange);
     return () => {
-      adapter.engine?.off(Hls.Events.AUDIO_TRACK_SWITCHING, report);
-      adapter.removeEventListener('canplaythrough', reportLoaded);
-      adapter.removeEventListener('playing', reportStarted);
-      adapter.removeEventListener('seeked', reportStarted);
-      adapter.removeEventListener('pause', report);
-      textTracks?.removeEventListener('change', report);
+      engine.off(Hls.Events.AUDIO_TRACK_SWITCHING, onChange);
     };
-  }, [connection, adapter]);
-}
+  });
 
-/** Plays the Audio Track with this ID, if the video has it. */
-function pickAudio(adapter: HlsJsAdapter | null, trackId: string): void {
-  const engine = adapter?.engine ?? null;
-  const index = engine?.audioTracks.findIndex(({url}) => playlistName(url) === trackId) ?? -1;
-  if (engine !== null && index !== -1) {
-    engine.audioTrack = index;
-  }
-}
-
-/** Shows the Text Track with this ID, if the video has it, or none. */
-function pickSubtitles(adapter: HlsJsAdapter | null, trackId: string | null): void {
-  const picked = adapter?.engine?.subtitleTracks.find(({url}) => playlistName(url) === trackId);
-  if (trackId !== null && picked === undefined) {
-    return;
-  }
-  // Each has a name of its own. Video.js then has hls.js load the one that shows
-  for (const textTrack of adapter?.textTracks ?? []) {
-    if (textTrack.kind === 'subtitles' || textTrack.kind === 'captions') {
-      textTrack.mode = textTrack.label === picked?.name ? 'showing' : 'disabled';
-    }
-  }
+  return () => {
+    adapter.removeEventListener('canplaythrough', onChange);
+    adapter.removeEventListener('playing', onChange);
+    adapter.removeEventListener('seeked', onChange);
+    adapter.removeEventListener('pause', onChange);
+    textTracks?.removeEventListener('change', onChange);
+    unfollowEngine();
+  };
 }

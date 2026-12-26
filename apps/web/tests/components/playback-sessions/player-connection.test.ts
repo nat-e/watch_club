@@ -1,9 +1,12 @@
+import type {HlsJsAdapter} from '@videojs/react/media/hlsjs-video';
 import type {PlayerMessage, PlayerReport} from '@watchclub/api';
 import type {PlayerSnapshot} from '@watchclub/core/playback-sessions/casting';
+import Hls from 'hls.js';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import type {ControlledPlayer} from '@/components/playback/controlled-player';
 import {
-  type ControlledPlayer,
   createPlayerConnection,
+  onPlayerChange,
   type PlayerConnection,
 } from '@/components/playback-sessions/player-connection';
 
@@ -167,5 +170,62 @@ describe('createPlayerConnection', () => {
     connection.report();
 
     expect(FakeSocket.opened).toHaveLength(2);
+  });
+});
+
+/** The hls.js of a video, which only tells its events. */
+class FakeEngine {
+  private readonly listenersByEvent = new Map<string, Set<() => void>>();
+
+  on(event: string, listener: () => void) {
+    const listeners = this.listenersByEvent.get(event) ?? new Set();
+    this.listenersByEvent.set(event, listeners.add(listener));
+  }
+
+  off(event: string, listener: () => void) {
+    this.listenersByEvent.get(event)?.delete(listener);
+  }
+
+  switchAudio() {
+    for (const listener of this.listenersByEvent.get(Hls.Events.AUDIO_TRACK_SWITCHING) ?? []) {
+      listener();
+    }
+  }
+}
+
+/** A video whose hls.js comes as it loads. */
+class FakeVideo extends EventTarget {
+  engine: FakeEngine | null = null;
+  readonly textTracks = new EventTarget();
+
+  load(engine: FakeEngine) {
+    this.engine = engine;
+    this.dispatchEvent(new Event('loadstart'));
+  }
+}
+
+describe('onPlayerChange', () => {
+  it('hears another Audio Track as soon as the video loads, from the hls.js it has by then', () => {
+    const video = new FakeVideo();
+    const onChange = vi.fn<() => void>();
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: it has all that the function uses
+    const stop = onPlayerChange(video as unknown as HlsJsAdapter, onChange);
+    const [first, second] = [new FakeEngine(), new FakeEngine()];
+
+    video.load(first);
+    first.switchAudio();
+    expect(onChange).toHaveBeenCalledTimes(1);
+
+    video.load(second);
+    first.switchAudio();
+    second.switchAudio();
+    expect(onChange).toHaveBeenCalledTimes(2);
+
+    // The video lets go of it before the page does
+    video.engine = null;
+    stop();
+    second.switchAudio();
+    video.dispatchEvent(new Event('pause'));
+    expect(onChange).toHaveBeenCalledTimes(2);
   });
 });

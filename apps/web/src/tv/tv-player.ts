@@ -7,6 +7,7 @@ import {mediaSubtitle} from '@watchclub/core/playback/titles';
 import type {PlayerManager} from 'chromecast-caf-receiver/cast.framework';
 import type {ErrorEvent, MediaFinishedEvent} from 'chromecast-caf-receiver/cast.framework.events';
 import type {LoadRequestData, Track} from 'chromecast-caf-receiver/cast.framework.messages';
+import type {Instruction} from '@/lib/screen-connection';
 
 /** The time between two reports of the TV's position, paused or not */
 const REPORT_EVERY_MS = 10_000;
@@ -24,17 +25,14 @@ const PART_BY_LOCALE: Record<Locale, string> = {
   'pl-PL': 'Część',
 };
 
-/** An instruction of the server to the TV. The connection answers its pings by itself. */
-export type TvInstruction = Exclude<TvMessage, {kind: 'ping'}>;
-
 /** The TV's player, until `dispose`. */
 export interface TvPlayer {
-  follow: (instruction: Exclude<TvInstruction, {kind: 'stop'}>) => void;
+  follow: (instruction: Instruction<TvMessage>) => void;
   dispose: () => void;
 }
 
 /** The server's instruction to play a video. */
-type PlayInstruction = Extract<TvInstruction, {kind: 'state'}>;
+type PlayInstruction = Extract<TvMessage, {kind: 'state'}>;
 
 /** The place a video plays from, in the Media File. */
 interface Place {

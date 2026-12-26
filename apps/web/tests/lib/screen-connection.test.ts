@@ -1,8 +1,6 @@
 import type {TvMessage, TvReport} from '@watchclub/api';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {connectScreen, type ScreenConnection} from '@/lib/screen-connection';
-
-type TvInstruction = Exclude<TvMessage, {kind: 'ping'}>;
+import {connectScreen, type Instruction, type ScreenConnection} from '@/lib/screen-connection';
 
 /** The server's end of a socket that the Screen opened. */
 class FakeSocket {
@@ -47,19 +45,22 @@ class FakeSocket {
   }
 }
 
-const onInstruction = vi.fn<(instruction: TvInstruction) => void>();
+const onInstruction = vi.fn<(instruction: Instruction<TvMessage>) => void>();
 const onConnected = vi.fn<() => void>();
+const onStopped = vi.fn<() => void>();
 let connection: ScreenConnection<TvReport>;
 
 beforeEach(() => {
   vi.useFakeTimers();
   onInstruction.mockClear();
   onConnected.mockClear();
+  onStopped.mockClear();
   FakeSocket.opened = [];
   vi.stubGlobal('WebSocket', FakeSocket);
   connection = connectScreen('https://watchclub.example.com', '/api/tv?token=t', {
     onConnected,
     onInstruction,
+    onStopped,
   });
 });
 
@@ -143,7 +144,8 @@ describe('connectScreen', () => {
     socket.drop();
     vi.advanceTimersByTime(120_000);
 
-    expect(onInstruction).toHaveBeenCalledExactlyOnceWith({kind: 'stop'});
+    expect(onStopped).toHaveBeenCalledOnce();
+    expect(onInstruction).not.toHaveBeenCalled();
     expect(FakeSocket.opened).toHaveLength(1);
   });
 

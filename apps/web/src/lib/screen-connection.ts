@@ -11,30 +11,32 @@ export interface ScreenConnection<Report> {
   close: () => void;
 }
 
-/** The messages of any Screen that the connection takes care of itself. */
-interface Ping {
-  kind: 'ping';
-}
+/** What the server says to a Screen, among its messages: all but those the connection handles itself. */
+export type Instruction<Message extends {kind: string}> = Exclude<Message, {kind: 'ping' | 'stop'}>;
+
+/** The answer to a ping, from any Screen. */
 interface Pong {
   kind: 'pong';
 }
 
 /** A Screen's side of its connection. */
-interface ScreenListener<Instruction> {
-  /** Called each time the connection opens, when the server knows nothing of the Screen */
+interface ScreenListener<Message extends {kind: string}> {
+  /** Runs each time the connection opens, when the server may know nothing of the Screen */
   onConnected?: () => void;
-  /** Takes what the server says, but its pings */
-  onInstruction: (instruction: Instruction) => void;
+  onInstruction: (instruction: Instruction<Message>) => void;
+  /** Runs once the server said `stop`: the connection is closed for good */
+  onStopped: () => void;
 }
 
 /**
  * Connects to the socket at this path of the Instance, such as `/api/tv?token=…`, and hands over what
- * the server says. When the connection is lost, it opens again. After a `stop`, it never does.
+ * the server says. It answers the pings by itself, and opens again when it's lost, but never after a
+ * `stop`.
  */
-export function connectScreen<Instruction extends {kind: string}, Report>(
+export function connectScreen<Message extends {kind: string}, Report>(
   origin: string,
   path: string,
-  {onConnected, onInstruction}: ScreenListener<Instruction>,
+  {onConnected, onInstruction, onStopped}: ScreenListener<Message>,
 ): ScreenConnection<Report> {
   const url = `${origin.replace(/^http/, 'ws')}${path}`;
   let socket: WebSocket | null = null;
@@ -48,7 +50,7 @@ export function connectScreen<Instruction extends {kind: string}, Report>(
     openedSocket.onmessage = event => {
       onHeard();
       // biome-ignore lint/nursery/noUnsafeTypeAssertion: the server sends the messages its OpenAPI document describes
-      handleMessage(JSON.parse(String(event.data)) as Instruction | Ping);
+      handleMessage(JSON.parse(String(event.data)) as Message);
     };
     socket = openedSocket;
     return () => {
@@ -60,15 +62,15 @@ export function connectScreen<Instruction extends {kind: string}, Report>(
     };
   });
 
-  function handleMessage(message: Instruction | Ping) {
-    if (isPing(message)) {
-      send({kind: 'pong'});
-      return;
-    }
-    if (message.kind === 'stop') {
+  function handleMessage(message: Message) {
+    if (isInstruction(message)) {
+      onInstruction(message);
+    } else if (message.kind === 'stop') {
       close();
+      onStopped();
+    } else {
+      send({kind: 'pong'});
     }
-    onInstruction(message);
   }
 
   function send(report: Report | Pong) {
@@ -80,6 +82,8 @@ export function connectScreen<Instruction extends {kind: string}, Report>(
   return {send, close};
 }
 
-function isPing<Instruction extends {kind: string}>(message: Instruction | Ping): message is Ping {
-  return message.kind === 'ping';
+function isInstruction<Message extends {kind: string}>(
+  message: Message,
+): message is Instruction<Message> {
+  return message.kind !== 'ping' && message.kind !== 'stop';
 }
