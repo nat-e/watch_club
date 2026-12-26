@@ -23,6 +23,10 @@ A Content's page shows every User who watched it, or is at least 10% into it, an
 
 The position goes with the Media rather than its file, so it stays in another version, such as a better one that replaced the one they were watching.
 
+## What the others see
+
+Home shows every User who else is watching something now, and what: a Movie, a Sports Event, or an Episode with its number. They leave that list a minute after they stop. Below it, the Activity Feed says what each User finished lately, with an evening of Episodes on one line. Marking something as watched doesn't show there.
+
 ## One screen at a time
 
 A User watches on one screen at a time, a Player or [a TV](casting.md). When they play something in another Player, on another device or in another tab, the first one stops and says "Playing somewhere else". To watch there again, they press Play again, and it starts where they stopped on the other.
