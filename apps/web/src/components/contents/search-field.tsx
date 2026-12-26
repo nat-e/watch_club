@@ -100,7 +100,7 @@ export function SearchField() {
       // Keeps the page behind the full screen still, and out of reach
       modal={isMobile}
     >
-      <search className="min-w-0 flex-1 md:grow-0 md:basis-128">
+      <search className="min-w-0 flex-1 md:max-w-128">
         <form
           autoComplete="off"
           onSubmit={event => {
