@@ -39,6 +39,7 @@
     "./playback-sessions/remote": "./src/playback-sessions/remote.ts",
     "./playlists/playlists": "./src/playlists/playlists.ts",
     "./playlists/words": "./src/playlists/words.ts",
+    "./problem-reports/problem-reports": "./src/problem-reports/problem-reports.ts",
     "./query-client": "./src/query-client.ts",
     "./requests/requests": "./src/requests/requests.ts",
     "./sources/sources": "./src/sources/sources.ts",

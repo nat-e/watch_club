@@ -32,6 +32,8 @@ import {playbackSessionQuery, reloadPlaybackSession, tvPlaybackQuery} from './pl
 
 /** The Remote and the TV bar's view of what the TV plays, and its controls. */
 export interface Remote {
+  /** The one the TV plays */
+  mediaFileId: string;
   /** As Google Cast names it, such as Living Room */
   tvName: string;
   isPaused: boolean;
@@ -143,6 +145,7 @@ export function useRemote(onFailed: (message: string) => void): Remote | null | 
   };
 
   return {
+    mediaFileId: tv.media_file_id,
     tvName: tv.tv_name,
     isPaused: tv.is_paused,
     titles: playingTitles(tv.content.title, tv, number => t($ => $.core.player.part, {number})),
