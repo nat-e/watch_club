@@ -429,6 +429,30 @@ model {
       }
     }
 
+    // Problem Reports
+    problem_reports = table 'problem_reports' {
+      metadata { domain 'problem_reports' doc 'What a User reported about a Media File, and what the Screen showed' }
+      id = column 'id' { metadata { type 'uuid, primary key' doc 'UUIDv7, in reporting order' } }
+      reporter_id = column 'reporter_id' { metadata { type 'uuid, foreign key' } }
+      media_file_id = column 'media_file_id' { metadata { type 'uuid, foreign key' } }
+      category = column 'category' {
+        metadata { type 'problem_category' doc 'audio, subtitles, picture_quality, slow, wrong_video, player or other' }
+      }
+      comment = column 'comment' { metadata { type 'text' doc 'null without one' } }
+      position = column 'position' {
+        metadata { type 'interval' doc 'in the Media File, null when the video did not load' }
+      }
+      audio = column 'audio' { metadata { type 'text' doc 'as the Screen named it, null when not known' } }
+      subtitles = column 'subtitles' {
+        metadata { type 'text' doc 'as the Screen named it, Off included, null when not known' }
+      }
+      quality = column 'quality' {
+        metadata { type 'text' doc 'as the Screen named it, null when not known' }
+      }
+      device = column 'device' { metadata { type 'text' doc 'the browser, the phone or the TV' } }
+      archived_at = column 'archived_at' { metadata { type 'timestamptz' doc 'null while it is open' } }
+    }
+
     // Sources
     sources = table 'sources' {
       metadata { domain 'sources' doc 'Each Source Type fills its own columns, which the table checks' }
@@ -630,6 +654,8 @@ model {
   watchclub.database.playback_sessions.media_file_id -> watchclub.database.media_files.id
   watchclub.database.playback_sessions.audio_track_id -> watchclub.database.audio_tracks.id
   watchclub.database.playback_sessions.text_track_id -> watchclub.database.text_tracks.id
+  watchclub.database.problem_reports.reporter_id -> watchclub.database.users.id
+  watchclub.database.problem_reports.media_file_id -> watchclub.database.media_files.id
   watchclub.database.conversations.content_id -> watchclub.database.contents.id
   watchclub.database.participants.conversation_id -> watchclub.database.conversations.id
   watchclub.database.participants.user_id -> watchclub.database.users.id

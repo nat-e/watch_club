@@ -55,7 +55,7 @@ export default function BrowseFilters() {
           label: t($ => $.core.browse.sort),
           options: LIBRARY_SORTS.map(sort => ({value: sort, label: sortNames[sort]})),
           value: query.sort,
-          onChange: async sort => {
+          onChange: sort => {
             setQuery({...query, sort});
           },
         })}
@@ -91,7 +91,7 @@ export default function BrowseFilters() {
             label: t($ => $.core.browse.rating),
             options: ratingOptions,
             value: query.minRating,
-            onChange: async minRating => {
+            onChange: minRating => {
               setQuery({...query, minRating});
             },
           })}

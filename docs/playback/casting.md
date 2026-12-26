@@ -18,6 +18,7 @@ While something plays on their TV, a bar shows it at the bottom of every page, i
 - **Up next**: the files that play after this one, as in the Player. The User can jump to any of them. Each starts at its beginning
 - **Settings**: the audio, the subtitles and the quality
 - **Stop casting**
+- **Report a problem** with what the TV plays, [as in the Player](player.md#controls). The TV goes on
 
 Play buttons become "Play on TV", play there and open the Remote. They ask which version to play, as they do for the Player. The next Episode is in the closest version to the last one, and keeps the languages of the audio and the subtitles, and the quality.
 

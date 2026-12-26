@@ -9393,6 +9393,478 @@
         ]
       }
     },
+    "/api/problem-reports": {
+      "get": {
+        "summary": "Returns the open or the archived Problem Reports, the newest first, with their texts in the\nInstance Administrator's Locale.",
+        "operationId": "list_problem_reports",
+        "parameters": [
+          {
+            "name": "archived",
+            "in": "query",
+            "description": "The archived ones, rather than the open ones",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProblemReport"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Instance Administrator can do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "forbidden"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "instance_administrator"
+            ]
+          },
+          {
+            "session_token": [
+              "instance_administrator"
+            ]
+          }
+        ]
+      },
+      "post": {
+        "summary": "Reports a problem that the signed-in User has with a video, with what their Screen shows. Blank\ndetails, track names and Quality count as none.",
+        "operationId": "report_problem",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewProblemReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Reported to the Instance Administrator"
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There's no such video",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_ReportProblemRequestError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "payload_too_large"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body isn't JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unsupported_media_type"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The details are too long",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_ReportProblemRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": []
+          },
+          {
+            "session_token": []
+          }
+        ]
+      }
+    },
+    "/api/problem-reports/{problem_report_id}/archived": {
+      "put": {
+        "summary": "Archives the Problem Report, which can't be undone. Doing it again changes nothing.",
+        "operationId": "archive_problem_report",
+        "parameters": [
+          {
+            "name": "problem_report_id",
+            "in": "path",
+            "description": "The Problem Report's ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProblemReportId"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Archived"
+          },
+          "400": {
+            "description": "The request was malformed or invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_request"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request was not authorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unauthorized"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Instance Administrator can do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "forbidden"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There's no such Problem Report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody_ArchiveProblemReportRequestError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something went wrong. Try again later.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The failure in English, for developers rather than users"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session_cookie": [
+              "instance_administrator"
+            ]
+          },
+          {
+            "session_token": [
+              "instance_administrator"
+            ]
+          }
+        ]
+      }
+    },
     "/api/profile-pictures/{profile_picture_id}": {
       "get": {
         "summary": "Returns a Profile Picture, to any signed-in User. Its content never changes.",
@@ -11560,6 +12032,25 @@
           }
         }
       },
+      "ArchiveProblemReportRequestError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_found"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The failures of a request to archive a Problem Report."
+      },
       "AudioLanguage": {
         "type": "string",
         "description": "The language a User wants to hear: the Content's original language, or a Track Language.",
@@ -12959,6 +13450,42 @@
               }
             ],
             "description": "The failures of a request to add a Content to a Playlist."
+          },
+          {
+            "type": "object",
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "The failure in English, for developers rather than users"
+              }
+            }
+          }
+        ],
+        "description": "The body of every error response: the error's `code` and details, and a message."
+      },
+      "ErrorBody_ArchiveProblemReportRequestError": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "not_found"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "The failures of a request to archive a Problem Report."
           },
           {
             "type": "object",
@@ -14433,6 +14960,62 @@
               }
             ],
             "description": "The failures of a request to rename a Playlist."
+          },
+          {
+            "type": "object",
+            "required": [
+              "message"
+            ],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "The failure in English, for developers rather than users"
+              }
+            }
+          }
+        ],
+        "description": "The body of every error response: the error's `code` and details, and a message."
+      },
+      "ErrorBody_ReportProblemRequestError": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "There's no such Media File, or it isn't a video",
+                "required": [
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "not_found"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "max",
+                  "code"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "enum": [
+                      "comment_too_long"
+                    ]
+                  },
+                  "max": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            ],
+            "description": "The failures of a request to report a problem."
           },
           {
             "type": "object",
@@ -16036,6 +16619,46 @@
         ],
         "description": "A Text Track of a Media File, with the Subtitle File it's in."
       },
+      "MediaFileTitles": {
+        "type": "object",
+        "description": "What shows a Media File, with its texts in one Locale.",
+        "required": [
+          "content",
+          "media",
+          "parts",
+          "image"
+        ],
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/PlaybackContent"
+          },
+          "image": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Image",
+                "description": "The picture of its first Media, else its Content's backdrop"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "media": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaybackMedia"
+            },
+            "description": "The Media it holds, in watching order: two for a file of two Episodes"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaybackPart"
+            },
+            "description": "The Parts to name in its title, in watching order: none when it holds the whole of its Media"
+          }
+        }
+      },
       "MediaFileToPlay": {
         "type": "object",
         "description": "The Media File to play, and the Player that asks.",
@@ -16360,6 +16983,64 @@
           "name": {
             "type": "string",
             "description": "1 to 30 characters, without the spaces around it"
+          }
+        }
+      },
+      "NewProblemReport": {
+        "type": "object",
+        "description": "What's wrong with a video, and what the Screen that plays it shows.",
+        "required": [
+          "media_file_id",
+          "category",
+          "device"
+        ],
+        "properties": {
+          "audio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Audio Track, as the Screen names it"
+          },
+          "category": {
+            "$ref": "#/components/schemas/ProblemCategory"
+          },
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The details, up to 1,000 characters"
+          },
+          "device": {
+            "type": "string",
+            "description": "The browser, the phone or the TV, which can't be blank"
+          },
+          "media_file_id": {
+            "$ref": "#/components/schemas/MediaFileId"
+          },
+          "position_seconds": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "From the beginning of the Media File. Past its end, it counts as its end. Null when the video\ndidn't load",
+            "minimum": 0
+          },
+          "quality": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "As the Screen names it"
+          },
+          "subtitles": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Text Track, as the Screen names it, Off included"
           }
         }
       },
@@ -17183,6 +17864,125 @@
         ],
         "description": "The failures of a request to post a Message."
       },
+      "ProblemCategory": {
+        "type": "string",
+        "description": "What's wrong, as the User picks it.",
+        "enum": [
+          "audio",
+          "subtitles",
+          "picture_quality",
+          "slow",
+          "wrong_video",
+          "player",
+          "other"
+        ]
+      },
+      "ProblemReport": {
+        "type": "object",
+        "description": "A Problem Report, as the Instance Administrator reads it.",
+        "required": [
+          "id",
+          "category",
+          "comment",
+          "reported_by",
+          "reported_at",
+          "archived_at",
+          "media_file_id",
+          "file_name",
+          "titles",
+          "position_seconds",
+          "audio",
+          "subtitles",
+          "quality",
+          "device"
+        ],
+        "properties": {
+          "archived_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "None while it's open"
+          },
+          "audio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Audio Track, as the Screen named it, or None when it wasn't known"
+          },
+          "category": {
+            "$ref": "#/components/schemas/ProblemCategory"
+          },
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The details the User added"
+          },
+          "device": {
+            "type": "string",
+            "description": "The browser, the phone or the TV"
+          },
+          "file_name": {
+            "type": "string",
+            "description": "Without its folders"
+          },
+          "id": {
+            "$ref": "#/components/schemas/ProblemReportId"
+          },
+          "media_file_id": {
+            "$ref": "#/components/schemas/MediaFileId"
+          },
+          "position_seconds": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "None when the video didn't load"
+          },
+          "quality": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "As the Screen named it, or None when it wasn't known"
+          },
+          "reported_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reported_by": {
+            "$ref": "#/components/schemas/UserSummary"
+          },
+          "subtitles": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Text Track, as the Screen named it, Off included, or None when it wasn't known"
+          },
+          "titles": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MediaFileTitles",
+                "description": "What the file holds now, or None once it's Unmatched"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ProblemReportId": {
+        "type": "string",
+        "format": "uuid",
+        "description": "The unique ID of a Problem Report. A `UUIDv7`, so IDs sort by when they were reported."
+      },
       "ProfilePictureId": {
         "type": "string",
         "format": "uuid",
@@ -17852,6 +18652,45 @@
           }
         ],
         "description": "The failures of a request to rename a Playlist."
+      },
+      "ReportProblemRequestError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "There's no such Media File, or it isn't a video",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "not_found"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "max",
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "comment_too_long"
+                ]
+              },
+              "max": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        ],
+        "description": "The failures of a request to report a problem."
       },
       "RequestContentRequestError": {
         "oneOf": [

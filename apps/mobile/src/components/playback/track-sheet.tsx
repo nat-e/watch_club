@@ -5,6 +5,7 @@ import {useTranslation} from 'react-i18next';
 import {Modal, Pressable, ScrollView, Text, useWindowDimensions, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useCSSVariable} from 'uniwind';
+import {playingAudioTrack, trackLabel} from '@/components/playback/tracks';
 
 /**
  * The sheet that picks the audio and the subtitles of the video in the phone's Player: one list under
@@ -28,8 +29,7 @@ export function TrackSheet({player, onClose}: {player: VideoPlayer; onClose: () 
   const {subtitleTrack} = useEvent(player, 'subtitleTrackChange', {
     subtitleTrack: player.subtitleTrack,
   });
-  // Android says nothing of the Audio Track it started on: the stream's default
-  const playingAudioTrack = audioTrack ?? audioTracks.find(track => track.isDefault) ?? null;
+  const playingTrack = playingAudioTrack({audioTrack, availableAudioTracks: audioTracks});
 
   return (
     <Modal
@@ -64,7 +64,7 @@ export function TrackSheet({player, onClose}: {player: VideoPlayer; onClose: () 
                   label: trackLabel(track),
                   track,
                 }))}
-                selectedKey={playingAudioTrack && trackKey(playingAudioTrack)}
+                selectedKey={playingTrack && trackKey(playingTrack)}
                 onSelect={track => {
                   player.audioTrack = track;
                 }}
@@ -95,11 +95,6 @@ export function TrackSheet({player, onClose}: {player: VideoPlayer; onClose: () 
 /** Returns what tells a track from the others: only Android's have IDs. */
 function trackKey({id, language, label, name}: AudioTrack | SubtitleTrack): string {
   return JSON.stringify([id, language, label, name]);
-}
-
-/** Returns the track's name in the stream, in the User's language, else the platform's name for it. */
-function trackLabel({label, name}: AudioTrack | SubtitleTrack): string {
-  return name ?? label;
 }
 
 /** A track to pick, or no subtitles, whose key is null. */

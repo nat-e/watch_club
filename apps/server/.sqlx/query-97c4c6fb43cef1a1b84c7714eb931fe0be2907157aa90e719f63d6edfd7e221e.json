@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE problem_reports SET archived_at = coalesce(archived_at, now()) WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "97c4c6fb43cef1a1b84c7714eb931fe0be2907157aa90e719f63d6edfd7e221e"
+}

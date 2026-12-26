@@ -19,6 +19,21 @@ where
     Duration::try_from_secs_f64(seconds).map_err(D::Error::custom)
 }
 
+/// Does what `deserialize_seconds` does, for a number of seconds that can be null. With serde's
+/// `default`, it can be left out too.
+pub(crate) fn deserialize_optional_seconds<'de, D>(
+    deserializer: D,
+) -> Result<Option<Duration>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let seconds = Option::<f64>::deserialize(deserializer)?;
+    seconds
+        .map(Duration::try_from_secs_f64)
+        .transpose()
+        .map_err(D::Error::custom)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

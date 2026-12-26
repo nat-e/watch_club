@@ -148,6 +148,17 @@ export default {
     save: 'Enregistrer',
   },
   problemReports: {
+    archive: 'Archiver',
+    archived: 'Archivés',
+    backToReports: 'Retour aux signalements',
+    emptyDescription:
+      'Quand tes amis signalent un problème depuis le lecteur, il apparaît ici, avec ce que le lecteur affichait à ce moment-là.',
+    noArchivedReports: 'Aucun signalement archivé',
+    noOpenReports: 'Aucun signalement ouvert',
+    notFound: "On n'a pas trouvé ce signalement.",
+    open: 'Ouverts',
+    reportArchived: 'Signalement archivé.',
+    shown: 'Signalements à afficher',
     title: 'Signalements',
   },
   profilePicture: {

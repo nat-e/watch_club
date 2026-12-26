@@ -3,6 +3,7 @@ import * as videojs from '@videojs/react';
 import {I18nProvider} from '@videojs/react/i18n';
 import {type HlsJsAdapter, HlsJsVideo} from '@videojs/react/media/hlsjs-video';
 import {VideoPlayer} from '@videojs/react/video';
+import type {ProblemCategory} from '@watchclub/api';
 import {useAutomaticNext} from '@watchclub/core/playback/next-countdown';
 import {
   type PlaybackMove,
@@ -17,16 +18,22 @@ import {
   type PlayingStreams,
   useCasting,
 } from '@watchclub/core/playback-sessions/casting';
+import {
+  NOTHING_SHOWN,
+  type ReportedPlayback,
+  type ShownChoices,
+} from '@watchclub/core/problem-reports/problem-reports';
 import {cn} from 'cn';
 import Hls from 'hls.js';
 import * as icons from 'lucide-react';
-import {type ReactNode, useEffect, useId, useState} from 'react';
+import {type ReactNode, useEffect, useId, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
 import {PLAYER_ICON_BUTTON_CLASS, PlayerTopBarActions} from '@/components/playback/menus';
 import {PlayerPrompts} from '@/components/playback/player-prompts';
 import {SeekBar} from '@/components/playback/seek-bar';
 import {CHROME_CAST_SENDER} from '@/components/playback-sessions/cast-sender';
+import {ReportProblemDialog} from '@/components/problem-reports/report-problem-dialog';
 import {Button, buttonVariants} from '@/components/ui/button';
 import {
   Empty,
@@ -46,19 +53,23 @@ import {
  */
 export function Player({
   mediaFileId,
+  startAt,
   onOpenMediaFile,
   onClose,
 }: {
   mediaFileId: string;
+  /** The second to start at, rather than where the User stopped */
+  startAt?: number;
   /** Opens another Media File in the Player, such as the next TV Show Episode's */
   onOpenMediaFile: (mediaFileId: string) => void;
   /** Leaves the Player, such as when nothing follows the video */
   onClose: () => void;
 }) {
-  const playback = usePlayerPlayback(mediaFileId, {
-    openMediaFile: onOpenMediaFile,
-    close: onClose,
-  });
+  const playback = usePlayerPlayback(
+    mediaFileId,
+    {openMediaFile: onOpenMediaFile, close: onClose},
+    startAt,
+  );
 
   return (
     <main className="relative h-dvh w-full overflow-hidden bg-black text-white">
@@ -91,10 +102,16 @@ export function Player({
   );
 }
 
+/** A problem that the User is reporting: what the Player showed, and what's picked at first. */
+interface OpenReport {
+  playback: ReportedPlayback;
+  initialCategory: ProblemCategory | null;
+}
+
 /**
  * The video stream and its Phoenix-style Video.js player: handles hls.js quality deduplication,
- * gestures, document hotkeys, buffering spinner, retry-once-on-error, casting, and saving how far
- * the User is.
+ * gestures, document hotkeys, buffering spinner, retry-once-on-error, casting, reporting a problem,
+ * and saving how far the User is.
  */
 function Stream({
   stream,
@@ -142,6 +159,33 @@ function Stream({
     },
   );
 
+  // Whether any load of the stream got to the video, from when on its position means something
+  const hasLoaded = useRef(false);
+  const [report, setReport] = useState<OpenReport | null>(null);
+  // Whether the video stays paused since the User reported a problem, even one that loads meanwhile
+  const [staysPaused, setStaysPaused] = useState(false);
+  const reportProblem = (
+    shown: ShownChoices,
+    initialCategory: OpenReport['initialCategory'] = null,
+  ) => {
+    const showsVideo = (adapter?.readyState ?? 0) >= HTMLMediaElement.HAVE_METADATA;
+    adapter?.pause();
+    setStaysPaused(true);
+    setReport({
+      playback: {
+        ...(showsVideo ? shown : NOTHING_SHOWN),
+        mediaFileId: stream.mediaFileId,
+        positionSeconds: hasLoaded.current ? position() : null,
+        device: navigator.userAgent,
+      },
+      initialCategory,
+    });
+    // The dialog would open behind it
+    if (document.fullscreenElement !== null) {
+      void document.exitFullscreen();
+    }
+  };
+
   // The last moment a browser tells the page about, whether its tab closes or another one shows
   useEffect(() => {
     const saveWhenHidden = () => {
@@ -155,102 +199,126 @@ function Stream({
     };
   }, [savePosition]);
 
-  if (errorMessage !== null) {
-    // Replaces VideoPlayer so the Back button stays clickable and document hotkeys unmount
-    return (
-      <PlayerError title={title} subtitle={subtitle} message={errorMessage} onClose={onClose} />
-    );
-  }
-
   return (
     <div className="relative size-full">
-      <I18nProvider locale={i18n.language}>
-        {/* A reload plays the same stream again from where it stopped, with a new player */}
-        <VideoPlayer key={reloadCount}>
-          {/* The browser draws captions raised by the footer's height while the controls show */}
-          <videojs.Container
-            data-player-container=""
-            className="@container/player group/player relative block size-full overflow-hidden bg-black focus-visible:-outline-offset-2 not-data-controls-visible:cursor-none [--media-caption-track-duration:150ms] data-controls-visible:[--media-caption-track-y:calc(--spacing(24)*-1)]"
-          >
-            <HlsJsVideo
-              mediaRef={setAdapter}
-              source={{src: stream.url, engine: {hlsJs: {startPosition: startAt}}}}
-              preload="metadata"
-              autoPlay
-              playsInline
-              className="absolute inset-0 block size-full object-contain"
-              onTimeUpdate={event => {
-                handleTimeUpdate(event.currentTarget.currentTime);
-              }}
-              onPause={savePosition}
-              onLoadedMetadata={event => {
-                // Without hls.js, the browser plays HLS itself and starts at 0
-                if (adapter?.engine === null) {
-                  event.currentTarget.currentTime = startAt;
-                }
-              }}
-              onEnded={automaticNext.handleEnded}
-            />
-
-            <videojs.BufferingIndicator
-              data-buffering-indicator=""
-              className="pointer-events-none absolute inset-0 z-20 opacity-0 transition-opacity data-visible:opacity-100"
+      {errorMessage !== null ? (
+        // Replaces VideoPlayer so the Back button stays clickable and document hotkeys unmount
+        <PlayerError
+          title={title}
+          subtitle={subtitle}
+          message={errorMessage}
+          onClose={onClose}
+          onReportProblem={() => {
+            reportProblem(NOTHING_SHOWN, 'player');
+          }}
+        />
+      ) : (
+        <I18nProvider locale={i18n.language}>
+          {/* A reload plays the same stream again from where it stopped, with a new player */}
+          <VideoPlayer key={reloadCount}>
+            {/* The browser draws captions raised by the footer's height while the controls show */}
+            <videojs.Container
+              data-player-container=""
+              className="@container/player group/player relative block size-full overflow-hidden bg-black focus-visible:-outline-offset-2 not-data-controls-visible:cursor-none [--media-caption-track-duration:150ms] data-controls-visible:[--media-caption-track-y:calc(--spacing(24)*-1)]"
             >
-              <PlayerLoader className="size-full" />
-            </videojs.BufferingIndicator>
-
-            <videojs.StatusAnnouncer className="sr-only" />
-
-            {casting.connecting === null ? (
-              <>
-                <videojs.Gesture type="tap" action="togglePaused" pointer="mouse" />
-                <videojs.Gesture type="tap" action="toggleControls" pointer="touch" />
-                <videojs.Hotkey keys="k" action="togglePaused" target="document" />
-                <videojs.Hotkey keys="Space" action="togglePaused" target="document" />
-                <videojs.Hotkey keys="m" action="toggleMuted" target="document" />
-                <videojs.Hotkey keys="f" action="toggleFullscreen" target="document" />
-                <videojs.Hotkey
-                  keys="ArrowLeft"
-                  action="seekStep"
-                  value={-SKIP_SECONDS}
-                  target="document"
-                />
-                <videojs.Hotkey
-                  keys="ArrowRight"
-                  action="seekStep"
-                  value={SKIP_SECONDS}
-                  target="document"
-                />
-
-                <PlayerControls
-                  mediaFileId={stream.mediaFileId}
-                  title={title}
-                  subtitle={subtitle}
-                  previous={previous}
-                  next={next}
-                  renditionUrlsById={renditionUrlsById}
-                  onCast={casting.cast}
-                  onSeekBarUseChange={setIsUsingSeekBar}
-                  onClose={onClose}
-                />
-              </>
-            ) : (
-              <CastConnecting
-                label={casting.connecting.label}
-                onCancel={casting.connecting.cancel}
+              <HlsJsVideo
+                mediaRef={setAdapter}
+                source={{src: stream.url, engine: {hlsJs: {startPosition: startAt}}}}
+                preload="metadata"
+                autoPlay={!staysPaused}
+                playsInline
+                className="absolute inset-0 block size-full object-contain"
+                onTimeUpdate={event => {
+                  handleTimeUpdate(event.currentTarget.currentTime);
+                }}
+                onPlay={() => {
+                  setStaysPaused(false);
+                }}
+                onPause={savePosition}
+                onLoadedMetadata={event => {
+                  hasLoaded.current = true;
+                  // Without hls.js, the browser plays HLS itself and starts at 0
+                  if (adapter?.engine === null) {
+                    event.currentTarget.currentTime = startAt;
+                  }
+                }}
+                onEnded={automaticNext.handleEnded}
               />
-            )}
 
-            <PlayerPrompts
-              markers={stream.markers}
-              automaticNext={automaticNext}
-              isHidden={isUsingSeekBar || casting.connecting !== null}
-            />
-          </videojs.Container>
+              <videojs.BufferingIndicator
+                data-buffering-indicator=""
+                className="pointer-events-none absolute inset-0 z-20 opacity-0 transition-opacity data-visible:opacity-100"
+              >
+                <PlayerLoader className="size-full" />
+              </videojs.BufferingIndicator>
 
-          <PlaybackErrors onError={handleError} />
-        </VideoPlayer>
-      </I18nProvider>
+              <videojs.StatusAnnouncer className="sr-only" />
+
+              {casting.connecting !== null ? (
+                <CastConnecting
+                  label={casting.connecting.label}
+                  onCancel={casting.connecting.cancel}
+                />
+              ) : report === null ? (
+                // Not behind the form: the shortcuts would act as the User types in it
+                <>
+                  <videojs.Gesture type="tap" action="togglePaused" pointer="mouse" />
+                  <videojs.Gesture type="tap" action="toggleControls" pointer="touch" />
+                  <videojs.Hotkey keys="k" action="togglePaused" target="document" />
+                  <videojs.Hotkey keys="Space" action="togglePaused" target="document" />
+                  <videojs.Hotkey keys="m" action="toggleMuted" target="document" />
+                  <videojs.Hotkey keys="f" action="toggleFullscreen" target="document" />
+                  <videojs.Hotkey
+                    keys="ArrowLeft"
+                    action="seekStep"
+                    value={-SKIP_SECONDS}
+                    target="document"
+                  />
+                  <videojs.Hotkey
+                    keys="ArrowRight"
+                    action="seekStep"
+                    value={SKIP_SECONDS}
+                    target="document"
+                  />
+
+                  <PlayerControls
+                    mediaFileId={stream.mediaFileId}
+                    title={title}
+                    subtitle={subtitle}
+                    previous={previous}
+                    next={next}
+                    renditionUrlsById={renditionUrlsById}
+                    onCast={casting.cast}
+                    onReportProblem={shown => {
+                      reportProblem(shown);
+                    }}
+                    onSeekBarUseChange={setIsUsingSeekBar}
+                    onClose={onClose}
+                  />
+                </>
+              ) : null}
+
+              <PlayerPrompts
+                markers={stream.markers}
+                automaticNext={automaticNext}
+                isHidden={isUsingSeekBar || casting.connecting !== null || report !== null}
+              />
+            </videojs.Container>
+
+            <PlaybackErrors onError={handleError} />
+          </VideoPlayer>
+        </I18nProvider>
+      )}
+
+      {/* It stays, with what the User wrote, when an error stops the video behind it */}
+      {report !== null && (
+        <ReportProblemDialog
+          {...report}
+          onClose={() => {
+            setReport(null);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -400,6 +468,7 @@ function PlayerControls({
   next,
   renditionUrlsById,
   onCast,
+  onReportProblem,
   onSeekBarUseChange,
   onClose,
 }: {
@@ -411,6 +480,7 @@ function PlayerControls({
   renditionUrlsById: ReadonlyMap<string, string>;
   /** Casts to a TV, or null where this browser can't */
   onCast: (() => void) | null;
+  onReportProblem: (shown: ShownChoices) => void;
   /** Takes whether the User points at the seek bar or drags it */
   onSeekBarUseChange: (isUsed: boolean) => void;
   onClose: () => void;
@@ -424,7 +494,11 @@ function PlayerControls({
           onClose={onClose}
           className="group-data-visible/controls:pointer-events-auto"
         >
-          <PlayerTopBarActions renditionUrlsById={renditionUrlsById} onCast={onCast} />
+          <PlayerTopBarActions
+            renditionUrlsById={renditionUrlsById}
+            onCast={onCast}
+            onReportProblem={onReportProblem}
+          />
         </PlayerHeader>
 
         <div className="pointer-events-none flex items-center justify-center">
@@ -583,18 +657,24 @@ function PlayerHeader({
   );
 }
 
-/** The Player's error screen, keeping the Back button clickable above the centered alert. */
+/**
+ * The Player's error screen, keeping the Back button clickable above the centered alert, with Report
+ * a problem once the video had opened.
+ */
 function PlayerError({
   title,
   subtitle,
   message,
   onClose,
+  onReportProblem,
 }: {
   title?: string;
   subtitle?: string | null;
   message: string;
   onClose: () => void;
+  onReportProblem?: () => void;
 }) {
+  const {t} = useTranslation('core');
   return (
     <div className="relative grid size-full place-items-center">
       <PlayerHeader
@@ -603,9 +683,17 @@ function PlayerError({
         onClose={onClose}
         className="absolute inset-x-0 top-0 z-30"
       />
-      <p role="alert" className="max-w-panel px-page text-center text-sm text-white/70">
-        {message}
-      </p>
+      <div className="flex flex-col items-center gap-group">
+        <p role="alert" className="max-w-panel px-page text-center text-sm text-white/70">
+          {message}
+        </p>
+        {onReportProblem && (
+          <Button variant="secondary" onClick={onReportProblem}>
+            <icons.FlagIcon />
+            {t($ => $.core.reportProblem.title)}
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

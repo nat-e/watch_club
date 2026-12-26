@@ -14,6 +14,7 @@ pub mod videos;
 use std::{
     path::{Path, PathBuf},
     process::Command,
+    time::Duration,
 };
 
 use axum::http::StatusCode;
@@ -21,6 +22,7 @@ use secrecy::ExposeSecret;
 use serde::Serialize;
 use serde_json::json;
 use sqlx::postgres::PgBindIterExt;
+use tokio::time;
 use tokio_util::sync::CancellationToken;
 use watch_club::{
     AppContext, AppsSentry,
@@ -758,4 +760,30 @@ pub async fn save_position(
         .put("/api/me/playback-session/position", position)
         .await;
     assert_eq!(response.status, StatusCode::NO_CONTENT, "{response:?}");
+}
+
+/// Returns once a query of the test's database waits for another transaction to end.
+pub async fn wait_for_a_blocked_query(db: &Pool) {
+    let blocked = async {
+        loop {
+            let is_blocked = sqlx::query_scalar!(
+                r#"
+                SELECT EXISTS (
+                    SELECT FROM pg_stat_activity
+                    WHERE datname = current_database() AND wait_event = 'transactionid'
+                ) AS "is_blocked!"
+                "#
+            )
+            .fetch_one(db)
+            .await
+            .unwrap();
+            if is_blocked {
+                return;
+            }
+            time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    time::timeout(Duration::from_secs(10), blocked)
+        .await
+        .expect("a query waits for another transaction");
 }

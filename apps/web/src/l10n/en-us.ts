@@ -144,6 +144,17 @@ export default {
     save: 'Save',
   },
   problemReports: {
+    archive: 'Archive',
+    archived: 'Archived',
+    backToReports: 'Back to the reports',
+    emptyDescription:
+      'When friends report a problem from the Player, it shows up here, with what the Player showed at that moment.',
+    noArchivedReports: 'No archived reports',
+    noOpenReports: 'No open reports',
+    notFound: "We couldn't find this report.",
+    open: 'Open',
+    reportArchived: 'Report archived.',
+    shown: 'Reports to show',
     title: 'Problem reports',
   },
   profilePicture: {

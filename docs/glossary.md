@@ -561,6 +561,28 @@ The WatchClub interface where a **User** follows the **Content Requests** they'r
 - Deleting a **User** keeps their **Content Requests**, and ends their place among the **Request Subscribers**
 - Deleting a **Source** deletes its **Source Requests**
 
+## Problem Reports
+
+### Terms
+
+**Problem Report**:
+What a **User** reports from the **Player** or the **Remote** about the **Media File** they're playing: what's wrong, optional details, and what the **Screen** showed at that moment.
+
+**Report a Problem**:
+Send a **Problem Report** to the **Instance Administrator** from the **Player** or the **Remote**.
+
+**Archive a Problem Report**:
+The **Instance Administrator** sets a handled **Problem Report** aside, without telling its **User**.
+
+### Rules
+
+- Any **User** can **Report a Problem** with the **Media File** that their **Player** or their **TV** plays, even once an error stopped it
+- A **Problem Report** sent from the **Remote** describes what the **TV** plays
+- A **Problem Report**'s details have up to 1,000 characters
+- Only the **Instance Administrator** reads and **Archives Problem Reports**. An archived **Problem Report** stays archived
+- A **Problem Report** shows the titles of what its **Media File** holds now, or the file's name once it's **Unmatched**
+- Deleting a **Media File** or a **User** deletes their **Problem Reports**
+
 ## Home
 
 ### Terms

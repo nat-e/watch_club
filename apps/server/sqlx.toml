@@ -19,6 +19,7 @@
 'download_state' = "::watch_club::domain::requests::DownloadStateKind"
 'playlist_access' = "::watch_club::domain::playlists::PlaylistAccess"
 'marker_kind' = "::watch_club::domain::playback::MarkerKind"
+'problem_category' = "::watch_club::domain::problem_reports::ProblemCategory"
 
 [macros.table-overrides.'users']
 'id' = "::watch_club::domain::accounts::users::UserId"
@@ -154,4 +155,9 @@
 'compared_content_id' = "::watch_club::domain::contents::ContentId"
 
 [macros.table-overrides.'markers']
+'media_file_id' = "::watch_club::domain::library::media_files::MediaFileId"
+
+[macros.table-overrides.'problem_reports']
+'id' = "::watch_club::domain::problem_reports::ProblemReportId"
+'reporter_id' = "::watch_club::domain::accounts::users::UserId"
 'media_file_id' = "::watch_club::domain::library::media_files::MediaFileId"

@@ -19,6 +19,7 @@ mod play_state;
 mod playback;
 mod playback_sessions;
 mod playlists;
+mod problem_reports;
 mod profile_pictures;
 mod requests;
 mod search;
@@ -66,6 +67,7 @@ pub(crate) fn routes() -> OpenApiRouter<AppContext> {
         .merge(playback::routes())
         .merge(playback_sessions::routes())
         .merge(playlists::routes())
+        .merge(problem_reports::routes())
         .merge(profile_pictures::routes())
         .merge(requests::routes())
         .merge(sources::routes())

@@ -76,7 +76,8 @@ export function OpenFirstItem({
   // Takes no space: it only tells whether the item's place shows
   const place = useRef<HTMLDivElement>(null);
   const openItem = useEffectEvent((itemId: string) => {
-    void navigate({to: itemRoute, params: {id: itemId}, replace: true});
+    // Keeps the parameters of the list's address, such as which of its items it shows
+    void navigate({to: itemRoute, params: {id: itemId}, search: true, replace: true});
   });
 
   useEffect(() => {

@@ -206,6 +206,36 @@ export async function prepareCast(
   return tokenOf(await call('POST', '/api/me/playback-session/cast', shown, token));
 }
 
+/** A Problem Report, as the Instance Administrator reads it. */
+export interface ProblemReport {
+  category: unknown;
+  positionSeconds: unknown;
+  subtitles: unknown;
+  quality: unknown;
+  device: unknown;
+}
+
+/** Returns the open Problem Report with these details, or undefined while there's none. */
+export async function findProblemReport(details: string): Promise<ProblemReport | undefined> {
+  const reports = await call('GET', '/api/problem-reports', undefined, await signIn(ADMIN));
+  if (!Array.isArray(reports)) {
+    throw new Error('the API answered without the Problem Reports');
+  }
+  const report: unknown = reports.find(
+    (each: unknown) => hasProperty(each, 'comment') && each.comment === details,
+  );
+  const field = (name: string) => (hasProperty(report, name) ? report[name] : undefined);
+  return report === undefined
+    ? undefined
+    : {
+        category: field('category'),
+        positionSeconds: field('position_seconds'),
+        subtitles: field('subtitles'),
+        quality: field('quality'),
+        device: field('device'),
+      };
+}
+
 /** A Version of a Media. */
 interface Version {
   mediaFileId: string;

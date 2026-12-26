@@ -4,7 +4,7 @@ import {cn} from 'cn';
 import {ArrowLeftIcon, ListIcon, PlusIcon} from 'lucide-react';
 import type {ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
-import {Page} from '@/components/layouts/page';
+import {Page, PageBar} from '@/components/layouts/page';
 import {PlaylistLink} from '@/components/playlists/playlist-link';
 import {Button, buttonVariants} from '@/components/ui/button';
 import {
@@ -15,36 +15,33 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '@/components/ui/empty';
-import {SidebarTrigger} from '@/components/ui/sidebar';
 
 /**
- * The Playlists page's bar, as `Page` draws it. While a Playlist is open where the list isn't
- * beside it, Back leads to the list; elsewhere on phones, its button slides the sidebar in.
+ * The Playlists page's bar. While a Playlist is open where the list isn't beside it, Back leads to
+ * the list; elsewhere on phones, its button slides the sidebar in.
  */
 export function PlaylistsBar({isOpen}: {isOpen: boolean}) {
   const {t} = useTranslation(['web', 'core']);
   const backLabel = t($ => $.web.playlists.backToPlaylists);
   return (
-    <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center gap-2 border-b bg-background px-page">
-      {isOpen ? (
-        <Link
-          to="/playlists"
-          aria-label={backLabel}
-          title={backLabel}
-          className={cn(
-            buttonVariants({variant: 'ghost', size: 'icon'}),
-            '-ml-related rounded-full text-foreground pointer-coarse:size-touch-target @4xl/split-view:hidden',
-          )}
-        >
-          <ArrowLeftIcon />
-        </Link>
-      ) : (
-        <SidebarTrigger className="md:hidden" />
-      )}
-      <h1 className="truncate text-base font-semibold md:flex-1">
-        {t($ => $.core.playlists.title)}
-      </h1>
-    </header>
+    <PageBar
+      title={t($ => $.core.playlists.title)}
+      leading={
+        isOpen ? (
+          <Link
+            to="/playlists"
+            aria-label={backLabel}
+            title={backLabel}
+            className={cn(
+              buttonVariants({variant: 'ghost', size: 'icon'}),
+              '-ml-related rounded-full text-foreground pointer-coarse:size-touch-target @4xl/split-view:hidden',
+            )}
+          >
+            <ArrowLeftIcon />
+          </Link>
+        ) : undefined
+      }
+    />
   );
 }
 

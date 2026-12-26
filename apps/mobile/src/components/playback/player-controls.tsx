@@ -57,6 +57,7 @@ export function PlayerControls({
   automaticNext,
   onSeek,
   onCast,
+  onReportProblem,
   onClose,
 }: {
   player: VideoPlayer;
@@ -75,6 +76,7 @@ export function PlayerControls({
   onSeek: (seconds: number) => void;
   /** Casts to a TV, or null where the phone can't */
   onCast: (() => void) | null;
+  onReportProblem: () => void;
   onClose: () => void;
 }) {
   const {t} = useTranslation(['core', 'mobile']);
@@ -199,6 +201,11 @@ export function PlayerControls({
                 onPress={() => {
                   setIsTrackSheetOpen(true);
                 }}
+              />
+              <IconButton
+                label={t($ => $.core.reportProblem.title)}
+                symbol={{ios: 'flag', android: 'flag'}}
+                onPress={onReportProblem}
               />
               {Platform.OS === 'ios' && (
                 <VideoAirPlayButton

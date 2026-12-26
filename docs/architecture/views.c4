@@ -30,6 +30,9 @@ views {
     group 'Playback Sessions' {
       include watchclub.database.* where metadata.domain is 'playback_sessions'
     }
+    group 'Problem Reports' {
+      include watchclub.database.* where metadata.domain is 'problem_reports'
+    }
     group 'Sources' {
       include watchclub.database.* where metadata.domain is 'sources'
     }

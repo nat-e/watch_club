@@ -4,6 +4,7 @@ import {
   type QualityLevel,
   qualityMenu,
 } from '@watchclub/core/playback/qualities';
+import type {ShownChoices} from '@watchclub/core/problem-reports/problem-reports';
 import {cn} from 'cn';
 import * as icons from 'lucide-react';
 import type {ReactNode} from 'react';
@@ -45,27 +46,43 @@ interface PlayerMenu {
 }
 
 /**
- * The right-hand controls of the Player's top bar: Quality (when more than one exists), Audio,
- * and Subtitles menus on wide screens (greyed out when a track menu has no tracks), Mute on
- * pointer devices, casting where the browser can, Fullscreen, and a Settings menu folding those
- * menus into submenus on narrow screens.
+ * The right-hand controls of the Player's top bar: Quality (when more than one exists), Audio and
+ * Subtitles menus and Report a problem on wide screens (a track menu without tracks is greyed out),
+ * Mute on pointer devices, casting where the browser can, Fullscreen, and a Settings menu folding
+ * those menus into submenus, with Report a problem, on narrow screens.
  */
 export function PlayerTopBarActions({
   renditionUrlsById,
   onCast,
+  onReportProblem,
 }: {
   renditionUrlsById: ReadonlyMap<string, string>;
   /** Casts to a TV, or null where this browser can't */
   onCast: (() => void) | null;
+  /** Reports a problem, with what the menus show now */
+  onReportProblem: (shown: ShownChoices) => void;
 }) {
   const {t} = useTranslation('core');
-  const menus = usePlayerMenus(renditionUrlsById);
+  const {menus, shown} = usePlayerMenus(renditionUrlsById);
+  const reportProblem = () => {
+    onReportProblem(shown);
+  };
 
   return (
     <div className="flex shrink-0 items-center gap-tight">
       {menus.map(menu => (
         <StandaloneMenu key={menu.key} menu={menu} />
       ))}
+
+      <button
+        type="button"
+        onClick={reportProblem}
+        aria-label={t($ => $.core.reportProblem.title)}
+        title={t($ => $.core.reportProblem.title)}
+        className={cn(PLAYER_ICON_BUTTON_CLASS, '@max-xl/player:hidden')}
+      >
+        <icons.FlagIcon />
+      </button>
 
       {/* Phones use their hardware volume buttons */}
       <videojs.MuteButton
@@ -92,17 +109,20 @@ export function PlayerTopBarActions({
         <icons.MinimizeIcon className="hidden group-data-fullscreen/fullscreen:block" />
       </videojs.FullscreenButton>
 
-      <SettingsMenu menus={menus} />
+      <SettingsMenu menus={menus} onReportProblem={reportProblem} />
     </div>
   );
 }
 
 /**
  * Returns the Player menus (Quality when more than one exists, plus Audio and Subtitles always,
- * disabled when empty), applying WatchClub's Quality ordering/labels and localized Subtitles
- * "Off" label.
+ * disabled when empty), applying WatchClub's Quality ordering/labels and localized Subtitles "Off"
+ * label. `shown` has the names of what plays, the only Quality included.
  */
-function usePlayerMenus(renditionUrlsById: ReadonlyMap<string, string>): PlayerMenu[] {
+function usePlayerMenus(renditionUrlsById: ReadonlyMap<string, string>): {
+  menus: PlayerMenu[];
+  shown: ShownChoices;
+} {
   const {t} = useTranslation('core');
   const quality = videojs.useQualityOptions();
   const qualityState = videojs.usePlayer(videojs.selectQuality);
@@ -110,8 +130,9 @@ function usePlayerMenus(renditionUrlsById: ReadonlyMap<string, string>): PlayerM
   const subtitles = videojs.useCaptionsOptions();
 
   const menus: PlayerMenu[] = [];
+  let shownQuality: string | null = null;
 
-  if (quality !== null && !quality.hidden) {
+  if (quality !== null) {
     const qualityLabels: QualityLabels = {
       auto: t($ => $.core.player.auto),
       autoWithHeight: height => t($ => $.core.player.autoWithHeight, {height}),
@@ -132,30 +153,35 @@ function usePlayerMenus(renditionUrlsById: ReadonlyMap<string, string>): PlayerM
       activeHeight: qualityState?.activeVideoRendition?.height,
       labels: qualityLabels,
     });
+    shownQuality = builtQualityMenu.selectedLabel || null;
 
-    menus.push({
-      key: 'quality',
-      label: t($ => $.core.player.quality),
-      icon: <icons.SettingsIcon />,
-      value: quality.value,
-      selectedLabel: builtQualityMenu.selectedLabel,
-      disabled: quality.disabled,
-      options: builtQualityMenu.options.map(option => ({
-        value: option.id ?? 'auto',
-        label: option.label,
-      })),
-      onSelect: quality.setValue,
-    });
+    // Video.js hides it when there's nothing to choose, as with only one Quality
+    if (!quality.hidden) {
+      menus.push({
+        key: 'quality',
+        label: t($ => $.core.player.quality),
+        icon: <icons.SettingsIcon />,
+        value: quality.value,
+        selectedLabel: builtQualityMenu.selectedLabel,
+        disabled: quality.disabled,
+        options: builtQualityMenu.options.map(option => ({
+          value: option.id ?? 'auto',
+          label: option.label,
+        })),
+        onSelect: quality.setValue,
+      });
+    }
   }
 
   // Video.js hides Audio when only one track exists; keep it openable so the User still sees its language
   const audioOptions = audio?.options ?? [];
+  const audioLabel = audio?.selectedLabel ?? '';
   menus.push({
     key: 'audio',
     label: t($ => $.core.player.audio),
     icon: <icons.LanguagesIcon />,
     value: audio?.value ?? '',
-    selectedLabel: audio?.selectedLabel ?? '',
+    selectedLabel: audioLabel,
     disabled: audio === null || audioOptions.length === 0,
     options: audioOptions.map(option => ({
       value: option.value,
@@ -169,16 +195,17 @@ function usePlayerMenus(renditionUrlsById: ReadonlyMap<string, string>): PlayerM
   const subtitleOptions = subtitles?.options ?? [];
   const hasSubtitles = subtitleOptions.length > 1;
   const subtitlesOffLabel = t($ => $.core.player.subtitlesOff);
+  const subtitlesLabel = !hasSubtitles
+    ? ''
+    : subtitles?.value === 'off'
+      ? subtitlesOffLabel
+      : (subtitles?.selectedLabel ?? '');
   menus.push({
     key: 'subtitles',
     label: t($ => $.core.player.subtitles),
     icon: <icons.CaptionsIcon />,
     value: subtitles?.value ?? 'off',
-    selectedLabel: !hasSubtitles
-      ? ''
-      : subtitles?.value === 'off'
-        ? subtitlesOffLabel
-        : (subtitles?.selectedLabel ?? ''),
+    selectedLabel: subtitlesLabel,
     disabled: subtitles === null || !hasSubtitles,
     options: subtitleOptions.map(option => ({
       value: option.value,
@@ -188,7 +215,11 @@ function usePlayerMenus(renditionUrlsById: ReadonlyMap<string, string>): PlayerM
     onSelect: subtitles?.setValue,
   });
 
-  return menus;
+  return {
+    menus,
+    // A menu that shows nothing yet has a blank label
+    shown: {audio: audioLabel || null, subtitles: subtitlesLabel || null, quality: shownQuality},
+  };
 }
 
 /** One standalone top-bar menu on wide screens (Quality, Audio, or Subtitles). */
@@ -214,8 +245,14 @@ function StandaloneMenu({menu}: {menu: PlayerMenu}) {
   );
 }
 
-/** Narrow-screen Settings menu folding the Player menus into submenus. */
-function SettingsMenu({menus}: {menus: readonly PlayerMenu[]}) {
+/** Narrow-screen Settings menu folding the Player menus into submenus, with Report a problem. */
+function SettingsMenu({
+  menus,
+  onReportProblem,
+}: {
+  menus: readonly PlayerMenu[];
+  onReportProblem: () => void;
+}) {
   const {t} = useTranslation('core');
   const settingsLabel = t($ => $.core.player.settings);
 
@@ -251,6 +288,11 @@ function SettingsMenu({menus}: {menus: readonly PlayerMenu[]}) {
               </videojs.Menu.Content>
             </videojs.Menu.Root>
           ))}
+
+          <videojs.Menu.Item onSelect={onReportProblem} className={MENU_ITEM_CLASS}>
+            <icons.FlagIcon />
+            <span className="flex-1 whitespace-nowrap">{t($ => $.core.reportProblem.title)}</span>
+          </videojs.Menu.Item>
         </videojs.Menu.Content>
       </videojs.Menu.Popup>
     </videojs.Menu.Root>

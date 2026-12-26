@@ -64,7 +64,10 @@ export interface ReadyStream {
    */
   url: string;
   mediaFileId: string;
-  /** The second it starts at: 0 once the Player moved to it, else where the User stopped, or 0 */
+  /**
+   * The second it starts at: the one the User asked for, else 0 once the Player moved to it, else
+   * where the User stopped, or 0
+   */
   startAt: number;
   /** The parts of its video that WatchClub found, by start, such as its Intro */
   markers: Marker[];
@@ -91,10 +94,14 @@ export interface PlaybackMove {
  * Plays the Media File, and returns what the Player shows and does meanwhile: its stream URL and
  * titles, and the moves to the ones around it, which the API names. The app passes how it opens
  * another Media File and closes the Player, and only draws the rest.
+ *
+ * With `startAt`, such as the second of a Problem Report, the Media File starts there, even at 0,
+ * rather than where the User stopped.
  */
 export function usePlayerPlayback(
   mediaFileId: string,
   navigation: PlayerNavigation,
+  startAt?: number,
 ): PlayerPlayback {
   const {t} = useTranslation('core');
   const played = usePlayMediaFile(mediaFileId);
@@ -134,7 +141,7 @@ export function usePlayerPlayback(
     stream: {
       mediaFileId,
       url: apiUrl(playback.stream_url),
-      startAt: playback.start_seconds,
+      startAt: startAt ?? playback.start_seconds,
       markers: playback.markers,
       contentId: playback.content.id,
       screenId,
@@ -236,6 +243,20 @@ export function useStreamPlayback({
     savePosition: reporter.savePosition,
     handleError,
   };
+}
+
+/**
+ * Returns the position in a video, in seconds, that a URL's parameter gives, or undefined when it
+ * isn't one, such as a negative number.
+ */
+export function parsePosition(value: unknown): number | undefined {
+  // `Number` would take a blank text as 0
+  const isText = typeof value === 'string' && value.trim() !== '';
+  if (typeof value !== 'number' && !isText) {
+    return undefined;
+  }
+  const seconds = Number(value);
+  return Number.isFinite(seconds) && seconds >= 0 ? seconds : undefined;
 }
 
 /** Returns a position in a video as its clock shows it, such as "1:02:03" or "2:03". */

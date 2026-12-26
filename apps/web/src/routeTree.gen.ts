@@ -41,6 +41,8 @@ import { Route as ShellAdminAdminSourcesRouteImport } from './routes/_shell/_adm
 import { Route as ShellAdminAdminUsersRouteImport } from './routes/_shell/_admin/admin/users'
 import { Route as DevDevPrototypesPrototypeSplatRouteImport } from './routes/_dev/dev/prototypes/$prototype.$'
 import { Route as ShellAdminAdminMediaIndexRouteImport } from './routes/_shell/_admin/admin/media/index'
+import { Route as ShellAdminAdminProblemReportsIndexRouteImport } from './routes/_shell/_admin/admin/problem-reports/index'
+import { Route as ShellAdminAdminProblemReportsIdRouteImport } from './routes/_shell/_admin/admin/problem-reports/$id'
 
 const DevRoute = DevRouteImport.update({
   id: '/_dev',
@@ -201,6 +203,18 @@ const ShellAdminAdminMediaIndexRoute =
     path: '/admin/media/',
     getParentRoute: () => ShellAdminRoute,
   } as any)
+const ShellAdminAdminProblemReportsIndexRoute =
+  ShellAdminAdminProblemReportsIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => ShellAdminAdminProblemReportsRoute,
+  } as any)
+const ShellAdminAdminProblemReportsIdRoute =
+  ShellAdminAdminProblemReportsIdRouteImport.update({
+    id: '/$id',
+    path: '/$id',
+    getParentRoute: () => ShellAdminAdminProblemReportsRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof ShellIndexRoute
@@ -224,13 +238,15 @@ export interface FileRoutesByFullPath {
   '/sports/$id': typeof ShellSportsIdRoute
   '/inbox/': typeof ShellInboxIndexRoute
   '/playlists/': typeof ShellPlaylistsIndexRoute
-  '/admin/problem-reports': typeof ShellAdminAdminProblemReportsRoute
+  '/admin/problem-reports': typeof ShellAdminAdminProblemReportsRouteWithChildren
   '/admin/settings': typeof ShellAdminAdminSettingsRoute
   '/admin/sources': typeof ShellAdminAdminSourcesRoute
   '/admin/users': typeof ShellAdminAdminUsersRoute
   '/dev/prototypes/': typeof DevDevPrototypesIndexRoute
   '/dev/prototypes/$prototype/$': typeof DevDevPrototypesPrototypeSplatRoute
+  '/admin/problem-reports/$id': typeof ShellAdminAdminProblemReportsIdRoute
   '/admin/media/': typeof ShellAdminAdminMediaIndexRoute
+  '/admin/problem-reports/': typeof ShellAdminAdminProblemReportsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof ShellIndexRoute
@@ -252,13 +268,14 @@ export interface FileRoutesByTo {
   '/sports/$id': typeof ShellSportsIdRoute
   '/inbox': typeof ShellInboxIndexRoute
   '/playlists': typeof ShellPlaylistsIndexRoute
-  '/admin/problem-reports': typeof ShellAdminAdminProblemReportsRoute
   '/admin/settings': typeof ShellAdminAdminSettingsRoute
   '/admin/sources': typeof ShellAdminAdminSourcesRoute
   '/admin/users': typeof ShellAdminAdminUsersRoute
   '/dev/prototypes': typeof DevDevPrototypesIndexRoute
   '/dev/prototypes/$prototype/$': typeof DevDevPrototypesPrototypeSplatRoute
+  '/admin/problem-reports/$id': typeof ShellAdminAdminProblemReportsIdRoute
   '/admin/media': typeof ShellAdminAdminMediaIndexRoute
+  '/admin/problem-reports': typeof ShellAdminAdminProblemReportsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -287,13 +304,15 @@ export interface FileRoutesById {
   '/_shell/sports/$id': typeof ShellSportsIdRoute
   '/_shell/inbox/': typeof ShellInboxIndexRoute
   '/_shell/playlists/': typeof ShellPlaylistsIndexRoute
-  '/_shell/_admin/admin/problem-reports': typeof ShellAdminAdminProblemReportsRoute
+  '/_shell/_admin/admin/problem-reports': typeof ShellAdminAdminProblemReportsRouteWithChildren
   '/_shell/_admin/admin/settings': typeof ShellAdminAdminSettingsRoute
   '/_shell/_admin/admin/sources': typeof ShellAdminAdminSourcesRoute
   '/_shell/_admin/admin/users': typeof ShellAdminAdminUsersRoute
   '/_dev/dev/prototypes/': typeof DevDevPrototypesIndexRoute
   '/_dev/dev/prototypes/$prototype/$': typeof DevDevPrototypesPrototypeSplatRoute
+  '/_shell/_admin/admin/problem-reports/$id': typeof ShellAdminAdminProblemReportsIdRoute
   '/_shell/_admin/admin/media/': typeof ShellAdminAdminMediaIndexRoute
+  '/_shell/_admin/admin/problem-reports/': typeof ShellAdminAdminProblemReportsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -325,7 +344,9 @@ export interface FileRouteTypes {
     | '/admin/users'
     | '/dev/prototypes/'
     | '/dev/prototypes/$prototype/$'
+    | '/admin/problem-reports/$id'
     | '/admin/media/'
+    | '/admin/problem-reports/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -347,13 +368,14 @@ export interface FileRouteTypes {
     | '/sports/$id'
     | '/inbox'
     | '/playlists'
-    | '/admin/problem-reports'
     | '/admin/settings'
     | '/admin/sources'
     | '/admin/users'
     | '/dev/prototypes'
     | '/dev/prototypes/$prototype/$'
+    | '/admin/problem-reports/$id'
     | '/admin/media'
+    | '/admin/problem-reports'
   id:
     | '__root__'
     | '/_dev'
@@ -387,7 +409,9 @@ export interface FileRouteTypes {
     | '/_shell/_admin/admin/users'
     | '/_dev/dev/prototypes/'
     | '/_dev/dev/prototypes/$prototype/$'
+    | '/_shell/_admin/admin/problem-reports/$id'
     | '/_shell/_admin/admin/media/'
+    | '/_shell/_admin/admin/problem-reports/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -623,6 +647,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShellAdminAdminMediaIndexRouteImport
       parentRoute: typeof ShellAdminRoute
     }
+    '/_shell/_admin/admin/problem-reports/': {
+      id: '/_shell/_admin/admin/problem-reports/'
+      path: '/'
+      fullPath: '/admin/problem-reports/'
+      preLoaderRoute: typeof ShellAdminAdminProblemReportsIndexRouteImport
+      parentRoute: typeof ShellAdminAdminProblemReportsRoute
+    }
+    '/_shell/_admin/admin/problem-reports/$id': {
+      id: '/_shell/_admin/admin/problem-reports/$id'
+      path: '/$id'
+      fullPath: '/admin/problem-reports/$id'
+      preLoaderRoute: typeof ShellAdminAdminProblemReportsIdRouteImport
+      parentRoute: typeof ShellAdminAdminProblemReportsRoute
+    }
   }
 }
 
@@ -638,8 +676,25 @@ const DevRouteChildren: DevRouteChildren = {
 
 const DevRouteWithChildren = DevRoute._addFileChildren(DevRouteChildren)
 
+interface ShellAdminAdminProblemReportsRouteChildren {
+  ShellAdminAdminProblemReportsIdRoute: typeof ShellAdminAdminProblemReportsIdRoute
+  ShellAdminAdminProblemReportsIndexRoute: typeof ShellAdminAdminProblemReportsIndexRoute
+}
+
+const ShellAdminAdminProblemReportsRouteChildren: ShellAdminAdminProblemReportsRouteChildren =
+  {
+    ShellAdminAdminProblemReportsIdRoute: ShellAdminAdminProblemReportsIdRoute,
+    ShellAdminAdminProblemReportsIndexRoute:
+      ShellAdminAdminProblemReportsIndexRoute,
+  }
+
+const ShellAdminAdminProblemReportsRouteWithChildren =
+  ShellAdminAdminProblemReportsRoute._addFileChildren(
+    ShellAdminAdminProblemReportsRouteChildren,
+  )
+
 interface ShellAdminRouteChildren {
-  ShellAdminAdminProblemReportsRoute: typeof ShellAdminAdminProblemReportsRoute
+  ShellAdminAdminProblemReportsRoute: typeof ShellAdminAdminProblemReportsRouteWithChildren
   ShellAdminAdminSettingsRoute: typeof ShellAdminAdminSettingsRoute
   ShellAdminAdminSourcesRoute: typeof ShellAdminAdminSourcesRoute
   ShellAdminAdminUsersRoute: typeof ShellAdminAdminUsersRoute
@@ -647,7 +702,8 @@ interface ShellAdminRouteChildren {
 }
 
 const ShellAdminRouteChildren: ShellAdminRouteChildren = {
-  ShellAdminAdminProblemReportsRoute: ShellAdminAdminProblemReportsRoute,
+  ShellAdminAdminProblemReportsRoute:
+    ShellAdminAdminProblemReportsRouteWithChildren,
   ShellAdminAdminSettingsRoute: ShellAdminAdminSettingsRoute,
   ShellAdminAdminSourcesRoute: ShellAdminAdminSourcesRoute,
   ShellAdminAdminUsersRoute: ShellAdminAdminUsersRoute,
