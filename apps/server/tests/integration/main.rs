@@ -7,6 +7,7 @@
 mod api_client;
 mod changes;
 mod config;
+mod db;
 mod domain {
     mod accounts {
         mod instance_administrator;

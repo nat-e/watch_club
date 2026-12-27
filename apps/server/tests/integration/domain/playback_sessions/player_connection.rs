@@ -143,7 +143,10 @@ async fn keeps_its_newer_connection_when_the_older_one_opens_late(db: PgPool) {
     let mut newer = on_laptop.connect().await.unwrap();
     let older = older.await;
 
-    assert!(older.is_none());
+    // The database can answer the older one before the newer one connects, which then replaces it
+    if let Some(mut older) = older {
+        assert_eq!(older.next_signal().now_or_never(), Some(None));
+    }
     assert_eq!(newer.next_signal().now_or_never(), None);
     assert!(newer.handle_report(on_laptop.report()).await.unwrap());
     assert!(on_laptop.player_on_remote().await.is_some());
