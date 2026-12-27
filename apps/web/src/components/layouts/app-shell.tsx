@@ -37,7 +37,7 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar';
 import {TooltipProvider} from '@/components/ui/tooltip';
-import {useMediaQuery} from '@/hooks/use-media-query';
+import {useMediaQuery} from '@/lib/media-query';
 
 /** The windows wide enough for the full sidebar beside the page: Tailwind's `lg` and up */
 const FULL_SIDEBAR_WINDOW = '(width >= 64rem)';

@@ -23,7 +23,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { useIsMobile } from "@/hooks/use-mobile"
+import { useMediaQuery } from "@/lib/media-query"
 
 const SIDEBAR_WIDTH = "16rem"
 const SIDEBAR_WIDTH_MOBILE = "18rem"
@@ -61,7 +61,7 @@ function SidebarProvider({
 }: React.ComponentProps<"div"> & {
   open: boolean
 }) {
-  const isMobile = useIsMobile()
+  const isMobile = useMediaQuery("(width < 48rem)")
   const [openMobile, setOpenMobile] = React.useState(false)
 
   // We add a state so that we can do data-state="expanded" or "collapsed".
