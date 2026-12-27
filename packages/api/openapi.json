@@ -7048,7 +7048,7 @@
     },
     "/api/media-files/{media_file_id}/stream/main.m3u8": {
       "get": {
-        "summary": "Returns the User's master playlist of the Media File: the Qualities, Audio Tracks and Text\nTrack Choices their player can play, named in their Locale. The defaults are the tracks in the\nlanguages of the last Media File, when it's of the same Content, else their Preferred Audio Track\nand Preferred Text Track.",
+        "summary": "Returns the User's master playlist of the Media File: the Qualities, Audio Tracks and Text\nTrack Choices their player can play, named in their Locale. The defaults are the tracks\nthat the URL names, and none without.",
         "operationId": "get_master_playlist",
         "parameters": [
           {
@@ -7070,9 +7070,27 @@
             }
           },
           {
-            "name": "for_tv",
+            "name": "audio_track_id",
             "in": "query",
-            "description": "Whether to only list the Qualities that TVs can play",
+            "description": "The Audio Track that the video starts on",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/TrackId"
+            }
+          },
+          {
+            "name": "text_track_id",
+            "in": "query",
+            "description": "The Text Track Choice that the video starts with",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/TrackId"
+            }
+          },
+          {
+            "name": "for_chromecast",
+            "in": "query",
+            "description": "Whether to only list the Qualities that a Chromecast can play",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -7081,37 +7099,10 @@
           {
             "name": "quality",
             "in": "query",
-            "description": "The one Quality to list on a TV, such as `720p`. When the Media File doesn't have it, the\nplaylist lists them all",
+            "description": "The one Quality to list, such as `720p`. When the Media File doesn't have it, the playlist\nlists them all",
             "required": false,
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "name": "last_media_file_id",
-            "in": "query",
-            "description": "The Media File that the Player played before this one, whose languages it goes on in",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/MediaFileId"
-            }
-          },
-          {
-            "name": "last_audio_track_id",
-            "in": "query",
-            "description": "The Audio Track that the last Media File played, or none for a video without sound,\nor when its player can't tell",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/TrackId"
-            }
-          },
-          {
-            "name": "last_text_track_id",
-            "in": "query",
-            "description": "The Text Track that the last Media File showed, or none without subtitles",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/TrackId"
             }
           }
         ],
@@ -17632,6 +17623,7 @@
           "markers",
           "audio_tracks",
           "text_tracks",
+          "starting_tracks",
           "previous",
           "next"
         ],
@@ -17696,6 +17688,10 @@
             "type": "number",
             "format": "double",
             "description": "Where it starts: 0 from the beginning, else where the User stopped in it, if they did"
+          },
+          "starting_tracks": {
+            "$ref": "#/components/schemas/PlayingTracks",
+            "description": "Those that it starts on, which are the defaults of its master playlist"
           },
           "stream_url": {
             "type": "string",

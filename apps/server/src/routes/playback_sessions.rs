@@ -22,8 +22,8 @@ use crate::{
         accounts::{sessions::SessionId, users::CurrentUser},
         library::media_files::MediaFileId,
         playback::{
-            LastPlaying, Marker, MarkerKind, NeighboringFile, Playback, PlaybackContent,
-            PlaybackMedia, PlaybackPart, StartFrom, StreamTarget, TrackChoice,
+            LastPlaying, Marker, MarkerKind, MasterPlaylistOptions, NeighboringFile, Playback,
+            PlaybackContent, PlaybackMedia, PlaybackPart, PlayingTracks, StartFrom, TrackChoice,
         },
         playback_sessions::{
             self, ControlScreenError, PlaybackSession, PlayerReportError, PlayerSnapshot,
@@ -92,13 +92,13 @@ async fn play(
         body.screen_id,
         body.media_file_id,
         body.start_from,
+        body.last_playing,
     )
     .await?;
     Ok(Json(PlayedOnResponse {
         screen_id: played_on.screen_id,
         playback: PlaybackResponse::new(
             played_on.playback,
-            body.last_playing,
             &context.encryption_key,
             session.token.id(),
         ),
@@ -300,6 +300,8 @@ struct PlaybackResponse {
     audio_tracks: Vec<TrackChoice>,
     /// The Text Track Choices of its master playlist, with the same names
     text_tracks: Vec<TrackChoice>,
+    /// Those that it starts on, which are the defaults of its master playlist
+    starting_tracks: PlayingTracks,
     /// The one that Previous goes to
     #[schema(required = true)]
     previous: Option<NeighboringFile>,
@@ -329,20 +331,17 @@ impl From<Marker> for MarkerResponse {
 }
 
 impl PlaybackResponse {
-    fn new(
-        playback: Playback,
-        last_playing: Option<LastPlaying>,
-        encryption_key: &EncryptionKey,
-        session_id: SessionId,
-    ) -> Self {
+    fn new(playback: Playback, encryption_key: &EncryptionKey, session_id: SessionId) -> Self {
         let Playback {
             playing,
             start,
             markers,
             audio_tracks,
             text_tracks,
+            starting_tracks,
             previous,
             next,
+            ..
         } = playback;
         Self {
             media_file_id: playing.media_file_id,
@@ -350,7 +349,11 @@ impl PlaybackResponse {
                 encryption_key,
                 session_id,
                 playing.media_file_id,
-                StreamTarget::Player { last: last_playing },
+                MasterPlaylistOptions {
+                    starting_tracks,
+                    is_for_chromecast: false,
+                    quality_name: None,
+                },
             ),
             content: playing.content,
             media: playing.media,
@@ -359,6 +362,7 @@ impl PlaybackResponse {
             markers: markers.into_iter().map(MarkerResponse::from).collect(),
             audio_tracks,
             text_tracks,
+            starting_tracks,
             previous,
             next,
         }

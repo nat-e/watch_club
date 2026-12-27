@@ -136,6 +136,7 @@ async fn only_the_last_player_that_plays_saves_the_position(db: PgPool) {
         phone,
         media_file_id,
         StartFrom::LastPosition,
+        None,
     )
     .await
     .unwrap();
@@ -146,6 +147,7 @@ async fn only_the_last_player_that_plays_saves_the_position(db: PgPool) {
         laptop,
         media_file_id,
         StartFrom::LastPosition,
+        None,
     )
     .await
     .unwrap();
@@ -179,14 +181,16 @@ async fn leaves_one_screen_when_two_players_play_at_once(db: PgPool) {
             &ada,
             phone,
             media_file_id,
-            StartFrom::LastPosition
+            StartFrom::LastPosition,
+            None,
         ),
         playback_sessions::play(
             &context,
             &ada,
             laptop,
             media_file_id,
-            StartFrom::LastPosition
+            StartFrom::LastPosition,
+            None,
         ),
     );
     on_phone.unwrap();
@@ -230,6 +234,7 @@ async fn tells_only_the_users_apps_when_the_session_moves_to_another_screen(db: 
             screen(screen_id),
             media_file_id,
             StartFrom::LastPosition,
+            None,
         )
         .await
         .unwrap();
@@ -256,11 +261,19 @@ async fn stays_on_its_screen_when_another_player_opens_what_it_cant_play(db: PgP
         phone,
         media_file_id,
         StartFrom::LastPosition,
+        None,
     )
     .await
     .unwrap();
-    let refused =
-        playback_sessions::play(&context, &ada, laptop, unmatched, StartFrom::LastPosition).await;
+    let refused = playback_sessions::play(
+        &context,
+        &ada,
+        laptop,
+        unmatched,
+        StartFrom::LastPosition,
+        None,
+    )
+    .await;
 
     assert!(
         matches!(refused, Err(GetPlaybackError::NotInLibrary)),

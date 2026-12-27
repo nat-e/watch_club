@@ -1,4 +1,4 @@
-//! The Media File that a Player or a TV plays, with what shows it, and the ones around it.
+//! The Media File that a Screen plays, with what shows it, and the ones around it.
 
 use std::{collections::HashMap, time::Duration};
 
@@ -9,20 +9,21 @@ use utoipa::ToSchema;
 use super::{
     GetPlaybackError,
     markers::{self, Marker},
+    qualities::{qualities, qualities_for_chromecast},
     read_videos,
     store::{self, MediaRow},
-    stream_choices::{self, TrackChoice},
+    stream_choices::{
+        LastPlaying, QualityChoice, TrackChoice, TrackChoices, choose_starting_tracks,
+    },
+    tracks::PlayingTracks,
     versions::{self, Video},
 };
 use crate::{
     db::{self, Pool, Transaction},
     domain::{
-        accounts::{
-            preferences::{Locale, UserPreferences},
-            users::UserId,
-        },
+        accounts::{preferences::Locale, users::CurrentUser},
         contents::{ContentId, ExternalContentId, Image, MediaId},
-        library::media_files::MediaFileId,
+        library::media_files::{self, MediaFileId},
         watch_progress,
     },
 };
@@ -70,7 +71,18 @@ pub enum StartFrom {
     Beginning,
 }
 
-/// What a Player plays: a Media File, and the ones around it.
+/// A Media File that a Screen is about to play.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MediaFileToOpen {
+    pub media_file_id: MediaFileId,
+    pub start_from: StartFrom,
+    /// What the Screen played before, if anything, whose languages it goes on in
+    pub last_playing: Option<LastPlaying>,
+    /// Whether it plays on a Chromecast, which can't play every Quality
+    pub is_for_chromecast: bool,
+}
+
+/// What a Screen plays: a Media File, and the ones around it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Playback {
     pub playing: MediaFileToPlay,
@@ -82,6 +94,11 @@ pub struct Playback {
     pub audio_tracks: Vec<TrackChoice>,
     /// Its Text Track Choices, in the order of its master playlist
     pub text_tracks: Vec<TrackChoice>,
+    pub starting_tracks: PlayingTracks,
+    /// Those that the Screen may play, the best first
+    pub qualities: Vec<QualityChoice>,
+    /// The one its texts are in
+    pub locale: Locale,
     /// The one that Previous goes to
     pub previous: Option<NeighboringFile>,
     /// The one that Next and the end of the video go to
@@ -127,16 +144,27 @@ pub struct NeighboringFile {
     pub parts: Vec<PlaybackPart>,
 }
 
-/// Returns the Media File as a Player plays it for the User, with where it starts, the ones it moves
-/// to, and its texts in their Locale. `versions` has the rules of what comes before and after it.
-#[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
+/// Returns the Media File as a Screen plays it for the User, with where it starts and on which tracks,
+/// the ones it moves to, and its texts in their Locale. `versions` has the rules of what comes before
+/// and after it.
+///
+/// After another one of the same Content, it starts on the tracks in the same languages, else on the
+/// User's preferred ones. After itself, as when the User moves it to another Screen, it goes on with
+/// the very same tracks.
+#[tracing::instrument(skip_all, fields(media_file.id = %opened.media_file_id))]
 pub async fn get_playback(
     db: &Pool,
-    user_id: UserId,
-    media_file_id: MediaFileId,
-    start_from: StartFrom,
-    preferences: &UserPreferences,
+    user: &CurrentUser,
+    opened: MediaFileToOpen,
 ) -> Result<Playback, GetPlaybackError> {
+    let preferences = &user.preferences;
+    let MediaFileToOpen {
+        media_file_id,
+        start_from,
+        last_playing,
+        is_for_chromecast,
+    } = opened;
+
     let mut snapshot = db::begin_snapshot(db).await?;
     let playing_media_ids = store::read_media_in_video(&mut snapshot, media_file_id).await?;
     if playing_media_ids.is_empty() {
@@ -157,7 +185,7 @@ pub async fn get_playback(
         MediaTitles::new(store::read_media(&mut snapshot, &media_ids, preferences.locale).await?);
     let last_played = match start_from {
         StartFrom::LastPosition => {
-            watch_progress::last_played(&mut snapshot, user_id, &playing_media_ids).await?
+            watch_progress::last_played(&mut snapshot, user.id, &playing_media_ids).await?
         }
         StartFrom::Beginning => None,
     };
@@ -165,10 +193,18 @@ pub async fn get_playback(
     snapshot
         .commit()
         .await
-        .context("failed to end the snapshot of what a Player plays")?;
-    let tracks = stream_choices::list_track_choices(db, media_file_id, preferences)
+        .context("failed to end the snapshot of what a Screen plays")?;
+
+    let video = media_files::get_video(db, media_file_id)
         .await?
         .ok_or(GetPlaybackError::NotInLibrary)?;
+    let tracks = TrackChoices::new(&video, preferences);
+    let starting_tracks = choose_starting_tracks(db, &video, preferences, last_playing).await?;
+    let qualities = if is_for_chromecast {
+        qualities_for_chromecast(&video)
+    } else {
+        qualities(&video)
+    };
 
     let playing = videos
         .get(media_file_id)
@@ -185,6 +221,9 @@ pub async fn get_playback(
         markers,
         audio_tracks: tracks.audio,
         text_tracks: tracks.text,
+        starting_tracks,
+        qualities: qualities.iter().map(QualityChoice::from).collect(),
+        locale: preferences.locale,
         previous: videos
             .before(playing, previous_media_id)
             .map(|previous| titles.neighboring_file(&previous.video)),

@@ -120,7 +120,8 @@ pub(super) fn preferred_tracks(video: &SavedVideo, preferences: &UserPreferences
 }
 
 /// Returns the tracks the Media File starts with after another one of its Content: in the languages
-/// that one played, with the same kind of subtitles, forced or not, or none. The User's preferred
+/// that one played, with the same kind of subtitles, forced or not, or none. After itself, those are
+/// the very same tracks, unless Prefer SDH changed since. The User's preferred
 /// tracks replace those it lacks.
 pub(super) fn tracks_after(
     last_video: &SavedVideo,
@@ -134,7 +135,10 @@ pub(super) fn tracks_after(
         .audio_tracks
         .iter()
         .find(|saved| Some(saved.id) == last_tracks.audio_track_id)
-        .and_then(|last| audio_track_like(&last.track, &video.audio_tracks, original_language))
+        .and_then(|last| {
+            let same = video.audio_tracks.iter().find(|track| track.id == last.id);
+            same.or_else(|| audio_track_like(&last.track, &video.audio_tracks, original_language))
+        })
         .or_else(|| preferred_audio_track(&video.audio_tracks, preferences, original_language));
 
     let choices = text_track_choices(&video.text_tracks, original_language, preferences);
@@ -143,7 +147,10 @@ pub(super) fn tracks_after(
             .text_tracks
             .iter()
             .find(|saved| saved.id == last_text_track_id)
-            .and_then(|last| text_track_like(&last.track, &choices))
+            .and_then(|last| {
+                let same = choices.iter().find(|choice| choice.id == last.id).copied();
+                same.or_else(|| text_track_like(&last.track, &choices))
+            })
             .or_else(|| {
                 let audio_language =
                     audio_track_language(audio.map(|audio| &audio.track), original_language);

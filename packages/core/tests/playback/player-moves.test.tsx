@@ -52,6 +52,7 @@ function playedOn({screen_id, media_file_id}: MediaFileToPlay): PlayedOn {
       parts: [],
       audio_tracks: [],
       text_tracks: [],
+      starting_tracks: {audio_track_id: null, text_track_id: null},
       start_seconds: 0,
       markers: [],
       previous: neighbor('previous'),

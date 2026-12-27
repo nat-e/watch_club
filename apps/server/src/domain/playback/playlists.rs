@@ -33,14 +33,14 @@ pub(super) fn master_playlist(
     video: &SavedVideo,
     qualities: &[Quality],
     preferences: &UserPreferences,
-    first_tracks: PlayingTracks,
+    starting_tracks: PlayingTracks,
     stream_token: &str,
 ) -> String {
     let mut playlist = String::from("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n");
     let tracks = tracks::player_tracks(video, preferences);
 
     for track in &tracks.audio {
-        let is_default = first_tracks.audio_track_id == Some(track.id);
+        let is_default = starting_tracks.audio_track_id == Some(track.id);
         let _ = writeln!(
             playlist,
             "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"{AUDIO_GROUP}\",{},CHANNELS=\"{}\",URI=\"{}\"",
@@ -54,7 +54,7 @@ pub(super) fn master_playlist(
     }
 
     for track in &tracks.subtitles {
-        let is_default = first_tracks.text_track_id == Some(track.id);
+        let is_default = starting_tracks.text_track_id == Some(track.id);
         let _ = writeln!(
             playlist,
             "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"{SUBTITLES_GROUP}\",{},URI=\"{}\"",

@@ -29,6 +29,7 @@ async fn play(context: &AppContext, user: &CurrentUser, media_file_id: MediaFile
         screen(PHONE),
         media_file_id,
         StartFrom::LastPosition,
+        None,
     )
     .await
     .unwrap();
@@ -186,6 +187,7 @@ async fn leaves_out_a_position_refused_as_the_user_plays_elsewhere(db: PgPool) {
         screen(LAPTOP),
         movie,
         StartFrom::LastPosition,
+        None,
     )
     .await
     .unwrap();

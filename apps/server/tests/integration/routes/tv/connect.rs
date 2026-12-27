@@ -169,7 +169,8 @@ async fn keeps_tv_tokens_and_stream_tokens_apart(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let context = support::app_context(&db).await;
     let mut casting = Casting::new(&db, context).await;
-    let (stream, stream_token) = casting.stream_url.split_once("?token=").unwrap();
+    let (stream, query) = casting.stream_url.split_once("?token=").unwrap();
+    let stream_token = query.split('&').next().unwrap();
 
     let mut tv = casting.server.connect_tv(stream_token).await;
     let streamed = casting

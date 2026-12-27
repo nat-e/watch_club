@@ -18,8 +18,8 @@ use watch_club::{
         contents::{ContentId, ContentType, MediaId, MediaType},
         library::media_files::{self, MediaFileId},
         playback::{
-            self, GetPlaybackError, LastPlaying, MarkerKind, NeighboringFile, Playback,
-            PlayingTracks, RecordPositionError, StartFrom,
+            self, GetPlaybackError, LastPlaying, MarkerKind, MediaFileToOpen, NeighboringFile,
+            Playback, PlayingTracks, RecordPositionError, StartFrom,
         },
         playback_sessions,
         sources::SourceId,
@@ -98,15 +98,19 @@ async fn play(
 
 /// Returns what the Player plays when the User presses Play on the Media File.
 async fn open(db: &Pool, user: &CurrentUser, media_file_id: MediaFileId) -> Playback {
-    playback::get_playback(
-        db,
-        user.id,
+    playback::get_playback(db, user, pressed_play_on(media_file_id))
+        .await
+        .unwrap()
+}
+
+/// Returns the Media File as the User opens it when they press Play.
+const fn pressed_play_on(media_file_id: MediaFileId) -> MediaFileToOpen {
+    MediaFileToOpen {
         media_file_id,
-        StartFrom::LastPosition,
-        &user.preferences,
-    )
-    .await
-    .unwrap()
+        start_from: StartFrom::LastPosition,
+        last_playing: None,
+        is_for_chromecast: false,
+    }
 }
 
 /// Returns where the Media File starts when the User opens it.
@@ -657,14 +661,7 @@ async fn keeps_the_position_when_another_copy_replaces_the_file(db: PgPool) {
     let new_copy = add_video(&db, MediaType::Movie, &[media_id]).await;
 
     assert_eq!(start_of(&db, &ada, new_copy).await, minutes(30));
-    let gone = playback::get_playback(
-        &db,
-        ada.id,
-        replaced,
-        StartFrom::LastPosition,
-        &ada.preferences,
-    )
-    .await;
+    let gone = playback::get_playback(&db, &ada, pressed_play_on(replaced)).await;
     assert!(
         matches!(gone, Err(GetPlaybackError::NotInLibrary)),
         "{gone:?}"
@@ -803,7 +800,11 @@ async fn moves_to_the_beginning_of_an_episode_in_two_files_but_resumes_in_the_se
     let second_part_2 = add_video_of_height(&db, source_id, 1080, &[(episodes[1], 2)]).await;
     let third = add_video_of_height(&db, source_id, 1080, &[(episodes[2], 1)]).await;
     let start_from = async |start_from| {
-        playback::get_playback(&db, ada.id, second_part_2, start_from, &ada.preferences)
+        let opened = MediaFileToOpen {
+            start_from,
+            ..pressed_play_on(second_part_2)
+        };
+        playback::get_playback(&db, &ada, opened)
             .await
             .unwrap()
             .start
@@ -870,29 +871,52 @@ async fn doesnt_keep_the_language_between_two_unmatched_files(db: PgPool) {
             text_track_id: None,
         },
     };
-    let stream_choices = async |media_file_id| {
-        playback::get_stream_choices(&db, media_file_id, &ada.preferences)
-            .await
-            .unwrap()
-    };
-    let tracks_after_last = async |media_file_id| {
-        playback::choose_tracks(&db, media_file_id, &ada.preferences, last_in_french)
-            .await
-            .unwrap()
+    let opened_after_last = async |media_file_id| {
+        let opened = MediaFileToOpen {
+            last_playing: Some(last_in_french),
+            ..pressed_play_on(media_file_id)
+        };
+        playback::get_playback(&db, &ada, opened).await
     };
 
     // An Unmatched file doesn't play
-    assert_eq!(stream_choices(unmatched).await, None);
-    assert_eq!(tracks_after_last(unmatched).await, None);
+    let refused = opened_after_last(unmatched).await;
+    assert!(
+        matches!(refused, Err(GetPlaybackError::NotInLibrary)),
+        "{refused:?}"
+    );
 
     // One that played before isn't of the same Content as a matched file
-    let choices = stream_choices(matched).await.unwrap();
-    assert_eq!(
-        tracks_after_last(matched).await,
-        Some(choices.preferred_tracks)
-    );
-    assert_ne!(
-        choices.preferred_tracks.audio_track_id,
-        Some(choices.audio_tracks[1].id)
-    );
+    let opened = opened_after_last(matched).await.unwrap();
+    let preferred = open(&db, &ada, matched).await.starting_tracks;
+    assert_eq!(opened.starting_tracks, preferred);
+    assert_ne!(preferred.audio_track_id, Some(opened.audio_tracks[1].id));
+}
+
+#[database_test]
+async fn goes_on_with_the_very_same_tracks_of_the_same_file(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let ada = support::create_user(&db, "ada").await;
+    let (_, media_id, _) = create_movie(&db).await;
+    let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
+    let media_file_id = support::create_media_file(&db, source_id, "French twice.mkv").await;
+    support::hold_part(&db, media_file_id, media_id, 1).await;
+    // Two Audio Tracks in French, of which the language alone would pick the first
+    support::create_tracks(&db, media_file_id, 1080, &["en", "fr", "fr"], &["en", "fr"]).await;
+    let offered = open(&db, &ada, media_file_id).await;
+    let picked = PlayingTracks {
+        audio_track_id: Some(offered.audio_tracks[2].id),
+        text_track_id: Some(offered.text_tracks[1].id),
+    };
+
+    let opened = MediaFileToOpen {
+        last_playing: Some(LastPlaying {
+            media_file_id,
+            tracks: picked,
+        }),
+        ..pressed_play_on(media_file_id)
+    };
+    let moved = playback::get_playback(&db, &ada, opened).await.unwrap();
+
+    assert_eq!(moved.starting_tracks, picked);
 }

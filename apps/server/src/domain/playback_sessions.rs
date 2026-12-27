@@ -57,7 +57,7 @@ use crate::{
             users::{CurrentUser, UserId},
         },
         library::media_files::MediaFileId,
-        playback::{self, GetPlaybackError, Playback, StartFrom},
+        playback::{self, GetPlaybackError, LastPlaying, MediaFileToOpen, Playback, StartFrom},
     },
 };
 
@@ -124,14 +124,18 @@ pub async fn play(
     screen_id: ScreenId,
     media_file_id: MediaFileId,
     start_from: StartFrom,
+    last_playing: Option<LastPlaying>,
 ) -> Result<PlayedOn, GetPlaybackError> {
     // First, so that a Media File that can't play stops nothing
     let playback = playback::get_playback(
         &context.db,
-        user.id,
-        media_file_id,
-        start_from,
-        &user.preferences,
+        user,
+        MediaFileToOpen {
+            media_file_id,
+            start_from,
+            last_playing,
+            is_for_chromecast: false,
+        },
     )
     .await?;
 

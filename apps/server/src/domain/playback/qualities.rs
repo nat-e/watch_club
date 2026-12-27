@@ -170,10 +170,10 @@ pub(super) fn qualities(video: &SavedVideo) -> Vec<Quality> {
     qualities
 }
 
-/// Returns the Qualities of the Media File's video that a TV is offered: those whose codecs the master
+/// Returns the Qualities of the Media File's video that a Chromecast is offered: those whose codecs the master
 /// playlist names. Without them, Google's player takes a video for H.264, and fails on an HEVC or an
 /// AV1 one.
-pub(super) fn qualities_for_tv(video: &SavedVideo) -> Vec<Quality> {
+pub(super) fn qualities_for_chromecast(video: &SavedVideo) -> Vec<Quality> {
     let mut qualities = qualities(video);
     // Only an H.264 Original can be alone: Google's player is then right about it
     if qualities.iter().any(|quality| quality.codecs.is_some()) {
@@ -581,11 +581,17 @@ mod tests {
         let small = video("h264", Some("High 4:2:2"), 480);
 
         assert_eq!(
-            names(&qualities_for_tv(&av1)),
+            names(&qualities_for_chromecast(&av1)),
             [QualityName::Height(720), QualityName::Height(480)]
         );
-        assert_eq!(names(&qualities_for_tv(&hevc))[0], QualityName::Original);
-        assert_eq!(names(&qualities_for_tv(&small)), [QualityName::Original]);
+        assert_eq!(
+            names(&qualities_for_chromecast(&hevc))[0],
+            QualityName::Original
+        );
+        assert_eq!(
+            names(&qualities_for_chromecast(&small)),
+            [QualityName::Original]
+        );
     }
 
     #[test]

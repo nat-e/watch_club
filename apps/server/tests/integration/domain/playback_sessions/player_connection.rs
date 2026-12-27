@@ -61,6 +61,7 @@ impl OnLaptop {
             screen(player),
             self.media_file_id,
             StartFrom::LastPosition,
+            None,
         )
         .await
         .unwrap();

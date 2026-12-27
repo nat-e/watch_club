@@ -6,7 +6,7 @@ Playback says which Media Files a Media can start with, what a Player or a TV pl
 
 Play plays the Media the User watches next, which the Content's [play state](watch-progress.md#play-what-comes-next) names: a Movie's or a Sports Event's own Media. At each press, the app asks for its Versions, the one to suggest first. With one, the Player opens on it. With several, the User picks one in a pop-up, and nothing else moves until they press Play there: another device goes on playing.
 
-The Player's address only names the Media File, so a reload plays the same one without asking. It plays it through the User's [Playback Session](playback-sessions.md), and gets the URL of its stream, and where to start: where the User stopped in it, which [Watch Progress](watch-progress.md#save-a-position) saved. It plays once each time it opens, and never asks again while it plays. Its player then reads the master playlist, which is the User's: it names the Audio Tracks and Text Track Choices in their Locale and marks their Preferred Audio Track and Preferred Text Track as the defaults. Everything below the master playlist belongs to the Media File, and every viewer shares it. The stream's URLs carry a token tied to the User's session, as players send no cookie or header.
+The Player's address only names the Media File, so a reload plays the same one without asking. It plays it through the User's [Playback Session](playback-sessions.md), and gets the URL of its stream, and where to start: where the User stopped in it, which [Watch Progress](watch-progress.md#save-a-position) saved. It plays once each time it opens, and never asks again while it plays. Its player then reads the master playlist, which is the User's: it names the Audio Tracks and Text Track Choices in their Locale, and marks as the defaults the tracks that its URL names: their Preferred Audio Track and Preferred Text Track. Everything below the master playlist belongs to the Media File, and every viewer shares it. The stream's URLs carry a token tied to the User's session, as players send no cookie or header.
 
 The master playlist also says how fast a connection each Quality needs, so the player picks one and switches as the connection changes: the Original's comes from the bytes of video its Keyframes hold, which the import read, and a re-encoded Quality's from the rate ffmpeg encodes it at. Those rates scale from the Original's, so that a light file gets light copies: players order the Qualities by bandwidth, and a lower one that wouldn't be lighter than every Quality above it is left out.
 
@@ -26,8 +26,8 @@ sequenceDiagram
     User->>App: picks one, and presses Play
   end
   App->>Server: PUT /api/me/playback-session, with the Media File, from the last position
-  Server->>Database: reads what it holds, and where the User stopped
-  Server-->>App: its stream URL, and where to start
+  Server->>Database: reads what it holds, its tracks, and where the User stopped
+  Server-->>App: its stream URL, which names the tracks it starts on, and where to start
   App->>Server: GET …/stream/main.m3u8?token=…
   Server->>Database: finds the session's User, then the file's tracks, bit rates and Keyframes
   Server-->>App: the Qualities, Audio Tracks and Text Track Choices, in the User's Locale
@@ -44,7 +44,7 @@ Only the Player knows whether it opened or moved, so it says so: the first file 
 
 Of several files that can come next, the server takes the closest to the one playing, so a TV Show stays in the Version the User picked, or follows what the Library has. The rules are in one place, `playback/versions.rs`, which saving a position reads too, to count how far the User is in a Media in several files.
 
-The server also picks the tracks each file starts with: those in the languages of the last one, in the same Content, else the User's preferred ones. Nothing saves what the User picked: the Player sends the tracks of the last file with each move, and the server adds them to the stream URL, for the master playlist to mark the defaults from them.
+The server also picks the tracks each file starts with: those in the languages of the last one, in the same Content, else the User's preferred ones. Nothing saves what the User picked: the Player sends the tracks of the last file with each move, and the stream URL names those that the server picked, which the master playlist marks as the defaults.
 
 A TV follows the same rules: to list what [plays next](playback-sessions.md#control-the-tv), the server goes from each file to the one a Player would play after it. A TV's master playlist leaves out the Qualities whose codecs it can't name, which Google's player would take for H.264, and lists the one the User picked alone, as that player can't be told to switch.
 
@@ -61,9 +61,9 @@ sequenceDiagram
   Server-->>App: the Media File, and the ones before and after it
   Note over App: the countdown or the Media File ends, or the User asks for the next one
   App->>Server: PUT /api/me/playback-session, with the next Media File, from the beginning, and the tracks that played
-  Server-->>App: the Media File, and the ones before and after it
-  App->>Server: GET …/stream/main.m3u8?token=…, with the tracks that played
-  Server-->>App: the tracks, with those in the same languages as the defaults
+  Server-->>App: the Media File, the tracks it starts on, in the same languages, and the ones before and after it
+  App->>Server: GET …/stream/main.m3u8?token=…, with the tracks it starts on
+  Server-->>App: the tracks, with those as the defaults
 ```
 
 ## Make the segments a player asks for

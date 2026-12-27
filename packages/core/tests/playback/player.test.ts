@@ -31,6 +31,7 @@ function playing(media: PlaybackMedia[]): Playback {
     markers: [],
     audio_tracks: [],
     text_tracks: [],
+    starting_tracks: {audio_track_id: null, text_track_id: null},
     previous: null,
     next: null,
     // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case

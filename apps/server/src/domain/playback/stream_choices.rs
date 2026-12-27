@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::{
-    qualities,
+    qualities::{self, Quality},
     tracks::{self, PlayerTrack, PlayingTracks},
 };
 use crate::{
@@ -58,6 +58,15 @@ pub struct QualityChoice {
     pub height: i32,
 }
 
+impl From<&Quality> for QualityChoice {
+    fn from(quality: &Quality) -> Self {
+        Self {
+            name: quality.name.to_string(),
+            height: quality.height,
+        }
+    }
+}
+
 impl From<PlayerTrack> for TrackChoice {
     fn from(track: PlayerTrack) -> Self {
         Self {
@@ -68,7 +77,7 @@ impl From<PlayerTrack> for TrackChoice {
 }
 
 impl TrackChoices {
-    fn new(video: &SavedVideo, preferences: &UserPreferences) -> Self {
+    pub(super) fn new(video: &SavedVideo, preferences: &UserPreferences) -> Self {
         let tracks = tracks::player_tracks(video, preferences);
         Self {
             audio: tracks.audio.into_iter().map(TrackChoice::from).collect(),
@@ -108,17 +117,6 @@ pub struct LastPlaying {
     pub tracks: PlayingTracks,
 }
 
-/// Returns the tracks of the Media File that the User can pick, or None when there's no such video, or
-/// when it's Unmatched.
-pub(super) async fn list_track_choices(
-    db: &Pool,
-    media_file_id: MediaFileId,
-    preferences: &UserPreferences,
-) -> anyhow::Result<Option<TrackChoices>> {
-    let video = get_matched_video(db, media_file_id).await?;
-    Ok(video.map(|video| TrackChoices::new(&video, preferences)))
-}
-
 /// Returns the tracks and Qualities of the Media File that a TV can play, or None when there's no
 /// such video, or when it's Unmatched.
 #[tracing::instrument(skip_all, fields(media_file.id = %media_file_id))]
@@ -131,19 +129,13 @@ pub async fn get_stream_choices(
         return Ok(None);
     };
     let tracks = TrackChoices::new(&video, preferences);
-    let qualities = qualities::qualities_for_tv(&video);
+    let qualities = qualities::qualities_for_chromecast(&video);
 
     Ok(Some(StreamChoices {
         audio_tracks: tracks.audio,
         text_tracks: tracks.text,
         preferred_tracks: tracks::preferred_tracks(&video, preferences),
-        qualities: qualities
-            .into_iter()
-            .map(|quality| QualityChoice {
-                name: quality.name.to_string(),
-                height: quality.height,
-            })
-            .collect(),
+        qualities: qualities.iter().map(QualityChoice::from).collect(),
         text_track_choice_by_track: tracks::text_track_choice_by_track(&video, preferences),
     }))
 }
@@ -161,13 +153,13 @@ pub async fn choose_tracks(
     let Some(video) = get_matched_video(db, media_file_id).await? else {
         return Ok(None);
     };
-    let tracks = choose_first_tracks(db, &video, preferences, Some(last)).await?;
+    let tracks = choose_starting_tracks(db, &video, preferences, Some(last)).await?;
     Ok(Some(tracks))
 }
 
-/// Returns the tracks that a Player or a TV starts the video with: those in the languages that the
-/// last Media File played, when both are of the same Content, else the User's preferred ones.
-pub(super) async fn choose_first_tracks(
+/// Returns the tracks that a Screen starts the video with: those that the last Media File played, or in
+/// their languages, when both are of the same Content, else the User's preferred ones.
+pub(super) async fn choose_starting_tracks(
     db: &Pool,
     video: &SavedVideo,
     preferences: &UserPreferences,

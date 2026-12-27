@@ -21,7 +21,7 @@ use crate::{
     AppContext, auth,
     domain::{
         accounts::{preferences::Locale, sessions::SessionId},
-        playback::StreamTarget,
+        playback::{MasterPlaylistOptions, PlayingTracks},
         playback_sessions::{
             OpenTvError, ScreenPlayback, TvConnection, TvReport, TvSignal, TvState, TvTicket,
         },
@@ -175,7 +175,12 @@ impl TvMessage {
                 encryption_key,
                 session_id,
                 playback.media_file_id,
-                StreamTarget::Tv {
+                MasterPlaylistOptions {
+                    starting_tracks: PlayingTracks {
+                        audio_track_id: playback.audio_track_id,
+                        text_track_id: playback.text_track_id,
+                    },
+                    is_for_chromecast: true,
                     quality_name: playback.quality.as_deref(),
                 },
             ),

@@ -81,6 +81,7 @@ impl OnTv {
             screen(PHONE),
             media_files[0],
             StartFrom::LastPosition,
+            None,
         )
         .await
         .unwrap();
@@ -127,6 +128,7 @@ impl OnTv {
             screen(LAPTOP),
             media_file_id,
             StartFrom::LastPosition,
+            None,
         )
         .await
         .unwrap()
