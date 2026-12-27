@@ -7,22 +7,30 @@ import {Avatar, AvatarFallback, AvatarImage} from '@/components/ui/avatar';
 
 /**
  * A User's avatar: their Profile Picture, or their initial in white on their own color without one
- * and until it loads. It's blank once they're deleted. Their name shows on hover. Screen readers skip
- * it: the text beside it names them.
+ * and until it loads. It's blank once they're deleted. Screen readers skip it: the text beside it
+ * names them.
  */
 export function UserAvatar({
   user,
   size = 'default',
+  showsNameOnHover = true,
   className,
 }: {
   /** The User, or null once they're deleted */
   user: UserSummary | null;
   size?: 'default' | 'sm' | 'lg' | 'xl';
+  /** Whether hovering it shows the User's name, unless what holds it already does */
+  showsNameOnHover?: boolean;
   className?: string;
 }) {
   const userName = useUserName();
   return (
-    <Avatar size={size} title={userName(user)} aria-hidden="true" className={className}>
+    <Avatar
+      size={size}
+      title={showsNameOnHover ? userName(user) : undefined}
+      aria-hidden="true"
+      className={className}
+    >
       {user === null ? (
         // A deleted User has no color
         <AvatarFallback userId="" className="bg-muted">

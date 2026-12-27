@@ -228,8 +228,8 @@ function UserMenu({user}: {user: CurrentUser}) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<SidebarMenuButton size="lg" tooltip={user.username} />}>
-        {/* Without the pointer, the avatar doesn't show the username too, beside the tooltip */}
-        <UserAvatar user={user} className="pointer-events-none" />
+        {/* The button's tooltip already shows the name */}
+        <UserAvatar user={user} showsNameOnHover={false} />
         <SidebarMenuLabel className="flex flex-col">
           <span className="truncate font-medium">{user.username}</span>
           {user.is_instance_administrator && (
