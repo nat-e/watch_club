@@ -1,5 +1,6 @@
+import {randomUUID} from 'node:crypto';
 import {expect} from 'e2e';
-import {createLongPlaylist, createPlaylist} from '../api.ts';
+import {createPlaylist} from '../api.ts';
 import {test} from '../fixtures.ts';
 
 test("creating a Playlist from a Movie's page adds the Movie to it", async ({
@@ -87,21 +88,20 @@ test("renaming a Playlist can't be saved until its name changes", async ({
   await expect(screenTitle(newName)).toBeVisible();
 });
 
-test('scrolling a Playlist goes on when the finger drifts sideways', async ({
-  signedIn: _,
-  openSection,
-  platform,
-  screen,
-}) => {
-  test.skip(platform !== 'android', "Only Android's rows could take the touch from their list");
-  const playlistName = 'Long list';
-  await createLongPlaylist(playlistName);
+// Only on Android could a row take the touch from its list
+test('scrolling a Playlist goes on when the finger drifts sideways', {
+  platforms: ['android'],
+}, async ({signedIn: _, openSection, screen}) => {
+  // The retries share the test database: each creates its own Playlist
+  const playlistName = `Long list ${randomUUID().slice(0, 8)}`;
+  // More Movies than a phone shows at once
+  await createPlaylist(playlistName, /* movieCount= */ 20);
 
   await openSection('Playlists');
-  // Once the Playlists load, the new one comes last, after those of the other tests
-  await screen.getByRole('button', /^To Watch\b/).waitFor();
-  await screen.scrollTo('bottom');
-  await screen.getByRole('button', new RegExp(`^${playlistName}\\b`)).tap();
+  const playlist = screen.getByRole('button', new RegExp(`^${playlistName}\\b`));
+  await screen.scrollUntilVisible(playlist);
+  await playlist.tap();
+
   const firstRowName = await screen
     .getByRole('button', /· Movie$/)
     .first()
