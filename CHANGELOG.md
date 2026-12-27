@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.2.0](https://github.com/nat-e/watch_club/compare/v0.1.18...v0.2.0) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* this is another app than versions 0.1. It has other settings, listed in the README, and can't read their database: start with a new, empty one.
+
+### Features
+
+* replace the Phoenix app with a Rust server, a React web app and an Expo app ([#304](https://github.com/nat-e/watch_club/issues/304)) ([4048275](https://github.com/nat-e/watch_club/commit/4048275582aacc77bd9eafe1e85cce8de7e37e6e))
+
 ## [0.1.18](https://github.com/nat-e/watch_club/compare/v0.1.17...v0.1.18) (2026-11-28)
 
 

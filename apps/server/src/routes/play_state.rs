@@ -38,8 +38,8 @@ struct PlayState {
 }
 
 /// Returns what each Content's Play or Request button and poster show the signed-in User, by
-/// Content ID: whether it's in the Library, requested or requestable, how far they got in it, and
-/// what they watch next.
+/// Content ID: whether it's in the Library, requested, requestable or not, how far they got in it,
+/// and what they watch next.
 #[utoipa::path(
     get,
     path = "/contents/play-state",

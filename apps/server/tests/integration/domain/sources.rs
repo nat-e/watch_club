@@ -6,8 +6,10 @@ mod filesystem;
 mod media_imports;
 mod servarr;
 
+use futures_util::{FutureExt as _, StreamExt as _};
 use sqlx::PgPool;
 use watch_club::{
+    changes::Change,
     db::Pool,
     domain::{
         contents::MediaType,
@@ -85,6 +87,54 @@ async fn deletes_the_source(db: PgPool) {
         .unwrap();
 
     assert_eq!(sources::list(&db).await.unwrap(), [kept]);
+}
+
+#[database_test]
+async fn tells_every_app_that_what_contents_offer_changed_when_a_source_comes_or_goes(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let context = support::app_context(&db).await;
+    let user = support::create_user(&db, "remy").await;
+    let radarr = FakeServarr::radarr().await;
+    let mut changes = Box::pin(context.changes.subscribe(&user));
+
+    let source =
+        sources::servarr::create(&context, radarr.source_configuration(), &radarr.api_key())
+            .await
+            .unwrap();
+    let after_creating = changes.next().now_or_never().flatten();
+    sources::delete(&context, source.id()).await.unwrap();
+    let after_deleting = changes.next().now_or_never().flatten();
+
+    assert_eq!(after_creating, Some(Change::EveryAvailability));
+    assert_eq!(after_deleting, Some(Change::EveryAvailability));
+}
+
+#[database_test]
+async fn tells_the_apps_nothing_when_no_content_offers_something_else(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let context = support::app_context(&db).await;
+    let user = support::create_user(&db, "remy").await;
+    let missing_id = deleted_source_id(&db).await;
+    let radarr = FakeServarr::radarr().await;
+    let app_source = create_app_source(&db, &radarr).await;
+    let mut changes = Box::pin(context.changes.subscribe(&user));
+
+    // A folder downloads nothing, and an update never changes a Source's type
+    let folder = AbsoluteFolder::parse(FOLDER).await.unwrap();
+    sources::filesystem::create(&context, MediaType::Movie, folder)
+        .await
+        .unwrap();
+    sources::servarr::update(
+        &context,
+        app_source.id(),
+        radarr.source_configuration(),
+        None,
+    )
+    .await
+    .unwrap();
+    sources::delete(&context, missing_id).await.unwrap_err();
+
+    assert_eq!(changes.next().now_or_never(), None);
 }
 
 #[database_test]

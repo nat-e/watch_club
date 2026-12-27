@@ -4,7 +4,7 @@ Requests lets Users ask for a Content that isn't in the Library: the Radarr, Son
 
 ## Request Content
 
-A User requests a Content from its page, and becomes a Request Subscriber of its Content Request, which the first User to request it creates. A new Content Request queues a job that asks every Radarr Source to download the Movie, every Sonarr Source the whole TV Show, every Sportarr Source the Sports Event, or every Chaptarr Source the Book's ebook, and tries again for about a day when one fails, such as when Sonarr doesn't know the TV Show yet, or while Chaptarr prepares a new author. Sonarr finds the TV Show by its TMDB ID. Sportarr needs a Sports Event's league, sport and time, which the job reads at sportarr.net, once for all the Sources: it adds the league without monitoring its other events, then searches for each Part of an event that has started. Chaptarr lists every Book of its authors, so it monitors and searches for a requested Book it lists without a file. The mobile app works the same way.
+A User requests a Content from its page, while the Instance has a Source of the app that downloads its type: without one, Request is disabled and says why, and the server refuses the request. The User becomes a Request Subscriber of its Content Request, which the first User to request it creates. A new Content Request queues a job that asks every Radarr Source to download the Movie, every Sonarr Source the whole TV Show, every Sportarr Source the Sports Event, or every Chaptarr Source the Book's ebook, and tries again for about a day when one fails, such as when Sonarr doesn't know the TV Show yet, or while Chaptarr prepares a new author. Sonarr finds the TV Show by its TMDB ID. Sportarr needs a Sports Event's league, sport and time, which the job reads at sportarr.net, once for all the Sources: it adds the league without monitoring its other events, then searches for each Part of an event that has started. Chaptarr lists every Book of its authors, so it monitors and searches for a requested Book it lists without a file. The mobile app works the same way.
 
 ```mermaid
 sequenceDiagram
@@ -17,10 +17,11 @@ sequenceDiagram
 
   User->>Web: opens the page of a Movie that isn't in the Library
   Web->>Server: GET /api/contents/play-state, for the Contents on the screen
-  Server->>Database: reads whether each Content is in the Library, and the Content Requests the User follows
+  Server->>Database: reads whether each Content is in the Library, the Content Requests the User follows, and which apps have a Source
   Server-->>Web: Requestable, so the page shows Request
   User->>Web: requests the Movie
   Web->>Server: PUT /api/me/requests/{content_id}
+  Server->>Database: checks that the Movie is still Requestable
   Server->>Database: creates the Content Request unless there's one, and makes the User a Request Subscriber
   Server->>Database: queues a job, for a new Content Request
   Server-->>Web: done, then the page shows the Content Request Status

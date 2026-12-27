@@ -52,7 +52,7 @@ sequenceDiagram
 
 ## Play what comes next
 
-One call gives the buttons and the posters of a screen all they show: the play state of each Content. It puts two answers side by side, from domains that don't know each other. [Requests](requests.md) says whether the Content is in the Library or can be requested, and Watch Progress how far the User got, and which Media they watch next. When that Media isn't in the Library, Play stays disabled and names it. A Book's is its Ebook, which it offers to [download](library.md#download-a-file).
+One call gives the buttons and the posters of a screen all they show: the play state of each Content. It puts two answers side by side, from domains that don't know each other. [Requests](requests.md) says whether the Content is in the Library, can be requested or can't, and Watch Progress how far the User got, and which Media they watch next. When that Media isn't in the Library, Play stays disabled and names it. A Book's is its Ebook, which it offers to [download](library.md#download-a-file).
 
 ```mermaid
 sequenceDiagram
@@ -63,7 +63,7 @@ sequenceDiagram
 
   User->>App: opens a TV Show's page
   App->>Server: GET /api/contents/play-state, for the Contents on the screen
-  Server->>Database: reads whether each is in the Library, and the Content Requests the User follows
+  Server->>Database: reads whether each is in the Library, the Content Requests the User follows, and which apps have a Source if one is left to request
   Server->>Database: reads what the User watched of each, and finds the last Media they played or marked, or the one after it
   Server-->>App: in the Library, in progress, and S01E04 next, which they stopped in the middle of
   User->>App: presses Resume S01E04

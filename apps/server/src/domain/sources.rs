@@ -28,6 +28,7 @@ use self::servarr::{
 };
 use crate::{
     AppContext,
+    changes::{Audience, Change},
     db::{Pool, Transaction},
     domain::contents::MediaType,
     utils::filesystem::AbsoluteFolder,
@@ -294,6 +295,11 @@ pub async fn delete(context: &AppContext, id: SourceId) -> Result<(), DeleteSour
     if deleted.rows_affected() == 0 {
         return Err(DeleteSourceError::NotFound);
     }
+
+    // Its Content may leave the Library, and Users may no longer request the type it downloaded
+    context
+        .changes
+        .publish(Change::EveryAvailability, Audience::Everyone);
     Ok(())
 }
 

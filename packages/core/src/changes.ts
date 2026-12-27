@@ -10,7 +10,7 @@ import {forYouQuery} from './home/for-you';
 import {keepConnected} from './keep-connected';
 import {playbackSessionQuery} from './playback-sessions/playback-session';
 import {watchingNowQuery} from './playback-sessions/watching-now';
-import {queryKeysShowingAvailability} from './requests/requests';
+import {queryKeysShowingAvailability, queryKeysShowingEveryAvailability} from './requests/requests';
 import {queryKeysShowingWatchProgress} from './watch-progress/watch-progress';
 
 /** The stream's path on the Instance */
@@ -63,6 +63,8 @@ function queryKeysShowingChange(change: Change): QueryKey[] {
   switch (change.kind) {
     case 'availability':
       return [...queryKeysShowingAvailability(change.content_id), forYouQuery.queryKey];
+    case 'every_availability':
+      return [...queryKeysShowingEveryAvailability(), forYouQuery.queryKey];
     case 'watch_progress':
       return queryKeysShowingWatchProgress(change.content_id);
     case 'playback_session':
