@@ -92,12 +92,12 @@ describe('playingTracksByName', () => {
     audioTracks: [
       {
         id: 'audio-en',
-        name: 'English',
+        name: 'English - Original',
         // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
         forced_text_track: {id: 'forced-en', name: 'English (forced)'},
       },
       // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
-      {id: 'audio-en-2', name: 'English 2', forced_text_track: null},
+      {id: 'audio-en-2', name: 'English 2 - Original', forced_text_track: null},
     ],
     textTracks: [{id: 'text-en', name: 'English'}],
   };
@@ -109,16 +109,16 @@ describe('playingTracksByName', () => {
   });
 
   it('finds the tracks of each kind', () => {
-    expect(playingTracksByName(stream, {audio: 'English 2', subtitles: 'English'})).toEqual(
-      ids('audio-en-2', 'text-en'),
-    );
-    expect(playingTracksByName(stream, {audio: 'English', subtitles: null})).toEqual(
+    expect(
+      playingTracksByName(stream, {audio: 'English 2 - Original', subtitles: 'English'}),
+    ).toEqual(ids('audio-en-2', 'text-en'));
+    expect(playingTracksByName(stream, {audio: 'English - Original', subtitles: null})).toEqual(
       ids('audio-en', null),
     );
   });
 
   it('reads forced subtitles as Off', () => {
-    expect(playingTracksByName(stream, {audio: 'English', subtitles: 'English (forced)'})).toEqual(
+    expect(playingTracksByName(stream, {audio: 'English - Original', subtitles: 'English (forced)'})).toEqual(
       ids('audio-en', null),
     );
   });
