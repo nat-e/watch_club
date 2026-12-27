@@ -1,7 +1,7 @@
 use axum::http::StatusCode;
 use serde_json::json;
 use sqlx::PgPool;
-use watch_club::domain::contents::ContentType;
+use watch_club::domain::{contents::ContentType, sources::servarr::ServarrAppKind};
 use watch_club_test_macros::database_test;
 
 use crate::support::{self, Client};
@@ -12,6 +12,7 @@ async fn requests_a_movie(db: PgPool) {
     let user = support::create_user(&db, "ada").await;
     let content_id =
         support::create_content(&db, ContentType::Movie, "9000001", "Adélie", None).await;
+    support::create_unreachable_app_source(&db, ServarrAppKind::Radarr).await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
@@ -40,6 +41,26 @@ async fn refuses_a_content_in_the_library(db: PgPool) {
 
     assert_eq!(response.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(response.body["code"], "not_requestable");
+}
+
+#[database_test]
+async fn refuses_a_content_no_source_can_download(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    let content_id =
+        support::create_content(&db, ContentType::Book, "28722", "Frankenstein", None).await;
+    support::create_unreachable_app_source(&db, ServarrAppKind::Radarr).await;
+    let mut browser = Client::new(&db).await;
+    browser.sign_in(&user).await;
+
+    let response = browser
+        .put(&format!("/api/me/requests/{content_id}"), json!(null))
+        .await;
+
+    assert_eq!(response.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(response.body["code"], "not_requestable");
+    let my_requests = browser.get("/api/me/requests").await;
+    assert_eq!(my_requests.body, json!({ "ready": [], "on_the_way": [] }));
 }
 
 #[database_test]

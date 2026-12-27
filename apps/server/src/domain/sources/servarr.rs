@@ -19,6 +19,7 @@ mod sonarr;
 mod sportarr;
 
 use std::{
+    collections::HashSet,
     fmt::{self, Display, Formatter},
     time::Duration,
 };
@@ -37,6 +38,8 @@ use super::{Source, SourceId, SourceType, UpdateSourceError};
 use crate::{
     AppContext,
     api_client::{ApiCredentialsError, ApiUrl, ApiUrlError, HttpClient},
+    changes::{Audience, Change},
+    db::Pool,
     domain::contents::{
         ContentType, ExternalContentId, MediaType,
         metadata::{HardcoverId, SportsEventToDownload, TmdbId},
@@ -378,6 +381,23 @@ pub enum TestSavedConnectionError {
     Internal(#[from] anyhow::Error),
 }
 
+/// Returns the Content Types that the Instance can download: those whose Automation App has a
+/// Source.
+#[tracing::instrument(skip_all)]
+pub async fn downloadable_content_types(db: &Pool) -> anyhow::Result<HashSet<ContentType>> {
+    let connected_source_types = sqlx::query_scalar!("SELECT DISTINCT source_type FROM sources")
+        .with_operation("SELECT", "sources")
+        .fetch_all(db)
+        .await
+        .context("failed to list the Source Types that have a Source")?;
+
+    let downloadable = ContentType::ALL.into_iter().filter(|content_type| {
+        let app = ServarrAppKind::downloader_of(*content_type);
+        connected_source_types.contains(&SourceType::from(app))
+    });
+    Ok(downloadable.collect())
+}
+
 /// Creates a Source of the configuration's app, which keeps the API key encrypted with
 /// `encryption_key`, and returns it.
 #[tracing::instrument(skip_all, fields(servarr.app = configuration.app_kind().name()))]
@@ -416,6 +436,10 @@ pub async fn create(
     .await
     .context("failed to create the app's Source")?;
 
+    // Users may now request the type it downloads
+    context
+        .changes
+        .publish(Change::EveryAvailability, Audience::Everyone);
     Ok(Source::Servarr { id, configuration })
 }
 

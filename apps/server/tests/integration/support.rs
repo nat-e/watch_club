@@ -43,6 +43,7 @@ use watch_club::{
         library::media_files::MediaFileId,
         playback::{MarkerKind, MarkerSearch, Streams, Thumbnails},
         playback_sessions::{ConnectedScreens, WatchingNow},
+        requests,
         sources::{
             self, SourceId,
             servarr::{CommonServarrConfiguration, QualityProfile, ServarrAppKind},
@@ -422,11 +423,36 @@ pub async fn media_file_of(db: &Pool, media_id: MediaId) -> MediaFileId {
     .unwrap()
 }
 
+/// Has the User request the Content, which a Source can download: `downloader_source`'s.
+pub async fn request_content(db: &Pool, user_id: UserId, content_id: ContentId) {
+    downloader_source(db, content_id).await;
+    requests::request_content(&app_context(db).await, user_id, content_id)
+        .await
+        .unwrap();
+}
+
 /// Has a Source of the app that downloads the Content's type show its Content Request Downloaded,
 /// as Radarr does once it has the Movie's file, so that the refresh of Content Requests completes it
 /// once the Content is in the Library. Nothing calls the Source's app: a Downloaded Source Request
 /// isn't followed.
 pub async fn finish_download(db: &Pool, content_id: ContentId) {
+    let source_id = downloader_source(db, content_id).await;
+    sqlx::query!(
+        r#"
+        INSERT INTO source_requests (content_id, source_id, item_id, download_state)
+        VALUES ($1, $2, 1, 'downloaded')
+        "#,
+        content_id as ContentId,
+        source_id as SourceId,
+    )
+    .execute(db)
+    .await
+    .unwrap();
+}
+
+/// Returns the oldest Source of the app that downloads the Content's type. Without any, creates one
+/// that has no app at its URL.
+async fn downloader_source(db: &Pool, content_id: ContentId) -> SourceId {
     let content_type = sqlx::query_scalar!(
         r#"SELECT content_type AS "content_type: ContentType" FROM contents WHERE id = $1"#,
         content_id as ContentId,
@@ -435,6 +461,20 @@ pub async fn finish_download(db: &Pool, content_id: ContentId) {
     .await
     .unwrap();
     let app = ServarrAppKind::downloader_of(content_type);
+
+    let source = sources::list(db)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|source| source.source_type() == app.into());
+    match source {
+        Some(source) => source.id(),
+        None => create_unreachable_app_source(db, app).await,
+    }
+}
+
+/// Creates a Source of the app, with no app at its URL, and returns its ID.
+pub async fn create_unreachable_app_source(db: &Pool, app: ServarrAppKind) -> SourceId {
     let common = CommonServarrConfiguration {
         url: "http://localhost:1".parse().unwrap(),
         quality_profile: QualityProfile {
@@ -444,25 +484,14 @@ pub async fn finish_download(db: &Pool, content_id: ContentId) {
         root_folder_path: "/downloads".to_owned(),
         local_root_folder_path: None,
     };
-    let source = sources::servarr::create(
+    sources::servarr::create(
         &app_context(db).await,
         fake_servarr::configuration_of(app, common),
         &fake_servarr::API_KEY.into(),
     )
     .await
-    .unwrap();
-
-    sqlx::query!(
-        r#"
-        INSERT INTO source_requests (content_id, source_id, item_id, download_state)
-        VALUES ($1, $2, 1, 'downloaded')
-        "#,
-        content_id as ContentId,
-        source.id() as SourceId,
-    )
-    .execute(db)
-    .await
-    .unwrap();
+    .unwrap()
+    .id()
 }
 
 /// Creates a Source of the fake app, and returns its ID.

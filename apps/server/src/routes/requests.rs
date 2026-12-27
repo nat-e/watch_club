@@ -47,7 +47,8 @@ async fn list_my_requests(
 }
 
 /// Requests the Content for the signed-in User: Request Content, or Get Notified when somebody else
-/// requested it already. Doing it again changes nothing.
+/// requested it already. Doing it again changes nothing. Refuses a Content that no Source can
+/// download, even once somebody else requested it.
 #[utoipa::path(
     put,
     path = "/me/requests/{content_id}",
@@ -55,7 +56,7 @@ async fn list_my_requests(
     responses(
         (status = NO_CONTENT, description = "The User follows the Content's Content Request"),
         (status = NOT_FOUND, body = ErrorBody<RequestContentRequestError>, description = "There's no such Content"),
-        (status = UNPROCESSABLE_ENTITY, body = ErrorBody<RequestContentRequestError>, description = "The Content is in the Library"),
+        (status = UNPROCESSABLE_ENTITY, body = ErrorBody<RequestContentRequestError>, description = "The Content is in the Library, or no Source can download it"),
     ),
     security(("session_cookie" = []), ("session_token" = [])),
 )]
@@ -130,7 +131,7 @@ struct UnseenCount {
 enum RequestContentRequestError {
     #[error("no such Content")]
     NotFound,
-    /// It's in the Library
+    /// It's in the Library, or no Source can download it
     #[error("the Content can't be requested")]
     NotRequestable,
     #[error(transparent)]
