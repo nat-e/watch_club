@@ -1,5 +1,6 @@
 import {Stack} from 'expo-router';
 import {useTranslation} from 'react-i18next';
+import {routeNameBelow} from '@/navigation';
 
 // A link to You or Settings opens the tabs below it, for the back button
 // biome-ignore lint/style/useNamingConvention: Expo Router reads this name
@@ -13,38 +14,37 @@ export default function SignedInLayout() {
   const {t} = useTranslation(['mobile', 'core']);
   const you = t($ => $.mobile.you.title);
   const settings = t($ => $.core.settings.title);
+  // Of the back button that leads to the route: the tabs have no title to show
+  const backTitle = (routeName?: string) => {
+    switch (routeName) {
+      case 'you':
+        return you;
+      case 'settings/index':
+        return settings;
+      default:
+        return t($ => $.core.controls.back);
+    }
+  };
 
-  // Each screen names its back button after the screen below. iOS would read that screen's title
-  // when the screen's own header changes, which, as the User changes their language, can come
-  // before the screen below gets its new title
   return (
-    <Stack>
+    <Stack
+      screenOptions={({navigation, route}) => ({
+        // Set here, as iOS would read the title of the screen below when this screen's own header
+        // changes, which, as the User changes their language, can come before the screen below gets
+        // its new title
+        headerBackTitle: backTitle(routeNameBelow(navigation.getState(), route.key)),
+      })}
+    >
       <Stack.Screen name="(tabs)" options={{headerShown: false}} />
-      {/* The tabs have no title to name its back button after */}
-      <Stack.Screen
-        name="you"
-        options={{title: you, headerBackTitle: t($ => $.core.controls.back)}}
-      />
-      <Stack.Screen name="settings/index" options={{title: settings, headerBackTitle: you}} />
-      <Stack.Screen
-        name="settings/language"
-        options={{title: t($ => $.core.settings.language), headerBackTitle: settings}}
-      />
-      <Stack.Screen
-        name="settings/audio"
-        options={{title: t($ => $.core.settings.audio), headerBackTitle: settings}}
-      />
-      <Stack.Screen
-        name="settings/password"
-        options={{title: t($ => $.core.user.password), headerBackTitle: settings}}
-      />
-      <Stack.Screen
-        name="settings/about"
-        options={{title: t($ => $.core.settings.about), headerBackTitle: settings}}
-      />
+      <Stack.Screen name="you" options={{title: you}} />
+      <Stack.Screen name="settings/index" options={{title: settings}} />
+      <Stack.Screen name="settings/language" options={{title: t($ => $.core.settings.language)}} />
+      <Stack.Screen name="settings/audio" options={{title: t($ => $.core.settings.audio)}} />
+      <Stack.Screen name="settings/password" options={{title: t($ => $.core.user.password)}} />
+      <Stack.Screen name="settings/about" options={{title: t($ => $.core.settings.about)}} />
       <Stack.Screen
         name="settings/subtitles"
-        options={{title: t($ => $.core.settings.subtitles), headerBackTitle: settings}}
+        options={{title: t($ => $.core.settings.subtitles)}}
       />
       {/* It edits a draft that its Done or Save saves, so it opens over Settings */}
       <Stack.Screen

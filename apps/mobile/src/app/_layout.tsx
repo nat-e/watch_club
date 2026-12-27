@@ -19,6 +19,7 @@ import {useCSSVariable} from 'uniwind';
 import {useChangesStream} from '@/changes';
 import {Toaster} from '@/components/toaster';
 import {Localization} from '@/l10n';
+import {routeNameBelow} from '@/navigation';
 import {reportToInstance, startSentry} from '@/sentry';
 import {SessionProvider, useSession} from '@/session';
 import {SessionStore} from '@/session-store';
@@ -113,9 +114,10 @@ function Screens() {
             name="report-problem/[mediaFileId]"
             options={({navigation, route}) => ({
               ...SHEET_OPTIONS,
-              orientation: isOverPlayer(navigation.getState(), route.key)
-                ? turningOrientation
-                : orientation,
+              orientation:
+                routeNameBelow(navigation.getState(), route.key) === 'watch/[mediaFileId]'
+                  ? turningOrientation
+                  : orientation,
             })}
           />
         </Stack.Protected>
@@ -131,17 +133,6 @@ function useIsPhone(): boolean {
   useWindowDimensions();
   const {width, height} = Dimensions.get('screen');
   return !Platform.isTV && Math.min(width, height) < MIN_TABLET_SIDE;
-}
-
-/** Returns whether the screen with this key is over the Player, or is about to open over it. */
-function isOverPlayer(
-  {routes}: {routes: Array<{key: string; name: string}>},
-  routeKey?: string,
-): boolean {
-  // The first time the screen draws, the navigator doesn't list it yet: it opens over the last one
-  const index = routes.findIndex(({key}) => key === routeKey);
-  const routeBelow = index === -1 ? routes.at(-1) : routes[index - 1];
-  return routeBelow?.name === 'watch/[mediaFileId]';
 }
 
 /** Returns the app's colors as a theme for the navigators' headers and screens. */
