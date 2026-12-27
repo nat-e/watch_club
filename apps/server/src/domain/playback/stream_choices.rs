@@ -13,7 +13,7 @@ use crate::{
         accounts::preferences::UserPreferences,
         library::{
             media_files::{self, MediaFileId, SavedVideo},
-            tracks::TrackId,
+            tracks::{Definition, TrackId},
         },
     },
 };
@@ -47,16 +47,25 @@ pub struct TrackChoice {
 /// A Quality that the User can pick.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct QualityChoice {
-    /// `original`, or a height such as `720p`
+    /// `original`, or the size it's re-encoded in, such as `720p`
     pub name: String,
+    /// How sharp it is, which the apps show beside the Original, or null from a page of the web app
+    /// opened before the server gave it
+    #[serde(default)]
+    #[schema(required = true)]
+    pub definition: Option<Definition>,
+    /// The usual height of its Definition, such as 1080 for 1920 × 812 pictures. Only for the apps up to
+    /// 0.2.1, which show it beside the Original
     pub height: i32,
 }
 
 impl From<&Quality> for QualityChoice {
     fn from(quality: &Quality) -> Self {
+        let (_, usual_height) = quality.definition.usual_size();
         Self {
             name: quality.name.to_string(),
-            height: quality.height,
+            definition: Some(quality.definition),
+            height: usual_height,
         }
     }
 }
@@ -133,4 +142,20 @@ pub(super) async fn choose_starting_tracks(
         Some(last_video) => tracks::tracks_after(&last_video, last.tracks, video, preferences),
         None => tracks::preferred_tracks(video, preferences),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    // Its Screen would show nowhere otherwise, until the User reloads the page
+    #[test]
+    fn reads_the_qualities_of_a_page_opened_before_the_server_gave_their_definition() {
+        let quality: QualityChoice =
+            serde_json::from_value(json!({"name": "original", "height": 812})).unwrap();
+
+        assert_eq!(quality.definition, None);
+    }
 }

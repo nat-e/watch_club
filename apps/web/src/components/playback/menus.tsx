@@ -1,11 +1,7 @@
 import * as videojs from '@videojs/react';
-import type {AudioTrackChoice} from '@watchclub/api';
+import type {AudioTrackChoice, QualityChoice} from '@watchclub/api';
 import {isForcedSubtitles} from '@watchclub/core/playback/forced-subtitles';
-import {
-  type QualityLabels,
-  type QualityLevel,
-  qualityMenu,
-} from '@watchclub/core/playback/qualities';
+import {qualityMenu} from '@watchclub/core/playback/qualities';
 import type {ShownChoices} from '@watchclub/core/problem-reports/problem-reports';
 import {cn} from 'cn';
 import * as icons from 'lucide-react';
@@ -56,12 +52,15 @@ interface PlayerMenu {
  */
 export function PlayerTopBarActions({
   audioTracks,
+  qualities,
   renditionUrlsById,
   onCast,
   onReportProblem,
 }: {
   /** Those of the video, with their forced subtitles, which the menu leaves out */
   audioTracks: readonly AudioTrackChoice[];
+  /** Those of the video, the best first, even those that this browser can't play */
+  qualities: readonly QualityChoice[];
   renditionUrlsById: ReadonlyMap<string, string>;
   /** Casts to a TV, or null where this browser can't */
   onCast: (() => void) | null;
@@ -69,7 +68,7 @@ export function PlayerTopBarActions({
   onReportProblem: (shown: ShownChoices) => void;
 }) {
   const {t} = useTranslation('core');
-  const {menus, shown} = usePlayerMenus(audioTracks, renditionUrlsById);
+  const {menus, shown} = usePlayerMenus(audioTracks, qualities, renditionUrlsById);
   const reportProblem = () => {
     onReportProblem(shown);
   };
@@ -128,6 +127,7 @@ export function PlayerTopBarActions({
  */
 function usePlayerMenus(
   audioTracks: readonly AudioTrackChoice[],
+  qualities: readonly QualityChoice[],
   renditionUrlsById: ReadonlyMap<string, string>,
 ): {
   menus: PlayerMenu[];
@@ -143,26 +143,19 @@ function usePlayerMenus(
   let shownQuality: string | null = null;
 
   if (quality !== null) {
-    const qualityLabels: QualityLabels = {
-      auto: t($ => $.core.player.auto),
-      autoWithHeight: height => t($ => $.core.player.autoWithHeight, {height}),
-      original: t($ => $.core.player.original),
-      originalWithHeight: height => t($ => $.core.player.originalWithHeight, {height}),
-    };
-    const levels: QualityLevel[] = Array.from(
-      qualityState?.videoRenditionList ?? [],
-      rendition => ({
-        id: rendition.id,
-        url: renditionUrlsById.get(rendition.id),
-        height: rendition.height,
-        bitrate: rendition.bitrate,
-      }),
+    const renditions = Array.from(qualityState?.videoRenditionList ?? [], ({id}) => ({
+      id,
+      url: renditionUrlsById.get(id),
+    }));
+    const builtQualityMenu = qualityMenu(
+      qualities,
+      {
+        renditions,
+        selectedId: quality.value === 'auto' ? null : quality.value,
+        activeId: qualityState?.activeVideoRendition?.id,
+      },
+      t,
     );
-    const builtQualityMenu = qualityMenu(levels, {
-      selectedId: quality.value === 'auto' ? null : quality.value,
-      activeHeight: qualityState?.activeVideoRendition?.height,
-      labels: qualityLabels,
-    });
     shownQuality = builtQualityMenu.selectedLabel || null;
 
     // Video.js hides it when there's nothing to choose, as with only one Quality

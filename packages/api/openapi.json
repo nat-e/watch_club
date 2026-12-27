@@ -18504,16 +18504,29 @@
         "description": "A Quality that the User can pick.",
         "required": [
           "name",
+          "definition",
           "height"
         ],
         "properties": {
+          "definition": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Definition",
+                "description": "How sharp it is, which the apps show beside the Original, or null from a page of the web app\nopened before the server gave it"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "height": {
             "type": "integer",
-            "format": "int32"
+            "format": "int32",
+            "description": "The usual height of its Definition, such as 1080 for 1920 × 812 pictures. Only for the apps up to\n0.2.1, which show it beside the Original"
           },
           "name": {
             "type": "string",
-            "description": "`original`, or a height such as `720p`"
+            "description": "`original`, or the size it's re-encoded in, such as `720p`"
           }
         }
       },

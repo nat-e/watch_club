@@ -1,6 +1,6 @@
 /** The web Player's video as its Screen drives it: Video.js with hls.js. */
 import type {HlsJsAdapter} from '@videojs/react/media/hlsjs-video';
-import type {AudioTrackChoice, PlayingTracks} from '@watchclub/api';
+import type {AudioTrackChoice, PlayingTracks, QualityChoice} from '@watchclub/api';
 import {isForcedSubtitles, subtitlesToShow} from '@watchclub/core/playback/forced-subtitles';
 import type {StreamChoices} from '@watchclub/core/playback/player';
 import {duplicateQualityIndices, playlistName} from '@watchclub/core/playback/qualities';
@@ -14,8 +14,8 @@ const CHANGE_EVENTS = ['loadedmetadata', 'playing', 'pause', 'seeked', 'timeupda
 /** The player of the web Player's video. */
 export interface HlsPlayer extends ScreenPlayer {
   /**
-   * Follows the video, and keeps to one Quality for each height, and to the forced subtitles of the audio
-   * while subtitles are off. Returns the function that ends it
+   * Follows the video, and keeps to the Original without its copy, and to the forced subtitles of the
+   * audio while subtitles are off. Returns the function that ends it
    */
   start: () => () => void;
 }
@@ -53,7 +53,7 @@ export function createHlsPlayer(
 
   return {
     start: () =>
-      listenToVideo(adapter, () => {
+      listenToVideo(adapter, qualities, () => {
         // By `canplaythrough`, the browser played the video by itself, or refused to
         hasStarted ||= !adapter.paused || adapter.readyState >= HTMLMediaElement.HAVE_ENOUGH_DATA;
         keepForcedSubtitles(adapter, audioTracks);
@@ -111,7 +111,11 @@ export function createHlsPlayer(
 }
 
 /** Calls back at each event that can change what the video shows. Returns the function that ends it. */
-function listenToVideo(adapter: HlsJsAdapter, onEvent: () => void): () => void {
+function listenToVideo(
+  adapter: HlsJsAdapter,
+  qualities: readonly QualityChoice[],
+  onEvent: () => void,
+): () => void {
   adapter.addEventListener('canplaythrough', onEvent);
   for (const event of CHANGE_EVENTS) {
     adapter.addEventListener(event, onEvent);
@@ -123,12 +127,12 @@ function listenToVideo(adapter: HlsJsAdapter, onEvent: () => void): () => void {
     const {videoRenditions} = adapter;
     videoRenditions?.addEventListener('change', onEvent);
     const handleManifestParsed = () => {
-      removeDuplicateQualities(engine);
+      removeDuplicateQualities(engine, qualities);
     };
     engine.on(Hls.Events.AUDIO_TRACK_SWITCHING, onEvent);
     engine.on(Hls.Events.MANIFEST_PARSED, handleManifestParsed);
     // It can have parsed it already
-    removeDuplicateQualities(engine);
+    removeDuplicateQualities(engine, qualities);
     return () => {
       videoRenditions?.removeEventListener('change', onEvent);
       engine.off(Hls.Events.AUDIO_TRACK_SWITCHING, onEvent);
@@ -249,15 +253,14 @@ function showSubtitles(adapter: HlsJsAdapter, name: string | null): void {
 
 /**
  * Removes the re-encoded copies of an Original that this browser plays, so that neither the Player's menu
- * nor the Remote offers one height twice.
+ * nor the Remote offers one Definition twice.
  */
-function removeDuplicateQualities(engine: Hls): void {
+function removeDuplicateQualities(engine: Hls, qualities: readonly QualityChoice[]): void {
   const levels = engine.levels.map(level => ({
     url: level.url[0],
-    height: level.height,
     hasKnownCodec: level.videoCodec !== undefined && level.videoCodec !== '',
   }));
-  for (const index of duplicateQualityIndices(levels)) {
+  for (const index of duplicateQualityIndices(levels, qualities)) {
     engine.removeLevel(index);
   }
 }

@@ -3,6 +3,7 @@ import {
   client,
   type PlaybackMedia,
   type PlaybackSession,
+  type QualityChoice,
   type ScreenPlayback,
 } from '@watchclub/api';
 import {afterEach, describe, expect, it, vi} from 'vitest';
@@ -43,8 +44,8 @@ const PLAYING: ScreenPlayback = {
   text_tracks: [],
   text_track_id: null,
   qualities: [
-    {name: 'original', height: 1080},
-    {name: '720p', height: 720},
+    {name: 'original', definition: '1080p', height: 1080},
+    {name: '720p', definition: '720p', height: 720},
   ],
   quality: null,
 };
@@ -163,10 +164,10 @@ describe('qualityChoices', () => {
   });
 
   it('shows the only Quality as the one that plays', () => {
-    const original = {name: 'original', height: 480};
+    const original: QualityChoice = {name: 'original', definition: 'sd', height: 480};
     const {options, selectedId} = qualityChoices({...PLAYING, qualities: [original]}, send, t);
 
-    expect(options).toEqual([{id: 'original', label: 'Original (480p)'}]);
+    expect(options).toEqual([{id: 'original', label: 'Original (SD)'}]);
     expect(selectedId).toBe('original');
   });
 });

@@ -299,7 +299,7 @@ export default {
   player: {
     audio: 'Audio',
     auto: 'Auto',
-    autoWithHeight: 'Auto ({{height}}p)',
+    autoWithSize: 'Auto ({{size}})',
     backHome: "Retour à l'accueil",
     backSeconds: 'Reculer de {{seconds}} secondes',
     chooseVersion: 'Choisis une version',
@@ -307,7 +307,7 @@ export default {
     nextStarting: '{{name}} commence dans quelques secondes',
     notFound: "On n'a pas trouvé cette vidéo.",
     original: 'Original',
-    originalWithHeight: 'Original ({{height}}p)',
+    originalWithSize: 'Original ({{size}})',
     part: 'Partie {{number}}',
     pause: 'Pause',
     play: 'Lire',

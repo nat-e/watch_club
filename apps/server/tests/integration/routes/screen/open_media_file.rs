@@ -94,14 +94,19 @@ async fn answers_with_what_the_screen_plays(db: PgPool) {
             "text_track_id": second["text_tracks"][0]["id"],
         })
     );
-    let names: Vec<_> = second["qualities"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|quality| quality["name"].as_str().unwrap())
-        .collect();
-    assert_eq!(names, ["original", "720p", "480p"]);
-    assert_eq!(listed_qualities(&mut browser, &second).await, names);
+    // With the usual heights, which the apps up to 0.2.1 show
+    assert_eq!(
+        second["qualities"],
+        json!([
+            {"name": "original", "definition": "1080p", "height": 1080},
+            {"name": "720p", "definition": "720p", "height": 720},
+            {"name": "480p", "definition": "sd", "height": 480},
+        ])
+    );
+    assert_eq!(
+        listed_qualities(&mut browser, &second).await,
+        ["original", "720p", "480p"]
+    );
 }
 
 #[database_test]

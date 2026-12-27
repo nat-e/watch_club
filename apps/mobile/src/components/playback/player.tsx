@@ -1,5 +1,5 @@
 import {Button} from '@expo/ui';
-import type {ProblemCategory} from '@watchclub/api';
+import type {ProblemCategory, QualityChoice} from '@watchclub/api';
 import {useAutomaticNext} from '@watchclub/core/playback/next-countdown';
 import {
   type PlaybackMove,
@@ -7,6 +7,7 @@ import {
   usePlayerPlayback,
   useStreamPlayback,
 } from '@watchclub/core/playback/player';
+import {autoQualityLabel, findQualityByUrl} from '@watchclub/core/playback/qualities';
 import {useCasting} from '@watchclub/core/playback-sessions/casting';
 import {NOTHING_SHOWN, type ShownChoices} from '@watchclub/core/problem-reports/problem-reports';
 import {useReleasingSharedObject} from 'expo';
@@ -322,7 +323,9 @@ function Stream({
             automaticNext={automaticNext}
             onCast={casting.cast}
             onReportProblem={() => {
-              reportProblem(hasLoaded.current ? shownChoices(video, t) : NOTHING_SHOWN);
+              reportProblem(
+                hasLoaded.current ? shownChoices(video, stream.qualities, t) : NOTHING_SHOWN,
+              );
             }}
             onClose={onClose}
           />
@@ -333,13 +336,16 @@ function Stream({
 }
 
 /** Returns the names of what plays, forced subtitles included. It always plays in Auto. */
-function shownChoices(video: VideoPlayer, t: TFunction<'core'>): ShownChoices {
+function shownChoices(
+  video: VideoPlayer,
+  qualities: readonly QualityChoice[],
+  t: TFunction<'core'>,
+): ShownChoices {
   const {audio, subtitles} = playingTrackNames(video);
-  const height = video.videoTrack?.size.height;
   return {
     audio,
     subtitles: subtitles ?? t($ => $.core.player.subtitlesOff),
-    quality: height ? t($ => $.core.player.autoWithHeight, {height}) : t($ => $.core.player.auto),
+    quality: autoQualityLabel(findQualityByUrl(qualities, video.videoTrack?.url), t),
   };
 }
 

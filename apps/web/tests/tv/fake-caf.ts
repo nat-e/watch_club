@@ -157,8 +157,8 @@ export function playbackOf(mediaFileId: string, changes: Partial<Playback> = {})
     ],
     starting_tracks: {audio_track_id: 'audio-2', text_track_id: null},
     qualities: [
-      {name: '1080p', height: 1080},
-      {name: '720p', height: 720},
+      {name: '1080p', definition: '1080p', height: 1080},
+      {name: '720p', definition: '720p', height: 720},
     ],
     locale: 'fr-FR',
     previous: null,
