@@ -4,9 +4,8 @@
 
 use std::{collections::HashMap, sync::LazyLock};
 
-use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
-
-use super::languages::{canonical_tag, language_of};
+use super::languages::{canonical_tag, language_of, tag_in_title};
+use crate::utils::text::{fold_case_and_accents, folded_words};
 
 /// The region or script each word names. A European word leaves it to the language: European
 /// Spanish is Spain's, but European French is France's
@@ -105,7 +104,7 @@ static LANGUAGE_NAMES: LazyLock<HashMap<String, &'static str>> = LazyLock::new(|
             [Some(language.to_name()), language.to_autonym()]
                 .into_iter()
                 .flatten()
-                .map(move |name| (words_of(name), code))
+                .map(move |name| (folded_words(name), code))
         })
         .filter(|(words, _)| !words.is_empty())
         .collect();
@@ -146,7 +145,7 @@ impl Title {
         let Some(title) = title else {
             return Self::default();
         };
-        let tokens: Vec<String> = fold(title)
+        let tokens: Vec<String> = fold_case_and_accents(title)
             .split(|c: char| !c.is_alphanumeric() && c != '-')
             .filter(|token| !token.is_empty())
             .map(str::to_owned)
@@ -254,7 +253,7 @@ impl Title {
 
         tokens
             .into_iter()
-            .find_map(|token| canonical_tag(token).filter(|tag| language_of(tag).len() == 2))
+            .find_map(|token| tag_in_title(token).filter(|tag| language_of(tag).len() == 2))
     }
 
     /// Returns whether the title has one of the words.
@@ -274,14 +273,6 @@ pub(crate) fn region_words(tag: &str) -> Vec<&'static str> {
         .map(|(word, _)| *word)
         .chain(EUROPEAN_WORDS.iter().copied())
         .filter(|word| region_in_language(word, language).is_some_and(is_in_tag))
-        .collect()
-}
-
-/// Returns the text in lowercase, without accents: "Québécois" → "quebecois".
-pub(crate) fn fold(text: &str) -> String {
-    text.to_lowercase()
-        .nfd()
-        .filter(|c| !is_combining_mark(*c))
         .collect()
 }
 
@@ -306,16 +297,6 @@ fn region_in_language(word: &str, language: &str) -> Option<&'static str> {
 /// Returns the region or script the word names, such as `CA` for "vfq".
 fn region_named_by(word: &str) -> Option<&'static str> {
     find(REGION_WORDS, word).or_else(|| find(DUB_REGIONS, word))
-}
-
-/// Returns the words of a name, in lowercase and without accents: "Norwegian Bokmål" → `norwegian`,
-/// `bokmal`.
-fn words_of(name: &str) -> Vec<String> {
-    fold(name)
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .map(str::to_owned)
-        .collect()
 }
 
 /// Returns whether the word is one that only a release's name has, such as `1080p` or `x264`.
@@ -367,6 +348,10 @@ mod tests {
         assert_eq!(language(None, "Track pt-BR").as_deref(), Some("pt-BR"));
         assert_eq!(language(None, "Audio en").as_deref(), Some("en"));
         assert_eq!(language(None, "Track 2"), None);
+        // Words that only look like tags
+        for title in ["No-Music", "In-Stereo", "en-Atmos", "en-2001"] {
+            assert_eq!(language(None, title), None, "{title}");
+        }
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! Language tags, such as `fr-CA`, made canonical with Unicode's CLDR data from however files write
 //! them, such as `fre`, `fra` or `pt-br`, so that one language has one code.
 
-use icu_locale::{Locale, LocaleCanonicalizer};
+use icu_locale::{LanguageIdentifier, Locale, LocaleCanonicalizer};
 use isolang::Language;
 
 /// The two written forms of Norwegian, which have codes of their own: Bokmål and Nynorsk
@@ -13,7 +13,9 @@ const NOT_LANGUAGES: &[&str] = &["und", "mul", "zxx", "mis"];
 /// Returns the canonical tag of a language however a file writes it, with its script and region
 /// when it has them: `fre` → `fr`, `pt-br` → `pt-BR`, `chi-Hant` → `zh-Hant`. None for a language
 /// that ISO 639 doesn't know, or one that isn't, such as `und`.
-pub(crate) fn canonical_tag(text: &str) -> Option<String> {
+///
+/// It leaves out the rest of a tag, such as the variant of `ca-valencia`, which files have too.
+pub(super) fn canonical_tag(text: &str) -> Option<String> {
     let mut locale: Locale = text.trim().parse().ok()?;
     // CLDR's aliases turn ISO 639-2 codes into ISO 639-1 ones, such as `fre` into `fr`. Building
     // the canonicalizer only points at data compiled into the server
@@ -36,6 +38,18 @@ pub(crate) fn canonical_tag(text: &str) -> Option<String> {
         tag.push_str(&subtag);
     }
     Some(tag)
+}
+
+/// Returns the canonical tag of a code that a title has, such as `pt-br`, or None when it's more
+/// than a language, a script and a region: the words of titles can look like the variants of a tag,
+/// as in "No-Music".
+pub(crate) fn tag_in_title(text: &str) -> Option<String> {
+    let id: LanguageIdentifier = text.parse().ok()?;
+    if id.variants.is_empty() {
+        canonical_tag(text)
+    } else {
+        None
+    }
 }
 
 /// Returns the language of a canonical tag, without its script and region: `fr-CA` → `fr`.
@@ -116,6 +130,8 @@ mod tests {
             ("es-419", Some("es-419")),
             ("chi-Hant", Some("zh-Hant")),
             ("yue", Some("yue")),
+            ("ca-valencia", Some("ca")),
+            ("en-US-x-dub", Some("en-US")),
             ("und", None),
             ("xx", None),
             ("english", None),
@@ -124,6 +140,21 @@ mod tests {
 
         for (written, canonical) in tags {
             assert_eq!(canonical_tag(written).as_deref(), canonical, "{written}");
+        }
+    }
+
+    #[test]
+    fn takes_no_words_for_the_tag_of_a_title() {
+        assert_eq!(tag_in_title("FRE").as_deref(), Some("fr"));
+        assert_eq!(tag_in_title("pt-br").as_deref(), Some("pt-BR"));
+        for words in [
+            "No-Music",
+            "In-Stereo",
+            "en-US-Atmos",
+            "en-x-dub",
+            "English",
+        ] {
+            assert_eq!(tag_in_title(words), None, "{words}");
         }
     }
 
