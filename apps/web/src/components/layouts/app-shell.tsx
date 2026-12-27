@@ -33,6 +33,7 @@ import {
   SidebarProvider,
   useSidebar,
 } from '@/components/ui/sidebar';
+import {firstCharacter} from '@/lib/first-character';
 
 /**
  * The frame of the pages for signed-in Users: a sidebar with the navigation and their menu, beside
@@ -96,7 +97,7 @@ function AppSidebar({user}: {user: CurrentUser}) {
             render={<Link to="/" />}
           >
             {/* The strip only has room for the initial */}
-            {mode === 'strip' && <span aria-hidden="true">{[...instanceName].at(0)}</span>}
+            {mode === 'strip' && <span aria-hidden="true">{firstCharacter(instanceName)}</span>}
             <SidebarMenuLabel>{instanceName}</SidebarMenuLabel>
           </SidebarMenuButton>
         </li>
