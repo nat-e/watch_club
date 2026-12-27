@@ -35,7 +35,7 @@ function NowPlayingBar({remote}: {remote: Remote}) {
       aria-label={t($ => $.core.remote.nowPlaying)}
       className="@container sticky bottom-0 z-20 mt-auto h-(--tv-bar-height) shrink-0 border-t border-border-subtle bg-popover"
     >
-      <div className="relative flex h-full items-center gap-group px-related @3xl:grid @3xl:grid-cols-[1fr_var(--container-md)_1fr] @3xl:px-page">
+      <div className="relative flex h-full items-center gap-group px-related @3xl:grid @3xl:grid-cols-[1fr_min(40%,var(--container-md))_1fr] @3xl:px-page">
         {/* The whole bar opens the Remote, but its controls */}
         <Link
           to="/remote"

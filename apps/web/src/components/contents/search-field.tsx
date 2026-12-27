@@ -24,7 +24,10 @@ import {
   InputGroupInput,
 } from '@/components/ui/input-group';
 import {Kbd} from '@/components/ui/kbd';
-import {useIsMobile} from '@/hooks/use-mobile';
+import {useMediaQuery} from '@/lib/media-query';
+
+/** The windows as narrow as a phone's: Tailwind's `max-md`, as in the classes below */
+const PHONE_WINDOW = '(width < 48rem)';
 
 /** The number of results the drop-down shows at most */
 const PREVIEW_SIZE = 6;
@@ -45,7 +48,7 @@ type Option = SearchResult | typeof SEE_ALL;
 export function SearchField() {
   const {t} = useTranslation(['web', 'core']);
   const navigate = useNavigate();
-  const isMobile = useIsMobile();
+  const isMobile = useMediaQuery(PHONE_WINDOW);
   const searchPage = useMatch({from: '/_shell/search', shouldThrow: false});
   const pageQuery = searchPage?.search.query ?? '';
   const {scope, inLibrary} = searchPage?.search ?? DEFAULT_SEARCH_FILTERS;
