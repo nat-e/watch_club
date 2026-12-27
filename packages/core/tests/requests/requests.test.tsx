@@ -1,13 +1,29 @@
 // @vitest-environment jsdom
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import type {Availability, ContentType, Locale} from '@watchclub/api';
+import {
+  type Availability,
+  type ContentType,
+  client,
+  type Locale,
+  type MyRequests,
+} from '@watchclub/api';
 import {act, useEffect} from 'react';
 import {createRoot, type Root} from 'react-dom/client';
 import {I18nextProvider} from 'react-i18next';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {playStateQuery} from '../../src/contents/play-state';
 import {createI18n} from '../../src/l10n';
-import {downloadedPercent, type PlayOrRequest, usePlayOrRequest} from '../../src/requests/requests';
+import {
+  downloadedPercent,
+  markRequestsSeen,
+  myRequestsQuery,
+  type PlayOrRequest,
+  reloadMyRequests,
+  unseenCountQuery,
+  usePlayOrRequest,
+} from '../../src/requests/requests';
+
+client.setConfig({baseUrl: 'https://watchclub.example.com'});
 
 let queryClient: QueryClient;
 let root: Root;
@@ -119,6 +135,106 @@ describe('usePlayOrRequest', () => {
     const offer = await offerOf('book', /* availability= */ null);
 
     expect(offer).toMatchObject({kind: 'request', action: null, disabledReason: null});
+  });
+});
+
+/** Returns My Requests, with one ready and one on the way, both Unseen or both seen. */
+function myRequests({isUnseen}: {isUnseen: boolean}): MyRequests {
+  // biome-ignore-start lint/style/useNamingConvention: the API uses snake_case field names
+  return {
+    ready: [
+      {
+        content: {
+          id: '0190c0de-0000-7000-8000-000000000001',
+          content_type: 'movie',
+          external_id: '1',
+          title: 'Example Movie',
+          poster: null,
+        },
+        is_unseen: isUnseen,
+      },
+    ],
+    on_the_way: [
+      {
+        content: {
+          id: '0190c0de-0000-7000-8000-000000000002',
+          content_type: 'movie',
+          external_id: '2',
+          title: 'Example Movie 2',
+          poster: null,
+        },
+        episodes: null,
+        is_unseen: isUnseen,
+        status: {kind: 'searching'},
+      },
+    ],
+  };
+  // biome-ignore-end lint/style/useNamingConvention: the API uses snake_case field names
+}
+
+/** Fills the app's queries as once it loaded My Requests, and the number of Unseen ones. */
+function loadMyRequests({isUnseen}: {isUnseen: boolean}): void {
+  queryClient.setQueryData(myRequestsQuery.queryKey, myRequests({isUnseen}));
+  queryClient.setQueryData(unseenCountQuery.queryKey, {count: isUnseen ? 2 : 0});
+}
+
+/** Answers each request with the status, and returns their methods and paths. */
+function answerRequests(status: number): string[] {
+  const received: string[] = [];
+  vi.stubGlobal('fetch', (request: Request) => {
+    received.push(`${request.method} ${new URL(request.url).pathname}`);
+    return Promise.resolve(
+      status === 204 ? new Response(null, {status}) : Response.json({code: 'internal'}, {status}),
+    );
+  });
+  return received;
+}
+
+describe('markRequestsSeen', () => {
+  it('saves that the User saw the Unseen ones, then clears them and reloads their number', async () => {
+    const received = answerRequests(204);
+    loadMyRequests({isUnseen: true});
+
+    await markRequestsSeen(queryClient);
+
+    expect(received).toEqual(['POST /api/me/requests/seen']);
+    expect(queryClient.getQueryData(myRequestsQuery.queryKey)).toEqual(
+      myRequests({isUnseen: false}),
+    );
+    expect(queryClient.getQueryState(unseenCountQuery.queryKey)?.isInvalidated).toBe(true);
+  });
+
+  it('does nothing when My Requests shows no Unseen one, or has not loaded', async () => {
+    const received = answerRequests(204);
+
+    await markRequestsSeen(queryClient);
+    loadMyRequests({isUnseen: false});
+    await markRequestsSeen(queryClient);
+
+    expect(received).toEqual([]);
+  });
+
+  it('leaves them Unseen when saving fails', async () => {
+    answerRequests(500);
+    loadMyRequests({isUnseen: true});
+
+    await markRequestsSeen(queryClient);
+
+    expect(queryClient.getQueryData(myRequestsQuery.queryKey)).toEqual(
+      myRequests({isUnseen: true}),
+    );
+    expect(queryClient.getQueryState(unseenCountQuery.queryKey)?.isInvalidated).toBe(false);
+  });
+});
+
+describe('reloadMyRequests', () => {
+  it('reloads My Requests and the number of Unseen ones', async () => {
+    loadMyRequests({isUnseen: true});
+
+    await reloadMyRequests(queryClient);
+
+    expect(queryClient.getQueryState(myRequestsQuery.queryKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(unseenCountQuery.queryKey)?.isInvalidated).toBe(true);
   });
 });
 

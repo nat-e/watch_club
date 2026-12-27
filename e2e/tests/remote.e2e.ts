@@ -100,3 +100,29 @@ test('Watch here goes on with what another Screen plays', async ({
   await expect.poll(episode.watchedPercent, {timeout: 60_000}).toBeGreaterThan(50);
   expect(await episode.watchedPercent()).toBeLessThan(65);
 });
+
+test('The Screen bar leaves with the tabs while You is open', async ({
+  signedIn: _,
+  app,
+  button,
+  openSection,
+  platform,
+  playOnScreen,
+  screen,
+}) => {
+  if (platform === 'web') {
+    test.skip('The web app has no tabs');
+    return;
+  }
+  const screenBar = screen.getByRole('button', /BBS: The Documentary.*iPhone 17/);
+  await openSection('Browse');
+  await playOnScreen(ON_IPHONE);
+  await expect(screenBar).toBeVisible();
+
+  await screen.getByRole('button', 'You').tap();
+  await expect(button('Sign out')).toBeVisible();
+  await expect(screenBar).not.toBeVisible();
+
+  await app.back();
+  await expect(screenBar).toBeVisible();
+});
