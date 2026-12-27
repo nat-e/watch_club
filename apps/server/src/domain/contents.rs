@@ -85,7 +85,7 @@ impl Display for MediaId {
 }
 
 /// The type of a Content.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "content_type", rename_all = "snake_case")]
 pub enum ContentType {
@@ -96,6 +96,9 @@ pub enum ContentType {
 }
 
 impl ContentType {
+    /// Every type, in the order they're declared.
+    pub const ALL: [Self; 4] = [Self::Movie, Self::TvShow, Self::SportsEvent, Self::Book];
+
     /// Returns the Metadata Provider that Content of this type comes from.
     pub const fn metadata_provider(self) -> MetadataProvider {
         match self {

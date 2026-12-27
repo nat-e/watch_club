@@ -15,9 +15,7 @@ async fn lists_the_users_requests_ready_and_on_the_way(db: PgPool) {
     let on_the_way_id =
         support::create_content(&db, ContentType::Movie, "9000001", "Adélie", None).await;
     for content_id in [ready_id, on_the_way_id] {
-        requests::request_content(&support::app_context(&db).await, user.id, content_id)
-            .await
-            .unwrap();
+        support::request_content(&db, user.id, content_id).await;
     }
     support::add_to_library(&db, ready_id).await;
     support::finish_download(&db, ready_id).await;

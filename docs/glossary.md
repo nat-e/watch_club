@@ -552,7 +552,7 @@ The WatchClub interface where a **User** follows the **Content Requests** they'r
 
 ### Rules
 
-- Only a **Content** that isn't in the **Library** can be requested
+- Only a **Content** that isn't in the **Library** can be requested, while the **Instance** has a **Source** that can download it: Radarr's for a **Movie**, Sonarr's for a **TV Show**, Sportarr's for a **Sports Event** and Chaptarr's for a **Book**
 - A **Content** has at most one **Content Request**, made by the first **User** who requests it
 - Request does **Request Content** while the **Content** has no **Content Request**, and **Get Notified** once it has one
 - The **User** who makes a **Content Request** becomes its first **Request Subscriber**. Any **Request Subscriber** can **Stop Getting Notified**
@@ -565,7 +565,7 @@ The WatchClub interface where a **User** follows the **Content Requests** they'r
 - **My Requests** offers **Play**, or **Download** for a **Book**, on the ready ones, and on those on the way once the **Media** the **User** watches next, or the **Ebook**, is in the **Library**
 - A **Completed Content Request**'s **Content Request Status** is Completed. Another's comes from its **Source Request** that got furthest: Importing when it's Downloaded, Downloading, or Failed when it Needs Attention. Without one, or when each is Deleted, it's Not Released before the **Content**'s release date, else Searching for the first 5 minutes of the request, and Not Found after
 - Deleting a **User** keeps their **Content Requests**, and ends their place among the **Request Subscribers**
-- Deleting a **Source** deletes its **Source Requests**
+- Deleting a **Source** deletes its **Source Requests**, but keeps the **Content Requests**, which stay in **My Requests**. Without another **Source** that can download the **Content**, nobody else can **Get Notified**
 
 ## Problem Reports
 

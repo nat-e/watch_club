@@ -31,6 +31,9 @@ const MAX_CHANGES_BEHIND: usize = 256;
 pub enum Change {
     /// What the Content's Play or Request button offers changed
     Availability { content_id: ContentId },
+    /// What any Content's Play or Request button offers may have changed, as a Source was added or
+    /// deleted
+    EveryAvailability,
     /// What the User watched of the Content changed
     WatchProgress { content_id: ContentId },
     /// What the Remote shows of the User's Playback Session changed, or the Screen it plays on

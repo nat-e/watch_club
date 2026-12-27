@@ -18,7 +18,7 @@ use watch_club::{
             self, Availability, ContentRequestStatus, EpisodeCounts, MyRequests,
             RequestContentError,
         },
-        sources::{self, SourceId},
+        sources::{self, SourceId, servarr::ServarrAppKind},
     },
     jobs,
 };
@@ -131,10 +131,26 @@ async fn status(db: &Pool, user: &CurrentUser, content_id: ContentId) -> Content
     }
 }
 
+/// Has the User request the Content, which a Source can download.
 async fn request(db: &Pool, user: &CurrentUser, content_id: ContentId) {
-    requests::request_content(&support::app_context(db).await, user.id, content_id)
-        .await
-        .unwrap();
+    support::request_content(db, user.id, content_id).await;
+}
+
+/// Has the User request the Content, whether a Source can download it or not.
+async fn try_to_request(
+    db: &Pool,
+    user: &CurrentUser,
+    content_id: ContentId,
+) -> Result<(), RequestContentError> {
+    requests::request_content(&support::app_context(db).await, user.id, content_id).await
+}
+
+/// Deletes every Source, as the Instance Administrator does.
+async fn delete_sources(db: &Pool) {
+    let context = support::app_context(db).await;
+    for source in sources::list(db).await.unwrap() {
+        sources::delete(&context, source.id()).await.unwrap();
+    }
 }
 
 async fn run_jobs(db: &Pool) {
@@ -216,15 +232,88 @@ async fn request_adelie_from_radarr(db: &Pool, user: &CurrentUser) -> (ContentId
 mod availability_by_content {
     use super::*;
 
+    /// Creates a Content of each type, with the only app whose Source can download it.
+    async fn create_content_of_each_type(db: &Pool) -> [(ContentId, ServarrAppKind); 4] {
+        [
+            (create_adelie(db).await, ServarrAppKind::Radarr),
+            (create_cinder_cove(db).await, ServarrAppKind::Sonarr),
+            (create_icf_109(db).await, ServarrAppKind::Sportarr),
+            (create_frankenstein(db).await, ServarrAppKind::Chaptarr),
+        ]
+    }
+
     #[database_test]
-    async fn is_requestable_for_a_movie_nobody_requested(db: PgPool) {
+    async fn is_requestable_only_with_a_source_of_the_app_that_downloads_the_type(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let user = support::create_user(&db, "remy").await;
+        let contents = create_content_of_each_type(&db).await;
+        // A folder downloads nothing
+        support::create_filesystem_source(&db, MediaType::Movie).await;
+
+        for (_, connected_app) in contents {
+            let source_id = support::create_unreachable_app_source(&db, connected_app).await;
+            for (content_id, downloader) in contents {
+                let expected = if downloader == connected_app {
+                    Availability::Requestable
+                } else {
+                    Availability::NotRequestable
+                };
+                assert_eq!(
+                    availability(&db, &user, content_id).await,
+                    expected,
+                    "{downloader:?}'s Content with {connected_app:?}"
+                );
+            }
+            sources::delete(&support::app_context(&db).await, source_id)
+                .await
+                .unwrap();
+        }
+    }
+
+    #[database_test]
+    async fn is_not_requestable_without_any_source(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let user = support::create_user(&db, "remy").await;
+
+        for (content_id, downloader) in create_content_of_each_type(&db).await {
+            assert_eq!(
+                availability(&db, &user, content_id).await,
+                Availability::NotRequestable,
+                "{downloader:?}'s Content"
+            );
+        }
+    }
+
+    #[database_test]
+    async fn is_in_the_library_without_an_app_that_downloads_the_type(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "remy").await;
         let content_id = create_adelie(&db).await;
+        support::add_to_library(&db, content_id).await;
 
         assert_eq!(
             availability(&db, &user, content_id).await,
-            Availability::Requestable
+            Availability::InLibrary
+        );
+    }
+
+    #[database_test]
+    async fn stays_the_status_of_a_request_whose_source_was_deleted(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let requester = support::create_user(&db, "remy").await;
+        let other = support::create_user(&db, "colette").await;
+        let content_id = create_adelie(&db).await;
+        request(&db, &requester, content_id).await;
+
+        delete_sources(&db).await;
+
+        assert_eq!(
+            status(&db, &requester, content_id).await,
+            ContentRequestStatus::Searching
+        );
+        assert_eq!(
+            availability(&db, &other, content_id).await,
+            Availability::NotRequestable
         );
     }
 
@@ -270,18 +359,6 @@ mod availability_by_content {
     }
 
     #[database_test]
-    async fn is_requestable_for_a_book_that_isnt_in_the_library(db: PgPool) {
-        let db = watch_club::db::instrument(db);
-        let user = support::create_user(&db, "remy").await;
-        let content_id = create_frankenstein(&db).await;
-
-        assert_eq!(
-            availability(&db, &user, content_id).await,
-            Availability::Requestable
-        );
-    }
-
-    #[database_test]
     async fn reads_what_several_contents_offer_at_once(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "remy").await;
@@ -309,30 +386,6 @@ mod availability_by_content {
         );
         assert_eq!(availabilities[&in_library_id], Availability::InLibrary);
         assert_eq!(availabilities[&requestable_id], Availability::Requestable);
-    }
-
-    #[database_test]
-    async fn is_requestable_for_a_tv_show_that_isnt_in_the_library(db: PgPool) {
-        let db = watch_club::db::instrument(db);
-        let user = support::create_user(&db, "remy").await;
-        let content_id = create_cinder_cove(&db).await;
-
-        assert_eq!(
-            availability(&db, &user, content_id).await,
-            Availability::Requestable
-        );
-    }
-
-    #[database_test]
-    async fn is_requestable_for_a_sports_event_that_isnt_in_the_library(db: PgPool) {
-        let db = watch_club::db::instrument(db);
-        let user = support::create_user(&db, "remy").await;
-        let content_id = create_icf_109(&db).await;
-
-        assert_eq!(
-            availability(&db, &user, content_id).await,
-            Availability::Requestable
-        );
     }
 }
 
@@ -401,6 +454,7 @@ mod request_content {
         let context = support::app_context(&db).await;
         let user = support::create_user(&db, "remy").await;
         let content_id = create_adelie(&db).await;
+        support::create_unreachable_app_source(&db, ServarrAppKind::Radarr).await;
         let mut changes = Box::pin(context.changes.subscribe(&user));
 
         requests::request_content(&context, user.id, content_id)
@@ -423,9 +477,76 @@ mod request_content {
         let movie_id = create_adelie(&db).await;
         support::add_to_library(&db, movie_id).await;
 
-        let result =
-            requests::request_content(&support::app_context(&db).await, user.id, movie_id).await;
+        let result = try_to_request(&db, &user, movie_id).await;
 
+        assert!(
+            matches!(result, Err(RequestContentError::NotRequestable)),
+            "{result:?}"
+        );
+    }
+
+    #[database_test]
+    async fn refuses_a_content_no_source_can_download(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let user = support::create_user(&db, "remy").await;
+        support::create_unreachable_app_source(&db, ServarrAppKind::Radarr).await;
+        let content_id = create_frankenstein(&db).await;
+
+        let result = try_to_request(&db, &user, content_id).await;
+
+        assert!(
+            matches!(result, Err(RequestContentError::NotRequestable)),
+            "{result:?}"
+        );
+        assert_eq!(
+            requests::list_for_user(&db, user.id, Locale::EnUs)
+                .await
+                .unwrap(),
+            MyRequests::default()
+        );
+        assert_eq!(submit_jobs(&db).await, []);
+    }
+
+    #[database_test]
+    async fn keeps_a_request_whose_source_was_deleted_but_refuses_new_subscribers(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let requester = support::create_user(&db, "remy").await;
+        let other = support::create_user(&db, "colette").await;
+        let content_id = create_adelie(&db).await;
+        request(&db, &requester, content_id).await;
+        delete_sources(&db).await;
+
+        let again = try_to_request(&db, &requester, content_id).await;
+        let by_another = try_to_request(&db, &other, content_id).await;
+
+        assert!(matches!(again, Ok(())), "{again:?}");
+        assert!(
+            matches!(by_another, Err(RequestContentError::NotRequestable)),
+            "{by_another:?}"
+        );
+        let my_requests = requests::list_for_user(&db, requester.id, Locale::EnUs)
+            .await
+            .unwrap();
+        assert_eq!(my_requests.on_the_way.len(), 1);
+    }
+
+    #[database_test]
+    async fn refuses_a_user_who_stopped_getting_notified_once_the_source_was_deleted(db: PgPool) {
+        let db = watch_club::db::instrument(db);
+        let user = support::create_user(&db, "remy").await;
+        let content_id = create_adelie(&db).await;
+        request(&db, &user, content_id).await;
+        delete_sources(&db).await;
+        requests::stop_getting_notified(&support::app_context(&db).await, user.id, content_id)
+            .await
+            .unwrap();
+
+        let result = try_to_request(&db, &user, content_id).await;
+
+        assert_eq!(
+            availability(&db, &user, content_id).await,
+            Availability::NotRequestable
+        );
         assert!(
             matches!(result, Err(RequestContentError::NotRequestable)),
             "{result:?}"
@@ -556,12 +677,14 @@ mod submit_to_sources {
     }
 
     #[database_test]
-    async fn asks_sportarr_net_nothing_without_a_sportarr_source(db: PgPool) {
+    async fn asks_sportarr_net_nothing_once_the_sportarr_source_was_deleted(db: PgPool) {
         let db = watch_club::db::instrument(db);
         let user = support::create_user(&db, "remy").await;
         let sportarr_net = sportarr_net_with_icf_109().await;
         let content_id = create_icf_109(&db).await;
         request(&db, &user, content_id).await;
+        // Before the job runs
+        delete_sources(&db).await;
 
         run_jobs_using(&db, &sportarr_net.metadata_providers()).await;
 

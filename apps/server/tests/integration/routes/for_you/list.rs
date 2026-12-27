@@ -21,13 +21,10 @@ async fn create_movie(db: &Pool, tmdb_id: &str, title: &str) -> ContentId {
 
 /// Has the User request the Content, and a Source download it, which completes the Content Request.
 async fn complete_request(db: &Pool, user: &CurrentUser, content_id: ContentId) {
-    let context = support::app_context(db).await;
-    requests::request_content(&context, user.id, content_id)
-        .await
-        .unwrap();
+    support::request_content(db, user.id, content_id).await;
     support::add_to_library(db, content_id).await;
     support::finish_download(db, content_id).await;
-    requests::sync_content_requests_with_sources(&context)
+    requests::sync_content_requests_with_sources(&support::app_context(db).await)
         .await
         .unwrap();
 }
@@ -197,9 +194,7 @@ async fn leaves_out_the_requests_on_the_way_or_whose_content_left_the_library(db
     let adelie = create_movie(&db, "9000001", "Adélie").await;
     let brambles = create_movie(&db, "9000006", "Brambles").await;
 
-    requests::request_content(&support::app_context(&db).await, ada.id, adelie)
-        .await
-        .unwrap();
+    support::request_content(&db, ada.id, adelie).await;
     complete_request(&db, &ada, brambles).await;
     let while_in_library = titles(&db, &ada).await;
     sqlx::query!("DELETE FROM media_files")

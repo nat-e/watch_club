@@ -4,7 +4,7 @@
 use axum::http::StatusCode;
 use serde_json::json;
 use sqlx::PgPool;
-use watch_club::domain::{contents::ContentType, requests};
+use watch_club::domain::{contents::ContentType, requests, sources::servarr::ServarrAppKind};
 use watch_club_test_macros::database_test;
 
 use crate::support::{self, Client};
@@ -15,6 +15,7 @@ async fn counts_the_requests_until_the_user_sees_them_then_once_they_complete(db
     let user = support::create_user(&db, "ada").await;
     let content_id =
         support::create_content(&db, ContentType::Movie, "9000001", "Adélie", None).await;
+    support::create_unreachable_app_source(&db, ServarrAppKind::Radarr).await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     browser

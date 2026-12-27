@@ -799,9 +799,7 @@ mod match_by_hand {
         let source_id = support::create_filesystem_source(&db, MediaType::Movie).await;
         let media_file_id = support::create_media_file(&db, source_id, "Adélie.mkv").await;
         let (adelie_id, adelie) = create_movie(&db, 9_000_001, "Adélie").await;
-        requests::request_content(&support::app_context(&db).await, user.id, adelie_id)
-            .await
-            .unwrap();
+        support::request_content(&db, user.id, adelie_id).await;
         // A Source downloaded it, and its file came in Unmatched
         support::finish_download(&db, adelie_id).await;
 

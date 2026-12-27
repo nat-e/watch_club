@@ -164,6 +164,35 @@ describe('listenToChanges', () => {
     expect(isReloading(queryClient, playStateQuery('adrift').queryKey)).toBe(false);
   });
 
+  it('reloads what every Content offers, My Requests, the Unseen count and For You once a Source comes or goes', async () => {
+    const api = fakeChangesApi();
+    const queryClient = clientWithRequests();
+    listen(queryClient);
+    const stream = await api.nextStream();
+    await vi.waitFor(() => {
+      expect(isReloading(queryClient, myRequestsQuery.queryKey)).toBe(true);
+    });
+    markLoaded(queryClient);
+
+    stream.send('data: {"kind":"every_availability"}\n\n');
+
+    await vi.waitFor(() => {
+      expect(isReloading(queryClient, forYouQuery.queryKey)).toBe(true);
+    });
+    const reloading = queryClient.getQueryCache().findAll({
+      predicate: query => query.state.isInvalidated,
+    });
+    expect(new Set(reloading.map(query => query.queryKey))).toEqual(
+      new Set([
+        playStateQuery('comet').queryKey,
+        playStateQuery('adrift').queryKey,
+        myRequestsQuery.queryKey,
+        unseenCountQuery.queryKey,
+        forYouQuery.queryKey,
+      ]),
+    );
+  });
+
   it("reloads the Content's play state, its Media's progress, its Watchers and Continue Watching on a watch progress change", async () => {
     const api = fakeChangesApi();
     const queryClient = clientWithRequests();

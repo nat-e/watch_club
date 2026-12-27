@@ -1,7 +1,7 @@
 use axum::http::StatusCode;
 use serde_json::json;
 use sqlx::PgPool;
-use watch_club::domain::{contents::ContentType, requests};
+use watch_club::domain::contents::ContentType;
 use watch_club_test_macros::database_test;
 
 use crate::support::{self, Client};
@@ -12,9 +12,7 @@ async fn takes_the_request_out_of_the_users_requests(db: PgPool) {
     let user = support::create_user(&db, "ada").await;
     let content_id =
         support::create_content(&db, ContentType::Movie, "9000001", "Adélie", None).await;
-    requests::request_content(&support::app_context(&db).await, user.id, content_id)
-        .await
-        .unwrap();
+    support::request_content(&db, user.id, content_id).await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
