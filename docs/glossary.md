@@ -202,7 +202,7 @@ A picture stream in a **Media File**'s video, such as the film itself. Cover art
 The **Video Track** a **Media File** plays: the one its file marks default, else its first.
 
 **Definition**:
-How sharp a **Media File**'s video is, from the size of the pictures of its **Default Video Track**: SD, 720p, 1080p or 4K.
+How sharp a **Media File**'s video is, from the size of the pictures of its **Default Video Track**: SD, 720p, 1080p or 4K. A wide film, whose pictures are less high as they leave out the black bars, keeps the **Definition** it would have with them.
 
 **Keyframe**:
 A frame of a **Media File**'s video that shows on its own, without the frames before it: where its video can be cut. WatchClub keeps when each one shows and the bytes of video it holds up to the next, exact in an MP4 and an AVI, and an estimate in an MKV, whose index counts every track together.
@@ -266,7 +266,7 @@ The WatchClub interface where a **User** watches a **Media**, one **Media File**
 One of the **Media Files** that **Play** can start a **Media** with, such as one in 4K and one in 1080p.
 
 **Quality**:
-A form of a **Media File**'s video that the **Player** can play: the **Original**, or the video re-encoded in H.264 at a height, such as 720p. The **Player** picks one for its device and connection, and on the web the **User** can pick one.
+A form of a **Media File**'s video that the **Player** can play: the **Original**, or the video re-encoded in H.264 at a usual size, such as 720p. The **Player** picks one for its device and connection, and on the web the **User** can pick one.
 
 **Original**:
 A **Media File**'s own video, as its file holds it.
@@ -304,8 +304,8 @@ The **Text Track Choice** a **Media File** starts with, from its **User**'s **Us
 - On the web and on phones, the **Player** first counts down 5 seconds of video, from the start of the **Credits**, or 5 seconds before the end. The **User** can play the next **Media File** at once, or cancel: the **Player** then stays on this one, even once it ends
 - Of several **Media Files** that can play next, the **Player** plays the closest to the one before it: the closest **Definition**, the higher of two as close, then HDR or not alike, then the same **Source**, then the closest bit rate, then the oldest. One that repeats none of the **Parts** just played comes first
 - On the web and on phones, the **Player**'s previous and next buttons go to the **Media Files** before and after the one playing. Next goes to the one that its end plays, and stays disabled when that **TV Show Episode** isn't in the **Library**. Previous goes to the one that holds the **Part** before, else to the first **Part** in the **Library** of the previous **TV Show Episode**, and skips those that aren't in the **Library**
-- The **Original** plays on the devices that decode it, when it's H.264, HEVC or AV1. The other **Qualities** are in H.264, each named after its height: 1080p, 720p and 480p, each one shorter and lighter than the **Qualities** above it, and one at the **Original**'s height, up to 1080p, when no device plays it as it is or it isn't H.264. A **Quality** is made only while someone plays it
-- On the web, the **Player** offers Auto and one **Quality** per height, highest first, using the **Original** when the browser decodes it and hiding the menu when only one **Quality** exists
+- The **Original** plays on the devices that decode it, when it's H.264, HEVC or AV1. The other **Qualities** are in H.264, each named after the usual size its pictures fit in, whatever their shape: 1920 × 1080 for 1080p, 1280 × 720 for 720p and 854 × 480 for 480p. There's one for each **Definition** below the **Original**'s, unless it isn't lighter than the **Qualities** above it, and one in the **Original**'s **Definition**, up to 1080p, when no device plays it as it is or it isn't H.264. A **Quality** is made only while someone plays it
+- On the web, the **Player** offers Auto and one **Quality** per **Definition**, the best first, using the **Original** when the browser decodes it and hiding the menu when only one **Quality** exists. The **Original** and Auto show with the **Definition** that plays, such as Original (1080p)
 - Audio plays in stereo, from any **Audio Track**
 - A **Media File** starts with its **Preferred Audio Track** and **Preferred Text Track**. The **User** can switch to any **Audio Track** or **Text Track Choice**, or turn subtitles off
 - While subtitles are off, the **Forced Text Track** in the language of the audio shows, if the **Media File** has one that isn't picture-based, in a language the **Player** offers, and changes with the audio. Of several regions, it's the one of the **Audio Track**, else the one that suits the **User**'s **Locale**. The **Player** and the **Remote** only say that subtitles are off, and a **Problem Report** names it
