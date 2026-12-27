@@ -18,24 +18,24 @@ test("the window's width decides how the sidebar shows", async ({
 
   // The narrowest window with the full sidebar
   await browser.setViewport({width: 1024, height: 800});
-  await expect(menuButton).toBeHidden();
+  await expect(menuButton).not.toBeVisible();
   await expect.poll(navigationWidth).toBeGreaterThan(200);
 
   // The widest window with the strip, whose icons keep their names
   await browser.setViewport({width: 1023, height: 800});
-  await expect(menuButton).toBeHidden();
+  await expect(menuButton).not.toBeVisible();
   await expect.poll(navigationWidth).toBeLessThan(50);
   await openSection('Browse');
   await expect(screenTitle('Browse')).toBeVisible();
 
   // The widest window that hides it
   await browser.setViewport({width: 767, height: 800});
-  await expect(navigation).toBeHidden();
+  await expect(navigation).not.toBeVisible();
   await menuButton.tap();
   await expect(navigation).toBeVisible();
   // The names it shows need no tooltips, which would take the Escape
   const firstLink = screen.getByRole('link', 'WatchClub');
   await expect(firstLink).toBeFocused();
   await firstLink.press('Escape');
-  await expect(navigation).toBeHidden();
+  await expect(navigation).not.toBeVisible();
 });
