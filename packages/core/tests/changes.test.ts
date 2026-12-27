@@ -306,6 +306,32 @@ describe('listenToChanges', () => {
     });
   });
 
+  it('reloads a query whose first answer was on its way as the stream opened', async () => {
+    const api = fakeChangesApi();
+    const queryClient = new QueryClient();
+    const answers: Array<(users: UserWatchingNow[]) => void> = [];
+    const observer = new QueryObserver(queryClient, {
+      ...watchingNowQuery,
+      queryFn: () =>
+        new Promise<UserWatchingNow[]>(resolve => {
+          answers.push(resolve);
+        }),
+    });
+    stops.push(observer.subscribe(() => undefined));
+    listen(queryClient);
+
+    // Something may have changed after the answer was read, and before this
+    await api.nextStream();
+    await new Promise(resolve => {
+      setTimeout(resolve, 20);
+    });
+    answers[0]?.([]);
+
+    await vi.waitFor(() => {
+      expect(answers).toHaveLength(2);
+    });
+  });
+
   it('opens the stream again once it fails', async () => {
     vi.useFakeTimers();
     const api = fakeChangesApi();

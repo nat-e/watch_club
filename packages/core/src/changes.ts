@@ -34,7 +34,7 @@ export function listenToChanges(
     stream.addEventListener('open', () => {
       onHeard();
       // Whatever the app missed while the stream was closed: only what's on screen reloads
-      void queryClient.invalidateQueries();
+      reloadQueries(queryClient, []);
     });
     stream.addEventListener('message', event => {
       onHeard();
@@ -54,10 +54,15 @@ function reloadQueriesShowingChange(queryClient: QueryClient, changeJson: string
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: the API sends the changes its OpenAPI document describes
   const change = JSON.parse(changeJson) as Change;
   for (const queryKey of queryKeysShowingChange(change)) {
-    // First, as reloading a query that failed starts a new first answer, which has the change
-    reloadAfterFirstAnswer(queryClient, queryKey);
-    void queryClient.invalidateQueries({queryKey});
+    reloadQueries(queryClient, queryKey);
   }
+}
+
+/** Reloads the queries whose key starts with this one, even those whose first answer is on its way. */
+function reloadQueries(queryClient: QueryClient, queryKey: QueryKey): void {
+  // First, as reloading a query that failed starts a new first answer, which isn't outdated
+  reloadAfterFirstAnswer(queryClient, queryKey);
+  void queryClient.invalidateQueries({queryKey});
 }
 
 /** The first answers on their way that a query reloads after: once, however many changes come meanwhile */
