@@ -253,13 +253,9 @@ fn title_addition(title: &str, language: Option<&str>, is_original: bool) -> Opt
         .iter()
         .flat_map(|name| folded_words(name))
         .collect();
-    known_words.extend(
-        language
-            .map(region_words)
-            .unwrap_or_default()
-            .into_iter()
-            .map(ToOwned::to_owned),
-    );
+    if let Some(tag) = language {
+        known_words.extend(region_words(tag).into_iter().map(ToOwned::to_owned));
+    }
     if is_original {
         known_words.extend(Locale::ALL.map(|locale| fold_case_and_accents(original_name(locale))));
     }
@@ -379,7 +375,8 @@ fn without_brackets_around(text: &str) -> &str {
             }
             depth < 0
         });
-        (!closes_early).then_some(inside.trim())
+        let is_one_pair = !closes_early && depth == 0;
+        is_one_pair.then_some(inside.trim())
     });
     inside_brackets.unwrap_or(text)
 }
@@ -817,6 +814,7 @@ mod tests {
             ("en", "English ( 5.1 ) Atmos", "English ([ 5.1 ] Atmos)"),
             ("de", "German (2001) (5.1)", "German ([2001] [5.1])"),
             ("de", "German (5.1 (Atmos))", "German (5.1 [Atmos])"),
+            ("de", "German ((5.1)", "German ([[5.1])"),
             (
                 "zh-Hans",
                 "中文（简体、5.1）",
