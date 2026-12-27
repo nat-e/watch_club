@@ -9,7 +9,7 @@ use icu_locale::{
         DisplayNamesPreferences, LanguageIdentifierDisplayName,
         LanguageIdentifierDisplayNameOptions,
     },
-    subtags::{Language, Region},
+    subtags::Region,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -18,7 +18,10 @@ use crate::domain::{
     accounts::preferences::{Locale, TrackLanguage, UserPreferences},
     library::{
         media_files::{SavedAudioTrack, SavedTextTrack, SavedVideo},
-        tracks::{AudioTrack, TextTrack, TrackId},
+        tracks::{
+            AudioTrack, TextTrack, TrackId,
+            languages::{filter_by_language, same_language},
+        },
     },
 };
 
@@ -136,15 +139,12 @@ fn forced_text_track<'a>(
 ) -> Option<&'a SavedTextTrack> {
     let original_language = video.original_language.as_deref();
     let language = audio_track_language(Some(audio), original_language)?;
-    let forced: Vec<&SavedTextTrack> = video
+    let forced = video
         .text_tracks
         .iter()
-        .filter(|saved| {
-            saved.track.is_forced
-                && is_streamable(&saved.track, original_language)
-                && reads(&saved.track, language)
-        })
+        .filter(|saved| saved.track.is_forced && is_streamable(&saved.track, original_language))
         .collect();
+    let forced = text_tracks_in(forced, language);
 
     forced
         .iter()
@@ -233,21 +233,15 @@ pub(super) fn tracks_after(
 fn audio_track_like<'a>(
     last: &AudioTrack,
     tracks: &'a [SavedAudioTrack],
-    original_language: Option<&str>,
+    original_language: Option<&'a str>,
 ) -> Option<&'a SavedAudioTrack> {
     let language = audio_track_language(Some(last), original_language)?;
-    let choices = dialogue_tracks(tracks);
+    let choices = dialogue_tracks_in(tracks, language, original_language);
 
     let in_the_region = choices
         .iter()
         .find(|saved| saved.track.language.as_deref() == Some(language));
-    in_the_region
-        .or_else(|| {
-            choices
-                .iter()
-                .find(|saved| speaks(&saved.track, language, original_language))
-        })
-        .copied()
+    in_the_region.or(choices.first()).copied()
 }
 
 /// Returns the Text Track Choice in the same language as this one of another file, in the same region
@@ -257,12 +251,12 @@ fn text_track_like<'a>(
     choices: &[&'a SavedTextTrack],
 ) -> Option<&'a SavedTextTrack> {
     let language = last.language.as_deref()?;
+    let choices = text_tracks_in(choices.to_vec(), language);
+
     let in_the_region = choices
         .iter()
         .find(|saved| saved.track.language.as_deref() == Some(language));
-    in_the_region
-        .or_else(|| choices.iter().find(|saved| reads(&saved.track, language)))
-        .copied()
+    in_the_region.or(choices.first()).copied()
 }
 
 /// Returns the Audio Track a Media File starts with for the User: the one in their Preferred Audio
@@ -271,12 +265,16 @@ fn text_track_like<'a>(
 fn preferred_audio_track<'a>(
     tracks: &'a [SavedAudioTrack],
     preferences: &UserPreferences,
-    original_language: Option<&str>,
+    original_language: Option<&'a str>,
 ) -> Option<&'a SavedAudioTrack> {
     preferences
         .audio_language
         .track_language()
-        .and_then(|wanted| dialogue_track_in(tracks, wanted.code(), original_language))
+        .and_then(|wanted| {
+            dialogue_tracks_in(tracks, wanted.code(), original_language)
+                .first()
+                .copied()
+        })
         .or_else(|| original_audio_track(tracks, original_language))
 }
 
@@ -285,27 +283,31 @@ fn preferred_audio_track<'a>(
 /// audio descriptions unless the file has nothing else.
 pub(super) fn original_audio_track<'a>(
     tracks: &'a [SavedAudioTrack],
-    original_language: Option<&str>,
+    original_language: Option<&'a str>,
 ) -> Option<&'a SavedAudioTrack> {
     let choices = dialogue_tracks(tracks);
     original_language
-        .and_then(|language| dialogue_track_in(tracks, language, original_language))
+        .and_then(|language| {
+            dialogue_tracks_in(tracks, language, original_language)
+                .first()
+                .copied()
+        })
         .or_else(|| choices.iter().find(|saved| saved.track.is_default).copied())
         .or_else(|| choices.first().copied())
 }
 
-/// Returns the first Audio Track a Media File can start with in this language.
+/// Returns the Audio Tracks a Media File can start with in this language, in the file's order.
 ///
 /// A track without a language counts as in the Content's original language, as files often leave
 /// out the language of the audio they were made with.
-fn dialogue_track_in<'a>(
+fn dialogue_tracks_in<'a>(
     tracks: &'a [SavedAudioTrack],
     language: &str,
-    original_language: Option<&str>,
-) -> Option<&'a SavedAudioTrack> {
-    dialogue_tracks(tracks)
-        .into_iter()
-        .find(|saved| speaks(&saved.track, language, original_language))
+    original_language: Option<&'a str>,
+) -> Vec<&'a SavedAudioTrack> {
+    filter_by_language(dialogue_tracks(tracks), language, |saved| {
+        audio_track_language(Some(&saved.track), original_language)
+    })
 }
 
 /// Returns the Audio Tracks a Media File can start with: a commentary or an audio description only
@@ -319,15 +321,6 @@ fn dialogue_tracks(tracks: &[SavedAudioTrack]) -> Vec<&SavedAudioTrack> {
         tracks.iter().collect()
     } else {
         dialogue
-    }
-}
-
-/// Returns whether the Audio Track is in this language, whatever their regions: a track whose
-/// language the file leaves out is in the Content's original language.
-fn speaks(track: &AudioTrack, language: &str, original_language: Option<&str>) -> bool {
-    match track.language.as_deref() {
-        Some(track_language) => same_language(track_language, language),
-        None => original_language.is_some_and(|original| same_language(original, language)),
     }
 }
 
@@ -437,12 +430,10 @@ fn preferred_text_track<'a>(
         return None;
     }
 
-    let reading: Vec<&SavedTextTrack> = choices
-        .iter()
-        .copied()
-        .filter(|saved| reads(&saved.track, wanted))
-        .collect();
-    in_the_users_region(&reading, preferences.locale)
+    in_the_users_region(
+        &text_tracks_in(choices.to_vec(), wanted),
+        preferences.locale,
+    )
 }
 
 /// Returns the Text Track that suits the User best among those reading the same language, such as
@@ -534,29 +525,9 @@ fn languages_of<'a>(tracks: &[&'a SavedTextTrack]) -> Vec<&'a str> {
     languages
 }
 
-/// Returns whether the Text Track reads in this language, as ISO 639-1 codes compare.
-fn reads(track: &TextTrack, language: &str) -> bool {
-    track
-        .language
-        .as_deref()
-        .is_some_and(|track_language| same_language(track_language, language))
-}
-
-/// Returns whether the two language tags are the same language, whatever their regions, such as
-/// `fr-CA` and `fr`.
-pub(super) fn same_language(tag: &str, other: &str) -> bool {
-    match (language_of(tag), language_of(other)) {
-        (Some(language), Some(other_language)) => language == other_language,
-        // A tag ICU reads as no language, which a file's wrong metadata gives, is in none
-        _ => false,
-    }
-}
-
-/// Returns the language a tag reads in, without its script and region, such as `fr` for `fr-CA`.
-fn language_of(tag: &str) -> Option<Language> {
-    tag.parse::<LanguageIdentifier>()
-        .ok()
-        .map(|tag| tag.language)
+/// Returns the Text Tracks in this language, whatever their regions, in their order.
+fn text_tracks_in<'a>(tracks: Vec<&'a SavedTextTrack>, language: &str) -> Vec<&'a SavedTextTrack> {
+    filter_by_language(tracks, language, |saved| saved.track.language.as_deref())
 }
 
 /// Returns the name of the Text Track in the Locale, such as "English (SDH)" or "French (forced)":
@@ -835,6 +806,29 @@ mod tests {
     }
 
     #[test]
+    fn starts_a_norwegian_film_on_its_norwegian_audio() {
+        let original = |languages: &[&str], original_language| {
+            let tracks: Vec<SavedAudioTrack> = (1..)
+                .zip(languages)
+                .map(|(stream_index, language)| track(stream_index, Some(language)))
+                .collect();
+            preferred_audio_track(
+                &tracks,
+                &preferences(AudioLanguage::Original),
+                Some(original_language),
+            )
+            .and_then(|saved| saved.track.language.clone())
+            .unwrap()
+        };
+
+        assert_eq!(original(&["fr", "nb"], "no"), "nb");
+        assert_eq!(original(&["fr", "nn"], "no"), "nn");
+        assert_eq!(original(&["fr", "no"], "nb"), "no");
+        // The one it was made in first
+        assert_eq!(original(&["nb", "nn-NO"], "nn"), "nn-NO");
+    }
+
+    #[test]
     fn counts_a_track_without_a_language_as_the_original() {
         let tracks = [track(1, Some("de")), track(2, None)];
 
@@ -1025,6 +1019,26 @@ mod tests {
             ]
             .map(|name| name.map(ToOwned::to_owned)),
         );
+    }
+
+    #[test]
+    fn reads_both_written_forms_of_norwegian_with_norwegian_audio() {
+        let mut film = video(vec![text_track(1, "nb"), forced(2, "no")], "no");
+        film.audio_tracks = vec![track(11, Some("nb")), track(12, Some("nn"))];
+        let languages = |tracks: Vec<PlayerTrack>| -> Vec<Option<String>> {
+            tracks.into_iter().map(|track| track.language).collect()
+        };
+
+        let tracks = player_tracks(&film, &subtitle_preferences(None, &[]));
+
+        let forced_id = Some(film.text_tracks[1].id);
+        assert!(
+            tracks
+                .audio
+                .iter()
+                .all(|audio| audio.forced_text_track_id == forced_id)
+        );
+        assert_eq!(languages(tracks.subtitles), [Some("nb".to_owned())]);
     }
 
     #[test]
@@ -1290,6 +1304,25 @@ mod tests {
         assert_eq!(after(None), (audio.clone(), None));
         // As an older app says while the forced subtitles show
         assert_eq!(after(Some(1)), (audio, None));
+    }
+
+    #[test]
+    fn goes_on_in_the_closest_written_form_of_norwegian() {
+        let first = episode(1, &["en", "nn-NO"], &[("nn-NO", false)]);
+        let preferences = subtitle_preferences(None, &[]);
+        let after = |languages: &[&str]| {
+            let text_tracks: Vec<(&str, bool)> = languages
+                .iter()
+                .map(|language| (*language, false))
+                .collect();
+            let mut second = episode(1000, languages, &text_tracks);
+            second.original_language = Some("no".to_owned());
+            languages_after(&first, 1, Some(0), &second, &preferences)
+        };
+        let both = |language: &str| (Some(language.to_owned()), Some(language.to_owned()));
+
+        assert_eq!(after(&["en", "nb", "nn"]), both("nn"));
+        assert_eq!(after(&["en", "nb"]), both("nb"));
     }
 
     #[test]
