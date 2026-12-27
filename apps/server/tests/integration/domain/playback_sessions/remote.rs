@@ -526,6 +526,28 @@ async fn picks_the_choice_in_place_of_a_text_track_it_replaced(db: PgPool) {
 }
 
 #[database_test]
+async fn turns_subtitles_off_when_an_older_app_picks_the_forced_ones(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let mut on_tv = OnTv::new(&db).await;
+    let forced = add_text_track(&db, on_tv.media_files[0], "subrip", "en", false).await;
+    support::mark_as_forced(&db, &forced.to_string()).await;
+    let shown = on_tv.shown_on_remote().await.unwrap();
+    assert!(shown.text_tracks.iter().all(|track| track.id != forced));
+
+    for picked in [shown.text_tracks[0].id, forced] {
+        on_tv
+            .control(RemoteCommand::PickSubtitles {
+                track_id: Some(picked),
+            })
+            .await
+            .unwrap();
+        next_state(&mut on_tv.tv).await;
+    }
+
+    assert_eq!(on_tv.saved_text_track().await, None);
+}
+
+#[database_test]
 async fn keeps_the_quality_for_the_files_that_have_it(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let mut on_tv = OnTv::new(&db).await;

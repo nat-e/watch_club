@@ -231,7 +231,7 @@ struct MasterPlaylistParams {
     /// The Audio Track that the last Media File played, or none for a video without sound,
     /// or when its player can't tell
     last_audio_track_id: Option<TrackId>,
-    /// The Text Track that the last Media File showed, or none without subtitles
+    /// The Text Track that the last Media File showed, or none when subtitles were off
     last_text_track_id: Option<TrackId>,
 }
 

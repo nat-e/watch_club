@@ -62,8 +62,8 @@ pub struct TvTicket {
 /// the User's Playback Session until the TV connects, so a cast that fails changes nothing.
 ///
 /// The User's Preferred Audio Track replaces one that the TV isn't offered, and the Text Track Choice
-/// in the same language a Text Track shown before the User changed Prefer SDH. Other subtitles or a
-/// Quality it isn't offered are left out.
+/// in the same language a Text Track shown before the User changed Prefer SDH. Other subtitles, such
+/// as a Forced Text Track, turn them off, and a Quality it isn't offered is left out.
 #[tracing::instrument(skip_all, fields(media_file.id = %shown.media_file_id))]
 pub async fn prepare_cast(
     context: &AppContext,

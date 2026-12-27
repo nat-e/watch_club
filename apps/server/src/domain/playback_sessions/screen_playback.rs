@@ -18,8 +18,8 @@ use crate::{
         contents::Image,
         library::{media_files::MediaFileId, tracks::TrackId},
         playback::{
-            self, LastPlaying, PlaybackContent, PlaybackMedia, PlaybackPart, QualityChoice,
-            TrackChoice,
+            self, AudioTrackChoice, LastPlaying, PlaybackContent, PlaybackMedia, PlaybackPart,
+            QualityChoice, TrackChoice,
         },
     },
 };
@@ -44,13 +44,14 @@ pub struct ScreenPlayback {
     pub position_seconds: f64,
     pub is_paused: bool,
     /// In the master playlist's order
-    pub audio_tracks: Vec<TrackChoice>,
+    pub audio_tracks: Vec<AudioTrackChoice>,
     /// The one playing, or null for a video without sound
     #[schema(required = true)]
     pub audio_track_id: Option<TrackId>,
     /// In the master playlist's order
     pub text_tracks: Vec<TrackChoice>,
-    /// The one showing, or null without subtitles
+    /// The one picked, or null when subtitles are off: the Forced Text Track of the Audio Track playing
+    /// then shows, if it has one
     #[schema(required = true)]
     pub text_track_id: Option<TrackId>,
     /// Those that a TV plays, the best first. The User can't pick one for a Player
@@ -168,7 +169,8 @@ pub(super) async fn describe(
         return Ok(None);
     };
 
-    // Prefer SDH may have changed since this Text Track was saved
+    // Prefer SDH may have changed since this Text Track was saved. A Forced Text Track, which an older
+    // app can report, reads as off
     let text_track_id = playing
         .tracks
         .text_track_id

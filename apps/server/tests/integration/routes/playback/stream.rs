@@ -694,6 +694,48 @@ async fn streams_the_sdh_track_or_the_regular_one_as_each_user_prefers(db: PgPoo
 }
 
 #[database_test]
+async fn lists_the_forced_track_last_and_starts_on_it_while_subtitles_are_off(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let user = support::create_user(&db, "ada").await;
+    let media_file_id = save_video(&db, videos::with_subtitles(), 30).await;
+    // In the audio's language, and before the full subtitles in the file
+    let forced = save_text_track(&db, media_file_id, 2, "subrip", "fr").await;
+    support::mark_as_forced(&db, &forced).await;
+    let full = save_text_track(&db, media_file_id, 3, "subrip", "fr").await;
+    let mut browser = Client::new(&db).await;
+    browser.sign_in(&user).await;
+    let stream_url = stream_url(&mut browser, media_file_id).await;
+    let (stream, token) = stream_url.rsplit_once("/main.m3u8?token=").unwrap();
+
+    let master = browser.get(&stream_url).await;
+    let segment = browser
+        .get(&format!("{stream}/subtitles/{forced}/0.vtt?token={token}"))
+        .await;
+
+    let master = master.body.as_str().unwrap();
+    let subtitles: Vec<&str> = master
+        .lines()
+        .filter(|line| line.contains("TYPE=SUBTITLES"))
+        .collect();
+    let [full_line, forced_line] = subtitles[..] else {
+        panic!("{master}");
+    };
+    assert!(full_line.contains(&full), "{full_line}");
+    assert!(
+        full_line.contains("DEFAULT=NO,AUTOSELECT=NO,URI="),
+        "{full_line}"
+    );
+    assert!(forced_line.contains(&forced), "{forced_line}");
+    assert!(
+        forced_line.contains(
+            "NAME=\"French (forced)\",LANGUAGE=\"fr\",DEFAULT=YES,AUTOSELECT=YES,FORCED=YES"
+        ),
+        "{forced_line}",
+    );
+    assert_eq!(segment.status, StatusCode::OK, "{segment:?}");
+}
+
+#[database_test]
 async fn never_streams_a_text_track_that_is_no_choice(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;

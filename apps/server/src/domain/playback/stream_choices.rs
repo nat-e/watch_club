@@ -1,14 +1,14 @@
 //! The tracks and Qualities of a Media File that the User can pick, and the tracks that it starts with,
 //! in a Player as on a TV.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::{
     qualities,
-    tracks::{self, PlayerTrack, PlayingTracks},
+    tracks::{self, PlayerTrack, PlayerTracks, PlayingTracks},
 };
 use crate::{
     db::Pool,
@@ -25,7 +25,7 @@ use crate::{
 /// playlist.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StreamChoices {
-    pub audio_tracks: Vec<TrackChoice>,
+    pub audio_tracks: Vec<AudioTrackChoice>,
     pub text_tracks: Vec<TrackChoice>,
     /// The User's Preferred Audio Track and Preferred Text Track among them
     pub preferred_tracks: PlayingTracks,
@@ -33,20 +33,34 @@ pub struct StreamChoices {
     pub qualities: Vec<QualityChoice>,
     /// The Text Track Choice that shows in place of each Text Track, itself included
     text_track_choice_by_track: HashMap<TrackId, TrackId>,
+    forced_text_track_ids: HashSet<TrackId>,
 }
 
 /// The tracks of a Media File that the User can pick, in the order of its master playlist.
 pub(super) struct TrackChoices {
-    pub(super) audio: Vec<TrackChoice>,
+    pub(super) audio: Vec<AudioTrackChoice>,
     /// Its Text Track Choices
     pub(super) text: Vec<TrackChoice>,
 }
 
-/// A track that the User can pick.
+/// An Audio Track that the User can pick.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub struct AudioTrackChoice {
+    pub id: TrackId,
+    /// Its name in the User's Locale, such as "French (VFQ)", which its master playlist gives it
+    pub name: String,
+    /// The Forced Text Track that shows with it while subtitles are off, which no menu offers. The
+    /// master playlist lists these after the Text Track Choices, each once, in the order of the Audio
+    /// Tracks
+    #[schema(required = true)]
+    pub forced_text_track: Option<TrackChoice>,
+}
+
+/// A track that the User can pick, or the Forced Text Track of an `AudioTrackChoice`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 pub struct TrackChoice {
     pub id: TrackId,
-    /// Its name in the User's Locale, such as "French (forced)", which its master playlist gives it
+    /// Its name in the User's Locale, such as "English (SDH)", which its master playlist gives it
     pub name: String,
 }
 
@@ -69,14 +83,29 @@ impl From<PlayerTrack> for TrackChoice {
 
 impl TrackChoices {
     fn new(video: &SavedVideo, preferences: &UserPreferences) -> Self {
-        let tracks = tracks::player_tracks(video, preferences);
+        let PlayerTracks {
+            audio,
+            subtitles,
+            forced_subtitles,
+        } = tracks::player_tracks(video, preferences);
+        let forced: Vec<TrackChoice> = forced_subtitles
+            .into_iter()
+            .map(TrackChoice::from)
+            .collect();
+
         Self {
-            audio: tracks.audio.into_iter().map(TrackChoice::from).collect(),
-            text: tracks
-                .subtitles
+            audio: audio
                 .into_iter()
-                .map(TrackChoice::from)
+                .map(|audio| AudioTrackChoice {
+                    id: audio.track.id,
+                    name: audio.track.name,
+                    forced_text_track: forced
+                        .iter()
+                        .find(|forced| Some(forced.id) == audio.forced_text_track_id)
+                        .cloned(),
+                })
                 .collect(),
+            text: subtitles.into_iter().map(TrackChoice::from).collect(),
         }
     }
 }
@@ -89,9 +118,14 @@ impl StreamChoices {
 
     /// Returns the Text Track Choice that shows in place of this Text Track, or None without one:
     /// itself when it's one, else the one in the same language, such as the SDH Text Track for a User
-    /// who now has Prefer SDH.
+    /// who now has Prefer SDH. A Forced Text Track has none.
     pub fn text_track_choice(&self, track_id: TrackId) -> Option<TrackId> {
         self.text_track_choice_by_track.get(&track_id).copied()
+    }
+
+    /// Returns whether this is a Forced Text Track, which shows while subtitles are off.
+    pub fn is_forced_text_track(&self, track_id: TrackId) -> bool {
+        self.forced_text_track_ids.contains(&track_id)
     }
 
     /// Returns whether TVs are offered a Quality of this name.
@@ -145,6 +179,12 @@ pub async fn get_stream_choices(
             })
             .collect(),
         text_track_choice_by_track: tracks::text_track_choice_by_track(&video, preferences),
+        forced_text_track_ids: video
+            .text_tracks
+            .iter()
+            .filter(|saved| saved.track.is_forced)
+            .map(|saved| saved.id)
+            .collect(),
     }))
 }
 
