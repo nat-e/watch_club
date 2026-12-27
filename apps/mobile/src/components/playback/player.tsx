@@ -1,5 +1,6 @@
 import {Button} from '@expo/ui';
 import type {PlayingTracks, ProblemCategory} from '@watchclub/api';
+import {hasForcedSubtitles} from '@watchclub/core/playback/forced-subtitles';
 import {useAutomaticNext} from '@watchclub/core/playback/next-countdown';
 import {
   type PlaybackMove,
@@ -26,7 +27,12 @@ import {toast} from 'sonner-native';
 import {Host} from '@/components/host';
 import {StatusScreen} from '@/components/layouts/status-screen';
 import {PlayerControls, PlayerCover} from '@/components/playback/player-controls';
-import {playingTrackNames, playingTracksOfLoad} from '@/components/playback/tracks';
+import {
+  playingTrackNames,
+  playingTracksOfLoad,
+  subtitlesToSwitchTo,
+  type VideoTracks,
+} from '@/components/playback/tracks';
 import {NATIVE_CAST_SENDER} from '@/components/playback-sessions/cast-sender';
 import {deviceDescription} from '@/components/problem-reports/device-description';
 import {openReportProblem} from '@/components/problem-reports/report-problem-route';
@@ -144,6 +150,8 @@ function Stream({
   });
   // The last load of this stream whose subtitles the Player picked, by its `reloadCount`
   const pickedSubtitlesForReload = useRef<number | null>(null);
+  // The subtitles the Player picked, until its player says that they show: the iPhone's takes a moment
+  const pickedSubtitles = useRef<SubtitleTrack | null>(null);
   const {
     reloadCount,
     startAt,
@@ -210,14 +218,17 @@ function Stream({
   // so the Player picks them itself
   const pickDefaultSubtitles = useEffectEvent((subtitleTracks: SubtitleTrack[]) => {
     pickedSubtitlesForReload.current = reloadCount;
-    player.subtitleTrack = subtitleTracks.find(track => track.isDefault) ?? null;
+    const defaultTrack = subtitleTracks.find(track => track.isDefault) ?? null;
+    pickedSubtitles.current = defaultTrack;
+    player.subtitleTrack = defaultTrack;
   });
 
   // The video can load, and be ready, before the Player listens to it. The iPhone's player can be
   // ready before it knows the subtitles: the event below then comes later
   const catchUpWithPlayer = useEffectEvent(() => {
     const subtitleTracks = player.availableSubtitleTracks;
-    const knowsSubtitles = subtitleTracks.length > 0 || stream.textTracks.length === 0;
+    const hasSubtitles = stream.textTracks.length > 0 || hasForcedSubtitles(stream.audioTracks);
+    const knowsSubtitles = subtitleTracks.length > 0 || !hasSubtitles;
     if (player.status === 'readyToPlay' && knowsSubtitles) {
       pickDefaultSubtitles(subtitleTracks);
     }
@@ -235,6 +246,29 @@ function Stream({
     if (duration > 0) {
       pickDefaultSubtitles(availableSubtitleTracks);
     }
+  });
+
+  // The forced subtitles of the audio show while subtitles are off, whatever the phone's own player
+  // does with them
+  const showForcedSubtitles = useEffectEvent((changed: Partial<VideoTracks>) => {
+    // The Player picks those of each load above
+    if (pickedSubtitlesForReload.current !== reloadCount) {
+      return;
+    }
+    const {audioTrack, availableAudioTracks, availableSubtitleTracks} = player;
+    const subtitleTrack = pickedSubtitles.current ?? player.subtitleTrack;
+    const video = {audioTrack, availableAudioTracks, subtitleTrack, ...changed};
+    const track = subtitlesToSwitchTo(stream.audioTracks, availableSubtitleTracks, video);
+    if (track !== undefined) {
+      player.subtitleTrack = track;
+    }
+  });
+  useEventListener(player, 'audioTrackChange', ({audioTrack}) => {
+    showForcedSubtitles({audioTrack});
+  });
+  useEventListener(player, 'subtitleTrackChange', ({subtitleTrack}) => {
+    pickedSubtitles.current = null;
+    showForcedSubtitles({subtitleTrack});
   });
 
   useEventListener(player, 'timeUpdate', ({currentTime}) => {
@@ -355,6 +389,7 @@ function Stream({
             key={reloadCount}
             player={player}
             mediaFileId={stream.mediaFileId}
+            audioTracks={stream.audioTracks}
             markers={stream.markers}
             title={title}
             subtitle={subtitle}
@@ -386,7 +421,7 @@ function Stream({
   );
 }
 
-/** Returns the names of what plays, as the track sheet shows them. It always plays in Auto. */
+/** Returns the names of what plays, forced subtitles included. It always plays in Auto. */
 function shownChoices(player: VideoPlayer, t: TFunction<'core'>): ShownChoices {
   const {audio, subtitles} = playingTrackNames(player);
   const height = player.videoTrack?.size.height;

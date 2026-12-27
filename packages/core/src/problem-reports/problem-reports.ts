@@ -20,7 +20,7 @@ export const PROBLEM_COMMENT_MAX_LENGTH = 1_000;
 /** The names of what a Screen plays, as it shows them, each null when it doesn't know it. */
 export interface ShownChoices {
   audio: string | null;
-  /** The name of having none, such as "Off", included */
+  /** The name of the forced ones when they show, and of having none, such as "Off" */
   subtitles: string | null;
   quality: string | null;
 }
@@ -48,6 +48,8 @@ export interface PlayingOnScreen {
   /** Null for a video without sound */
   audio: RemoteChoices | null;
   subtitles: RemoteChoices;
+  /** The name of the forced ones that show while subtitles are off, or null without */
+  forcedSubtitles: string | null;
   /** Null for a Player in a browser, whose Quality the Remote doesn't know */
   quality: RemoteChoices | null;
 }
@@ -58,7 +60,7 @@ export function reportedPlaybackOnScreen(remote: PlayingOnScreen): ReportedPlayb
     mediaFileId: remote.mediaFileId,
     positionSeconds: remote.positionSeconds,
     audio: remote.audio && selectedLabel(remote.audio),
-    subtitles: selectedLabel(remote.subtitles),
+    subtitles: remote.forcedSubtitles ?? selectedLabel(remote.subtitles),
     quality: remote.quality && selectedLabel(remote.quality),
     device: remote.screenName,
   };

@@ -1,6 +1,6 @@
 //! The HLS playlists a player reads: the User's master playlist, which lists the Qualities, Audio
-//! Tracks and Text Track Choices of a Media File, and the media playlist of each stream, which
-//! lists its segments.
+//! Tracks, Text Track Choices and Forced Text Tracks of a Media File, and the media playlist of each
+//! stream, which lists its segments.
 //!
 //! Every URL they write carries the stream token of the request they answer, as players send no
 //! cookie or header with the files they fetch next.
@@ -20,7 +20,7 @@ use crate::domain::{accounts::preferences::UserPreferences, library::media_files
 /// The group that holds every Audio Track of a Media File, which each Quality plays with
 const AUDIO_GROUP: &str = "audio";
 
-/// The group that holds every Text Track Choice of a Media File, which each Quality plays with
+/// The group that holds every Text Track that a Media File can show, which each Quality plays with
 const SUBTITLES_GROUP: &str = "subtitles";
 
 /// About how long a segment's two lines are in a media playlist, without its token: enough to
@@ -29,6 +29,10 @@ const SEGMENT_LINES_LENGTH: usize = 80;
 
 /// Returns the User's master playlist of the Media File: its Qualities, Audio Tracks and Text
 /// Track Choices, named in their Locale, with the ones it starts with as the defaults.
+///
+/// It marks the Forced Text Tracks as `FORCED`, which HLS has for the subtitles that show while they're
+/// off: Google's player on TVs, and the players with menus of their own, such as an Apple TV's, then
+/// show them by themselves rather than list them.
 pub(super) fn master_playlist(
     video: &SavedVideo,
     qualities: &[Quality],
@@ -39,12 +43,13 @@ pub(super) fn master_playlist(
     let mut playlist = String::from("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n");
     let tracks = tracks::player_tracks(video, preferences);
 
-    for track in &tracks.audio {
+    for audio in &tracks.audio {
+        let track = &audio.track;
         let is_default = first_tracks.audio_track_id == Some(track.id);
         let _ = writeln!(
             playlist,
             "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"{AUDIO_GROUP}\",{},CHANNELS=\"{}\",URI=\"{}\"",
-            track_attributes(track, is_default),
+            track_attributes(track, is_default, false),
             audio::CHANNELS,
             url(
                 &StreamId::Audio { track: track.id }.playlist_path(),
@@ -53,12 +58,24 @@ pub(super) fn master_playlist(
         );
     }
 
-    for track in &tracks.subtitles {
-        let is_default = first_tracks.text_track_id == Some(track.id);
+    let first_forced_track_id = tracks
+        .audio
+        .iter()
+        .find(|audio| first_tracks.audio_track_id == Some(audio.track.id))
+        .and_then(|audio| audio.forced_text_track_id);
+    let first_shown_track_id = first_tracks.text_track_id.or(first_forced_track_id);
+    let choices = tracks.subtitles.iter().map(|track| (track, ""));
+    // The last ones, for a TV to find the Text Track Choices by their places
+    let forced = tracks
+        .forced_subtitles
+        .iter()
+        .map(|track| (track, ",FORCED=YES"));
+    for (track, forced_attribute) in choices.chain(forced) {
+        let is_default = first_shown_track_id == Some(track.id);
         let _ = writeln!(
             playlist,
-            "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"{SUBTITLES_GROUP}\",{},URI=\"{}\"",
-            track_attributes(track, is_default),
+            "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"{SUBTITLES_GROUP}\",{}{forced_attribute},URI=\"{}\"",
+            track_attributes(track, is_default, !forced_attribute.is_empty()),
             url(
                 &StreamId::Subtitles { track: track.id }.playlist_path(),
                 stream_token
@@ -88,7 +105,7 @@ pub(super) fn master_playlist(
         } else {
             String::new()
         };
-        let subtitles = if tracks.subtitles.is_empty() {
+        let subtitles = if tracks.subtitles.is_empty() && tracks.forced_subtitles.is_empty() {
             String::new()
         } else {
             format!(",SUBTITLES=\"{SUBTITLES_GROUP}\"")
@@ -156,17 +173,19 @@ fn stream_codecs(quality: &Quality, has_audio: bool) -> Option<String> {
 /// Locale, its language, and whether it's the default, which the Media File starts with.
 ///
 /// A track the Media File doesn't start with is never selected on its own, so that the player's
-/// own language settings don't override the User's.
-fn track_attributes(track: &PlayerTrack, is_default: bool) -> String {
+/// own language settings don't override the User's. A Forced Text Track is: Apple's players only show
+/// it by themselves, once subtitles are off, when they may select it.
+fn track_attributes(track: &PlayerTrack, is_default: bool, is_forced: bool) -> String {
     let language = track
         .language
         .as_deref()
         .map(|language| format!(",LANGUAGE=\"{}\"", language.replace(['"', '\r', '\n'], "")))
         .unwrap_or_default();
     let default = if is_default { "YES" } else { "NO" };
+    let autoselect = if is_default || is_forced { "YES" } else { "NO" };
 
     format!(
-        "NAME=\"{}\"{language},DEFAULT={default},AUTOSELECT={default}",
+        "NAME=\"{}\"{language},DEFAULT={default},AUTOSELECT={autoselect}",
         track.name,
     )
 }

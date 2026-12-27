@@ -3,7 +3,7 @@ import * as videojs from '@videojs/react';
 import {I18nProvider} from '@videojs/react/i18n';
 import {type HlsJsAdapter, HlsJsVideo} from '@videojs/react/media/hlsjs-video';
 import {VideoPlayer} from '@videojs/react/video';
-import type {ProblemCategory} from '@watchclub/api';
+import type {AudioTrackChoice, ProblemCategory} from '@watchclub/api';
 import {useAutomaticNext} from '@watchclub/core/playback/next-countdown';
 import {
   type PlaybackMove,
@@ -25,7 +25,11 @@ import * as icons from 'lucide-react';
 import {type ReactNode, useEffect, useId, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
-import {controlledPlayer, playingStreams} from '@/components/playback/controlled-player';
+import {
+  controlledPlayer,
+  playingStreams,
+  useForcedSubtitles,
+} from '@/components/playback/controlled-player';
 import {followEngine} from '@/components/playback/hls-engine';
 import {PLAYER_ICON_BUTTON_CLASS, PlayerTopBarActions} from '@/components/playback/menus';
 import {PlayerPrompts} from '@/components/playback/player-prompts';
@@ -152,7 +156,7 @@ function Stream({
     handleTimeUpdate,
     savePosition,
     handleError,
-  } = useStreamPlayback(stream, () => playingStreams(adapter).tracks);
+  } = useStreamPlayback(stream, () => playingStreams(adapter, stream.audioTracks).tracks);
   // Here rather than in the prompt, so that Cancel survives a reload and a cast that fails
   const automaticNext = useAutomaticNext({
     next,
@@ -164,6 +168,7 @@ function Stream({
   const renditionUrlsById = useStreamQualities(adapter);
   const player = controlledPlayer(adapter, {
     mediaFileId: stream.mediaFileId,
+    audioTracks: stream.audioTracks,
     lastPosition: position,
     openMediaFile: onOpenMediaFile,
   });
@@ -171,6 +176,7 @@ function Stream({
     toast.error(message);
   });
   useRemoteControl(connection, adapter, player);
+  useForcedSubtitles(adapter, stream.audioTracks);
   useEffect(() => {
     if (errorMessage !== null) {
       connection.close();
@@ -305,6 +311,7 @@ function Stream({
                     subtitle={subtitle}
                     previous={previous}
                     next={next}
+                    audioTracks={stream.audioTracks}
                     renditionUrlsById={renditionUrlsById}
                     onCast={casting.cast}
                     onReportProblem={shown => {
@@ -407,6 +414,7 @@ function PlayerControls({
   subtitle,
   previous,
   next,
+  audioTracks,
   renditionUrlsById,
   onCast,
   onReportProblem,
@@ -418,6 +426,7 @@ function PlayerControls({
   subtitle: string | null;
   previous?: PlaybackMove;
   next?: PlaybackMove;
+  audioTracks: readonly AudioTrackChoice[];
   renditionUrlsById: ReadonlyMap<string, string>;
   /** Casts to a TV, or null where this browser can't */
   onCast: (() => void) | null;
@@ -436,6 +445,7 @@ function PlayerControls({
           className="group-data-visible/controls:pointer-events-auto"
         >
           <PlayerTopBarActions
+            audioTracks={audioTracks}
             renditionUrlsById={renditionUrlsById}
             onCast={onCast}
             onReportProblem={onReportProblem}

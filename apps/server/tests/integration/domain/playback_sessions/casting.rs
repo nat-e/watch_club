@@ -229,6 +229,31 @@ async fn starts_on_the_sdh_track_when_the_player_still_shows_the_regular_one(db:
 }
 
 #[database_test]
+async fn starts_with_subtitles_off_when_the_player_says_it_shows_the_forced_ones(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let cast = Cast::new(&db).await;
+    let forced = add_text_track(&db, cast.media_file_id, "subrip", "en", false).await;
+    support::mark_as_forced(&db, &forced.to_string()).await;
+    let choices = cast.choices().await;
+    let shown = PlayerSnapshot {
+        tracks: Some(PlayingTracks {
+            audio_track_id: Some(choices.audio_tracks[0].id),
+            text_track_id: Some(forced),
+        }),
+        ..cast.snapshot()
+    };
+
+    let ticket = cast.prepare(shown).await.unwrap();
+    let mut tv = cast.open(&ticket).await.unwrap();
+    let state = next_state(&mut tv).await;
+
+    assert_eq!(state.text_track_id, None);
+    // The TV shows them by itself
+    let shown_while_off = state.audio_tracks[0].forced_text_track.as_ref();
+    assert_eq!(shown_while_off.map(|track| track.id), Some(forced));
+}
+
+#[database_test]
 async fn starts_on_the_preferred_audio_when_the_file_lacks_the_players(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let cast = Cast::new(&db).await;

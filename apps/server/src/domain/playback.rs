@@ -50,7 +50,8 @@ pub use self::{
         get_playback, list_next_media_files, titles_by_media_file,
     },
     stream_choices::{
-        LastPlaying, QualityChoice, StreamChoices, TrackChoice, choose_tracks, get_stream_choices,
+        AudioTrackChoice, LastPlaying, QualityChoice, StreamChoices, TrackChoice, choose_tracks,
+        get_stream_choices,
     },
     streams::Streams,
     thumbnails::{ThumbnailLayout, Thumbnails},

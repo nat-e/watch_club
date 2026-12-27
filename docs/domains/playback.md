@@ -6,7 +6,7 @@ Playback says which Media Files a Media can start with, what a Player or a TV pl
 
 Play plays the Media the User watches next, which the Content's [play state](watch-progress.md#play-what-comes-next) names: a Movie's or a Sports Event's own Media. At each press, the app asks for its Versions, the one to suggest first. With one, the Player opens on it. With several, the User picks one in a pop-up, and nothing else moves until they press Play there: another device goes on playing.
 
-The Player's address only names the Media File, so a reload plays the same one without asking. It plays it through the User's [Playback Session](playback-sessions.md), and gets the URL of its stream, and where to start: where the User stopped in it, which [Watch Progress](watch-progress.md#save-a-position) saved. It plays once each time it opens, and never asks again while it plays. Its player then reads the master playlist, which is the User's: it names the Audio Tracks and Text Track Choices in their Locale and marks their Preferred Audio Track and Preferred Text Track as the defaults. Everything below the master playlist belongs to the Media File, and every viewer shares it. The stream's URLs carry a token tied to the User's session, as players send no cookie or header.
+The Player's address only names the Media File, so a reload plays the same one without asking. It plays it through the User's [Playback Session](playback-sessions.md), and gets the URL of its stream, and where to start: where the User stopped in it, which [Watch Progress](watch-progress.md#save-a-position) saved. It plays once each time it opens, and never asks again while it plays. Its player then reads the master playlist, which is the User's: it names the Audio Tracks and Text Track Choices in their Locale and marks their Preferred Audio Track and Preferred Text Track as the defaults. It also lists the Forced Text Tracks, marked as HLS has it: TVs show the audio's by themselves while subtitles are off. The other Players do it from the answer, which names the one of each Audio Track. Everything below the master playlist belongs to the Media File, and every viewer shares it. The stream's URLs carry a token tied to the User's session, as players send no cookie or header.
 
 The master playlist also says how fast a connection each Quality needs, so the player picks one and switches as the connection changes: the Original's comes from the bytes of video its Keyframes hold, which the import read, and a re-encoded Quality's from the rate ffmpeg encodes it at. Those rates scale from the Original's, so that a light file gets light copies: players order the Qualities by bandwidth, and a lower one that wouldn't be lighter than every Quality above it is left out.
 
@@ -30,7 +30,7 @@ sequenceDiagram
   Server-->>App: its stream URL, and where to start
   App->>Server: GET …/stream/main.m3u8?token=…
   Server->>Database: finds the session's User, then the file's tracks, bit rates and Keyframes
-  Server-->>App: the Qualities, Audio Tracks and Text Track Choices, in the User's Locale
+  Server-->>App: the Qualities, Audio Tracks, Text Track Choices and Forced Text Tracks, in the User's Locale
   App->>Server: GET the playlists of a Quality, the default Audio Track and its subtitles
   Server->>Database: reads the file's Keyframes
   Server-->>App: every segment of each stream, cut on the Keyframes

@@ -11,7 +11,7 @@ use super::{
     markers::{self, Marker},
     read_videos,
     store::{self, MediaRow},
-    stream_choices::{self, TrackChoice},
+    stream_choices::{self, AudioTrackChoice, TrackChoice},
     versions::{self, Video},
 };
 use crate::{
@@ -79,7 +79,7 @@ pub struct Playback {
     /// Those of the Media File playing, by start
     pub markers: Vec<Marker>,
     /// The ones the User can pick, in the order of its master playlist
-    pub audio_tracks: Vec<TrackChoice>,
+    pub audio_tracks: Vec<AudioTrackChoice>,
     /// Its Text Track Choices, in the order of its master playlist
     pub text_tracks: Vec<TrackChoice>,
     /// The one that Previous goes to

@@ -173,7 +173,7 @@ async fn check_audio_track(
 
 /// Returns the Text Track Choice of the Media File that shows for the one picked, or an error without
 /// one: a Remote that hasn't followed a change of Prefer SDH yet picks from the old choices. None
-/// stays None, which turns subtitles off.
+/// turns subtitles off, as does a Forced Text Track, which an older app can still offer.
 async fn read_text_track_choice(
     context: &AppContext,
     user: &CurrentUser,
@@ -184,6 +184,9 @@ async fn read_text_track_choice(
         return Ok(None);
     };
     let choices = read_choices(context, user, media_file_id).await?;
+    if choices.is_forced_text_track(track_id) {
+        return Ok(None);
+    }
     let choice = choices
         .text_track_choice(track_id)
         .ok_or(ControlScreenError::NotAvailable)?;

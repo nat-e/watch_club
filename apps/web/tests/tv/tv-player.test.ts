@@ -108,8 +108,8 @@ const PLAYBACK: ScreenPlayback = {
   position_seconds: 60,
   is_paused: false,
   audio_tracks: [
-    {id: 'audio-1', name: 'English'},
-    {id: 'audio-2', name: 'French'},
+    {id: 'audio-1', name: 'English', forced_text_track: null},
+    {id: 'audio-2', name: 'French', forced_text_track: null},
   ],
   audio_track_id: 'audio-2',
   text_tracks: [

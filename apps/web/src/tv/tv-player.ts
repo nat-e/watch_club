@@ -124,7 +124,8 @@ export function createTvPlayer(
   }
 
   /**
-   * Has CAF play the tracks the server says, Off included: it picks some by itself for each video.
+   * Has CAF play the tracks the server says, Off included: it picks some by itself for each video. Off
+   * shows the forced subtitles of the audio, which CAF does by itself and leaves out of its tracks.
    * Sorted by ID, its tracks are in the master playlist's order, as the server's are.
    */
   function showTracks() {

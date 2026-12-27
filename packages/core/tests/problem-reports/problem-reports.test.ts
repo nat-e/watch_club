@@ -71,6 +71,7 @@ describe('reportedPlaybackOnScreen', () => {
       selectedId: null,
       pick,
     },
+    forcedSubtitles: null,
     quality: offeredQuality,
   };
 
@@ -83,6 +84,12 @@ describe('reportedPlaybackOnScreen', () => {
       quality: '720p',
       device: 'Living Room',
     });
+  });
+
+  it('names the forced subtitles that show while subtitles are off', () => {
+    const playback = reportedPlaybackOnScreen({...remote, forcedSubtitles: 'English (forced)'});
+
+    expect(playback.subtitles).toBe('English (forced)');
   });
 
   it('leaves out the audio of a video without sound, and a choice it has no name for', () => {
