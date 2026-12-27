@@ -87,7 +87,6 @@ function DropdownMenuItem({
       data-inset={inset}
       data-variant={variant}
       className={cn(
-        // The Phoenix app's menu item
         "group/dropdown-menu-item relative flex min-h-control-sm w-full cursor-default items-center gap-related rounded-control px-related py-related text-left text-sm text-popover-foreground outline-hidden transition-colors select-none focus:bg-accent data-inset:pl-8 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive-subtle data-disabled:pointer-events-none data-disabled:text-disabled-foreground data-disabled:opacity-40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-icon-sm not-data-[variant=destructive]:[&_svg]:text-muted-foreground",
         className
       )}

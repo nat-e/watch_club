@@ -46,16 +46,16 @@
   * {
     @apply border-border outline-ring;
   }
-  /* The focus indicator of everything that doesn't draw its own, as in the Phoenix app: a solid
-     outline with a gap, which reads on any background and any fill. Fields draw a halo instead */
+  /* The focus indicator of everything that doesn't draw its own: a solid outline with a
+     gap, which reads on any background and any fill. Fields draw a halo instead */
   :focus-visible {
     @apply outline-2 outline-offset-2;
   }
   body {
     @apply bg-background font-sans text-foreground antialiased;
   }
-  /* Tailwind leaves buttons with the arrow: the hand shows what's clickable, as in the Phoenix
-     app. Radios, such as a search's scopes, are often drawn as buttons */
+  /* Tailwind leaves buttons with the arrow: the hand shows what's clickable. Radios,
+     such as a search's scopes, are often drawn as buttons */
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]),
   [role="radio"]:not([aria-disabled="true"]) {

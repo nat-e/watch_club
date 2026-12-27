@@ -17,8 +17,8 @@ import {Badge} from '@/components/ui/badge';
 import {Button, buttonVariants} from '@/components/ui/button';
 
 /**
- * The Media File selected beside the Media Browser's list, as in the Phoenix app: what it holds,
- * the buttons that play it, match it by hand or remove it, then a video's tracks, and its file.
+ * The Media File selected beside the Media Browser's list: what it holds, the buttons that play it,
+ * match it by hand or remove it, then a video's tracks, and its file.
  */
 export function MediaFileDetails({
   mediaFile,

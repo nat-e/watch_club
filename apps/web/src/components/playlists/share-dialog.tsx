@@ -28,8 +28,8 @@ import {
 import {Skeleton} from '@/components/ui/skeleton';
 
 /**
- * The dialog where the owner shares a Playlist, as in the Phoenix app: no access, View or Edit for
- * each other User, and who that lets see it, all saved at once.
+ * The dialog where the owner shares a Playlist: no access, View or Edit for each other User, and
+ * who that lets see it, all saved at once.
  */
 export function ShareDialog({
   playlist,

@@ -2,7 +2,7 @@
 //! Episodes it holds, its Sports Event's and the Part it holds, or its Book's title and author, and
 //! which files and folders an import skips.
 //!
-//! A port of Jellyfin's naming rules, through Phoenix: `CleanDateTimes` takes the year out of a
+//! A port of Jellyfin's naming rules: `CleanDateTimes` takes the year out of a
 //! file's name, `CleanStrings` strips the quality and release details around the title, the
 //! bracket forms, such as `{tmdb-9000003}`, give the IDs, `EpisodeExpressions` read a TV Show
 //! Episode's season and number, such as `S01E02`, and `SeasonPathParser` tells a season's folder.
@@ -240,7 +240,7 @@ fn regex(pattern: &str) -> Regex {
 /// Returns what a video's path says of its Movie: the title and year its name gives, the year its
 /// folder's name gives when its own has none, and the IDs written anywhere in the path.
 ///
-/// It takes the whole path, down from the root, as Phoenix does: a Movie's folder names its year
+/// It takes the whole path, down from the root: a Movie's folder names its year
 /// and its IDs as well as the file does, wherever the Source's folder stops.
 pub(super) fn movie_identity(path: &Path) -> MovieIdentity {
     let file_name = path
@@ -646,7 +646,7 @@ mod tests {
 
     #[test]
     fn reads_the_title_and_year_a_file_name_gives() {
-        // Jellyfin's CleanDateTime tests, through Phoenix's port
+        // Jellyfin's CleanDateTime tests
         let names = [
             (
                 "The Clockmaker of Fennel Street (2013).mkv",
@@ -891,7 +891,7 @@ mod tests {
 
     #[test]
     fn reads_the_season_and_episode_a_file_name_gives() {
-        // Jellyfin's EpisodePathParser tests, through Phoenix's port
+        // Jellyfin's EpisodePathParser tests
         let names = [
             ("Foo-S01E01", Some("Foo"), 1, 1),
             ("Foo - S04E011", Some("Foo"), 4, 11),
@@ -956,7 +956,7 @@ mod tests {
 
     #[test]
     fn reads_the_last_episode_of_a_range() {
-        // Jellyfin's MultiEpisodeTests, through Phoenix's port
+        // Jellyfin's MultiEpisodeTests
         let names = [
             ("4x01 – 20 Miles to Harbor (1).mkv", 1),
             ("01x02 blah.avi", 2),

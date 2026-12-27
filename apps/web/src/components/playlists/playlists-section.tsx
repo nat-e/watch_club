@@ -17,9 +17,9 @@ import {
 } from '@/components/ui/empty';
 
 /**
- * The User's Playlists that hold the Content, on its page, as in the Phoenix app: each opens the
- * Playlist, and Add to playlist puts it in others or takes it out. While none holds it, what
- * Playlists are for, and Add to playlist.
+ * The User's Playlists that hold the Content, on its page: each opens the Playlist, and Add to
+ * playlist puts it in others or takes it out. While none holds it, what Playlists are for, and Add
+ * to playlist.
  */
 export function PlaylistsSection({content}: {content: Content}) {
   const {t} = useTranslation('core');

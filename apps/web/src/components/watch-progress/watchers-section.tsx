@@ -6,8 +6,8 @@ import {WatchBadgeIcon} from '@/components/contents/watch-badge-icon';
 import {ScrollRow} from '@/components/scroll-row';
 
 /**
- * The Content's Watchers, on its page, as in the Phoenix app: the last watched first, in a row that
- * scrolls sideways. Nothing until they load, or when that fails.
+ * The Content's Watchers, on its page: the last watched first, in a row that scrolls sideways.
+ * Nothing until they load, or when that fails.
  */
 export function WatchersSection({content}: {content: Content}) {
   const headingId = useId();

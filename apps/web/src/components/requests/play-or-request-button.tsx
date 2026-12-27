@@ -69,9 +69,9 @@ const LOOKS_BY_SIZE: Record<PlayOrRequestSize, PlayOrRequestLook> = {
 };
 
 /**
- * A Content's main action, as in the Phoenix app: Play once it's in the Library, or Download for a
- * Book, Request while the User can request it, or how far the Content Request they follow got, in
- * Play's spot. Play is disabled while the Episode they watch next is missing, which it says.
+ * A Content's main action: Play once it's in the Library, or Download for a Book, Request while the
+ * User can request it, or how far the Content Request they follow got, in Play's spot. Play is
+ * disabled while the Episode they watch next is missing, which it says.
  */
 export function PlayOrRequestButton({
   content,
@@ -257,9 +257,9 @@ function RequestProgress({offer, look}: {offer: RequestedOffer; look: PlayOrRequ
 }
 
 /**
- * How far the Content Request got, in a ring: its percentage while a Source downloads it, full
- * once it's almost ready, and empty while it has none. Once it's stuck, its icon in a grey circle
- * instead, which the tooltip explains, as in the Phoenix app.
+ * How far the Content Request got, in a ring: its percentage while a Source downloads it, full once
+ * it's almost ready, and empty while it has none. Once it's stuck, its icon in a grey circle
+ * instead, which the tooltip explains.
  */
 function ProgressRing({offer, look}: {offer: RequestedOffer; look: PlayOrRequestLook}) {
   const {percent, percentText, status, isStuck} = offer;

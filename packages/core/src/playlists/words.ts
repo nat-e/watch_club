@@ -62,7 +62,7 @@ export function useSharingLine(): (playlist: api.Playlist, currentUserId: string
 
 /** The Users a Playlist is shared with, as its header shows them. */
 export interface SharedWith {
-  /** The User last when it's shared with them, as in the Phoenix app */
+  /** The User last when it's shared with them */
   users: api.UserSummary[];
   /** Their names as a list, "you" for the User: "lea and you" */
   names: string;

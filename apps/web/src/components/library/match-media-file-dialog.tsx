@@ -34,9 +34,9 @@ import {Skeleton} from '@/components/ui/skeleton';
 import {toggleVariants} from '@/components/ui/toggle';
 
 /**
- * The dialog that matches a Media File by hand, as in the Phoenix app: the Instance Administrator
- * searches the Metadata Provider of its Media Type, picks a Content, ticks the TV Show Episodes the
- * file holds, and matches. Back returns to the search as it was. Over the whole screen on phones.
+ * The dialog that matches a Media File by hand: the Instance Administrator searches the Metadata
+ * Provider of its Media Type, picks a Content, ticks the TV Show Episodes the file holds, and
+ * matches. Back returns to the search as it was. Over the whole screen on phones.
  */
 export function MatchMediaFileDialog({
   mediaFile,

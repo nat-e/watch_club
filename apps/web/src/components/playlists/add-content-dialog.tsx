@@ -24,9 +24,9 @@ import {
 import {InputGroup, InputGroupAddon, InputGroupInput} from '@/components/ui/input-group';
 
 /**
- * The dialog that adds Content from inside a Playlist, as in the Phoenix app: the User searches as
- * on the search page, and picking a result adds it, or takes it out once the Playlist holds it.
- * Over the whole screen on phones.
+ * The dialog that adds Content from inside a Playlist: the User searches as on the search page, and
+ * picking a result adds it, or takes it out once the Playlist holds it. Over the whole screen on
+ * phones.
  */
 export function AddContentDialog({
   playlist,

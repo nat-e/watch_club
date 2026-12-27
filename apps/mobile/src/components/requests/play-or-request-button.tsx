@@ -135,7 +135,7 @@ function OfferPress({
 
 /**
  * The same action in a circle, over a Content's poster or at the end of its row: its symbol alone,
- * and a ring around it once the User follows its Content Request, as in the Phoenix app.
+ * and a ring around it once the User follows its Content Request.
  */
 export function PlayOrRequestCircle({content}: {content: RequestableContent}) {
   const offer = usePlayOrRequest(content);
@@ -269,7 +269,7 @@ function sendRequest(requestContent: OfferAction): void {
 /**
  * How far the Content Request got, in the button's spot and shaped like it, but quiet: its words
  * over a pink fill from the left, its percentage while it downloads and full once it's almost
- * ready, as in the Phoenix app.
+ * ready.
  */
 function RequestProgress({offer}: {offer: RequestedOffer}) {
   const foreground = String(useCSSVariable('--color-foreground'));

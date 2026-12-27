@@ -40,7 +40,6 @@ function SelectTrigger({
       data-slot="select-trigger"
       data-size={size}
       className={cn(
-        // The Phoenix app's select
         "flex w-fit items-center justify-between gap-related rounded-control border border-input bg-background px-group text-left whitespace-nowrap text-foreground transition-[background-color,border-color,box-shadow,color] outline-none hover:bg-accent focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-focus-ring disabled:pointer-events-none disabled:cursor-not-allowed disabled:border-border-subtle disabled:text-disabled-foreground disabled:opacity-40 aria-invalid:not-focus-visible:border-destructive-border aria-invalid:not-focus-visible:ring-2 aria-invalid:not-focus-visible:ring-destructive-ring data-placeholder:text-subtle-foreground data-[size=default]:h-control-md data-[size=default]:text-sm data-[size=sm]:h-control-sm data-[size=sm]:text-xs *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-related [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-icon-sm",
         className
       )}

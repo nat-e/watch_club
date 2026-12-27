@@ -13,8 +13,8 @@ import {RecommendDialog} from '@/components/conversations/recommend-dialog';
 import {ScrollRow} from '@/components/scroll-row';
 
 /**
- * The User's Conversations about the Content, on its page, as in the Phoenix app: cards in a row
- * that scrolls sideways, then the card that opens Recommend, which starts another.
+ * The User's Conversations about the Content, on its page: cards in a row that scrolls sideways,
+ * then the card that opens Recommend, which starts another.
  */
 export function ConversationsSection({content}: {content: Content}) {
   const {t} = useTranslation('core');

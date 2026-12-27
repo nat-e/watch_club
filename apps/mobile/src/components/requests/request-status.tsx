@@ -18,8 +18,8 @@ const STATUS_SYMBOLS: Record<ContentRequestStatus['kind'], SymbolViewProps['name
 };
 
 /**
- * Returns the color of a Content Request Status's symbol, as in the Phoenix app: purple while a
- * Source downloads it, red when it's stuck, and quiet otherwise.
+ * Returns the color of a Content Request Status's symbol: purple while a Source downloads it, red
+ * when it's stuck, and quiet otherwise.
  */
 export function useRequestStatusColor(status: ContentRequestStatus): string {
   const [highlight, destructive, subtleForeground] = useCSSVariable([

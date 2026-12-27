@@ -4,7 +4,7 @@
 //! Sonarr, and the file names it writes, number episodes like TVDB. After an episode that TVDB
 //! splits in two, such as The Depot's "Flat Tire", the numbers drift apart for the rest of the
 //! season: the file numbered S04E02 is "Flat Tire (2)", while TMDB's S04E02 is "Harbor Road
-//! Detour". Titles, and the days episodes aired, find them again, as Phoenix does.
+//! Detour". Titles, and the days episodes aired, find them again.
 
 use std::sync::LazyLock;
 

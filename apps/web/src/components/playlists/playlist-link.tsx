@@ -1,6 +1,6 @@
 /**
- * A Playlist in a list, on the Playlists page and on a Content's page, as in the Phoenix app: its
- * poster, its name, what it holds, and whether it's private or who else has it.
+ * A Playlist in a list, on the Playlists page and on a Content's page: its poster, its name, what
+ * it holds, and whether it's private or who else has it.
  */
 import {Link} from '@tanstack/react-router';
 import type {Playlist} from '@watchclub/api';

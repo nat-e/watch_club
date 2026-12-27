@@ -47,12 +47,12 @@ function useHideOnTapElsewhere(
 }
 
 /**
- * A Content's poster that opens its page, as the Phoenix app's poster card: its title shows on
- * hover or focus, over a shade, with its `details` when given: its rating, original language and
- * year, and its `action`, such as its Play or Request button. A new one is ringed, with a New badge,
- * and one the User watched or is watching has its `watchBadge`. One that friends
- * recommended to the User has the avatars of its `recommenders`. `width` is the widest it shows, in
- * pixels, for the browser to download the smallest sharp size; its parent sets its width.
+ * A Content's poster that opens its page: its title shows on hover or focus, over a shade, with its
+ * `details` when given: its rating, original language and year, and its `action`, such as its Play
+ * or Request button. A new one is ringed, with a New badge, and one the User watched or is watching
+ * has its `watchBadge`. One that friends recommended to the User has the avatars of its
+ * `recommenders`. `width` is the widest it shows, in pixels, for the browser to download the
+ * smallest sharp size; its parent sets its width.
  *
  * On a screen that can't hover, the first tap on a card shows them, and the next one opens the
  * Content or does the action. A tap elsewhere or a scroll hides them.

@@ -3,7 +3,7 @@ import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 
-// The Phoenix app's badge: a bordered pill, tinted by its variant
+// A bordered pill, tinted by its variant
 const badgeVariants = cva(
   "inline-flex size-fit shrink-0 items-center justify-center gap-tight overflow-hidden rounded-full border font-semibold whitespace-nowrap [&>svg]:pointer-events-none",
   {

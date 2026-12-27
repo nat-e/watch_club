@@ -9,9 +9,9 @@ import {SectionFailed} from '@/components/something-went-wrong';
 import {Button} from '@/components/ui/button';
 
 /**
- * The Activity Feed on Home, as in the Phoenix app: a line for each thing the Users did, the latest
- * first, then Show more. It doesn't load more as the User scrolls, so that they can reach the end of
- * Home. Nothing while the feed has nothing to show.
+ * The Activity Feed on Home: a line for each thing the Users did, the latest first, then Show more.
+ * It doesn't load more as the User scrolls, so that they can reach the end of Home. Nothing while
+ * the feed has nothing to show.
  */
 export function ActivityFeedSection({feed}: {feed: ActivityFeed}) {
   const {t} = useTranslation('core');

@@ -33,9 +33,9 @@ const MAX_FLAGS = 3;
 const SKELETON_ROWS = Array.from({length: 8}, (_, position) => position);
 
 /**
- * A page of the Media Browser, as in the Phoenix app: each file's Content or name, its Media Type,
- * its audio and subtitle languages and when it was added, then the pages. Title and Added sort it.
- * Narrower tables leave out columns, and the narrowest show when a file was added under its name.
+ * A page of the Media Browser: each file's Content or name, its Media Type, its audio and subtitle
+ * languages and when it was added, then the pages. Title and Added sort it. Narrower tables leave
+ * out columns, and the narrowest show when a file was added under its name.
  */
 export function MediaFilesTable({
   page,

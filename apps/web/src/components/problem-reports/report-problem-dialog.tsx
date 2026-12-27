@@ -27,8 +27,8 @@ import {Field, FieldError, FieldLabel, FieldLegend, FieldSet} from '@/components
 import {Textarea} from '@/components/ui/textarea';
 
 /**
- * The dialog that reports a problem with what a Screen plays, as in the Phoenix app: the User picks
- * what's wrong, and adds details if they want. It's open for as long as it's drawn.
+ * The dialog that reports a problem with what a Screen plays: the User picks what's wrong, and adds
+ * details if they want. It's open for as long as it's drawn.
  */
 export function ReportProblemDialog({
   playback,

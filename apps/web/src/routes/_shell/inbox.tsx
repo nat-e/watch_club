@@ -9,10 +9,10 @@ import {SomethingWentWrong} from '@/components/something-went-wrong';
 import {Button} from '@/components/ui/button';
 
 /**
- * The Inbox, where Users see their Conversations, as in the Phoenix app: where the page is wide
- * enough, the list beside the open Conversation, the latest until the User picks another, each
- * scrolling on its own under the bar. Narrower pages show the list, or the open Conversation in
- * its place, which fills the screen on phones.
+ * The Inbox, where Users see their Conversations: where the page is wide enough, the list beside
+ * the open Conversation, the latest until the User picks another, each scrolling on its own under
+ * the bar. Narrower pages show the list, or the open Conversation in its place, which fills the
+ * screen on phones.
  */
 export const Route = createFileRoute('/_shell/inbox')({
   loader: ({context}) => context.queryClient.prefetchQuery(inboxQuery),

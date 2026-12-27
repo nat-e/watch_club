@@ -5,8 +5,8 @@
    keep the Dracula hues at their 400 shade. Higher surfaces are lighter: background < card <
    popover. Every text colour clears 4.5:1 on every surface, and control borders 3:1.
 
-   The names are shadcn's where shadcn reads them, so `accent` is the hover surface; the Phoenix
-   app's purple accent is `highlight` here. */
+   The names are shadcn's where shadcn reads them, so `accent` is the hover surface, and the
+   purple accent is `highlight`. */
 
 /* The avatars' colors, which `packages/core` picks */
 @source "./accounts/avatars.ts";

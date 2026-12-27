@@ -65,8 +65,8 @@ export function ConversationsSection({content}: {content: Content}) {
 }
 
 /**
- * A Conversation read as a sentence, as in the Phoenix app: who recommended it and when, its text
- * as a quote, then whom to. It opens the Conversation in the Inbox.
+ * A Conversation read as a sentence: who recommended it and when, its text as a quote, then whom
+ * to. It opens the Conversation in the Inbox.
  */
 function ConversationCard({conversation}: {conversation: ConversationSummary}) {
   const {t, i18n} = useTranslation('core');

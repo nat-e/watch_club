@@ -7,8 +7,8 @@ import {contentLink} from '@/components/contents/content-page';
 import {Poster} from '@/components/contents/poster';
 
 /**
- * The other Users Watching Now on Home, as in the Phoenix app: a row each, which opens what they
- * watch. Nothing when there are none.
+ * The other Users Watching Now on Home: a row each, which opens what they watch. Nothing when there
+ * are none.
  */
 export function WatchingNowSection({rows}: {rows: readonly WatchingNowRow[]}) {
   const {t} = useTranslation('core');

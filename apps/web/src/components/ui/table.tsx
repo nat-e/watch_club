@@ -3,7 +3,7 @@ import * as React from "react"
 
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
-    // The Phoenix app's table, on a card
+    // On a card
     <div
       data-slot="table-container"
       className="relative w-full overflow-hidden rounded-card border border-border bg-card shadow-card"

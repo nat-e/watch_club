@@ -2,8 +2,7 @@ import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 
-// The Phoenix app's button: its variants, sizes and states, on the shared tokens. The focus shows
-// as the page's outline, from index.css
+// The focus shows as the page's outline, from index.css
 const buttonVariants = cva(
   "group/button inline-flex shrink-0 items-center justify-center rounded-control border bg-clip-padding font-semibold whitespace-nowrap transition duration-150 select-none active:shadow-none disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none aria-busy:cursor-progress [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
@@ -28,7 +27,7 @@ const buttonVariants = cva(
           "h-control-md gap-related px-group text-sm [&_svg:not([class*='size-'])]:size-icon",
         sm: "h-control-sm gap-tight px-group text-xs [&_svg:not([class*='size-'])]:size-icon",
         lg: "h-control-lg gap-related px-cluster text-base [&_svg:not([class*='size-'])]:size-icon",
-        // Smaller than the Phoenix app's sizes, for a field's own buttons, such as Clear
+        // Smaller than the other sizes, for a field's own buttons, such as Clear
         "icon-xs": "size-6 [&_svg:not([class*='size-'])]:size-3.5",
         "icon-sm": "size-control-sm [&_svg:not([class*='size-'])]:size-icon-sm",
         icon: "size-control-md [&_svg:not([class*='size-'])]:size-icon",

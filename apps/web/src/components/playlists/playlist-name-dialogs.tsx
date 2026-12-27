@@ -1,6 +1,6 @@
 /**
- * The dialogs that name a Playlist, as in the Phoenix app: New playlist, which opens the Playlist
- * it creates, and Rename playlist.
+ * The dialogs that name a Playlist: New playlist, which opens the Playlist it creates, and Rename
+ * playlist.
  */
 import {useNavigate} from '@tanstack/react-router';
 import type {Playlist} from '@watchclub/api';
