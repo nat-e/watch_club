@@ -277,6 +277,19 @@ export async function markRequestsSeen(queryClient: QueryClient): Promise<void> 
 }
 
 /**
+ * Reloads My Requests and the number of Unseen ones, as when My Requests comes back into view in the
+ * mobile app, whose tabs stay loaded rather than opening again. The changes stream doesn't tell that
+ * the User saw them on another device, or that a new episode of a TV Show aired.
+ */
+export async function reloadMyRequests(queryClient: QueryClient): Promise<void> {
+  // Together, as `markRequestsSeen` only clears the number when My Requests shows Unseen ones
+  await Promise.all([
+    queryClient.invalidateQueries({queryKey: myRequestsQuery.queryKey}),
+    queryClient.invalidateQueries({queryKey: unseenCountQuery.queryKey}),
+  ]);
+}
+
+/**
  * Returns how much of a Content Request's download is done, from 0 to 100, while a Source downloads
  * it, or null.
  */

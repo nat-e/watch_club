@@ -43,7 +43,7 @@ export function tvCode(): Plugin {
 
 /**
  * Returns the TV's code in one script, which defines `WatchClubTv`. Its syntax is Chrome 74's, for
- * the old browsers of Chromecasts.
+ * the old browsers of Chromecasts. `tsconfig.tv.json` checks that it only uses what they have.
  */
 async function bundleTvCode(root: string): Promise<string> {
   const bundle = await build({
@@ -57,6 +57,14 @@ async function bundleTvCode(root: string): Promise<string> {
       write: false,
       target: 'chrome74',
       lib: {entry: 'src/tv/tv.ts', formats: ['iife'], name: 'WatchClubTv', fileName: 'tv'},
+      rolldownOptions: {
+        // The API's client comes with TanStack Query, whose directives warn before it's left out
+        onLog: (level, log, handleLog) => {
+          if (log.code !== 'MODULE_LEVEL_DIRECTIVE') {
+            handleLog(level, log);
+          }
+        },
+      },
     },
   });
   const [output] = Array.isArray(bundle) ? bundle : [];

@@ -8,3 +8,17 @@ export function goBackOrHome(): void {
     router.replace('/');
   }
 }
+
+/**
+ * Returns the name of the route below this one in a stack, which it's over or is about to open over,
+ * or undefined for the stack's first screen.
+ */
+export function routeNameBelow(
+  {routes}: {routes: Array<{key: string; name: string}>},
+  route: {key?: string},
+): string | undefined {
+  // The first time a screen draws, the navigator doesn't list it yet: it opens over the last one
+  const index = routes.findIndex(({key}) => key === route.key);
+  const routeBelow = index === -1 ? routes.at(-1) : routes[index - 1];
+  return routeBelow?.name;
+}

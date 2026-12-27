@@ -22,8 +22,8 @@ pub enum SealedAs {
     StoredSecret,
     /// The token in the URLs of a Media File's stream
     StreamToken,
-    /// The token that lets a TV take over from the Player that cast to it
-    TvToken,
+    /// The token that a Screen connects and reports with
+    ScreenToken,
 }
 
 impl SealedAs {
@@ -33,7 +33,7 @@ impl SealedAs {
         match self {
             Self::StoredSecret => b"",
             Self::StreamToken => b"stream token",
-            Self::TvToken => b"tv token",
+            Self::ScreenToken => b"screen token",
         }
     }
 }
@@ -161,7 +161,7 @@ mod tests {
         let token = key().seal(SealedAs::StreamToken, b"ids");
 
         assert_eq!(key().open(SealedAs::StreamToken, &token).unwrap(), b"ids");
-        assert!(key().open(SealedAs::TvToken, &token).is_err());
+        assert!(key().open(SealedAs::ScreenToken, &token).is_err());
     }
 
     #[test]

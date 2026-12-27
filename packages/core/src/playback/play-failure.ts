@@ -4,8 +4,9 @@ import type {TFunction} from 'i18next';
 
 /** Returns the message that says why nothing plays, from the API's error. */
 export function playFailureMessage(error: unknown, t: TFunction<'core'>): string {
-  // Anything but a video we don't have is worth trying again
-  return hasCode(error, 'not_in_library')
+  // Anything but a video we don't have is worth trying again. A Play and a Screen that moves on each
+  // have their own code for it
+  return hasCode(error, 'not_in_library') || hasCode(error, 'not_found')
     ? t($ => $.core.player.notFound)
     : t($ => $.core.player.playFailed);
 }

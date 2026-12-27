@@ -135,13 +135,6 @@
 'user_id' = "::watch_club::domain::accounts::users::UserId"
 'content_id' = "::watch_club::domain::contents::ContentId"
 
-[macros.table-overrides.'playback_sessions']
-'user_id' = "::watch_club::domain::accounts::users::UserId"
-'screen_id' = "::watch_club::domain::playback_sessions::ScreenId"
-'media_file_id' = "::watch_club::domain::library::media_files::MediaFileId"
-'audio_track_id' = "::watch_club::domain::library::tracks::TrackId"
-'text_track_id' = "::watch_club::domain::library::tracks::TrackId"
-
 [macros.table-overrides.'feed_entries']
 'id' = "::watch_club::domain::activity_feed::FeedEntryId"
 'user_id' = "::watch_club::domain::accounts::users::UserId"

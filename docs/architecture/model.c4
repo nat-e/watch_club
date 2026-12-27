@@ -50,7 +50,7 @@ model {
 
       api = component 'API' {
         technology 'axum, utoipa, server-sent events, WebSocket'
-        description 'JSON API for the clients, described in OpenAPI, the changes stream they listen to, and the sockets of TVs and web Players'
+        description 'JSON API for the clients, described in OpenAPI, the changes stream they listen to, and the socket of the Screens'
         link ../../apps/server/src/routes.rs 'Code'
       }
 
@@ -130,11 +130,11 @@ model {
 
   watchclub.web -> watchclub.server.api 'makes API calls to' {
     technology 'JSON over HTTP, client generated from OpenAPI'
-    description 'Session cookie'
+    description 'Session cookie, or a Screen token for what its Player asks as a Screen'
   }
   watchclub.mobile -> watchclub.server.api 'makes API calls to' {
     technology 'JSON over HTTP, client generated from OpenAPI'
-    description 'Bearer token'
+    description 'Bearer token, or a Screen token for what its Player asks as a Screen'
   }
   watchclub.web -> watchclub.server.api 'listens to the changes stream of' {
     technology 'Server-sent events'
@@ -146,7 +146,11 @@ model {
   }
   watchclub.web -> watchclub.server.api 'says what its Player shows to, and follows the Remote through' {
     technology 'WebSocket'
-    description 'While a Player is open. Session cookie'
+    description 'While a Player is open. Screen token'
+  }
+  watchclub.mobile -> watchclub.server.api 'says what its Player shows to, and follows the Remote through' {
+    technology 'WebSocket'
+    description 'While a Player is open, in front of the User. Screen token'
   }
 
   watchclub.web -> watchclub.tv 'casts to' {
@@ -157,9 +161,9 @@ model {
     technology 'Google Cast'
     description 'Hands it the address of the Instance and a token'
   }
-  watchclub.tv -> watchclub.server.api 'gets what to play from, and reports to' {
-    technology 'WebSocket, HLS over HTTP'
-    description 'TV token on the socket, stream tokens for the video'
+  watchclub.tv -> watchclub.server.api 'gets what to play from, says what it shows to, and follows the Remote through' {
+    technology 'WebSocket, JSON and HLS over HTTP'
+    description 'Screen token, and stream tokens for the video'
   }
 
   watchclub.server.api -> watchclub.server.domains 'calls use cases'

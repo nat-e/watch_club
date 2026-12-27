@@ -1,5 +1,11 @@
 import type {QueryClient} from '@tanstack/react-query';
-import {type ContentType, client, type NextMedia, type PlayState} from '@watchclub/api';
+import {
+  type ContentType,
+  client,
+  type NextMedia,
+  type PlayState,
+  type Screen,
+} from '@watchclub/api';
 import openApiDocument from '@watchclub/api/openapi.json' with {type: 'json'};
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {
@@ -144,7 +150,7 @@ describe('buildLibraryOffer for a Book', () => {
   };
 
   it('downloads the Ebook of a Book in the Library', () => {
-    expect(buildLibraryOffer(comet('book'), ebook, /* isOnTv= */ false, t)).toEqual({
+    expect(buildLibraryOffer(comet('book'), ebook, /* activeScreen= */ null, t)).toEqual({
       kind: 'download',
       label: 'Download',
       labelWithTitle: 'Download Comet',
@@ -158,10 +164,10 @@ describe('buildLibraryOffer for a Book', () => {
     const missingEbook: NextMedia = {...ebook, is_in_library: false};
 
     expect(
-      buildLibraryOffer(comet('book'), /* nextMedia= */ null, /* isOnTv= */ false, t).mediaId,
+      buildLibraryOffer(comet('book'), /* nextMedia= */ null, /* activeScreen= */ null, t).mediaId,
     ).toBeNull();
     expect(
-      buildLibraryOffer(comet('book'), missingEbook, /* isOnTv= */ false, t).mediaId,
+      buildLibraryOffer(comet('book'), missingEbook, /* activeScreen= */ null, t).mediaId,
     ).toBeNull();
   });
 });
@@ -184,7 +190,7 @@ describe('buildLibraryOffer for a video', () => {
     const offer = buildLibraryOffer(
       comet('tv_show'),
       nextEpisode({isInLibrary: true}),
-      /* isOnTv= */ false,
+      /* activeScreen= */ null,
       t,
     );
 
@@ -200,7 +206,7 @@ describe('buildLibraryOffer for a video', () => {
     const offer = buildLibraryOffer(
       comet('tv_show'),
       nextEpisode({isInLibrary: false}),
-      /* isOnTv= */ false,
+      /* activeScreen= */ null,
       t,
     );
 
@@ -211,8 +217,28 @@ describe('buildLibraryOffer for a video', () => {
     });
   });
 
+  it('names the Screen that it plays on, when that is another one', () => {
+    const iPhone: Screen = {id: 'phone', kind: 'phone', name: 'iPhone'};
+    const next = nextEpisode({isInLibrary: true});
+    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+    const started: NextMedia = {...next, can_resume: true};
+
+    expect(buildLibraryOffer(comet('tv_show'), next, iPhone, t)).toMatchObject({
+      label: 'Play S01E04 on iPhone',
+      labelWithTitle: 'Play S01E04 of Comet on iPhone',
+    });
+    expect(buildLibraryOffer(comet('tv_show'), started, iPhone, t)).toMatchObject({
+      label: 'Resume S01E04 on iPhone',
+    });
+  });
+
   it('has nothing to play until the play state loads', () => {
-    const offer = buildLibraryOffer(comet('movie'), /* nextMedia= */ null, /* isOnTv= */ false, t);
+    const offer = buildLibraryOffer(
+      comet('movie'),
+      /* nextMedia= */ null,
+      /* activeScreen= */ null,
+      t,
+    );
 
     expect(offer).toMatchObject({mediaId: null, disabledReason: null});
   });

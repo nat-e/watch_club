@@ -4,6 +4,9 @@
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.tv.tsbuildinfo",
     "types": ["chromecast-caf-receiver"],
+    // What Chrome 74 has, the oldest browser of a Chromecast: Vite only makes the syntax older. The
+    // cause of an error is one that it leaves out without failing
+    "lib": ["ES2019", "ES2022.Error", "DOM", "DOM.Iterable"],
     "paths": {
       "@/*": ["./src/*"]
     }

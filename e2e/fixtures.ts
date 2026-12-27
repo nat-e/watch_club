@@ -5,8 +5,7 @@
 import {test as base, expect, type Locator, type Screen} from 'e2e';
 import {ADMIN} from './api.ts';
 import type config from './e2e.config.ts';
-import {type FakePlayer, playInFakePlayer} from './fake-player.ts';
-import {castToFakeTv, type FakeTv} from './fake-tv.ts';
+import {type FakeScreen, playOnFakeScreen, type ScreenPlay} from './fake-screen.ts';
 import {WORKTREE} from './worktree.ts';
 
 /** The time the development build takes at most to load the app from the Expo dev server */
@@ -21,25 +20,6 @@ export interface SearchedContent {
   year: number;
 }
 
-/** An Episode to cast to a TV. */
-export interface TvCast {
-  tvName: string;
-  /** The TMDB ID of its TV Show, whose season 1 it's in */
-  tvShowTmdbId: string;
-  episodeNumber: number;
-}
-
-/** An Episode to play in a browser. */
-export interface BrowserPlay {
-  /** Such as "Chrome on Mac" */
-  browserName: string;
-  /** The TMDB ID of its TV Show, whose season 1 it's in */
-  tvShowTmdbId: string;
-  episodeNumber: number;
-  /** The second it plays from */
-  positionSeconds: number;
-}
-
 /** The fixtures of a test that opens the app. */
 interface AppFixtures {
   /**
@@ -50,7 +30,9 @@ interface AppFixtures {
   openApp: () => Promise<void>;
   /**
    * Returns the button that shows the label as its text, on every target. A button named only for
-   * accessibility, such as an icon, is `screen.getByRole('button', name)` instead.
+   * accessibility, such as an icon, is `screen.getByRole('button', name)` instead, or
+   * `screen.getByLabel(name)` for one of the mobile app's top bar, as Android names its icon rather
+   * than the button.
    */
   button: (label: string | RegExp) => Locator;
   /**
@@ -67,7 +49,7 @@ interface AppFixtures {
   openContent: (content: SearchedContent) => Promise<void>;
   /**
    * Opens an item of the signed-in User's own menu, such as Settings: on web, the menu of their name,
-   * and on mobile, the You tab.
+   * and on mobile, You, which their avatar opens.
    */
   openAccountItem: (name: string) => Promise<void>;
   /**
@@ -82,13 +64,11 @@ interface AppFixtures {
    * suggests.
    */
   playVersion: (definition?: string) => Promise<void>;
-  /** Casts an Episode to a TV from another of the User's devices. The TV leaves when the test ends. */
-  castToTv: (cast: TvCast) => Promise<void>;
   /**
-   * Plays an Episode in a browser, on another of the User's devices. Its Player closes when the test
-   * ends.
+   * Plays an Episode on another Screen of the User, or of the one whose session's token it is. The Screen
+   * leaves when the test ends.
    */
-  playInBrowser: (play: BrowserPlay) => Promise<FakePlayer>;
+  playOnScreen: (play: ScreenPlay, token?: string) => Promise<FakeScreen>;
   /** Opens the app signed in as the Instance Administrator, on Home. */
   signedIn: undefined;
   /** Opens the app signed out, on the sign-in screen. */
@@ -166,7 +146,7 @@ export const test = base.extend<AppFixtures, object, typeof config>({
         await screen.getByRole('combobox', 'Search').fill(title);
         await screen.getByRole('combobox', 'Search').press('Enter');
       } else {
-        await screen.getByRole('button', 'Search').tap();
+        await screen.getByLabel('Search').tap();
         await screen.getByRole('textbox', 'Search').fill(title);
       }
       const result = new RegExp(`^${title},? ${contentType}\\W+${year}`);
@@ -181,7 +161,7 @@ export const test = base.extend<AppFixtures, object, typeof config>({
         await screen.getByRole('button', new RegExp(ADMIN.username)).tap();
         await screen.getByRole('menuitem', name).tap();
       } else {
-        await tab(screen, 'You').tap();
+        await screen.getByRole('button', 'You').tap();
         await button(name).tap();
       }
     });
@@ -214,28 +194,19 @@ export const test = base.extend<AppFixtures, object, typeof config>({
         await version(definition).tap();
         await version(definition, {checked: true}).waitFor();
       }
-      await button(/^Play( on TV)?$/).tap();
+      await button(/^Play( on .+)?$/).tap();
     });
   },
 
   // biome-ignore lint/correctness/noEmptyPattern: e2e reads the fixtures it needs from the pattern
-  castToTv: async ({}, use) => {
-    let tv: FakeTv | undefined;
-    await use(async ({tvName, tvShowTmdbId, episodeNumber}) => {
-      tv = await castToFakeTv(tvName, tvShowTmdbId, episodeNumber);
+  playOnScreen: async ({}, use) => {
+    let fakeScreen: FakeScreen | undefined;
+    await use(async (play, token) => {
+      fakeScreen = await playOnFakeScreen(play, token);
+      return fakeScreen;
     });
     // The next tests' Play buttons would play on it
-    tv?.disconnect();
-  },
-
-  // biome-ignore lint/correctness/noEmptyPattern: e2e reads the fixtures it needs from the pattern
-  playInBrowser: async ({}, use) => {
-    let player: FakePlayer | undefined;
-    await use(async play => {
-      player = await playInFakePlayer(play);
-      return player;
-    });
-    player?.disconnect();
+    fakeScreen?.disconnect();
   },
 
   signedIn: async ({button, openApp, signIn, screenTitle}, use) => {
@@ -265,7 +236,7 @@ export const test = base.extend<AppFixtures, object, typeof config>({
 
 /**
  * Returns the tab of the mobile app's tab bar with the label. Android adds the count of new
- * notifications to a tab's name, such as "You, 0 new notifications".
+ * notifications to a tab's name, such as "Inbox, 0 new notifications".
  */
 function tab(screen: Screen, label: string): Locator {
   return screen.getByRole('tab', new RegExp(`^${label}\\b`));

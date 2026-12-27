@@ -92,7 +92,17 @@ impl Client {
         uri: &str,
         headers: &[(HeaderName, &str)],
     ) -> Response {
-        let mut request = self.build_request(Method::GET, uri, None);
+        self.send_with_headers(Method::GET, uri, headers).await
+    }
+
+    /// Sends a request without a body, with these headers too.
+    pub async fn send_with_headers(
+        &mut self,
+        method: Method,
+        uri: &str,
+        headers: &[(HeaderName, &str)],
+    ) -> Response {
+        let mut request = self.build_request(method, uri, None);
         for (name, value) in headers {
             let value = HeaderValue::from_str(value).unwrap();
             request.headers_mut().insert(name, value);
@@ -114,6 +124,17 @@ impl Client {
 
     pub async fn put(&mut self, uri: &str, body: Value) -> Response {
         self.send(Method::PUT, uri, Some(body)).await
+    }
+
+    /// Sends the request as the Screen with this token would, which has no cookie.
+    pub async fn put_as_screen(&mut self, uri: &str, screen_token: &str, body: Value) -> Response {
+        let mut screen = Self {
+            router: self.router.clone(),
+            cookies: BTreeMap::new(),
+            headers: HeaderMap::new(),
+        };
+        screen.set_bearer_token(screen_token);
+        screen.put(uri, body).await
     }
 
     /// Sends these bytes as they are, such as an image.
@@ -146,13 +167,13 @@ impl Client {
         let response = self.post("/api/auth/login/token", credentials).await;
         assert_eq!(response.status, StatusCode::CREATED, "{response:?}");
         let token = response.body["token"].as_str().unwrap();
-        let authorization = HeaderValue::from_str(&format!("Bearer {token}")).unwrap();
-        self.headers.insert(AUTHORIZATION, authorization);
+        self.set_bearer_token(token);
     }
 
-    /// Returns the cookie that keeps the browser signed in, for the sockets it opens.
-    pub fn session_cookie(&self) -> &str {
-        &self.cookies["session"]
+    /// Sends this token in the `Authorization` header of every request.
+    pub fn set_bearer_token(&mut self, token: &str) {
+        let authorization = HeaderValue::from_str(&format!("Bearer {token}")).unwrap();
+        self.headers.insert(AUTHORIZATION, authorization);
     }
 
     /// Opens a stream the API keeps open, such as the changes stream, whose events the test reads

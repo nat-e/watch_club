@@ -1,18 +1,19 @@
-//! The Screens that talk to a real server: a TV that WatchClub's receiver page runs on, and a Player in
-//! a browser. A WebSocket needs a connection of its own.
+//! Screens that talk to a real server, such as a Player or a Chromecast: a WebSocket needs a connection
+//! of its own.
 
 use std::{net::Ipv4Addr, time::Duration};
 
-use axum::http::{HeaderValue, StatusCode, header::COOKIE};
+use axum::http::StatusCode;
 use futures_util::{SinkExt as _, StreamExt as _};
-use serde_json::Value;
+use serde::Serialize;
+use serde_json::{Value, json};
 use tokio::{
     net::{TcpListener, TcpStream},
     time,
 };
 use tokio_tungstenite::{
     MaybeTlsStream, WebSocketStream,
-    tungstenite::{self, Message, client::IntoClientRequest as _},
+    tungstenite::{self, Message},
 };
 use watch_club::AppContext;
 
@@ -42,39 +43,18 @@ impl ScreenServer {
         Self { address }
     }
 
-    /// Connects a TV with the token it got from the app that cast.
-    pub async fn connect_tv(&self, token: &str) -> FakeScreen {
-        let url = format!("ws://{}/api/tv?token={token}", self.address);
-        let (socket, _) = tokio_tungstenite::connect_async(url).await.unwrap();
-        FakeScreen { socket }
+    /// Connects the Screen with this token.
+    pub async fn connect(&self, screen_token: &str) -> FakeScreen {
+        self.try_connect(screen_token).await.unwrap()
     }
 
-    /// Connects the Player with this ID, from the browser that has this session cookie.
-    pub async fn connect_player(&self, screen_id: &str, session_cookie: &str) -> FakeScreen {
-        self.connect_player_from("same-origin", screen_id, session_cookie)
-            .await
-            .unwrap()
-    }
-
-    /// Connects the Player as `connect_player` does, from a page that the browser says is on this site,
-    /// such as `same-site`. Returns the status of a refusal.
-    pub async fn connect_player_from(
-        &self,
-        site: &'static str,
-        screen_id: &str,
-        session_cookie: &str,
-    ) -> Result<FakeScreen, StatusCode> {
-        let url = format!("ws://{}/api/player?screen_id={screen_id}", self.address);
-        let mut request = url.into_client_request().unwrap();
-        let cookie = HeaderValue::from_str(&format!("session={session_cookie}")).unwrap();
-        request.headers_mut().insert(COOKIE, cookie);
-        request
-            .headers_mut()
-            .insert("sec-fetch-site", HeaderValue::from_static(site));
-        match tokio_tungstenite::connect_async(request).await {
+    /// Connects the Screen as `connect` does, or returns the status of a refusal.
+    pub async fn try_connect(&self, screen_token: &str) -> Result<FakeScreen, StatusCode> {
+        let url = format!("ws://{}/api/screen?token={screen_token}", self.address);
+        match tokio_tungstenite::connect_async(url).await {
             Ok((socket, _)) => Ok(FakeScreen { socket }),
             Err(tungstenite::Error::Http(refusal)) => Err(refusal.status()),
-            Err(error) => panic!("the Player couldn't connect: {error}"),
+            Err(error) => panic!("the Screen couldn't connect: {error}"),
         }
     }
 }
@@ -99,5 +79,23 @@ impl FakeScreen {
             .send(Message::Text(report.to_string().into()))
             .await
             .unwrap();
+    }
+
+    /// Says that it shows the Media File, a minute in.
+    pub async fn show(&mut self, media_file_id: impl Serialize, is_paused: bool) {
+        self.report(json!({
+            "kind": "shown",
+            "snapshot": {
+                "media_file_id": media_file_id,
+                "position_seconds": 60.0,
+                "is_paused": is_paused,
+                "tracks": { "audio_track_id": null, "text_track_id": null },
+                "quality": null,
+            },
+            "audio_tracks": [],
+            "text_tracks": [],
+            "qualities": [],
+        }))
+        .await;
     }
 }

@@ -46,7 +46,7 @@ fn episode_numbers(media: &Value) -> Vec<(i64, i64)> {
 }
 
 #[database_test]
-async fn answers_with_the_screen_the_stream_and_the_files_around(db: PgPool) {
+async fn answers_with_a_screen_token_the_stream_and_the_files_around(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
     let (first, second_and_third) = create_tv_show(&db).await;
@@ -56,7 +56,8 @@ async fn answers_with_the_screen_the_stream_and_the_files_around(db: PgPool) {
     let response = support::play(&mut browser, support::PHONE, second_and_third).await;
 
     assert_eq!(response.status, StatusCode::OK, "{response:?}");
-    assert_eq!(response.body["screen_id"], support::PHONE);
+    assert_eq!(response.body["kind"], "here");
+    assert!(response.body["screen_token"].is_string());
     let playback = &response.body["playback"];
     assert_eq!(playback["media_file_id"], second_and_third.to_string());
     let stream_url = playback["stream_url"].as_str().unwrap();
@@ -108,52 +109,14 @@ async fn answers_with_the_markers_by_start(db: PgPool) {
 }
 
 #[database_test]
-async fn starts_from_the_last_position_or_the_beginning_as_asked(db: PgPool) {
-    let db = watch_club::db::instrument(db);
-    let user = support::create_user(&db, "ada").await;
-    let (first, _) = create_tv_show(&db).await;
-    let mut browser = Client::new(&db).await;
-    browser.sign_in(&user).await;
-    support::play(&mut browser, support::PHONE, first).await;
-    let position = json!({
-        "screen_id": support::PHONE,
-        "media_file_id": first,
-        "position_seconds": 1800.5,
-    });
-    browser
-        .put("/api/me/playback-session/position", position)
-        .await;
-
-    // The last position is still there after a move to the beginning
-    for (start_from, start_seconds) in [
-        ("last_position", 1800.5),
-        ("beginning", 0.0),
-        ("last_position", 1800.5),
-    ] {
-        let to_play = json!({
-            "screen_id": support::PHONE,
-            "media_file_id": first,
-            "start_from": start_from,
-        });
-        let response = browser.put("/api/me/playback-session", to_play).await;
-
-        assert_eq!(response.status, StatusCode::OK, "{response:?}");
-        assert_eq!(
-            response.body["playback"]["start_seconds"], start_seconds,
-            "from {start_from}"
-        );
-    }
-}
-
-#[database_test]
-async fn refuses_to_play_without_where_to_start(db: PgPool) {
+async fn refuses_to_play_without_a_screen(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
     let (first, _) = create_tv_show(&db).await;
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
 
-    let to_play = json!({ "screen_id": support::PHONE, "media_file_id": first });
+    let to_play = json!({ "media_file_id": first, "take_over": false });
     let response = browser.put("/api/me/playback-session", to_play).await;
 
     assert_eq!(response.status, StatusCode::BAD_REQUEST, "{response:?}");
@@ -240,6 +203,7 @@ async fn goes_on_in_the_languages_of_the_last_file_of_the_same_content(db: PgPoo
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     let played = support::play(&mut browser, support::PHONE, first).await;
+    let token = support::screen_token(&played);
     let playback = &played.body["playback"];
     let preferred = default_tracks(&mut browser, playback).await;
     assert_eq!(preferred.0.as_deref(), Some("English"));
@@ -258,8 +222,7 @@ async fn goes_on_in_the_languages_of_the_last_file_of_the_same_content(db: PgPoo
         // Another Content
         (of_the_movie, english_subtitles, preferred),
     ] {
-        let to_play = json!({
-            "screen_id": support::PHONE,
+        let to_open = json!({
             "media_file_id": media_file_id,
             "start_from": "beginning",
             "last_playing": {
@@ -267,10 +230,12 @@ async fn goes_on_in_the_languages_of_the_last_file_of_the_same_content(db: PgPoo
                 "tracks": {"audio_track_id": french_audio, "text_track_id": text_track_id},
             },
         });
-        let response = browser.put("/api/me/playback-session", to_play).await;
+        let response = browser
+            .put_as_screen("/api/screen/media-file", token, to_open)
+            .await;
         assert_eq!(response.status, StatusCode::OK, "{response:?}");
 
-        let tracks = default_tracks(&mut browser, &response.body["playback"]).await;
+        let tracks = default_tracks(&mut browser, &response.body).await;
         assert_eq!(tracks, expected, "{media_file_id}");
     }
 }

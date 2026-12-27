@@ -5,7 +5,7 @@ import {Platform} from 'react-native';
 import {RemoteControl, RemoteTitle} from '@/components/playback-sessions/remote';
 import {goBackOrHome} from '@/navigation';
 
-/** The Remote's screen, which the TV bar and Play on TV open over any tab. */
+/** The Remote's screen, which the bar opens over any tab, and Play when it plays on another Screen. */
 export default function RemoteScreen() {
   const {t} = useTranslation('core');
 
@@ -33,9 +33,12 @@ export default function RemoteScreen() {
         onStopped={() => {
           router.dismissTo('/');
         }}
-        onWatchHere={(mediaFileId, t) => {
+        onWatchHere={mediaFileId => {
           // Replaces the Remote, which then has nothing to control
-          router.replace({pathname: '/watch/[mediaFileId]', params: {mediaFileId, t}});
+          router.replace({
+            pathname: '/watch/[mediaFileId]',
+            params: {mediaFileId, takeOver: 'true'},
+          });
         }}
       />
     </>

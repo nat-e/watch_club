@@ -21,7 +21,7 @@ use watch_club::{
         contents::{ContentId, ContentType, MediaId, MediaType},
         library::media_files::{self, ImportScope, MediaFileId},
         playback::{
-            self, MarkerKind, MarkerSearch, StartFrom, Thumbnails,
+            self, MarkerKind, MarkerSearch, MediaFileToOpen, StartFrom, Thumbnails,
             jobs::{FindMarkers, MakeThumbnails},
         },
         sources::{self, SourceId, media_imports},
@@ -163,10 +163,13 @@ impl Instance {
         let seconds = |time: Duration| (time + Duration::from_millis(500)).as_secs();
         playback::get_playback(
             self.db(),
-            self.user.id,
-            id,
-            StartFrom::Beginning,
-            &self.user.preferences,
+            &self.user,
+            MediaFileToOpen {
+                media_file_id: id,
+                start_from: StartFrom::Beginning,
+                last_playing: None,
+                is_for_chromecast: false,
+            },
         )
         .await
         .unwrap()

@@ -1,8 +1,8 @@
 //! The rules of what plays: the Versions that Play can start a Media with, the Media File that comes
 //! before and after another one, and where one starts.
 //!
-//! A Player and a TV play one Media File at a time, and both ask these rules what comes next. They
-//! read nothing by themselves: `store` reads the videos, and `library` what tells them apart.
+//! A Screen plays one Media File at a time, and these rules say what comes next. They read nothing by
+//! themselves: `store` reads the videos, and `library` what tells them apart.
 //!
 //! Each move goes to a later Part, or to a later TV Show Episode, so following them always ends,
 //! whatever Parts the videos share.

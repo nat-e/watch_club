@@ -138,22 +138,28 @@ test('Next and a reload stay in the version picked without asking', async ({
 
 test('Play plays the version picked on the TV, and opens the Remote', async ({
   signedIn: _,
-  castToTv,
   openContent,
   platform,
+  playOnScreen,
   playVersion,
   screen,
 }) => {
   await finishFirstEpisode();
-  await castToTv({tvName: 'Living Room', tvShowTmdbId: TV_SHOW_TMDB_ID, episodeNumber: 5});
+  await playOnScreen({
+    kind: 'tv',
+    screenName: 'Living Room',
+    tvShowTmdbId: TV_SHOW_TMDB_ID,
+    episodeNumber: 5,
+    positionSeconds: 0,
+  });
   await openContent(TV_SHOW);
 
   await screen.getByRole('button', 'Episodes').tap();
   await screen.getByRole('button', platform === 'web' ? 'Play episode 2' : /S01E02/).tap();
   await playVersion('720p');
 
-  const stopCasting = screen.getByRole('button', /^Stop casting/);
-  await expect(stopCasting).toBeVisible();
+  const stop = screen.getByRole('button', 'Stop on Living Room');
+  await expect(stop).toBeVisible();
   await expect(screen.getByText('SysOps and Users').first()).toBeVisible();
   await expect.poll(lastPlayedOfSecondEpisode).toBe(HD_FILE);
 
@@ -162,7 +168,7 @@ test('Play plays the version picked on the TV, and opens the Remote', async ({
     // A tap misses the button while the sheet still slides in on an iPhone
     await expect(async () => {
       await screen.getByLabel('Close the Remote').first().tap();
-      await expect(stopCasting).not.toBeVisible();
+      await expect(stop).not.toBeVisible();
     }).toPass();
     await expect(screen.getByRole('button', /S01E02 · SysOps and Users/)).toBeVisible();
   }

@@ -104,7 +104,7 @@ interface ReadyVersionChoice {
   selectedId: string;
   /** Selects one, which plays nothing */
   select: (mediaFileId: string) => void;
-  /** The label of the button that plays the one selected: "Play", or "Play on TV" */
+  /** The label of the button that plays the one selected: "Play", or "Play on iPhone" */
   playLabel: string;
 }
 

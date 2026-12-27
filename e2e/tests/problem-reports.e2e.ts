@@ -54,14 +54,20 @@ test('A User reports a problem from the Player, which the Instance Administrator
 test('A User reports a problem with what the TV plays from the Remote, which goes on', async ({
   signedIn: _,
   button,
-  castToTv,
   openSection,
   platform,
+  playOnScreen,
   screen,
 }) => {
   const details = `It's the wrong episode, on ${platform}`;
   await openSection('Browse');
-  await castToTv({tvName: 'Living Room', tvShowTmdbId: TV_SHOW_TMDB_ID, episodeNumber: 5});
+  await playOnScreen({
+    kind: 'tv',
+    screenName: 'Living Room',
+    tvShowTmdbId: TV_SHOW_TMDB_ID,
+    episodeNumber: 5,
+    positionSeconds: 0,
+  });
   await screen
     .getByRole(platform === 'web' ? 'link' : 'button', /BBS: The Documentary.*Living Room/)
     .tap();
@@ -74,7 +80,7 @@ test('A User reports a problem with what the TV plays from the Remote, which goe
     device: 'Living Room',
     subtitles: 'Off',
   });
-  // It still plays. The TV bar under the phone's Remote has the button too
+  // It still plays. The Screen bar under the phone's Remote has the button too
   await expect(screen.getByRole('button', 'Pause').first()).toBeVisible();
 });
 

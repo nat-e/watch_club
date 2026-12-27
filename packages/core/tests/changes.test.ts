@@ -1,4 +1,5 @@
-import {QueryClient} from '@tanstack/react-query';
+import {QueryClient, QueryObserver} from '@tanstack/react-query';
+import type {UserWatchingNow} from '@watchclub/api';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {activityFeedQuery} from '../src/activity-feed/activity-feed';
 import {listenToChanges} from '../src/changes';
@@ -258,6 +259,40 @@ describe('listenToChanges', () => {
     expect(reloading.map(query => query.queryKey)).toEqual([reloaded]);
   });
 
+  it('reloads a query whose first answer was on its way as it changed', async () => {
+    const api = fakeChangesApi();
+    const queryClient = new QueryClient();
+    listen(queryClient);
+    const stream = await api.nextStream();
+    const answers: Array<(users: UserWatchingNow[]) => void> = [];
+    const observer = new QueryObserver(queryClient, {
+      ...watchingNowQuery,
+      queryFn: () =>
+        new Promise<UserWatchingNow[]>(resolve => {
+          answers.push(resolve);
+        }),
+    });
+    stops.push(observer.subscribe(() => undefined));
+
+    // Several changes only take one reload
+    stream.send('data: {"kind":"watching_now"}\n\n');
+    stream.send('data: {"kind":"watching_now"}\n\n');
+    // The stream reads them some time later
+    await new Promise(resolve => {
+      setTimeout(resolve, 20);
+    });
+    answers[0]?.([]);
+
+    await vi.waitFor(() => {
+      expect(answers).toHaveLength(2);
+    });
+    answers[1]?.([]);
+    await new Promise(resolve => {
+      setTimeout(resolve, 20);
+    });
+    expect(answers).toHaveLength(2);
+  });
+
   it('reloads every query each time the stream opens, as the app may have missed changes', async () => {
     const api = fakeChangesApi();
     const queryClient = clientWithRequests();
@@ -268,6 +303,32 @@ describe('listenToChanges', () => {
 
     await vi.waitFor(() => {
       expect(isReloading(queryClient, ['inbox'])).toBe(true);
+    });
+  });
+
+  it('reloads a query whose first answer was on its way as the stream opened', async () => {
+    const api = fakeChangesApi();
+    const queryClient = new QueryClient();
+    const answers: Array<(users: UserWatchingNow[]) => void> = [];
+    const observer = new QueryObserver(queryClient, {
+      ...watchingNowQuery,
+      queryFn: () =>
+        new Promise<UserWatchingNow[]>(resolve => {
+          answers.push(resolve);
+        }),
+    });
+    stops.push(observer.subscribe(() => undefined));
+    listen(queryClient);
+
+    // Something may have changed after the answer was read, and before this
+    await api.nextStream();
+    await new Promise(resolve => {
+      setTimeout(resolve, 20);
+    });
+    answers[0]?.([]);
+
+    await vi.waitFor(() => {
+      expect(answers).toHaveLength(2);
     });
   });
 

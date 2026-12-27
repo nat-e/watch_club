@@ -18,15 +18,13 @@ mod password_reset;
 mod play_state;
 mod playback;
 mod playback_sessions;
-mod player_socket;
 mod playlists;
 mod problem_reports;
 mod profile_pictures;
 mod requests;
-mod screen_socket;
+mod screen;
 mod search;
 mod sources;
-mod tv;
 mod users;
 mod watch_progress;
 
@@ -68,13 +66,12 @@ pub(crate) fn routes() -> OpenApiRouter<AppContext> {
         .merge(play_state::routes())
         .merge(playback::routes())
         .merge(playback_sessions::routes())
-        .merge(player_socket::routes())
         .merge(playlists::routes())
         .merge(problem_reports::routes())
         .merge(profile_pictures::routes())
         .merge(requests::routes())
+        .merge(screen::routes())
         .merge(sources::routes())
-        .merge(tv::routes())
         .merge(watch_progress::routes())
         // Unknown API paths aren't found, rather than showing the web app
         .fallback(unknown_endpoint);

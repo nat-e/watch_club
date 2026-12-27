@@ -1,0 +1,202 @@
+import {useMutation} from '@tanstack/react-query';
+import type {ReadyRequest, RequestedContent, RequestOnTheWay} from '@watchclub/api';
+import {useReadyOffer} from '@watchclub/core/contents/play-state';
+import {hideRevealedPoster} from '@watchclub/core/contents/poster-reveal';
+import {stopNotificationsMutation, useMyRequests} from '@watchclub/core/requests/requests';
+import {router} from 'expo-router';
+import {SymbolView} from 'expo-symbols';
+import {useTranslation} from 'react-i18next';
+import {ActivityIndicator, Pressable, ScrollView, Text, View} from 'react-native';
+import {toast} from 'sonner-native';
+import {useCSSVariable} from 'uniwind';
+import {openContentScreen} from '@/components/contents/content-screen';
+import {Poster} from '@/components/contents/poster';
+import {PosterCard} from '@/components/contents/poster-card';
+import {StatusScreen} from '@/components/layouts/status-screen';
+import {TabToolbar} from '@/components/layouts/tab-toolbar';
+import {NewBadge} from '@/components/new-badge';
+import {OfferCircle, PlayOrRequestCircle} from '@/components/requests/play-or-request-button';
+import {RequestStatus} from '@/components/requests/request-status';
+import {ScrollRow} from '@/components/scroll-row';
+
+/** The width of the posters of Ready to watch, in points */
+const READY_POSTER_WIDTH = 112;
+
+/** The width of the posters of On the way, in points, which leaves room for the offer over them */
+const ON_THE_WAY_POSTER_WIDTH = 64;
+
+/**
+ * My Requests, where Users follow the Content they requested: those ready to watch, then those on
+ * the way.
+ */
+export default function MyRequests() {
+  return (
+    <>
+      <TabToolbar />
+      <MyRequestsContent />
+    </>
+  );
+}
+
+/** The User's Content Requests, or what shows in their place, such as a spinner or an error. */
+function MyRequestsContent() {
+  const {t} = useTranslation('core');
+  const {status, ready, onTheWay, retry} = useMyRequests();
+
+  switch (status) {
+    case 'loading':
+      return (
+        <View className="flex-1 items-center justify-center">
+          <ActivityIndicator accessibilityLabel={t($ => $.core.contents.loading)} />
+        </View>
+      );
+    case 'failed':
+      return (
+        <StatusScreen
+          description={t($ => $.core.errors.somethingWentWrong)}
+          actions={[{label: t($ => $.core.controls.tryAgain), onPress: retry}]}
+        />
+      );
+    case 'done':
+      break;
+  }
+  if (ready.length === 0 && onTheWay.length === 0) {
+    return (
+      <StatusScreen
+        title={t($ => $.core.myRequests.emptyTitle)}
+        description={t($ => $.core.myRequests.emptyDescription)}
+        actions={[
+          {
+            label: t($ => $.core.myRequests.browse),
+            onPress: () => {
+              router.navigate('/browse');
+            },
+          },
+        ]}
+      />
+    );
+  }
+  return (
+    <ScrollView
+      onScroll={hideRevealedPoster}
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerClassName="gap-6 py-4"
+    >
+      {ready.length > 0 && <ReadyToWatch requests={ready} />}
+      {onTheWay.length > 0 && <OnTheWay requests={onTheWay} />}
+    </ScrollView>
+  );
+}
+
+/**
+ * The Completed Content Requests the User follows, as posters in a row that scrolls sideways, with
+ * their Play or Request button, as in Browse. Those completed since they last opened My Requests
+ * lead, ringed, with a New badge.
+ */
+function ReadyToWatch({requests}: {requests: ReadyRequest[]}) {
+  const {t} = useTranslation('core');
+  return (
+    <View className="gap-3">
+      <Text accessibilityRole="header" className="px-4 font-heading text-xl text-foreground">
+        {t($ => $.core.myRequests.ready)}
+      </Text>
+      <ScrollRow contentContainerClassName="gap-4 px-4">
+        {requests.map(({content, is_unseen: isNew}) => (
+          <PosterCard
+            key={content.id}
+            content={content}
+            width={READY_POSTER_WIDTH}
+            isNew={isNew}
+            action={<PlayOrRequestCircle content={content} />}
+          />
+        ))}
+      </ScrollRow>
+    </View>
+  );
+}
+
+/**
+ * The Content Requests the User follows that aren't Completed, with their status, and a button that
+ * stops getting notified about each. Those followed since they last opened My Requests lead, with a
+ * New badge.
+ */
+function OnTheWay({requests}: {requests: RequestOnTheWay[]}) {
+  const {t} = useTranslation('core');
+  return (
+    <View className="gap-1">
+      <Text accessibilityRole="header" className="px-4 font-heading text-xl text-foreground">
+        {t($ => $.core.myRequests.onTheWay)}
+      </Text>
+      {requests.map(request => (
+        <View key={request.content.id} className="flex-row items-center gap-2 pr-2">
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              openContentScreen(request.content);
+            }}
+            className="flex-1 flex-row items-center gap-4 py-2 pl-4 active:bg-pressed focus:bg-accent"
+          >
+            <Poster image={request.content.poster} width={ON_THE_WAY_POSTER_WIDTH} />
+            <View className="flex-1 gap-1.5">
+              <View className="flex-row items-center gap-2">
+                <Text className="shrink text-base font-semibold text-foreground" numberOfLines={2}>
+                  {request.content.title}
+                </Text>
+                {request.is_unseen && <NewBadge>{t($ => $.core.myRequests.new)}</NewBadge>}
+              </View>
+              <RequestStatus request={request} />
+            </View>
+          </Pressable>
+          <OfferOverPoster content={request.content} />
+          <StopGettingNotifiedButton content={request.content} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * The Content's offer over the poster at the start of a row of On the way: Play once what the User
+ * watches next is in the Library, or Download once a Book is.
+ */
+function OfferOverPoster({content}: {content: RequestedContent}) {
+  const offer = useReadyOffer(content);
+  if (offer === null) {
+    return null;
+  }
+  return (
+    <View
+      pointerEvents="box-none"
+      className="absolute inset-y-0 left-4 items-center justify-center"
+      style={{width: ON_THE_WAY_POSTER_WIDTH}}
+    >
+      <OfferCircle offer={offer} />
+    </View>
+  );
+}
+
+/** The button that stops getting notified about a Content Request, which leaves My Requests. */
+function StopGettingNotifiedButton({content}: {content: RequestedContent}) {
+  const {t} = useTranslation('core');
+  const mutedForeground = String(useCSSVariable('--color-muted-foreground'));
+  const stop = useMutation(stopNotificationsMutation);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t($ => $.core.myRequests.stopGettingNotifiedAbout, {
+        title: content.title,
+      })}
+      disabled={stop.isPending}
+      onPress={() => {
+        stop.mutate(content.id, {
+          onError: () => {
+            toast.error(t($ => $.core.errors.somethingWentWrong));
+          },
+        });
+      }}
+      className="size-11 items-center justify-center rounded-full active:bg-pressed focus:bg-accent"
+    >
+      <SymbolView name={{ios: 'xmark', android: 'close'}} tintColor={mutedForeground} size={18} />
+    </Pressable>
+  );
+}

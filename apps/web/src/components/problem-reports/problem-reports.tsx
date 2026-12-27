@@ -7,7 +7,7 @@ import {cn} from 'cn';
 import {ArchiveIcon, ArrowLeftIcon, FlagIcon, PlayIcon} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
 import {UserAvatar} from '@/components/accounts/user-avatar';
-import {VideoPicture} from '@/components/playback-sessions/tv-controls';
+import {VideoPicture} from '@/components/playback-sessions/screen-controls';
 import {PROBLEM_CATEGORY_ICONS} from '@/components/problem-reports/problem-category-icons';
 import {Button, buttonVariants} from '@/components/ui/button';
 import {Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle} from '@/components/ui/empty';
@@ -176,7 +176,9 @@ export function ProblemReportView({
             <Link
               to="/watch/$id"
               params={{id: playAt.mediaFileId}}
-              search={{t: playAt.seconds}}
+              // Here, whichever Screen is connected: it's to check the report, not to watch
+              // biome-ignore lint/style/useNamingConvention: URL parameters are snake_case
+              search={{t: playAt.seconds, take_over: true}}
               className={buttonVariants({variant: 'secondary'})}
             >
               <PlayIcon />

@@ -37,10 +37,7 @@ async fn lists_only_who_watches_what_in_the_users_language(db: PgPool) {
     .unwrap();
     let media_id = support::add_to_library(&db, movie).await;
     let media_file_id = support::media_file_of(&db, media_id).await;
-    let mut remys_browser = Client::with_context(context.clone());
-    remys_browser.sign_in(&remy).await;
-    support::play(&mut remys_browser, support::PHONE, media_file_id).await;
-    support::save_position(&mut remys_browser, support::PHONE, media_file_id, 10.0).await;
+    let _remys_screen = support::watch(&context, &remy, media_file_id).await;
     let mut adas_browser = Client::with_context(context);
     adas_browser.sign_in(&ada).await;
 
