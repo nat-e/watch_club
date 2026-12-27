@@ -25,13 +25,15 @@ The position goes with the Media rather than its file, so it stays in another ve
 
 ## What the others see
 
-Home shows every User who else is watching something now, and what: a Movie, a Sports Event, or an Episode with its number. They leave that list a minute after they stop. Below it, the Activity Feed says what each User finished lately, with an evening of Episodes on one line. Marking something as watched doesn't show there.
+Home shows every User who else is watching something now, and what: a Movie, a Sports Event, or an Episode with its number. They leave that list as they pause or stop. Below it, the Activity Feed says what each User finished lately, with an evening of Episodes on one line. Marking something as watched doesn't show there.
 
 ## One screen at a time
 
-A User watches on one screen at a time, a Player or [a TV](casting.md). When they play something in another Player, on another device or in another tab, the first one stops and says "Playing somewhere else". To watch there again, they press Play again, and it starts where they stopped on the other.
+A User watches on one screen at a time: a browser, a phone or [a TV](casting.md). Meanwhile, their other devices show a bar with its name, such as Chrome on Mac or iPhone, and control it with [the Remote](casting.md#the-remote).
 
-While they watch in a browser, their other devices show a bar with its name, such as Chrome on Mac, and control it with [the Remote](casting.md#the-remote). **Watch here**, on the Remote, moves the video to the device in their hand, at the same second.
+Playing something on another device, or in another tab, plays it on the screen that's already in use. **Watch here**, on the Remote, moves the video to the device in their hand instead, at the same second: the other screen stops, and says "Playing somewhere else".
+
+A phone that's locked, or shows another app, leaves the bar, so playing on another device then plays there. When the User comes back to the phone, it's in the bar again, or says that they're watching somewhere else.
 
 ## What plays
 
@@ -74,5 +76,5 @@ When an error stops the video, the Player reloads it once from where it stopped,
 - Choosing a quality in the mobile app
 - Skipping intros and recaps, and counting down to the next Episode, on a TV
 - Reporting a problem in a TV's own app
-- Controlling the mobile app's Player from another device
+- Controlling a locked phone from another device
 - Watch parties

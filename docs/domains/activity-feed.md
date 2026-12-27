@@ -13,7 +13,7 @@ sequenceDiagram
   participant Database
   participant Home as Home, in each User's apps
 
-  App->>Server: PUT /api/me/playback-session/position, which finishes an Episode
+  App->>Server: PUT /api/screen/position, which finishes an Episode
   Server->>Database: saves the Episode as watched
   alt Remy's latest entry started under 12 hours ago
     Server->>Database: adds the Episode to it, unless it holds it already

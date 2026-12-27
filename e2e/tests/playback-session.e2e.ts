@@ -1,5 +1,5 @@
 import {expect} from 'e2e';
-import {playElsewhere, stopInEpisode} from '../api.ts';
+import {ADMIN, playOnNewScreen, signIn, stopInEpisode} from '../api.ts';
 import {test} from '../fixtures.ts';
 
 /** The TMDB ID of BBS: The Documentary, whose Episodes the dev catalog has */
@@ -22,7 +22,12 @@ test('The Player stops once the User plays on another device', async ({
   // Playing, as it saves the position
   await expect.poll(episode.watchedPercent, {timeout: 60_000}).toBeGreaterThan(27);
 
-  await playElsewhere(TV_SHOW_TMDB_ID, /* episodeNumber= */ 5);
+  await playOnNewScreen(
+    TV_SHOW_TMDB_ID,
+    /* episodeNumber= */ 5,
+    {kind: 'phone', name: 'Pixel 9'},
+    await signIn(ADMIN),
+  );
 
   await expect(screen.getByText('Playing somewhere else')).toBeVisible();
   const backHome = platform === 'web' ? screen.getByRole('link', 'Back home') : button('Back home');

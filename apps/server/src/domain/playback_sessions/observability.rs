@@ -16,12 +16,12 @@ static CASTS: LazyLock<Counter<u64>> = LazyLock::new(|| {
 /// A step in the life of a cast.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum CastStep {
-    /// A Player got a ticket for a TV. Many of these without `Joined` mean that TVs can't reach the
+    /// A Player got a token for a TV. Many of these without `Joined` mean that TVs can't reach the
     /// Instance
     Started,
     /// The TV took over from the Player
     Joined,
-    /// The TV came back after it lost its connection
+    /// The TV connected again, such as after it lost its connection
     Rejoined,
     /// The TV came too late, or another Screen has the session
     Refused,

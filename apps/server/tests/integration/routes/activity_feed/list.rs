@@ -61,8 +61,9 @@ async fn lists_what_everyone_finished_in_the_users_language_by_page(db: PgPool) 
     .unwrap();
     let mut remys_browser = Client::with_context(context.clone());
     remys_browser.sign_in(&remy).await;
-    support::play(&mut remys_browser, support::PHONE, media_file_id).await;
-    support::save_position(&mut remys_browser, support::PHONE, media_file_id, 7_000.0).await;
+    let played = support::play(&mut remys_browser, support::PHONE, media_file_id).await;
+    let screen_token = support::screen_token(&played);
+    support::save_position(&mut remys_browser, screen_token, media_file_id, 7_000.0).await;
     let mut adas_browser = Client::with_context(context);
     adas_browser.sign_in(&ada).await;
 

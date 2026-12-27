@@ -1,6 +1,5 @@
-import type {AudioTrackChoice, PlayingTracks} from '@watchclub/api';
+import type {AudioTrackChoice} from '@watchclub/api';
 import {isForcedSubtitles, subtitlesToShow} from '@watchclub/core/playback/forced-subtitles';
-import {playingTracksByName, type StreamTracks} from '@watchclub/core/playback/player';
 import type {AudioTrack, SubtitleTrack} from 'expo-video';
 
 /** The Audio Tracks of a video, as its player knows them. */
@@ -25,30 +24,19 @@ export function playingAudioTrack({
   return audioTrack ?? availableAudioTracks.find(track => track.isDefault) ?? null;
 }
 
-/** Returns the names of the tracks that play, as `trackLabel` gives them, or null without. */
-export function playingTrackNames(video: VideoTracks): {
+/** The names of the tracks that play, as `trackLabel` gives them, or null without. */
+export interface PlayingTrackNames {
   audio: string | null;
   subtitles: string | null;
-} {
+}
+
+/** Returns the names of the tracks that play. */
+export function playingTrackNames(video: VideoTracks): PlayingTrackNames {
   const audioTrack = playingAudioTrack(video);
   return {
     audio: audioTrack && trackLabel(audioTrack),
     subtitles: video.subtitleTrack && trackLabel(video.subtitleTrack),
   };
-}
-
-/**
- * Returns the tracks of the stream that play, or null until its present load has picked its
- * subtitles, as they would read as off. Both loads are given by their `reloadCount`.
- */
-export function playingTracksOfLoad(
-  stream: StreamTracks,
-  video: VideoTracks,
-  {reloadCount, pickedReload}: {reloadCount: number; pickedReload: number | null},
-): PlayingTracks | null {
-  return pickedReload === reloadCount
-    ? playingTracksByName(stream, playingTrackNames(video))
-    : null;
 }
 
 /** Returns the subtitles that the User can pick: the player also lists the forced ones. */

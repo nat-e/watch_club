@@ -1,6 +1,8 @@
 //! Playback: the Versions that Play can start a Media with, the HLS files that the Player's video
 //! player streams, and the Thumbnails of the seek bars.
 
+use std::fmt::Write as _;
+
 use axum::{
     body::Body,
     extract::State,
@@ -22,8 +24,8 @@ use crate::{
         contents::MediaId,
         library::{media_files::MediaFileId, tracks::TrackId},
         playback::{
-            self, GetPlaybackError, LastPlaying, PlayingTracks, StreamError, StreamFile,
-            StreamTarget, Streams, Version,
+            self, GetPlaybackError, MasterPlaylistOptions, PlayingTracks, StreamError, StreamFile,
+            Streams, Version,
         },
     },
     error::{self, ApiError, ErrorBody},
@@ -115,40 +117,33 @@ impl IntoResponse for PlayRequestError {
     }
 }
 
-/// Returns the URL that this target streams the Media File from: its master playlist, with a stream
-/// token that works while the session lasts.
+/// Returns the URL that a Screen streams the Media File from: its master playlist, which starts on these
+/// tracks, with a stream token that works while the session lasts.
 pub(super) fn stream_url(
     encryption_key: &EncryptionKey,
     session_id: SessionId,
     media_file_id: MediaFileId,
-    target: StreamTarget<'_>,
+    starting_tracks: PlayingTracks,
+    is_for_chromecast: bool,
 ) -> String {
     let token = auth::mint_stream_token(encryption_key, session_id, media_file_id);
-    let url = format!("/api/media-files/{media_file_id}/stream/main.m3u8?token={token}");
+    let PlayingTracks {
+        audio_track_id,
+        text_track_id,
+    } = starting_tracks;
+
     // `MasterPlaylistParams` reads them back
-    match target {
-        StreamTarget::Player { last: None } => url,
-        StreamTarget::Player { last: Some(last) } => {
-            let PlayingTracks {
-                audio_track_id,
-                text_track_id,
-            } = last.tracks;
-            let audio = audio_track_id
-                .map(|track_id| format!("&last_audio_track_id={track_id}"))
-                .unwrap_or_default();
-            let text = text_track_id
-                .map(|track_id| format!("&last_text_track_id={track_id}"))
-                .unwrap_or_default();
-            format!(
-                "{url}&last_media_file_id={}{audio}{text}",
-                last.media_file_id
-            )
-        }
-        StreamTarget::Tv { quality_name: None } => format!("{url}&for_tv=true"),
-        StreamTarget::Tv {
-            quality_name: Some(quality_name),
-        } => format!("{url}&for_tv=true&quality={quality_name}"),
+    let mut url = format!("/api/media-files/{media_file_id}/stream/main.m3u8?token={token}");
+    if let Some(track_id) = audio_track_id {
+        let _ = write!(url, "&audio_track_id={track_id}");
     }
+    if let Some(track_id) = text_track_id {
+        let _ = write!(url, "&text_track_id={track_id}");
+    }
+    if is_for_chromecast {
+        url.push_str("&for_chromecast=true");
+    }
+    url
 }
 
 /// Returns the URLs of the Media File's sheets of Thumbnails, in order, with a stream token that
@@ -168,9 +163,8 @@ fn thumbnail_sheet_urls(
 }
 
 /// Returns the User's master playlist of the Media File: the Qualities, Audio Tracks and Text
-/// Track Choices their player can play, named in their Locale. The defaults are the tracks in the
-/// languages of the last Media File, when it's of the same Content, else their Preferred Audio Track
-/// and Preferred Text Track.
+/// Track Choices their player can play, named in their Locale. The defaults are the tracks
+/// that the URL names, and none without.
 #[utoipa::path(
     get,
     path = "/media-files/{media_file_id}/stream/main.m3u8",
@@ -190,49 +184,40 @@ async fn get_master_playlist(
     stream: StreamRequest,
     Query(params): Query<MasterPlaylistParams>,
 ) -> Result<StreamResponse, StreamFileError> {
-    let target = if params.for_tv {
-        StreamTarget::Tv {
-            quality_name: params.quality.as_deref(),
-        }
-    } else {
-        StreamTarget::Player {
-            last: params.last_media_file_id.map(|media_file_id| LastPlaying {
-                media_file_id,
-                tracks: PlayingTracks {
-                    audio_track_id: params.last_audio_track_id,
-                    text_track_id: params.last_text_track_id,
-                },
-            }),
-        }
+    let options = MasterPlaylistOptions {
+        starting_tracks: PlayingTracks {
+            audio_track_id: params.audio_track_id,
+            text_track_id: params.text_track_id,
+        },
+        is_for_chromecast: params.for_chromecast,
+        quality_name: params.quality.as_deref(),
     };
     let playlist = playback::get_master_playlist(
         &db,
         stream.media_file_id,
         &stream.user.preferences,
-        target,
+        options,
         &stream.token,
     )
     .await?;
     Ok(StreamResponse(playlist))
 }
 
-/// Where a master playlist plays: in a Player by default, which lists all the Qualities.
+/// The options of a master playlist, which the Playback's `stream_url` has. The Chromecast adds its
+/// `quality`.
 #[derive(Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 struct MasterPlaylistParams {
-    /// Whether to only list the Qualities that TVs can play
+    /// The Audio Track that the video starts on
+    audio_track_id: Option<TrackId>,
+    /// The Text Track Choice that the video starts with
+    text_track_id: Option<TrackId>,
+    /// Whether to only list the Qualities that a Chromecast can play
     #[serde(default)]
-    for_tv: bool,
-    /// The one Quality to list on a TV, such as `720p`. When the Media File doesn't have it, the
-    /// playlist lists them all
+    for_chromecast: bool,
+    /// The one Quality to list, such as `720p`. When the Media File doesn't have it, the playlist
+    /// lists them all
     quality: Option<String>,
-    /// The Media File that the Player played before this one, whose languages it goes on in
-    last_media_file_id: Option<MediaFileId>,
-    /// The Audio Track that the last Media File played, or none for a video without sound,
-    /// or when its player can't tell
-    last_audio_track_id: Option<TrackId>,
-    /// The Text Track that the last Media File showed, or none when subtitles were off
-    last_text_track_id: Option<TrackId>,
 }
 
 /// Returns a file of the Media File's stream that every viewer shares: a media playlist, the header

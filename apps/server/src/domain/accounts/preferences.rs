@@ -9,7 +9,7 @@ use sqlx_otel::QueryAnnotateExt;
 use utoipa::ToSchema;
 
 use super::users::{CurrentUser, UserId, UserRow};
-use crate::{AppContext, domain::playback_sessions};
+use crate::AppContext;
 
 /// A User's personal choices that shape their WatchClub experience.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -160,12 +160,7 @@ pub async fn save(
             prefers_sdh = $6
         WHERE id = $1
         RETURNING id, username, profile_picture_id, locale, audio_language, subtitle_language,
-            languages_without_subtitles, prefers_sdh, is_instance_administrator,
-            old.locale AS previous_locale,
-            old.audio_language AS previous_audio_language,
-            old.subtitle_language AS previous_subtitle_language,
-            old.languages_without_subtitles AS previous_languages_without_subtitles,
-            old.prefers_sdh AS previous_prefers_sdh
+            languages_without_subtitles, prefers_sdh, is_instance_administrator
         "#,
         user_id as UserId,
         preferences.locale as Locale,
@@ -178,18 +173,6 @@ pub async fn save(
     .fetch_one(db)
     .await
     .context("failed to save the User's preferences")?;
-
-    let previous = UserPreferences {
-        locale: row.previous_locale,
-        audio_language: row.previous_audio_language,
-        subtitle_language: row.previous_subtitle_language,
-        languages_without_subtitles: row
-            .previous_languages_without_subtitles
-            .into_iter()
-            .collect(),
-        prefers_sdh: row.previous_prefers_sdh,
-    };
-    playback_sessions::announce_preferences_changed(context, user_id, &previous, preferences);
 
     Ok(CurrentUser::from(UserRow {
         id: row.id,

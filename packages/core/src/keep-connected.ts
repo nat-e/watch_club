@@ -1,6 +1,6 @@
 /**
- * Keeps a connection to the server open, whichever way it goes: the apps' stream of changes, and the
- * TV's socket. Without React, as the TV's code uses it too.
+ * Keeps a connection to the server open, whichever way it goes: the apps' stream of changes, and a
+ * Screen's socket. Without React, as the TV's code uses it too.
  */
 
 /**

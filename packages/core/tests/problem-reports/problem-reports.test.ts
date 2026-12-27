@@ -61,7 +61,7 @@ describe('reportedPlaybackOnScreen', () => {
   const remote: PlayingOnScreen = {
     mediaFileId: 'file',
     positionSeconds: 61.5,
-    screenName: 'Living Room',
+    screen: {name: 'Living Room'},
     audio: {options: [{id: 'en', label: 'English'}], selectedId: 'en', pick},
     subtitles: {
       options: [

@@ -11,7 +11,7 @@ import {type ReactNode, useEffect} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
 import {UserAvatar} from '@/components/accounts/user-avatar';
-import {TvBar} from '@/components/playback-sessions/tv-bar';
+import {ScreenBar} from '@/components/playback-sessions/screen-bar';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,8 +37,8 @@ import {firstCharacter} from '@/lib/first-character';
 
 /**
  * The frame of the pages for signed-in Users: a sidebar with the navigation and their menu, beside
- * the page, over the TV bar while they're on a TV. Its route must send visitors to sign in, with
- * `requireSignIn`.
+ * the page, over the Screen bar while they play something on another Screen. Its route must send
+ * visitors to sign in, with `requireSignIn`.
  */
 export function AppShell({children}: {children: ReactNode}) {
   const {data: user} = useSuspenseQuery(currentUserQuery);
@@ -60,7 +60,7 @@ export function AppShell({children}: {children: ReactNode}) {
       <AppSidebar user={user} />
       <SidebarInset>
         {children}
-        <TvBar />
+        <ScreenBar />
       </SidebarInset>
     </SidebarProvider>
   );

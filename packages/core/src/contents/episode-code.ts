@@ -21,7 +21,8 @@ export function episodeCode(episode: EpisodeNumbers): string {
  */
 export function episodesCode(episodes: readonly EpisodeNumbers[]): string | null {
   const [first] = episodes;
-  const last = episodes.at(-1);
+  // Not `at`, which the browsers of old TVs don't have
+  const last = episodes[episodes.length - 1];
   if (!first || !last || first.number_in_group === null) {
     return null;
   }

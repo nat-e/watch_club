@@ -7,10 +7,7 @@ import {
 } from '@watchclub/api';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {createI18n} from '../../src/l10n';
-import {
-  playbackSessionQuery,
-  remotePlaybackQuery,
-} from '../../src/playback-sessions/playback-session';
+import {playbackSessionQuery} from '../../src/playback-sessions/playback-session';
 import {
   playingTitles,
   positionNow,
@@ -33,7 +30,6 @@ const EPISODE: PlaybackMedia = {
 const MOVIE: PlaybackMedia = {id: 'media', title: null, group_number: null, number_in_group: null};
 
 const PLAYING: ScreenPlayback = {
-  screen_name: 'Living Room',
   content: {id: 'content', content_type: 'tv_show', external_id: '9000004', title: 'Corner Booth'},
   media: [EPISODE],
   media_file_id: 'file',
@@ -52,17 +48,19 @@ const PLAYING: ScreenPlayback = {
   ],
   quality: null,
 };
-const ON_TV: PlaybackSession = {screen_id: 'tv', tv: PLAYING, player: null};
-const IN_BROWSER: PlaybackSession = {screen_id: 'laptop', tv: null, player: PLAYING};
+const ON_PHONE: PlaybackSession = {
+  screen: {id: 'phone', kind: 'phone', name: 'iPhone'},
+  playing: PLAYING,
+};
 // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
 
 describe('positionNow', () => {
-  it('moves on from where the TV was, up to the end', () => {
+  it('moves on from where the Screen was, up to the end', () => {
     expect(positionNow(PLAYING, 10_000, 17_500)).toBe(67.5);
     expect(positionNow(PLAYING, 10_000, 10_000_000)).toBe(1200);
   });
 
-  it('stays there while the TV is paused, and before a clock that ticks late', () => {
+  it('stays there while the Screen is paused, and before a clock that ticks late', () => {
     // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
     expect(positionNow({...PLAYING, is_paused: true}, 10_000, 17_500)).toBe(60);
     expect(positionNow(PLAYING, 10_000, 9_500)).toBe(60);
@@ -71,13 +69,13 @@ describe('positionNow', () => {
 
 describe('remoteCommandMutation', () => {
   /** Moves the Screen from 60 to 600 seconds, which the API answers with this. */
-  function seek(answerCommand: () => Promise<Response>, playingOn = ON_TV) {
+  function seek(answerCommand: () => Promise<Response>) {
     vi.stubGlobal('fetch', async (request: Request) =>
-      request.method === 'GET' ? Response.json(playingOn) : await answerCommand(),
+      request.method === 'GET' ? Response.json(ON_PHONE) : await answerCommand(),
     );
     const queryClient = createQueryClient();
-    queryClient.setQueryData(playbackSessionQuery.queryKey, playingOn, {updatedAt: 0});
-    const session = new QueryObserver(queryClient, remotePlaybackQuery);
+    queryClient.setQueryData(playbackSessionQuery.queryKey, ON_PHONE, {updatedAt: 0});
+    const session = new QueryObserver(queryClient, playbackSessionQuery);
     session.subscribe(() => undefined);
     const command = new MutationObserver(queryClient, remoteCommandMutation);
     // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
@@ -89,30 +87,22 @@ describe('remoteCommandMutation', () => {
     vi.unstubAllGlobals();
   });
 
-  it('shows where the User moves the TV at once, and from when', async () => {
+  it('shows where the User moves the Screen at once, and from when', async () => {
     const {sent, readSession} = seek(async () => new Response(null, {status: 204}));
 
-    expect(readSession().data?.position_seconds).toBe(600);
+    expect(readSession().data?.playing.position_seconds).toBe(600);
     expect(readSession().dataUpdatedAt).toBeGreaterThan(0);
     await sent;
-    expect(readSession().data?.position_seconds).toBe(600);
+    expect(readSession().data?.playing.position_seconds).toBe(600);
   });
 
-  it('shows it for a Player in a browser too', async () => {
-    const accept = async () => new Response(null, {status: 204});
-    const {sent, readSession} = seek(accept, IN_BROWSER);
-
-    expect(readSession().data?.position_seconds).toBe(600);
-    await sent;
-  });
-
-  it('shows where the TV is again when the seek fails', async () => {
+  it('shows where the Screen is again when the seek fails', async () => {
     const {sent, readSession} = seek(() => Promise.reject(new TypeError('Failed to fetch')));
 
     await expect(sent).rejects.toThrow();
 
     await vi.waitFor(() => {
-      expect(readSession().data?.position_seconds).toBe(60);
+      expect(readSession().data?.playing.position_seconds).toBe(60);
     });
   });
 });

@@ -16,7 +16,7 @@ fn cast_body(media_file_id: &str, position_seconds: f64) -> Value {
         "media_file_id": media_file_id,
         "position_seconds": position_seconds,
         "is_paused": false,
-        "tracks": null,
+        "tracks": { "audio_track_id": null, "text_track_id": null },
         "quality": null,
     })
 }
@@ -36,7 +36,8 @@ async fn casts_only_what_the_player_plays(db: PgPool) {
     browser.sign_in(&ada).await;
     let playing = cast_body(&media_file_id.to_string(), 60.0);
 
-    let before_playing = browser.post(PATH, playing.clone()).await;
+    support::play(&mut browser, support::LAPTOP, media_file_id).await;
+    let while_elsewhere = browser.post(PATH, playing.clone()).await;
     support::play(&mut browser, support::PHONE, media_file_id).await;
     let while_playing = browser.post(PATH, playing).await;
     let another_file = browser
@@ -46,8 +47,8 @@ async fn casts_only_what_the_player_plays(db: PgPool) {
         .post(PATH, cast_body(&media_file_id.to_string(), -1.0))
         .await;
 
-    assert_eq!(before_playing.status, StatusCode::CONFLICT);
-    assert_eq!(before_playing.body["code"], "playing_elsewhere");
+    assert_eq!(while_elsewhere.status, StatusCode::CONFLICT);
+    assert_eq!(while_elsewhere.body["code"], "playing_elsewhere");
     assert_eq!(while_playing.status, StatusCode::OK, "{while_playing:?}");
     assert!(while_playing.body["token"].is_string());
     assert_eq!(another_file.status, StatusCode::NOT_FOUND);

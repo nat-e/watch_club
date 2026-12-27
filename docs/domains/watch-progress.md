@@ -26,20 +26,20 @@ sequenceDiagram
 
 ## Save a position
 
-The Player's app reports where the User is in a Media File every 10 seconds of video, so also after a jump of as much, as the Credits start, and when they pause, leave or hide the app. Only the Screen of their [Playback Session](playback-sessions.md) can. When it's a TV, the TV reports it over its own connection, and the server saves it the same way. [Playback](playback.md) knows which Media the file holds and which files play before and after it, so it turns that into a position in each Media, and Watch Progress saves it. From 90%, or from the Credits of its last file, the Media is watched and its position clears, and the [Activity Feed](activity-feed.md) gets it in the same transaction. The User's other devices only hear when it starts, passes 10%, is watched or brings a hidden Content back. Leaving the Player reloads the Content's progress once the last report is saved.
+The Screen reports where the User is in a Media File every 10 seconds of video, so also after a jump of as much, as the Credits start, and when they pause, leave or hide the app. Only the one that has their [Playback Session](playback-sessions.md) can. [Playback](playback.md) knows which Media the file holds and which files play before and after it, so it turns that into a position in each Media, and Watch Progress saves it. From 90%, or from the Credits of its last file, the Media is watched and its position clears, and the [Activity Feed](activity-feed.md) gets it in the same transaction. The User's other devices only hear when it starts, passes 10%, is watched or brings a hidden Content back. Leaving the Player reloads the Content's progress once the last report is saved.
 
 ```mermaid
 sequenceDiagram
   actor User
-  participant App as Web or mobile app
+  participant App as Web or mobile app, or Chromecast
   participant Server
   participant Database
   participant Other as The User's other devices
 
   User->>App: watches a video
   loop every 10 seconds of video, and when they pause, leave or hide the app
-    App->>Server: PUT /api/me/playback-session/position
-    Server->>Database: checks that this Player is the Screen
+    App->>Server: PUT /api/screen/position
+    Server->>Server: checks that this Screen has the Playback Session
     Server->>Database: reads the Media the file holds, their Media Files, and where its Credits start
     Server->>Database: saves the position in each Media, and in the Activity Feed those just finished
     Server-->>App: done

@@ -43,14 +43,14 @@ export interface ReportedPlayback extends ShownChoices {
 /** The part of the Remote that a report keeps. */
 export interface PlayingOnScreen {
   mediaFileId: string;
-  screenName: string;
+  screen: {name: string};
   positionSeconds: number;
   /** Null for a video without sound */
   audio: RemoteChoices | null;
   subtitles: RemoteChoices;
   /** The name of the forced ones that show while subtitles are off, or null without */
   forcedSubtitles: string | null;
-  /** Null for a Player in a browser, whose Quality the Remote doesn't know */
+  /** Null when the Screen offers none, as a phone */
   quality: RemoteChoices | null;
 }
 
@@ -62,7 +62,7 @@ export function reportedPlaybackOnScreen(remote: PlayingOnScreen): ReportedPlayb
     audio: remote.audio && selectedLabel(remote.audio),
     subtitles: remote.forcedSubtitles ?? selectedLabel(remote.subtitles),
     quality: remote.quality && selectedLabel(remote.quality),
-    device: remote.screenName,
+    device: remote.screen.name,
   };
 }
 

@@ -34,7 +34,7 @@ export function listenToChanges(
     stream.addEventListener('open', () => {
       onHeard();
       // Whatever the app missed while the stream was closed: only what's on screen reloads
-      void queryClient.invalidateQueries();
+      reloadQueries(queryClient, []);
     });
     stream.addEventListener('message', event => {
       onHeard();
@@ -54,7 +54,42 @@ function reloadQueriesShowingChange(queryClient: QueryClient, changeJson: string
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: the API sends the changes its OpenAPI document describes
   const change = JSON.parse(changeJson) as Change;
   for (const queryKey of queryKeysShowingChange(change)) {
-    void queryClient.invalidateQueries({queryKey});
+    reloadQueries(queryClient, queryKey);
+  }
+}
+
+/** Reloads the queries whose key starts with this one, even those whose first answer is on its way. */
+function reloadQueries(queryClient: QueryClient, queryKey: QueryKey): void {
+  // First, as reloading a query that failed starts a new first answer, which isn't outdated
+  reloadAfterFirstAnswer(queryClient, queryKey);
+  void queryClient.invalidateQueries({queryKey});
+}
+
+/** The first answers on their way that a query reloads after: once, however many changes come meanwhile */
+const OUTDATED_FIRST_ANSWERS = new WeakSet<Promise<unknown>>();
+
+/**
+ * Reloads the queries whose first answer is on its way, once they have it: it can be older than the
+ * change, and TanStack Query doesn't ask again for a query without data.
+ */
+function reloadAfterFirstAnswer(queryClient: QueryClient, queryKey: QueryKey): void {
+  const loadingQueries = queryClient.getQueryCache().findAll({
+    queryKey,
+    fetchStatus: 'fetching',
+    predicate: query => query.state.data === undefined,
+  });
+  for (const {promise: firstAnswer, queryKey: loadingKey} of loadingQueries) {
+    if (firstAnswer === undefined || OUTDATED_FIRST_ANSWERS.has(firstAnswer)) {
+      continue;
+    }
+    OUTDATED_FIRST_ANSWERS.add(firstAnswer);
+    firstAnswer.then(
+      () => {
+        void queryClient.invalidateQueries({queryKey: loadingKey, exact: true});
+      },
+      // It shows its error, and asks again as the User does
+      () => undefined,
+    );
   }
 }
 

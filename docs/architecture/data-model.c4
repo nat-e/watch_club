@@ -410,31 +410,6 @@ model {
       end_seconds = column 'end_seconds' { metadata { type 'double precision' } }
     }
 
-    // Playback Sessions
-    playback_sessions = table 'playback_sessions' {
-      metadata { domain 'playback_sessions' doc 'The Screen each User watches on, none until they play something' }
-      user_id = column 'user_id' { metadata { type 'uuid, primary key, foreign key' } }
-      screen_id = column 'screen_id' {
-        metadata { type 'uuid' doc 'the Player or the TV it plays on. All that follows is a TV\'s' }
-      }
-      tv_name = column 'tv_name' { metadata { type 'text' doc 'as Google Cast names it' } }
-      media_file_id = column 'media_file_id' { metadata { type 'uuid, foreign key' } }
-      audio_track_id = column 'audio_track_id' { metadata { type 'uuid, foreign key' } }
-      text_track_id = column 'text_track_id' {
-        metadata { type 'uuid, foreign key' doc 'the Text Track Choice picked, none when subtitles are off' }
-      }
-      quality = column 'quality' {
-        metadata { type 'text' doc 'the Quality picked, such as original or 720p, none for Auto' }
-      }
-      position = column 'position' {
-        metadata { type 'interval' doc 'in the Media File, at position_updated_at' }
-      }
-      is_paused = column 'is_paused' { metadata { type 'boolean' } }
-      position_updated_at = column 'position_updated_at' {
-        metadata { type 'timestamptz' doc 'the cast, the start of the Media File, then each report of the TV, which can come back for a while after it' }
-      }
-    }
-
     // Problem Reports
     problem_reports = table 'problem_reports' {
       metadata { domain 'problem_reports' doc 'What a User reported about a Media File, and what the Screen showed' }
@@ -656,10 +631,6 @@ model {
   watchclub.database.feed_events.media_id -> watchclub.database.media.id
   watchclub.database.marker_searches.media_file_id -> watchclub.database.media_files.id
   watchclub.database.markers.media_file_id -> watchclub.database.marker_searches.media_file_id
-  watchclub.database.playback_sessions.user_id -> watchclub.database.users.id
-  watchclub.database.playback_sessions.media_file_id -> watchclub.database.media_files.id
-  watchclub.database.playback_sessions.audio_track_id -> watchclub.database.audio_tracks.id
-  watchclub.database.playback_sessions.text_track_id -> watchclub.database.text_tracks.id
   watchclub.database.problem_reports.reporter_id -> watchclub.database.users.id
   watchclub.database.problem_reports.media_file_id -> watchclub.database.media_files.id
   watchclub.database.conversations.content_id -> watchclub.database.contents.id

@@ -33,6 +33,7 @@ use watch_club::{
             invitations::InvitationId,
             preferences::{AudioLanguage, Locale, TrackLanguage, UserPreferences},
             profile_pictures::{self, ProfilePictureFiles, ProfilePictureId},
+            sessions,
             users::{self, CurrentUser, UserId},
         },
         contents::{
@@ -41,8 +42,11 @@ use watch_club::{
         },
         conversations::{self, ConversationId, MessageText},
         library::media_files::MediaFileId,
-        playback::{MarkerKind, MarkerSearch, Streams, Thumbnails},
-        playback_sessions::{ConnectedScreens, WatchingNow},
+        playback::{MarkerKind, MarkerSearch, PlayingTracks, Streams, Thumbnails},
+        playback_sessions::{
+            self, PlayOutcome, PlayerSnapshot, Screen, ScreenConnection, ScreenKind, ScreenReport,
+            ScreenTicket, Screens, ShownPlayback,
+        },
         requests,
         sources::{
             self, SourceId,
@@ -72,7 +76,7 @@ pub const BCRYPT_2B_HASH: &str = "$2b$04$G84dDzsZvRPsfFFF2sH07OmZDW.0lXx6hMhxzXB
 /// The key the test apps encrypt the secrets they store with
 pub const ENCRYPTION_KEY: &str = "q5OMH0wWDIQnaWrTU+zAPahOTWVdTpqo8uUpKzVZ1Ag=";
 
-/// The IDs of two Players of a User, on two of their devices
+/// The IDs of two Screens of a User, on two of their devices
 pub const PHONE: &str = "0b9d2f4e-6a1c-4d38-8e57-1f2a3b4c5d6e";
 pub const LAPTOP: &str = "7c3e5a90-2b4d-4f61-8a09-9e8d7c6b5a4f";
 
@@ -149,8 +153,7 @@ pub async fn app_context_with(db: &Pool, metadata_providers: MetadataProviders) 
         thumbnails: Thumbnails::in_data_folder(&temporary_folder(), CancellationToken::new()),
         marker_search: MarkerSearch::in_data_folder(&temporary_folder(), CancellationToken::new()),
         http_client: http_client(),
-        connected_screens: ConnectedScreens::default(),
-        watching_now: WatchingNow::new(changes.clone(), CancellationToken::new()),
+        screens: Screens::new(changes.clone()),
         changes,
         shutdown: CancellationToken::new(),
     }
@@ -795,7 +798,7 @@ pub async fn recommend_content(
     .unwrap()
 }
 
-/// Plays the Media File in the Player with this ID, as the signed-in User of `browser` who presses
+/// Plays the Media File on the Screen with this ID, as the signed-in User of `browser` who presses
 /// Play.
 pub async fn play(
     browser: &mut Client,
@@ -803,27 +806,95 @@ pub async fn play(
     media_file_id: impl Serialize,
 ) -> Response {
     let body = json!({
-        "screen_id": screen_id,
+        "screen": { "id": screen_id, "kind": "phone", "name": "iPhone" },
         "media_file_id": media_file_id,
-        "start_from": "last_position",
+        "take_over": false,
     });
     browser.put("/api/me/playback-session", body).await
 }
 
-/// Saves a position from the Player with this ID, as the signed-in User of `browser`.
+/// Has the User watch the Media File on a Screen, from another sign-in, until it's dropped.
+pub async fn watch(
+    context: &AppContext,
+    user: &CurrentUser,
+    media_file_id: MediaFileId,
+) -> ScreenConnection {
+    let (_, session) = sessions::sign_in(context, &user.username, PASSWORD.into())
+        .await
+        .unwrap();
+    let ticket = ScreenTicket {
+        session_id: session.id(),
+        screen: a_screen(LAPTOP, ScreenKind::Browser),
+        is_chromecast: false,
+    };
+    let played = playback_sessions::play(
+        context,
+        user,
+        session.id(),
+        ticket.screen.clone(),
+        media_file_id,
+        true,
+    )
+    .await;
+    assert!(matches!(played, Ok(PlayOutcome::Here(..))), "{played:?}");
+
+    let connection = ScreenConnection::open(context.clone(), ticket)
+        .await
+        .unwrap()
+        .unwrap();
+    let report = ScreenReport::Shown(shown(media_file_id, 60));
+    assert!(connection.handle_report(report).await.unwrap());
+    connection
+}
+
+/// Returns a Screen with this ID, named after its kind.
+pub fn a_screen(id: &str, kind: ScreenKind) -> Screen {
+    let name = match kind {
+        ScreenKind::Browser => "Chrome on Mac",
+        ScreenKind::Phone => "iPhone",
+        ScreenKind::Tv => "Living Room",
+    };
+    Screen {
+        id: serde_json::from_value(id.into()).unwrap(),
+        kind,
+        name: name.to_owned(),
+    }
+}
+
+/// Returns what a Screen shows as it plays the Media File, at this second, without any track.
+pub fn shown(media_file_id: MediaFileId, second: u64) -> ShownPlayback {
+    ShownPlayback {
+        snapshot: PlayerSnapshot {
+            media_file_id,
+            position: Duration::from_secs(second),
+            is_paused: false,
+            tracks: PlayingTracks::default(),
+            quality: None,
+        },
+        audio_tracks: Vec::new(),
+        text_tracks: Vec::new(),
+        qualities: Vec::new(),
+    }
+}
+
+/// Returns the Screen token of an answer to `play`.
+pub fn screen_token(played: &Response) -> &str {
+    played.body["screen_token"].as_str().unwrap()
+}
+
+/// Saves a position from the Screen with this token.
 pub async fn save_position(
-    browser: &mut Client,
-    screen_id: &str,
+    client: &mut Client,
+    screen_token: &str,
     media_file_id: impl Serialize,
     position_seconds: f64,
 ) {
     let position = json!({
-        "screen_id": screen_id,
         "media_file_id": media_file_id,
         "position_seconds": position_seconds,
     });
-    let response = browser
-        .put("/api/me/playback-session/position", position)
+    let response = client
+        .put_as_screen("/api/screen/position", screen_token, position)
         .await;
     assert_eq!(response.status, StatusCode::NO_CONTENT, "{response:?}");
 }

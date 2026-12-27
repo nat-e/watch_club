@@ -1,23 +1,14 @@
-//! The Users Watching Now, in memory: it's only true while the server hears from their Screens, so
-//! a row would be wrong after a crash.
-
-use std::{
-    collections::HashMap,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
-    time::Duration,
-};
+//! The Users Watching Now, as the others see them: `Screens` knows whose Screen is connected and isn't
+//! paused.
 
 use anyhow::Context;
 use serde::Serialize;
 use sqlx::types::Json;
 use sqlx_otel::QueryAnnotateExt;
-use tokio::time::{self, Instant};
-use tokio_util::sync::CancellationToken;
 use utoipa::ToSchema;
 
 use crate::{
     AppContext,
-    changes::{Audience, Change, Changes},
     domain::{
         accounts::{
             preferences::Locale,
@@ -27,39 +18,6 @@ use crate::{
         library::media_files::MediaFileId,
     },
 };
-
-/// How long a User stays after the last position their Screen saved. It leaves room for a slow start
-/// or a short pause, as a Screen saves one every 10 seconds
-const TIME_TO_STAY: Duration = Duration::from_mins(1);
-
-/// The Users Watching Now, in memory: an Instance runs one server. Part of `AppContext`.
-///
-/// It tells everyone when a User appears, moves to another Media File or leaves. Nothing says that a
-/// User stopped: they leave one minute after their last position, whether they closed the Player,
-/// lost their connection or stopped casting.
-#[derive(Clone, Debug)]
-pub struct WatchingNow {
-    watching: Arc<Mutex<Watching>>,
-    changes: Changes,
-    /// Ends the tasks that wait for Users to leave when the server stops
-    shutdown: CancellationToken,
-}
-
-#[derive(Debug, Default)]
-struct Watching {
-    screens: HashMap<UserId, ReportingScreen>,
-    /// How many times a User started a Media File, which numbers the next one
-    start_count: u64,
-}
-
-/// The Screen a User watches on, as its reports tell.
-#[derive(Clone, Copy, Debug)]
-struct ReportingScreen {
-    media_file_id: MediaFileId,
-    /// Greater than that of the Users who started before. Unlike a time, no two are the same
-    start_number: u64,
-    last_report_at: Instant,
-}
 
 /// A User Watching Now, as the others see them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
@@ -81,92 +39,6 @@ pub struct WatchingNowContent {
     pub poster: Option<Image>,
 }
 
-impl WatchingNow {
-    pub fn new(changes: Changes, shutdown: CancellationToken) -> Self {
-        Self {
-            watching: Arc::default(),
-            changes,
-            shutdown,
-        }
-    }
-
-    /// Says that the User's Screen just saved a position in the Media File.
-    pub(super) fn report(&self, user_id: UserId, media_file_id: MediaFileId) {
-        let now = Instant::now();
-        let is_new = {
-            let mut watching = self.lock();
-            if let Some(screen) = watching.screens.get_mut(&user_id)
-                && screen.media_file_id == media_file_id
-            {
-                screen.last_report_at = now;
-                return;
-            }
-
-            watching.start_count += 1;
-            let screen = ReportingScreen {
-                media_file_id,
-                start_number: watching.start_count,
-                last_report_at: now,
-            };
-            watching.screens.insert(user_id, screen).is_none()
-        };
-
-        self.publish_change();
-        if is_new {
-            tokio::spawn(self.clone().remove_once_silent(user_id, now + TIME_TO_STAY));
-        }
-    }
-
-    /// Returns the Users Watching Now but this one, with the Media File each plays, the last to start
-    /// first.
-    fn list_others(&self, user_id: UserId) -> Vec<(UserId, MediaFileId)> {
-        let mut others: Vec<(UserId, ReportingScreen)> = self
-            .lock()
-            .screens
-            .iter()
-            .filter(|(other_id, _)| **other_id != user_id)
-            .map(|(other_id, screen)| (*other_id, *screen))
-            .collect();
-        others.sort_by_key(|(_, screen)| std::cmp::Reverse(screen.start_number));
-        others
-            .into_iter()
-            .map(|(other_id, screen)| (other_id, screen.media_file_id))
-            .collect()
-    }
-
-    /// Waits until the User's Screen has been silent for a minute, then removes them: at `leaves_at`,
-    /// unless it reports again. Each User who appears has one such task, until they leave.
-    async fn remove_once_silent(self, user_id: UserId, mut leaves_at: Instant) {
-        loop {
-            tokio::select! {
-                () = self.shutdown.cancelled() => return,
-                () = time::sleep_until(leaves_at) => {}
-            }
-
-            let mut watching = self.lock();
-            let Some(screen) = watching.screens.get(&user_id) else {
-                return;
-            };
-            leaves_at = screen.last_report_at + TIME_TO_STAY;
-            if leaves_at <= Instant::now() {
-                watching.screens.remove(&user_id);
-                break;
-            }
-        }
-        self.publish_change();
-    }
-
-    fn publish_change(&self) {
-        self.changes
-            .publish(Change::WatchingNow, Audience::Everyone);
-    }
-
-    /// Returns the Users, also after a panic: nothing leaves them half-changed.
-    fn lock(&self) -> MutexGuard<'_, Watching> {
-        self.watching.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-}
-
 /// Returns the other Users Watching Now, the last to start first, with their texts in the User's
 /// Locale. It leaves out those deleted since, or whose Media File is gone.
 #[tracing::instrument(skip_all)]
@@ -175,8 +47,8 @@ pub async fn list_watching_now(
     user: &CurrentUser,
 ) -> anyhow::Result<Vec<UserWatchingNow>> {
     let (user_ids, media_file_ids): (Vec<UserId>, Vec<MediaFileId>) = context
-        .watching_now
-        .list_others(user.id)
+        .screens
+        .list_others_watching(user.id)
         .into_iter()
         .unzip();
     if user_ids.is_empty() {

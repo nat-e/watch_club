@@ -48,10 +48,9 @@ pub struct AppContext {
     pub http_client: api_client::HttpClient,
     /// The changes the domains publish, which the apps' streams read
     pub changes: changes::Changes,
-    /// The TVs and the Players that play the Users' Playback Sessions, which their Remotes control
-    pub connected_screens: domain::playback_sessions::ConnectedScreens,
-    /// The Users who are watching something, which Home shows to the others
-    pub watching_now: domain::playback_sessions::WatchingNow,
+    /// The Screens that play the Users' Playback Sessions, which their Remotes control and Home shows
+    /// to the others
+    pub screens: domain::playback_sessions::Screens,
     /// Cancelled when the server stops, which ends the downloads in progress
     pub shutdown: CancellationToken,
 }
@@ -60,8 +59,8 @@ impl AppContext {
     /// Builds the context from the host's settings, with the database and the connections to other
     /// services it shares, and the streams its caller opened.
     ///
-    /// The changes streams it hands out, the runs that make Thumbnails and find Markers, the tasks of
-    /// `watching_now` and the downloads end when `shutdown` is cancelled, so that the server stops
+    /// The changes streams it hands out, the runs that make Thumbnails and find Markers, and the
+    /// downloads end when `shutdown` is cancelled, so that the server stops
     /// rather than wait for them.
     pub fn new(
         config: config::Config,
@@ -99,11 +98,7 @@ impl AppContext {
                 shutdown.clone(),
             ),
             http_client,
-            connected_screens: domain::playback_sessions::ConnectedScreens::default(),
-            watching_now: domain::playback_sessions::WatchingNow::new(
-                changes.clone(),
-                shutdown.clone(),
-            ),
+            screens: domain::playback_sessions::Screens::new(changes.clone()),
             changes,
             shutdown,
         })

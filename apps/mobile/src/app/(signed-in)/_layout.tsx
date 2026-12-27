@@ -8,7 +8,7 @@ export const unstable_settings = {anchor: '(tabs)'};
 
 /**
  * The screens of signed-in Users: the tabs, then You and Settings, which open over them as full
- * pages, without the tab bar or the TV bar.
+ * pages, without the tab bar or the Screen bar.
  */
 export default function SignedInLayout() {
   const {t} = useTranslation(['mobile', 'core']);

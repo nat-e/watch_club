@@ -263,6 +263,13 @@ fn audio_span(header: &[u8], segment: &[u8]) -> (f64, f64) {
     (first, last + duration)
 }
 
+/// Returns the folder of a stream, which its files are under, and its token.
+fn split_stream_url(stream_url: &str) -> (&str, &str) {
+    let (stream, query) = stream_url.split_once("/main.m3u8?token=").unwrap();
+    // The tracks that it starts on follow
+    (stream, query.split('&').next().unwrap())
+}
+
 /// Returns the stream URL of the Media File, which carries the User's stream token.
 async fn stream_url(browser: &mut Client, media_file_id: MediaFileId) -> String {
     let played = support::play(browser, support::PHONE, media_file_id).await;
@@ -281,7 +288,7 @@ async fn streams_a_media_file_from_its_master_playlist_to_its_segments(db: PgPoo
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     let stream_url = stream_url(&mut browser, media_file_id).await;
-    let (stream, token) = stream_url.rsplit_once("/main.m3u8?token=").unwrap();
+    let (stream, token) = split_stream_url(&stream_url);
 
     let response = browser.get(&stream_url).await;
 
@@ -333,7 +340,7 @@ async fn streams_the_lower_qualities_of_a_tall_original(db: PgPool) {
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     let stream_url = stream_url(&mut browser, media_file_id).await;
-    let (stream, token) = stream_url.rsplit_once("/main.m3u8?token=").unwrap();
+    let (stream, token) = split_stream_url(&stream_url);
     let master = browser
         .get(&stream_url)
         .await
@@ -386,7 +393,7 @@ async fn cuts_a_file_whose_times_start_late_where_its_playlist_says(db: PgPool) 
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     let stream_url = stream_url(&mut browser, media_file_id).await;
-    let (stream, token) = stream_url.rsplit_once("/main.m3u8?token=").unwrap();
+    let (stream, token) = split_stream_url(&stream_url);
     let master = browser
         .get(&stream_url)
         .await
@@ -432,7 +439,7 @@ async fn joins_the_audio_segments_of_two_runs(db: PgPool) {
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     let stream_url = stream_url(&mut browser, media_file_id).await;
-    let (stream, token) = stream_url.rsplit_once("/main.m3u8?token=").unwrap();
+    let (stream, token) = split_stream_url(&stream_url);
     let master = browser
         .get(&stream_url)
         .await
@@ -498,7 +505,7 @@ async fn streams_a_text_track_as_webvtt_segments(db: PgPool) {
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     let stream_url = stream_url(&mut browser, media_file_id).await;
-    let (stream, token) = stream_url.rsplit_once("/main.m3u8?token=").unwrap();
+    let (stream, token) = split_stream_url(&stream_url);
 
     let master = browser
         .get(&stream_url)
@@ -551,7 +558,7 @@ async fn streams_a_text_track_of_a_subtitle_file(db: PgPool) {
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     let stream_url = stream_url(&mut browser, media_file_id).await;
-    let (stream, token) = stream_url.rsplit_once("/main.m3u8?token=").unwrap();
+    let (stream, token) = split_stream_url(&stream_url);
 
     let segment = browser
         .get(&format!("{stream}/subtitles/{track}/0.vtt?token={token}"))
@@ -575,7 +582,7 @@ async fn streams_a_subtitle_file_that_is_not_utf_8(db: PgPool) {
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     let stream_url = stream_url(&mut browser, media_file_id).await;
-    let (stream, token) = stream_url.rsplit_once("/main.m3u8?token=").unwrap();
+    let (stream, token) = split_stream_url(&stream_url);
 
     let segment = browser
         .get(&format!("{stream}/subtitles/{track}/0.vtt?token={token}"))
@@ -599,7 +606,7 @@ async fn streams_a_polish_subtitle_file_that_is_not_utf_8(db: PgPool) {
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     let stream_url = stream_url(&mut browser, media_file_id).await;
-    let (stream, token) = stream_url.rsplit_once("/main.m3u8?token=").unwrap();
+    let (stream, token) = split_stream_url(&stream_url);
 
     let segment = browser
         .get(&format!("{stream}/subtitles/{track}/0.vtt?token={token}"))
@@ -625,7 +632,7 @@ async fn cuts_a_text_track_into_two_minute_segments(db: PgPool) {
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     let stream_url = stream_url(&mut browser, media_file_id).await;
-    let (stream, token) = stream_url.rsplit_once("/main.m3u8?token=").unwrap();
+    let (stream, token) = split_stream_url(&stream_url);
 
     let mut segments = Vec::new();
     for number in 0..3 {
@@ -670,7 +677,7 @@ async fn streams_the_sdh_track_or_the_regular_one_as_each_user_prefers(db: PgPoo
         preferences["prefers_sdh"] = prefers_sdh.into();
         browser.put("/api/me/preferences", preferences).await;
         let stream_url = stream_url(&mut browser, media_file_id).await;
-        let (stream, token) = stream_url.rsplit_once("/main.m3u8?token=").unwrap();
+        let (stream, token) = split_stream_url(&stream_url);
         let (offered, left_out) = if prefers_sdh {
             (&sdh, &regular)
         } else {
@@ -770,7 +777,7 @@ async fn never_streams_a_text_track_that_is_no_choice(db: PgPool) {
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     let stream_url = stream_url(&mut browser, media_file_id).await;
-    let (stream, token) = stream_url.rsplit_once("/main.m3u8?token=").unwrap();
+    let (stream, token) = split_stream_url(&stream_url);
 
     let master = browser.get(&stream_url).await;
     let mut playlists = Vec::new();
@@ -817,7 +824,7 @@ async fn refuses_a_token_of_another_media_file(db: PgPool) {
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     let stream_url = stream_url(&mut browser, media_file_id).await;
-    let (_, token) = stream_url.split_once("?token=").unwrap();
+    let (_, token) = split_stream_url(&stream_url);
 
     let response = browser
         .get(&format!(
@@ -851,7 +858,7 @@ async fn answers_not_found_for_a_file_no_stream_has(db: PgPool) {
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     let stream_url = stream_url(&mut browser, media_file_id).await;
-    let (stream, token) = stream_url.rsplit_once("/main.m3u8?token=").unwrap();
+    let (stream, token) = split_stream_url(&stream_url);
 
     let response = browser
         .get(&format!("{stream}/subtitles/nothing.vtt?token={token}"))
@@ -861,7 +868,7 @@ async fn answers_not_found_for_a_file_no_stream_has(db: PgPool) {
 }
 
 #[database_test]
-async fn lists_the_qualities_a_tv_plays_or_the_one_it_asks_for(db: PgPool) {
+async fn lists_the_qualities_a_chromecast_plays_or_the_one_it_asks_for(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let user = support::create_user(&db, "ada").await;
     let media_file_id = save_video(&db, videos::long_mkv(), 30).await;
@@ -880,10 +887,13 @@ async fn lists_the_qualities_a_tv_plays_or_the_one_it_asks_for(db: PgPool) {
 
     for (query, listed) in [
         ("", vec!["original", "1080p", "720p", "480p"]),
-        ("&for_tv=true", vec!["1080p", "720p", "480p"]),
-        ("&for_tv=true&quality=720p", vec!["720p"]),
+        ("&for_chromecast=true", vec!["1080p", "720p", "480p"]),
+        ("&for_chromecast=true&quality=720p", vec!["720p"]),
         // One this file doesn't have
-        ("&for_tv=true&quality=360p", vec!["1080p", "720p", "480p"]),
+        (
+            "&for_chromecast=true&quality=360p",
+            vec!["1080p", "720p", "480p"],
+        ),
     ] {
         let response = browser.get(&format!("{stream_url}{query}")).await;
 
@@ -906,7 +916,7 @@ async fn lets_the_page_of_a_tv_read_the_stream_and_its_errors(db: PgPool) {
     let mut browser = Client::new(&db).await;
     browser.sign_in(&user).await;
     let stream_url = stream_url(&mut browser, media_file_id).await;
-    let (stream, token) = stream_url.rsplit_once("/main.m3u8?token=").unwrap();
+    let (stream, token) = split_stream_url(&stream_url);
 
     for (url, status) in [
         (stream_url.clone(), StatusCode::OK),

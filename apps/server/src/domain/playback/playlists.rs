@@ -37,7 +37,7 @@ pub(super) fn master_playlist(
     video: &SavedVideo,
     qualities: &[Quality],
     preferences: &UserPreferences,
-    first_tracks: PlayingTracks,
+    starting_tracks: PlayingTracks,
     stream_token: &str,
 ) -> String {
     let mut playlist = String::from("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n");
@@ -45,7 +45,7 @@ pub(super) fn master_playlist(
 
     for audio in &tracks.audio {
         let track = &audio.track;
-        let is_default = first_tracks.audio_track_id == Some(track.id);
+        let is_default = starting_tracks.audio_track_id == Some(track.id);
         let _ = writeln!(
             playlist,
             "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"{AUDIO_GROUP}\",{},CHANNELS=\"{}\",URI=\"{}\"",
@@ -58,12 +58,12 @@ pub(super) fn master_playlist(
         );
     }
 
-    let first_forced_track_id = tracks
+    let starting_forced_track_id = tracks
         .audio
         .iter()
-        .find(|audio| first_tracks.audio_track_id == Some(audio.track.id))
+        .find(|audio| starting_tracks.audio_track_id == Some(audio.track.id))
         .and_then(|audio| audio.forced_text_track_id);
-    let first_shown_track_id = first_tracks.text_track_id.or(first_forced_track_id);
+    let starting_shown_track_id = starting_tracks.text_track_id.or(starting_forced_track_id);
     let choices = tracks.subtitles.iter().map(|track| (track, ""));
     // The last ones, for a TV to find the Text Track Choices by their places
     let forced = tracks
@@ -71,7 +71,7 @@ pub(super) fn master_playlist(
         .iter()
         .map(|track| (track, ",FORCED=YES"));
     for (track, forced_attribute) in choices.chain(forced) {
-        let is_default = first_shown_track_id == Some(track.id);
+        let is_default = starting_shown_track_id == Some(track.id);
         let _ = writeln!(
             playlist,
             "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"{SUBTITLES_GROUP}\",{}{forced_attribute},URI=\"{}\"",
