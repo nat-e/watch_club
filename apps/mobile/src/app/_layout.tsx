@@ -103,7 +103,11 @@ function Screens() {
         </Stack.Protected>
         <Stack.Protected guard={user !== null}>
           <Stack.Screen name="(signed-in)" />
-          <Stack.Screen name="watch/[mediaFileId]" options={{orientation: turningOrientation}} />
+          <Stack.Screen
+            name="watch/[mediaFileId]"
+            // Hides Android's navigation buttons, which a swipe from the edge shows for a moment
+            options={{orientation: turningOrientation, navigationBarHidden: true}}
+          />
           {/* Not in the Browse tab, whose sheets iOS keeps over the Player and over Home */}
           <Stack.Screen name="episodes/[contentId]" options={SHEET_OPTIONS} />
           <Stack.Screen name="choose-version/[mediaId]" options={SHEET_OPTIONS} />

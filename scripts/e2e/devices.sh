@@ -152,6 +152,9 @@ start_emulator() {
   done
   # Without the time limit of e2e's own install, which an Emulator that just booted can exceed
   "$adb" -s "$serial" install "$build" >/dev/null
+  # Turns off the hint that Android shows once over the first app to fill the screen, such as the
+  # Player, whose controls it covers
+  "$adb" -s "$serial" shell settings put secure immersive_mode_confirmations confirmed
 }
 
 # Stops the agent-device process that drives the platform's device, if a run started one, with all that

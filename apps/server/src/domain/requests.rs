@@ -32,7 +32,7 @@ use crate::{
         contents::{ContentId, ContentType, ExternalContentId, Image},
         sources::{
             SourceId,
-            servarr::{DownloadState, ServarrItemId},
+            servarr::{self, DownloadState, ServarrItemId},
         },
     },
 };
@@ -43,7 +43,7 @@ const SEARCHING_FOR: SignedDuration = SignedDuration::from_mins(5);
 
 /// What a Content's Play or Request button offers a User, on its page or on its poster: Play once
 /// it's in the Library, Request while they can request it, or the Content Request Status of the
-/// one they follow.
+/// one they follow. It offers nothing when no Source can download the Content.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Availability {
@@ -53,6 +53,9 @@ pub enum Availability {
     Requestable,
     /// The User is a Request Subscriber of its Content Request
     Requested { status: ContentRequestStatus },
+    /// The Instance has no Source of the app that downloads its Content Type, so the User can
+    /// neither request it nor Get Notified
+    NotRequestable,
 }
 
 /// How far a Content Request got, which its Request Subscribers see.
@@ -152,11 +155,20 @@ pub enum AvailabilityError {
 pub enum RequestContentError {
     #[error("no such Content")]
     NotFound,
-    /// It's in the Library
+    /// It's in the Library, or no Source can download it
     #[error("the Content can't be requested")]
     NotRequestable,
     #[error(transparent)]
     Internal(#[from] anyhow::Error),
+}
+
+impl From<AvailabilityError> for RequestContentError {
+    fn from(error: AvailabilityError) -> Self {
+        match error {
+            AvailabilityError::UnknownContent => Self::NotFound,
+            AvailabilityError::Internal(error) => Self::Internal(error),
+        }
+    }
 }
 
 /// Returns what each Content's Play or Request button offers the User, by Content. The apps ask
@@ -176,21 +188,30 @@ pub async fn availability_by_content(
 
     let downloading_content_ids: Vec<ContentId> = contents
         .iter()
-        .filter(|(_, content)| content.shows_download_progress())
+        .filter(|(_, content)| matches!(content, AvailabilityRow::Followed { .. }))
         .map(|(content_id, _)| *content_id)
         .collect();
     let furthest_downloads =
         source_requests::furthest_downloads(db, &downloading_content_ids).await?;
+
+    // Only a Content left to request needs a Source to download it
+    let is_any_left_to_request = contents
+        .values()
+        .any(|content| matches!(content, AvailabilityRow::LeftToRequest { .. }));
+    let downloadable_content_types = if is_any_left_to_request {
+        servarr::downloadable_content_types(db).await?
+    } else {
+        HashSet::new()
+    };
 
     let now = Timestamp::now();
     let availabilities = contents
         .into_iter()
         .map(|(content_id, content)| {
             let furthest_download = furthest_downloads.get(&content_id).copied();
-            (
-                content_id,
-                Availability::decide(now, content, furthest_download),
-            )
+            let availability =
+                Availability::decide(now, content, furthest_download, &downloadable_content_types);
+            (content_id, availability)
         })
         .collect();
     Ok(availabilities)
@@ -200,7 +221,7 @@ pub async fn availability_by_content(
 /// queuing the job that has the Sources download the Content, when there's none.
 ///
 /// It does Request Content, or Get Notified when somebody else requested the Content already. Doing
-/// it again changes nothing.
+/// it again changes nothing. It refuses the Contents whose button doesn't offer Request.
 #[tracing::instrument(skip_all, fields(content.id = %content_id))]
 pub async fn request_content(
     context: &AppContext,
@@ -208,11 +229,17 @@ pub async fn request_content(
     content_id: ContentId,
 ) -> Result<(), RequestContentError> {
     let db = &context.db;
-    let content_to_request = AvailabilityRow::read_one(db, user_id, content_id)
+    let availability = availability_by_content(db, user_id, &[content_id])
         .await?
-        .ok_or(RequestContentError::NotFound)?;
-    if content_to_request.is_in_library {
-        return Err(RequestContentError::NotRequestable);
+        .remove(&content_id)
+        .with_context(|| format!("no Availability was read for the Content {content_id}"))?;
+    match availability {
+        Availability::Requestable => {}
+        // The User is a Request Subscriber already
+        Availability::Requested { .. } => return Ok(()),
+        Availability::InLibrary | Availability::NotRequestable => {
+            return Err(RequestContentError::NotRequestable);
+        }
     }
 
     // Of two Users who request a Content at once, the second waits for the first's Content Request
@@ -590,14 +617,21 @@ pub(super) fn publish_availability_changes(context: &AppContext, content_ids: &[
     }
 }
 
-/// A Content and the Content Request the User follows, as the database has them.
+/// What the database has of a Content for a User, which decides its Availability. The first variant
+/// that fits it wins.
 #[derive(Clone, Copy, Debug)]
-struct AvailabilityRow {
-    /// The day it comes out, when its Metadata Provider knows it
-    release_date: Option<Date>,
-    is_in_library: bool,
-    /// Its Content Request, when the User is one of its Request Subscribers
-    followed_request: Option<FollowedRequest>,
+enum AvailabilityRow {
+    /// It has Media Files
+    InLibrary,
+    /// The User is a Request Subscriber of its Content Request, which shows its status even once no
+    /// Source can download the Content
+    Followed {
+        request: FollowedRequest,
+        /// The day it comes out, when its Metadata Provider knows it
+        release_date: Option<Date>,
+    },
+    /// The User can request it, if a Source can download its type
+    LeftToRequest { content_type: ContentType },
 }
 
 /// A Content Request that a User follows: what its status comes from.
@@ -617,8 +651,9 @@ impl AvailabilityRow {
     ) -> anyhow::Result<HashMap<ContentId, Self>> {
         let rows = sqlx::query!(
             r#"
-            SELECT c.id AS "id!", c.release_date, r.inserted_at AS "requested_at?",
-                r.completed_at, s.user_id IS NOT NULL AS "is_subscriber!",
+            SELECT c.id AS "id!", c.content_type AS "content_type!", c.release_date,
+                r.inserted_at AS "requested_at?", r.completed_at,
+                s.user_id IS NOT NULL AS "is_subscriber!",
                 EXISTS (
                     SELECT FROM media_in_library i WHERE i.content_id = c.id
                 ) AS "is_in_library!"
@@ -636,67 +671,53 @@ impl AvailabilityRow {
         .context("failed to read Contents and their Content Requests")?;
 
         let contents = rows.into_iter().map(|row| {
-            let followed_request =
-                row.requested_at
-                    .filter(|_| row.is_subscriber)
-                    .map(|requested_at| FollowedRequest {
+            let followed_since = row.requested_at.filter(|_| row.is_subscriber);
+            let content = if row.is_in_library {
+                Self::InLibrary
+            } else if let Some(requested_at) = followed_since {
+                Self::Followed {
+                    request: FollowedRequest {
                         requested_at: requested_at.to_jiff(),
                         is_completed: row.completed_at.is_some(),
-                    });
-            let content = Self {
-                release_date: row.release_date.map(jiff_sqlx::Date::to_jiff),
-                is_in_library: row.is_in_library,
-                followed_request,
+                    },
+                    release_date: row.release_date.map(jiff_sqlx::Date::to_jiff),
+                }
+            } else {
+                Self::LeftToRequest {
+                    content_type: row.content_type,
+                }
             };
             (row.id, content)
         });
         Ok(contents.collect())
     }
-
-    /// Returns what the database has of the Content for the User, or None when there's no such
-    /// Content.
-    async fn read_one(
-        db: &Pool,
-        user_id: UserId,
-        content_id: ContentId,
-    ) -> anyhow::Result<Option<Self>> {
-        let mut contents = Self::read_by_content(db, user_id, &[content_id]).await?;
-        Ok(contents.remove(&content_id))
-    }
-
-    /// Returns whether the Content shows how far its download got: only the Content Request the
-    /// User follows does, and only while their Content isn't in the Library, where the button
-    /// offers Play instead.
-    const fn shows_download_progress(&self) -> bool {
-        self.followed_request.is_some() && !self.is_in_library
-    }
 }
 
 impl Availability {
     /// Returns what the Content's Play or Request button offers the User at `now`, where
-    /// `furthest_download` is how far the download of the Content Request they follow got.
+    /// `furthest_download` is how far the download of its Content Request got, and
+    /// `downloadable_content_types` the types that a Source can download.
     fn decide(
         now: Timestamp,
         content: AvailabilityRow,
         furthest_download: Option<DownloadState>,
+        downloadable_content_types: &HashSet<ContentType>,
     ) -> Self {
-        // The Content Request the User follows shows its status, which its download moves on
-        if content.shows_download_progress()
-            && let Some(followed_request) = content.followed_request
-        {
-            let status = ContentRequestStatus::at(
-                now,
-                followed_request,
-                content.release_date,
-                furthest_download,
-            );
-            return Self::Requested { status };
-        }
-
-        if content.is_in_library {
-            Self::InLibrary
-        } else {
-            Self::Requestable
+        match content {
+            AvailabilityRow::InLibrary => Self::InLibrary,
+            AvailabilityRow::Followed {
+                request,
+                release_date,
+            } => Self::Requested {
+                status: ContentRequestStatus::at(now, request, release_date, furthest_download),
+            },
+            AvailabilityRow::LeftToRequest { content_type } => {
+                if downloadable_content_types.contains(&content_type) {
+                    Self::Requestable
+                } else {
+                    Self::NotRequestable
+                }
+            }
         }
     }
 }
