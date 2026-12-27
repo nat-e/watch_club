@@ -75,6 +75,7 @@ test('Home shows the User what they watch on a TV, as they start and stop', asyn
 test('Home shows what is new in the Library, and opens it', async ({
   signedIn: _,
   platform,
+  revealPosterAction,
   screen,
   screenTitle,
 }) => {
@@ -89,16 +90,9 @@ test('Home shows what is new in the Library, and opens it', async ({
   // Scrolling while Home loads would go past the row as it shows
   await rowHeading.waitFor();
   await screen.scrollUntilVisible(newestMovie);
+  await revealPosterAction(newestMovie, screen.getByRole('button', 'Play White Zombie'));
   // In its corner, as Play is in its middle
-  const corner = {position: {x: 16, y: 16}};
-  if (platform !== 'web') {
-    // On a touch screen, the first tap shows Play, and the next one opens the Movie
-    const play = screen.getByRole('button', 'Play White Zombie');
-    await expect(play).not.toBeVisible();
-    await newestMovie.tap(corner);
-    await expect(play).toBeVisible();
-  }
-  await newestMovie.tap(corner);
+  await newestMovie.tap({position: {x: 16, y: 16}});
 
   await expect(screenTitle('White Zombie')).toBeVisible();
 });

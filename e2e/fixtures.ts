@@ -56,6 +56,11 @@ interface AppFixtures {
    * title on mobile.
    */
   screenTitle: (title: string) => Locator;
+  /**
+   * Makes a poster show its action, such as its Play button: with a first tap on mobile, which doesn't
+   * open the Content. The web app shows it under the pointer, with nothing to do first.
+   */
+  revealPosterAction: (poster: Locator, action: Locator) => Promise<void>;
   /** Returns a Version in the pop-up that Play opens, by its Definition, such as `720p`. */
   version: (definition: string, options?: {checked: boolean}) => Locator;
   /**
@@ -181,6 +186,18 @@ export const test = base.extend<AppFixtures, object, typeof config>({
         case 'android':
           return screen.getByText(title).first();
       }
+    });
+  },
+
+  revealPosterAction: async ({platform}, use) => {
+    await use(async (poster, action) => {
+      if (platform === 'web') {
+        return;
+      }
+      await poster.waitFor();
+      await expect(action).not.toBeVisible();
+      await poster.tap();
+      await expect(action).toBeVisible();
     });
   },
 
