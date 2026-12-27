@@ -7,12 +7,13 @@ afterEach(async () => {
   await setAdminLocale('en-US');
 });
 
-for (const {language, home} of [
-  {language: 'French', home: 'Accueil'},
-  {language: 'Polish', home: 'Strona główna'},
+for (const {language, home, you, settings} of [
+  {language: 'French', home: 'Accueil', you: 'Moi', settings: 'Paramètres'},
+  {language: 'Polish', home: 'Strona główna', you: 'Ty', settings: 'Ustawienia'},
 ]) {
   test(`choosing ${language} shows the app in ${language}`, async ({
     signedIn: _,
+    app,
     button,
     openAccountItem,
     openSection,
@@ -26,11 +27,17 @@ for (const {language, home} of [
       await screen.getByRole('combobox', 'Language').tap();
       await screen.getByRole('option', language).tap();
       await button('Save').first().tap();
+      await openSection(home);
     } else {
       await button(/^Language\b/).tap();
       await button(language).tap();
+      // The screens it goes back through were already open, in the last language
+      for (const title of [settings, you]) {
+        await app.back();
+        await expect(screenTitle(title)).toBeVisible();
+      }
+      await app.back();
     }
-    await openSection(home);
 
     await expect(screenTitle(home)).toBeVisible();
   });
