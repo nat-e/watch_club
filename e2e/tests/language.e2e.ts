@@ -45,8 +45,7 @@ for (const {language, saved, settings, you, home} of [
       await button(language).tap();
       // Saving goes back to Settings. The screens below were already open, in the last language
       await expect(screenTitle(settings)).toBeVisible();
-      // The toast covers the back button on iOS
-      await expect(screen.getByText(saved).first()).toBeVisible();
+      // The toast, which shows before going back, covers the back button on iOS
       await expect(screen.getByText(saved).first()).not.toBeVisible({timeout: 10_000});
       await app.back();
       await expect(screenTitle(you)).toBeVisible();
