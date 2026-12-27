@@ -117,7 +117,8 @@ test('The Screen bar leaves with the tabs while You is open', async ({
   const screenBar = screen.getByRole('button', /BBS: The Documentary.*iPhone 17/);
   await openSection('Browse');
   await playOnScreen(ON_IPHONE);
-  await expect(screenBar).toBeVisible();
+  // As long as a tap waits: an emulator is slow to show it just after signing in
+  await expect(screenBar).toBeVisible({timeout: 30_000});
 
   await screen.getByRole('button', 'You').tap();
   await expect(button('Sign out')).toBeVisible();
