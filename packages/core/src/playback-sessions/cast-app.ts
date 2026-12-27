@@ -21,6 +21,6 @@ export const CAST_NAMESPACE = 'urn:x-cast:club.watch';
 export interface CastMessage {
   /** The Instance's address, such as `https://watch.example.com` */
   origin: string;
-  /** The Screen token of the TV, which connects it to the server */
+  /** The TV token, which connects to the server */
   token: string;
 }
