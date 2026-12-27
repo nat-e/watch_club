@@ -42,7 +42,7 @@ The Remote then works from any browser and any device. To try it in the mobile a
 Casting from the mobile app itself needs a real Chromecast, as Google's SDKs for phones have no emulator. The Cast button shows in development, and opens Google's list of TVs, but a TV can't load WatchClub from a development server. To try it all:
 
 1. Run WatchClub [on HTTPS, where the TV can reach it](playback/casting.md#host-it-for-tvs), with the server's code of your branch
-2. Until the Cast app is published, register the Chromecast's serial number in the [Google Cast console](https://cast.google.com/publish)
+2. Register the Chromecast's serial number in the [Google Cast console](https://cast.google.com/publish): development builds use the test Cast app, which only opens on registered TVs
 3. Run the app on a phone on the same Wi-Fi, and sign in at that address: the development app also takes one, until it restarts
 
 ### Mobile app

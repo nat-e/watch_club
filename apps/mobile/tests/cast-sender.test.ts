@@ -52,6 +52,17 @@ describe('isAvailable', () => {
 });
 
 describe('connect', () => {
+  it('opens the published Cast app in production, and the test one in development', async () => {
+    googleCast.connect.mockResolvedValue('Living Room');
+
+    await NATIVE_CAST_SENDER.connect();
+    expect(googleCast.connect).toHaveBeenLastCalledWith('C95418C7');
+
+    vi.stubGlobal('__DEV__', true);
+    await NATIVE_CAST_SENDER.connect();
+    expect(googleCast.connect).toHaveBeenLastCalledWith('8DEDC147');
+  });
+
   it('sends the TV the address of the Instance with the token', async () => {
     googleCast.connect.mockResolvedValue('Living Room');
 
@@ -59,7 +70,6 @@ describe('connect', () => {
     await tv?.sendToken('tv-token');
 
     expect(tv?.tvName).toBe('Living Room');
-    expect(googleCast.connect).toHaveBeenCalledWith('8DEDC147');
     expect(googleCast.sendMessage).toHaveBeenCalledWith(
       'urn:x-cast:club.watch',
       '{"origin":"https://watchclub.example.com","token":"tv-token"}',
