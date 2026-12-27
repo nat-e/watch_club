@@ -1354,8 +1354,20 @@ pub async fn get_video(
     db: &Pool,
     media_file_id: MediaFileId,
 ) -> anyhow::Result<Option<SavedVideo>> {
-    let mut transaction = db::begin_snapshot(db).await?;
+    let mut snapshot = db::begin_snapshot(db).await?;
+    let video = get_video_in(&mut snapshot, media_file_id).await?;
+    snapshot
+        .commit()
+        .await
+        .context("failed to end the snapshot of the Media File's video")?;
+    Ok(video)
+}
 
+/// Does what `get_video` does, in the caller's snapshot.
+pub async fn get_video_in(
+    snapshot: &mut Transaction,
+    media_file_id: MediaFileId,
+) -> anyhow::Result<Option<SavedVideo>> {
     let file = sqlx::query!(
         r#"
         SELECT f.source_id, f.path, f.size, f.modified_at,
@@ -1380,29 +1392,24 @@ pub async fn get_video(
         media_file_id as MediaFileId,
     )
     .with_operation("SELECT", "media_files")
-    .fetch_optional(&mut transaction)
+    .fetch_optional(&mut *snapshot)
     .await
     .context("failed to read the Media File's video")?;
 
     let Some(file) = file else {
         return Ok(None);
     };
-    let Some(source) = sources::get_in(&mut transaction, file.source_id).await? else {
+    let Some(source) = sources::get_in(&mut *snapshot, file.source_id).await? else {
         return Ok(None);
     };
-    let video_tracks = read_video_tracks(&mut transaction, media_file_id).await?;
+    let video_tracks = read_video_tracks(&mut *snapshot, media_file_id).await?;
     let Some(video_track) = tracks::default_video_track(&video_tracks).cloned() else {
         return Ok(None);
     };
-    let audio_tracks = read_audio_tracks(&mut transaction, media_file_id).await?;
+    let audio_tracks = read_audio_tracks(&mut *snapshot, media_file_id).await?;
     let folder = Path::new(source.folder());
     let video_path = folder.join(file.path);
-    let text_tracks =
-        read_text_tracks(&mut transaction, media_file_id, folder, &video_path).await?;
-    transaction
-        .commit()
-        .await
-        .context("failed to end the snapshot of the Media File's video")?;
+    let text_tracks = read_text_tracks(snapshot, media_file_id, folder, &video_path).await?;
 
     let keyframes = file
         .keyframe_times

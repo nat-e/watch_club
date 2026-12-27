@@ -191,16 +191,18 @@ pub async fn get_playback(
         StartFrom::Beginning => None,
     };
     let markers = markers::read_markers(&mut snapshot, media_file_id).await?;
+    // Never Unmatched, as this snapshot has its Media
+    let video = media_files::get_video_in(&mut snapshot, media_file_id)
+        .await?
+        .ok_or(GetPlaybackError::NotInLibrary)?;
+    let starting_tracks =
+        choose_starting_tracks(&mut snapshot, &video, preferences, last_playing).await?;
     snapshot
         .commit()
         .await
         .context("failed to end the snapshot of what a Screen plays")?;
 
-    let video = media_files::get_video(db, media_file_id)
-        .await?
-        .ok_or(GetPlaybackError::NotInLibrary)?;
     let tracks = TrackChoices::new(&video, preferences);
-    let starting_tracks = choose_starting_tracks(db, &video, preferences, last_playing).await?;
     let qualities = if is_for_chromecast {
         qualities_for_chromecast(&video)
     } else {

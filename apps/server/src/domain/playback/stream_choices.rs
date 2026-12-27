@@ -8,7 +8,7 @@ use super::{
     tracks::{self, PlayerTrack, PlayerTracks, PlayingTracks},
 };
 use crate::{
-    db::Pool,
+    db::Transaction,
     domain::{
         accounts::preferences::UserPreferences,
         library::{
@@ -110,7 +110,7 @@ pub struct LastPlaying {
 /// Returns the tracks that a Screen starts the video with: those that the last Media File played, or in
 /// their languages, when both are of the same Content, else the User's preferred ones.
 pub(super) async fn choose_starting_tracks(
-    db: &Pool,
+    snapshot: &mut Transaction,
     video: &SavedVideo,
     preferences: &UserPreferences,
     last: Option<LastPlaying>,
@@ -118,13 +118,17 @@ pub(super) async fn choose_starting_tracks(
     let Some(last) = last else {
         return Ok(tracks::preferred_tracks(video, preferences));
     };
+    if last.media_file_id == video.version.media_file_id {
+        return Ok(tracks::tracks_after(video, last.tracks, video, preferences));
+    }
     // Two Unmatched files have no Content in common
-    let last_of_content = media_files::get_video(db, last.media_file_id)
-        .await?
-        .filter(|last_video| {
-            last_video.content_id.is_some() && last_video.content_id == video.content_id
-        });
+    if video.content_id.is_none() {
+        return Ok(tracks::preferred_tracks(video, preferences));
+    }
 
+    let last_of_content = media_files::get_video_in(snapshot, last.media_file_id)
+        .await?
+        .filter(|last_video| last_video.content_id == video.content_id);
     Ok(match last_of_content {
         Some(last_video) => tracks::tracks_after(&last_video, last.tracks, video, preferences),
         None => tracks::preferred_tracks(video, preferences),
