@@ -82,12 +82,6 @@ test("renaming a Playlist can't be saved until its name changes", async ({
   await nameField.fill(oldName);
   await expect(save).toBeDisabled();
 
-  // TODO: Save on iOS too once WC-212 is fixed: renaming a Playlist sometimes crashes the app there
-  if (platform === 'ios') {
-    await button('Cancel').tap();
-    await expect(screenTitle(oldName)).toBeVisible();
-    return;
-  }
   await nameField.fill(newName);
   await save.tap();
   await expect(screenTitle(newName)).toBeVisible();
