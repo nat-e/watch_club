@@ -138,7 +138,7 @@ describe('usePlayOrRequest', () => {
   });
 });
 
-/** My Requests, with one ready and one on the way, both Unseen or both seen. */
+/** Returns My Requests, with one ready and one on the way, both Unseen or both seen. */
 function myRequests({isUnseen}: {isUnseen: boolean}): MyRequests {
   // biome-ignore-start lint/style/useNamingConvention: the API uses snake_case field names
   return {

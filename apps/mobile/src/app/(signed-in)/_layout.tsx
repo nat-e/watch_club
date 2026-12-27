@@ -32,7 +32,7 @@ export default function SignedInLayout() {
         // Set here, as iOS would read the title of the screen below when this screen's own header
         // changes, which, as the User changes their language, can come before the screen below gets
         // its new title
-        headerBackTitle: backTitle(routeNameBelow(navigation.getState(), route.key)),
+        headerBackTitle: backTitle(routeNameBelow(navigation.getState(), route)),
       })}
     >
       <Stack.Screen name="(tabs)" options={{headerShown: false}} />

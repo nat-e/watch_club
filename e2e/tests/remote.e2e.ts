@@ -107,6 +107,7 @@ test('The TV bar leaves with the tabs while You is open', async ({
 }) => {
   if (platform === 'web') {
     test.skip('The web app has no tabs');
+    return;
   }
   const tvBar = screen.getByRole('button', /BBS: The Documentary.*Living Room/);
   await openSection('Browse');

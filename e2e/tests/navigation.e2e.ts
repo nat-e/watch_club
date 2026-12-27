@@ -4,7 +4,7 @@ import {test} from '../fixtures.ts';
 /** The sections of the mobile app, in the order of its tab bar */
 const SECTIONS = ['Home', 'Browse', 'Playlists', 'Inbox', 'Requests'];
 
-/** The User's avatar, in the top bar of the mobile app. */
+/** Returns the User's avatar, in the top bar of the mobile app. */
 function avatar(screen: Screen) {
   return screen.getByRole('button', 'You');
 }
@@ -20,6 +20,7 @@ test("the User's avatar opens You over the tabs, from the main screen of each", 
 }) => {
   if (platform === 'web') {
     test.skip("The web app's sidebar has the User's menu");
+    return;
   }
   const tabs = screen.getByRole('tab');
   await expect(tabs).toHaveCount(SECTIONS.length);
@@ -46,6 +47,7 @@ test("the User's avatar isn't on the screens that open inside a tab", async ({
 }) => {
   if (platform === 'web') {
     test.skip("The web app's sidebar has the User's menu");
+    return;
   }
   await openContent({title: 'Big Buck Bunny', contentType: 'Movie', year: 2008});
 

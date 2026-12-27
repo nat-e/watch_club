@@ -119,7 +119,7 @@ function Screens() {
             options={({navigation, route}) => ({
               ...SHEET_OPTIONS,
               orientation:
-                routeNameBelow(navigation.getState(), route.key) === 'watch/[mediaFileId]'
+                routeNameBelow(navigation.getState(), route) === 'watch/[mediaFileId]'
                   ? turningOrientation
                   : orientation,
             })}
