@@ -166,4 +166,37 @@ describe('keepForcedSubtitles', () => {
     player.pickAudio('fr');
     expect(shownAfter(() => undefined)).toBeUndefined();
   });
+
+  it('shows those of an audio picked before the video loads, once it has', () => {
+    video.readyState = 0;
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: it has all that the function uses
+    const stop = keepForcedSubtitles(video as unknown as HlsJsAdapter, AUDIO_TRACKS);
+    player.pickSubtitles(null);
+    player.pickAudio('fr');
+
+    video.readyState = HAVE_METADATA;
+    video.events.dispatchEvent(new Event('loadedmetadata'));
+
+    expect(video.textTracks.find(track => track.mode === 'showing')?.label).toBe('French (forced)');
+    stop();
+  });
+
+  it('leaves the captions inside the video, which have no playlist', () => {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: it has all that the function uses
+    const stop = keepForcedSubtitles(video as unknown as HlsJsAdapter, AUDIO_TRACKS);
+    player.pickAudio('fr');
+    player.pickSubtitles(null);
+    const [captions] = video.textTracks;
+    // As in hls.js, which doesn't list them
+    video.engine.subtitleTracks.shift();
+
+    const shown = shownAfter(() => {
+      for (const track of video.textTracks) {
+        track.mode = track === captions ? 'showing' : 'disabled';
+      }
+    });
+
+    expect(shown).toBe('Closed captions');
+    stop();
+  });
 });

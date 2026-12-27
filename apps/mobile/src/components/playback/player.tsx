@@ -218,7 +218,15 @@ function Stream({
   // so the Player picks them itself
   const pickDefaultSubtitles = useEffectEvent((subtitleTracks: SubtitleTrack[]) => {
     pickedSubtitlesForReload.current = reloadCount;
-    const defaultTrack = subtitleTracks.find(track => track.isDefault) ?? null;
+    const defaultTrack =
+      subtitleTracks.find(track => track.isDefault) ??
+      // After a reload, Android's player stays on the audio that the User picked, which can have some
+      subtitlesToSwitchTo(stream.audioTracks, subtitleTracks, {
+        audioTrack: player.audioTrack,
+        availableAudioTracks: player.availableAudioTracks,
+        subtitleTrack: null,
+      }) ??
+      null;
     pickedSubtitles.current = defaultTrack;
     player.subtitleTrack = defaultTrack;
   });
