@@ -205,6 +205,18 @@ describe('createExpoPlayer', () => {
     expect(snapshot()?.is_paused).toBe(true);
   });
 
+  it('says that it paused while it is stalled, when the video says nothing', () => {
+    load();
+    video.setStatus('loading');
+    const onChange = vi.fn<() => void>();
+    player.onChange(onChange);
+
+    player.pause();
+
+    expect(onChange).toHaveBeenCalledOnce();
+    expect(snapshot()?.is_paused).toBe(true);
+  });
+
   it('stays paused when it is asked to before it loads, or starts so', () => {
     player.pause();
     load();

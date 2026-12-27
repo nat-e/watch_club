@@ -260,10 +260,13 @@ export function createExpoPlayer(
       if (isReady) {
         video.play();
       }
+      // The video says nothing while it's stalled
+      handleChange();
     },
     pause: () => {
       staysPaused = true;
       video.pause();
+      handleChange();
     },
     seek: seconds => {
       // Forward stops at the end, where the video still has nothing left to play
