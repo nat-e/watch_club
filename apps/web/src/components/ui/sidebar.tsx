@@ -181,14 +181,17 @@ function SidebarFooter({ children }: { children: React.ReactNode }) {
 /** A list of `SidebarMenuButton`s, each in its `<li>`. */
 function SidebarMenu({ children }: { children: React.ReactNode }) {
   return (
-    <ul data-slot="sidebar-menu" className="flex flex-col gap-px p-2">
+    <ul
+      data-slot="sidebar-menu"
+      className="flex flex-col gap-px p-2 group-data-[mode=strip]/sidebar:items-center group-data-[mode=strip]/sidebar:px-0"
+    >
       {children}
     </ul>
   )
 }
 
 const sidebarMenuButtonVariants = cva(
-  "relative flex w-full items-center gap-2 rounded-md px-2 text-left text-sm ring-sidebar-ring outline-hidden group-data-[mode=strip]/sidebar:justify-center group-data-[mode=strip]/sidebar:px-0 hover:bg-sidebar-accent focus-visible:ring-2 active:bg-sidebar-accent data-active:bg-selected data-active:hover:bg-selected [&_svg]:size-4 [&_svg]:shrink-0",
+  "relative flex w-full items-center gap-2 rounded-md px-2 text-left text-sm ring-sidebar-ring outline-hidden group-data-[mode=strip]/sidebar:w-control-sm group-data-[mode=strip]/sidebar:justify-center group-data-[mode=strip]/sidebar:px-0 group-data-[mode=strip]/sidebar:pointer-coarse:w-touch-target hover:bg-sidebar-accent focus-visible:ring-2 active:bg-sidebar-accent data-active:bg-selected data-active:hover:bg-selected [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       size: {
