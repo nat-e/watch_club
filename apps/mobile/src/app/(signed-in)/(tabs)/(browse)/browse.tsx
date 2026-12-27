@@ -6,6 +6,7 @@ import {router, Stack} from 'expo-router';
 import type {ComponentProps} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Platform} from 'react-native';
+import {TabToolbar} from '@/components/layouts/tab-toolbar';
 import {useBrowseQuery} from '@/components/library/browse-query';
 import {LibraryPosters} from '@/components/library/library-posters';
 
@@ -22,7 +23,7 @@ export default function Browse() {
 
   return (
     <>
-      <Stack.Toolbar placement="right">
+      <TabToolbar>
         <Stack.Toolbar.Button
           icon={filtersIcon(isFiltered)}
           accessibilityLabel={
@@ -42,7 +43,7 @@ export default function Browse() {
             router.push('/search');
           }}
         />
-      </Stack.Toolbar>
+      </TabToolbar>
       <LibraryPosters library={library} query={query} onQueryChange={setQuery} />
     </>
   );

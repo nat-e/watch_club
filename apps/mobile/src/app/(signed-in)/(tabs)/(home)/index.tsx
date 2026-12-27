@@ -10,6 +10,7 @@ import {useTranslation} from 'react-i18next';
 import {ActivityIndicator, ScrollView, View} from 'react-native';
 import {ActivityFeedSection} from '@/components/activity-feed/activity-feed';
 import {ForYouSection} from '@/components/home/for-you';
+import {TabToolbar} from '@/components/layouts/tab-toolbar';
 import {NewInLibrarySection} from '@/components/library/new-in-library';
 import {Message} from '@/components/message';
 import {WatchingNowSection} from '@/components/playback-sessions/watching-now';
@@ -25,19 +26,22 @@ export default function Home() {
   const watchingNow = useWatchingNow();
   const feed = useActivityFeed();
   return (
-    <ScrollView
-      onScroll={hideRevealedPoster}
-      // Under the translucent header of iOS
-      contentInsetAdjustmentBehavior="automatic"
-      // The spotlight goes up to the header
-      contentContainerClassName={`gap-6 pb-8 ${hasSpotlight ? '' : 'pt-4'}`}
-    >
-      <ContinueWatchingContent continueWatching={continueWatching} />
-      <ForYouSection />
-      <NewInLibrarySection />
-      <WatchingNowSection rows={watchingNow} />
-      <ActivityFeedSection feed={feed} />
-    </ScrollView>
+    <>
+      <TabToolbar />
+      <ScrollView
+        onScroll={hideRevealedPoster}
+        // Under the translucent header of iOS
+        contentInsetAdjustmentBehavior="automatic"
+        // The spotlight goes up to the header
+        contentContainerClassName={`gap-6 pb-8 ${hasSpotlight ? '' : 'pt-4'}`}
+      >
+        <ContinueWatchingContent continueWatching={continueWatching} />
+        <ForYouSection />
+        <NewInLibrarySection />
+        <WatchingNowSection rows={watchingNow} />
+        <ActivityFeedSection feed={feed} />
+      </ScrollView>
+    </>
   );
 }
 
