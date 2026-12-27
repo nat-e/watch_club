@@ -26,8 +26,10 @@ type PlayOrRequestSize = 'lg' | 'default' | 'icon' | 'poster';
 interface PlayOrRequestLook {
   /** Whether it's a circle with only its icon, whose label goes to screen readers */
   isRound: boolean;
+  /** Whether it's as wide as its place */
+  isFullWidth: boolean;
   /** Whether there's room under it to say why Play is disabled, which the tooltip says elsewhere */
-  hasRoomForMessage: boolean;
+  hasRoomForReason: boolean;
   /** What the button itself takes */
   button: {size: 'lg' | 'default' | 'icon' | 'icon-lg'; className?: string};
   /** The shape behind it, which keeps a poster from showing through a disabled button */
@@ -40,28 +42,32 @@ interface PlayOrRequestLook {
 const LOOKS_BY_SIZE: Record<PlayOrRequestSize, PlayOrRequestLook> = {
   lg: {
     isRound: false,
-    hasRoomForMessage: true,
-    button: {size: 'lg', className: 'w-full'},
-    frameClassName: 'w-full rounded-control',
-    progressClassName: 'h-control-lg w-full rounded-control px-cluster text-base',
+    isFullWidth: true,
+    hasRoomForReason: true,
+    button: {size: 'lg'},
+    frameClassName: 'rounded-control',
+    progressClassName: 'h-control-lg rounded-control px-cluster text-base',
   },
   default: {
     isRound: false,
-    hasRoomForMessage: false,
+    isFullWidth: false,
+    hasRoomForReason: false,
     button: {size: 'default'},
     frameClassName: 'rounded-control',
     progressClassName: 'h-control-md rounded-control px-group text-sm',
   },
   icon: {
     isRound: true,
-    hasRoomForMessage: false,
+    isFullWidth: false,
+    hasRoomForReason: false,
     button: {size: 'icon', className: 'rounded-full!'},
     frameClassName: 'rounded-full',
     progressClassName: 'size-control-md',
   },
   poster: {
     isRound: true,
-    hasRoomForMessage: false,
+    isFullWidth: false,
+    hasRoomForReason: false,
     button: {size: 'icon-lg', className: 'rounded-full!'},
     frameClassName: 'rounded-full shadow-overlay',
     progressClassName: 'size-control-lg shadow-overlay',
@@ -70,8 +76,8 @@ const LOOKS_BY_SIZE: Record<PlayOrRequestSize, PlayOrRequestLook> = {
 
 /**
  * A Content's main action: Play once it's in the Library, or Download for a Book, Request while the
- * User can request it, or how far the Content Request they follow got, in Play's spot. Play is
- * disabled while the Episode they watch next is missing, which it says.
+ * User can request it, or how far the Content Request they follow got, in Play's spot. It says why
+ * it's disabled: the Episode they watch next is missing, or no Source can download the Content.
  */
 export function PlayOrRequestButton({
   content,
@@ -90,7 +96,8 @@ export function PlayOrRequestButton({
 
 /**
  * The button that plays, downloads or requests the Content, disabled while it can't, which it says:
- * while the app loads what the Content offers, and for an Episode that isn't in the Library.
+ * while the app loads what the Content offers, for an Episode that isn't in the Library, and for a
+ * Content that no Source can download.
  */
 export function OfferButton({
   offer,
@@ -145,24 +152,39 @@ function OfferButtonLook({
   isLoading?: boolean;
 }) {
   const look = LOOKS_BY_SIZE[size];
-  const messageId = useId();
+  const reasonId = useId();
 
-  const message = offer.kind === 'play' ? offer.missingMessage : null;
+  const {disabledReason} = offer;
+  // Only the tooltip says why the User can't request the Content
+  const showsReason = disabledReason !== null && look.hasRoomForReason && offer.kind === 'play';
+  const reason = disabledReason !== null && (
+    <span
+      id={reasonId}
+      className={showsReason ? 'text-center text-sm text-muted-foreground' : 'sr-only'}
+    >
+      {disabledReason}
+    </span>
+  );
   const button = (
     // Solid only while disabled, so a backdrop doesn't show through and an enabled button has no
     // dark ring. It has the tooltip, as a disabled button gets no pointer
     <span
-      title={message ?? undefined}
-      className={cn('flex has-disabled:bg-background', look.frameClassName)}
+      title={disabledReason ?? undefined}
+      className={cn(
+        'flex has-disabled:bg-background',
+        look.isFullWidth && 'w-full',
+        look.frameClassName,
+      )}
     >
       <Button
-        aria-describedby={message === null ? undefined : messageId}
+        aria-describedby={disabledReason === null ? undefined : reasonId}
         aria-busy={isLoading}
         disabled={onPress === null}
         onClick={() => {
           onPress?.();
         }}
-        {...look.button}
+        size={look.button.size}
+        className={cn(look.isFullWidth && 'w-full', look.button.className)}
         {...labelProps(offer, look.isRound)}
         emphasis={offer.kind !== 'request' && !look.isRound}
       >
@@ -173,22 +195,16 @@ function OfferButtonLook({
         )}
         {!look.isRound && offer.label}
       </Button>
+      {!showsReason && reason}
     </span>
   );
-  if (message === null) {
+  if (!showsReason) {
     return button;
   }
   return (
-    <span
-      className={cn('flex flex-col items-center gap-related', look.hasRoomForMessage && 'w-full')}
-    >
+    <span className={cn('flex flex-col items-center gap-related', look.isFullWidth && 'w-full')}>
       {button}
-      <span
-        id={messageId}
-        className={look.hasRoomForMessage ? 'text-center text-sm text-muted-foreground' : 'sr-only'}
-      >
-        {message}
-      </span>
+      {reason}
     </span>
   );
 }
@@ -235,6 +251,7 @@ function RequestProgress({offer, look}: {offer: RequestedOffer; look: PlayOrRequ
       aria-label={offer.labelWithTitle}
       className={cn(
         'relative flex items-center justify-center overflow-hidden border border-primary-border bg-primary-subtle font-semibold text-foreground',
+        look.isFullWidth && 'w-full',
         look.progressClassName,
       )}
     >

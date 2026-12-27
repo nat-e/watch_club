@@ -11,9 +11,15 @@ import {
   useQuery,
 } from '@tanstack/react-query';
 import * as api from '@watchclub/api';
+import type {TFunction} from 'i18next';
 import {useTranslation} from 'react-i18next';
 import {longDate} from '../contents/content';
-import {type LibraryOffer, playStateQuery, useLibraryOffer} from '../contents/play-state';
+import {
+  type LibraryOffer,
+  PLAY_STATES_QUERY_KEY,
+  playStateQuery,
+  useLibraryOffer,
+} from '../contents/play-state';
 
 /** The query of My Requests: the Content Requests the User follows. */
 export const myRequestsQuery = queryOptions(api.listMyRequestsOptions());
@@ -30,6 +36,14 @@ export const unseenCountQuery = queryOptions(api.countUnseenRequestsOptions());
  */
 export function queryKeysShowingAvailability(contentId: string): QueryKey[] {
   return [playStateQuery(contentId).queryKey, myRequestsQuery.queryKey, unseenCountQuery.queryKey];
+}
+
+/**
+ * Returns the queries to reload once what any Content offers may have changed, such as after a
+ * Source was deleted: the same ones, with every Content's play state.
+ */
+export function queryKeysShowingEveryAvailability(): QueryKey[] {
+  return [PLAY_STATES_QUERY_KEY, myRequestsQuery.queryKey, unseenCountQuery.queryKey];
 }
 
 /**
@@ -87,7 +101,10 @@ export type PlayOrRequest = LibraryOffer | RequestOffer | RequestedOffer;
 /** What a Play or Request button does when the User presses it, and what to tell them after. */
 export type OfferAction = () => Promise<RequestMessage>;
 
-/** Request the Content, or nothing to do while the app loads what it offers. */
+/**
+ * Request the Content, or nothing to do while the app loads what it offers, or when no Source can
+ * download it.
+ */
 export interface RequestOffer {
   kind: 'request';
   /** The action, "Request" */
@@ -96,9 +113,12 @@ export interface RequestOffer {
   labelWithTitle: string;
   /**
    * Requests the Content and returns what to tell the User. Null while the app loads what the
-   * Content offers, and while it's sending the request: the button then shows as disabled.
+   * Content offers, while it's sending the request, and when no Source can download the Content: the
+   * button then shows as disabled.
    */
   action: OfferAction | null;
+  /** The reason the User can't request the Content, which no Source can download, or null */
+  disabledReason: string | null;
 }
 
 /** How far the Content Request the User follows got. */
@@ -177,7 +197,25 @@ export function usePlayOrRequest(content: RequestableContent): PlayOrRequest {
           return {isSent: true, text: sentMessage};
         }
       : null,
+    disabledReason:
+      availability?.kind === 'not_requestable'
+        ? notRequestableMessage(content.content_type, t)
+        : null,
   };
+}
+
+/** Returns the message that says the Instance has no Source to download this type of Content. */
+function notRequestableMessage(contentType: api.ContentType, t: TFunction<'core'>): string {
+  switch (contentType) {
+    case 'movie':
+      return t($ => $.core.contents.notRequestable, {context: 'movie'});
+    case 'tv_show':
+      return t($ => $.core.contents.notRequestable, {context: 'tvShow'});
+    case 'sports_event':
+      return t($ => $.core.contents.notRequestable, {context: 'sportsEvent'});
+    case 'book':
+      return t($ => $.core.contents.notRequestable, {context: 'book'});
+  }
 }
 
 /** My Requests, as its screen shows them. */

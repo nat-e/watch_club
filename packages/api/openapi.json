@@ -535,7 +535,7 @@
     },
     "/api/contents/play-state": {
       "get": {
-        "summary": "Returns what each Content's Play or Request button and poster show the signed-in User, by\nContent ID: whether it's in the Library, requested or requestable, how far they got in it, and\nwhat they watch next.",
+        "summary": "Returns what each Content's Play or Request button and poster show the signed-in User, by\nContent ID: whether it's in the Library, requested, requestable or not, how far they got in it,\nand what they watch next.",
         "operationId": "get_play_state_by_content",
         "parameters": [
           {
@@ -6111,7 +6111,7 @@
     },
     "/api/me/requests/{content_id}": {
       "put": {
-        "summary": "Requests the Content for the signed-in User: Request Content, or Get Notified when somebody else\nrequested it already. Doing it again changes nothing.",
+        "summary": "Requests the Content for the signed-in User: Request Content, or Get Notified when somebody else\nrequested it already. Doing it again changes nothing. Refuses a Content that no Source can\ndownload, even once somebody else requested it.",
         "operationId": "request_content",
         "parameters": [
           {
@@ -6191,7 +6191,7 @@
             }
           },
           "422": {
-            "description": "The Content is in the Library",
+            "description": "The Content is in the Library, or no Source can download it",
             "content": {
               "application/json": {
                 "schema": {
@@ -12428,9 +12428,24 @@
                 "$ref": "#/components/schemas/ContentRequestStatus"
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "The Instance has no Source of the app that downloads its Content Type, so the User can\nneither request it nor Get Notified",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "not_requestable"
+                ]
+              }
+            }
           }
         ],
-        "description": "What a Content's Play or Request button offers a User, on its page or on its poster: Play once\nit's in the Library, Request while they can request it, or the Content Request Status of the\none they follow."
+        "description": "What a Content's Play or Request button offers a User, on its page or on its poster: Play once\nit's in the Library, Request while they can request it, or the Content Request Status of the\none they follow. It offers nothing when no Source can download the Content."
       },
       "Change": {
         "oneOf": [
@@ -12449,6 +12464,21 @@
                 "type": "string",
                 "enum": [
                   "availability"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "What any Content's Play or Request button offers may have changed, as a Source was added or\ndeleted",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "every_availability"
                 ]
               }
             }
@@ -15415,7 +15445,7 @@
               },
               {
                 "type": "object",
-                "description": "It's in the Library",
+                "description": "It's in the Library, or no Source can download it",
                 "required": [
                   "code"
                 ],
@@ -19265,7 +19295,7 @@
           },
           {
             "type": "object",
-            "description": "It's in the Library",
+            "description": "It's in the Library, or no Source can download it",
             "required": [
               "code"
             ],

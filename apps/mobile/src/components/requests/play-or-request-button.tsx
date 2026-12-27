@@ -38,8 +38,8 @@ const DOWNLOAD_ICON = Icon.select({
 /**
  * A Content's main action on its screen and in its Conversations: Play once it's in the Library, or
  * Download for a Book, Request while the User can request it, or how far the Content Request they
- * follow got. While the Episode the User watches next is missing, Play
- * is disabled, and says so.
+ * follow got. It says why it's disabled: the Episode the User watches next is missing, or no Source
+ * can download the Content.
  */
 export function PlayOrRequestButton({content}: {content: RequestableContent}) {
   const offer = usePlayOrRequest(content);
@@ -65,7 +65,7 @@ export function OfferButton({offer}: {offer: LibraryOffer | RequestOffer}) {
     return null;
   }
 
-  const message = offer.kind === 'play' ? offer.missingMessage : null;
+  const {disabledReason} = offer;
   return (
     <View className="w-full items-center gap-related">
       <OfferPress
@@ -78,8 +78,8 @@ export function OfferButton({offer}: {offer: LibraryOffer | RequestOffer}) {
           />
         )}
       />
-      {message !== null && (
-        <Text className="text-center text-sm text-muted-foreground">{message}</Text>
+      {disabledReason !== null && (
+        <Text className="text-center text-sm text-muted-foreground">{disabledReason}</Text>
       )}
     </View>
   );
@@ -100,7 +100,8 @@ function offerIcon(offer: LibraryOffer | RequestOffer) {
 /**
  * The press on the offer, which `render` draws: Play plays the Media the API names, Download saves
  * its file, and Request asks for the Content. It has no `onPress` when there's nothing to do, such as
- * for an Episode that isn't in the Library, or while the app loads what the Content offers.
+ * for an Episode that isn't in the Library, for a Content that no Source can download, or while the
+ * app loads what the Content offers.
  */
 function OfferPress({
   offer,
@@ -179,9 +180,11 @@ function CircleButton({
     return (
       <View
         pointerEvents="none"
+        // Screen readers read why it's disabled, which the circle has no room to show
+        accessible
         accessibilityRole="button"
         accessibilityLabel={offer.labelWithTitle}
-        accessibilityHint={offer.kind === 'play' ? (offer.missingMessage ?? undefined) : undefined}
+        accessibilityHint={offer.disabledReason ?? undefined}
         accessibilityState={{disabled: true}}
       >
         <ActionCircle offer={offer} hasAction={false} isLoading={false} />
