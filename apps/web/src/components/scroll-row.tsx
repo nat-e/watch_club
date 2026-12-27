@@ -1,6 +1,6 @@
 import {cn} from 'cn';
 import {ChevronLeftIcon, ChevronRightIcon} from 'lucide-react';
-import {type ReactNode, useEffect, useState} from 'react';
+import {type ReactNode, useEffect, useLayoutEffect, useState} from 'react';
 import {Button} from '@/components/ui/button';
 
 /**
@@ -30,6 +30,14 @@ export function ScrollRow({
   const [track, setTrack] = useState<HTMLElement | null>(null);
   const {isAtStart, isAtEnd} = useScrollEdges(track);
   const Track = list ? 'ul' : 'div';
+
+  // Browsers keep a row snapped to the same item when another is added before it, which would hide
+  // the new first item: a row at its start stays there
+  useLayoutEffect(() => {
+    if (track && isAtStart) {
+      track.scrollLeft = 0;
+    }
+  });
 
   const scroll = (direction: 'previous' | 'next') => {
     if (!track) {
