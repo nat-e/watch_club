@@ -118,9 +118,9 @@ describe('playingTracksByName', () => {
   });
 
   it('reads forced subtitles as Off', () => {
-    expect(playingTracksByName(stream, {audio: 'English - Original', subtitles: 'English (forced)'})).toEqual(
-      ids('audio-en', null),
-    );
+    expect(
+      playingTracksByName(stream, {audio: 'English - Original', subtitles: 'English (forced)'}),
+    ).toEqual(ids('audio-en', null));
   });
 
   it("keeps the subtitles, or Off, when the player can't name the Audio Track", () => {
