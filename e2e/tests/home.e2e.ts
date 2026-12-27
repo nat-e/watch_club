@@ -40,10 +40,9 @@ test('Home shows what another User watches, then that they finished it', async (
   await screen.scrollUntilVisible(activity);
 
   // The Activity Feed comes last on Home, after what the Instance Administrator continues
-  await screen
-    .getByRole(contentRole, /^BBS: The Documentary$/)
-    .last()
-    .tap();
+  const watchedShow = screen.getByRole(contentRole, /^BBS: The Documentary$/).last();
+  await screen.scrollUntilVisible(watchedShow);
+  await watchedShow.tap();
   await expect(screenTitle('BBS: The Documentary')).toBeVisible();
 });
 
