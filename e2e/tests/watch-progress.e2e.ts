@@ -94,6 +94,20 @@ test('Next starts an Episode over, and a reload then resumes it', async ({
   await expect.poll(nextEpisode.watchedPercent, {timeout: 60_000}).toBeGreaterThan(40);
   const percentBeforeReload = await nextEpisode.watchedPercent();
   await browser.reload();
+  // The browser can refuse to play with sound on a page that the User hasn't touched yet, and leaves
+  // the video paused. It decides once the video has loaded
+  const readPlayState = () =>
+    browser.evaluate(() => {
+      const video = document.querySelector('video');
+      if (video === null || video.readyState < HTMLMediaElement.HAVE_ENOUGH_DATA) {
+        return 'loading';
+      }
+      return video.paused ? 'paused' : 'playing';
+    });
+  await expect.poll(readPlayState, {timeout: 30_000}).not.toBe('loading');
+  if ((await readPlayState()) === 'paused') {
+    await screen.getByRole('button', 'Play').tap();
+  }
   // It would save about 4% if it started over
   await expect
     .poll(nextEpisode.watchedPercent, {timeout: 60_000})
