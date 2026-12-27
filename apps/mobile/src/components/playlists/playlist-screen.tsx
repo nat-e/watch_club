@@ -24,7 +24,10 @@ import {router, Stack} from 'expo-router';
 import {SymbolView} from 'expo-symbols';
 import type {ReactNode} from 'react';
 import {Trans, useTranslation} from 'react-i18next';
-import {ActivityIndicator, Alert, FlatList, Platform, Pressable, Text, View} from 'react-native';
+import {ActivityIndicator, Alert, Platform, Pressable, Text, View} from 'react-native';
+// Not React Native's list: on Android, swipeable rows stop its scrolling when the finger drifts
+// sideways, see https://github.com/software-mansion/react-native-gesture-handler/issues/4670
+import {FlatList} from 'react-native-gesture-handler';
 import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import {toast} from 'sonner-native';
 import {useCSSVariable} from 'uniwind';
