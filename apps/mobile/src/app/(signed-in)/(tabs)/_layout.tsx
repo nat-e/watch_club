@@ -16,15 +16,14 @@ const HAS_TAB_BAR_ACCESSORY =
   Platform.OS === 'ios' && !Platform.isTV && Number(Platform.Version.split('.')[0]) >= 26;
 
 /**
- * The screens of signed-in Users: the app's sections, as the platform's own tabs with its own
- * symbols, SF Symbols on iOS and Material Symbols on Android. Each section stacks its screens under
- * a header with their name. Playlists counts the Shared Unseen Playlists, Inbox the Conversations
- * with unread Messages, and You holds the pages that have no tab, such as My Requests, whose Unseen
- * Content Requests it counts. The TV bar shows over the tabs while the Remote has a Screen to control. A screen can
- * hide the tab bar, and the TV bar with it, with `useHiddenTabBar`.
+ * The app's sections, as the platform's own tabs with its own symbols, SF Symbols on iOS and Material
+ * Symbols on Android. Each section stacks its screens under a header with their name. Playlists
+ * counts the Shared Unseen Playlists, Inbox the Conversations with unread Messages, and Requests the
+ * Unseen Content Requests. The TV bar shows over the tabs while the Remote has a Screen to control. A
+ * screen can hide the tab bar, and the TV bar with it, with `useHiddenTabBar`.
  */
-export default function SignedInLayout() {
-  const {t} = useTranslation(['mobile', 'core']);
+export default function TabsLayout() {
+  const {t} = useTranslation('core');
   const [card, foreground, mutedForeground, selected] = useCSSVariable([
     '--color-card',
     '--color-foreground',
@@ -47,7 +46,7 @@ export default function SignedInLayout() {
     browse: t($ => $.core.browse.title),
     playlists: t($ => $.core.playlists.title),
     inbox: t($ => $.core.inbox.title),
-    you: t($ => $.mobile.you.title),
+    requests: t($ => $.core.myRequests.navigationLabel),
   };
 
   return (
@@ -98,12 +97,15 @@ export default function SignedInLayout() {
             <NativeTabs.Trigger.Badge>{String(unreadCount)}</NativeTabs.Trigger.Badge>
           )}
         </NativeTabs.Trigger>
-        <NativeTabs.Trigger name="(you)" accessibilityLabel={iosAccessibilityLabel(labels.you)}>
+        <NativeTabs.Trigger
+          name="(requests)"
+          accessibilityLabel={iosAccessibilityLabel(labels.requests)}
+        >
           <NativeTabs.Trigger.Icon
-            sf={{default: 'person.crop.circle', selected: 'person.crop.circle.fill'}}
-            md="account_circle"
+            sf={{default: 'arrow.down.circle', selected: 'arrow.down.circle.fill'}}
+            md="downloading"
           />
-          <NativeTabs.Trigger.Label>{labels.you}</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Label>{labels.requests}</NativeTabs.Trigger.Label>
           {unseenCount > 0 && (
             <NativeTabs.Trigger.Badge>{String(unseenCount)}</NativeTabs.Trigger.Badge>
           )}
