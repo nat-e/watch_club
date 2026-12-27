@@ -54,10 +54,14 @@ function reloadQueriesShowingChange(queryClient: QueryClient, changeJson: string
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: the API sends the changes its OpenAPI document describes
   const change = JSON.parse(changeJson) as Change;
   for (const queryKey of queryKeysShowingChange(change)) {
-    void queryClient.invalidateQueries({queryKey});
+    // First, as reloading a query that failed starts a new first answer, which has the change
     reloadAfterFirstAnswer(queryClient, queryKey);
+    void queryClient.invalidateQueries({queryKey});
   }
 }
+
+/** The first answers on their way that a query reloads after: once, however many changes come meanwhile */
+const OUTDATED_FIRST_ANSWERS = new WeakSet<Promise<unknown>>();
 
 /**
  * Reloads the queries whose first answer is on its way, once they have it: it can be older than the
@@ -69,9 +73,15 @@ function reloadAfterFirstAnswer(queryClient: QueryClient, queryKey: QueryKey): v
     fetchStatus: 'fetching',
     predicate: query => query.state.data === undefined,
   });
-  for (const query of loadingQueries) {
-    query.promise?.then(
-      () => queryClient.invalidateQueries({queryKey: query.queryKey, exact: true}),
+  for (const {promise: firstAnswer, queryKey: loadingKey} of loadingQueries) {
+    if (firstAnswer === undefined || OUTDATED_FIRST_ANSWERS.has(firstAnswer)) {
+      continue;
+    }
+    OUTDATED_FIRST_ANSWERS.add(firstAnswer);
+    firstAnswer.then(
+      () => {
+        void queryClient.invalidateQueries({queryKey: loadingKey, exact: true});
+      },
       // It shows its error, and asks again as the User does
       () => undefined,
     );

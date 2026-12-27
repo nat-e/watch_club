@@ -134,7 +134,7 @@ model {
   }
   watchclub.mobile -> watchclub.server.api 'makes API calls to' {
     technology 'JSON over HTTP, client generated from OpenAPI'
-    description 'Bearer token'
+    description 'Bearer token, or a Screen token for what its Player asks as a Screen'
   }
   watchclub.web -> watchclub.server.api 'listens to the changes stream of' {
     technology 'Server-sent events'

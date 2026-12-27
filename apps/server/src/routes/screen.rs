@@ -192,24 +192,35 @@ fn read_reports<E>(
     frames: impl Stream<Item = Result<Message, E>> + Unpin,
 ) -> impl Stream<Item = ScreenReport> {
     stream::unfold(frames, async |mut frames| {
-        let gone_at = Instant::now() + SILENCE_TIMEOUT;
-        loop {
-            let frame = time::timeout_at(gone_at, frames.next()).await.ok()??.ok()?;
-            let Message::Text(text) = frame else {
-                continue;
-            };
-
-            match serde_json::from_str(&text) {
-                Ok(report) => return Some((report, frames)),
-                Err(error) => tracing::event!(
-                    name: "playback_sessions.screen.report_unreadable",
-                    Level::WARN,
-                    exception.message = %error,
-                    "a Screen sent something other than a report",
-                ),
-            }
-        }
+        // Around the whole wait: Tokio only checks the time of a new timeout once its frame isn't ready,
+        // which a flood of frames could put off forever
+        let report = time::timeout(SILENCE_TIMEOUT, next_report(&mut frames))
+            .await
+            .ok()??;
+        Some((report, frames))
     })
+}
+
+/// Returns the next frame that is a report, or None once the Screen left.
+async fn next_report<E>(
+    frames: &mut (impl Stream<Item = Result<Message, E>> + Unpin),
+) -> Option<ScreenReport> {
+    while let Some(Ok(frame)) = frames.next().await {
+        let Message::Text(text) = frame else {
+            continue;
+        };
+
+        match serde_json::from_str(&text) {
+            Ok(report) => return Some(report),
+            Err(error) => tracing::event!(
+                name: "playback_sessions.screen.report_unreadable",
+                Level::WARN,
+                exception.message = %error,
+                "a Screen sent something other than a report",
+            ),
+        }
+    }
+    None
 }
 
 /// Sends the message to the Screen, unless it left.

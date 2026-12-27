@@ -237,14 +237,19 @@ impl Screens {
         }
     }
 
-    /// Returns whether the Screen has the User's Playback Session, which it gets when no Screen has it,
-    /// as after a restart. A Screen that the User stopped no longer has it.
+    /// Returns whether the Screen, which moves to another Media File, has the User's Playback Session. It
+    /// gets it when no Screen has it, as after a restart. A Screen that the User stopped no longer has it.
     pub(super) fn claim(&self, user_id: UserId, screen: &Screen) -> bool {
         self.update(user_id, |session| {
-            let active = session
+            let has_session = session
                 .active
-                .get_or_insert_with(|| ActiveScreen::new(screen.clone()));
-            active.has_session(screen.id)
+                .get_or_insert_with(|| ActiveScreen::new(screen.clone()))
+                .has_session(screen.id);
+            if has_session {
+                // A TV that comes later would bring the last video back
+                session.cast = None;
+            }
+            has_session
         })
     }
 
@@ -696,6 +701,32 @@ mod tests {
         Screens::new(Changes::new(CancellationToken::new()))
     }
 
+    fn playing_first() -> PlayerSnapshot {
+        PlayerSnapshot {
+            media_file_id: FIRST,
+            position: Duration::ZERO,
+            is_paused: false,
+            tracks: PlayingTracks::default(),
+            quality: None,
+        }
+    }
+
+    #[test]
+    fn forgets_the_tv_that_the_player_waited_for_once_it_moves_on() {
+        let screens = screens();
+        let tv = Screen {
+            id: ScreenId(Uuid::from_u128(3)),
+            kind: ScreenKind::Tv,
+            name: "Living Room".to_owned(),
+        };
+        screens.play_on(ada(), laptop());
+        assert!(screens.wait_for_cast(ada(), laptop().id, tv.id, playing_first()));
+
+        assert!(screens.claim(ada(), &laptop()));
+
+        assert!(screens.connect(ada(), &tv, ConnectionId::next()).is_none());
+    }
+
     // While `play` reads the database, the Screen that asks can take the session itself
     #[test]
     fn never_tells_a_screen_to_open_what_it_asks_to_play() {
@@ -704,13 +735,7 @@ mod tests {
         let connection_id = ConnectionId::next();
         let (_, mut heard) = screens.connect(ada(), &laptop(), connection_id).unwrap();
         let shown = ShownPlayback {
-            snapshot: PlayerSnapshot {
-                media_file_id: FIRST,
-                position: Duration::ZERO,
-                is_paused: false,
-                tracks: PlayingTracks::default(),
-                quality: None,
-            },
+            snapshot: playing_first(),
             audio_tracks: Vec::new(),
             text_tracks: Vec::new(),
             qualities: Vec::new(),

@@ -267,18 +267,30 @@ describe('listenToChanges', () => {
     const answers: Array<(users: UserWatchingNow[]) => void> = [];
     const observer = new QueryObserver(queryClient, {
       ...watchingNowQuery,
-      queryFn: () => new Promise<UserWatchingNow[]>(resolve => answers.push(resolve)),
+      queryFn: () =>
+        new Promise<UserWatchingNow[]>(resolve => {
+          answers.push(resolve);
+        }),
     });
     stops.push(observer.subscribe(() => undefined));
 
+    // Several changes only take one reload
     stream.send('data: {"kind":"watching_now"}\n\n');
-    // The stream reads it some time later
-    await new Promise(resolve => setTimeout(resolve, 20));
+    stream.send('data: {"kind":"watching_now"}\n\n');
+    // The stream reads them some time later
+    await new Promise(resolve => {
+      setTimeout(resolve, 20);
+    });
     answers[0]?.([]);
 
     await vi.waitFor(() => {
       expect(answers).toHaveLength(2);
     });
+    answers[1]?.([]);
+    await new Promise(resolve => {
+      setTimeout(resolve, 20);
+    });
+    expect(answers).toHaveLength(2);
   });
 
   it('reloads every query each time the stream opens, as the app may have missed changes', async () => {
