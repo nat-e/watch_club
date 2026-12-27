@@ -58,7 +58,7 @@ export default {
     failed:
       'Nie udało się odtworzyć na telewizorze. Spróbuj ponownie, a jeśli problem się powtórzy, daj znać administratorowi.',
     failedForAdministrator:
-      'Nie udało się odtworzyć na telewizorze. Możliwe, że telewizor nie może połączyć się z aplikacją WatchClub: potrzebuje adresu HTTPS z zaufanym certyfikatem.',
+      'Nie udało się odtworzyć na telewizorze. Spróbuj ponownie, a jeśli problem się powtórzy, sprawdź, czy telewizor może otworzyć adres WatchClub.',
   },
   contents: {
     authors: 'Autorzy',
