@@ -21,7 +21,7 @@ test('searching finds a Movie, in the Library or not, and opens its page', async
     }
   };
   if (platform !== 'web') {
-    await screen.getByRole('button', 'Search').tap();
+    await screen.getByLabel('Search').tap();
   }
   const resultRole = platform === 'web' ? 'link' : 'button';
 

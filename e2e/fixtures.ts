@@ -50,7 +50,9 @@ interface AppFixtures {
   openApp: () => Promise<void>;
   /**
    * Returns the button that shows the label as its text, on every target. A button named only for
-   * accessibility, such as an icon, is `screen.getByRole('button', name)` instead.
+   * accessibility, such as an icon, is `screen.getByRole('button', name)` instead, or
+   * `screen.getByLabel(name)` for one of the mobile app's top bar, as Android names its icon rather
+   * than the button.
    */
   button: (label: string | RegExp) => Locator;
   /**
@@ -67,7 +69,7 @@ interface AppFixtures {
   openContent: (content: SearchedContent) => Promise<void>;
   /**
    * Opens an item of the signed-in User's own menu, such as Settings: on web, the menu of their name,
-   * and on mobile, the You tab.
+   * and on mobile, You, which their avatar opens.
    */
   openAccountItem: (name: string) => Promise<void>;
   /**
@@ -166,7 +168,7 @@ export const test = base.extend<AppFixtures, object, typeof config>({
         await screen.getByRole('combobox', 'Search').fill(title);
         await screen.getByRole('combobox', 'Search').press('Enter');
       } else {
-        await screen.getByRole('button', 'Search').tap();
+        await screen.getByLabel('Search').tap();
         await screen.getByRole('textbox', 'Search').fill(title);
       }
       const result = new RegExp(`^${title},? ${contentType}\\W+${year}`);
@@ -181,7 +183,7 @@ export const test = base.extend<AppFixtures, object, typeof config>({
         await screen.getByRole('button', new RegExp(ADMIN.username)).tap();
         await screen.getByRole('menuitem', name).tap();
       } else {
-        await tab(screen, 'You').tap();
+        await screen.getByRole('button', 'You').tap();
         await button(name).tap();
       }
     });
@@ -265,7 +267,7 @@ export const test = base.extend<AppFixtures, object, typeof config>({
 
 /**
  * Returns the tab of the mobile app's tab bar with the label. Android adds the count of new
- * notifications to a tab's name, such as "You, 0 new notifications".
+ * notifications to a tab's name, such as "Inbox, 0 new notifications".
  */
 function tab(screen: Screen, label: string): Locator {
   return screen.getByRole('tab', new RegExp(`^${label}\\b`));

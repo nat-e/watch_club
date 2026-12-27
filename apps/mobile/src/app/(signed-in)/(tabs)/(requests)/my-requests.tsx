@@ -1,15 +1,10 @@
-import {useMutation, useQueryClient} from '@tanstack/react-query';
+import {useMutation} from '@tanstack/react-query';
 import type {ReadyRequest, RequestedContent, RequestOnTheWay} from '@watchclub/api';
 import {useReadyOffer} from '@watchclub/core/contents/play-state';
 import {hideRevealedPoster} from '@watchclub/core/contents/poster-reveal';
-import {
-  markRequestsSeen,
-  stopNotificationsMutation,
-  useMyRequests,
-} from '@watchclub/core/requests/requests';
-import {router, useFocusEffect} from 'expo-router';
+import {stopNotificationsMutation, useMyRequests} from '@watchclub/core/requests/requests';
+import {router} from 'expo-router';
 import {SymbolView} from 'expo-symbols';
-import {useCallback} from 'react';
 import {useTranslation} from 'react-i18next';
 import {ActivityIndicator, Pressable, ScrollView, Text, View} from 'react-native';
 import {toast} from 'sonner-native';
@@ -18,6 +13,7 @@ import {openContentScreen} from '@/components/contents/content-screen';
 import {Poster} from '@/components/contents/poster';
 import {PosterCard} from '@/components/contents/poster-card';
 import {StatusScreen} from '@/components/layouts/status-screen';
+import {TabToolbar} from '@/components/layouts/tab-toolbar';
 import {NewBadge} from '@/components/new-badge';
 import {OfferCircle, PlayOrRequestCircle} from '@/components/requests/play-or-request-button';
 import {RequestStatus} from '@/components/requests/request-status';
@@ -31,20 +27,21 @@ const ON_THE_WAY_POSTER_WIDTH = 64;
 
 /**
  * My Requests, where Users follow the Content they requested: those ready to watch, then those on
- * the way. Leaving it saves that the User saw the Unseen ones.
+ * the way.
  */
 export default function MyRequests() {
-  const {t} = useTranslation('core');
-  const queryClient = useQueryClient();
-  const {status, ready, onTheWay, retry} = useMyRequests();
-  useFocusEffect(
-    useCallback(
-      () => () => {
-        void markRequestsSeen(queryClient);
-      },
-      [queryClient],
-    ),
+  return (
+    <>
+      <TabToolbar />
+      <MyRequestsContent />
+    </>
   );
+}
+
+/** The User's Content Requests, or what shows in their place, such as a spinner or an error. */
+function MyRequestsContent() {
+  const {t} = useTranslation('core');
+  const {status, ready, onTheWay, retry} = useMyRequests();
 
   switch (status) {
     case 'loading':

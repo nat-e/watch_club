@@ -95,3 +95,29 @@ test('The Remote controls the browser that the User watches in, then goes on her
   await expect.poll(episode.watchedPercent, {timeout: 60_000}).toBeGreaterThan(50);
   expect(await episode.watchedPercent()).toBeLessThan(65);
 });
+
+test('The TV bar leaves with the tabs while You is open', async ({
+  signedIn: _,
+  app,
+  button,
+  castToTv,
+  openSection,
+  platform,
+  screen,
+}) => {
+  if (platform === 'web') {
+    test.skip('The web app has no tabs');
+    return;
+  }
+  const tvBar = screen.getByRole('button', /BBS: The Documentary.*Living Room/);
+  await openSection('Browse');
+  await castToTv(CAST);
+  await expect(tvBar).toBeVisible();
+
+  await screen.getByRole('button', 'You').tap();
+  await expect(button('Sign out')).toBeVisible();
+  await expect(tvBar).not.toBeVisible();
+
+  await app.back();
+  await expect(tvBar).toBeVisible();
+});

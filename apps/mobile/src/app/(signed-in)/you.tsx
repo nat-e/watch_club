@@ -1,7 +1,6 @@
 import {FieldGroup, ListItem, RNHostView, Text} from '@expo/ui';
-import {useMutation, useQuery} from '@tanstack/react-query';
+import {useMutation} from '@tanstack/react-query';
 import {useCurrentUser} from '@watchclub/core/accounts/current-user';
-import {unseenCountQuery} from '@watchclub/core/requests/requests';
 import {useTranslation} from 'react-i18next';
 import {Platform} from 'react-native';
 import {useCSSVariable} from 'uniwind';
@@ -12,8 +11,7 @@ import {linkRow} from '@/components/lists/link-row';
 import {useSessionStore} from '@/session';
 
 /**
- * You: who the User is, with their Profile Picture to change, the pages that have no tab, with the
- * number of Unseen Content Requests beside My Requests, and signing out.
+ * You: who the User is, with their Profile Picture to change, the link to Settings, and signing out.
  */
 export default function You() {
   const {t} = useTranslation('core');
@@ -21,7 +19,6 @@ export default function You() {
   const sessionStore = useSessionStore();
   const signOut = useMutation({mutationFn: () => sessionStore.signOut()});
   const destructive = useCSSVariable('--color-destructive');
-  const unseenCount = useQuery(unseenCountQuery).data?.count ?? 0;
   const profilePictureRows = useProfilePictureRows();
   const avatar = <UserAvatar user={user} size="lg" />;
 
@@ -42,14 +39,6 @@ export default function You() {
         {profilePictureRows}
       </FieldGroup.Section>
       <FieldGroup.Section>
-        {linkRow({
-          label: t($ => $.core.myRequests.navigationLabel),
-          value:
-            unseenCount > 0
-              ? t($ => $.core.myRequests.unseenCount, {count: unseenCount})
-              : undefined,
-          href: '/my-requests',
-        })}
         {linkRow({label: t($ => $.core.settings.title), href: '/settings'})}
       </FieldGroup.Section>
       <FieldGroup.Section>

@@ -5,6 +5,7 @@ import {router, Stack} from 'expo-router';
 import {useTranslation} from 'react-i18next';
 import {ActivityIndicator, Platform, ScrollView, Text, View} from 'react-native';
 import {StatusScreen} from '@/components/layouts/status-screen';
+import {TabToolbar} from '@/components/layouts/tab-toolbar';
 import {PlaylistRow} from '@/components/playlists/playlist-row';
 
 /**
@@ -20,14 +21,14 @@ export default function Playlists() {
 
   return (
     <>
-      <Stack.Toolbar placement="right">
+      <TabToolbar>
         <Stack.Toolbar.Button
           // Android can't draw SF Symbols
           icon={Platform.OS === 'android' ? addIcon : 'plus'}
           accessibilityLabel={t($ => $.core.playlists.newPlaylist)}
           onPress={openNewPlaylist}
         />
-      </Stack.Toolbar>
+      </TabToolbar>
       <PlaylistsContent
         status={status}
         owned={owned}
