@@ -2,7 +2,10 @@
 //! SDH": its language and region, and whether it's a commentary, an audio description, forced or
 //! SDH. Files often tag their tracks wrongly, or not at all, and their titles tell more.
 
-use std::{collections::HashMap, sync::LazyLock};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::LazyLock,
+};
 
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
@@ -48,6 +51,9 @@ const REGIONS: &[(&str, &str)] = &[
     ("traditionnel", "Hant"),
 ];
 
+/// The words of `REGIONS` that say more than a region: which country dubbed the audio
+const DUB_WORDS: &[&str] = &["vfq", "vff"];
+
 /// The words that leave the region to the language, and the region each language then has
 const EUROPEAN_WORDS: &[&str] = &["european", "europeen", "europeenne", "europe"];
 const EUROPEAN_REGIONS: &[(&str, &str)] = &[("es", "ES"), ("pt", "PT"), ("fr", "FR")];
@@ -68,10 +74,18 @@ const SDH_WORDS: &[&str] = &[
     "malentendants",
 ];
 
-const COMMENTARY_WORDS: &[&str] = &["commentary", "commentaries", "commentaire", "commentaires"];
+const COMMENTARY_WORDS: &[&str] = &[
+    "commentary",
+    "commentaries",
+    "commentaire",
+    "commentaires",
+    "komentarz",
+    "komentarze",
+];
 const AUDIO_DESCRIPTION_WORDS: &[&str] = &[
     "ad",
     "audiodescription",
+    "audiodeskrypcja",
     "description",
     "descriptive",
     "described",
@@ -124,7 +138,7 @@ const LANGUAGE_NAME_MAX_WORDS: usize = 3;
 /// The words of a track's title, in lowercase and without accents. A title that is a release's
 /// name has none: its words say nothing about the track.
 #[derive(Debug, Default)]
-pub(super) struct Title {
+pub(in crate::domain) struct Title {
     /// Its words, with the hyphens of tags such as `pt-BR`
     tokens: Vec<String>,
     /// Its words, split at hyphens too
@@ -133,7 +147,7 @@ pub(super) struct Title {
 
 impl Title {
     /// Reads the title's words, none for a track without a title.
-    pub(super) fn parse(title: Option<&str>) -> Self {
+    pub(in crate::domain) fn parse(title: Option<&str>) -> Self {
         let Some(title) = title else {
             return Self::default();
         };
@@ -179,13 +193,10 @@ impl Title {
         {
             return Some(title_code);
         }
-        let region = self.words.iter().find_map(|word| {
-            if EUROPEAN_WORDS.contains(&word.as_str()) {
-                find(EUROPEAN_REGIONS, language)
-            } else {
-                region_of(word)
-            }
-        });
+        let region = self
+            .words
+            .iter()
+            .find_map(|word| region_in_language(word, language));
         match region {
             Some(region) => canonical_tag(&format!("{language}-{region}")).or(Some(tag)),
             None => Some(tag),
@@ -203,13 +214,13 @@ impl Title {
     }
 
     /// Returns whether the title says the track is a commentary.
-    pub(super) fn says_commentary(&self) -> bool {
+    pub(in crate::domain) fn says_commentary(&self) -> bool {
         self.has_word(COMMENTARY_WORDS)
     }
 
     /// Returns whether the title says the track is an audio description, for blind and partially
     /// sighted viewers.
-    pub(super) fn says_audio_description(&self) -> bool {
+    pub(in crate::domain) fn says_audio_description(&self) -> bool {
         self.has_word(AUDIO_DESCRIPTION_WORDS)
     }
 
@@ -257,6 +268,73 @@ impl Title {
     }
 }
 
+/// Returns what a track's title adds to the names of its language: the title without the words it
+/// starts with that only repeat them, or None when nothing is left. In French from Canada, "Français
+/// VFQ" adds "VFQ", and "French (Canadien)" adds nothing.
+///
+/// `known_names` are the names to leave out, such as "French (Canada)" and "Canadian French". It
+/// leaves out the language's codes too, and the words that name its region.
+pub(in crate::domain) fn title_addition(
+    title: &str,
+    language_tag: Option<&str>,
+    known_names: &[String],
+) -> Option<String> {
+    let known_words: HashSet<String> = known_names.iter().flat_map(|name| words_of(name)).collect();
+    let is_known = |word: &str| {
+        known_words.contains(word) || language_tag.is_some_and(|tag| repeats_tag(word, tag))
+    };
+
+    // An accent apart from its letter would split the word
+    let title: String = title.nfc().collect();
+    let mut rest = title.as_str();
+    loop {
+        rest = rest.trim_start_matches(|c: char| !c.is_alphanumeric());
+        let word_length = rest
+            .find(|c: char| !c.is_alphanumeric())
+            .unwrap_or(rest.len());
+        let (word, after) = rest.split_at(word_length);
+        if word.is_empty() {
+            return None;
+        }
+        if !is_known(&fold(word)) {
+            break;
+        }
+        rest = after;
+    }
+
+    Some(without_unopened_brackets(rest).trim_end().to_owned())
+}
+
+/// Returns whether the word of a title only repeats the tag: a code of its language, such as `fre`
+/// for `fr-CA`, or its script or region, such as `ca` or "canadien".
+fn repeats_tag(word: &str, tag: &str) -> bool {
+    let language = language_of(tag);
+    let is_in_tag = |subtag: &str| tag.split('-').any(|each| each.eq_ignore_ascii_case(subtag));
+
+    let names_region =
+        !DUB_WORDS.contains(&word) && region_in_language(word, language).is_some_and(is_in_tag);
+    is_in_tag(word) || names_region || canonical_tag(word).as_deref() == Some(language)
+}
+
+/// Returns the text without the closing brackets that it doesn't open: "VFQ) 5.1" → "VFQ 5.1".
+fn without_unopened_brackets(text: &str) -> String {
+    let mut open_count = 0;
+    text.chars()
+        .filter(|c| match c {
+            '(' | '[' => {
+                open_count += 1;
+                true
+            }
+            ')' | ']' if open_count == 0 => false,
+            ')' | ']' => {
+                open_count -= 1;
+                true
+            }
+            _ => true,
+        })
+        .collect()
+}
+
 /// Returns the text in lowercase, without accents: "Québécois" → "quebecois".
 fn fold(text: &str) -> String {
     text.to_lowercase()
@@ -271,6 +349,16 @@ fn is_track_kind_word(word: &str) -> bool {
     [FORCED_WORDS, FULL_WORDS, SDH_WORDS]
         .iter()
         .any(|words| words.contains(&word))
+}
+
+/// Returns the region or script the word names for this language, such as `PT` for "european" in
+/// Portuguese.
+fn region_in_language(word: &str, language: &str) -> Option<&'static str> {
+    if EUROPEAN_WORDS.contains(&word) {
+        find(EUROPEAN_REGIONS, language)
+    } else {
+        region_of(word)
+    }
 }
 
 /// Returns the region or script the word names, such as `CA` for "vfq".

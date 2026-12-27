@@ -9,7 +9,7 @@
 mod ffprobe;
 mod keyframes;
 pub(in crate::domain) mod languages;
-mod titles;
+pub(in crate::domain) mod titles;
 
 use std::{
     fmt::{self, Display, Formatter},
