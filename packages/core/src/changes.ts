@@ -55,6 +55,26 @@ function reloadQueriesShowingChange(queryClient: QueryClient, changeJson: string
   const change = JSON.parse(changeJson) as Change;
   for (const queryKey of queryKeysShowingChange(change)) {
     void queryClient.invalidateQueries({queryKey});
+    reloadAfterFirstAnswer(queryClient, queryKey);
+  }
+}
+
+/**
+ * Reloads the queries whose first answer is on its way, once they have it: it can be older than the
+ * change, and TanStack Query doesn't ask again for a query without data.
+ */
+function reloadAfterFirstAnswer(queryClient: QueryClient, queryKey: QueryKey): void {
+  const loadingQueries = queryClient.getQueryCache().findAll({
+    queryKey,
+    fetchStatus: 'fetching',
+    predicate: query => query.state.data === undefined,
+  });
+  for (const query of loadingQueries) {
+    query.promise?.then(
+      () => queryClient.invalidateQueries({queryKey: query.queryKey, exact: true}),
+      // It shows its error, and asks again as the User does
+      () => undefined,
+    );
   }
 }
 
