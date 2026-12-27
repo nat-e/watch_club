@@ -70,7 +70,7 @@ function SidebarProvider({ children }: { children: React.ReactNode }) {
     setIsSheetOpen(false)
   }
 
-  const contextValue = React.useMemo(
+  const contextValue: SidebarContextValue = React.useMemo(
     () => ({ mode, isSheetOpen, setIsSheetOpen }),
     [mode, isSheetOpen]
   )
@@ -142,7 +142,9 @@ function SidebarTrigger() {
       data-slot="sidebar-trigger"
       variant="ghost"
       size="icon-sm"
-      onClick={() => setIsSheetOpen(true)}
+      onClick={() => {
+        setIsSheetOpen(true)
+      }}
     >
       <PanelLeftIcon />
       <span className="sr-only">{t(($) => $.web.sidebar.toggle)}</span>
@@ -263,7 +265,10 @@ function SidebarMenuLabel({
  * The number of new things behind a `SidebarMenuButton`, at its end, or over its icon's corner in the
  * strip.
  */
-function SidebarMenuBadge(props: React.ComponentProps<typeof Badge>) {
+function SidebarMenuBadge(props: {
+  "aria-hidden": "true"
+  children: React.ReactNode
+}) {
   return (
     <Badge
       data-slot="sidebar-menu-badge"
