@@ -32,6 +32,8 @@ interface StreamLoad {
   stream: Pick<ReadyStream, 'mediaFileId' | 'audioTracks' | 'textTracks' | 'startingTracks'>;
   /** The second it starts at */
   startAt: number;
+  /** The ones it starts on: the stream's, or those that played before an error */
+  tracks: PlayingTracks;
   /** Whether it stays paused once it loaded */
   startsPaused: boolean;
 }
@@ -51,7 +53,7 @@ interface ExpoPlayerListener {
 /** Returns the player that drives this video. */
 export function createExpoPlayer(
   video: VideoPlayer,
-  {stream, startAt, startsPaused}: StreamLoad,
+  {stream, startAt, tracks, startsPaused}: StreamLoad,
 ): ExpoPlayer {
   const listeners = new Set<() => void>();
   let listener: ExpoPlayerListener | null = null;
@@ -99,13 +101,32 @@ export function createExpoPlayer(
     handleChange();
   }
 
-  // Android's player starts on the stream's default Audio Track but not on its default subtitles
-  function pickDefaultSubtitles(subtitleTracks: SubtitleTrack[]) {
-    if (!hasPickedSubtitles) {
-      hasPickedSubtitles = true;
-      pickedSubtitles = subtitleTracks.find(track => track.isDefault) ?? null;
-      video.subtitleTrack = pickedSubtitles;
-      handleChange();
+  // The video itself starts on the stream's default Audio Track, but on Android, not on its default
+  // subtitles
+  function pickStartingTracks(subtitleTracks: readonly SubtitleTrack[]) {
+    if (hasPickedSubtitles) {
+      return;
+    }
+    hasPickedSubtitles = true;
+    if (tracks.audio_track_id !== stream.startingTracks.audio_track_id) {
+      pickAudio(tracks.audio_track_id);
+    }
+
+    const name = nameOf(stream.textTracks, tracks.text_track_id);
+    const picked = subtitleTracks.find(track => trackLabel(track) === name);
+    pickedSubtitles = picked ?? null;
+    video.subtitleTrack = pickedSubtitles;
+    if (picked === undefined) {
+      showForcedSubtitles({subtitleTrack: null});
+    }
+    handleChange();
+  }
+
+  function pickAudio(trackId: string | null) {
+    const name = nameOf(stream.audioTracks, trackId);
+    const picked = video.availableAudioTracks.find(track => trackLabel(track) === name);
+    if (picked !== undefined) {
+      video.audioTrack = picked;
     }
   }
 
@@ -114,7 +135,7 @@ export function createExpoPlayer(
    * with them.
    */
   function showForcedSubtitles(changed: Partial<VideoTracks>) {
-    // Those of the start are among the default ones
+    // Before, it picks those of the start
     if (!hasPickedSubtitles) {
       return;
     }
@@ -134,7 +155,7 @@ export function createExpoPlayer(
     const hasSubtitles = stream.textTracks.length > 0 || hasForcedSubtitles(stream.audioTracks);
     const knowsSubtitles = subtitleTracks.length > 0 || !hasSubtitles;
     if (video.status === 'readyToPlay' && knowsSubtitles) {
-      pickDefaultSubtitles(subtitleTracks);
+      pickStartingTracks(subtitleTracks);
     }
     if (video.status !== 'readyToPlay' || !isReady) {
       handleStatus(video.status);
@@ -158,7 +179,7 @@ export function createExpoPlayer(
         // iPhone's player also sends it for a load that failed, without a duration
         video.addListener('sourceLoad', ({availableSubtitleTracks, duration}) => {
           if (duration > 0) {
-            pickDefaultSubtitles(availableSubtitleTracks);
+            pickStartingTracks(availableSubtitleTracks);
           }
         }),
         video.addListener('timeUpdate', ({currentTime}) => {
@@ -253,13 +274,7 @@ export function createExpoPlayer(
       listener?.onSeek(seconds);
       handleChange();
     },
-    pickAudio: trackId => {
-      const name = nameOf(stream.audioTracks, trackId);
-      const picked = video.availableAudioTracks.find(track => trackLabel(track) === name);
-      if (picked !== undefined) {
-        video.audioTrack = picked;
-      }
-    },
+    pickAudio,
     pickSubtitles: trackId => {
       if (trackId === null) {
         video.subtitleTrack = null;
@@ -276,7 +291,10 @@ export function createExpoPlayer(
 }
 
 /** Returns the name that the server gave the track, which its player has too, unlike its ID. */
-function nameOf(tracks: readonly TrackChoice[], trackId: string): string | undefined {
+function nameOf(
+  tracks: ReadonlyArray<Pick<TrackChoice, 'id' | 'name'>>,
+  trackId: string | null,
+): string | undefined {
   return tracks.find(({id}) => id === trackId)?.name;
 }
 

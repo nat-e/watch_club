@@ -9,7 +9,7 @@ import Hls from 'hls.js';
 import {followEngine} from '@/components/playback/hls-engine';
 
 /** The events of the video that can change what it shows. */
-const CHANGE_EVENTS = ['playing', 'pause', 'seeked', 'timeupdate'] as const;
+const CHANGE_EVENTS = ['loadedmetadata', 'playing', 'pause', 'seeked', 'timeupdate'] as const;
 
 /**
  * Returns the player of this video, which has none until it mounts. It can't tell its tracks without
@@ -144,6 +144,8 @@ function playingPlaylists(adapter: HlsJsAdapter | null) {
   return {
     audio: engine.audioTracks[engine.audioTrack],
     subtitles: engine.subtitleTracks.find(track => track.name === shownTrack?.label),
+    // Also of captions inside the video, which have no playlist
+    shownName: shownTrack?.label ?? null,
   };
 }
 
@@ -204,7 +206,7 @@ function keepForcedSubtitles(
   if (playing === null) {
     return;
   }
-  const subtitles = playing.subtitles?.name ?? null;
+  const subtitles = playing.shownName;
   const wanted = subtitlesToShow(audioTracks, {audio: playing.audio?.name ?? null, subtitles});
   if (wanted !== subtitles) {
     showSubtitles(adapter, wanted);

@@ -165,6 +165,8 @@ function Stream({
   const hasLoaded = useRef(false);
   // Whether the video stays paused since the User reported a problem, even one that loads meanwhile
   const staysPaused = useRef(false);
+  // The tracks that play, which a reload goes on with
+  const lastTracks = useRef(stream.startingTracks);
 
   // A new one for each load: after an error, neither platform's player plays another stream reliably
   const video = useReleasingSharedObject(() => {
@@ -176,7 +178,13 @@ function Stream({
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: one for each video, which is one load of the stream
   const player = useMemo(
-    () => createExpoPlayer(video, {stream, startAt, startsPaused: staysPaused.current}),
+    () =>
+      createExpoPlayer(video, {
+        stream,
+        startAt,
+        tracks: lastTracks.current,
+        startsPaused: staysPaused.current,
+      }),
     [video],
   );
 
@@ -220,6 +228,14 @@ function Stream({
   );
   // biome-ignore lint/correctness/useExhaustiveDependencies: once for each player
   useEffect(() => startPlayer(), [player]);
+
+  useEffect(
+    () =>
+      player.onChange(() => {
+        lastTracks.current = player.shown()?.snapshot.tracks ?? lastTracks.current;
+      }),
+    [player],
+  );
 
   const {link} = stream.screen;
   useEffect(() => link.control(player), [link, player]);

@@ -1,4 +1,4 @@
-import type {PlayerSnapshot} from '@watchclub/api';
+import type {PlayerSnapshot, PlayingTracks} from '@watchclub/api';
 import type {AudioTrack, SubtitleTrack, VideoPlayer} from 'expo-video';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {createExpoPlayer, type ExpoPlayer} from '@/components/playback/expo-player';
@@ -20,7 +20,7 @@ const STREAM = {
     },
   ],
   textTracks: [{id: 'text-fr', name: 'French'}],
-  startingTracks: {audio_track_id: 'audio-fr', text_track_id: 'text-fr'},
+  startingTracks: {audio_track_id: 'audio-en', text_track_id: 'text-fr'},
   // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
 };
 
@@ -82,10 +82,16 @@ beforeEach(() => {
 });
 
 /** Returns the player of a video that starts at 60 seconds. */
-function newPlayer({startsPaused}: {startsPaused: boolean}): ExpoPlayer {
+function newPlayer({
+  startsPaused,
+  tracks = STREAM.startingTracks,
+}: {
+  startsPaused: boolean;
+  tracks?: PlayingTracks;
+}): ExpoPlayer {
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: it has all that the player uses
   const asVideoPlayer = video as unknown as VideoPlayer;
-  return createExpoPlayer(asVideoPlayer, {stream: STREAM, startAt: 60, startsPaused});
+  return createExpoPlayer(asVideoPlayer, {stream: STREAM, startAt: 60, tracks, startsPaused});
 }
 
 /** Loads the video, which then plays from its start. */
@@ -152,7 +158,22 @@ describe('createExpoPlayer', () => {
     video.availableAudioTracks.length = 0;
     load();
 
-    expect(snapshot()?.tracks.audio_track_id).toBe('audio-fr');
+    expect(snapshot()?.tracks.audio_track_id).toBe('audio-en');
+  });
+
+  it('goes on with the tracks that played before an error', () => {
+    // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
+    player = newPlayer({
+      startsPaused: false,
+      tracks: {audio_track_id: 'audio-fr', text_track_id: null},
+    });
+    // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
+    video.availableSubtitleTracks.push(FULL, FORCED);
+    load();
+
+    expect(video.audioTrack).toBe(FRENCH);
+    // Those of the audio, as subtitles were off
+    expect(video.subtitleTrack).toBe(FORCED);
   });
 
   it('shows the forced subtitles of the audio while subtitles are off, and reads them as off', () => {
