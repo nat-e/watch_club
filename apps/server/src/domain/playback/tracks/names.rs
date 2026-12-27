@@ -2,7 +2,7 @@
 //! parentheses its script and region, and what sets it apart from the others in that language, such
 //! as "French (Canada, VFQ)" or "English (SDH)". Original audio also says so: "English - Original".
 
-use std::{collections::HashSet, iter};
+use std::{cmp::Reverse, collections::HashSet};
 
 use icu_locale::{
     LanguageIdentifier,
@@ -12,11 +12,15 @@ use icu_locale::{
     },
     subtags::Language,
 };
+use unicode_normalization::char::is_combining_mark;
 use writeable::TryWriteable;
 
 use crate::domain::{
     accounts::preferences::Locale,
-    library::tracks::{AudioTrack, TextTrack, Title, same_language, title_addition},
+    library::tracks::{
+        AudioTrack, TextTrack, Title, canonical_tag, fold, language_of, region_words,
+        same_language, spoken_language_of,
+    },
 };
 
 /// Returns the name of each Audio Track in the Locale, in their order, no two alike.
@@ -58,8 +62,6 @@ struct TrackName {
 impl TrackName {
     /// Writes the name, with a number for all but the first track that has it, such as "English 2 -
     /// Original".
-    ///
-    /// It leaves out the quotes and line breaks of the file's title, which HLS can't write.
     fn write(&self, number: usize) -> String {
         let mut parts = vec![self.language.clone()];
         if !self.qualifiers.is_empty() {
@@ -75,8 +77,7 @@ impl TrackName {
             parts.push(format!("- {ending}"));
         }
 
-        let name = parts.join(" ").replace('"', "");
-        name.split_whitespace().collect::<Vec<_>>().join(" ")
+        parts.join(" ")
     }
 }
 
@@ -126,12 +127,8 @@ fn audio_track_name(
     }
 
     if let Some(title) = &track.title {
-        let mut known_names = language.map(names_of_language).unwrap_or_default();
-        if is_original {
-            known_names.extend(Locale::ALL.map(|locale| original_name(locale).to_owned()));
-        }
         name.qualifiers
-            .extend(title_addition(title, language, &known_names));
+            .extend(title_addition(title, language, is_original));
     }
 
     name.ending = is_original.then(|| original_name(locale));
@@ -196,22 +193,27 @@ const fn sdh_name(locale: Locale) -> &'static str {
 }
 
 /// Returns the name of a track that only its language tells, with its script and region, such as
-/// "Portuguese" with "Brazil", or CLDR's name for an unknown language without one.
+/// "Portuguese" with "Brazil", or only CLDR's name for an unknown language without one.
 fn named_after_language(tag: Option<&str>, locale: Locale) -> TrackName {
     let id = tag.map_or(LanguageIdentifier::UNKNOWN, language_id);
     let preferences = DisplayNamesPreferences::from(&language_id(locale.language_tag()));
     let standard_name = |id| cldr_name(id, preferences, LanguageDisplay::Standard);
-    let full_name = standard_name(LanguageIdentifier::from(id.language))
-        .or_else(|| iso_name(id.language))
-        .or_else(|| standard_name(LanguageIdentifier::UNKNOWN))
-        .unwrap_or_default();
+    let full_name =
+        standard_name(LanguageIdentifier::from(id.language)).or_else(|| iso_name(id.language));
+    let Some(full_name) = full_name else {
+        return TrackName {
+            language: standard_name(LanguageIdentifier::UNKNOWN).unwrap_or_default(),
+            qualifiers: Vec::new(),
+            ending: None,
+        };
+    };
 
     // Polish has parentheses in some languages' names, such as "norweski (bokmål)"
-    let (name, written_form) = full_name
+    let (name, language_qualifier) = full_name
         .strip_suffix(')')
         .and_then(|name| name.split_once(" ("))
-        .map_or((full_name.as_str(), None), |(name, written_form)| {
-            (name, Some(written_form.to_owned()))
+        .map_or((full_name.as_str(), None), |(name, qualifier)| {
+            (name, Some(qualifier.to_owned()))
         });
     let script = id
         .script
@@ -223,7 +225,7 @@ fn named_after_language(tag: Option<&str>, locale: Locale) -> TrackName {
     TrackName {
         // French and Polish name a language in lower case, where the Player shows it on its own
         language: capitalized(name),
-        qualifiers: [written_form, script, region]
+        qualifiers: [language_qualifier, script, region]
             .into_iter()
             .flatten()
             .collect(),
@@ -231,28 +233,188 @@ fn named_after_language(tag: Option<&str>, locale: Locale) -> TrackName {
     }
 }
 
-/// Returns the names that a file's title can give this language and its region, in every Locale and
-/// in the language itself, such as "French (Canada)", "Canadian French" and "français canadien".
-fn names_of_language(tag: &str) -> Vec<String> {
-    let id = language_id(tag);
-    let locales = Locale::ALL.map(|locale| language_id(locale.language_tag()));
+/// Returns what an Audio Track's title adds to its name: the title without the names it starts with
+/// that only repeat the track's language, script or region, or None when nothing is left. In French
+/// from Canada, "Français VFQ" adds "VFQ", and "French (Canadien)" adds nothing.
+///
+/// It only takes out whole names, from the start: a repeated word is better than a damaged title.
+fn title_addition(title: &str, language: Option<&str>, is_original: bool) -> Option<String> {
+    // HLS can't write quotes and line breaks
+    let title = title.replace('"', "");
+    let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
 
-    locales
+    let mut known_names = language.map(names_of_language).unwrap_or_default();
+    if is_original {
+        known_names.extend(Locale::ALL.map(|locale| folded_words(original_name(locale))));
+    }
+    // "Latin American" before "Latin", which would leave "American"
+    known_names.sort_by_key(|name| Reverse(name.len()));
+
+    let words = words_in(&title);
+    let mut rest = words.as_slice();
+    while !rest.is_empty() {
+        let repeated_count = known_names
+            .iter()
+            .find(|name| starts_with_name(rest, name))
+            .map(Vec::len)
+            .or_else(|| language.and_then(|tag| count_words_of_code(&title, rest, tag)));
+        let Some(repeated_count) = repeated_count else {
+            break;
+        };
+        rest = &rest[repeated_count..];
+    }
+
+    let addition = without_unopened_brackets(&title[rest.first()?.start..]);
+    Some(addition.trim_end().to_owned())
+}
+
+/// Returns the names that a file's title can give this language, its script and its region, as their
+/// words: in every Locale, and in the language itself. For `fr-CA`, these are "French", "Canada",
+/// "Canadian French", "Canadian", "français canadien" and others.
+fn names_of_language(tag: &str) -> Vec<Vec<String>> {
+    let id = language_id(tag);
+    let language = LanguageIdentifier::from(id.language);
+    // "Norwegian" also names Bokmål
+    let spoken_language = language_id(spoken_language_of(tag));
+    // The language's own names depend on its script and region, as 繁體中文 does
+    let locales = Locale::ALL
+        .map(|locale| language_id(locale.language_tag()))
         .into_iter()
-        .chain(iter::once(LanguageIdentifier::from(id.language)))
-        .flat_map(|locale| {
-            let preferences = DisplayNamesPreferences::from(&locale);
-            let short_region = id.region.map(|region| {
-                RegionDisplayName::new_short_light_with_fallback(preferences, region).to_string()
-            });
-            [
-                cldr_name(id.clone(), preferences, LanguageDisplay::Standard),
-                cldr_name(id.clone(), preferences, LanguageDisplay::Dialect),
-                short_region,
-            ]
+        .chain([id.clone(), language.clone()]);
+
+    let mut names: Vec<Vec<String>> = Vec::new();
+    for locale in locales {
+        let preferences = DisplayNamesPreferences::from(&locale);
+        let name_of = |id: &LanguageIdentifier, language_display| {
+            cldr_name(id.clone(), preferences, language_display).unwrap_or_default()
+        };
+
+        names.extend(names_within(&name_of(
+            &spoken_language,
+            LanguageDisplay::Standard,
+        )));
+        names.extend(names_within(&name_of(&id, LanguageDisplay::Standard)));
+
+        // "Canadian French", and "Canadian" alone
+        let dialect = name_of(&id, LanguageDisplay::Dialect);
+        let language_name = folded_words(&name_of(&language, LanguageDisplay::Standard));
+        for name in names_within(&dialect) {
+            let region = name
+                .strip_suffix(language_name.as_slice())
+                .or_else(|| name.strip_prefix(language_name.as_slice()));
+            names.extend(region.map(<[String]>::to_vec));
+            names.push(name);
+        }
+
+        // Such as "UK"
+        if let Some(region) = id.region {
+            let short_name = RegionDisplayName::new_short_light_with_fallback(preferences, region);
+            names.extend(names_within(&short_name.to_string()));
+        }
+    }
+    names.extend(
+        iso_name(id.language)
+            .iter()
+            .flat_map(|name| names_within(name)),
+    );
+    names.extend(region_words(tag).into_iter().map(folded_words));
+
+    // Single letters, as in "É.-U." for the United States, could be anything in a title
+    names.retain(|name| name.iter().any(|word| word.chars().count() > 1));
+    names
+}
+
+/// Returns the names that one of CLDR's holds, as their words: "French (Canada)" → `french`,
+/// `canada`.
+fn names_within(name: &str) -> Vec<Vec<String>> {
+    // Chinese and Japanese have their own parentheses and commas
+    name.split(['(', ')', '[', ']', ',', '（', '）', '，', '、', '،'])
+        .map(folded_words)
+        .collect()
+}
+
+/// A word of a title.
+struct Word {
+    /// In lowercase, without accents and apostrophes
+    folded: String,
+    /// Where it starts and ends in the title, in bytes
+    start: usize,
+    end: usize,
+}
+
+/// Returns the words of the text. An apostrophe belongs to its word, so that "Canada's" isn't Canada.
+fn words_in(text: &str) -> Vec<Word> {
+    const APOSTROPHES: [char; 5] = ['\'', '’', '‘', 'ʼ', 'ʻ'];
+    // Without its marks, a word such as हिन्दी would be several
+    let is_in_word =
+        |c: char| c.is_alphanumeric() || is_combining_mark(c) || APOSTROPHES.contains(&c);
+
+    let mut words = Vec::new();
+    let mut end = 0;
+    while let Some(offset) = text[end..].find(char::is_alphanumeric) {
+        let start = end + offset;
+        end = text[start..]
+            .find(|c| !is_in_word(c))
+            .map_or(text.len(), |length| start + length);
+        words.push(Word {
+            folded: fold(&text[start..end]).replace(APOSTROPHES, ""),
+            start,
+            end,
+        });
+    }
+    words
+}
+
+/// Returns the words of a name, in lowercase and without accents: "Norwegian Bokmål" → `norwegian`,
+/// `bokmal`.
+fn folded_words(name: &str) -> Vec<String> {
+    words_in(name).into_iter().map(|word| word.folded).collect()
+}
+
+/// Returns whether the words start with those of the name.
+fn starts_with_name(words: &[Word], name: &[String]) -> bool {
+    words.len() >= name.len()
+        && words
+            .iter()
+            .zip(name)
+            .all(|(word, known)| word.folded == *known)
+}
+
+/// Returns how many of the title's words, from the first of these, are a code that repeats the tag:
+/// the tag itself, its language, such as `fre` for `fr-CA`, or its script or region, such as `CA`.
+fn count_words_of_code(title: &str, words: &[Word], tag: &str) -> Option<usize> {
+    let language = language_of(tag);
+    // Codes are often words too, such as "No" in "No music" and "us"
+    let is_language_code = |text: &str| {
+        let is_in_one_case = text == text.to_lowercase() || text == text.to_uppercase();
+        is_in_one_case && canonical_tag(text).as_deref() == Some(language)
+    };
+    let is_region_code = |text: &str| tag.split('-').skip(1).any(|subtag| subtag == text);
+
+    // The longest first, such as the three words of `zh-Hant-HK`
+    (1..=words.len().min(3)).rev().find(|count| {
+        let text = &title[words[0].start..words[count - 1].end];
+        let is_whole_tag = *count > 1 && canonical_tag(text).as_deref() == Some(tag);
+        is_whole_tag || is_language_code(text) || is_region_code(text)
+    })
+}
+
+/// Returns the text without the closing brackets that it doesn't open: "VFQ) 5.1" → "VFQ 5.1".
+fn without_unopened_brackets(text: &str) -> String {
+    let mut open_count = 0;
+    text.chars()
+        .filter(|c| match c {
+            '(' | '[' => {
+                open_count += 1;
+                true
+            }
+            ')' | ']' if open_count == 0 => false,
+            ')' | ']' => {
+                open_count -= 1;
+                true
+            }
+            _ => true,
         })
-        .flatten()
-        .chain(iso_name(id.language))
         .collect()
 }
 
@@ -295,8 +457,6 @@ fn capitalized(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const LOCALES: [Locale; 3] = Locale::ALL;
 
     fn audio(language: Option<&str>, title: Option<&str>) -> AudioTrack {
         AudioTrack {
@@ -365,8 +525,133 @@ mod tests {
     }
 
     #[test]
+    fn names_the_audio_of_common_files() {
+        use Locale::{EnUs, FrFr, PlPl};
+
+        let track = |language, title| audio(Some(language), title);
+        let names = [
+            (
+                track("fr-CA", Some("French (Canadien)")),
+                "no",
+                EnUs,
+                "French (Canada)",
+            ),
+            (
+                track("nn", None),
+                "no",
+                EnUs,
+                "Norwegian Nynorsk - Original",
+            ),
+            (
+                track("nn", None),
+                "no",
+                FrFr,
+                "Norvégien nynorsk - Original",
+            ),
+            (
+                track("nn", None),
+                "no",
+                PlPl,
+                "Norweski (nynorsk) - Oryginalny",
+            ),
+            (
+                track("fr-CA", Some("VFQ")),
+                "en",
+                EnUs,
+                "French (Canada, VFQ)",
+            ),
+            (
+                track("fr-CA", Some("Français VFQ")),
+                "en",
+                EnUs,
+                "French (Canada, VFQ)",
+            ),
+            (track("fr-CA", None), "en", FrFr, "Français (Canada)"),
+            (
+                track("en", Some("English")),
+                "en",
+                EnUs,
+                "English - Original",
+            ),
+            (
+                track("en", Some("English (Original) 5.1")),
+                "en",
+                EnUs,
+                "English (5.1) - Original",
+            ),
+            (
+                commentary(track("en", Some("Director's Commentary"))),
+                "en",
+                EnUs,
+                "English (Director's Commentary)",
+            ),
+            (
+                commentary(track("en", None)),
+                "en",
+                EnUs,
+                "English (Commentary)",
+            ),
+            (
+                commentary(track("en", None)),
+                "en",
+                FrFr,
+                "Anglais (Commentaire)",
+            ),
+            (
+                commentary(track("en", None)),
+                "en",
+                PlPl,
+                "Angielski (Komentarz)",
+            ),
+            (
+                audio_description(track("en", Some("English"))),
+                "en",
+                EnUs,
+                "English (Audio description)",
+            ),
+            (
+                commentary(track("en-GB", Some("English 5.1"))),
+                "en",
+                EnUs,
+                "English (United Kingdom, Commentary, 5.1)",
+            ),
+            (audio(None, None), "ja", EnUs, "Japanese - Original"),
+            (
+                track("es-419", Some("Latin American Spanish")),
+                "en",
+                EnUs,
+                "Spanish (Latin America)",
+            ),
+            (
+                track("no", Some("Norsk Bokmål")),
+                "en",
+                EnUs,
+                "Norwegian (Bokmål)",
+            ),
+            (
+                track("zh-Hant-HK", None),
+                "en",
+                EnUs,
+                "Chinese (Traditional, Hong Kong SAR China)",
+            ),
+        ];
+
+        for (track, original_language, locale, name) in names {
+            assert_eq!(audio_name(&track, Some(original_language), locale), name);
+        }
+        assert_eq!(
+            audio_name(&audio(None, None), None, EnUs),
+            "Unknown language"
+        );
+        assert_eq!(
+            audio_track_names([&track("en", None), &track("en", None)], Some("en"), EnUs),
+            ["English - Original", "English 2 - Original"]
+        );
+    }
+
+    #[test]
     fn names_the_language_then_the_region_in_the_locale() {
-        let names = |language| LOCALES.map(|locale| dub_name(language, "", locale));
+        let names = |language| Locale::ALL.map(|locale| dub_name(language, "", locale));
 
         assert_eq!(
             names("fr-CA"),
@@ -400,7 +685,7 @@ mod tests {
     fn never_shows_a_code() {
         for language in isolang::languages() {
             let code = language.to_639_1().unwrap_or(language.to_639_3());
-            for locale in LOCALES {
+            for locale in Locale::ALL {
                 let id = LanguageIdentifier::from(code.parse::<Language>().unwrap());
                 let preferences =
                     DisplayNamesPreferences::from(&language_id(locale.language_tag()));
@@ -420,6 +705,8 @@ mod tests {
             audio_name(&audio(None, None), Some("cn"), Locale::EnUs),
             "Unknown language - Original"
         );
+        // Nor does its region say anything
+        assert_eq!(text_name(&text("cn-HK"), Locale::EnUs), "Unknown language");
     }
 
     #[test]
@@ -445,6 +732,31 @@ mod tests {
             ("ja", "日本語", "Japanese"),
             ("nb", "Norwegian", "Norwegian Bokmål"),
             ("nb", "Norsk Bokmål", "Norwegian Bokmål"),
+            ("nb-NO", "Norsk", "Norwegian Bokmål (Norway)"),
+            // The whole name of a region, not only its first word
+            (
+                "es-419",
+                "Spanish (Latin American)",
+                "Spanish (Latin America)",
+            ),
+            ("en-GB", "English (British)", "English (United Kingdom)"),
+            ("en-US", "US English", "English (United States)"),
+            // Codes
+            ("pt-BR", "pt-br", "Portuguese (Brazil)"),
+            (
+                "zh-Hant-HK",
+                "zh-Hant-HK",
+                "Chinese (Traditional, Hong Kong SAR China)",
+            ),
+            // Marks that are no letters
+            ("hi", "हिन्दी", "Hindi"),
+            ("ta", "தமிழ்", "Tamil"),
+            // The language's own name in its script and region
+            ("zh-Hant", "繁體中文", "Chinese (Traditional)"),
+            ("zh-Hant", "中文（繁體）", "Chinese (Traditional)"),
+            ("sr-Latn", "Srpski", "Serbian (Latin)"),
+            ("sr-Latn", "Српски", "Serbian (Latin)"),
+            ("pt-PT", "Português Europeu", "Portuguese (Portugal)"),
             // In the language of another Locale
             ("de", "Allemand", "German"),
             ("de", "", "German"),
@@ -478,6 +790,10 @@ mod tests {
             ("de", "Mix in German", "German (Mix in German)"),
             // HLS can't write quotes and line breaks
             ("de", "The \"long\"\r\ncut\n", "German (The long cut)"),
+            ("de", "German 5.1 \"", "German (5.1)"),
+            ("de", "German (5.1) \"", "German (5.1)"),
+            ("de", "German (5.1 )", "German (5.1)"),
+            ("hi", "हिन्दी 5.1", "Hindi (5.1)"),
         ];
 
         for (language, title, name) in adding {
@@ -491,10 +807,78 @@ mod tests {
     }
 
     #[test]
+    fn keeps_a_title_that_only_starts_like_a_known_name() {
+        let kept = [
+            ("en-US", "E-AC-3 5.1", "English (United States, E-AC-3 5.1)"),
+            (
+                "en-US",
+                "English E-AC-3 5.1",
+                "English (United States, E-AC-3 5.1)",
+            ),
+            (
+                "en-US",
+                "U.S. Theatrical",
+                "English (United States, U.S. Theatrical)",
+            ),
+            ("en-US", "E.U. Mix", "English (United States, E.U. Mix)"),
+            ("en-GB", "R-Rated", "English (United Kingdom, R-Rated)"),
+            ("en-GB", "U.S. Mix", "English (United Kingdom, U.S. Mix)"),
+            (
+                "en-GB",
+                "United Mix",
+                "English (United Kingdom, United Mix)",
+            ),
+            ("es-419", "D-Box", "Spanish (Latin America, D-Box)"),
+            ("es-ES", "De cine", "Spanish (Spain, De cine)"),
+            (
+                "zh-Hant-HK",
+                "A/V Mix",
+                "Chinese (Traditional, Hong Kong SAR China, A/V Mix)",
+            ),
+            ("fr-CA", "Canada's Mix", "French (Canada, Canada's Mix)"),
+            // Words that are also codes
+            ("no", "No Music", "Norwegian (No Music)"),
+            ("it", "It's Live", "Italian (It's Live)"),
+            // The code of a language isn't its region
+            ("ca", "Catalan (Canada)", "Catalan (Canada)"),
+            ("fr", "French (Parisien)", "French (Parisien)"),
+        ];
+
+        for (language, title, name) in kept {
+            let track = audio(Some(language), Some(title));
+            assert_eq!(
+                audio_name(&track, Some("ko"), Locale::EnUs),
+                name,
+                "{title}"
+            );
+        }
+    }
+
+    #[test]
+    fn knows_the_own_name_of_each_language() {
+        for language in isolang::languages() {
+            let Some(code) = language.to_639_1() else {
+                continue;
+            };
+            let id = language_id(code);
+            let preferences = DisplayNamesPreferences::from(&id);
+            let own_name = cldr_name(id, preferences, LanguageDisplay::Standard);
+
+            if let Some(own_name) = own_name {
+                assert_eq!(
+                    dub_name(code, &own_name, Locale::EnUs),
+                    dub_name(code, "", Locale::EnUs),
+                    "{own_name}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn marks_the_audio_in_the_original_language() {
         let nynorsk = audio(Some("nn"), None);
         assert_eq!(
-            LOCALES.map(|locale| audio_name(&nynorsk, Some("no"), locale)),
+            Locale::ALL.map(|locale| audio_name(&nynorsk, Some("no"), locale)),
             [
                 "Norwegian Nynorsk - Original",
                 "Norvégien nynorsk - Original",
@@ -526,20 +910,9 @@ mod tests {
     }
 
     #[test]
-    fn names_a_track_without_a_language_after_the_original() {
-        let track = audio(None, None);
-
-        assert_eq!(
-            audio_name(&track, Some("ja"), Locale::EnUs),
-            "Japanese - Original"
-        );
-        assert_eq!(audio_name(&track, None, Locale::EnUs), "Unknown language");
-    }
-
-    #[test]
     fn says_that_a_track_is_a_commentary_or_an_audio_description() {
         let names =
-            |track: &AudioTrack| LOCALES.map(|locale| audio_name(track, Some("en"), locale));
+            |track: &AudioTrack| Locale::ALL.map(|locale| audio_name(track, Some("en"), locale));
 
         assert_eq!(
             names(&commentary(audio(Some("en"), None))),
@@ -556,16 +929,6 @@ mod tests {
                 "Anglais (Audiodescription)",
                 "Angielski (Audiodeskrypcja)",
             ]
-        );
-    }
-
-    #[test]
-    fn says_it_between_the_region_and_the_title() {
-        let track = commentary(audio(Some("en-GB"), Some("English 5.1")));
-
-        assert_eq!(
-            audio_name(&track, Some("en"), Locale::EnUs),
-            "English (United Kingdom, Commentary, 5.1)"
         );
     }
 
@@ -590,12 +953,17 @@ mod tests {
     #[test]
     fn names_the_kinds_of_text_tracks() {
         assert_eq!(text_name(&text("fr-CA"), Locale::EnUs), "French (Canada)");
+        assert_eq!(text_name(&text("fa"), Locale::EnUs), "Persian");
+        assert_eq!(
+            text_name(&forced("fr-CA"), Locale::EnUs),
+            "French (Canada, forced)"
+        );
         assert_eq!(
             text_name(&sdh("fr-CA"), Locale::EnUs),
             "French (Canada, SDH)"
         );
         assert_eq!(
-            LOCALES.map(|locale| text_name(&forced("nn"), locale)),
+            Locale::ALL.map(|locale| text_name(&forced("nn"), locale)),
             [
                 "Norwegian Nynorsk (forced)",
                 "Norvégien nynorsk (forcés)",

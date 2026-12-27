@@ -24,8 +24,11 @@ use uuid::Uuid;
 
 use self::ffprobe::Probe;
 pub(crate) use self::{
-    languages::{filter_by_language, region_of, same_language},
-    titles::{Title, title_addition},
+    languages::{
+        canonical_tag, filter_by_language, language_of, region_of, same_language,
+        spoken_language_of,
+    },
+    titles::{Title, fold, region_words},
 };
 use crate::utils::filesystem::extension;
 
