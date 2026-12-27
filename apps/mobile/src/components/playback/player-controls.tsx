@@ -1,5 +1,5 @@
 /** The phone's own controls of the Player, over the video, in the web Player's layout. */
-import type {Marker} from '@watchclub/api';
+import type {AudioTrackChoice, Marker} from '@watchclub/api';
 import type {AutomaticNext} from '@watchclub/core/playback/next-countdown';
 import {formatPosition, type PlaybackMove, SKIP_SECONDS} from '@watchclub/core/playback/player';
 import {type Thumbnail, thumbnailAt, useThumbnails} from '@watchclub/core/playback/thumbnails';
@@ -48,6 +48,7 @@ const TRACK_COLOR = 'rgba(255, 255, 255, 0.3)';
 export function PlayerControls({
   player,
   mediaFileId,
+  audioTracks,
   markers,
   title,
   subtitle,
@@ -63,6 +64,8 @@ export function PlayerControls({
 }: {
   player: VideoPlayer;
   mediaFileId: string;
+  /** The stream's, with their forced subtitles */
+  audioTracks: readonly AudioTrackChoice[];
   /** The parts of the video that WatchClub found, such as its Intro */
   markers: Marker[];
   title: string;
@@ -279,6 +282,7 @@ export function PlayerControls({
       {isTrackSheetOpen && (
         <TrackSheet
           player={player}
+          audioTracks={audioTracks}
           onClose={() => {
             setIsTrackSheetOpen(false);
           }}

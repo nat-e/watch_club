@@ -1,4 +1,6 @@
 import * as videojs from '@videojs/react';
+import type {AudioTrackChoice} from '@watchclub/api';
+import {isForcedSubtitles} from '@watchclub/core/playback/forced-subtitles';
 import {
   type QualityLabels,
   type QualityLevel,
@@ -53,10 +55,13 @@ interface PlayerMenu {
  * those menus into submenus, with Report a problem, on narrow screens.
  */
 export function PlayerTopBarActions({
+  audioTracks,
   renditionUrlsById,
   onCast,
   onReportProblem,
 }: {
+  /** Those of the video, with their forced subtitles, which the menu leaves out */
+  audioTracks: readonly AudioTrackChoice[];
   renditionUrlsById: ReadonlyMap<string, string>;
   /** Casts to a TV, or null where this browser can't */
   onCast: (() => void) | null;
@@ -64,7 +69,7 @@ export function PlayerTopBarActions({
   onReportProblem: (shown: ShownChoices) => void;
 }) {
   const {t} = useTranslation('core');
-  const {menus, shown} = usePlayerMenus(renditionUrlsById);
+  const {menus, shown} = usePlayerMenus(audioTracks, renditionUrlsById);
   const reportProblem = () => {
     onReportProblem(shown);
   };
@@ -118,9 +123,13 @@ export function PlayerTopBarActions({
 /**
  * Returns the Player menus (Quality when more than one exists, plus Audio and Subtitles always,
  * disabled when empty), applying WatchClub's Quality ordering/labels and localized Subtitles "Off"
- * label. `shown` has the names of what plays, the only Quality included.
+ * label. Forced subtitles show as Off. `shown` has the names of what plays, the only Quality and forced
+ * subtitles included.
  */
-function usePlayerMenus(renditionUrlsById: ReadonlyMap<string, string>): {
+function usePlayerMenus(
+  audioTracks: readonly AudioTrackChoice[],
+  renditionUrlsById: ReadonlyMap<string, string>,
+): {
   menus: PlayerMenu[];
   shown: ShownChoices;
 } {
@@ -192,20 +201,23 @@ function usePlayerMenus(renditionUrlsById: ReadonlyMap<string, string>): {
     onSelect: audio?.setValue,
   });
 
-  // Video.js always prepends "off", so a single option means no subtitle tracks exist
-  const subtitleOptions = subtitles?.options ?? [];
+  // Video.js always prepends "off", so a single option means there are no subtitles to pick
+  const isForced = ({label}: {label: string}) => isForcedSubtitles(audioTracks, label);
+  const allSubtitles = subtitles?.options ?? [];
+  const subtitleOptions = allSubtitles.filter(option => !isForced(option));
   const hasSubtitles = subtitleOptions.length > 1;
   const subtitlesOffLabel = t($ => $.core.player.subtitlesOff);
-  const subtitlesLabel = !hasSubtitles
-    ? ''
-    : subtitles?.value === 'off'
-      ? subtitlesOffLabel
-      : (subtitles?.selectedLabel ?? '');
+  const pickedSubtitles = subtitleOptions.find(option => option.value === subtitles?.value);
+  const shownForced = allSubtitles.find(
+    option => option.value === subtitles?.value && isForced(option),
+  );
+  const isOff = pickedSubtitles === undefined || pickedSubtitles.value === 'off';
+  const subtitlesLabel = !hasSubtitles ? '' : isOff ? subtitlesOffLabel : pickedSubtitles.label;
   menus.push({
     key: 'subtitles',
     label: t($ => $.core.player.subtitles),
     icon: <icons.CaptionsIcon />,
-    value: subtitles?.value ?? 'off',
+    value: pickedSubtitles?.value ?? 'off',
     selectedLabel: subtitlesLabel,
     disabled: subtitles === null || !hasSubtitles,
     options: subtitleOptions.map(option => ({
@@ -219,7 +231,11 @@ function usePlayerMenus(renditionUrlsById: ReadonlyMap<string, string>): {
   return {
     menus,
     // A menu that shows nothing yet has a blank label
-    shown: {audio: audioLabel || null, subtitles: subtitlesLabel || null, quality: shownQuality},
+    shown: {
+      audio: audioLabel || null,
+      subtitles: shownForced?.label ?? (subtitlesLabel || null),
+      quality: shownQuality,
+    },
   };
 }
 

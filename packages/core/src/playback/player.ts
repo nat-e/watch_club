@@ -4,6 +4,7 @@
  */
 import {useQueryClient} from '@tanstack/react-query';
 import {
+  type AudioTrackChoice,
   apiUrl,
   type LastPlaying,
   type Marker,
@@ -78,7 +79,9 @@ type TracksReader = () => PlayingTracks | null;
 
 /** The tracks that the player of a stream offers, with the names it gives them. */
 export interface StreamTracks {
-  audioTracks: TrackChoice[];
+  /** Each with the forced subtitles that show with it while subtitles are off */
+  audioTracks: AudioTrackChoice[];
+  /** The subtitles that the User can pick */
   textTracks: TrackChoice[];
 }
 
@@ -224,8 +227,8 @@ export function neighboringFileName(
 
 /**
  * Returns the tracks of the stream that play, from their names, for a player that doesn't know their
- * IDs. A track it can't name is null, such as an Audio Track without a language on iOS: the server
- * then picks the next Media File's.
+ * IDs. Subtitles are null when they're off, even while forced ones show. An Audio Track it can't name
+ * is null, such as one whose language nothing tells on iOS: the server then picks the next Media File's.
  */
 export function playingTracksByName(
   {audioTracks, textTracks}: StreamTracks,

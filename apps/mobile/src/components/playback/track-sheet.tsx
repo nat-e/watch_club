@@ -1,3 +1,4 @@
+import type {AudioTrackChoice} from '@watchclub/api';
 import {useEvent} from 'expo';
 import {SymbolView} from 'expo-symbols';
 import type {AudioTrack, SubtitleTrack, VideoPlayer} from 'expo-video';
@@ -5,13 +6,22 @@ import {useTranslation} from 'react-i18next';
 import {Modal, Pressable, ScrollView, Text, useWindowDimensions, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useCSSVariable} from 'uniwind';
-import {playingAudioTrack, trackLabel} from '@/components/playback/tracks';
+import {pickableSubtitles, playingAudioTrack, trackLabel} from '@/components/playback/tracks';
 
 /**
  * The sheet that picks the audio and the subtitles of the video in the phone's Player: one list under
  * the other, or side by side in landscape.
  */
-export function TrackSheet({player, onClose}: {player: VideoPlayer; onClose: () => void}) {
+export function TrackSheet({
+  player,
+  audioTracks: streamAudioTracks,
+  onClose,
+}: {
+  player: VideoPlayer;
+  /** The stream's, with their forced subtitles, which show as Off */
+  audioTracks: readonly AudioTrackChoice[];
+  onClose: () => void;
+}) {
   const {t} = useTranslation('core');
   const insets = useSafeAreaInsets();
   const {width, height} = useWindowDimensions();
@@ -29,6 +39,13 @@ export function TrackSheet({player, onClose}: {player: VideoPlayer; onClose: () 
   const {subtitleTrack} = useEvent(player, 'subtitleTrackChange', {
     subtitleTrack: player.subtitleTrack,
   });
+  const subtitleOptions = pickableSubtitles(streamAudioTracks, subtitleTracks).map(track => ({
+    key: trackKey(track),
+    label: trackLabel(track),
+    track,
+  }));
+  const shownKey = subtitleTrack && trackKey(subtitleTrack);
+  const pickedOption = subtitleOptions.find(option => option.key === shownKey);
   const playingTrack = playingAudioTrack({audioTrack, availableAudioTracks: audioTracks});
 
   return (
@@ -74,13 +91,9 @@ export function TrackSheet({player, onClose}: {player: VideoPlayer; onClose: () 
               title={t($ => $.core.player.subtitles)}
               options={[
                 {key: null, label: t($ => $.core.player.subtitlesOff), track: null},
-                ...subtitleTracks.map(track => ({
-                  key: trackKey(track),
-                  label: trackLabel(track),
-                  track,
-                })),
+                ...subtitleOptions,
               ]}
-              selectedKey={subtitleTrack && trackKey(subtitleTrack)}
+              selectedKey={pickedOption?.key ?? null}
               onSelect={track => {
                 player.subtitleTrack = track;
               }}

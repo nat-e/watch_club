@@ -1,10 +1,27 @@
 import type {AudioTrack, SubtitleTrack} from 'expo-video';
 import {describe, expect, it} from 'vitest';
-import {playingTrackNames, playingTracksOfLoad} from '@/components/playback/tracks';
+import {
+  pickableSubtitles,
+  playingTrackNames,
+  playingTracksOfLoad,
+  subtitlesToSwitchTo,
+} from '@/components/playback/tracks';
 
 const ENGLISH: AudioTrack = {language: 'en', label: 'anglais', name: 'English', isDefault: false};
 const FRENCH: AudioTrack = {language: 'fr', label: 'français', name: 'French', isDefault: true};
 const FORCED: SubtitleTrack = {language: 'fr', label: 'français', name: 'French (forced)'};
+const FULL: SubtitleTrack = {language: 'fr', label: 'français', name: 'French'};
+
+const AUDIO_TRACKS = [
+  {
+    id: 'audio-fr',
+    name: 'French',
+    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+    forced_text_track: {id: 'text-forced', name: 'French (forced)'},
+  },
+  // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+  {id: 'audio-en', name: 'English', forced_text_track: null},
+];
 
 describe('playingTrackNames', () => {
   it('gives the names of the stream, not those of the device', () => {
@@ -36,10 +53,10 @@ describe('playingTrackNames', () => {
 
 describe('playingTracksOfLoad', () => {
   const stream = {
-    audioTracks: [{id: 'audio-fr', name: 'French'}],
-    textTracks: [{id: 'text-forced', name: 'French (forced)'}],
+    audioTracks: AUDIO_TRACKS,
+    textTracks: [{id: 'text-fr', name: 'French'}],
   };
-  const video = {audioTrack: FRENCH, availableAudioTracks: [FRENCH], subtitleTrack: FORCED};
+  const video = {audioTrack: FRENCH, availableAudioTracks: [FRENCH], subtitleTrack: FULL};
   const ids = (audio: string | null, text: string | null) => ({
     // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
     audio_track_id: audio,
@@ -51,10 +68,12 @@ describe('playingTracksOfLoad', () => {
     const unnamed = {...video, audioTrack: null, availableAudioTracks: []};
     const loaded = {reloadCount: 0, pickedReload: 0};
 
-    expect(playingTracksOfLoad(stream, unnamed, loaded)).toEqual(ids(null, 'text-forced'));
-    expect(playingTracksOfLoad(stream, {...unnamed, subtitleTrack: null}, loaded)).toEqual(
-      ids(null, null),
-    );
+    expect(playingTracksOfLoad(stream, unnamed, loaded)).toEqual(ids(null, 'text-fr'));
+    for (const subtitleTrack of [null, FORCED]) {
+      expect(playingTracksOfLoad(stream, {...unnamed, subtitleTrack}, loaded)).toEqual(
+        ids(null, null),
+      );
+    }
   });
 
   it("can't tell until the present load picked its subtitles", () => {
@@ -63,7 +82,33 @@ describe('playingTracksOfLoad', () => {
     expect(playingTracksOfLoad(stream, off, {reloadCount: 0, pickedReload: null})).toBeNull();
     expect(playingTracksOfLoad(stream, off, {reloadCount: 1, pickedReload: 0})).toBeNull();
     expect(playingTracksOfLoad(stream, video, {reloadCount: 1, pickedReload: 1})).toEqual(
-      ids('audio-fr', 'text-forced'),
+      ids('audio-fr', 'text-fr'),
     );
+  });
+});
+
+describe('pickableSubtitles', () => {
+  it('leaves out the forced ones, which the player lists too', () => {
+    expect(pickableSubtitles(AUDIO_TRACKS, [FULL, FORCED])).toEqual([FULL]);
+  });
+});
+
+describe('subtitlesToSwitchTo', () => {
+  const switchTo = (audioTrack: AudioTrack, subtitleTrack: SubtitleTrack | null) =>
+    subtitlesToSwitchTo(AUDIO_TRACKS, [FULL, FORCED], {
+      audioTrack,
+      availableAudioTracks: [ENGLISH, FRENCH],
+      subtitleTrack,
+    });
+
+  it('shows the forced ones of the audio while subtitles are off', () => {
+    expect(switchTo(FRENCH, null)).toEqual(FORCED);
+    expect(switchTo(ENGLISH, FORCED)).toBeNull();
+  });
+
+  it('changes nothing once they show, nor what the User picked', () => {
+    expect(switchTo(FRENCH, FORCED)).toBeUndefined();
+    expect(switchTo(ENGLISH, null)).toBeUndefined();
+    expect(switchTo(ENGLISH, FULL)).toBeUndefined();
   });
 });

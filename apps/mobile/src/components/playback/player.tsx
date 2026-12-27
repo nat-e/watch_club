@@ -1,5 +1,6 @@
 import {Button} from '@expo/ui';
 import type {PlayingTracks, ProblemCategory} from '@watchclub/api';
+import {forcedSubtitles} from '@watchclub/core/playback/forced-subtitles';
 import {useAutomaticNext} from '@watchclub/core/playback/next-countdown';
 import {
   type PlaybackMove,
@@ -26,7 +27,12 @@ import {toast} from 'sonner-native';
 import {Host} from '@/components/host';
 import {StatusScreen} from '@/components/layouts/status-screen';
 import {PlayerControls, PlayerCover} from '@/components/playback/player-controls';
-import {playingTrackNames, playingTracksOfLoad} from '@/components/playback/tracks';
+import {
+  playingTrackNames,
+  playingTracksOfLoad,
+  subtitlesToSwitchTo,
+  type VideoTracks,
+} from '@/components/playback/tracks';
 import {NATIVE_CAST_SENDER} from '@/components/playback-sessions/cast-sender';
 import {deviceDescription} from '@/components/problem-reports/device-description';
 import {openReportProblem} from '@/components/problem-reports/report-problem-route';
@@ -217,7 +223,9 @@ function Stream({
   // ready before it knows the subtitles: the event below then comes later
   const catchUpWithPlayer = useEffectEvent(() => {
     const subtitleTracks = player.availableSubtitleTracks;
-    const knowsSubtitles = subtitleTracks.length > 0 || stream.textTracks.length === 0;
+    const hasSubtitles =
+      stream.textTracks.length > 0 || forcedSubtitles(stream.audioTracks).length > 0;
+    const knowsSubtitles = subtitleTracks.length > 0 || !hasSubtitles;
     if (player.status === 'readyToPlay' && knowsSubtitles) {
       pickDefaultSubtitles(subtitleTracks);
     }
@@ -235,6 +243,27 @@ function Stream({
     if (duration > 0) {
       pickDefaultSubtitles(availableSubtitleTracks);
     }
+  });
+
+  // Android's player never shows the forced subtitles once the User turned subtitles off, nor follows
+  // the audio with them
+  const showForcedSubtitles = useEffectEvent((changed: Partial<VideoTracks>) => {
+    // The Player picks those of each load above
+    if (pickedSubtitlesForReload.current !== reloadCount) {
+      return;
+    }
+    const {audioTrack, availableAudioTracks, subtitleTrack, availableSubtitleTracks} = player;
+    const video = {audioTrack, availableAudioTracks, subtitleTrack, ...changed};
+    const track = subtitlesToSwitchTo(stream.audioTracks, availableSubtitleTracks, video);
+    if (track !== undefined) {
+      player.subtitleTrack = track;
+    }
+  });
+  useEventListener(player, 'audioTrackChange', ({audioTrack}) => {
+    showForcedSubtitles({audioTrack});
+  });
+  useEventListener(player, 'subtitleTrackChange', ({subtitleTrack}) => {
+    showForcedSubtitles({subtitleTrack});
   });
 
   useEventListener(player, 'timeUpdate', ({currentTime}) => {
@@ -355,6 +384,7 @@ function Stream({
             key={reloadCount}
             player={player}
             mediaFileId={stream.mediaFileId}
+            audioTracks={stream.audioTracks}
             markers={stream.markers}
             title={title}
             subtitle={subtitle}

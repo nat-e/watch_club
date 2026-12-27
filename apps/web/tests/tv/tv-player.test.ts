@@ -45,7 +45,7 @@ interface Load {
 function fakeManager() {
   const listeners = new Map<string, (event: object) => void>();
   const audio = {active: 1, getTracks: () => [{trackId: 2}, {trackId: 1}]};
-  const text = {active: [3], getTracks: () => [{trackId: 4}, {trackId: 3}]};
+  const text = {active: [3], getTracks: () => [{trackId: 5}, {trackId: 4}, {trackId: 3}]};
   const loads: Load[] = [];
   const manager = {
     loads,
@@ -108,8 +108,12 @@ const PLAYBACK: ScreenPlayback = {
   position_seconds: 60,
   is_paused: false,
   audio_tracks: [
-    {id: 'audio-1', name: 'English'},
-    {id: 'audio-2', name: 'French'},
+    {
+      id: 'audio-1',
+      name: 'English',
+      forced_text_track: {id: 'forced-1', name: 'English (forced)'},
+    },
+    {id: 'audio-2', name: 'French', forced_text_track: null},
   ],
   audio_track_id: 'audio-2',
   text_tracks: [
@@ -226,6 +230,22 @@ describe('createTvPlayer', () => {
 
     expect(manager.audio.active).toBe(1);
     expect(manager.text.active).toEqual([4]);
+    expect(manager.loads).toHaveLength(1);
+  });
+
+  it('shows the forced subtitles of the audio while subtitles are off', async () => {
+    say();
+    await lastLoad().finish(60);
+    expect(manager.text.active).toEqual([]);
+
+    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+    say({audio_track_id: 'audio-1'});
+    // The playlist lists them after those to pick
+    expect(manager.text.active).toEqual([5]);
+
+    // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+    say({audio_track_id: 'audio-1', text_track_id: 'text-1'});
+    expect(manager.text.active).toEqual([3]);
     expect(manager.loads).toHaveLength(1);
   });
 

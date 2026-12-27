@@ -90,8 +90,14 @@ describe('neighboringFileName', () => {
 describe('playingTracksByName', () => {
   const stream = {
     audioTracks: [
-      {id: 'audio-en', name: 'English'},
-      {id: 'audio-en-2', name: 'English 2'},
+      {
+        id: 'audio-en',
+        name: 'English',
+        // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+        forced_text_track: {id: 'forced-en', name: 'English (forced)'},
+      },
+      // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
+      {id: 'audio-en-2', name: 'English 2', forced_text_track: null},
     ],
     textTracks: [{id: 'text-en', name: 'English'}],
   };
@@ -107,6 +113,12 @@ describe('playingTracksByName', () => {
       ids('audio-en-2', 'text-en'),
     );
     expect(playingTracksByName(stream, {audio: 'English', subtitles: null})).toEqual(
+      ids('audio-en', null),
+    );
+  });
+
+  it('reads forced subtitles as Off', () => {
+    expect(playingTracksByName(stream, {audio: 'English', subtitles: 'English (forced)'})).toEqual(
       ids('audio-en', null),
     );
   });

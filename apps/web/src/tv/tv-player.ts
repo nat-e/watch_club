@@ -3,6 +3,7 @@
  * the picture and the loading, and reports what it does.
  */
 import type {Locale, ScreenPlayback, TrackChoice, TvMessage, TvReport} from '@watchclub/api';
+import {forcedSubtitles} from '@watchclub/core/playback/forced-subtitles';
 import {mediaSubtitle} from '@watchclub/core/playback/titles';
 import type {PlayerManager} from 'chromecast-caf-receiver/cast.framework';
 import type {ErrorEvent, MediaFinishedEvent} from 'chromecast-caf-receiver/cast.framework.events';
@@ -124,7 +125,8 @@ export function createTvPlayer(
   }
 
   /**
-   * Has CAF play the tracks the server says, Off included: it picks some by itself for each video.
+   * Has CAF play the tracks the server says, or with subtitles off, the forced ones of the audio, if
+   * any: it picks some by itself for each video.
    * Sorted by ID, its tracks are in the master playlist's order, as the server's are.
    */
   function showTracks() {
@@ -145,8 +147,8 @@ export function createTvPlayer(
     const textManager = manager.getTextTracksManager();
     const textTrackId = matchingTrackId(
       textManager.getTracks(),
-      playback.text_tracks,
-      playback.text_track_id,
+      listedTextTracks(playback),
+      shownTextTrackId(playback),
     );
     textManager.setActiveByIds(textTrackId === undefined ? [] : [textTrackId]);
   }
@@ -240,11 +242,24 @@ export function createTvPlayer(
   };
 }
 
-/** Returns whether both have the same Text Tracks, in the same order, whatever their names. */
+/** Returns the Text Tracks of the master playlist, in its order: those to pick, then the forced ones. */
+function listedTextTracks(playback: ScreenPlayback): TrackChoice[] {
+  return [...playback.text_tracks, ...forcedSubtitles(playback.audio_tracks)];
+}
+
+/** Returns the ID of the Text Track to show: the one picked, else the forced one of the audio. */
+function shownTextTrackId(playback: ScreenPlayback): string | null {
+  const audioTrack = playback.audio_tracks.find(track => track.id === playback.audio_track_id);
+  return playback.text_track_id ?? audioTrack?.forced_text_track?.id ?? null;
+}
+
+/** Returns whether both list the same Text Tracks, in the same order, whatever their names. */
 function hasSameTextTracks(last: ScreenPlayback, next: ScreenPlayback): boolean {
+  const lastTracks = listedTextTracks(last);
+  const nextTracks = listedTextTracks(next);
   return (
-    last.text_tracks.length === next.text_tracks.length &&
-    last.text_tracks.every((track, index) => track.id === next.text_tracks[index]?.id)
+    lastTracks.length === nextTracks.length &&
+    lastTracks.every((track, index) => track.id === nextTracks[index]?.id)
   );
 }
 
