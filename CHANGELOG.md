@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.2.1](https://github.com/nat-e/watch_club/compare/v0.2.0...v0.2.1) (2026-12-27)
+
+
+### Features
+
+* **mobile:** open You from the User's avatar, and give Requests a tab ([#315](https://github.com/nat-e/watch_club/issues/315)) ([c2d8994](https://github.com/nat-e/watch_club/commit/c2d8994f6f6b778d39894d90292a50fa4b0c88d7))
+* **playback:** make every Player and TV one kind of Screen ([#300](https://github.com/nat-e/watch_club/issues/300)) ([30f2017](https://github.com/nat-e/watch_club/commit/30f2017e06f37c3f1641b07aeb93279fa6a7c3ca))
+* **requests:** only request what a Source can download ([#305](https://github.com/nat-e/watch_club/issues/305)) ([c27526e](https://github.com/nat-e/watch_club/commit/c27526eb5a8bca892a7a3574b25eb816626f8562))
+
+
+### Bug Fixes
+
+* **mobile:** hide Android's navigation buttons in the Player ([#311](https://github.com/nat-e/watch_club/issues/311)) ([203ce94](https://github.com/nat-e/watch_club/commit/203ce94058a7fe19f4e89760c97c379f84256586))
+* **web:** keep a scrolling row at its start when an item joins it first ([#312](https://github.com/nat-e/watch_club/issues/312)) ([3e2ccbc](https://github.com/nat-e/watch_club/commit/3e2ccbc5a824366700b8159f5973881dc1ff1b04))
+* **web:** show the sidebar as a strip of icons on medium screens ([#309](https://github.com/nat-e/watch_club/issues/309)) ([5546845](https://github.com/nat-e/watch_club/commit/55468452113b388bfb9f98137a33abb8386d473c))
+
 ## [0.2.0](https://github.com/nat-e/watch_club/compare/v0.1.18...v0.2.0) (2026-12-27)
 
 

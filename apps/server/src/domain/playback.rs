@@ -1,11 +1,9 @@
 //! Playback: Users play Media in the Player, which streams their Media Files in HLS.
 //!
-//! `list_versions` says which Media Files Play can start a Media with. A Player and a TV then play one
-//! Media File at a time: `get_playback` gives the Player where to start it, from the position that
-//! `record_position` saves as it plays, and the ones before and after it, as `versions` has the
-//! rules. `get_media_file_to_play` and `list_next_media_files` describe what a TV plays, and
-//! `get_next_media_file_id` says what it moves to. `stream_choices` gives the tracks and Qualities to
-//! pick from, and the tracks that a file starts with.
+//! `list_versions` says which Media Files Play can start a Media with. A Screen then plays one Media
+//! File at a time: `get_playback` gives where to start it, from the position that `record_position`
+//! saves as it plays, on which tracks, and the ones before and after it, as `versions` has the rules.
+//! `get_media_file_to_play` and `list_next_media_files` describe what a Screen plays to the Remote.
 //! `titles_by_media_file` names Media Files that don't play, such as those of Problem Reports.
 //!
 //! A player reads the file's streams: `get_master_playlist` gives the User the Qualities, Audio
@@ -45,14 +43,11 @@ use utoipa::ToSchema;
 pub use self::{
     markers::{Marker, MarkerKind, MarkerSearch},
     media_file_to_play::{
-        MediaFileTitles, MediaFileToPlay, NeighboringFile, Playback, PlaybackContent,
-        PlaybackMedia, PlaybackPart, StartFrom, get_media_file_to_play, get_next_media_file_id,
+        MediaFileTitles, MediaFileToOpen, MediaFileToPlay, NeighboringFile, Playback,
+        PlaybackContent, PlaybackMedia, PlaybackPart, StartFrom, can_play, get_media_file_to_play,
         get_playback, list_next_media_files, titles_by_media_file,
     },
-    stream_choices::{
-        AudioTrackChoice, LastPlaying, QualityChoice, StreamChoices, TrackChoice, choose_tracks,
-        get_stream_choices,
-    },
+    stream_choices::{AudioTrackChoice, LastPlaying, QualityChoice, TrackChoice},
     streams::Streams,
     thumbnails::{ThumbnailLayout, Thumbnails},
     tracks::PlayingTracks,
@@ -127,16 +122,16 @@ pub struct StreamFile {
     pub content_type: &'static str,
 }
 
-/// Where a master playlist plays, which decides the Qualities it lists, and its default tracks.
+/// What a master playlist lists, and what its video starts on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StreamTarget<'a> {
-    /// A Player, which plays the one its User picks among them all. It starts in the languages of the
-    /// Media File it played before this one, if any
-    Player { last: Option<LastPlaying> },
-    /// A TV, which can't be told to play one of several: its playlist lists the one with this name
-    /// alone. Without it, or when the Media File lacks it, it lists all those a TV is offered. The
-    /// server tells the TV which tracks to play
-    Tv { quality_name: Option<&'a str> },
+pub struct MasterPlaylistOptions<'a> {
+    /// Its default tracks
+    pub starting_tracks: PlayingTracks,
+    /// Whether to leave out the Qualities that a Chromecast may not play
+    pub is_for_chromecast: bool,
+    /// The name of the one Quality to list, for a Screen that can't be told to play one of several.
+    /// Without it, or when the Media File lacks it, it lists them all
+    pub quality_name: Option<&'a str>,
 }
 
 /// The reason a file of a stream can't be served.
@@ -301,9 +296,8 @@ pub async fn record_position(
     Ok(())
 }
 
-/// Returns the User's master playlist of the Media File: the Qualities its target plays, its Audio
-/// Tracks and its Text Track Choices, named in their Locale, with the ones it starts with as the
-/// defaults.
+/// Returns the User's master playlist of the Media File: its Qualities, its Audio Tracks and its Text
+/// Track Choices, named in their Locale, with the ones it starts with as the defaults.
 ///
 /// Every URL it writes carries the stream token, which the player sends back with its next
 /// requests.
@@ -312,37 +306,37 @@ pub async fn get_master_playlist(
     db: &Pool,
     media_file_id: MediaFileId,
     preferences: &UserPreferences,
-    target: StreamTarget<'_>,
+    options: MasterPlaylistOptions<'_>,
     stream_token: &str,
 ) -> Result<StreamFile, StreamError> {
     let video = media_files::get_video(db, media_file_id)
         .await?
         .ok_or(StreamError::NotFound)?;
-    let last = match target {
-        StreamTarget::Player { last } => last,
-        StreamTarget::Tv { .. } => None,
+    let MasterPlaylistOptions {
+        starting_tracks,
+        is_for_chromecast,
+        quality_name,
+    } = options;
+
+    let offered = if is_for_chromecast {
+        qualities::qualities_for_chromecast(&video)
+    } else {
+        qualities::qualities(&video)
     };
-    let first_tracks = stream_choices::choose_first_tracks(db, &video, preferences, last).await?;
-    let qualities = match target {
-        StreamTarget::Player { .. } => qualities::qualities(&video),
-        StreamTarget::Tv { quality_name } => {
-            let picked_name = quality_name.and_then(QualityName::parse);
-            let offered = qualities::qualities_for_tv(&video);
-            let picked = offered
-                .iter()
-                .find(|quality| Some(quality.name) == picked_name);
-            match picked {
-                Some(picked) => vec![picked.clone()],
-                None => offered,
-            }
-        }
+    let picked_name = quality_name.and_then(QualityName::parse);
+    let picked = offered
+        .iter()
+        .find(|quality| Some(quality.name) == picked_name);
+    let qualities = match picked {
+        Some(picked) => vec![picked.clone()],
+        None => offered,
     };
 
     Ok(StreamFile::playlist(playlists::master_playlist(
         &video,
         &qualities,
         preferences,
-        first_tracks,
+        starting_tracks,
         stream_token,
     )))
 }

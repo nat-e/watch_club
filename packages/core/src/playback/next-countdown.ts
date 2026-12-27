@@ -6,7 +6,7 @@
 import type {Marker} from '@watchclub/api';
 import {useEffect, useEffectEvent, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {creditsStartOf} from './markers';
+import {creditsStartOf} from './credits';
 import type {PlaybackMove, StreamPlayback} from './player';
 
 /** The length of the countdown, in seconds of video. */

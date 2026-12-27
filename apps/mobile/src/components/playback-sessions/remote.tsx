@@ -1,6 +1,6 @@
 import {useQuery} from '@tanstack/react-query';
 import {thumbnailAt} from '@watchclub/core/playback/thumbnails';
-import {remotePlaybackQuery} from '@watchclub/core/playback-sessions/playback-session';
+import {playbackSessionQuery} from '@watchclub/core/playback-sessions/playback-session';
 import {
   type Remote,
   type RemoteChoices,
@@ -22,12 +22,11 @@ import {
   SeekBar,
   SkipButton,
   VideoPicture,
-} from '@/components/playback-sessions/tv-controls';
+} from '@/components/playback-sessions/screen-controls';
 import {openReportProblem} from '@/components/problem-reports/report-problem-route';
 
 /**
- * The Remote, which controls what the User's TV, or their Player in a browser, plays: the main
- * controls, then Up next or the settings, the audio, the subtitles and the Quality, behind a switch.
+ * The Remote, which controls what the User's connected Screen plays: the main controls, then Up next or the settings, the audio, the subtitles and the Quality, behind a switch.
  * Empty without a Screen to control.
  */
 export function RemoteControl({
@@ -37,10 +36,10 @@ export function RemoteControl({
 }: {
   /** Leaves the Remote for something to play */
   onBrowse: () => void;
-  /** Leaves the Remote once the User stopped casting */
+  /** Leaves the Remote once the User stopped the Screen */
   onStopped: () => void;
-  /** Plays the Media File on this device, from this second */
-  onWatchHere: (mediaFileId: string, positionSeconds: number) => void;
+  /** Goes on with the Media File on this device */
+  onWatchHere: (mediaFileId: string) => void;
 }) {
   const {t} = useTranslation('core');
   const remote = useRemote(showError);
@@ -76,16 +75,18 @@ export function RemoteControl({
 /** The Remote's title: the Screen's name, under whether it plays or is paused. */
 export function RemoteTitle() {
   const {t} = useTranslation('core');
-  const {data: playing} = useQuery(remotePlaybackQuery);
+  const {data: session} = useQuery(playbackSessionQuery);
   return (
     <View accessible accessibilityRole="header" className="items-center">
-      {playing && (
+      {session && (
         <Text className="text-xs text-muted-foreground">
-          {playing.is_paused ? t($ => $.core.remote.pausedOn) : t($ => $.core.remote.playingOn)}
+          {session.playing.is_paused
+            ? t($ => $.core.remote.pausedOn)
+            : t($ => $.core.remote.playingOn)}
         </Text>
       )}
       <Text numberOfLines={1} className="text-base font-semibold text-foreground">
-        {playing?.screen_name ?? t($ => $.core.remote.title)}
+        {session?.screen.name ?? t($ => $.core.remote.title)}
       </Text>
     </View>
   );
@@ -96,8 +97,8 @@ function showError(message: string) {
 }
 
 /**
- * The picture and titles of what the Screen plays, its main controls, Stop casting on a TV or Watch
- * here for a Player, and Report a problem, which doesn't pause the Screen.
+ * The picture and titles of what the Screen plays, its main controls, Watch here, Stop, and Report a
+ * problem, which doesn't pause the Screen.
  */
 function NowPlaying({
   remote,
@@ -106,10 +107,10 @@ function NowPlaying({
 }: {
   remote: Remote;
   onStopped: () => void;
-  onWatchHere: (mediaFileId: string, positionSeconds: number) => void;
+  onWatchHere: (mediaFileId: string) => void;
 }) {
   const {t} = useTranslation('core');
-  const {screenName, titles, image, thumbnails, stopCasting} = remote;
+  const {screen, titles, image, thumbnails, stop} = remote;
   const [draggedTo, setDraggedTo] = useState<number | null>(null);
   // The scene there, once the server made its Thumbnail
   const scene = draggedTo === null ? undefined : thumbnailAt(thumbnails, draggedTo);
@@ -139,29 +140,26 @@ function NowPlaying({
         <SkipButton remote={remote} direction="forward" />
       </View>
       <View className="flex-row flex-wrap justify-center gap-related">
-        {remote.isOnTv ? (
-          <PillButton
-            label={t($ => $.core.remote.stopCasting)}
-            accessibilityLabel={t($ => $.core.remote.stopCastingTo, {tv: screenName})}
-            symbol={{ios: 'stop.circle', android: 'stop_circle'}}
-            onPress={() => {
-              void stopCasting().then(message => {
-                if (message !== null) {
-                  toast.success(message);
-                  onStopped();
-                }
-              });
-            }}
-          />
-        ) : (
-          <PillButton
-            label={t($ => $.core.remote.watchHere)}
-            symbol={{ios: 'play.circle', android: 'play_circle'}}
-            onPress={() => {
-              onWatchHere(remote.mediaFileId, remote.currentPosition());
-            }}
-          />
-        )}
+        <PillButton
+          label={t($ => $.core.remote.watchHere)}
+          symbol={{ios: 'play.circle', android: 'play_circle'}}
+          onPress={() => {
+            onWatchHere(remote.mediaFileId);
+          }}
+        />
+        <PillButton
+          label={t($ => $.core.remote.stop)}
+          accessibilityLabel={t($ => $.core.remote.stopOn, {screen: screen.name})}
+          symbol={{ios: 'stop.circle', android: 'stop_circle'}}
+          onPress={() => {
+            void stop().then(message => {
+              if (message !== null) {
+                toast.success(message);
+                onStopped();
+              }
+            });
+          }}
+        />
         <PillButton
           label={t($ => $.core.reportProblem.title)}
           symbol={{ios: 'flag', android: 'flag'}}

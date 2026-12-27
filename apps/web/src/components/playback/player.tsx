@@ -12,7 +12,6 @@ import {
   usePlayerPlayback,
   useStreamPlayback,
 } from '@watchclub/core/playback/player';
-import {duplicateQualityIndices} from '@watchclub/core/playback/qualities';
 import {useCasting} from '@watchclub/core/playback-sessions/casting';
 import {
   NOTHING_SHOWN,
@@ -22,24 +21,15 @@ import {
 import {cn} from 'cn';
 import Hls from 'hls.js';
 import * as icons from 'lucide-react';
-import {type ReactNode, useEffect, useId, useRef, useState} from 'react';
+import {type ReactNode, useEffect, useId, useMemo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
-import {
-  controlledPlayer,
-  playingStreams,
-  useForcedSubtitles,
-} from '@/components/playback/controlled-player';
 import {followEngine} from '@/components/playback/hls-engine';
+import {createHlsPlayer} from '@/components/playback/hls-player';
 import {PLAYER_ICON_BUTTON_CLASS, PlayerTopBarActions} from '@/components/playback/menus';
 import {PlayerPrompts} from '@/components/playback/player-prompts';
 import {SeekBar} from '@/components/playback/seek-bar';
 import {CHROME_CAST_SENDER} from '@/components/playback-sessions/cast-sender';
-import {
-  type PlayerConnection,
-  usePlayerConnection,
-  useRemoteControl,
-} from '@/components/playback-sessions/player-connection';
 import {ReportProblemDialog} from '@/components/problem-reports/report-problem-dialog';
 import {Button, buttonVariants} from '@/components/ui/button';
 import {
@@ -50,35 +40,49 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '@/components/ui/empty';
+import {renewScreenId, useThisScreen} from '@/lib/this-screen';
 
 /**
  * The Player, where a User watches a Media File from where they stopped: full-viewport HLS video,
  * auto-hiding controls with Quality, Audio, and Subtitles menus, keyboard shortcuts, and
  * previous/next Episode or Part navigation. When an error stops playback, it reloads the stream
- * once from where it stopped, then shows the error. Once the User plays in another Player, it stops
- * and says so. It opens the Remote once they cast to a TV, or when they're already on one. The
- * Remote on their other devices controls it.
+ * once from where it stopped, then shows the error. Once the User plays on another Screen, it stops
+ * and says so. It opens the Remote once they cast to a TV, or when another Screen plays the video
+ * instead. The Remote on their other devices controls it.
  */
 export function Player({
   mediaFileId,
   startAt,
+  takesOver,
   onOpenMediaFile,
   onClose,
 }: {
   mediaFileId: string;
   /** The second to start at, rather than where the User stopped */
   startAt?: number;
+  /** Whether to play here even when another Screen is connected, which then stops */
+  takesOver?: boolean;
   /** Opens another Media File in the Player, such as the next TV Show Episode's */
   onOpenMediaFile: (mediaFileId: string) => void;
   /** Leaves the Player, such as when nothing follows the video */
   onClose: () => void;
 }) {
-  const playback = usePlayerPlayback(
-    mediaFileId,
-    {openMediaFile: onOpenMediaFile, close: onClose},
+  const screen = useThisScreen();
+  const playback = usePlayerPlayback(mediaFileId, {
+    screen,
     startAt,
-  );
-  const connection = usePlayerConnection(playback);
+    takesOver,
+    openMediaFile: onOpenMediaFile,
+    close: onClose,
+  });
+
+  const playsElsewhere =
+    playback.status === 'playingElsewhere' || playback.status === 'onActiveScreen';
+  useEffect(() => {
+    if (playsElsewhere) {
+      renewScreenId();
+    }
+  }, [playsElsewhere]);
 
   return (
     <main className="relative h-dvh w-full overflow-hidden bg-black text-white">
@@ -87,12 +91,10 @@ export function Player({
         <Stream
           key={playback.stream.url}
           stream={playback.stream}
-          connection={connection}
           title={playback.title}
           subtitle={playback.subtitle}
           previous={playback.previous}
           next={playback.next}
-          onOpenMediaFile={playback.openMediaFile}
           onClose={onClose}
           onEnded={playback.handleMediaFileEnded}
         />
@@ -100,7 +102,7 @@ export function Player({
         <PlayerError message={playback.message} onClose={onClose} />
       ) : playback.status === 'playingElsewhere' ? (
         <PlayingElsewhere />
-      ) : playback.status === 'onTv' ? (
+      ) : playback.status === 'onActiveScreen' ? (
         // Replaces the Player's page: Back would play here again
         <Navigate to="/remote" replace />
       ) : (
@@ -120,34 +122,29 @@ interface OpenReport {
 }
 
 /**
- * The video stream and its Video.js player: handles hls.js quality deduplication, gestures,
- * document hotkeys, buffering spinner, retry-once-on-error, casting, reporting a problem, and
- * saving how far the User is.
+ * The video stream and its Video.js player: handles gestures, document hotkeys, buffering spinner,
+ * retry-once-on-error, casting, reporting a problem, and saving how far the User is.
  */
 function Stream({
   stream,
-  connection,
   title,
   subtitle,
   previous,
   next,
-  onOpenMediaFile,
   onClose,
   onEnded,
 }: {
   stream: ReadyStream;
-  /** The Player's, which outlives the stream */
-  connection: PlayerConnection;
   title: string;
   subtitle: string | null;
   previous?: PlaybackMove;
   next?: PlaybackMove;
-  onOpenMediaFile: (mediaFileId: string) => void;
   onClose: () => void;
   onEnded: () => void;
 }) {
   const {i18n} = useTranslation();
   const [adapter, setAdapter] = useState<HlsJsAdapter | null>(null);
+  const playback = useStreamPlayback(stream);
   const {
     reloadCount,
     startAt,
@@ -156,7 +153,7 @@ function Stream({
     handleTimeUpdate,
     savePosition,
     handleError,
-  } = useStreamPlayback(stream, () => playingStreams(adapter, stream.audioTracks).tracks);
+  } = playback;
   // Here rather than in the prompt, so that Cancel survives a reload and a cast that fails
   const automaticNext = useAutomaticNext({
     next,
@@ -166,22 +163,22 @@ function Stream({
   });
   const [isUsingSeekBar, setIsUsingSeekBar] = useState(false);
   const renditionUrlsById = useStreamQualities(adapter);
-  const player = controlledPlayer(adapter, {
-    mediaFileId: stream.mediaFileId,
-    audioTracks: stream.audioTracks,
-    lastPosition: position,
-    openMediaFile: onOpenMediaFile,
-  });
-  const casting = useCasting(CHROME_CAST_SENDER, stream, player, message => {
+  const {mediaFileId, audioTracks, textTracks, startingTracks, qualities} = stream;
+  const {link} = stream.screen;
+  const player = useMemo(
+    () =>
+      createHlsPlayer(
+        adapter,
+        {mediaFileId, audioTracks, textTracks, startingTracks, qualities},
+        position,
+      ),
+    [adapter, mediaFileId, audioTracks, textTracks, startingTracks, qualities, position],
+  );
+  useEffect(() => player.start(), [player]);
+  useEffect(() => link.control(player), [link, player]);
+  const casting = useCasting(CHROME_CAST_SENDER, {stream, playback, player}, message => {
     toast.error(message);
   });
-  useRemoteControl(connection, adapter, player);
-  useForcedSubtitles(adapter, stream.audioTracks);
-  useEffect(() => {
-    if (errorMessage !== null) {
-      connection.close();
-    }
-  }, [connection, errorMessage]);
 
   // Whether any load of the stream got to the video, from when on its position means something
   const hasLoaded = useRef(false);
@@ -349,9 +346,8 @@ function Stream({
 }
 
 /**
- * Deduplicates same-height re-encoded hls.js levels when the Original is playable in this
- * browser, and tracks each remaining rendition ID's media playlist URL so the Quality menu can
- * label the Original distinctly.
+ * Returns the media playlist URL of each rendition by its ID, for the Quality menu to label the Original
+ * distinctly.
  */
 function useStreamQualities(adapter: HlsJsAdapter | null): ReadonlyMap<string, string> {
   const [renditionUrlsById, setRenditionUrlsById] = useState<ReadonlyMap<string, string>>(
@@ -377,28 +373,12 @@ function useStreamQualities(adapter: HlsJsAdapter | null): ReadonlyMap<string, s
         setRenditionUrlsById(nextUrls);
       };
 
-      const handleManifestParsed = () => {
-        const duplicateIndices = duplicateQualityIndices(
-          engine.levels.map(level => ({
-            url: level.url[0],
-            height: level.height,
-            hasKnownCodec: level.videoCodec !== undefined && level.videoCodec !== '',
-          })),
-        );
-        for (const index of duplicateIndices) {
-          engine.removeLevel(index);
-        }
-        recordUrls();
-      };
-
-      engine.on(Hls.Events.MANIFEST_PARSED, handleManifestParsed);
+      engine.on(Hls.Events.MANIFEST_PARSED, recordUrls);
       engine.on(Hls.Events.LEVELS_UPDATED, recordUrls);
-      if (engine.levels.length > 0) {
-        handleManifestParsed();
-      }
+      recordUrls();
 
       return () => {
-        engine.off(Hls.Events.MANIFEST_PARSED, handleManifestParsed);
+        engine.off(Hls.Events.MANIFEST_PARSED, recordUrls);
         engine.off(Hls.Events.LEVELS_UPDATED, recordUrls);
       };
     });
@@ -649,7 +629,7 @@ function PlayerError({
   );
 }
 
-/** The screen in place of the video once the User plays in another Player, with a way back home. */
+/** The screen in place of the video once the User plays on another Screen, with a way back home. */
 function PlayingElsewhere() {
   const {t} = useTranslation('core');
 

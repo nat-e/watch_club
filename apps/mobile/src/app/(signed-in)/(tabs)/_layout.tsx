@@ -1,6 +1,6 @@
 import {useQuery} from '@tanstack/react-query';
 import {unreadCountQuery} from '@watchclub/core/conversations/conversations';
-import {useHasRemote} from '@watchclub/core/playback-sessions/playback-session';
+import {useActiveScreen} from '@watchclub/core/playback-sessions/playback-session';
 import {sharedUnseenCountQuery} from '@watchclub/core/playlists/playlists';
 import {unseenCountQuery} from '@watchclub/core/requests/requests';
 import {NativeTabs} from 'expo-router/native-tabs';
@@ -8,10 +8,10 @@ import {useMemo, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Platform} from 'react-native';
 import {useCSSVariable} from 'uniwind';
-import {TvBar} from '@/components/playback-sessions/tv-bar';
+import {ScreenBar} from '@/components/playback-sessions/screen-bar';
 import {TabBarContext} from '@/tab-bar';
 
-/** Whether the platform's tab bar holds the TV bar itself, as iOS does since version 26 */
+/** Whether the platform's tab bar holds the Screen bar itself, as iOS does since version 26 */
 const HAS_TAB_BAR_ACCESSORY =
   Platform.OS === 'ios' && !Platform.isTV && Number(Platform.Version.split('.')[0]) >= 26;
 
@@ -19,8 +19,8 @@ const HAS_TAB_BAR_ACCESSORY =
  * The app's sections, as the platform's own tabs with its own symbols, SF Symbols on iOS and Material
  * Symbols on Android. Each section stacks its screens under a header with their name. Playlists
  * counts the Shared Unseen Playlists, Inbox the Conversations with unread Messages, and Requests the
- * Unseen Content Requests. The TV bar shows over the tabs while the Remote has a Screen to control. A
- * screen can hide the tab bar, and the TV bar with it, with `useHiddenTabBar`.
+ * Unseen Content Requests. The Screen bar shows over the tabs while the Remote has a Screen to control. A
+ * screen can hide the tab bar, and the Screen bar with it, with `useHiddenTabBar`.
  */
 export default function TabsLayout() {
   const {t} = useTranslation('core');
@@ -31,12 +31,12 @@ export default function TabsLayout() {
     '--color-selected',
   ]).map(value => String(value));
   const [isTabBarHidden, setIsTabBarHidden] = useState(false);
-  const hasRemote = useHasRemote();
-  const hasTvBar = hasRemote && !isTabBarHidden;
-  const hasDockedTvBar = hasTvBar && !HAS_TAB_BAR_ACCESSORY;
+  const activeScreen = useActiveScreen();
+  const hasScreenBar = activeScreen !== null && !isTabBarHidden;
+  const hasDockedScreenBar = hasScreenBar && !HAS_TAB_BAR_ACCESSORY;
   const tabBar = useMemo(
-    () => ({setIsHidden: setIsTabBarHidden, hasDockedTvBar}),
-    [hasDockedTvBar],
+    () => ({setIsHidden: setIsTabBarHidden, hasDockedScreenBar}),
+    [hasDockedScreenBar],
   );
   const unseenCount = useQuery(unseenCountQuery).data?.count ?? 0;
   const unreadCount = useQuery(unreadCountQuery).data?.count ?? 0;
@@ -60,9 +60,9 @@ export default function TabsLayout() {
         indicatorColor={selected}
         labelVisibilityMode="labeled"
       >
-        {hasTvBar && HAS_TAB_BAR_ACCESSORY && (
+        {hasScreenBar && HAS_TAB_BAR_ACCESSORY && (
           <NativeTabs.BottomAccessory>
-            <TvBar />
+            <ScreenBar />
           </NativeTabs.BottomAccessory>
         )}
         <NativeTabs.Trigger name="(home)" accessibilityLabel={iosAccessibilityLabel(labels.home)}>

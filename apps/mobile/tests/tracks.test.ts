@@ -3,7 +3,6 @@ import {describe, expect, it} from 'vitest';
 import {
   pickableSubtitles,
   playingTrackNames,
-  playingTracksOfLoad,
   subtitlesToSwitchTo,
 } from '@/components/playback/tracks';
 
@@ -58,42 +57,6 @@ describe('playingTrackNames', () => {
     const loading = {audioTrack: null, availableAudioTracks: [], subtitleTrack: null};
 
     expect(playingTrackNames(loading)).toEqual({audio: null, subtitles: null});
-  });
-});
-
-describe('playingTracksOfLoad', () => {
-  const stream = {
-    audioTracks: AUDIO_TRACKS,
-    textTracks: [{id: 'text-fr', name: 'French (Canada)'}],
-  };
-  const video = {audioTrack: FRENCH, availableAudioTracks: [FRENCH], subtitleTrack: FULL};
-  const ids = (audio: string | null, text: string | null) => ({
-    // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
-    audio_track_id: audio,
-    text_track_id: text,
-    // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
-  });
-
-  it("gives the subtitles, or Off, without the Audio Track that iOS doesn't list", () => {
-    const unnamed = {...video, audioTrack: null, availableAudioTracks: []};
-    const loaded = {reloadCount: 0, pickedReload: 0};
-
-    expect(playingTracksOfLoad(stream, unnamed, loaded)).toEqual(ids(null, 'text-fr'));
-    for (const subtitleTrack of [null, FORCED]) {
-      expect(playingTracksOfLoad(stream, {...unnamed, subtitleTrack}, loaded)).toEqual(
-        ids(null, null),
-      );
-    }
-  });
-
-  it("can't tell until the present load picked its subtitles", () => {
-    const off = {...video, subtitleTrack: null};
-
-    expect(playingTracksOfLoad(stream, off, {reloadCount: 0, pickedReload: null})).toBeNull();
-    expect(playingTracksOfLoad(stream, off, {reloadCount: 1, pickedReload: 0})).toBeNull();
-    expect(playingTracksOfLoad(stream, video, {reloadCount: 1, pickedReload: 1})).toEqual(
-      ids('audio-fr', 'text-fr'),
-    );
   });
 });
 
