@@ -1,4 +1,4 @@
-/** The controls of what the Screen plays, which the Remote and the TV bar lay out. */
+/** The controls of what the Screen plays, which the Remote and the Screen bar lay out. */
 import type {Image} from '@watchclub/api';
 import {formatPosition, SKIP_SECONDS} from '@watchclub/core/playback/player';
 import type {Thumbnail} from '@watchclub/core/playback/thumbnails';
@@ -12,7 +12,7 @@ import {PlayOrPauseSymbol} from '@/components/play-symbol';
 import {SeekSlider} from '@/components/playback/seek-slider';
 import {ThumbnailImage} from '@/components/playback/thumbnail';
 
-/** Play or Pause: filled on the Remote, and only its symbol on the TV bar. */
+/** Play or Pause: filled on the Remote, and only its symbol on the Screen bar. */
 export function PlayOrPauseButton({remote, isLarge}: {remote: Remote; isLarge: boolean}) {
   const {t} = useTranslation('core');
   const symbolColor = String(

@@ -37,7 +37,7 @@ Each worktree's web app runs at `http://<worktree>.localhost:<port>`, and `wt li
 
 In development, no TV is needed: the Player's Cast button, in Chrome, opens one in a window, with [an emulator](https://github.com/MattiasBuelens/chromecast-emulator) that Vite serves. It runs the same receiver page and the same code as a real TV, except that Chrome decodes the video. Allow pop-ups if Chrome blocks the window.
 
-The Remote then works from any browser and any device. To try it in the mobile app, sign in to the simulator or the emulator as the same user, then cast from the web app: the TV bar shows over the tabs, and opens the Remote.
+The Remote then works from any browser and any device. To try it in the mobile app, sign in to the simulator or the emulator as the same user, then cast from the web app: the Screen bar shows over the tabs, and opens the Remote.
 
 Casting from the mobile app itself needs a real Chromecast, as Google's SDKs for phones have no emulator. The Cast button shows in development, and opens Google's list of TVs, but a TV can't load WatchClub from a development server. To try it all:
 

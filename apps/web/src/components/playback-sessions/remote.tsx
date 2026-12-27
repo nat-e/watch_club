@@ -22,7 +22,7 @@ import {
   SeekBar,
   TransportButtons,
   VideoPicture,
-} from '@/components/playback-sessions/tv-controls';
+} from '@/components/playback-sessions/screen-controls';
 import {ReportProblemDialog} from '@/components/problem-reports/report-problem-dialog';
 import {Button, buttonVariants} from '@/components/ui/button';
 import {

@@ -8,10 +8,10 @@ import {useMemo, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Platform} from 'react-native';
 import {useCSSVariable} from 'uniwind';
-import {TvBar} from '@/components/playback-sessions/tv-bar';
+import {ScreenBar} from '@/components/playback-sessions/screen-bar';
 import {TabBarContext} from '@/tab-bar';
 
-/** Whether the platform's tab bar holds the TV bar itself, as iOS does since version 26 */
+/** Whether the platform's tab bar holds the Screen bar itself, as iOS does since version 26 */
 const HAS_TAB_BAR_ACCESSORY =
   Platform.OS === 'ios' && !Platform.isTV && Number(Platform.Version.split('.')[0]) >= 26;
 
@@ -20,8 +20,8 @@ const HAS_TAB_BAR_ACCESSORY =
  * symbols, SF Symbols on iOS and Material Symbols on Android. Each section stacks its screens under
  * a header with their name. Playlists counts the Shared Unseen Playlists, Inbox the Conversations
  * with unread Messages, and You holds the pages that have no tab, such as My Requests, whose Unseen
- * Content Requests it counts. The TV bar shows over the tabs while the Remote has a Screen to control. A screen can
- * hide the tab bar, and the TV bar with it, with `useHiddenTabBar`.
+ * Content Requests it counts. The Screen bar shows over the tabs while the Remote has a Screen to control. A screen can
+ * hide the tab bar, and the Screen bar with it, with `useHiddenTabBar`.
  */
 export default function SignedInLayout() {
   const {t} = useTranslation(['mobile', 'core']);
@@ -33,11 +33,11 @@ export default function SignedInLayout() {
   ]).map(value => String(value));
   const [isTabBarHidden, setIsTabBarHidden] = useState(false);
   const activeScreen = useActiveScreen();
-  const hasTvBar = activeScreen !== null && !isTabBarHidden;
-  const hasDockedTvBar = hasTvBar && !HAS_TAB_BAR_ACCESSORY;
+  const hasScreenBar = activeScreen !== null && !isTabBarHidden;
+  const hasDockedScreenBar = hasScreenBar && !HAS_TAB_BAR_ACCESSORY;
   const tabBar = useMemo(
-    () => ({setIsHidden: setIsTabBarHidden, hasDockedTvBar}),
-    [hasDockedTvBar],
+    () => ({setIsHidden: setIsTabBarHidden, hasDockedScreenBar}),
+    [hasDockedScreenBar],
   );
   const unseenCount = useQuery(unseenCountQuery).data?.count ?? 0;
   const unreadCount = useQuery(unreadCountQuery).data?.count ?? 0;
@@ -61,9 +61,9 @@ export default function SignedInLayout() {
         indicatorColor={selected}
         labelVisibilityMode="labeled"
       >
-        {hasTvBar && HAS_TAB_BAR_ACCESSORY && (
+        {hasScreenBar && HAS_TAB_BAR_ACCESSORY && (
           <NativeTabs.BottomAccessory>
-            <TvBar />
+            <ScreenBar />
           </NativeTabs.BottomAccessory>
         )}
         <NativeTabs.Trigger name="(home)" accessibilityLabel={iosAccessibilityLabel(labels.home)}>

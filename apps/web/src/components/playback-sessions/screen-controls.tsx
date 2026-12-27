@@ -1,4 +1,4 @@
-/** The controls of what the Screen plays, which the Remote and the TV bar lay out. */
+/** The controls of what the Screen plays, which the Remote and the Screen bar lay out. */
 import {Slider} from '@base-ui/react/slider';
 import type {Image} from '@watchclub/api';
 import {formatPosition, SKIP_SECONDS} from '@watchclub/core/playback/player';
@@ -22,7 +22,7 @@ export function TransportButtons({
 }: {
   remote: Remote;
   size: 'default' | 'large';
-  /** The classes of Back and Forward, which the TV bar only has room for once it's wide */
+  /** The classes of Back and Forward, which the Screen bar only has room for once it's wide */
   skipClassName?: string;
 }) {
   const {t} = useTranslation('core');

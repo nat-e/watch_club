@@ -11,7 +11,7 @@ import {type ReactNode, useEffect} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
 import {UserAvatar} from '@/components/accounts/user-avatar';
-import {TvBar} from '@/components/playback-sessions/tv-bar';
+import {ScreenBar} from '@/components/playback-sessions/screen-bar';
 import {Badge} from '@/components/ui/badge';
 import {
   DropdownMenu,
@@ -39,7 +39,7 @@ import {
 
 /**
  * The frame of the pages for signed-in Users: a sidebar with the navigation and their menu, beside
- * the page, over the TV bar while they're on a TV. On phones, the sidebar slides in from each page's
+ * the page, over the Screen bar while they're on a TV. On phones, the sidebar slides in from each page's
  * bar. Its route must send visitors to sign in, with `requireSignIn`.
  */
 export function AppShell({children}: {children: ReactNode}) {
@@ -63,7 +63,7 @@ export function AppShell({children}: {children: ReactNode}) {
       <AppSidebar user={user} />
       <SidebarInset>
         {children}
-        <TvBar />
+        <ScreenBar />
       </SidebarInset>
     </SidebarProvider>
   );

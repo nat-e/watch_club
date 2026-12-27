@@ -22,7 +22,7 @@ import {
   SeekBar,
   SkipButton,
   VideoPicture,
-} from '@/components/playback-sessions/tv-controls';
+} from '@/components/playback-sessions/screen-controls';
 import {openReportProblem} from '@/components/problem-reports/report-problem-route';
 
 /**

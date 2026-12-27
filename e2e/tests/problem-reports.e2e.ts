@@ -80,7 +80,7 @@ test('A User reports a problem with what the TV plays from the Remote, which goe
     device: 'Living Room',
     subtitles: 'Off',
   });
-  // It still plays. The TV bar under the phone's Remote has the button too
+  // It still plays. The Screen bar under the phone's Remote has the button too
   await expect(screen.getByRole('button', 'Pause').first()).toBeVisible();
 });
 

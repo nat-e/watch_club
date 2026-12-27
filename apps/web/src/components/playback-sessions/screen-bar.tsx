@@ -5,7 +5,11 @@ import {CastIcon, type LucideIcon, MonitorIcon, SmartphoneIcon} from 'lucide-rea
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {toast} from 'sonner';
-import {RemotePicture, SeekBar, TransportButtons} from '@/components/playback-sessions/tv-controls';
+import {
+  RemotePicture,
+  SeekBar,
+  TransportButtons,
+} from '@/components/playback-sessions/screen-controls';
 
 const SCREEN_ICONS: Record<ScreenKind, LucideIcon> = {
   browser: MonitorIcon,
@@ -17,7 +21,7 @@ const SCREEN_ICONS: Record<ScreenKind, LucideIcon> = {
  * The bar docked at the bottom of every page while the Remote has a Screen to control, but the
  * Remote, which it opens.
  */
-export function TvBar() {
+export function ScreenBar() {
   const matchRoute = useMatchRoute();
   const isOnRemote = matchRoute({to: '/remote'}) !== false;
   const remote = useRemote(message => {
@@ -27,10 +31,10 @@ export function TvBar() {
 }
 
 /**
- * The TV bar itself, while there's a Remote to show. It has a progress line and Play or Pause, then
+ * The Screen bar itself, while there's a Remote to show. It has a progress line and Play or Pause, then
  * all the main controls once it's wide.
  *
- * The page and the toasts stay above it with `--tv-bar-height`, which `index.css` sets.
+ * The page and the toasts stay above it with `--screen-bar-height`, which `index.css` sets.
  */
 function NowPlayingBar({remote}: {remote: Remote}) {
   const {t} = useTranslation('core');
@@ -39,9 +43,9 @@ function NowPlayingBar({remote}: {remote: Remote}) {
   const ScreenIcon = SCREEN_ICONS[screen.kind];
   return (
     <section
-      data-tv-bar=""
+      data-screen-bar=""
       aria-label={t($ => $.core.remote.nowPlaying)}
-      className="@container sticky bottom-0 z-20 mt-auto h-(--tv-bar-height) shrink-0 border-t border-border-subtle bg-popover"
+      className="@container sticky bottom-0 z-20 mt-auto h-(--screen-bar-height) shrink-0 border-t border-border-subtle bg-popover"
     >
       <div className="relative flex h-full items-center gap-group px-related @3xl:grid @3xl:grid-cols-[1fr_var(--container-md)_1fr] @3xl:px-page">
         {/* The whole bar opens the Remote, but its controls */}

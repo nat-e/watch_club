@@ -7,7 +7,7 @@ import {Pressable, Text, View} from 'react-native';
 import {toast} from 'sonner-native';
 import {useCSSVariable} from 'uniwind';
 import {PositionLine} from '@/components/playback/position-line';
-import {PlayOrPauseButton, VideoPicture} from '@/components/playback-sessions/tv-controls';
+import {PlayOrPauseButton, VideoPicture} from '@/components/playback-sessions/screen-controls';
 
 const SCREEN_SYMBOLS: Record<ScreenKind, SymbolViewProps['name']> = {
   browser: {ios: 'desktopcomputer', android: 'computer'},
@@ -16,10 +16,10 @@ const SCREEN_SYMBOLS: Record<ScreenKind, SymbolViewProps['name']> = {
 };
 
 /**
- * The TV bar: what the Screen that the Remote controls plays, with Play or Pause, over every tab. It
+ * The Screen bar: what the Screen that the Remote controls plays, with Play or Pause, over every tab. It
  * opens the Remote.
  */
-export function TvBar() {
+export function ScreenBar() {
   const {t} = useTranslation('core');
   const mutedForeground = String(useCSSVariable('--color-muted-foreground'));
   const remote = useRemote(message => {
