@@ -67,6 +67,7 @@ export function Player({
   /** Leaves the Player, such as when nothing follows the video */
   onClose: () => void;
 }) {
+  const [page, setPage] = useState<HTMLElement | null>(null);
   const screen = useThisScreen();
   const playback = usePlayerPlayback(mediaFileId, {
     screen,
@@ -85,11 +86,17 @@ export function Player({
   }, [playsElsewhere]);
 
   return (
-    <main className="relative h-dvh w-full overflow-hidden bg-black text-white">
+    <main
+      ref={setPage}
+      // Takes the focus once a menu closes
+      tabIndex={-1}
+      className="relative h-dvh w-full overflow-hidden bg-black text-white outline-none"
+    >
       {playback.status === 'ready' ? (
         // A new player for each stream, which starts it on its own tracks
         <Stream
           key={playback.stream.url}
+          page={page}
           stream={playback.stream}
           title={playback.title}
           subtitle={playback.subtitle}
@@ -126,6 +133,7 @@ interface OpenReport {
  * retry-once-on-error, casting, reporting a problem, and saving how far the User is.
  */
 function Stream({
+  page,
   stream,
   title,
   subtitle,
@@ -134,6 +142,8 @@ function Stream({
   onClose,
   onEnded,
 }: {
+  /** The Player's page, which stays from one stream to the next */
+  page: HTMLElement | null;
   stream: ReadyStream;
   title: string;
   subtitle: string | null;
@@ -328,6 +338,8 @@ function Stream({
               />
             </videojs.Container>
 
+            {/* After the container, which it replaces */}
+            <PageAsContainer page={page} />
             <PlaybackErrors onError={handleError} />
           </VideoPlayer>
         </I18nProvider>
@@ -693,6 +705,20 @@ function PlayerLoader({className}: {className?: string}) {
       </div>
     </div>
   );
+}
+
+/**
+ * Gives Video.js the Player's page as its container, which is what it shows in fullscreen. Its own
+ * container leaves with each stream, and the browser would then leave fullscreen between two Episodes.
+ */
+function PageAsContainer({page}: {page: HTMLElement | null}) {
+  const setContainer = videojs.useContainerAttach();
+
+  useEffect(() => {
+    setContainer?.(page);
+  }, [setContainer, page]);
+
+  return null;
 }
 
 /** The errors that stop the video, which the Player reloads the stream after, then gives up on. */

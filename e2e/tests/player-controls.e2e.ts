@@ -135,3 +135,29 @@ test('The Player stays on the Episode once the User cancels', {timeout: 240_000}
   await screen.getByRole('button', 'Play S01E06').tap();
   await expect(screen.getByRole('button', 'Play S01E05')).toBeVisible({timeout: 30_000});
 });
+
+test('The Player stays in fullscreen as it moves to the next Episode', async ({
+  signedIn: _,
+  button,
+  openContent,
+  platform,
+  playVersion,
+  screen,
+}) => {
+  if (platform !== 'web') {
+    test.skip("The phone's Player always fills the screen");
+    return;
+  }
+
+  await stopInEpisode(TV_SHOW_TMDB_ID, /* episodeNumber= */ 5, /* seconds= */ 60);
+  await openContent({title: 'BBS: The Documentary', contentType: 'TV show', year: 2005});
+  await button('Resume S01E05').tap();
+  await playVersion();
+  await screen.getByRole('button', 'Enter fullscreen').tap();
+  await expect(screen.getByRole('button', 'Exit fullscreen')).toBeVisible();
+
+  await screen.getByRole('button', 'Play S01E06').tap();
+
+  await expect(screen.getByRole('button', 'Play S01E05')).toBeVisible({timeout: 30_000});
+  await expect(screen.getByRole('button', 'Exit fullscreen')).toBeVisible();
+});
