@@ -174,7 +174,9 @@ pub enum HdrFormat {
 }
 
 /// How sharp a video is, from the size of its pictures, from the lowest to the highest.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, ToSchema)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, ToSchema,
+)]
 pub enum Definition {
     #[serde(rename = "sd")]
     Sd,
@@ -188,16 +190,33 @@ pub enum Definition {
 
 impl Definition {
     /// Returns the Definition of pictures of this size, in pixels: a film's are often less high than
-    /// their Definition's name says, as they leave out its black bars.
+    /// their Definition's name says, as they leave out its black bars. Pictures taller than wide have
+    /// the Definition they'd have on their side.
     pub const fn of_size(width: i32, height: i32) -> Self {
-        if width <= 1024 && height <= 576 {
+        let (long_side, short_side) = if width >= height {
+            (width, height)
+        } else {
+            (height, width)
+        };
+
+        if long_side <= 1024 && short_side <= 576 {
             Self::Sd
-        } else if width <= 1280 && height <= 962 {
+        } else if long_side <= 1280 && short_side <= 962 {
             Self::Hd720
-        } else if width <= 2560 && height <= 1440 {
+        } else if long_side <= 2560 && short_side <= 1440 {
             Self::Hd1080
         } else {
             Self::Uhd4k
+        }
+    }
+
+    /// Returns the usual width and height, in pixels, of a 16:9 video of this Definition.
+    pub const fn usual_size(self) -> (i32, i32) {
+        match self {
+            Self::Sd => (854, 480),
+            Self::Hd720 => (1280, 720),
+            Self::Hd1080 => (1920, 1080),
+            Self::Uhd4k => (3840, 2160),
         }
     }
 }
@@ -541,6 +560,10 @@ mod tests {
             (1920, 800, Definition::Hd1080),
             (2560, 1440, Definition::Hd1080),
             (3840, 1600, Definition::Uhd4k),
+            // Taller than wide
+            (480, 854, Definition::Sd),
+            (1080, 1920, Definition::Hd1080),
+            (2160, 3840, Definition::Uhd4k),
         ] {
             assert_eq!(
                 Definition::of_size(width, height),
