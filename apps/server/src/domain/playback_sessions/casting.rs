@@ -7,7 +7,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::{
-    Screen, ScreenId, ScreenKind, ScreenRequestError, ScreenTicket,
+    Screen, ScreenError, ScreenId, ScreenKind, ScreenTicket,
     observability::{self, CastStep},
 };
 use crate::{
@@ -52,9 +52,9 @@ pub async fn prepare_cast(
     player_id: ScreenId,
     tv_name: String,
     shown: PlayerSnapshot,
-) -> Result<ScreenTicket, ScreenRequestError> {
+) -> Result<ScreenTicket, ScreenError> {
     if !playback::can_play(&context.db, shown.media_file_id).await? {
-        return Err(ScreenRequestError::NotFound);
+        return Err(ScreenError::NotFound);
     }
 
     let tv = Screen {
@@ -66,7 +66,7 @@ pub async fn prepare_cast(
         .screens
         .wait_for_cast(user.id, player_id, tv.id, shown)
     {
-        return Err(ScreenRequestError::PlayingElsewhere);
+        return Err(ScreenError::PlayingElsewhere);
     }
 
     observability::cast_stepped(CastStep::Started);

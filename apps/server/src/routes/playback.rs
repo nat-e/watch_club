@@ -117,24 +117,20 @@ impl IntoResponse for PlayRequestError {
     }
 }
 
-/// Returns the URL that a Screen streams the Media File from: its master playlist with these options,
-/// and a stream token that works while the session lasts.
+/// Returns the URL that a Screen streams the Media File from: its master playlist, which starts on these
+/// tracks, with a stream token that works while the session lasts.
 pub(super) fn stream_url(
     encryption_key: &EncryptionKey,
     session_id: SessionId,
     media_file_id: MediaFileId,
-    options: MasterPlaylistOptions<'_>,
+    starting_tracks: PlayingTracks,
+    is_for_chromecast: bool,
 ) -> String {
     let token = auth::mint_stream_token(encryption_key, session_id, media_file_id);
-    let MasterPlaylistOptions {
-        starting_tracks:
-            PlayingTracks {
-                audio_track_id,
-                text_track_id,
-            },
-        is_for_chromecast,
-        quality_name,
-    } = options;
+    let PlayingTracks {
+        audio_track_id,
+        text_track_id,
+    } = starting_tracks;
 
     // `MasterPlaylistParams` reads them back
     let mut url = format!("/api/media-files/{media_file_id}/stream/main.m3u8?token={token}");
@@ -146,9 +142,6 @@ pub(super) fn stream_url(
     }
     if is_for_chromecast {
         url.push_str("&for_chromecast=true");
-    }
-    if let Some(quality_name) = quality_name {
-        let _ = write!(url, "&quality={quality_name}");
     }
     url
 }
@@ -210,7 +203,8 @@ async fn get_master_playlist(
     Ok(StreamResponse(playlist))
 }
 
-/// The options of a master playlist, which the Playback's `stream_url` has.
+/// The options of a master playlist, which the Playback's `stream_url` has. The Chromecast adds its
+/// `quality`.
 #[derive(Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 struct MasterPlaylistParams {

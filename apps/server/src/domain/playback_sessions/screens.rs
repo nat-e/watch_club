@@ -5,6 +5,7 @@
 use std::{
     cmp::Reverse,
     collections::HashMap,
+    mem,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicU64, Ordering},
@@ -64,14 +65,19 @@ struct Session {
 #[derive(Debug)]
 struct ActiveScreen {
     screen: Screen,
-    /// Whether the User stopped it: it can't come back until they play on it again
-    is_stopped: bool,
-    connection: Option<Connection>,
-    /// None while it isn't connected, and until its first report
-    last_shown: Option<LastShown>,
-    /// What a TV has to open as it takes over, until it says what it shows: it can lose its first
-    /// connection before it hears it
-    cast_command: Option<ScreenCommand>,
+    state: ScreenState,
+}
+
+#[derive(Debug)]
+enum ScreenState {
+    /// It can come back. Meanwhile, it shows nowhere
+    Disconnected {
+        /// For a TV that lost its connection before it said what it shows
+        unopened_cast: Option<UnopenedCast>,
+    },
+    /// The User stopped it: it can't come back until they play on it again
+    Stopped,
+    Connected(Connection),
 }
 
 #[derive(Debug)]
@@ -79,9 +85,29 @@ struct Connection {
     id: ConnectionId,
     /// Unbounded, as it only holds what a User presses, for as long as their Screen stays silent
     messages: UnboundedSender<ScreenMessage>,
+    shown: Shown,
 }
 
-/// Tells the connections of one Screen apart, as it can come back before its last one ends. A newer
+/// What a connected Screen shows, as far as the server knows.
+#[derive(Debug)]
+enum Shown {
+    /// It hasn't said yet
+    Unknown,
+    /// It's a TV that hasn't said yet, and that a Player cast this to
+    Cast(UnopenedCast),
+    Reported(LastShown),
+}
+
+/// A cast that its TV took over, until the TV says what it shows.
+#[derive(Debug)]
+struct UnopenedCast {
+    /// What the TV has to open. It hears it on each connection, as it can lose one before that
+    open: ScreenCommand,
+    /// What the Player showed, which the apps show meanwhile
+    shown: LastShown,
+}
+
+/// The unique ID of a connection, as a Screen can come back before its last one ends. A newer
 /// connection has a greater one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct ConnectionId(u64);
@@ -140,42 +166,44 @@ impl Screens {
     pub(super) fn active_screen(&self, user_id: UserId) -> Option<(Screen, ShownPlayback)> {
         let sessions = self.lock();
         let active = sessions.by_user.get(&user_id)?.active.as_ref()?;
-        let shown = active.last_shown.as_ref()?;
-        Some((active.screen.clone(), shown.now()))
+        Some((active.screen.clone(), active.shown()?.now()))
     }
 
     /// Returns whether a Screen of the User other than this one is connected.
     pub(super) fn is_another_connected(&self, user_id: UserId, screen_id: ScreenId) -> bool {
-        self.lock()
+        let mut sessions = self.lock();
+        sessions
             .by_user
-            .get(&user_id)
-            .and_then(|session| session.active.as_ref())
-            .is_some_and(|active| active.screen.id != screen_id && active.connection.is_some())
+            .get_mut(&user_id)
+            .is_some_and(|session| session.connected_other_than(screen_id).is_some())
     }
 
-    /// Has the User's connected Screen play the Media File, from where the User stopped in it, unless
-    /// it already does. Returns false when the Screen is gone.
-    pub(super) fn open_on_active_screen(
+    /// Has the User's connected Screen play the Media File that they press Play on in another one, from
+    /// where they stopped in it, unless it already plays it. Returns false when no Screen other than the
+    /// asking one is connected.
+    pub(super) fn open_on_another(
         &self,
         user_id: UserId,
+        asking_screen_id: ScreenId,
         media_file_id: MediaFileId,
     ) -> bool {
-        let already_plays = self
-            .active_screen(user_id)
-            .is_some_and(|(_, shown)| shown.snapshot.media_file_id == media_file_id);
-        already_plays
-            || self
-                .send_command(
-                    user_id,
-                    ScreenCommand::Open {
-                        media_file_id,
-                        position: None,
-                        tracks: None,
-                        quality: None,
-                        is_paused: false,
-                    },
-                )
-                .is_ok()
+        self.update(user_id, |session| {
+            let Some(connection) = session.connected_other_than(asking_screen_id) else {
+                return false;
+            };
+            let already_plays = connection
+                .shown
+                .last()
+                .is_some_and(|shown| shown.playback.snapshot.media_file_id == media_file_id);
+            already_plays
+                || session.send_command(ScreenCommand::Open {
+                    media_file_id,
+                    position: None,
+                    tracks: None,
+                    quality: None,
+                    is_paused: false,
+                })
+        })
     }
 
     /// Gives the User's Playback Session to the Screen they press Play on. The one that had it hears
@@ -186,13 +214,21 @@ impl Screens {
             session.cast = None;
             match &mut session.active {
                 Some(active) if active.screen.id == screen.id => {
-                    active.is_stopped = false;
                     active.screen = screen;
+                    if matches!(active.state, ScreenState::Stopped) {
+                        active.state = ScreenState::Disconnected {
+                            unopened_cast: None,
+                        };
+                    }
                     false
                 }
                 active => {
                     let last = active.replace(ActiveScreen::new(screen));
-                    last.is_some_and(ActiveScreen::release)
+                    let was_shown = last.as_ref().is_some_and(|last| last.shown().is_some());
+                    if let Some(last) = last {
+                        last.release();
+                    }
+                    was_shown
                 }
             }
         });
@@ -215,13 +251,12 @@ impl Screens {
     /// Returns whether the Screen can save where the User is, as `claim` does. One that the User
     /// stopped still can, until they play again: it says where it stopped.
     pub(super) fn can_save_position(&self, user_id: UserId, screen: &Screen) -> bool {
-        self.claim(user_id, screen)
-            || self
-                .lock()
-                .by_user
-                .get(&user_id)
-                .and_then(|session| session.active.as_ref())
-                .is_some_and(|active| active.screen.id == screen.id)
+        self.update(user_id, |session| {
+            let active = session
+                .active
+                .get_or_insert_with(|| ActiveScreen::new(screen.clone()));
+            active.screen.id == screen.id
+        })
     }
 
     /// Lets this TV take over from the Player for 30 seconds, to go on with what the Player shows.
@@ -267,30 +302,31 @@ impl Screens {
             let active = session
                 .active
                 .get_or_insert_with(|| ActiveScreen::new(screen.clone()));
-            let messages = active.connect(screen.id, connection_id)?;
-            Some((connected_as, messages))
+            let heard_messages = active.connect(screen.id, connection_id)?;
+            let shows_a_cast = matches!(
+                active.state,
+                ScreenState::Connected(Connection {
+                    shown: Shown::Cast(_),
+                    ..
+                })
+            );
+            Some((connected_as, heard_messages, shows_a_cast))
         });
 
-        if matches!(connected, Some((ConnectedAs::CastTarget, _))) {
+        let (connected_as, heard_messages, shows_a_cast) = connected?;
+        if shows_a_cast {
             self.announce_session(user_id);
         }
-        connected
+        Some((connected_as, heard_messages))
     }
 
     /// Disconnects the Screen, unless a newer connection of it replaced this one, or it lost the
     /// session. It can come back: meanwhile, it shows nowhere.
-    pub(super) fn disconnect(
-        &self,
-        user_id: UserId,
-        screen_id: ScreenId,
-        connection_id: ConnectionId,
-    ) {
+    pub(super) fn disconnect(&self, user_id: UserId, connection_id: ConnectionId) {
         let was_shown = self.update(user_id, |session| {
-            let Some(active) = session.connected_as(screen_id, connection_id) else {
-                return false;
-            };
-            active.connection = None;
-            active.last_shown.take().is_some()
+            session
+                .active_on(connection_id)
+                .is_some_and(ActiveScreen::disconnect)
         });
         if was_shown {
             self.announce_session(user_id);
@@ -301,16 +337,17 @@ impl Screens {
     pub(super) fn save_shown(
         &self,
         user_id: UserId,
-        screen_id: ScreenId,
         connection_id: ConnectionId,
         playback: ShownPlayback,
     ) {
         let is_saved = self.update(user_id, |session| {
-            let Some(active) = session.connected_as(screen_id, connection_id) else {
+            let connection = session
+                .active_on(connection_id)
+                .and_then(ActiveScreen::connection);
+            let Some(connection) = connection else {
                 return false;
             };
-            active.cast_command = None;
-            active.last_shown = Some(LastShown {
+            connection.shown = Shown::Reported(LastShown {
                 playback,
                 reported_at: Instant::now(),
             });
@@ -328,21 +365,7 @@ impl Screens {
         command: ScreenCommand,
     ) -> Result<(), NoScreen> {
         let is_stop = matches!(command, ScreenCommand::Stop);
-        let is_sent = self.update(user_id, |session| {
-            let Some(active) = &mut session.active else {
-                return false;
-            };
-            let is_sent = active.connection.as_ref().is_some_and(|connection| {
-                let message = ScreenMessage::Command { command };
-                connection.messages.send(message).is_ok()
-            });
-            if is_sent && is_stop {
-                active.is_stopped = true;
-                active.connection = None;
-                active.last_shown = None;
-            }
-            is_sent
-        });
+        let is_sent = self.update(user_id, |session| session.send_command(command));
 
         if !is_sent {
             return Err(NoScreen);
@@ -432,53 +455,70 @@ impl Session {
             return false;
         }
 
-        let PlayerSnapshot {
-            media_file_id,
-            position,
-            is_paused,
-            tracks,
-            ref quality,
-        } = cast.shown;
-        let mut target = ActiveScreen::new(tv.clone());
-        target.cast_command = Some(ScreenCommand::Open {
-            media_file_id,
-            position: Some(position),
-            tracks: Some(tracks),
-            quality: quality.clone(),
-            is_paused,
+        let player = self.active.take();
+        let player_shown = player.as_ref().and_then(ActiveScreen::shown);
+        let unopened_cast = UnopenedCast::new(cast.shown, player_shown);
+        self.active = Some(ActiveScreen {
+            screen: tv.clone(),
+            state: ScreenState::Disconnected {
+                unopened_cast: Some(unopened_cast),
+            },
         });
-
-        let mut player = self.active.replace(target);
-        let last_shown = player.as_mut().and_then(|player| player.last_shown.take());
         if let Some(player) = player {
             player.release();
-        }
-        if let Some(target) = &mut self.active {
-            target.last_shown = Some(LastShown::from_cast(cast.shown, last_shown));
         }
         true
     }
 
-    /// Returns the active Screen when it's this one, on this connection.
-    fn connected_as(
-        &mut self,
-        screen_id: ScreenId,
-        connection_id: ConnectionId,
-    ) -> Option<&mut ActiveScreen> {
+    /// Returns the active Screen when it's connected with this connection.
+    fn active_on(&mut self, connection_id: ConnectionId) -> Option<&mut ActiveScreen> {
         self.active.as_mut().filter(|active| {
-            active.screen.id == screen_id
-                && active
-                    .connection
-                    .as_ref()
-                    .is_some_and(|connection| connection.id == connection_id)
+            matches!(&active.state, ScreenState::Connected(connection) if connection.id == connection_id)
         })
+    }
+
+    /// Returns the connection of the active Screen, unless it's this one.
+    fn connected_other_than(&mut self, screen_id: ScreenId) -> Option<&mut Connection> {
+        self.active
+            .as_mut()
+            .filter(|active| active.screen.id != screen_id)
+            .and_then(ActiveScreen::connection)
+    }
+
+    /// Sends the command to the active Screen, as `Screens::send_command` does. Returns whether it's
+    /// connected.
+    fn send_command(&mut self, command: ScreenCommand) -> bool {
+        let Some(active) = &mut self.active else {
+            return false;
+        };
+        let Some(connection) = active.connection() else {
+            return false;
+        };
+        let message = ScreenMessage::Command {
+            command: command.clone(),
+        };
+        if connection.messages.send(message).is_err() {
+            return false;
+        }
+
+        match command {
+            ScreenCommand::Open { .. } => {
+                // The User moved on from their casts: a TV that comes later would bring the last video back
+                if let Shown::Cast(cast) = &mut connection.shown {
+                    cast.open = command;
+                }
+                self.cast = None;
+            }
+            ScreenCommand::Stop => active.state = ScreenState::Stopped,
+            _ => {}
+        }
+        true
     }
 
     /// Returns the Media File that the User is Watching Now, on a connected Screen that isn't paused.
     fn watched_media_file_id(&self) -> Option<MediaFileId> {
-        let active = self.active.as_ref()?;
-        let snapshot = &active.last_shown.as_ref()?.playback.snapshot;
-        (active.connection.is_some() && !snapshot.is_paused).then_some(snapshot.media_file_id)
+        let snapshot = &self.active.as_ref()?.shown()?.playback.snapshot;
+        (!snapshot.is_paused).then_some(snapshot.media_file_id)
     }
 }
 
@@ -486,15 +526,29 @@ impl ActiveScreen {
     const fn new(screen: Screen) -> Self {
         Self {
             screen,
-            is_stopped: false,
-            connection: None,
-            last_shown: None,
-            cast_command: None,
+            state: ScreenState::Disconnected {
+                unopened_cast: None,
+            },
         }
     }
 
     fn has_session(&self, screen_id: ScreenId) -> bool {
-        self.screen.id == screen_id && !self.is_stopped
+        self.screen.id == screen_id && !matches!(self.state, ScreenState::Stopped)
+    }
+
+    const fn connection(&mut self) -> Option<&mut Connection> {
+        match &mut self.state {
+            ScreenState::Connected(connection) => Some(connection),
+            ScreenState::Disconnected { .. } | ScreenState::Stopped => None,
+        }
+    }
+
+    /// Returns what the apps show for it, or None while it isn't connected, and until it says it.
+    const fn shown(&self) -> Option<&LastShown> {
+        match &self.state {
+            ScreenState::Connected(connection) => connection.shown.last(),
+            ScreenState::Disconnected { .. } | ScreenState::Stopped => None,
+        }
     }
 
     /// Connects the Screen, as `Screens::connect` does.
@@ -503,70 +557,107 @@ impl ActiveScreen {
         screen_id: ScreenId,
         connection_id: ConnectionId,
     ) -> Option<UnboundedReceiver<ScreenMessage>> {
-        let has_newer = self
-            .connection
-            .as_ref()
-            .is_some_and(|connection| connection.id > connection_id);
-        if !self.has_session(screen_id) || has_newer {
+        if self.screen.id != screen_id {
             return None;
         }
+        let shown = match &mut self.state {
+            ScreenState::Stopped => return None,
+            ScreenState::Connected(newer) if newer.id > connection_id => return None,
+            ScreenState::Connected(older) => {
+                older.release();
+                mem::replace(&mut older.shown, Shown::Unknown)
+            }
+            ScreenState::Disconnected { unopened_cast } => {
+                unopened_cast.take().map_or(Shown::Unknown, Shown::Cast)
+            }
+        };
 
         let (messages, heard_messages) = mpsc::unbounded_channel();
-        if let Some(command) = &self.cast_command {
-            let command = command.clone();
+        if let Shown::Cast(cast) = &shown {
+            let command = cast.open.clone();
             let _ = messages.send(ScreenMessage::Command { command });
         }
-        let connection = Connection {
+        self.state = ScreenState::Connected(Connection {
             id: connection_id,
             messages,
-        };
-        if let Some(older) = self.connection.replace(connection) {
-            older.release();
-        }
+            shown,
+        });
         Some(heard_messages)
     }
 
-    /// Tells the Screen that it lost the session. Returns whether the apps showed it until now.
-    fn release(self) -> bool {
-        if let Some(connection) = self.connection {
+    /// Disconnects the Screen, which can come back. Returns whether the apps showed it until now.
+    fn disconnect(&mut self) -> bool {
+        let was_shown = self.shown().is_some();
+        let unopened_cast = self.connection().and_then(|connection| {
+            match mem::replace(&mut connection.shown, Shown::Unknown) {
+                Shown::Cast(cast) => Some(cast),
+                Shown::Unknown | Shown::Reported(_) => None,
+            }
+        });
+        self.state = ScreenState::Disconnected { unopened_cast };
+        was_shown
+    }
+
+    /// Tells the Screen that it lost the session.
+    fn release(mut self) {
+        if let Some(connection) = self.connection() {
             connection.release();
         }
-        self.last_shown.is_some()
     }
 }
 
 impl Connection {
-    /// Ends the connection, which first hears that its Screen lost the session.
-    fn release(self) {
+    /// Tells the Screen that it lost the session. The connection ends as it's dropped.
+    fn release(&self) {
         // One that's ending has nothing more to hear
         let _ = self.messages.send(ScreenMessage::Released);
     }
 }
 
-impl LastShown {
-    /// Returns what a TV shows as it takes over: what the Player cast, among the tracks that the Player
-    /// offered.
-    fn from_cast(cast: PlayerSnapshot, last_shown: Option<Self>) -> Self {
-        let (audio_tracks, text_tracks, qualities) = last_shown
-            .map(|Self { playback, .. }| {
+impl Shown {
+    const fn last(&self) -> Option<&LastShown> {
+        match self {
+            Self::Unknown => None,
+            Self::Cast(cast) => Some(&cast.shown),
+            Self::Reported(shown) => Some(shown),
+        }
+    }
+}
+
+impl UnopenedCast {
+    /// Returns the cast of what the Player showed, among the tracks that the Player last offered.
+    fn new(cast: PlayerSnapshot, player_shown: Option<&LastShown>) -> Self {
+        let (audio_tracks, text_tracks, qualities) = player_shown
+            .map(|LastShown { playback, .. }| {
                 (
-                    playback.audio_tracks,
-                    playback.text_tracks,
-                    playback.qualities,
+                    playback.audio_tracks.clone(),
+                    playback.text_tracks.clone(),
+                    playback.qualities.clone(),
                 )
             })
             .unwrap_or_default();
         Self {
-            playback: ShownPlayback {
-                snapshot: cast,
-                audio_tracks,
-                text_tracks,
-                qualities,
+            open: ScreenCommand::Open {
+                media_file_id: cast.media_file_id,
+                position: Some(cast.position),
+                tracks: Some(cast.tracks),
+                quality: cast.quality.clone(),
+                is_paused: cast.is_paused,
             },
-            reported_at: Instant::now(),
+            shown: LastShown {
+                playback: ShownPlayback {
+                    snapshot: cast,
+                    audio_tracks,
+                    text_tracks,
+                    qualities,
+                },
+                reported_at: Instant::now(),
+            },
         }
     }
+}
 
+impl LastShown {
     /// Returns it at its position now.
     fn now(&self) -> ShownPlayback {
         let mut playback = self.playback.clone();

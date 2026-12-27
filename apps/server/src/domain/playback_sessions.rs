@@ -107,7 +107,7 @@ pub enum PlayOutcome {
 /// The reason the server refuses what a Screen asks: to play another Media File, to save its position
 /// or to cast.
 #[derive(Debug, thiserror::Error)]
-pub enum ScreenRequestError {
+pub enum ScreenError {
     /// There's no such video, or it holds no Media
     #[error("no such video in the Library")]
     NotFound,
@@ -118,7 +118,7 @@ pub enum ScreenRequestError {
     Internal(#[from] anyhow::Error),
 }
 
-impl From<playback::RecordPositionError> for ScreenRequestError {
+impl From<playback::RecordPositionError> for ScreenError {
     fn from(error: playback::RecordPositionError) -> Self {
         match error {
             playback::RecordPositionError::NotFound => Self::NotFound,
@@ -127,7 +127,7 @@ impl From<playback::RecordPositionError> for ScreenRequestError {
     }
 }
 
-impl From<GetPlaybackError> for ScreenRequestError {
+impl From<GetPlaybackError> for ScreenError {
     fn from(error: GetPlaybackError) -> Self {
         match error {
             GetPlaybackError::NotInLibrary => Self::NotFound,
@@ -157,15 +157,19 @@ pub async fn play(
         if !playback::can_play(db, media_file_id).await? {
             return Err(GetPlaybackError::NotInLibrary);
         }
-        if screens.open_on_active_screen(user.id, media_file_id) {
+        if screens.open_on_another(user.id, screen.id, media_file_id) {
             return Ok(PlayOutcome::OnActiveScreen);
         }
     }
 
-    let other_shown = screens
-        .active_screen(user.id)
-        .map(|(_, shown)| shown.snapshot)
-        .filter(|snapshot| take_over && snapshot.media_file_id == media_file_id);
+    let other_shown = if take_over {
+        screens
+            .active_screen(user.id)
+            .map(|(_, shown)| shown.snapshot)
+            .filter(|snapshot| snapshot.media_file_id == media_file_id)
+    } else {
+        None
+    };
     let mut playback = playback::get_playback(
         db,
         user,
@@ -203,9 +207,9 @@ pub async fn open_media_file(
     media_file_id: MediaFileId,
     start_from: StartFrom,
     last_playing: Option<LastPlaying>,
-) -> Result<Playback, ScreenRequestError> {
+) -> Result<Playback, ScreenError> {
     if !context.screens.claim(user.id, &ticket.screen) {
-        return Err(ScreenRequestError::PlayingElsewhere);
+        return Err(ScreenError::PlayingElsewhere);
     }
 
     let opened = MediaFileToOpen {
@@ -226,11 +230,11 @@ pub async fn record_position(
     ticket: &ScreenTicket,
     media_file_id: MediaFileId,
     position: Duration,
-) -> Result<(), ScreenRequestError> {
+) -> Result<(), ScreenError> {
     // Another Screen can take the session just after this. The position is then saved all the same,
     // as if it had come a moment earlier
     if !context.screens.can_save_position(user_id, &ticket.screen) {
-        return Err(ScreenRequestError::PlayingElsewhere);
+        return Err(ScreenError::PlayingElsewhere);
     }
     Ok(playback::record_position(context, user_id, media_file_id, position).await?)
 }

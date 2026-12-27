@@ -20,14 +20,13 @@ import {
   connectScreen,
   lastPlaying,
   type OpenCommand,
-  type ScreenPlayer,
 } from '@watchclub/core/playback-sessions/screen';
 import {
   createPositionReporter,
   type PositionReporter,
 } from '@watchclub/core/watch-progress/position-reporter';
 import type {CastReceiverContext} from 'chromecast-caf-receiver/cast.framework';
-import {createCafPlayer, type Place} from '@/tv/caf-player';
+import {createCafPlayer} from '@/tv/caf-player';
 
 /** The time before the TV asks again for a Media File, when the server didn't answer. */
 const RETRY_AFTER_MS = 5_000;
@@ -45,11 +44,9 @@ export function start(context: CastReceiverContext, {origin, token}: CastMessage
 
   let playback: Playback | null = null;
   let reporter: PositionReporter | null = null;
-  /** The Quality the User picked, which stays for the next Media Files */
-  let quality: string | null = null;
-  /** What it last showed, whose languages the next Media File goes on in */
+  // What it last showed, whose languages the next Media File goes on in
   let lastPlayed: LastPlaying | null = null;
-  /** Greater at each Media File to open, as the User can pick another one before the last one loads */
+  // Greater at each Media File to open, as the User can pick another one before the last one loads
   let openCount = 0;
   let isClosing = false;
 
@@ -62,13 +59,6 @@ export function start(context: CastReceiverContext, {origin, token}: CastMessage
       link.reportFailure(error, isFatal);
     },
   });
-  const screenPlayer: ScreenPlayer = {
-    ...player,
-    pickQuality: name => {
-      quality = name;
-      player.pickQuality(name);
-    },
-  };
   const link = connectScreen({
     token,
     connectsAtOnce: true,
@@ -97,17 +87,20 @@ export function start(context: CastReceiverContext, {origin, token}: CastMessage
     }
     wasPaused = isPaused;
   });
-  link.control(screenPlayer);
+  link.control(player);
 
   function openCommanded(command: OpenCommand): Promise<void> {
-    const {position_seconds: positionSeconds, tracks} = command;
-    quality = command.quality ?? quality;
+    const {position_seconds: positionSeconds, tracks, quality} = command;
+    if (quality !== null) {
+      player.pickQuality(quality);
+    }
     return open(command.media_file_id, {
       startFrom: positionSeconds === null ? 'last_position' : 'beginning',
       // The same Media File, to go on with its very same tracks
       // biome-ignore lint/style/useNamingConvention: the API's fields are snake_case
       after: tracks === null ? lastPlayed : {media_file_id: command.media_file_id, tracks},
-      place: {positionSeconds, isPaused: command.is_paused},
+      positionSeconds,
+      isPaused: command.is_paused,
     });
   }
 
@@ -121,24 +114,25 @@ export function start(context: CastReceiverContext, {origin, token}: CastMessage
     await open(nextId, {
       startFrom: 'beginning',
       after: lastPlayed,
-      place: {positionSeconds: null, isPaused: false},
+      positionSeconds: null,
+      isPaused: false,
     });
   }
 
-  /**
-   * Plays the Media File, from this place or, without a position, from the one that the server says. It
-   * asks until the server answers, as the TV has nothing else to do.
-   */
+  /** Plays the Media File. It asks until the server answers, as the TV has nothing else to do. */
   async function open(
     mediaFileId: string,
     {
       startFrom,
       after,
-      place,
+      positionSeconds,
+      isPaused,
     }: {
       startFrom: StartFrom;
       after: LastPlaying | null;
-      place: Omit<Place, 'positionSeconds'> & {positionSeconds: number | null};
+      /** Null for where the server says it starts */
+      positionSeconds: number | null;
+      isPaused: boolean;
     },
   ) {
     openCount += 1;
@@ -149,12 +143,7 @@ export function start(context: CastReceiverContext, {origin, token}: CastMessage
         openMediaFile({
           auth: token,
           // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
-          body: {
-            media_file_id: mediaFileId,
-            start_from: startFrom,
-            last_playing: after,
-            quality,
-          },
+          body: {media_file_id: mediaFileId, start_from: startFrom, last_playing: after},
           // biome-ignore-end lint/style/useNamingConvention: the API's fields are snake_case
         }),
       () => openNumber === openCount,
@@ -169,7 +158,7 @@ export function start(context: CastReceiverContext, {origin, token}: CastMessage
     }
 
     playback = answer;
-    const startAt = place.positionSeconds ?? answer.start_seconds;
+    const startAt = positionSeconds ?? answer.start_seconds;
     reporter = createPositionReporter(
       {
         screenToken: token,
@@ -182,7 +171,7 @@ export function start(context: CastReceiverContext, {origin, token}: CastMessage
         void close();
       },
     );
-    player.load(answer, {positionSeconds: startAt, isPaused: place.isPaused}, quality);
+    player.load(answer, {positionSeconds: startAt, isPaused});
   }
 
   function leave() {

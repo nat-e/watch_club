@@ -32,9 +32,8 @@ afterEach(() => {
 function load(
   changes: Partial<Playback> = {},
   start: Place = {positionSeconds: 60, isPaused: false},
-  quality: string | null = null,
 ) {
-  player.load(playbackOf('file', changes), start, quality);
+  player.load(playbackOf('file', changes), start);
 }
 
 /** Plays the Episode from a minute in, once it loaded. */
@@ -127,7 +126,7 @@ describe('loading', () => {
   it('ignores a load that another one replaced', async () => {
     load();
     const [replaced] = manager.loads;
-    player.load(playbackOf('next'), {positionSeconds: 0, isPaused: false}, null);
+    player.load(playbackOf('next'), {positionSeconds: 0, isPaused: false});
 
     await replaced?.finish(60);
     expect(player.shown()).toBeNull();
@@ -192,14 +191,19 @@ describe('playing', () => {
     expect(manager.lastLoad().request.media.contentUrl).not.toContain('quality=');
   });
 
-  it('starts in the Quality picked, or in Auto without it', async () => {
-    load({}, undefined, '720p');
-    await manager.lastLoad().finish(60);
+  it('keeps the Quality picked for the videos that have it, and plays the others in Auto', async () => {
+    // Before any video, as a cast does
+    player.pickQuality('720p');
+    await play();
     expect(snapshot()?.quality).toBe('720p');
 
-    load({qualities: []}, undefined, '720p');
+    load({qualities: []});
     await manager.lastLoad().finish(60);
     expect(snapshot()?.quality).toBeNull();
+
+    await play();
+    expect(snapshot()?.quality).toBe('720p');
+    expect(manager.loads).toHaveLength(3);
   });
 
   it('says that the video ended, but not when another one replaces it', async () => {

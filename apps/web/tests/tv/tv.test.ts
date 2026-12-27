@@ -109,7 +109,6 @@ describe('the TV', () => {
           media_file_id: 'first',
           tracks: {audio_track_id: 'audio-1', text_track_id: 'text-1'},
         },
-        quality: '720p',
       },
     ]);
     expect(manager.lastLoad().request.currentTime).toBe(60);
@@ -157,7 +156,6 @@ describe('the TV', () => {
         media_file_id: 'first',
         tracks: {audio_track_id: 'audio-2', text_track_id: null},
       },
-      quality: '720p',
     });
     await manager.lastLoad().finish(1800);
     expect(close).not.toHaveBeenCalled();
@@ -174,7 +172,8 @@ describe('the TV', () => {
     await manager.lastLoad().finish(60);
 
     await endVideo();
-    expect(opened[1]?.quality).toBe('1080p');
+    // The second one doesn't have it
+    expect(manager.lastLoad().request.media.contentUrl).not.toContain('quality=');
     await manager.lastLoad().finish(0);
     const upNext = {
       kind: 'open',
@@ -187,8 +186,6 @@ describe('the TV', () => {
     FakeSocket.last().say({kind: 'command', command: upNext});
     await settle();
 
-    // The second one doesn't have it
-    expect(opened[2]?.quality).toBe('1080p');
     expect(manager.lastLoad().request.media.contentUrl).toContain('quality=1080p');
   });
 

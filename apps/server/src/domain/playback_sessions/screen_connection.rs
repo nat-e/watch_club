@@ -124,12 +124,9 @@ impl ScreenConnection {
 
         match report {
             ScreenReport::Shown(shown) => {
-                self.context.screens.save_shown(
-                    self.user_id,
-                    self.ticket.screen.id,
-                    self.id,
-                    shown,
-                );
+                self.context
+                    .screens
+                    .save_shown(self.user_id, self.id, shown);
             }
             ScreenReport::Failed { error, is_fatal } => log_failure(&error, is_fatal),
             ScreenReport::Pong => {}
@@ -140,9 +137,7 @@ impl ScreenConnection {
 
 impl Drop for ScreenConnection {
     fn drop(&mut self) {
-        self.context
-            .screens
-            .disconnect(self.user_id, self.ticket.screen.id, self.id);
+        self.context.screens.disconnect(self.user_id, self.id);
         if self.ticket.is_chromecast {
             observability::cast_stepped(CastStep::Left);
         }

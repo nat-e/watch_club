@@ -76,7 +76,6 @@ async fn answers_with_what_the_screen_plays(db: PgPool) {
                     "text_track_id": first["text_tracks"][0]["id"],
                 },
             },
-            "quality": "720p",
         }),
     )
     .await;
@@ -95,7 +94,6 @@ async fn answers_with_what_the_screen_plays(db: PgPool) {
             "text_track_id": second["text_tracks"][0]["id"],
         })
     );
-    // It lists them all, and streams the one it asked for
     let names: Vec<_> = second["qualities"]
         .as_array()
         .unwrap()
@@ -103,11 +101,7 @@ async fn answers_with_what_the_screen_plays(db: PgPool) {
         .map(|quality| quality["name"].as_str().unwrap())
         .collect();
     assert_eq!(names, ["original", "720p", "480p"]);
-    assert_eq!(listed_qualities(&mut browser, &second).await, ["720p"]);
-    let without_quality = json!({ "media_file_id": episodes[1], "start_from": "beginning" });
-    let token = support::screen_token(&played);
-    let in_auto = open(&mut browser, token, without_quality).await.body;
-    assert_eq!(listed_qualities(&mut browser, &in_auto).await, names);
+    assert_eq!(listed_qualities(&mut browser, &second).await, names);
 }
 
 #[database_test]

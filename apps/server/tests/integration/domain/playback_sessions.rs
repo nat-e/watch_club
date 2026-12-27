@@ -7,6 +7,7 @@ mod watching_now;
 
 use std::time::Duration;
 
+use futures_util::FutureExt as _;
 use sqlx::PgPool;
 use watch_club::{
     AppContext,
@@ -21,7 +22,7 @@ use watch_club::{
         playback::{self, GetPlaybackError, LastPlaying, Playback, PlayingTracks, StartFrom},
         playback_sessions::{
             self, NoScreen, PlayOutcome, PlaybackSession, Screen, ScreenCommand, ScreenConnection,
-            ScreenKind, ScreenMessage, ScreenReport, ScreenRequestError, ScreenTicket, Screens,
+            ScreenError, ScreenKind, ScreenMessage, ScreenReport, ScreenTicket, Screens,
         },
         watch_progress,
     },
@@ -140,11 +141,7 @@ impl Viewer {
         playback_sessions::control_screen(&self.context, &self.user, command)
     }
 
-    async fn save_position(
-        &self,
-        ticket: &ScreenTicket,
-        second: u64,
-    ) -> Result<(), ScreenRequestError> {
+    async fn save_position(&self, ticket: &ScreenTicket, second: u64) -> Result<(), ScreenError> {
         playback_sessions::record_position(
             &self.context,
             self.user.id,
@@ -156,7 +153,7 @@ impl Viewer {
     }
 
     /// Has the Screen move to the second Episode by itself.
-    async fn move_on(&self, ticket: &ScreenTicket) -> Result<Playback, ScreenRequestError> {
+    async fn move_on(&self, ticket: &ScreenTicket) -> Result<Playback, ScreenError> {
         playback_sessions::open_media_file(
             &self.context,
             &self.user,
@@ -205,9 +202,9 @@ const fn open_message(media_file_id: MediaFileId) -> ScreenMessage {
     }
 }
 
-fn assert_playing_elsewhere<T: std::fmt::Debug>(result: &Result<T, ScreenRequestError>) {
+fn assert_playing_elsewhere<T: std::fmt::Debug>(result: &Result<T, ScreenError>) {
     assert!(
-        matches!(result, Err(ScreenRequestError::PlayingElsewhere)),
+        matches!(result, Err(ScreenError::PlayingElsewhere)),
         "{result:?}"
     );
 }
@@ -234,6 +231,25 @@ async fn plays_here_unless_another_screen_is_connected(db: PgPool) {
     assert!(viewer.play(phone(), second).await.is_some());
     drop(on_phone);
     assert!(viewer.play(laptop(), second).await.is_some());
+}
+
+#[database_test]
+async fn plays_here_when_this_screen_connected_meanwhile(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let viewer = Viewer::new(&db).await;
+    let [first, second] = viewer.media_files[..] else {
+        unreachable!("there are two Episodes");
+    };
+    let _on_phone = viewer.watch_on(phone()).await;
+
+    // It still waits for the database as the laptop takes the session from the phone
+    let mut play = Box::pin(viewer.play(laptop(), second));
+    assert!((&mut play).now_or_never().is_none());
+    viewer.watch_here(laptop(), first).await;
+    let mut on_laptop = viewer.connect(&viewer.ticket(laptop())).await.unwrap();
+
+    assert!(play.await.is_some());
+    assert_eq!(on_laptop.next_message().now_or_never(), None);
 }
 
 #[database_test]
@@ -423,10 +439,7 @@ async fn refuses_to_move_to_a_file_that_is_gone(db: PgPool) {
 
     let refused = viewer.move_on(&viewer.ticket(phone())).await;
 
-    assert!(
-        matches!(refused, Err(ScreenRequestError::NotFound)),
-        "{refused:?}"
-    );
+    assert!(matches!(refused, Err(ScreenError::NotFound)), "{refused:?}");
 }
 
 #[database_test]

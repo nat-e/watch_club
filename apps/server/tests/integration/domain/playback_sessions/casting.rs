@@ -12,14 +12,14 @@ use watch_club::{
         contents::MediaType,
         playback::PlayingTracks,
         playback_sessions::{
-            self, PlayerSnapshot, ScreenCommand, ScreenConnection, ScreenKind, ScreenMessage,
-            ScreenReport, ScreenRequestError, ScreenTicket, Screens,
+            self, PlayerSnapshot, ScreenCommand, ScreenConnection, ScreenError, ScreenKind,
+            ScreenMessage, ScreenReport, ScreenTicket, Screens,
         },
     },
 };
 use watch_club_test_macros::database_test;
 
-use super::{Viewer, assert_playing_elsewhere, laptop, phone, show};
+use super::{Viewer, assert_playing_elsewhere, laptop, open_message, phone, show};
 use crate::support;
 
 /// A User who watches the first Episode on their connected phone, 60 seconds in, and casts it.
@@ -49,7 +49,7 @@ impl Cast {
         }
     }
 
-    async fn prepare(&self, shown: PlayerSnapshot) -> Result<ScreenTicket, ScreenRequestError> {
+    async fn prepare(&self, shown: PlayerSnapshot) -> Result<ScreenTicket, ScreenError> {
         playback_sessions::prepare_cast(
             &self.viewer.context,
             &self.viewer.user,
@@ -196,6 +196,60 @@ async fn refuses_a_tv_once_the_player_was_stopped(db: PgPool) {
 }
 
 #[database_test]
+async fn refuses_a_tv_once_the_user_plays_something_else(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let mut cast = Cast::new(&db).await;
+    let second = cast.viewer.media_files[1];
+    let ticket = cast.prepare(cast.snapshot().await).await.unwrap();
+
+    // It plays on the phone that casts, as the TV isn't there yet
+    assert!(cast.viewer.play(laptop(), second).await.is_none());
+
+    assert!(cast.viewer.connect(&ticket).await.is_none());
+    assert_eq!(
+        cast.on_phone.next_message().await,
+        Some(open_message(second))
+    );
+    assert_eq!(cast.on_phone.next_message().now_or_never(), None);
+}
+
+#[database_test]
+async fn a_tv_that_lost_its_first_connection_opens_what_was_played_last(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let cast = Cast::new(&db).await;
+    let viewer = &cast.viewer;
+    let second = viewer.media_files[1];
+    let ticket = cast.prepare(cast.snapshot().await).await.unwrap();
+    let tv = viewer.connect(&ticket).await.unwrap();
+
+    assert!(viewer.play(laptop(), second).await.is_none());
+    drop(tv);
+    let mut tv = viewer.connect(&ticket).await.unwrap();
+
+    assert_eq!(tv.next_message().await, Some(open_message(second)));
+    assert_eq!(tv.next_message().now_or_never(), None);
+}
+
+#[database_test]
+async fn forgets_the_cast_of_a_stopped_tv(db: PgPool) {
+    let db = watch_club::db::instrument(db);
+    let cast = Cast::new(&db).await;
+    let viewer = &cast.viewer;
+    let ticket = cast.prepare(cast.snapshot().await).await.unwrap();
+    let _tv = viewer.connect(&ticket).await.unwrap();
+
+    viewer.control(ScreenCommand::Stop).unwrap();
+    viewer
+        .play(ticket.screen.clone(), viewer.media_files[1])
+        .await
+        .unwrap();
+    let mut tv = viewer.connect(&ticket).await.unwrap();
+
+    assert_eq!(tv.next_message().now_or_never(), None);
+    assert_eq!(viewer.session().await, None);
+}
+
+#[database_test]
 async fn refuses_to_cast_what_doesnt_play_or_plays_elsewhere(db: PgPool) {
     let db = watch_club::db::instrument(db);
     let cast = Cast::new(&db).await;
@@ -210,7 +264,7 @@ async fn refuses_to_cast_what_doesnt_play_or_plays_elsewhere(db: PgPool) {
     let playing_elsewhere = cast.prepare(shown).await;
 
     assert!(
-        matches!(of_no_media, Err(ScreenRequestError::NotFound)),
+        matches!(of_no_media, Err(ScreenError::NotFound)),
         "{of_no_media:?}"
     );
     assert_playing_elsewhere(&playing_elsewhere);

@@ -23,7 +23,7 @@ use axum::{
 };
 use futures_util::{Sink, SinkExt as _, Stream, StreamExt as _, stream};
 use serde::{Deserialize, Serialize};
-use tokio::time::{self, Instant};
+use tokio::time::{self, Instant, MissedTickBehavior};
 use tower_http::cors::{Any, CorsLayer};
 use tracing::Level;
 use utoipa::{IntoParams, OpenApi, ToSchema};
@@ -37,12 +37,12 @@ use crate::{
         contents::Image,
         library::media_files::MediaFileId,
         playback::{
-            AudioTrackChoice, LastPlaying, Marker, MarkerKind, MasterPlaylistOptions,
-            NeighboringFile, Playback, PlaybackContent, PlaybackMedia, PlaybackPart, PlayingTracks,
-            QualityChoice, StartFrom, TrackChoice,
+            AudioTrackChoice, LastPlaying, Marker, MarkerKind, NeighboringFile, Playback,
+            PlaybackContent, PlaybackMedia, PlaybackPart, PlayingTracks, QualityChoice, StartFrom,
+            TrackChoice,
         },
         playback_sessions::{
-            self, ScreenConnection, ScreenMessage, ScreenReport, ScreenRequestError, ScreenTicket,
+            self, ScreenConnection, ScreenError, ScreenMessage, ScreenReport, ScreenTicket,
         },
     },
     error::{self, ApiError, ErrorBody},
@@ -114,9 +114,10 @@ async fn connect_screen(
     State(context): State<AppContext>,
     Query(query): Query<ScreenQuery>,
     upgrade: WebSocketUpgrade,
-) -> Result<Response, ApiError> {
+) -> Result<Response, StatusCode> {
+    // Without a body, as nothing in a browser can read it
     let ticket = auth::read_screen_token(&context.encryption_key, &query.token)
-        .ok_or(ApiError::Unauthorized)?;
+        .ok_or(StatusCode::UNAUTHORIZED)?;
     Ok(upgrade.on_upgrade(async move |socket| {
         let connection = run_screen(context, ticket, socket);
         observability::with_error_scope(&[], "GET /api/screen", connection).await;
@@ -157,6 +158,7 @@ async fn exchange_messages(
     let (mut to_screen, from_screen) = socket.split();
     let mut reports = pin!(read_reports(from_screen));
     let mut pings = time::interval_at(Instant::now() + PING_EVERY, PING_EVERY);
+    pings.set_missed_tick_behavior(MissedTickBehavior::Delay);
 
     loop {
         let message = tokio::select! {
@@ -184,16 +186,15 @@ async fn exchange_messages(
     }
 }
 
-/// Returns the Screen's reports, until it leaves or falls silent.
+/// Returns the Screen's reports, until it leaves or falls silent. Any other frame counts as silence:
+/// only a report checks that its device is still signed in.
 fn read_reports<E>(
     frames: impl Stream<Item = Result<Message, E>> + Unpin,
 ) -> impl Stream<Item = ScreenReport> {
     stream::unfold(frames, async |mut frames| {
+        let gone_at = Instant::now() + SILENCE_TIMEOUT;
         loop {
-            let frame = time::timeout(SILENCE_TIMEOUT, frames.next())
-                .await
-                .ok()??
-                .ok()?;
+            let frame = time::timeout_at(gone_at, frames.next()).await.ok()??.ok()?;
             let Message::Text(text) = frame else {
                 continue;
             };
@@ -229,8 +230,8 @@ async fn send(
     request_body = OpenMediaFileBody,
     responses(
         (status = OK, body = PlaybackResponse),
-        (status = NOT_FOUND, body = ErrorBody<ScreenRequestFailure>, description = "There's no such video, or it holds no Media"),
-        (status = CONFLICT, body = ErrorBody<ScreenRequestFailure>, description = "Another Screen has the User's Playback Session, or the User stopped this one"),
+        (status = NOT_FOUND, body = ErrorBody<ScreenRequestError>, description = "There's no such video, or it holds no Media"),
+        (status = CONFLICT, body = ErrorBody<ScreenRequestError>, description = "Another Screen has the User's Playback Session, or the User stopped this one"),
     ),
     security(("screen_token" = [])),
 )]
@@ -238,7 +239,7 @@ async fn open_media_file(
     State(context): State<AppContext>,
     request: ScreenRequest,
     Json(body): Json<OpenMediaFileBody>,
-) -> Result<Json<PlaybackResponse>, ScreenRequestFailure> {
+) -> Result<Json<PlaybackResponse>, ScreenRequestError> {
     let playback = playback_sessions::open_media_file(
         &context,
         &request.user,
@@ -250,7 +251,6 @@ async fn open_media_file(
     .await?;
     Ok(Json(PlaybackResponse::new(
         playback,
-        body.quality.as_deref(),
         &context.encryption_key,
         &request.ticket,
     )))
@@ -264,8 +264,8 @@ async fn open_media_file(
     request_body = RecordPositionBody,
     responses(
         (status = NO_CONTENT, description = "The position is saved"),
-        (status = NOT_FOUND, body = ErrorBody<ScreenRequestFailure>, description = "There's no such video, or it holds no Media"),
-        (status = CONFLICT, body = ErrorBody<ScreenRequestFailure>, description = "Another Screen has the User's Playback Session"),
+        (status = NOT_FOUND, body = ErrorBody<ScreenRequestError>, description = "There's no such video, or it holds no Media"),
+        (status = CONFLICT, body = ErrorBody<ScreenRequestError>, description = "Another Screen has the User's Playback Session"),
     ),
     security(("screen_token" = [])),
 )]
@@ -273,7 +273,7 @@ async fn record_position(
     State(context): State<AppContext>,
     request: ScreenRequest,
     Json(body): Json<RecordPositionBody>,
-) -> Result<StatusCode, ScreenRequestFailure> {
+) -> Result<StatusCode, ScreenRequestError> {
     playback_sessions::record_position(
         &context,
         request.user.id,
@@ -296,9 +296,6 @@ struct OpenMediaFileBody {
     /// same Media File, with the same tracks. Else, or without it, it starts with the User's preferred
     /// tracks
     last_playing: Option<LastPlaying>,
-    /// The one Quality that the master playlist lists, such as `720p`, for a Screen that can't be told to
-    /// play one of several. When the Media File lacks it, or without it, it lists them all
-    quality: Option<String>,
 }
 
 /// How far the User is in a Media File, as the Screen that plays it says.
@@ -372,10 +369,8 @@ impl From<Marker> for MarkerResponse {
 }
 
 impl PlaybackResponse {
-    /// Returns what the Screen plays. `quality_name` is the one Quality to list, if any.
     pub(super) fn new(
         playback: Playback,
-        quality_name: Option<&str>,
         encryption_key: &EncryptionKey,
         ticket: &ScreenTicket,
     ) -> Self {
@@ -391,20 +386,14 @@ impl PlaybackResponse {
             previous,
             next,
         } = playback;
-        // Only one that the Media File has goes in the URL
-        let quality_name =
-            quality_name.filter(|name| qualities.iter().any(|quality| quality.name == *name));
         Self {
             media_file_id: playing.media_file_id,
             stream_url: stream_url(
                 encryption_key,
                 ticket.session_id,
                 playing.media_file_id,
-                MasterPlaylistOptions {
-                    starting_tracks,
-                    is_for_chromecast: ticket.is_chromecast,
-                    quality_name,
-                },
+                starting_tracks,
+                ticket.is_chromecast,
             ),
             content: playing.content,
             media: playing.media,
@@ -426,8 +415,7 @@ impl PlaybackResponse {
 /// The failures of a request of a Screen.
 #[derive(Debug, Serialize, ToSchema, thiserror::Error)]
 #[serde(tag = "code", rename_all = "snake_case")]
-#[schema(as = ScreenRequestError)]
-pub(super) enum ScreenRequestFailure {
+pub(super) enum ScreenRequestError {
     #[error("no such video in the Library")]
     NotFound,
     #[error("the User's Playback Session plays on another Screen")]
@@ -437,17 +425,17 @@ pub(super) enum ScreenRequestFailure {
     Internal(anyhow::Error),
 }
 
-impl From<ScreenRequestError> for ScreenRequestFailure {
-    fn from(error: ScreenRequestError) -> Self {
+impl From<ScreenError> for ScreenRequestError {
+    fn from(error: ScreenError) -> Self {
         match error {
-            ScreenRequestError::NotFound => Self::NotFound,
-            ScreenRequestError::PlayingElsewhere => Self::PlayingElsewhere,
-            ScreenRequestError::Internal(error) => Self::Internal(error),
+            ScreenError::NotFound => Self::NotFound,
+            ScreenError::PlayingElsewhere => Self::PlayingElsewhere,
+            ScreenError::Internal(error) => Self::Internal(error),
         }
     }
 }
 
-impl IntoResponse for ScreenRequestFailure {
+impl IntoResponse for ScreenRequestError {
     fn into_response(self) -> Response {
         let status = match self {
             Self::NotFound => StatusCode::NOT_FOUND,
@@ -480,5 +468,23 @@ mod tests {
         assert_eq!(reports.next().await, Some(ScreenReport::Pong));
         assert_eq!(reports.next().await, None);
         assert_eq!(started_at.elapsed(), Duration::from_secs(45));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn counts_a_screen_that_never_reports_as_gone() {
+        let started_at = Instant::now();
+        let frames = Box::pin(stream::unfold(0_u32, async |sent| {
+            time::sleep(Duration::from_secs(10)).await;
+            let frame = if sent % 2 == 0 {
+                Message::Text("not a report".into())
+            } else {
+                Message::Ping("".into())
+            };
+            Some((Ok::<_, Infallible>(frame), sent + 1))
+        }));
+        let mut reports = pin!(read_reports(frames));
+
+        assert_eq!(reports.next().await, None);
+        assert_eq!(started_at.elapsed(), SILENCE_TIMEOUT);
     }
 }

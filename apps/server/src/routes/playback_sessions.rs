@@ -27,7 +27,7 @@ use crate::{
     routes::{
         Json,
         playback::PlayRequestError,
-        screen::{PlaybackResponse, ScreenRequestFailure},
+        screen::{PlaybackResponse, ScreenRequestError},
     },
 };
 
@@ -89,7 +89,7 @@ async fn play(
     .await?;
     Ok(Json(match outcome {
         PlayOutcome::Here(playback, ticket) => PlayResponse::Here {
-            playback: Box::new(PlaybackResponse::new(*playback, None, key, &ticket)),
+            playback: Box::new(PlaybackResponse::new(*playback, key, &ticket)),
             screen_token: auth::mint_screen_token(key, &ticket),
         },
         PlayOutcome::OnActiveScreen => PlayResponse::OnActiveScreen,
@@ -106,8 +106,8 @@ async fn play(
     request_body = CastBody,
     responses(
         (status = OK, body = CastResponse),
-        (status = NOT_FOUND, body = ErrorBody<ScreenRequestFailure>, description = "There's no such video, or it holds no Media"),
-        (status = CONFLICT, body = ErrorBody<ScreenRequestFailure>, description = "The User's Playback Session plays on another Screen"),
+        (status = NOT_FOUND, body = ErrorBody<ScreenRequestError>, description = "There's no such video, or it holds no Media"),
+        (status = CONFLICT, body = ErrorBody<ScreenRequestError>, description = "The User's Playback Session plays on another Screen"),
     ),
     security(("session_cookie" = []), ("session_token" = [])),
 )]
@@ -115,7 +115,7 @@ async fn cast(
     State(context): State<AppContext>,
     session: CurrentSession,
     Json(body): Json<CastBody>,
-) -> Result<Json<CastResponse>, ScreenRequestFailure> {
+) -> Result<Json<CastResponse>, ScreenRequestError> {
     let ticket = playback_sessions::prepare_cast(
         &context,
         &session.user,

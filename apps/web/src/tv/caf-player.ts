@@ -36,8 +36,10 @@ export interface Place {
 
 /** The player of a Chromecast, until `dispose`. */
 export interface CafPlayer extends ScreenPlayer {
-  /** Plays the Media File, in the Quality with this name if it has it, else in Auto */
-  load: (playback: Playback, start: Place, quality: string | null) => void;
+  /** Plays the Media File, in the Quality picked last if it has it, else in Auto */
+  load: (playback: Playback, start: Place) => void;
+  /** Also picks it for the Media Files that load next, even when nothing plays yet */
+  pickQuality: ScreenPlayer['pickQuality'];
   dispose: () => void;
 }
 
@@ -52,8 +54,6 @@ interface CafListener {
 /** The video that CAF loads, then plays. */
 interface Video {
   playback: Playback;
-  /** The Quality picked that it has, or null for Auto */
-  quality: string | null;
   /** Where it starts, and what the User does with it until it's there */
   start: Place;
   /** The tracks to show once CAF knows them */
@@ -75,6 +75,8 @@ export function createCafPlayer(
   const {PlayerState} = cast.framework.messages;
   const listeners = new Set<() => void>();
   let video: Video | null = null;
+  // It stays for the next Media Files, even once one doesn't have it
+  let pickedQuality: string | null = null;
 
   function handleChange() {
     for (const listener of listeners) {
@@ -85,7 +87,7 @@ export function createCafPlayer(
   async function loadVideo(loaded: Video) {
     video = loaded;
     try {
-      await manager.load(loadRequest(loaded));
+      await manager.load(loadRequest(loaded, playingQuality(loaded)));
     } catch {
       // It failed, which CAF's error event says, or another load replaced it
       return;
@@ -110,17 +112,14 @@ export function createCafPlayer(
     handleChange();
   }
 
-  /** Loads the video again from where it is, with these changes. */
-  function reload(changes: Partial<Video>) {
-    if (video !== null) {
-      void loadVideo({
-        ...video,
-        start: currentPlace(video),
-        tracks: tracksOf(video),
-        ...changes,
-        status: 'loading',
-      });
-    }
+  /** Loads the video again from this place. */
+  function reload(reloaded: Video, start: Place) {
+    void loadVideo({...reloaded, start, tracks: tracksOf(reloaded), status: 'loading'});
+  }
+
+  /** Returns the Quality picked when the video has it, or null for Auto. */
+  function playingQuality({playback}: Video): string | null {
+    return hasQuality(playback, pickedQuality) ? pickedQuality : null;
   }
 
   function isPausedInCaf(): boolean {
@@ -239,10 +238,9 @@ export function createCafPlayer(
   manager.addEventListener(EventType.ERROR, handleError);
 
   return {
-    load: (playback, start, quality) => {
+    load: (playback, start) => {
       void loadVideo({
         playback,
-        quality: offeredQuality(playback, quality),
         start,
         tracks: playback.starting_tracks,
         status: 'loading',
@@ -252,7 +250,7 @@ export function createCafPlayer(
       if (video === null || (video.status !== 'playing' && video.status !== 'failed')) {
         return null;
       }
-      const {playback, quality} = video;
+      const {playback} = video;
       const {positionSeconds, isPaused} = currentPlace(video);
       return {
         // biome-ignore-start lint/style/useNamingConvention: the API's fields are snake_case
@@ -262,7 +260,7 @@ export function createCafPlayer(
           position_seconds: Math.max(positionSeconds, 0),
           is_paused: isPaused,
           tracks: tracksOf(video),
-          quality,
+          quality: playingQuality(video),
         },
         audio_tracks: playback.audio_tracks,
         text_tracks: playback.text_tracks,
@@ -278,7 +276,7 @@ export function createCafPlayer(
     },
     play: () => {
       if (video?.status === 'failed') {
-        reload({start: {...video.start, isPaused: false}});
+        reload(video, {...video.start, isPaused: false});
       } else if (video?.status === 'loading') {
         video.start.isPaused = false;
       } else {
@@ -315,11 +313,16 @@ export function createCafPlayer(
     // CAF can't be told to play one: only a playlist that lists it alone does
     pickQuality: name => {
       if (video === null) {
+        pickedQuality = name;
         return;
       }
-      const quality = offeredQuality(video.playback, name);
-      if (quality === name && quality !== video.quality) {
-        reload({quality});
+      if (name !== null && !hasQuality(video.playback, name)) {
+        return;
+      }
+      const lastQuality = playingQuality(video);
+      pickedQuality = name;
+      if (name !== lastQuality) {
+        reload(video, currentPlace(video));
       }
     },
     dispose: () => {
@@ -336,9 +339,9 @@ export function createCafPlayer(
   };
 }
 
-/** Returns the name when the Media File has this Quality, else null. */
-function offeredQuality({qualities}: Playback, name: string | null): string | null {
-  return qualities.some(quality => quality.name === name) ? name : null;
+/** Returns whether the Media File has the Quality with this name. */
+function hasQuality({qualities}: Playback, name: string | null): boolean {
+  return qualities.some(quality => quality.name === name);
 }
 
 /** The tracks of a kind, as CAF knows them. */
@@ -374,8 +377,8 @@ function serverTrackId(
   return serverTracks[index]?.id ?? null;
 }
 
-/** Returns CAF's request to load the video, with what it shows meanwhile. */
-function loadRequest({playback, quality, start}: Video): LoadRequestData {
+/** Returns CAF's request to load the video in this Quality, with what it shows meanwhile. */
+function loadRequest({playback, start}: Video, quality: string | null): LoadRequestData {
   const {messages} = cast.framework;
   const numberedPart = (number: number) => `${PART_BY_LOCALE[playback.locale]} ${number}`;
 
@@ -386,7 +389,6 @@ function loadRequest({playback, quality, start}: Video): LoadRequestData {
   metadata.images = (playback.image ?? []).slice(-1).map(source => new messages.Image(source.url));
 
   const url = new URL(apiUrl(playback.stream_url));
-  url.searchParams.delete('quality');
   if (quality !== null) {
     url.searchParams.set('quality', quality);
   }

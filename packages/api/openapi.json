@@ -17106,13 +17106,6 @@
           "media_file_id": {
             "$ref": "#/components/schemas/MediaFileId"
           },
-          "quality": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The one Quality that the master playlist lists, such as `720p`, for a Screen that can't be told to\nplay one of several. When the Media File lacks it, or without it, it lists them all"
-          },
           "start_from": {
             "$ref": "#/components/schemas/StartFrom",
             "description": "`beginning` when it follows another Media File"
