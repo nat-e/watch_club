@@ -38,4 +38,13 @@ test("the window's width decides how the sidebar shows", async ({
   await expect(firstLink).toBeFocused();
   await firstLink.press('Escape');
   await expect(navigation).not.toBeVisible();
+
+  // A menu left open doesn't open by itself once the window is narrow again
+  await menuButton.tap();
+  await expect(navigation).toBeVisible();
+  await browser.setViewport({width: 1023, height: 800});
+  await expect.poll(navigationWidth).toBeLessThan(50);
+  await browser.setViewport({width: 767, height: 800});
+  await expect(menuButton).toBeVisible();
+  await expect(navigation).not.toBeVisible();
 });

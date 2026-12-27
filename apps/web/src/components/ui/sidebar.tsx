@@ -65,6 +65,11 @@ function useSidebarMode(): SidebarMode {
 function SidebarProvider({ children }: { children: React.ReactNode }) {
   const mode = useSidebarMode()
   const [isSheetOpen, setIsSheetOpen] = React.useState(false)
+  // Else the sheet would open by itself once the window is narrow again
+  if (mode !== "sheet" && isSheetOpen) {
+    setIsSheetOpen(false)
+  }
+
   const contextValue = React.useMemo(
     () => ({ mode, isSheetOpen, setIsSheetOpen }),
     [mode, isSheetOpen]
